@@ -111,15 +111,13 @@ async function removeQueuedCard(
         payloadFingerprint: structuredAgentSessionPayloadFingerprint({
           method: 'agentSession.queuedMessageDelete',
           sessionId,
-          fields: { messageId }
+          fields: { messageId, expectedBodyFingerprint: chat.fingerprint }
         })
       }
     }
   )
   if (!result.ok) {
-    return result.refusal.message === 'The queued message was edited; it was not removed.'
-      ? 'edited'
-      : result.refusal.code
+    return result.refusal.code
   }
   if (result.value.deleted) {
     return 'removed'

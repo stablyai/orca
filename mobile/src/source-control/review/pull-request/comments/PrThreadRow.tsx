@@ -54,8 +54,8 @@ export type PrThreadActions = {
   isResolveBusy: (threadId: string) => boolean
   isEditBusy: (commentId: number) => boolean
   isDeleteBusy: (commentId: number) => boolean
-  // Where a reply to a comment waits until it is posted.
-  draftKey: (replyTo: number) => string | null
+  // Where a reply to a comment, or an edit of it, waits until it is posted.
+  draftKey: (commentId: number, edit?: 'edit') => string | null
   // The person's own new comments and replies, oldest first.
   postedIds: readonly number[]
   pendingPosts: readonly PendingPrPost[]
@@ -220,6 +220,7 @@ export function PrThreadRow({
               submitLabel={t('common.save', 'Save')}
               submitting={actions.isEditBusy(root.id)}
               initialBody={root.body}
+              draftKey={actions.draftKey(root.id, 'edit')}
               onSubmit={async (body) => {
                 const ok = await actions.editComment(root.id, body)
                 if (ok) {
@@ -390,7 +391,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hairline: {
     position: 'absolute',
     left: PR_COMMENT_TEXT_INSET,
-    right: spacing.lg,
+    right: 0,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

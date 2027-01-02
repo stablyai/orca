@@ -4,11 +4,10 @@ import { translate } from '@/i18n/i18n'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useCornerCards } from '@/lib/notifications/corner-card-turns'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
-import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 
-/** `open` runs from Try it until its hint is answered; `outro` is the card after an answer. */
+/** `open` runs from Try it until its hint is answered; `outro` is the card after that. */
 export const useLauncherIntro = create<{
   deferred: boolean
   saving: boolean
@@ -23,10 +22,8 @@ export const useLauncherIntro = create<{
 
 /** Other one-time prompts wait their turn. */
 export function useUnifiedIntroShowing(): boolean {
-  const offered = useAppStoreKey('settings', offersUnifiedSidebar)
-  const showing = useLauncherIntro(
-    (state) => (!state.deferred && offered) || state.saving || state.open || state.outro
-  )
+  const offering = useCornerCards((state) => state.current === 'unified-sidebar-intro')
+  const showing = useLauncherIntro((state) => offering || state.saving || state.open || state.outro)
   return isMainWindow() && showing
 }
 

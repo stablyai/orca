@@ -68,6 +68,8 @@ export type CodexAppServerConnection = {
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
   captureBeforeDelete?: () => Promise<void>
+  /** Shared servers only: lets go of a thread this chat opened and no longer wants. */
+  abandon?: (threadId: string) => void
   /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections.
    *  `stuckThreadId`: a thread whose file that server holds until it exits. */
   markOutdated?: (stuckThreadId?: string) => void

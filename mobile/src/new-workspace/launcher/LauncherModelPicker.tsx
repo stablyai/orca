@@ -152,7 +152,7 @@ export function LauncherModelPicker(props: {
           {...(page === 'home'
             ? {}
             : { onBack: { label: t('common.back', 'Back'), onPress: goHome } })}
-          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
         />
         <View style={styles.pageTop} />
         <View style={searchesModels && styles.results}>

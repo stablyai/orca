@@ -393,6 +393,50 @@ describe('cleanupCompanionMembersForWorktree', () => {
     )
   })
 
+  it('keeps a worktree that someone added inside an ignored folder of a companion', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkClean, checkout, remove } = await createWorkspace('holds-worktree')
+    await fs.writeFile(path.join(webPath, '.git', 'info', 'exclude'), '.worktrees/\n')
+    const worktreesDir = path.join(checkout, '.worktrees')
+    const nested = path.join(worktreesDir, 'agents', 'helper')
+    git(checkout, 'worktree', 'add', '-b', 'helper', nested)
+    const unsaved = path.join(nested, 'unsaved.txt')
+    await fs.writeFile(unsaved, 'only copy')
+    const refusal = `web contains another registered worktree: ${nested}`
+
+    await expect(checkClean()).rejects.toThrow(refusal)
+    await expect(remove({ force: true })).rejects.toThrow(refusal)
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Registered through a link, and unreadable at the moment.
+    const alias = `${checkout}-alias`
+    await fs.symlink(worktreesDir, alias, 'junction')
+    const registration = path.join(webPath, '.git', 'worktrees', 'helper', 'gitdir')
+    const registered = await fs.readFile(registration, 'utf8')
+    await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
+    await fs.chmod(worktreesDir, 0)
+    try {
+      await expect(remove({ force: true })).rejects.toThrow(
+        'web contains another registered worktree:'
+      )
+    } finally {
+      await fs.chmod(worktreesDir, 0o755)
+      await fs.writeFile(registration, registered)
+    }
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Neither an entry without its folder nor one moved outside with a link left behind is at risk.
+    const gone = path.join(checkout, '.worktrees', 'gone')
+    git(checkout, 'worktree', 'add', '-b', 'gone', gone)
+    await fs.rm(gone, { recursive: true })
+    const outside = `${checkout}-helper`
+    await fs.rename(nested, outside)
+    await fs.symlink(outside, nested, 'junction')
+    await remove({ force: true })
+    await expectRemoved(checkout)
+    expect(await fs.readFile(path.join(outside, 'unsaved.txt'), 'utf8')).toBe('only copy')
+  })
+
   it('keeps the checkout when Git refuses the branch, even forced, and saves it on retry', async () => {
     const { webPath, createWorkspace } = await createWorkspaces()
     const { checkout, remove } = await createWorkspace('locked')

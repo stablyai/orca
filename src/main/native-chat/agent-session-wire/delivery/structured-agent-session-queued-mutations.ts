@@ -19,7 +19,6 @@ import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
-import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   journalRowReceiptResult,
@@ -89,12 +88,7 @@ export function mutateQueued<TValue>(
   )
 }
 
-type QueuedAction = {
-  envelope: AgentSessionMutationEnvelope
-  messageId: string
-  /** When set, the delete refuses unless the card still carries this body fingerprint. */
-  expectedBodyFingerprint?: string
-}
+type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
@@ -276,12 +270,12 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: QueuedAction
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
-  const { messageId } = params
+  const { messageId, expectedBodyFingerprint } = fields
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {
     method: 'agentSession.queuedMessageDelete',
-    fields: { messageId },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: () => ({ kind: 'queued-draft', messageId }),
@@ -296,30 +290,31 @@ export function deleteQueuedStructuredAgentMessage(
     },
     run: async (ctx): Promise<TurnOutcome<AgentSessionQueuedMessageDeleteResult>> => {
       const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
-      if (!row) {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'missing' } }
-      }
-      if (row.state === 'dispatched') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'dispatched' } }
-      }
-      if (row.state === 'withdrawn') {
-        return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
-      }
-      if (
-        params.expectedBodyFingerprint !== undefined &&
-        agentSessionSendBodyFingerprint(ctx.sessionId, row.body) !== params.expectedBodyFingerprint
-      ) {
-        return invalid('The queued message was edited; it was not removed.')
+      const skipped = queuedDeleteSkipDisposition(row, expectedBodyFingerprint)
+      if (skipped) {
+        return { ok: true, value: { deleted: false, messageId, disposition: skipped } }
       }
       // Withdrawal commits wake delivery; removing a returned head can unblock later cards.
       const withdrawn = await ctx.journal.queuedMessages.withdraw(
         [messageId],
         ctx.operationReceipt,
-        isSystemMailWithdrawalCaller(caller.callerKey, params.envelope.sessionId)
+        isSystemMailWithdrawalCaller(caller.callerKey, envelope.sessionId),
+        expectedBodyFingerprint
       )
-      return withdrawn.length > 0
-        ? { ok: true, value: { deleted: true, messageId } }
-        : { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      if (withdrawn.length > 0) {
+        return { ok: true, value: { deleted: true, messageId } }
+      }
+      const latest = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+      return {
+        ok: true,
+        value: {
+          deleted: false,
+          messageId,
+          disposition:
+            queuedDeleteSkipDisposition(latest, expectedBodyFingerprint) ??
+            (expectedBodyFingerprint !== undefined ? 'changed' : 'withdrawn')
+        }
+      }
     },
     // Receipt survives tombstone pruning.
     replay: (_ctx, _outcome, receipt) => {
@@ -329,5 +324,24 @@ export function deleteQueuedStructuredAgentMessage(
       return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
   }
-  return mutateQueued(context, caller, params.envelope, plan)
+  return mutateQueued(context, caller, envelope, plan)
+}
+
+function queuedDeleteSkipDisposition(
+  row: QueuedMessageRow | null,
+  expectedBodyFingerprint?: string
+): Extract<AgentSessionQueuedMessageDeleteResult, { deleted: false }>['disposition'] | null {
+  if (!row) {
+    return 'missing'
+  }
+  if (row.state === 'dispatched') {
+    return 'dispatched'
+  }
+  if (row.state === 'withdrawn') {
+    return 'withdrawn'
+  }
+  if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+    return 'changed'
+  }
+  return null
 }

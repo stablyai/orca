@@ -86,6 +86,8 @@ function githubLabel(event: GitHubTrigger['event']): string {
       return translate('bots.automations.on.githubSecurityAlert', 'On a security alert')
     case 'workflow_finished':
       return translate('bots.automations.on.githubWorkflowFinished', 'When a workflow run finishes')
+    case 'release_published':
+      return translate('bots.automations.on.githubReleasePublished', 'When a release is published')
   }
 }
 

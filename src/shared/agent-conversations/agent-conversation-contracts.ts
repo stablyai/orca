@@ -1,3 +1,4 @@
+import type { AgentSessionTurnRetryActivity } from '../agent-session/agent-session-turn-activity-wire'
 import type {
   AgentStatusState,
   AgentWorkingMode
@@ -60,6 +61,12 @@ type AgentReadEntryBody =
   | { kind: 'approval' | 'question'; text: string; pending: boolean }
   | { kind: 'error'; text: string }
 
+/** Only structured retry facts cross this boundary. Provider diagnostics can contain private text. */
+export type AgentReadRetry = Pick<
+  AgentSessionTurnRetryActivity,
+  'kind' | 'attempt' | 'maxAttempts' | 'httpStatus' | 'reason' | 'retryAt'
+>
+
 export type AgentReadResult = {
   orcaSessionId: string
   kind: AgentConversationKind
@@ -71,6 +78,8 @@ export type AgentReadResult = {
    *  `agent list`/`show` may differ. A terminal agent that exited mid-turn may keep reading
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
+  /** Live retry of the chat turn this page shows as working. Older hosts omit it. */
+  retry?: AgentReadRetry
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean

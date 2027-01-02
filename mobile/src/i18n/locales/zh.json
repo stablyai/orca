@@ -1020,8 +1020,8 @@
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
-      "reached": "{{agent}} 已达到使用上限",
-      "reachedNamed": "{{agent}} 已达到{{window}}上限",
+      "reached": "{{agent}} 已达到使用上限。",
+      "reachedNamed": "{{agent}} 已达到{{window}}上限。",
       "theAgent": "智能体",
       "windowCredits": "额外用量",
       "windowSession": "会话",
@@ -1030,7 +1030,11 @@
       "switchAccount": "切换账户",
       "accounts": "账户",
       "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "metaReset": "已重置",
+      "sessionHasReset": "{{agent}} 的会话上限已重置",
+      "weeklyHasReset": "{{agent}} 的每周上限已重置",
+      "weeklyModelHasReset": "{{agent}} 的模型每周上限已重置",
+      "creditsHasReset": "{{agent}} 的额外用量上限已重置",
+      "limitHasReset": "{{agent}} 的上限已重置",
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自动继续",
@@ -1278,7 +1282,9 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "将所选文本作为引用添加到消息中"
+      "hint": "将所选文本作为引用添加到消息中",
+      "reply": "回复",
+      "replyHint": "在消息中引用所选文本并打开键盘"
     },
     "botCards": {
       "step": {
@@ -1300,7 +1306,6 @@
         "notConnected": "未连接",
         "declined": "已拒绝",
         "waitingOn": "正在等待 {{computer}} 上的批准",
-        "couldNotReach": "无法连接到 {{name}}",
         "waiting": "正在等待回复"
       },
       "offer": {
@@ -1891,6 +1896,12 @@
       "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadShort": "下载 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "恢复 {{bot}} 之前，它不会接收消息。",
+      "unpaired": "{{host}} 不再接受此手机。",
+      "savedAt": "聊天内容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -2468,6 +2479,7 @@
       },
       "botRequest": {
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给"
       },
       "clientAsk": {
@@ -4619,13 +4631,17 @@
       "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
       "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
       "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+      "startModelProviderMissing": "{{agent}} 找不到此聊天的模型提供商。请将其重新添加到 config.toml，或开始新的聊天。",
       "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
-      "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
+      "conversationOpenElsewhere": "此聊天已在其他应用、终端或聊天中打开。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
-      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。",
+      "promptAnswerInvalidDate": "“{{field}}”需要有效日期（YYYY-MM-DD）。",
+      "promptAnswerInvalidDateTime": "“{{field}}”需要带时区偏移的有效日期和时间（YYYY-MM-DDTHH:MM:SSZ）。",
+      "promptAnswerInvalidValue": "“{{field}}”不是有效的回答。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",
@@ -4659,7 +4675,9 @@
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项",
-      "tabsAndFiles": "标签页和文件"
+      "tabsAndFiles": "标签页和文件",
+      "notPaired": "未配对",
+      "limitReached": "已达上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -5072,7 +5090,7 @@
       "historyUnusable": "无法加载此聊天",
       "hostReconciling": "Orca 重启后仍在检查此聊天",
       "messageNotSaved": "无法保存你的消息",
-      "messageTooLarge": "超过了单条消息 256 KB 的上限",
+      "messageTooLarge": "消息过长",
       "messagesUnsettled": "你之前发送的一条消息尚未确认",
       "notAvailable": "此聊天中无法使用此功能",
       "notDoneAnswer": "你的回答未发送",
@@ -5107,7 +5125,7 @@
       "savedByNewerOrca": "这些聊天由更新版本的 Orca 保存",
       "sendOutcomeLost": "Orca 无法确认你的消息已送达智能体。请查看聊天，如有需要请重新发送",
       "settleEarlierMessage": "请等待之前的消息送达，或重试该消息",
-      "shortenMessage": "请缩短或拆分后再发送",
+      "shortenMessage": "请缩短或拆分",
       "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
       "startNewChat": "请开始新的聊天以继续",
       "terminalAgentHoldsChat": "此聊天仍在终端智能体中打开",
@@ -5127,7 +5145,8 @@
       "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
       "requestLimit": "Orca 已达到请求上限。",
       "workerTaskOpen": "此对话仍有未完成的工作任务。",
-      "waitForWorkerTask": "请在该任务结束后重试。"
+      "waitForWorkerTask": "请在该任务结束后重试。",
+      "promptAnswerInvalid": "此回答无效。"
     },
     "workerAutoClose": {
       "changeFailed": "无法更改自动关闭设置。请重试。",
@@ -5451,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放文字。",
+      "footer": "每个聊天的菜单中也有“文字大小”。",
       "size": "文字大小",
+      "smaller": "缩小文字",
+      "larger": "放大文字",
+      "sizeReset": "重置",
+      "sizeEverywhere": "应用于所有聊天。",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
       "sizeSpoken": "{{size}} 磅",
@@ -6575,7 +6598,8 @@
       "connectLinear": "连接 Linear",
       "source": "创建于",
       "linearTeamsFailed": "无法加载 Linear 团队。",
-      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。"
+      "linearTeamsEmpty": "未找到 Linear 团队。请在电脑上检查 Linear 连接。",
+      "draftLoadFailed": "无法加载草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白终端"
@@ -7039,6 +7063,10 @@
       "discardChangesMessage": "对此自动化所做的未保存编辑将会丢失",
       "discard": "放弃",
       "keepEditing": "继续编辑",
+      "replaceUnsavedEditsTitle": "替换未保存的编辑？",
+      "replaceUnsavedEditsMessage": "“{{name}}”已创建，且有其他未保存的编辑。打开新草稿将替换冲突的编辑。",
+      "replaceEdits": "替换编辑",
+      "openExistingEdits": "打开现有编辑",
       "on": "开启",
       "repeats": "重复",
       "moreActions": "更多操作",
@@ -10054,6 +10082,7 @@
         "expired": "代码已过期。",
         "denied": "登录已在 GitHub 上取消。",
         "failed": "无法连接到 GitHub。",
+        "notSaved": "Orca 无法保存账户。",
         "newCode": "获取新代码",
         "useTitle": "已登录为 @{{login}}",
         "useNote": "要将此账户用于 {{bot}} 吗？",
@@ -10084,7 +10113,7 @@
       "turnOnShort": "启用"
     },
     "google": {
-      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
+      "cleanupUnconfirmed": "已删除 bot。主机上可能仍保留部分 Google 设置数据。",
       "isOn": "{{name}} 已启用 Google",
       "continuesInChat": "Google 的设置会在 {{name}} 的聊天中继续",
       "file": {
@@ -10204,7 +10233,8 @@
         "issueClosed": "议题关闭时",
         "deployFinished": "部署完成时",
         "securityAlert": "出现安全警报时",
-        "workflowFinished": "工作流运行完成时"
+        "workflowFinished": "工作流运行完成时",
+        "releasePublished": "发布新版本时"
       },
       "linear": {
         "assigned": "在 Linear 中被分配时",
@@ -10335,6 +10365,7 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
+      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",
@@ -10393,6 +10424,18 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "people": {
+      "title": "人员",
+      "admin": "管理员",
+      "member": "成员",
+      "declined": "已拒绝",
+      "emailNotSent": "邀请邮件未发送",
+      "invited": "已邀请"
+    },
+    "member": {
+      "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
+      "adminOnly": "只有管理员可以执行此操作。"
     }
   },
   "hostMutation": {
