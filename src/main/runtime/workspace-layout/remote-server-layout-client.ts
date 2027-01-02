@@ -89,6 +89,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   }
 
   isPureClientEnvironment = (envId: string): boolean => this.pureClientEnvs.has(envId)
+  listPureClientEnvironments = (): Iterable<string> => this.pureClientEnvs.keys()
   isPureClientHost = (hostId: ExecutionHostId): boolean => {
     const envId = environmentIdOfHost(hostId) ?? ''
     return this.isPureClientEnvironment(envId) || this.partitions.activePureEnvs.has(envId)

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -22,6 +22,8 @@ import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-co
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../orca-runtime'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
+import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
+import { forgetServersExcept } from '../workspace-layout/remote-server-removed-servers'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
 const ENV = 'wsl:Ubuntu'
@@ -130,6 +132,7 @@ async function twoWindowsOnOneServerWorkspace() {
     model.workspaces[WS]!.groups.find((group) => group.tabOrder.includes(tabId))!.id
   sent.length = 0
   return {
+    layouts: runtime.parts.layout.remoteServerLayouts,
     windowKey,
     sent,
     tabs: { main: mainTab!, a: tabA!, b: tabB! },
@@ -143,6 +146,14 @@ async function twoWindowsOnOneServerWorkspace() {
       onStatus({ ...status(true), retired: true, verification: 'blocked' })
       groups.noteLayoutCommitted()
       await runtime.parts.window.windowOwnership.reconcileMembershipNow()
+    },
+    connectServer: (environmentId: string) => onStatus({ ...status(true), environmentId }),
+    retireServer: (environmentId: string) =>
+      onStatus({ ...status(true), environmentId, retired: true, verification: 'blocked' }),
+    serversReadForBrowserTab: (tabId: string) => {
+      const read = vi.spyOn(runtime.parts.layout.remoteServerLayouts, 'readWorkspace')
+      resolveBrowserTargetOwnerWindowKey(runtime, { worktreeId: WS, tabId })
+      return read.mock.calls.map(([workspace]) => workspace)
     },
     loseLayoutSupport: () => onStatus(status(false)),
     send: (
@@ -230,4 +241,42 @@ it.each([
   await retireThenCommit(manualDisconnect)
   expect(ownerOfGroup(group)).toBe(manualDisconnect ? MAIN_WINDOW_KEY : windowKey)
   expect(isWindowOpen(windowKey)).toBe(!manualDisconnect)
+})
+
+it.each([0, 3])(
+  'looks for a browser tab only on connected servers, with %i others waiting to reconnect',
+  async (waiting) => {
+    const { connectServer, retireServer, serversReadForBrowserTab } =
+      await twoWindowsOnOneServerWorkspace()
+    connectServer('connected')
+    for (let index = 0; index < waiting; index += 1) {
+      connectServer(`waiting-${index}`)
+      retireServer(`waiting-${index}`)
+    }
+    expect(serversReadForBrowserTab('unknown-tab')).toEqual([
+      composeWorktreeHostIdentity(toRuntimeExecutionHostId('connected'), WS),
+      REMOTE_WS
+    ])
+  }
+)
+
+it('keeps a server connected after the saved list was read, and drops it once retired and removed', async () => {
+  const { layouts, connectServer, retireServer } = await twoWindowsOnOneServerWorkspace()
+  const added = toRuntimeExecutionHostId('added')
+  const streamed: string[] = []
+  connectServer('added')
+  layouts.subscribeForWindow({
+    environmentId: 'added',
+    subscriptionId: 'main-added',
+    windowKey: MAIN_WINDOW_KEY,
+    emit: (frame) => void streamed.push(frame.type)
+  })
+  await forgetServersExcept(layouts, (id) => id === ENV)
+  expect(streamed).toEqual(['snapshot'])
+  expect(layouts.hasWorkspace(composeWorktreeHostIdentity(added, WS))).toBe(true)
+
+  retireServer('added')
+  expect(layouts.isPureClientHost(added)).toBe(true)
+  await forgetServersExcept(layouts, (id) => id === ENV)
+  expect(layouts.isPureClientHost(added)).toBe(false)
 })
