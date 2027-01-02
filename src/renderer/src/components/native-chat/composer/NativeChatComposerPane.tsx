@@ -32,7 +32,6 @@ import { useNativeChatStructuredComposerSend } from './submit/use-native-chat-st
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-composer-app-menu-selection'
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
-import { useNativeChatSideChatNotices } from './pickers/use-native-chat-side-chat-command'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -310,8 +309,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setCaret
     })
 
-    const sideChatWaits = !pending && !launchPrompt && !editSession && sideChatOpening(draft)
-    const shownNotices = useNativeChatSideChatNotices(up.notices, sideChatWaits)
     const { sendHeld, ...sendButton } = nativeChatComposerSendState({
       agent,
       draft,
@@ -328,7 +325,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       goalMode: goalMode.active,
       ...mentions.sendHold,
       ...orcaAway?.sendHold,
-      sideChatOpening: sideChatWaits,
+      sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
 
@@ -424,7 +421,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       : imageOwner?.runtimeContext
         ? getRuntimeTargetHostId(imageOwner.runtimeContext.target)
         : undefined
-    const hasNotices = shownNotices.length > 0
+    const hasNotices = up.notices.length > 0
     useLayoutEffect(() => {
       const sibling = root.current?.parentElement
       if (sibling?.hasAttribute('data-native-chat-composer-dock-sibling')) {
@@ -446,7 +443,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             autocomplete={mentions.autocomplete}
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
-            notices={shownNotices}
+            notices={up.notices}
             numberImages={Boolean(structuredTransport)}
             acceptsImages={acceptsImages}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}

@@ -11,7 +11,6 @@ import {
   X
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
@@ -135,9 +134,7 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
               ? MonitorUp
               : notice.kind === 'chat-share'
                 ? Users
-                : notice.kind === 'progress'
-                  ? LoadingSpinner
-                  : Paperclip
+                : Paperclip
   const detailsLabel = t('components.native-chat.notices.details', 'Details')
   const dismissLabel = t('components.native-chat.notices.dismiss', 'Dismiss')
   const controls =
