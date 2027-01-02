@@ -3,6 +3,13 @@ import type {
   AgentSessionSubscribeEvent
 } from '#shared/agent-session/agent-session-wire'
 import type { Subscriber } from './agent-session-subscribe-input'
+import {
+  saveUpdateSuggestions,
+  suggestionPosition,
+  takeUpdateSuggestions,
+  type SuggestionJournal,
+  type SavedSuggestion
+} from './agent-session-prompt-suggestion-update'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import { rememberLatestPerSession } from './structured-agent-session-activity-retention'
 
@@ -18,10 +25,25 @@ type PromptSuggestionDeliveryPort = {
 export class AgentSessionPromptSuggestionDelivery {
   private readonly bySession = new Map<string, AgentSessionPromptSuggestion>()
   private readonly wanted = new Set<string>()
+  private readonly restored = new Map<string, SavedSuggestion>()
 
   constructor(private readonly port: PromptSuggestionDeliveryPort) {}
 
+  async restoreAfterUpdate(directory: string): Promise<void> {
+    for (const entry of await takeUpdateSuggestions(directory)) {
+      this.restored.set(entry.sessionId, entry)
+    }
+  }
+
+  saveForUpdate(
+    directory: string,
+    readJournal: (id: string) => SuggestionJournal | undefined
+  ): Promise<void> {
+    return saveUpdateSuggestions(directory, this.bySession, readJournal).catch(() => {})
+  }
+
   publish(sessionId: string, suggestion: AgentSessionPromptSuggestion | null): void {
+    this.restored.delete(sessionId)
     // A clear always goes out: a reader may hold one this map already evicted.
     if (suggestion && this.bySession.get(sessionId)?.id === suggestion.id) {
       return
@@ -33,7 +55,14 @@ export class AgentSessionPromptSuggestionDelivery {
   }
 
   /** Restates the retained value after the opening frames; a resumed reader may hold a stale one. */
-  opened(subscriber: Subscriber): void {
+  opened(subscriber: Subscriber, journal: SuggestionJournal): void {
+    const saved = this.restored.get(subscriber.sessionId)
+    if (saved && subscriber.showsPromptSuggestions) {
+      this.restored.delete(subscriber.sessionId)
+      if (saved.position === suggestionPosition(journal)) {
+        rememberLatestPerSession(this.bySession, subscriber.sessionId, saved.suggestion)
+      }
+    }
     this.send(subscriber, this.bySession.get(subscriber.sessionId) ?? null)
     this.reconcile(subscriber.sessionId)
   }

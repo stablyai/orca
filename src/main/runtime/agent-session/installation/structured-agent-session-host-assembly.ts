@@ -277,6 +277,9 @@ export async function installOnJournal(
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
+  if (!store.readOnly) {
+    await host.restorePromptSuggestionsAfterUpdate()
+  }
   // Relayed output is acked once the writes covering it landed; streamed text is flushed only on
   // ask. A forced ack (the daemon's ask, a hand-off) saves all streamed text, deferrable included.
   installProviderRelayDurability((sessionId, force) =>

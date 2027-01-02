@@ -143,7 +143,7 @@ export class AgentSessionSubscribers {
           })
       await followSubscriberFrame(opened, () => this.sendLiveTail(subscriber, journal, input.fence))
     })
-    this.promptSuggestions.opened(subscriber)
+    this.promptSuggestions.opened(subscriber, journal)
     this.contextUsage.opened(subscriber)
     const { sessionId, id } = subscriber
     return () => this.close(sessionId, id)

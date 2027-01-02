@@ -16,6 +16,37 @@ import {
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
+it('keeps the pending Codex suggestion across an update without replaying it on a normal quit', async () => {
+  const rig = await createRestTestRig()
+  try {
+    expect(await rig.host.attach(REST_TEST_CALLER, hostTestAttachParams(null))).toMatchObject({
+      ok: true
+    })
+    rig.host.publishPromptSuggestion(SESSION, { id: 'prediction', text: 'Run the tests' })
+    for (const trigger of ['update', 'quit'] as const) {
+      await rig.host.flushAllStreamedEvents({ trigger })
+      const restarted = await rig.restart()
+      await restarted.restorePromptSuggestionsAfterUpdate()
+      const result = Promise.withResolvers<string | null>()
+      const close = await restarted.subscribe({
+        id: 'reader',
+        sessionId: SESSION,
+        showsPromptSuggestions: true,
+        emit: (event) => {
+          if (event.type === 'batch' && event.promptSuggestion !== undefined) {
+            result.resolve(event.promptSuggestion?.text ?? null)
+          }
+        }
+      })
+      expect(await result.promise.finally(close)).toBe(
+        trigger === 'update' ? 'Run the tests' : null
+      )
+    }
+  } finally {
+    await rig.dispose()
+  }
+})
+
 it('keeps idle agents attached and cancels a fenced stop when the provider wakes', async () => {
   let confirm = async (): Promise<AgentSessionIdleConfirmation> => 'idle'
   const rig = await createQueuedMessageTestRig({

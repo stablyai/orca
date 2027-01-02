@@ -336,8 +336,20 @@ export class StructuredAgentSessionHost {
     ;[this.usageLimitContinue, this.idleCompaction, this.checkpoints].forEach((d) => d.dispose())
   }
 
+  restorePromptSuggestionsAfterUpdate(): Promise<void> {
+    return this.clientDelivery.subscribers.promptSuggestions.restoreAfterUpdate(
+      this.deps.journalDatabase.stateDirectory
+    )
+  }
+
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
     this.stopDelivery()
+    if (options?.trigger === 'update' && !this.deps.store.readOnly) {
+      await this.clientDelivery.subscribers.promptSuggestions.saveForUpdate(
+        this.deps.journalDatabase.stateDirectory,
+        (id) => (this.deps.ephemeralSession?.(id) ? undefined : this.sessions.get(id)?.journal)
+      )
+    }
     await flushStructuredAgentSessionHost({
       ...this.lifetimeContext(),
       ...this.collaborators(),
