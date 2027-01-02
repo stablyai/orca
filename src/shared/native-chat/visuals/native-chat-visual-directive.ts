@@ -291,7 +291,7 @@ export function nativeChatVisualDirectiveLines(text: string): string[] {
   })
 }
 
-/** Collect visual filenames referenced outside fenced code blocks in message text. */
+/** Collect visual filenames referenced outside fenced code blocks, least recently shown first. */
 export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
@@ -299,6 +299,7 @@ export function collectNativeChatVisualFiles(text: string, out: Set<string>): vo
   for (const line of nativeChatVisualDirectiveLines(text)) {
     const parsed = parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
+      out.delete(parsed.file)
       out.add(parsed.file)
     }
   }

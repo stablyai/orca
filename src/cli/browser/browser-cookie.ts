@@ -2,7 +2,6 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
 import {
-  getOptionalStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag,
@@ -30,7 +29,7 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
 export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
   ...BROWSER_COOKIE_IMPORT_HANDLERS,
   'cookie get': async ({ flags, client, cwd, json }) => {
-    const url = getOptionalStringFlag(flags, 'url')
+    const url = getPresentNonBlankStringFlag(flags, 'url')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.cookie.get', {
       url,

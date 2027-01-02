@@ -8,6 +8,8 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { skillScanWithoutPaths } from '../skills/skill-scan-without-paths'
 import { botHomeFolder } from '../workspaces/bot-home'
+import type { OrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
+import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import {
   matesComputer,
@@ -18,6 +20,7 @@ import {
   team,
   type Rig
 } from './team-member-rig.test-support'
+import { botShareOwnLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareTools } from './bot-share-connector-views'
 import { botShareScopedView } from './bot-share-scoped-view'
 import { rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
@@ -54,7 +57,10 @@ function withOwnersProjects(r: Rig): void {
   vi.spyOn(r.runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(as(repos))
   vi.spyOn(r.runtime.parts.catalog, 'listRepos').mockReturnValue(as(repos))
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  installOrcaServerSignIn(null)
+})
 
 describe("a shared bot's settings", () => {
   it('changes and reads none of the settings somebody with full access does', async () => {
@@ -386,5 +392,124 @@ describe("a shared bot's settings", () => {
     save.mockRestore()
     await setLevel(r, 'admin')
     expect(roles.accessOf(TEAMMATE)).toBe('full')
+  })
+})
+
+describe('who has the bot', () => {
+  it('lets an Admin add and take off Members alone', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const shares = () =>
+      r.runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const idOf = (email: string) => shares().find((share) => share.email === email)?.shareId
+    const mate = await matesComputer(r)
+    const add = (email: string) => mate.call('bots.teamShares.add', { botId, emails: [email] })
+    const take = (shareId?: string) => mate.call('bots.teamShares.remove', { botId, shareId })
+    levels.released = false
+    expect(await add('no@example.com')).toMatchObject({ ok: false })
+    levels.released = true
+
+    expect(await add('kim@example.com')).toMatchObject({
+      ok: true,
+      result: { bot: { shareViewer: { people: expect.any(Array) } } }
+    })
+    const kim = shares().find((share) => share.email === 'kim@example.com')
+    expect(kim).toMatchObject({ level: 'member', addedBy: { email: expect.any(String) } })
+    // What an Admin reads leaves out who added whom, and everybody's chats.
+    const read = JSON.stringify(await mate.call('bots.list'))
+    expect(read).toContain('kim@example.com')
+    expect(read).not.toContain('addedBy')
+
+    const other = shares().find(
+      (share) => share.kind === 'account' && share.accountId !== TEAMMATE.accountId
+    )
+    expect(other && botShareOwnLevel(other)).toBe('admin')
+    const before = shares().length
+    expect(await take(other?.shareId)).toMatchObject({ ok: false })
+    expect(shares()).toHaveLength(before)
+    const own = { botId, shareId: idOf('kim@example.com'), level: 'admin' }
+    expect(await mate.call('bots.teamShares.setLevel', own)).toMatchObject({ ok: false })
+    expect(await take(kim?.shareId)).toMatchObject({ ok: true })
+    expect(shares()).toHaveLength(before - 1)
+
+    await setLevel(r, 'member')
+    expect(await add('no@example.com')).toMatchObject(refusedAsMember)
+    expect(JSON.stringify(await mate.call('bots.list'))).not.toContain('"people"')
+  })
+
+  it('changes nothing for an Admin made a Member while the change waits to be saved', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const shares = () => records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const row = { kind: 'account' as const, level: 'member' as const, addedAt: 1 }
+    const kim = { ...row, shareId: 'kim', accountId: 'usr_kim', email: 'kim@example.com' }
+    const lee = { ...row, shareId: 'lee', accountId: 'usr_lee', email: 'lee@example.com' }
+    await records.update(botId, (saved) => ({
+      shares: [...(saved.shares ?? []), kim, { ...lee, declinedAt: 2 }]
+    }))
+    const mate = await matesComputer(r)
+    const update = records.update.bind(records)
+    for (const [method, params] of [
+      ['add', { emails: ['new@example.com'] }],
+      ['resend', { shareId: 'lee' }],
+      ['remove', { shareId: 'kim' }]
+    ] as const) {
+      await setLevel(r, 'admin')
+      const before = shares().map(({ shareId }) => shareId)
+      let saving: ReturnType<typeof update> | undefined
+      vi.spyOn(records, 'update').mockImplementationOnce(async (...change) => {
+        await update(botId, (saved) => ({
+          shares: saved.shares?.map((share) =>
+            share.kind === 'account' && share.accountId === TEAMMATE.accountId
+              ? { ...share, level: 'member' }
+              : share
+          )
+        }))
+        saving = update(...change)
+        return saving
+      })
+      // Their connection ends with the level, so how the change itself went is asked of the host.
+      await mate.call(`bots.teamShares.${method}`, { botId, ...params }).catch(() => null)
+      await expect(saving, method).rejects.toThrow('Only an Admin can do this.')
+      expect(
+        shares().map(({ shareId }) => shareId),
+        method
+      ).toEqual(before)
+    }
+  })
+
+  it('leaves whoever has the bot in any way as they are when an Admin adds them', async () => {
+    const r = await rigByHand()
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    const shares = () => records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const row = { kind: 'account' as const, addedAt: 1 }
+    await records.update(botId, (saved) => ({
+      shares: [
+        ...(saved.shares ?? []),
+        { ...row, shareId: 'team-k-kim', accountId: 'usr_kim', email: 'kim@example.com' },
+        { ...row, shareId: 'lee', accountId: 'usr_lee', email: 'lee@example.com', declinedAt: 2 },
+        { kind: 'invite', shareId: 'asked', email: 'asked@example.com', addedAt: 1 }
+      ]
+    }))
+    const before = shares()
+    const mate = await matesComputer(r)
+    const listed = before.map(({ email }) => email)
+    const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
+    // The owner's sign-in loads on first use, as right after a start.
+    const status = () => ({ state: 'signed-in', email: 'Owner@example.com' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add reads only the status.
+    const signIn = { status, dispose: () => undefined } as unknown as OrcaServerSignIn
+    installOrcaServerSignIn(async () => signIn)
+    expect(await add([...listed, 'owner@example.com'])).toMatchObject({ ok: false })
+    expect(await add([...listed, 'new@example.com'])).toMatchObject({ ok: true })
+    expect(shares().slice(0, -1)).toEqual(before)
+    expect(shares().at(-1)).toMatchObject({ email: 'new@example.com', level: 'member' })
+    for (const method of ['remove', 'resend']) {
+      const team = { botId, shareId: 'team-k-kim' }
+      expect(await mate.call(`bots.teamShares.${method}`, team)).toMatchObject({ ok: false })
+    }
+    expect(shares().slice(0, -1)).toEqual(before)
   })
 })
