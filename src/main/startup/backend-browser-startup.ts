@@ -131,15 +131,12 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
-      const [
-        { browserSshTargetIds, setBrowserSshTargets },
-        { setHostedSshBrowserRouteFactory },
-        { hostedSshRoute }
-      ] = await Promise.all([
-        import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
-        import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
-        import('../backend-desktop/backend-hosted-ssh-route')
-      ])
+      const [{ setBrowserSshTargets }, { setHostedSshBrowserRouteFactory }, { hostedSshRoute }] =
+        await Promise.all([
+          import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
+          import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
+          import('../backend-desktop/backend-hosted-ssh-route')
+        ])
       if (disposed) {
         return
       }
@@ -147,16 +144,19 @@ export function startBackendBrowserStartup(
       setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
         hostedSshRoute(backend, targetId, {
           onEndpoint,
-          onGone: () =>
+          onGone: () => {
             void import('../ipc/ssh/ssh-electron-desktop-host')
               .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
-              .catch((e) => console.warn('[browser] Failed to clear removed SSH storage', e))
+              .catch((error) =>
+                console.warn('[browser] Failed to clear removed SSH storage', error)
+              )
+          }
         })
       )
-      disposeSsh = () => (
-        setHostedSshBrowserRouteFactory(undefined),
+      disposeSsh = () => {
+        setHostedSshBrowserRouteFactory(undefined)
         setBrowserSshTargets(undefined)
-      )
+      }
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
@@ -165,7 +165,7 @@ export function startBackendBrowserStartup(
         allowUnreadKeychain: false,
         routeMaintenance: await routeMaintenance,
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
-        listLocalSshTargetIds: () => browserSshTargetIds()
+        listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
       })
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)

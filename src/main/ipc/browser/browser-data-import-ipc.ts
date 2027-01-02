@@ -1,4 +1,3 @@
-import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
 import type { InstalledImportRun } from '../../browser/import/browser-import-run'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -21,6 +20,11 @@ import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { translateMain } from '../../i18n/main-i18n'
+
+async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
+  const { getSshConnectionStore } = await import('../ssh/ssh')
+  return getSshConnectionStore()?.getTarget(targetId) !== undefined
+}
 
 const running = new WeakMap<Electron.WebContents, Map<string, AbortController>>()
 
@@ -389,7 +393,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
           },
           {
             renderer: event.sender,
-            isRegisteredSshTarget: (targetId) => isRegisteredSshTarget(targetId, controller.signal),
+            isRegisteredSshTarget,
             run,
             signal: controller.signal
           }

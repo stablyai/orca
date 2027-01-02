@@ -58,7 +58,7 @@ export type BackendDesktopCoreClient = {
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string, signal?: AbortSignal): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
-  listLocalSshTargetIds(signal?: AbortSignal): Promise<ListLocalSshTargetIdsResult>
+  listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
   watchSavedBrowserTabs(watching: boolean): Promise<void>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
   canStopAllSessions(): Promise<boolean>
@@ -78,7 +78,7 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    if (call.call === 'getSshTarget' || call.call === 'listLocalSshTargetIds') {
+    if (call.call === 'getSshTarget') {
       const limit = AbortSignal.timeout(60_000)
       return backend.readRuntimeControl(
         BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
@@ -211,8 +211,8 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
-    async listLocalSshTargetIds(signal) {
-      const raw = await invoke({ call: 'listLocalSshTargetIds' }, signal)
+    async listLocalSshTargetIds() {
+      const raw = await invoke({ call: 'listLocalSshTargetIds' })
       const parsed = ListLocalSshTargetIdsResultSchema.safeParse(raw)
       if (!parsed.success) {
         throw new Error('Backend returned an invalid SSH target id list.')

@@ -444,10 +444,10 @@ function fakeSshBackend(
     },
     backend: {
       getConnectionState: () => state,
-      onConnectionStateChanged: (l: (next: typeof state) => void) => (
-        listeners.add(l),
-        () => listeners.delete(l)
-      ),
+      onConnectionStateChanged: (listener: (next: typeof state) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
       callRuntimeControl: async (_method: string, params: unknown) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted browser call shape in test.
         const req = params as { op: string; targetId?: string }
@@ -524,8 +524,9 @@ it('waits or fails closed when the backend is away and pins replacement proxy ce
   } = {}
   const session = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test inspects only the installed cert verifier.
-    setCertificateVerifyProc: ((p: typeof certCheck.fn) =>
-      void (certCheck.fn = p)) as Electron.Session['setCertificateVerifyProc'],
+    setCertificateVerifyProc: ((verify: typeof certCheck.fn) => {
+      certCheck.fn = verify
+    }) as Electron.Session['setCertificateVerifyProc'],
     setProxy: async (cfg: { proxyRules: string; proxyBypassRules: string }) => {
       rules = cfg.proxyRules
       bypass = cfg.proxyBypassRules
