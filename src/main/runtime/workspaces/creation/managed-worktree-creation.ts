@@ -1,4 +1,5 @@
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import { traceCreate, traceCreateGroup } from '../../../observability/runtime-worktree-create-trace'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -36,7 +37,13 @@ export class ManagedWorktreeCreation {
     private readonly remoteFetches: RuntimeRemoteFetchController
   ) {}
 
-  async create(args: RuntimeManagedWorktreeCreateArgs): Promise<CreateWorktreeResult> {
+  create(args: RuntimeManagedWorktreeCreateArgs): Promise<CreateWorktreeResult> {
+    return traceCreateGroup('managed', () => this.createManaged(args))
+  }
+
+  private async createManaged(
+    args: RuntimeManagedWorktreeCreateArgs
+  ): Promise<CreateWorktreeResult> {
     // Re-arm a consumed checkout after terminal startup, including failed creates.
     const rearm: PreparationRearmHolder = { fire: () => {} }
     try {
@@ -64,14 +71,16 @@ export class ManagedWorktreeCreation {
       args.startupSessionOptions ?? args.startupLaunchPreferences
     )
 
-    const repo = await this.host.resolveRepo(args.repoSelector)
+    const repo = await traceCreate('resolve_repo', () => this.host.resolveRepo(args.repoSelector))
     // Before the plugin hook, the first thing a create runs.
     assertWslMoveRepoWritable(store, repo)
     assertWorkspaceCreateNotInOfflineWsl(repo, store.getSettings())
     return withProjectWorktreeCreate(repo, async () => {
-      const { applyWorkspaceCreatePluginHook } =
-        await import('../../../plugins/hooks/workspace-create-plugin-hook')
-      const request = await applyWorkspaceCreatePluginHook(args, repo)
+      const request = await traceCreate('plugin_hook', async () => {
+        const { applyWorkspaceCreatePluginHook } =
+          await import('../../../plugins/hooks/workspace-create-plugin-hook')
+        return applyWorkspaceCreatePluginHook(args, repo)
+      })
       // Listed from here: a create refused before its project resolved has nothing to show.
       const creation = this.host.getLifecycle()?.openCreate({
         creationId: request.creationId,
@@ -102,16 +111,20 @@ export class ManagedWorktreeCreation {
       { resolveManagedWorktreeCreateStartup },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
-    ] = await Promise.all([
-      import('../startup/managed-worktree-create-startup'),
-      import('../startup/workspace-create-activation'),
-      import('../../../workspaces/creation/worktree-create-execution-host-route')
-    ])
-    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
-      agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
-      draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
+    ] = await traceCreate('load_startup', () =>
+      Promise.all([
+        import('../startup/managed-worktree-create-startup'),
+        import('../startup/workspace-create-activation'),
+        import('../../../workspaces/creation/worktree-create-execution-host-route')
+      ])
+    )
+    const startup = await traceCreate('resolve_startup', () => {
+      const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
+        agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
+        draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
+      })
+      return refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     })
-    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,
@@ -124,10 +137,12 @@ export class ManagedWorktreeCreation {
       args.lineage || args.comment ? { ...args.lineage, comment: args.comment } : undefined
     // Match IPC routing: executionHostId-only SSH repos must not create locally.
     const createRoute = resolveWorktreeCreateRoute(repo)
+    const resolveParent = () =>
+      traceCreate('resolve_parent', () => this.host.lineage.resolve(lineageInput, repo))
     if (isFolderRepo(repo)) {
       const folderLineage =
         !args.botOwner || (!args.orchestrationProvenance && lineageInput?.orchestrationContext)
-          ? await this.host.lineage.resolve(lineageInput, repo).catch(() => undefined)
+          ? await resolveParent().catch(() => undefined)
           : undefined
       events.begin(repo.path, { isFolder: true })
       // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
@@ -157,19 +172,17 @@ export class ManagedWorktreeCreation {
         }
       })
     }
-    const lineageResolution = await this.host.lineage
-      .resolve(lineageInput, repo)
-      .catch(async (error: unknown) => {
-        if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
-          const { formatAmbiguousCwdParentMessage } =
-            await import('../lineage/runtime-worktree-lineage-resolution')
-          throw new RuntimeLineageError(
-            error.code,
-            formatAmbiguousCwdParentMessage(args.startupAgent ?? args.createdWithAgent)
-          )
-        }
-        throw error
-      })
+    const lineageResolution = await resolveParent().catch(async (error: unknown) => {
+      if (error instanceof RuntimeLineageError && error.code === LINEAGE_PARENT_AMBIGUOUS) {
+        const { formatAmbiguousCwdParentMessage } =
+          await import('../lineage/runtime-worktree-lineage-resolution')
+        throw new RuntimeLineageError(
+          error.code,
+          formatAmbiguousCwdParentMessage(args.startupAgent ?? args.createdWithAgent)
+        )
+      }
+      throw error
+    })
     const stampedArgs = withLineageProvenance(args, lineageResolution)
     if (createRoute.kind === 'runtime') {
       throw new ExecutionHostNotDispatchableError(createRoute.hostId)
@@ -185,12 +198,14 @@ export class ManagedWorktreeCreation {
       { buildRuntimeSetupReceipt, prepareRuntimeLocalWorktreeSetup },
       { notifyLineageRepos },
       { observeSetupForCallersAgent, startRuntimeLocalWorktreeTerminals }
-    ] = await Promise.all([
-      import('./runtime-local-worktree-create'),
-      import('./runtime-local-worktree-setup'),
-      import('../../../workspaces/catalog/worktree-lineage-change-notification'),
-      import('../startup/runtime-local-worktree-terminal-startup')
-    ])
+    ] = await traceCreate('load_checkout', () =>
+      Promise.all([
+        import('./runtime-local-worktree-create'),
+        import('./runtime-local-worktree-setup'),
+        import('../../../workspaces/catalog/worktree-lineage-change-notification'),
+        import('../startup/runtime-local-worktree-terminal-startup')
+      ])
+    )
     const localCreate = await createRuntimeLocalManagedWorktree({
       request: stampedArgs,
       repo,
@@ -220,7 +235,7 @@ export class ManagedWorktreeCreation {
       worktree.hostId === repoHostId ? worktree : { ...worktree, hostId: repoHostId }
     )
 
-    const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
+    const preparedSetup = await traceCreate('prepare_setup', prepareRuntimeLocalWorktreeSetup, {
       request: args,
       repo,
       worktreePath,
@@ -252,7 +267,7 @@ export class ManagedWorktreeCreation {
       startup: startup.effectiveStartup,
       createdWithAgent: startup.effectiveCreatedWithAgent
     })
-    const terminalResult = await startRuntimeLocalWorktreeTerminals({
+    const terminalResult = await traceCreate('terminals', startRuntimeLocalWorktreeTerminals, {
       request,
       repo,
       worktree,

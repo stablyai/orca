@@ -14,6 +14,7 @@ import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
+import { traceCreate } from '../../../observability/runtime-worktree-create-trace'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -136,7 +137,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     await resolveCreateWorkspaceRoot(repo, pathSettings)
   }
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
-  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
+  if ((await traceCreate('read_hooks', () => getEffectiveHooksAsync(repo)))?.scripts.setup) {
     try {
       shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
     } catch (error) {
@@ -149,10 +150,12 @@ async function performRuntimeLocalWorktreeCreate<T>(
       throw error
     }
   }
+  const resolveWorkspaceRoot = () =>
+    traceCreate('resolve_workspace_root', () => computeWorkspaceRootAsync(repo.path, pathSettings))
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
-    ? await computeWorkspaceRootAsync(repo.path, pathSettings)
+    ? await resolveWorkspaceRoot()
     : undefined
   if (taskFolderWorkspaceRoot) {
     assertTaskFolderGitMembersShareRootFilesystem(
@@ -164,23 +167,21 @@ async function performRuntimeLocalWorktreeCreate<T>(
   // Overlap independent username/base reads to remove one serial Git/config round trip.
   const usernamePromise =
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
-      ? resolveLocalGitUsername(repo, store)
+      ? traceCreate('resolve_username', () => resolveLocalGitUsername(repo, store))
       : Promise.resolve('')
-  const chosenBasePromise = taskFolderAnchorBases(
-    repo.path,
-    anchorMemberPlan?.anchor,
-    request,
-    worktreeGitOptions
-  ).then(({ anchorOverrideBase, anchorDefaultBase }) =>
-    resolveLocalWorktreeCreateBase({
-      repoPath: repo.path,
-      requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
-      repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-      resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-      explicitBaseHint: 'pass an explicit --base-branch',
-      gitOptions: worktreeGitOptions,
-      probes: args
-    })
+  const chosenBasePromise = traceCreate('resolve_base', () =>
+    taskFolderAnchorBases(repo.path, anchorMemberPlan?.anchor, request, worktreeGitOptions).then(
+      ({ anchorOverrideBase, anchorDefaultBase }) =>
+        resolveLocalWorktreeCreateBase({
+          repoPath: repo.path,
+          requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
+          repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+          resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
+          explicitBaseHint: 'pass an explicit --base-branch',
+          gitOptions: worktreeGitOptions,
+          probes: args
+        })
+    )
   )
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
@@ -189,7 +190,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     )
   }
   const { baseBranch, trackingBase, refreshResult } = chosenBase
-  const base = await resolveRuntimeLocalWorktreeCreateBase({
+  const base = await traceCreate('resolve_tracking_base', resolveRuntimeLocalWorktreeCreateBase, {
     repoPath: repo.path,
     baseBranch,
     localWorktreeGitOptions: worktreeGitOptions,
@@ -212,8 +213,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
-  const workspaceRoot =
-    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, pathSettings))
+  const workspaceRoot = taskFolderWorkspaceRoot ?? (await resolveWorkspaceRoot())
   const resolveCandidate = () =>
     args.timing.time('resolve_name', () =>
       resolveRuntimeLocalWorktreeCreateCandidate({
