@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { useAppStore } from '@/store'
 import {
   getTaskPageGitHubPendingCreatedIssue,
@@ -239,51 +240,148 @@ describe('materializeTaskPageItemList with a created issue', () => {
     {
       name: 'created on the first copy, only the second returned',
       createdHost: 'local' as const,
-      returnedHosts: ['ssh:remote'] as const,
-      expectPending: true
+      refreshes: [
+        {
+          returnedHosts: ['ssh:remote'] as const,
+          expectHosts: ['local'] as const,
+          expectPending: true
+        }
+      ]
     },
     {
       name: 'created on the first copy, both returned, then refreshed again',
       createdHost: 'local' as const,
-      returnedHosts: ['local', 'ssh:remote'] as const,
-      expectPending: false,
-      refreshAgain: true
+      refreshes: [
+        {
+          returnedHosts: ['local', 'ssh:remote'] as const,
+          expectHosts: ['local'] as const,
+          expectTitle: 'Search row from local',
+          expectPending: false
+        },
+        {
+          returnedHosts: ['local', 'ssh:remote'] as const,
+          expectHosts: ['local'] as const,
+          expectPending: false
+        }
+      ]
     },
     {
       name: 'created on the second copy, only the first returned',
       createdHost: 'ssh:remote' as const,
-      returnedHosts: ['local'] as const,
-      expectPending: true
+      refreshes: [
+        {
+          returnedHosts: ['local'] as const,
+          expectHosts: ['ssh:remote'] as const,
+          expectPending: true
+        }
+      ]
+    },
+    {
+      name: 'created on the first copy, closed from details, only the second returned',
+      createdHost: 'local' as const,
+      closeFromDetails: true,
+      refreshes: [
+        {
+          returnedHosts: ['ssh:remote'] as const,
+          expectHosts: [] as const,
+          expectPending: true
+        }
+      ]
+    },
+    {
+      name: 'created on the first copy, closed from details, neither returned then both',
+      createdHost: 'local' as const,
+      closeFromDetails: true,
+      refreshes: [
+        {
+          returnedHosts: [] as const,
+          expectHosts: [] as const,
+          expectPending: true
+        },
+        {
+          returnedHosts: ['local', 'ssh:remote'] as const,
+          expectHosts: ['local'] as const,
+          expectProjectedState: 'closed' as const,
+          expectPending: false
+        }
+      ]
+    },
+    {
+      name: 'shown on page one from the first copy while a later page also holds the second copy',
+      previousHosts: ['local', 'local', 'ssh:remote'] as const,
+      refreshes: [
+        {
+          returnedHosts: ['local', 'ssh:remote'] as const,
+          expectHosts: ['local'] as const,
+          expectPending: false
+        }
+      ]
     }
   ])(
-    'keeps a created issue on its creating host when two copies share a repo id ($name)',
-    ({ createdHost, returnedHosts, expectPending, refreshAgain }) => {
-      const created = { ...workItem(51, '2026-01-07T00:00:00Z'), repoHostId: createdHost }
-      registerCreated(created)
-      const networkItems = returnedHosts.map((repoHostId) => ({
-        ...workItem(51, '2026-01-07T00:00:00Z'),
-        repoHostId,
-        title: `Search row from ${repoHostId}`
-      }))
-      const firstRefresh = materializeTaskPageItemList({
-        networkItems,
-        previousItems: [created],
-        queryKey: QUERY,
-        pageIndex: 0
-      })
-      expect(firstRefresh.map((row) => row.repoHostId)).toEqual([createdHost])
-      expect(Boolean(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:51'))).toBe(
-        expectPending
-      )
-      if (refreshAgain) {
-        expect(firstRefresh[0]?.title).toBe(`Search row from ${createdHost}`)
-        const secondRefresh = materializeTaskPageItemList({
+    'keeps an issue on its host when two copies share a repo id ($name)',
+    ({ createdHost, closeFromDetails, previousHosts, refreshes }) => {
+      const localRepo: Repo = {
+        id: 'repo-1',
+        path: '/a',
+        displayName: 'a',
+        badgeColor: '',
+        addedAt: 0,
+        executionHostId: 'local'
+      }
+      const remoteRepo: Repo = {
+        id: 'repo-1',
+        path: '/b',
+        displayName: 'b',
+        badgeColor: '',
+        addedAt: 0,
+        connectionId: 'remote',
+        executionHostId: 'ssh:remote'
+      }
+      let previousItems: GitHubWorkItem[] = []
+      if (createdHost) {
+        const created = { ...workItem(51, '2026-01-07T00:00:00Z'), repoHostId: createdHost }
+        registerCreated(created)
+        previousItems = [created]
+        if (closeFromDetails) {
+          useAppStore.setState({ repos: [localRepo, remoteRepo] })
+          const cache = useAppStore.getState().githubTaskCache
+          const repo = getWorkItemRepo(useAppStore.getState().repos, created)
+          const binding = cache?.capture(repo)
+          if (!cache || !binding) {
+            throw new Error('the creating repo must be tracked')
+          }
+          cache.operation(created, binding, { state: 'closed' })(true)
+        }
+      } else {
+        setTaskPageGitHubMutationQueryKey(QUERY)
+        previousItems = (previousHosts ?? []).map((repoHostId) => ({
+          ...workItem(51, '2026-01-07T00:00:00Z'),
+          repoHostId
+        }))
+      }
+      for (const step of refreshes) {
+        const networkItems = step.returnedHosts.map((repoHostId) => ({
+          ...workItem(51, '2026-01-07T00:00:00Z'),
+          repoHostId,
+          title: `Search row from ${repoHostId}`
+        }))
+        previousItems = materializeTaskPageItemList({
           networkItems,
-          previousItems: firstRefresh,
+          previousItems,
           queryKey: QUERY,
           pageIndex: 0
         })
-        expect(secondRefresh.map((row) => row.repoHostId)).toEqual([createdHost])
+        expect(previousItems.map((row) => row.repoHostId)).toEqual(step.expectHosts)
+        expect(Boolean(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:51'))).toBe(
+          step.expectPending
+        )
+        if ('expectTitle' in step && step.expectTitle) {
+          expect(previousItems[0]?.title).toBe(step.expectTitle)
+        }
+        if ('expectProjectedState' in step && step.expectProjectedState) {
+          const projected = useAppStore.getState().githubTaskCache?.projectItem(previousItems[0])
+          expect(projected?.state).toBe(step.expectProjectedState)
+        }
       }
     }
   )

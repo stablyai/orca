@@ -118,29 +118,29 @@ export function materializeTaskPageItemList(args: {
   pageIndex?: number
 }): GitHubWorkItem[] {
   const overlaid = applyPendingTaskPageGitHubMutationsToItems(args.networkItems)
+  // Read before release so an edited created issue still names its copy on the adopting refresh; page zero only.
+  const pending =
+    args.pageIndex === 0 ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey) : []
   // Adoption is visible in raw search rows on any page: release retention wherever they land.
-  releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
-  // Why page zero only: the created row stands in for page one of the current query until search catches up.
-  const createdEntries =
-    args.pageIndex === 0
-      ? listFreshTaskPageGitHubPendingCreatedIssues(args.queryKey).filter(
-          createdIssueStillMatchesFilter
-        )
-      : []
+  const released = releaseTaskPageGitHubCreatedIssuesSeen(args.networkItems)
+  const waiting = pending.filter((entry) => !released.has(entry.itemKey))
+  const waitingKeys = new Set(waiting.map((entry) => entry.itemKey))
+  const createdEntries = waiting.filter(createdIssueStillMatchesFilter)
   const createdKeys = new Set(createdEntries.map((entry) => entry.itemKey))
-  // Two copies of a repository return the same issue; its row stays on the copy already shown.
-  const shownHosts = new Map(
-    [...args.previousItems, ...createdEntries.map((entry) => entry.item)].map((item) => [
-      taskPageGitHubItemKey(item.repoId, item.id),
-      item.repoHostId
-    ])
-  )
+  // Pending first so an edited created issue keeps its copy; previousItems in page order so page one beats later pages.
+  const shownHosts = new Map<string, GitHubWorkItem['repoHostId']>()
+  for (const item of [...pending.map((entry) => entry.item), ...args.previousItems]) {
+    const k = taskPageGitHubItemKey(item.repoId, item.id)
+    if (!shownHosts.has(k)) {
+      shownHosts.set(k, item.repoHostId)
+    }
+  }
   const byKey = new Map<string, GitHubWorkItem>()
   for (const item of overlaid) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
     const isOtherCopy = shownHosts.has(k) && shownHosts.get(k) !== item.repoHostId
-    // An unreturned created issue has no row from its own copy yet, so the other copy's must not take its place.
-    if (!isOtherCopy || (!byKey.has(k) && !createdKeys.has(k))) {
+    // Keep blocking the other copy while waiting for the creating copy's search, even if edits took it out of the filter.
+    if (!isOtherCopy || (!byKey.has(k) && !waitingKeys.has(k))) {
       byKey.set(k, item)
     }
   }

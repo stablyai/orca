@@ -15,6 +15,7 @@ describe('buildTaskPageGitHubCreatedIssueStub', () => {
       assignees: [{ login: 'alice', name: null, avatarUrl: '' }]
     })
     expect(stub.id).toBe('issue:7')
+    expect(stub.repoHostId).toBe('local')
     expect(stub.type).toBe('issue')
     expect(stub.state).toBe('open')
     expect(stub.author).toBeNull()
