@@ -8,7 +8,10 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
-import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
+import {
+  claimChordForPlugin,
+  claimGuestChordForPlugin
+} from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
@@ -243,6 +246,25 @@ export function forwardGuestShortcutInput(
       input,
       keybindings,
       matchOptions: { context: 'app' },
+      isAutoRepeat: Boolean(input.isAutoRepeat),
+      target: resolveRenderer(browserTabId)
+    })
+  ) {
+    event.preventDefault()
+    return true
+  }
+  // Plugin-only modifier chords do not match built-in actions, so forward them when the guest does not own them.
+  if (
+    action === null &&
+    pageChord() === null &&
+    !mayBeAltGraph(input) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings) &&
+    claimGuestChordForPlugin({
+      input,
+      keybindings,
+      matchOptions: { context: 'app' },
+      includeWorkspaceCommands:
+        !page || Boolean(ctx.resolveWorktreeId?.(browserTabId) || workspaceId()),
       isAutoRepeat: Boolean(input.isAutoRepeat),
       target: resolveRenderer(browserTabId)
     })

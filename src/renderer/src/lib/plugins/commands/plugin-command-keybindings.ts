@@ -9,7 +9,8 @@ import type {
 } from '#shared/keybindings/types'
 import {
   type fileSearchClaimsTextKey,
-  textFieldClaimsActionKey
+  textFieldClaimsActionKey,
+  textFieldClaimsPluginShortcut
 } from '../../keyboard/text-field-shortcut-policy'
 import {
   isFloatingWorkspacePanelFocused,
@@ -73,10 +74,11 @@ export function globalShortcutTargetYields(
   actionId?: KeybindingActionId,
   floatingWorkspaceShortcutsActive = false
 ): boolean {
-  if (
-    textFieldClaimsActionKey(input, actionId) ||
-    isFloatingWorkspaceTerminalInputTarget(input.target)
-  ) {
+  const textFieldClaims =
+    actionId === undefined
+      ? textFieldClaimsPluginShortcut(input)
+      : textFieldClaimsActionKey(input, actionId)
+  if (textFieldClaims || isFloatingWorkspaceTerminalInputTarget(input.target)) {
     return true
   }
   if (!isFloatingWorkspacePanelFocused()) {

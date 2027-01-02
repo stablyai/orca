@@ -4,10 +4,12 @@ import {
   type BrowserPageTabShortcut
 } from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import {
+  nativeChatPromptClaimsShortcut,
   textInputOwnsComposition,
   type TextShortcutInput
 } from '#shared/keybindings/text-input-shortcut-policy'
 import { hasDirectZoomInBinding } from '#shared/keybindings/matching'
+import { hasModifier } from '#shared/keybindings/parser'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '#shared/keybindings/types'
 import {
   isPunctuationIndexJump,
@@ -53,6 +55,39 @@ export function pluginServiceChordSource(
   }
 }
 
+function findClaimablePluginCommand(
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  matchOptions: KeybindingMatchOptions,
+  includeWorkspaceCommands: boolean
+): PluginCommandRegistration | undefined {
+  return chordSource
+    .commands()
+    .find(
+      (candidate) =>
+        (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(candidate.context)) &&
+        pluginCommandMatchesChord(candidate, input, process.platform, keybindings, matchOptions) &&
+        chordSource.isRunnable(candidate.pluginKey)
+    )
+}
+
+function sendClaimedPluginCommand(
+  command: PluginCommandRegistration,
+  input: TextShortcutInput,
+  isAutoRepeat: boolean,
+  target: Pick<WebContents, 'send'> | null
+): void {
+  // A held key runs the command once; its repeats are swallowed.
+  if (isAutoRepeat) {
+    return
+  }
+  const { pluginKey, id, context, handler } = command
+  target?.send('ui:browserPageTabShortcut', {
+    ...replayableShortcut(input),
+    pluginCommand: { pluginKey, id, context, handler }
+  } satisfies BrowserPageTabShortcut)
+}
+
 /** Hands a key a live plugin binds back to the renderer in place of Orca's action; returns whether it did. */
 export function claimChordForPlugin(args: {
   action: WindowShortcutAction
@@ -73,24 +108,47 @@ export function claimChordForPlugin(args: {
   if (action.type === 'forceReload' || textInputOwnsComposition(input)) {
     return false
   }
-  const command = chordSource
-    .commands()
-    .find(
-      (candidate) =>
-        (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(candidate.context)) &&
-        pluginCommandMatchesChord(candidate, input, process.platform, keybindings, matchOptions) &&
-        chordSource.isRunnable(candidate.pluginKey)
-    )
+  const command = findClaimablePluginCommand(
+    input,
+    keybindings,
+    matchOptions,
+    includeWorkspaceCommands
+  )
   if (!command) {
     return false
   }
-  // A held key runs the command once; its repeats are swallowed.
-  if (!isAutoRepeat) {
-    const { pluginKey, id, context, handler } = command
-    target?.send('ui:browserPageTabShortcut', {
-      ...replayableShortcut(input),
-      pluginCommand: { pluginKey, id, context, handler }
-    } satisfies BrowserPageTabShortcut)
+  sendClaimedPluginCommand(command, input, isAutoRepeat, target)
+  return true
+}
+
+/** Hands a plugin-only modifier chord from a focused guest back to the renderer; returns whether it did. */
+export function claimGuestChordForPlugin(args: {
+  input: TextShortcutInput
+  keybindings: KeybindingOverrides | undefined
+  matchOptions: KeybindingMatchOptions
+  includeWorkspaceCommands: boolean
+  isAutoRepeat: boolean
+  target: Pick<WebContents, 'send'> | null
+}): boolean {
+  const { input, keybindings, matchOptions, includeWorkspaceCommands, isAutoRepeat, target } = args
+  if (
+    (!hasModifier(input, 'control') &&
+      !hasModifier(input, 'meta') &&
+      !hasModifier(input, 'alt') &&
+      !input.doubleTapModifier) ||
+    nativeChatPromptClaimsShortcut(input, process.platform, undefined, false)
+  ) {
+    return false
   }
+  const command = findClaimablePluginCommand(
+    input,
+    keybindings,
+    matchOptions,
+    includeWorkspaceCommands
+  )
+  if (!command) {
+    return false
+  }
+  sendClaimedPluginCommand(command, input, isAutoRepeat, target)
   return true
 }
