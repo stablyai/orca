@@ -31758,7 +31758,7 @@
       "exportIncompletePreview": "Parte do estado salvo destes projetos ainda não pode ser movida:",
       "tooLarge": "Estes projetos têm estado salvo demais para mover de uma vez. Mova menos projetos por vez.",
       "pauseFailed": "O Orca não conseguiu pausar os terminais destes projetos, então nada foi movido. Os terminais pausados reiniciam quando você os abre. Tente novamente.",
-      "terminalsStillOpen": "Nada foi movido porque estes terminais ainda estão abertos nas pastas dos projetos: {{names}}. Feche-os e tente novamente.",
+      "terminalsStillOpen": "Nada foi movido porque estes terminais abertos pertencem aos projetos ou já estiveram nas pastas deles: {{names}}. Conclua ou salve seu trabalho neles, feche-os e tente novamente.",
       "unknownTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os e tente novamente.",
       "unknownTerminals": "Nada foi movido porque o Orca não consegue determinar em que pasta estão alguns terminais abertos. Feche os terminais flutuantes, de configuração e de login e tente novamente.",
       "outsideTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os, ou reinicie o Orca para fechá-los, e tente novamente.",
@@ -31929,6 +31929,7 @@
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
+      "openAtLastTry": "Na última tentativa, estes terminais abertos pertenciam aos projetos ou já tinham estado nas pastas deles: {{names}}. Conclua ou salve seu trabalho nos que ainda estiverem abertos, feche-os e tente novamente.",
       "pausedStep": {
         "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
         "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."

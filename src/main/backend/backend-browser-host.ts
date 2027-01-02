@@ -26,7 +26,8 @@ export async function readBrowserHostSnapshot(
   command: BrowserCommandName,
   params: unknown,
   livePages: ReadonlyMap<string, unknown> | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
+  hostedAutomation = false
 ): Promise<BrowserHostSnapshot> {
   if (command.startsWith('browserProfile')) {
     return { runtimeId: host.getRuntimeId() }
@@ -67,7 +68,13 @@ export async function readBrowserHostSnapshot(
     const { id, repoId, hostId } = value
     snapshot.workspace = { selector, lookup, value: { id, repoId, hostId } }
   }
-  if (command === 'browserTabCreate' || (!selector && !needsList && page && livePages?.has(page))) {
+  if (
+    command === 'browserTabCreate' ||
+    (!selector && !needsList && page && (livePages?.has(page) || hostedAutomation))
+  ) {
+    if (hostedAutomation) {
+      snapshot.tabs = []
+    }
     return snapshot
   }
   const bar = host.readBrowserTabBar?.(value?.id) ?? []
