@@ -5,7 +5,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/cli
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 import {
   buildSourceControlTree,
@@ -64,16 +64,16 @@ export function getCombinedDiffFileTreeEntriesMatchingStaticFilters({
   if (isCombinedDiffFileTreeQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-  const hasQuery = composedQuery.lower.length > 0
-  if (!hasQuery && excludedExtensions.size === 0) {
+  const searchWords = toSearchWords(query)
+  if (searchWords.length === 0 && excludedExtensions.size === 0) {
     return entries
   }
   return entries.filter((entry) => {
     if (excludedExtensions.size > 0 && excludedExtensions.has(getEntryExtension(entry))) {
       return false
     }
-    return !hasQuery || includesComposedSearchText(getEntrySearchText(entry), composedQuery)
+    const searchText = getEntrySearchText(entry)
+    return searchWords.every((word) => includesComposedSearchText(searchText, word))
   })
 }
 

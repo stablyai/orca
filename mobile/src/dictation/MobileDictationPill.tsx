@@ -1,4 +1,3 @@
-import { glassSurface } from '../components/glass/glass-surface'
 import { useContext, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -253,7 +252,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
 
 const PILL_HEIGHT = 56
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
   layer: {
     position: 'absolute',
@@ -263,11 +262,9 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   pill: {
     height: PILL_HEIGHT,
     borderRadius: radii.pill,
-    ...glassSurface('menu', scheme, {
-      backgroundColor: colors.bgRaised,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle
-    }),
+    backgroundColor: colors.bgRaised,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -319,26 +316,22 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     gap: spacing.md,
     maxWidth: 360,
-    ...glassSurface('menu', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: 1,
-      borderColor: colors.borderSubtle
-    }),
-    borderRadius: radii.group,
+    backgroundColor: colors.bgRaised,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.surface,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md
+    paddingVertical: spacing.sm
   },
   toastText: {
     flexShrink: 1,
     color: colors.textPrimary,
-    fontSize: 15,
-    lineHeight: 20
+    fontSize: 13
   },
   toastActionPress: { flexShrink: 0 },
   toastAction: {
     color: colors.accentBlue,
-    fontSize: 15,
-    lineHeight: 20,
+    fontSize: 13,
     fontWeight: '600'
   }
 }))
