@@ -14,8 +14,8 @@ import {
   DrillRow,
   SwitchRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import type { SheetBot } from '../core/bot-sheet-operations'
 import { lookedWhen } from '../automations/bot-up-next-copy'
@@ -38,7 +38,7 @@ export function MobileLookAroundSection(props: {
   onLookNow: () => void
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const setting = botLookAround(props.bot)
   const state = props.upNext?.state
   const lastLookedAt = state?.lastLookedAt

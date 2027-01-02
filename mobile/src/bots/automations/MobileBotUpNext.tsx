@@ -13,8 +13,8 @@ import {
   SectionHeader
 } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
@@ -128,7 +128,7 @@ export function MobileBotUpNext({
   actions: UpNextActions
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { state } = upNext
   const items = upNext.items.filter((item) => !actions.dismissed?.includes(item.id))
   return (

@@ -15,8 +15,8 @@ import { PickerRow } from '../../automations/BotAutomationWhenRows'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow, SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { lookedWhen } from '../automations/bot-up-next-copy'
 import type { SheetBot } from '../core/bot-sheet-operations'
@@ -57,7 +57,7 @@ export function MobileTidyUpSection(props: {
   onTidyNow: () => void
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const setting = botTidyUp(props.bot)
   const last = props.view?.last ?? null
   return (
@@ -127,7 +127,7 @@ function SummaryGroup(props: { title: string; lines: string[] }) {
 
 function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => void }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { run } = props
   const minutes = Math.max(1, Math.round(run.tookMs / 60_000))
   const tidied = [
@@ -207,7 +207,7 @@ export function MobileTidyUpPage(props: {
   banner: ReactNode
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const sheet = useAutomationSheet()
   useBackClaim(() => {
     props.onBack()

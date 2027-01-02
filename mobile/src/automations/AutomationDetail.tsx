@@ -1,7 +1,7 @@
 import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import type { Translate } from '../i18n/mobile-i18n'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useNavRail } from '../layout/nav-rail'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useRef, useState } from 'react'
@@ -39,7 +39,7 @@ export function AutomationDetail(props: {
   onEdit: (section: AutomationEditorSection) => void
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { targets, refresh } = props.held
   // A workspace made since the page opened may be this one's.
   useEffect(refresh, [refresh])

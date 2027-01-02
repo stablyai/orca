@@ -14,8 +14,8 @@ import {
 import { automationRowSubtitle } from '../../automations/AutomationList'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { MOBILE_SWITCH_WIDTH, MobileSwitch } from '../../components/controls/MobileSwitch'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { LitRow } from '../../components/list/LitRow'
@@ -41,7 +41,7 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
   const list = useThemedStyles(listSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { automation } = props.row
   const agentName = useMobileTuiAgentLabel(automation.agentId)
   const lit = useAutomationBeside() === automation.id
@@ -95,7 +95,7 @@ export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunR
   const list = useThemedStyles(listSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { run } = props
   const lit = useAutomationBeside() === run.id
   const status = automationRunStatusLabel(run.status, t)

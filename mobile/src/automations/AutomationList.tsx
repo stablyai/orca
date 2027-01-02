@@ -1,6 +1,6 @@
 import { automationOrphanIssueText } from './automation-orphan-issue-copy'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { PickedRowContext } from '../layout/list-beside'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -38,7 +38,7 @@ export function AutomationList(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const picked = useContext(PickedRowContext)
   const agentLabel = useMobileTuiAgentLabels()
   const { rows, projectName } = props

@@ -2,8 +2,8 @@ import { memo, useContext, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { History, ListFilter } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { Translate } from '../i18n/mobile-i18n'
 import {
@@ -89,7 +89,7 @@ function useAutomationRunRows(
   ownPage = false
 ) {
   const now = useNow(60_000, live)
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   return useMemo(() => {
     const formatTime = createMobileUsageLimitClock(now, intlLocale)
     return runs.map((run) => (

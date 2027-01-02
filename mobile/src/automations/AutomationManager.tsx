@@ -53,8 +53,8 @@ import { useStartOnRun } from './use-start-on-run'
 import { automationEditorDraftKey, dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { LoadedContent } from '../components/motion/LoadedContent'
 import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
@@ -90,7 +90,7 @@ export function AutomationManager(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const opening = props.reopened ? null : ''
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost, {
     tap: opening
