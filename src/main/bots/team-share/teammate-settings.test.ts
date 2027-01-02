@@ -359,7 +359,8 @@ describe("a shared bot's settings", () => {
           ...one,
           members: [
             { id: 'U7', name: 'maya@example.com' },
-            { id: 'R1', name: '@Support', kind: 'role' }
+            { id: 'R1', name: '@Support', kind: 'role' },
+            { id: 'R2', name: '@Teammate', kind: 'role' }
           ],
           google: true,
           googleAccounts: ['maya@example.com'],
@@ -420,7 +421,7 @@ describe("a shared bot's settings", () => {
     }
     expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(4)
     expect(accounts(false).match(/(owner|installer)Name":"maya@example.com"/g)).toHaveLength(3)
-    expect(accounts(true).match(/[^"]*@[^"]*/g)).toEqual(['@Support'])
+    expect(accounts(true).match(/[^"]*@[^"]*/g)).toEqual(['@Support', '@Teammate'])
     expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })
 
@@ -575,5 +576,11 @@ describe('who has the bot', () => {
     const listing = JSON.stringify(await mate.call('bots.list'))
     expect(listing).toContain('"teamHasToo":["mia"]')
     expect(listing).not.toContain(ann.accountId)
+    // An Admin's chats-only phone gets neither the list nor whom the team has too.
+    const phone = botShareScopedView({
+      callerScope: { kind: 'bot-share', ...TEAMMATE },
+      runtime: r.runtime
+    })!['bots.list'](records.list())[0]?.shareViewer
+    expect([phone?.role, phone?.people, phone?.teamHasToo]).toEqual(['admin', undefined, undefined])
   })
 })

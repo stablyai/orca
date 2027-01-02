@@ -138,7 +138,6 @@ function botShareViewerRole(
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
-    ...(role === 'admin' ? { teamHasToo: shareRoles.teamHasToo(scope.botId) } : {}),
     ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }
@@ -166,7 +165,8 @@ export function botShareScopedView(
         bots,
         scope,
         ownerName,
-        botShareViewerRole(runtime, scope, ownerName)
+        botShareViewerRole(runtime, scope, ownerName),
+        runtime.parts.bots.records.shareRoles.teamOf(scope.botId)
       )
     },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.

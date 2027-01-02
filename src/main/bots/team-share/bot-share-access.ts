@@ -25,7 +25,7 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -106,7 +106,7 @@ export function shareDeviceGranted(
 /** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
 export type BotShareViewerRole = Pick<
   NonNullable<Bot['shareViewer']>,
-  'role' | 'ownerConnects' | 'admins' | 'teamHasToo' | 'agentPermission'
+  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
 /** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
@@ -120,6 +120,23 @@ const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
     const { kind, accountId, name, unemailed, acceptedAt, declinedAt } = share
     return { ...listed, kind, accountId, name, unemailed, acceptedAt, declinedAt }
   })
+
+/** The list, and the Members on it by hand who are in the bot's team as well. */
+function peopleForAdmin(
+  bot: Pick<Bot, 'shares'>,
+  team: BotTeam | undefined
+): Pick<NonNullable<Bot['shareViewer']>, 'people' | 'teamHasToo'> {
+  const people = sharesForAdmin(bot)
+  const inTeam = new Set(team?.people.map(({ accountId }) => accountId))
+  return {
+    people,
+    teamHasToo: people.flatMap((share) =>
+      share.kind === 'account' && share.level === 'member' && inTeam.has(share.accountId)
+        ? [share.shareId]
+        : []
+    )
+  }
+}
 
 function usableShareOf(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
@@ -146,7 +163,8 @@ export function botShareListedBots(
   bots: readonly Bot[],
   scope: Omit<BotShareCallerScope, 'kind'>,
   ownerName: string | null = null,
-  viewerRole: BotShareViewerRole = {}
+  viewerRole: BotShareViewerRole = {},
+  team?: BotTeam
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -211,7 +229,7 @@ export function botShareListedBots(
         teammates: joinedTeammates(withNamesFor(bot, scope)),
         // By the role as it is now: the scope is from when they connected.
         ...(teammateMayChangeBot(scope) && viewerRole.role === 'admin'
-          ? { people: sharesForAdmin(bot) }
+          ? peopleForAdmin(bot, team)
           : {})
       }
     }))

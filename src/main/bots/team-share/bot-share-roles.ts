@@ -188,16 +188,6 @@ export class BotShareRoles {
     return [...new Set([ownerName, ...this.deciders(botId).map(({ name }) => name)].flatMap(known))]
   }
 
-  /** The Members added by hand who are in the bot's team as well, by share. */
-  teamHasToo(botId: string): string[] {
-    const team = new Set(this.teamOf(botId)?.people.map(({ accountId }) => accountId))
-    return this.sharesOf(botId).flatMap((share) =>
-      share.kind === 'account' && share.level === 'member' && team.has(share.accountId)
-        ? [share.shareId]
-        : []
-    )
-  }
-
   teamOf(botId: string): BotTeam | undefined {
     return this.teams().get(botId)
   }

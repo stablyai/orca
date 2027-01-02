@@ -12,7 +12,9 @@ export function nameForBot(name: string | null | undefined): string | null {
 /** The name as a Member reads it: a role or a handle that starts with "@" is no mail address. */
 export function nameForMember(name: string | null | undefined): string | null {
   const shown = name?.trim()
-  return shown && nameForBot(shown.replace(/^@/, '')) ? shown : null
+  return shown && shown !== BOT_TEAMMATE_FALLBACK_NAME && !shown.replace(/^@/, '').includes('@')
+    ? shown
+    : null
 }
 
 type Reader = { member?: true } | null | undefined
