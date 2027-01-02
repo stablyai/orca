@@ -15,26 +15,24 @@ function waitForBackendConnected(
   failError: () => Error
 ): Promise<void> {
   const { connected, unavailable } = backend.getConnectionState()
-  if (connected) {
-    return Promise.resolve()
-  }
-  if (unavailable || signal.aborted) {
-    return Promise.reject(failError())
-  }
-  return new Promise((resolve, reject) => {
-    const done = (error?: Error) => (
-      off(),
-      signal.removeEventListener('abort', onAbort),
-      error ? reject(error) : resolve()
-    )
-    const onAbort = () => done(failError())
-    const off = backend.onConnectionStateChanged((next) => {
-      if (next.connected || next.unavailable) {
-        done(next.connected ? undefined : failError())
-      }
-    })
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
+  return connected
+    ? Promise.resolve()
+    : unavailable || signal.aborted
+      ? Promise.reject(failError())
+      : new Promise((resolve, reject) => {
+          const done = (error?: Error) => (
+            off(),
+            signal.removeEventListener('abort', onAbort),
+            error ? reject(error) : resolve()
+          )
+          const onAbort = () => done(failError())
+          const off = backend.onConnectionStateChanged((next) =>
+            next.connected || next.unavailable
+              ? done(next.connected ? undefined : failError())
+              : undefined
+          )
+          signal.addEventListener('abort', onAbort, { once: true })
+        })
 }
 
 export function hostedSshRoute(
@@ -45,30 +43,28 @@ export function hostedSshRoute(
   let endpoint: BrowserRouteProxyEndpoint | undefined
   let opening: Promise<BrowserRouteProxyEndpoint> | undefined
   let handle: ReturnType<typeof openHostedHandle> | undefined
-  let closed = false
-  let gone = false
-  let established = false
-  let generation = 0
   let reopeningGeneration: number | undefined
+  const status = { closed: false, gone: false, established: false, generation: 0 }
   const closing = new AbortController()
   const failError = () =>
     new Error(
-      gone
+      status.gone
         ? 'browser_local_route_target_invalid'
-        : closed
+        : status.closed
           ? 'browser_local_route_closed'
           : 'browser_local_route_ssh_unavailable'
     )
-
+  const conn = () => backend.getConnectionState()
+  const closeQuietly = (stale?: ReturnType<typeof openHostedHandle>) =>
+    stale?.live() ? void stale.close().catch(() => {}) : undefined
+  const stop = () => ((status.closed = true), offConnection(), closing.abort())
+  const superseded = () => new Error('Browser route superseded')
   const dropHandle = (closeStale: boolean) => {
-    generation += 1
+    status.generation += 1
     const stale = handle
     handle = endpoint = opening = undefined
-    if (closeStale && stale?.live()) {
-      void stale.close().catch(() => {})
-    }
+    closeQuietly(closeStale ? stale : undefined)
   }
-
   const reopenAfterRestart = async (attemptGen: number): Promise<void> => {
     if (reopeningGeneration === attemptGen) {
       return
@@ -79,12 +75,7 @@ export function hostedSshRoute(
         if (ms > 0) {
           await delayUnlessAborted(ms, closing.signal)
         }
-        if (
-          closed ||
-          generation !== attemptGen ||
-          endpoint ||
-          !backend.getConnectionState().connected
-        ) {
+        if (status.closed || status.generation !== attemptGen || endpoint || !conn().connected) {
           return
         }
         try {
@@ -98,31 +89,27 @@ export function hostedSshRoute(
       reopeningGeneration = reopeningGeneration === attemptGen ? undefined : reopeningGeneration
     }
   }
-
   const offConnection = backend.onConnectionStateChanged(({ connected }) => {
-    if (!closed && !connected) {
+    if (!status.closed && !connected) {
       dropHandle(true)
-    } else if (!closed && established && !opening && !endpoint) {
-      void reopenAfterRestart(generation)
+    } else if (!status.closed && status.established && !opening && !endpoint) {
+      void reopenAfterRestart(status.generation)
     }
   })
-
   async function connect(): Promise<BrowserRouteProxyEndpoint> {
-    if (closed) {
+    if (status.closed) {
       throw failError()
     }
-    const attempt = generation
+    const attempt = status.generation
     const owner = (handle ??= openHostedHandle(
       backend,
       () => {},
       () => handle === owner && dropHandle(false)
     ))
     const check = () => {
-      if (closed || generation !== attempt || handle !== owner || !owner.live()) {
-        if (owner.live()) {
-          void owner.close().catch(() => {})
-        }
-        throw new Error('Browser route superseded')
+      if (status.closed || status.generation !== attempt || handle !== owner || !owner.live()) {
+        closeQuietly(owner)
+        throw superseded()
       }
     }
     const reply = await owner.call<HostedSshRouteReply>(
@@ -131,10 +118,9 @@ export function hostedSshRoute(
     )
     check()
     if ('gone' in reply) {
-      gone = closed = true
-      offConnection()
-      closing.abort()
-      void owner.close().catch(() => {})
+      status.gone = true
+      stop()
+      closeQuietly(owner)
       callbacks.onGone()
       throw failError()
     }
@@ -145,48 +131,46 @@ export function hostedSshRoute(
     await callbacks.onEndpoint(reply)
     check()
     endpoint = reply
-    established = true
+    status.established = true
     return reply
   }
-
-  const start = () => {
-    if (endpoint && handle?.live() && backend.getConnectionState().connected) {
+  const start = (): Promise<BrowserRouteProxyEndpoint> => {
+    if (endpoint && handle?.live() && conn().connected) {
       return Promise.resolve(endpoint)
     }
-    if (!opening) {
-      const attempt = connect().finally(() => opening === attempt && (opening = undefined))
-      opening = attempt
-    }
-    return opening
+    const attempt = (opening ??= connect().finally(
+      () => opening === attempt && (opening = undefined)
+    ))
+    return attempt
   }
-
   async function runWithRetry<T>(
     signal: AbortSignal | undefined,
     fn: (combined: AbortSignal) => Promise<T>
   ): Promise<T> {
     const combined = signal ? AbortSignal.any([closing.signal, signal]) : closing.signal
-    for (let sameGen = 0; ;) {
-      if (closed || combined.aborted) {
+    const assertOpen = () => {
+      if (status.closed || combined.aborted) {
         throw failError()
       }
-      if (!backend.getConnectionState().connected) {
+    }
+    for (let sameGen = 0; ;) {
+      assertOpen()
+      if (!conn().connected) {
         await waitForBackendConnected(backend, combined, failError)
       }
-      const before = generation
+      const before = status.generation
       try {
         return await fn(combined)
       } catch (error) {
-        if (closed || combined.aborted) {
-          throw failError()
-        }
-        const state = backend.getConnectionState()
+        assertOpen()
+        const state = conn()
         const retryable =
           !state.connected ||
           (error instanceof Error &&
             (error.message === 'Browser route superseded' ||
               (error instanceof RemoteRuntimeClientError &&
                 error.code === 'remote_runtime_unavailable')))
-        const moved = !state.connected || generation !== before
+        const moved = !state.connected || status.generation !== before
         if (retryable && !state.unavailable && (moved || ++sameGen <= 2)) {
           sameGen = moved ? 0 : sameGen
           continue
@@ -195,7 +179,6 @@ export function hostedSshRoute(
       }
     }
   }
-
   return {
     listen: (signal?: AbortSignal) =>
       runWithRetry(signal, (combined) => waitForPromiseWithSignal(start(), combined)),
@@ -204,11 +187,11 @@ export function hostedSshRoute(
         return await runWithRetry(signal, async (combined) => {
           await waitForPromiseWithSignal(start(), combined)
           if (!handle?.live()) {
-            throw new Error('Browser route superseded')
+            throw superseded()
           }
-          const result = await handle.call<unknown>({ op: 'probe' }, combined)
-          return result === 'ok' || result === 'forwarding-blocked' || result === 'ssh-unavailable'
-            ? result
+          const r = await handle.call<unknown>({ op: 'probe' }, combined)
+          return r === 'ok' || r === 'forwarding-blocked' || r === 'ssh-unavailable'
+            ? r
             : 'ssh-unavailable'
         })
       } catch (error) {
@@ -219,12 +202,10 @@ export function hostedSshRoute(
       }
     },
     async close() {
-      if (closed) {
+      if (status.closed) {
         return
       }
-      closed = true
-      offConnection()
-      closing.abort()
+      stop()
       const current = handle
       handle = endpoint = opening = undefined
       await current?.close().catch((e) => console.warn('[browser] Failed to close SSH route', e))
