@@ -3,6 +3,8 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { openMobileAgentHistoryChat } from './open-mobile-agent-history-chat'
 import { mobileStructuredSessionOpenMessage } from '../session/native-chat/agent-session/mobile-structured-session-open-message'
 import { useResumedHistoryTerminalOpener } from './open-resumed-history-terminal'
+import { mobileAgentHostKey } from '../agents/mobile-agent-host-context'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { aiVaultResumeRefusalText } from './ai-vault-resume-preparation'
 import {
@@ -38,6 +40,7 @@ export function useAgentHistorySessionResume({
   claimResumeOwnership: () => MobileResumeOperationOwnership
 }) {
   const t = useMobileTranslation()
+  const executionHost = useWorkspaceExecutionHost()
   // Use handoff, not useRouter: resumed session is a native route outside this single-document page.
   const router = useWorkspaceRouteHandoff()
   // A chat only a newer Orca on this computer reopens says so as the shared update line.
@@ -90,7 +93,8 @@ export function useAgentHistorySessionResume({
                 session.agent,
                 undefined,
                 workspaceKind,
-                hostUpdateLine
+                hostUpdateLine,
+                client.getHostScope?.() ?? mobileAgentHostKey(hostId, executionHost)
               )
               const showMessage =
                 reason === 'workspace-missing' ? showResumeToast : setResumeMessage
@@ -149,6 +153,7 @@ export function useAgentHistorySessionResume({
     [
       client,
       connState,
+      executionHost,
       hostId,
       hostUpdateLine,
       origin,

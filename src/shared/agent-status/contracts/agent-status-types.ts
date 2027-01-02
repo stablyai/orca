@@ -1,3 +1,4 @@
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '../../agent-session/agent-session-turn-activity-wire'
 import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
@@ -238,8 +239,9 @@ export type AgentStatusPayload = {
    *  `stateStartedAt` stays pinned for that whole working run, so this is the per-turn identity.
    *  Present on the gated `working` row and that turn's later all-clear `done`. Event-only — not stored on AgentStatusEntry. */
   turnCompletedAt?: number
-  /** On a `done` where only a bot's quiet turns followed the shown reply: that reply's turn end, which unread is
-   *  judged by through `agentAttentionTurnAt`. Absent otherwise, and from older hosts. */
+  /** On a `done` where only a bot's quiet turns followed the shown reply, or a mail notice's turn failed in an
+   *  outage already told: the turn end it belongs to, which unread is judged by through
+   *  `agentAttentionTurnAt`. Absent otherwise, and from older hosts. */
   attentionTurnAt?: number
   /** Live in-process children of the reporting session. See AgentStatusEntry. */
   subagents?: AgentSubagentSnapshot[]
@@ -378,12 +380,14 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     state === 'done' && obj.outcome === 'failure'
       ? normalizeAgentTurnFailure(obj.failure)
       : undefined
+  const retrying = AGENT_SESSION_TURN_RETRY_KINDS.find((kind) => kind === obj.retrying)
   return {
     state,
     // Why: a verdict belongs to a finished turn; anything riding on a live state is stale.
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'working' && retrying ? { retrying } : {}),
     ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }

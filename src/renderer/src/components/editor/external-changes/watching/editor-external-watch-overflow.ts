@@ -101,6 +101,7 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     relativePath: file.relativePath,
+    connectionId: target.connectionId,
     runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
     ...getLocalWindowsWslAliasOption(target)
   }

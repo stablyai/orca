@@ -7,6 +7,7 @@ import type {
 export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {
   pageForms: 'browserPasswords:guest:pageForms',
   typed: 'browserPasswords:guest:typed',
+  navigationInput: 'browserPasswords:guest:navigationInput',
   submitted: 'browserPasswords:guest:submitted',
   retryNavigation: 'browserPasswords:guest:retryNavigation',
   formGone: 'browserPasswords:guest:formGone',

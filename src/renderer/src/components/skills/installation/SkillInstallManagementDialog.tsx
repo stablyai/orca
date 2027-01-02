@@ -455,7 +455,10 @@ export function SkillInstallManagementDialog({
         }}
         onVersionChange={(next) => {
           detailGeneration.current += 1
+          setResult(null)
           setBundleResult(null)
+          setError(null)
+          setNotice(null)
           setVersionId(next)
         }}
       />
