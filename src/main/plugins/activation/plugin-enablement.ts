@@ -33,7 +33,8 @@ type PluginConsentInput = PluginConsentRequest & {
 
 /** Approval records current reviewed identity; declining disables future consent prompts. */
 export async function applyPluginConsent(input: PluginConsentInput): Promise<void> {
-  const { pluginService, pluginKey } = input
+  const { store, pluginService, pluginKey } = input
+  const revision = pluginConsentRevision(store, pluginKey)
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
     throw new Error(`cannot record consent for unknown plugin ${pluginKey}`)
@@ -72,6 +73,10 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
       return
     }
   } else {
+    // A source move with the same files revokes approval without changing the fingerprint.
+    if (input.decision === 'approve' && pluginConsentRevision(store, pluginKey) !== revision) {
+      throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+    }
     writePluginConsent(input, plugin.consentFingerprint)
   }
   await pluginService.reconcileActivationState()
@@ -114,7 +119,7 @@ export function revokePluginConsent(input: {
   if (!pluginService) {
     throw new Error('plugin service is not running')
   }
-  // A same-byte move can keep the original lock entry but still invalidates pending approvals.
+  // A same-byte move keeps the fingerprint but still invalidates pending approvals.
   const revisions = consentRevocations.get(store) ?? new Map<string, number>()
   revisions.set(pluginKey, pluginConsentRevision(store, pluginKey) + 1)
   consentRevocations.set(store, revisions)

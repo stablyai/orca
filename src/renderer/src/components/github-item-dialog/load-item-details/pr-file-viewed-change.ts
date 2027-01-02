@@ -13,7 +13,7 @@ import {
   patchCachedPRFileViewedState,
   touchWorkItemDetailsCache,
   workItemDetailsCache
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 function beginWorkItemViewed(key: string, path: string, viewed: boolean) {
   const entry = workItemDetailsCache.get(key)

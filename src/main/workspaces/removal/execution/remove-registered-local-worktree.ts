@@ -161,8 +161,10 @@ export async function removeRegisteredLocalWorktree({
     localWorktreeGitOptions
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+    const removalGate = prepared.restoreLinksOnRefusal(
+      await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+      )
     )
     let accepted = false
     try {

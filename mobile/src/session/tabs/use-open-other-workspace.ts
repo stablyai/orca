@@ -17,13 +17,15 @@ import {
   type StackNavigation
 } from '../agent-launch/launched-agent-opener'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { holdSessionLeave } from '../session-leave-guard'
 import {
   nextPaneIntent,
   replaceBotRequest,
   SESSION_PANE_INTENT_PARAM
 } from '../session-pane-intent'
 
-/** Opens a workspace of this computer from a session, on `paneKey`'s tab when it names one; in this same workspace it only turns to that tab. */
+/** Opens a workspace of this computer from a session, on `paneKey`'s tab when it names one; in this same workspace it only turns to that tab.
+ *  False when this session holds the leave. */
 export function useOpenOtherWorkspace(
   hostId: string,
   /** Asked before a workspace under this one is gone back to, which closes this one; it calls `leave` when that may go on. */
@@ -34,7 +36,7 @@ export function useOpenOtherWorkspace(
   paneKey: string | null
   /** The WSL host or server it runs on, when not the computer itself. */
   executionHost?: ExecutionHostId
-}) => void {
+}) => boolean {
   const router = useRouteHandoff()
   const navigation = useNavigation<
     StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
@@ -65,6 +67,10 @@ export function useOpenOtherWorkspace(
               })
           )
     const entry = host.stack[below]
+    // Only going back closes this session; any other way keeps it.
+    if (holdSessionLeave(entry && below < host.current ? undefined : 'over')) {
+      return false
+    }
     if (entry?.key && here?.key && host.key) {
       const target = host.key
       const source = here.key
@@ -99,7 +105,7 @@ export function useOpenOtherWorkspace(
       } else {
         goBack()
       }
-      return
+      return true
     }
     const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
     // Pushed so Back returns here.
@@ -109,5 +115,6 @@ export function useOpenOtherWorkspace(
         executionHost
       )
     )
+    return true
   }
 }

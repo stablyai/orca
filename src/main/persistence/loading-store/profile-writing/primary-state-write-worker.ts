@@ -1,6 +1,8 @@
+import { recordProfileStateWriteRefusal } from '../../profile-state/writer/profile-state-writer-diagnostics'
+import { noteProfileSaveFailure } from './profile-save-stuck-report'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
-import { writeToDiskSync } from './primary-state-write-sync'
+import { writeSnapshotSync } from './primary-state-write-sync'
 import { retireWorkerAuthorityForMissingBundle } from './primary-state-write-runtime'
 import { prepareSelectiveProfileStateWrite } from './profile-state-selective-write'
 import type {
@@ -99,7 +101,7 @@ export async function writeProfileStateInWorker(
           throw sealError
         }
       }
-      return writeToDiskSync(context, { expectedGeneration: changes.generation })
+      return writeSnapshotSync(context, { expectedGeneration: changes.generation })
     }
     restoreIntent(profileStateWriterFailureOutcome(error) === 'indeterminate')
     // A failed or indeterminate write leaves the writer's session copy unknown.
@@ -284,9 +286,11 @@ export async function writePrimaryStateToDiskAsync(
   try {
     return await (runtime.profileStateAuthority?.asynchronous
       ? writeProfileStateInWorkerWithSealing(context, runtime.profileStateAuthority, wholeSessions)
-      : writeToDiskSync(context, { expectedGeneration: runtime.changes.generation }))
+      : writeSnapshotSync(context, { expectedGeneration: runtime.changes.generation }))
   } catch (error) {
+    recordProfileStateWriteRefusal(error)
     runtime.changes.lastSaveFailed = true
+    noteProfileSaveFailure(runtime, error)
     throw error
   }
 }

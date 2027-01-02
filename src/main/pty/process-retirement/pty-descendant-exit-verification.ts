@@ -12,6 +12,7 @@ import {
   DESCENDANT_SNAPSHOT_TIMEOUT_MS,
   type ProcessTableCapture
 } from './pty-descendant-fresh-table'
+import { DescendantSightings, snapshotCapturedAtMs } from './pty-descendant-sightings'
 import type { ProcessTableRow } from './pty-process-table-parser'
 
 export const DESCENDANT_KILL_VERIFY_MS = 3_500
@@ -103,6 +104,45 @@ type VerificationDeps = TerminateDeps & {
 /** live requires an identity match; unverifiable means the available observations cannot prove exit or liveness. */
 export type DescendantTreeVerdict = 'exited' | 'live' | 'unverifiable'
 
+/** Which of the `pending` rows still are the snapshot's processes beyond doubt. */
+function killPermission(
+  snapshot: DescendantSnapshot,
+  capture: ProcessTableCapture,
+  pending: readonly ProcessTableRow[],
+  requireIdentity: boolean | undefined
+): (row: ProcessTableRow) => boolean {
+  const hasOwnIdentity = (row: ProcessTableRow): boolean =>
+    hasUnambiguousStartIdentity(row, snapshotCapturedAtMs(snapshot, row.pid))
+  const wasReDerived = (row: ProcessTableRow): boolean =>
+    requireIdentity === true && snapshot.reDerivedPids?.has(row.pid) === true
+  // Birth-second identity needs ownership from this read, not a stale walk.
+  const freshPids =
+    requireIdentity && pending.some((row) => wasReDerived(row) && !hasOwnIdentity(row))
+      ? rederiveSnapshotPids(snapshot, capture)
+      : undefined
+  return (row) => (wasReDerived(row) && freshPids?.has(row.pid) === true) || hasOwnIdentity(row)
+}
+
+function verdictAfterDeadline(
+  snapshot: DescendantSnapshot,
+  capture: ProcessTableCapture | null | undefined,
+  sightings: DescendantSightings,
+  requireIdentity: boolean | undefined
+): DescendantTreeVerdict {
+  if (!capture || (requireIdentity && hasDuplicateSnapshotPids(snapshot, capture.rows))) {
+    return 'unverifiable'
+  }
+  const matches = matchingSnapshotRows(snapshot, capture.rows, requireIdentity)
+  if (matches.some((row) => !row.zombie)) {
+    return 'live'
+  }
+  if (!requireIdentity) {
+    return 'exited'
+  }
+  sightings.record(capture, matches)
+  return sightings.allExited(matches, 2) ? 'exited' : 'unverifiable'
+}
+
 /** An unreadable process table is never proof that a stopped descendant exited. */
 export async function terminateDescendantSnapshotAndWait(
   snapshot: DescendantSnapshot,
@@ -123,44 +163,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   const forced = new Set<number>()
   const signalled = new Set<number>()
   let shellHungUp = false
-  const missingObservations = new Map(snapshot.descendants.map((row) => [row.pid, 0]))
-  // Absence counts only from reads started after the last sighting; older in-flight scans can miss new forks.
-  const lastSeenAtMs = new Map(
-    snapshot.descendants.map((row) => [
-      row.pid,
-      snapshot.capturedAtMsByPid?.[String(row.pid)] ?? snapshot.capturedAtMs
-    ])
-  )
-  const recordIdentityObservation = (
-    capture: ProcessTableCapture,
-    live: readonly ProcessTableRow[]
-  ): void => {
-    const observed = new Set(live.map((current) => current.pid))
-    for (const row of snapshot.descendants) {
-      const lastSeen = lastSeenAtMs.get(row.pid) ?? Infinity
-      if (observed.has(row.pid)) {
-        missingObservations.set(row.pid, 0)
-        // A read that started earlier but resolved later must not move the sighting back.
-        lastSeenAtMs.set(row.pid, Math.max(lastSeen, capture.capturedAtMs))
-      } else if (capture.capturedAtMs > lastSeen) {
-        missingObservations.set(row.pid, (missingObservations.get(row.pid) ?? 0) + 1)
-      }
-    }
-  }
-  const exitedExcept = (
-    matches: readonly ProcessTableRow[],
-    freshAbsences: number,
-    exceptPid?: number
-  ): boolean => {
-    // An identity-matched zombie has exited; its PID and group still need independent reaping.
-    const zombies = new Set(matches.filter((row) => row.zombie).map((row) => row.pid))
-    return snapshot.descendants.every(
-      (row) =>
-        row.pid === exceptPid ||
-        zombies.has(row.pid) ||
-        (missingObservations.get(row.pid) ?? 0) >= freshAbsences
-    )
-  }
+  const sightings = new DescendantSightings(snapshot)
   if (!deps.requireIdentityBeforeSignal) {
     for (const row of snapshot.descendants) {
       sendSignal(row.pid, 'SIGTERM')
@@ -182,11 +185,11 @@ export async function terminateDescendantSnapshotWithVerdict(
       const matches = matchingSnapshotRows(snapshot, capture.rows, deps.requireIdentityBeforeSignal)
       const live = matches.filter((row) => !row.zombie)
       if (deps.requireIdentityBeforeSignal) {
-        recordIdentityObservation(capture, matches)
+        sightings.record(capture, matches)
       }
       if (live.length === 0) {
         // Require two fresh absences per identity before declaring exit without signalling stale PIDs.
-        if (deps.requireIdentityBeforeSignal && !exitedExcept(matches, 2)) {
+        if (deps.requireIdentityBeforeSignal && !sightings.allExited(matches, 2)) {
           await waitForDelay(50, deps.keepAlive)
           continue
         }
@@ -204,36 +207,16 @@ export async function terminateDescendantSnapshotWithVerdict(
         !shellHungUp &&
         live.length === 1 &&
         live[0].pid === deps.shellPid &&
-        exitedExcept(matches, 1, deps.shellPid)
+        sightings.allExited(matches, 1, deps.shellPid)
       ) {
         sendSignal(live[0].pid, 'SIGHUP')
         shellHungUp = true
       }
       if (Date.now() >= deadline - verifyMs + graceMs) {
         const pending = live.filter((row) => !forced.has(row.pid))
-        const freshPids =
-          deps.requireIdentityBeforeSignal &&
-          pending.some(
-            (row) =>
-              snapshot.reDerivedPids?.has(row.pid) === true &&
-              !hasUnambiguousStartIdentity(
-                row,
-                snapshot.capturedAtMsByPid?.[String(row.pid)] ?? snapshot.capturedAtMs
-              )
-          )
-            ? rederiveSnapshotPids(snapshot, capture)
-            : undefined
+        const mayKill = killPermission(snapshot, capture, pending, deps.requireIdentityBeforeSignal)
         for (const row of pending) {
-          // Birth-second identity needs ownership from this read, not a stale walk.
-          if (
-            (deps.requireIdentityBeforeSignal === true &&
-              snapshot.reDerivedPids?.has(row.pid) === true &&
-              freshPids?.has(row.pid) === true) ||
-            hasUnambiguousStartIdentity(
-              row,
-              snapshot.capturedAtMsByPid?.[String(row.pid)] ?? snapshot.capturedAtMs
-            )
-          ) {
+          if (mayKill(row)) {
             sendSignal(row.pid, 'SIGKILL')
             forced.add(row.pid)
           }
@@ -246,23 +229,5 @@ export async function terminateDescendantSnapshotWithVerdict(
     readTable,
     deps.timeoutMs ?? DESCENDANT_SNAPSHOT_TIMEOUT_MS
   )
-  if (!finalCapture) {
-    return 'unverifiable'
-  }
-  if (deps.requireIdentityBeforeSignal && hasDuplicateSnapshotPids(snapshot, finalCapture.rows)) {
-    return 'unverifiable'
-  }
-  const finalMatches = matchingSnapshotRows(
-    snapshot,
-    finalCapture.rows,
-    deps.requireIdentityBeforeSignal
-  )
-  if (finalMatches.some((row) => !row.zombie)) {
-    return 'live'
-  }
-  if (deps.requireIdentityBeforeSignal) {
-    recordIdentityObservation(finalCapture, finalMatches)
-    return exitedExcept(finalMatches, 2) ? 'exited' : 'unverifiable'
-  }
-  return 'exited'
+  return verdictAfterDeadline(snapshot, finalCapture, sightings, deps.requireIdentityBeforeSignal)
 }

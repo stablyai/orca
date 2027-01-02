@@ -3,6 +3,7 @@ import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Worktree } from '#shared/worktree/types'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
@@ -10,13 +11,23 @@ import type { OtherWindowTabOverview } from '#shared/window-ownership/window-own
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
-  const shown: { title?: string; description?: React.ReactNode } = {}
+  const shown: {
+    id?: string
+    title?: React.ReactNode
+    description?: React.ReactNode
+    duration?: number
+  } = {}
   return {
     shown,
     dismiss: vi.fn(),
-    show: (title: string, options?: { description?: React.ReactNode }) => {
+    show: (
+      title: React.ReactNode,
+      options?: { id?: string; description?: React.ReactNode; duration?: number }
+    ) => {
+      shown.id = options?.id
       shown.title = title
       shown.description = options?.description
+      shown.duration = options?.duration
     }
   }
 })
@@ -27,8 +38,10 @@ vi.mock('sonner', () => ({
 afterEach(() => {
   cleanup()
   sonner.dismiss.mockClear()
+  sonner.shown.id = undefined
   sonner.shown.title = undefined
   sonner.shown.description = undefined
+  sonner.shown.duration = undefined
   vi.unstubAllGlobals()
   useAppStore.setState({ worktreesByRepo: {}, deleteStateByWorktreeId: {} })
 })
@@ -125,4 +138,50 @@ it('never deletes a replacement that took the path while the other windows were 
   lookup.resolve([])
   await waitFor(() => expect(sonner.shown.title).toBe('Workspace list changed'))
   expect(removeWorktree).toHaveBeenCalledTimes(1)
+})
+
+it('names the workspace and stays open when Delete Anyway is refused without another choice', async () => {
+  const removeWorktree = prepare([])
+  const mark = (error: string, canWaiveArchiveHook: boolean) =>
+    useAppStore.setState({
+      deleteStateByWorktreeId: {
+        [ID]: {
+          isDeleting: false,
+          error,
+          canForceDelete: false,
+          canWaiveArchiveHook,
+          forceDeleteReason: null,
+          executionHostId: 'local'
+        }
+      }
+    })
+  mark('script timed out', true)
+  await runWorktreeDeleteWithToast(
+    { id: ID, executionHostId: 'local', checkoutId: null },
+    'web-feature'
+  )
+  const first = render(<>{sonner.shown.description}</>)
+  const closingId = sonner.shown.id
+  removeWorktree.mockImplementationOnce(async () => {
+    mark('script may still run', false)
+    return { ok: false as const, error: 'script may still run' }
+  })
+  sonner.shown.title = undefined
+  fireEvent.click(screen.getByRole('button', { name: 'Delete Anyway' }))
+  await waitFor(() => expect(sonner.shown.title).toBeDefined())
+  first.unmount()
+  // A notice that reuses the closing one's ID disappears with it.
+  expect(sonner.dismiss).toHaveBeenCalledWith(closingId)
+  expect(sonner.shown.id).not.toBe(closingId)
+
+  const { container } = render(
+    <TooltipProvider>
+      {sonner.shown.title}
+      {sonner.shown.description}
+    </TooltipProvider>
+  )
+  expect(container.textContent).toContain('Failed to delete workspace web-feature')
+  expect(container.textContent).toContain('script may still run')
+  expect(screen.queryByRole('button', { name: 'Delete Anyway' })).toBeNull()
+  expect(sonner.shown.duration).toBe(Infinity)
 })

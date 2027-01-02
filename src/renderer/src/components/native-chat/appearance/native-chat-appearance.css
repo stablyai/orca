@@ -169,22 +169,6 @@
   --line-inset: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
 }
 
-/* Only a shown pill needs room. An inherited property on the inset would restyle every message. */
-[data-transcript-controls]:has(
-  > [data-native-chat-jump-latest] > [data-native-chat-needs-you-island][data-shown='true']
-) {
-  .native-chat-transcript-inset {
-    padding-bottom: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
-  }
-
-  [data-native-chat-following-growth]
-    .native-chat-transcript-inset
-    > [data-native-chat-transcript-column]
-    > [data-native-chat-activity-line][data-state='closed']:last-child {
-    --line-inset: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
-  }
-}
-
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
 @container native-chat-scroll (width >= 512px) {
   .native-chat-transcript-inset {

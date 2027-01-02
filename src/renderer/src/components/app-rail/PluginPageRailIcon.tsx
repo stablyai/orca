@@ -5,10 +5,13 @@ import {
 } from '@/components/plugins/pages/PluginPageIcons'
 import { PluginPageMenu } from '@/components/plugins/pages/PluginPageMenu'
 import type { PluginPageLayout } from '@/components/plugins/pages/plugin-page-arrangement'
-import { openPluginPage, pluginPageName } from '@/components/plugins/pages/plugin-pages'
+import {
+  openPluginPage,
+  pluginPageName,
+  type SidebarPage
+} from '@/components/plugins/pages/plugin-pages'
 import { ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
-import type { ActivePluginPanel } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem } from './AppRailButton'
 
 // Every part is conditional: an always-present pseudo-element would take up room in the button.
@@ -21,7 +24,7 @@ export function PluginPageRailIcon({
   layout,
   tabStop
 }: {
-  page: ActivePluginPanel
+  page: SidebarPage
   layout: PluginPageLayout
   tabStop: boolean
 }): React.JSX.Element {

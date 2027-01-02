@@ -61,6 +61,7 @@ export async function forgetDeletedBot(
   void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
+  bots.soul.removed(botId)
   const salvage = hostSalvageStore()
   void salvage.forget(botId).catch(() => undefined)
   // A deleted agent leaves no teammate workspace or device that reached it.

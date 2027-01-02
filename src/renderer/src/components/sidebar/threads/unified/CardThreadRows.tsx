@@ -1,6 +1,7 @@
 import { useState, type SyntheticEvent } from 'react'
 import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -174,7 +175,11 @@ function CardThreadRow({
         thread.plainTerminal ? (
           <Terminal aria-hidden className="size-3.5" />
         ) : (
-          <AgentTypeIcon agentType={thread.agentType} size={layout === 'compact' ? 13 : 14} />
+          <AgentTypeIcon
+            agentType={thread.agentType}
+            executionHostId={getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)}
+            size={layout === 'compact' ? 13 : 14}
+          />
         )
       }
       title={facts.forked ? facts.spokenTitle : title}

@@ -1,4 +1,3 @@
-import { preparePaneZoom } from '@/lib/pane-manager/pane-layout/pane-motion'
 import { useMemo } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
@@ -206,12 +205,6 @@ function createExpandCollapseActions(state: ExpandCollapseState) {
     }
 
     const isAlreadyExpanded = state.expandedPaneIdRef.current === paneId
-    const root = state.containerRef.current
-    const target = panes.find((pane) => pane.id === paneId)?.container
-    if (root && target && manager.shouldAnimatePaneChanges()) {
-      preparePaneZoom(root, target, isAlreadyExpanded)
-    }
-
     if (isAlreadyExpanded) {
       setExpandedPane(null)
       restoreExpandedLayout()

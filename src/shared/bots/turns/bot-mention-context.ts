@@ -4,7 +4,7 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type { Bot } from '../../bot-types'
 import {
@@ -89,11 +89,7 @@ export function botMentionChatsMatching<Chat extends { search: string }>(
   chats: readonly Chat[],
   filter: string
 ): readonly Chat[] {
-  const words = filter
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((word) => toComposedSearchQuery(foldSearchText(word)))
+  const words = toSearchWords(filter)
   if (words.length === 0) {
     return chats
   }

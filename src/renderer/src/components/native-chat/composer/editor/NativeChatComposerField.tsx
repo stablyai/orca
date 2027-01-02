@@ -2,6 +2,7 @@ import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { useNativeChatComposerTextInput } from './use-native-chat-composer-text-input'
 import { useCallback, useId, useMemo, useRef } from 'react'
+import { useChatComposerClearance } from '@/lib/notifications/chat-composer-clearance'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
@@ -138,6 +139,7 @@ export function NativeChatComposerField({
   harnessSwitch,
   goalMode,
   agent,
+  executionHostId,
   launchPrompt,
   workspaceFooter,
   sideChat
@@ -255,6 +257,7 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  useChatComposerClearance(card, docked)
   const removeAttachment = useLatestHandler((id: string) => {
     removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
     // The remove button left with its tile, so Enter must send again.
@@ -468,6 +471,7 @@ export function NativeChatComposerField({
                   onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                   launchPrompt={launchPrompt?.toolbar ?? launch}
                   {...(agent ? { agent } : {})}
+                  {...(executionHostId ? { executionHostId } : {})}
                 />
               </div>
             </div>

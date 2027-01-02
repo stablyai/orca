@@ -6,6 +6,11 @@ import { useMountedRef } from '../../hooks/useMountedRef'
 import { useTranslate } from '../../i18n/use-translate'
 import { Button } from '../ui/button'
 import { cn } from '../../lib/class-names'
+import {
+  isWindowsFirewallRepairVerified,
+  windowsFirewallProblem,
+  windowsFirewallProblemCopy
+} from './windows-firewall-problem'
 
 type WindowsFirewallNoticeProps = {
   pairingReady: boolean
@@ -56,23 +61,15 @@ export function WindowsFirewallNotice({
     return () => window.removeEventListener('focus', inspect)
   }, [inspect])
 
-  if (!status?.supported) {
+  if (!pairingReady || !status?.supported) {
     return null
   }
   const firewallStatus = status
-  const networkIsPublic = firewallStatus.networkCategory === 'public'
-  const blockingRuleDetected = firewallStatus.blockingRuleDetected
-  // Why: a Private-profile allow rule cannot help on managed domain networks.
-  if (!pairingReady || firewallStatus.networkCategory === 'domain') {
+  const problem = windowsFirewallProblem(firewallStatus)
+  if (!problem) {
     return null
   }
-  if (
-    !networkIsPublic &&
-    (!firewallStatus.privateFirewallEnabled ||
-      (firewallStatus.ruleAllowed && !blockingRuleDetected))
-  ) {
-    return null
-  }
+  const { title, description } = windowsFirewallProblemCopy(problem, firewallStatus.port, t)
 
   async function repair(): Promise<void> {
     setRepairing(true)
@@ -87,11 +84,7 @@ export function WindowsFirewallNotice({
         if (!mountedRef.current) {
           return
         }
-        if (
-          next?.supported &&
-          (!next.privateFirewallEnabled ||
-            (next.ruleAllowed && !next.blockingRuleDetected && next.inspectionAvailable))
-        ) {
+        if (next?.supported && isWindowsFirewallRepairVerified(next)) {
           toast.success(
             t(
               'auto.components.mobile.WindowsFirewallNotice.repair-success',
@@ -141,40 +134,8 @@ export function WindowsFirewallNotice({
         <CircleAlert className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="space-y-1">
-            <p className="text-sm font-medium">
-              {networkIsPublic
-                ? t(
-                    'auto.components.mobile.WindowsFirewallNotice.public-title',
-                    'Windows marks this network as public'
-                  )
-                : blockingRuleDetected
-                  ? t(
-                      'auto.components.mobile.WindowsFirewallNotice.blocked-title',
-                      'Windows may be blocking Orca Mobile'
-                    )
-                  : t(
-                      'auto.components.mobile.WindowsFirewallNotice.missing-title',
-                      'Allow phone connections through Windows Firewall'
-                    )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {networkIsPublic
-                ? t(
-                    'auto.components.mobile.WindowsFirewallNotice.public-description',
-                    'Change this trusted Wi-Fi network to Private before allowing Orca Mobile connections.'
-                  )
-                : blockingRuleDetected
-                  ? t(
-                      'auto.components.mobile.WindowsFirewallNotice.blocked-description',
-                      'An existing inbound Block rule can override the pairing exception. Repair removes conflicting TCP rules for this Orca app, then allows port {{port}} on Private networks.',
-                      { port: firewallStatus.port }
-                    )
-                  : t(
-                      'auto.components.mobile.WindowsFirewallNotice.missing-description',
-                      'Windows may block the pairing server. Add a rule for this Orca app and TCP port {{port}} on Private networks.',
-                      { port: firewallStatus.port }
-                    )}
-            </p>
+            <p className="text-sm font-medium">{title}</p>
+            <p className="text-xs text-muted-foreground">{description}</p>
             {usingRelay ? (
               <p className="text-xs text-muted-foreground">
                 {t(
@@ -184,7 +145,7 @@ export function WindowsFirewallNotice({
               </p>
             ) : null}
           </div>
-          {networkIsPublic ? (
+          {problem === 'public-network' ? (
             <Button
               type="button"
               size="sm"
@@ -205,7 +166,7 @@ export function WindowsFirewallNotice({
               )}
               {repairing
                 ? t('auto.components.mobile.WindowsFirewallNotice.waiting', 'Waiting for Windows…')
-                : blockingRuleDetected
+                : problem === 'blocking-rule'
                   ? t(
                       'auto.components.mobile.WindowsFirewallNotice.repair',
                       'Repair firewall access'
