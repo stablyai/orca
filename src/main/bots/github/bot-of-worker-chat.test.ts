@@ -10,7 +10,9 @@ import {
 import { createOrchestrationRpcHarness } from '../../runtime/rpc/methods/orchestration/rpc-test-harness'
 import { insertStartingDispatchContextRow } from '../../runtime/orchestration/db/dispatch-row-writer'
 import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
+import { botChatHostDeps } from '../../runtime/session-tabs/chat/bot-chat-host-deps'
 import { botOfWorkerChat } from './bot-of-worker-chat'
+import { noteChatStart } from './started-github-account'
 
 vi.mock(
   '../chats/bot-session-tabs',
@@ -19,7 +21,7 @@ vi.mock(
       .botSessionTabsMock
 )
 
-it('finds the bot of a worker, and whether its task is still open', () => {
+it('finds the bot of a worker, and whether its task is still open', async () => {
   const harness = createOrchestrationRpcHarness()
   onTestFinished(() => harness.cleanup())
   const { db, runtime } = setupBotMail(harness)
@@ -63,6 +65,36 @@ it('finds the bot of a worker, and whether its task is still open', () => {
   expect(worker()).toBeNull()
   sessionsOf.docs = sessionsOf.docs.filter((one) => one !== WORKER)
 
+  // Its agent starts again for its person, and never while it works for the bot.
+  const wired = { launchTools: { changed: async () => false, outdated: () => false } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `launchTools` reads only these parts.
+  const [deps, wire] = [runtime.parts, () => wired] as unknown as [
+    Parameters<typeof botChatHostDeps>[0],
+    Parameters<typeof botChatHostDeps>[2]
+  ]
+  const { launchTools } = botChatHostDeps(deps, vi.fn(), wire)
+  const startsAgain = async (chat = WORKER) =>
+    launchTools.outdated(chat) && (await launchTools.changed(chat))
+  noteChatStart(WORKER, true)
+  noteChatStart(RANGER_THREAD, true)
+  onTestFinished(() => [WORKER, RANGER_THREAD].forEach((chat) => noteChatStart(chat, false)))
+  expect(await startsAgain()).toBe(false)
+  // Nor while bots are off, when no bot is found for it.
+  const enabled = vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(false)
+  expect(worker()).toBeNull()
+  expect(await startsAgain()).toBe(false)
+  enabled.mockRestore()
+  // Nor once it is asked to stop, before it is known to have stopped.
+  db.db
+    .prepare('UPDATE dispatch_contexts SET capability_revoked_at = ? WHERE id = ?')
+    .run('2027-01-01T00:00:00.000Z', id)
+  expect(worker()).toEqual(['ranger', false])
+  expect(await startsAgain()).toBe(false)
+
   db.dispatchCompletion.completeDispatch(id)
   expect(worker()).toEqual(['ranger', false])
+  expect(await startsAgain()).toBe(true)
+  expect(await startsAgain(RANGER_THREAD)).toBe(false)
+  noteChatStart(WORKER, false)
+  expect(await startsAgain()).toBe(false)
 })

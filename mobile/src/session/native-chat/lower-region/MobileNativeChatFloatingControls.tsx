@@ -6,7 +6,6 @@ import { useReduceMotion } from '../../../platform/accessibility/use-reduced-mot
 import { feedback } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
-import { GLASS_ON } from '../../../components/glass/glass-surface'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { NavRailButton } from '../../../components/nav-bar/NavRailButton'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../../../layout/nav-rail'
@@ -55,13 +54,9 @@ export function MobileNativeChatFloatingControls({
   const jumpLabel = t('session.nativeChatFloatingControls.scrollToLatest', 'Scroll to latest')
   return (
     <>
-      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge; glass lets them run on under both. */}
-      {canvasFades && !GLASS_ON ? (
-        <>
-          <MobileEdgeFade edge="top" color={colors.chatCanvas} />
-          <MobileEdgeFade edge="bottom" color={colors.chatCanvas} />
-        </>
-      ) : null}
+      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge. */}
+      {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
+      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
       {inRail && showJumpToTail ? (
         <NavRailButton slot="latest">
           <NavBarButton icon={ArrowDown} accessibilityLabel={jumpLabel} onPress={onJumpToTail} />

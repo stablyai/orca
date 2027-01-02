@@ -1,5 +1,9 @@
-import { expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
 import { upsertHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
+import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 import { rewriteRelativePathConfigValues } from './codex-config-path-reference-rewrite'
 
@@ -204,4 +208,103 @@ it('does not rewrite commented-out relative path settings under wildcard TOML ta
   ].join('\n')
 
   expect(rewriteRelativePathConfigValues(input, '/system/.codex')).toBe(expected)
+})
+
+const approval = (tool: string): string =>
+  `\n[mcp_servers.notes.tools.${tool}]\napproval_mode = "approve"\n`
+
+function createSyncedAccount(systemConfig: string): {
+  system: string
+  account: string
+  sync: () => string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'codex-tool-approvals-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const homes = { systemHomePath: join(root, 'system'), runtimeHomePath: join(root, 'account') }
+  mkdirSync(homes.systemHomePath)
+  mkdirSync(homes.runtimeHomePath)
+  const system = join(homes.systemHomePath, 'config.toml')
+  const account = join(homes.runtimeHomePath, 'config.toml')
+  const sync = (): string => {
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    return readFileSync(account, 'utf8')
+  }
+  writeFileSync(system, systemConfig)
+  sync()
+  return { system, account, sync }
+}
+
+it('keeps an approval saved in the account, but not one ~/.codex withdrew or for a changed server', () => {
+  const server = 'model = "a"\n\n[mcp_servers.notes]\ncommand = "notes"\n'
+  const { system, account, sync } = createSyncedAccount(server + approval('shared'))
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+
+  expect(sync()).toContain(approval('own'))
+  expect(sync()).toContain(approval('shared'))
+  expect(readFileSync(system, 'utf8')).toBe(server + approval('shared'))
+
+  writeFileSync(system, server)
+  const withdrawn = sync()
+  expect(withdrawn).toContain(approval('own'))
+  expect(withdrawn).not.toContain('shared')
+
+  writeFileSync(account, withdrawn.replace('"notes"\n', '"notes"\nenabled = false\n'))
+  expect(sync()).not.toContain('approval_mode')
+
+  writeFileSync(account, withdrawn)
+  writeFileSync(system, `${server}args = ["--other"]\n`)
+  expect(sync()).not.toContain('approval_mode')
+
+  // Codex cannot load a config whose server has only tool settings.
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+  writeFileSync(system, 'model = "a"\n')
+  expect(sync()).not.toContain('mcp_servers')
+})
+
+it('keeps a connector approval, but not for a connector or tool the account turned off', () => {
+  const { account, sync } = createSyncedAccount('model = "a"\n')
+  const saved = '[apps.calendar.tools.list]\napproval_mode = "approve"\n'
+  const synced = readFileSync(account, 'utf8')
+  writeFileSync(account, `${synced}\n${saved}`)
+  expect(sync()).toContain(saved)
+
+  writeFileSync(account, `${synced}\n[apps.calendar]\nenabled = false\n\n${saved}`)
+  expect(sync()).not.toContain('apps')
+
+  writeFileSync(account, `${synced}\n${saved}enabled = false\n`)
+  expect(sync()).not.toContain('apps')
+})
+
+it('restores an emptied ~/.codex without the tool approvals, but with every other tool setting', () => {
+  const config = `model_context_window = 9007199254740993
+
+[mcp_servers.notes]
+command = "notes"
+tools.find.approval_mode = "approve"
+tools.edit = { approval_mode = "approve", output_token_limit = 9 }
+
+[apps.calendar.tools]
+list = { approval_mode = "approve" }
+delete = { enabled = false }
+`
+  const { system, account, sync } = createSyncedAccount(config.replaceAll('\n', '\r\n'))
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+  sync()
+  writeFileSync(system, '')
+  writeFileSync(account, `model_reasoning_effort = "high"\n${readFileSync(account, 'utf8')}`)
+
+  expect(sync()).toContain(approval('own'))
+  expect(readFileSync(system, 'utf8').replaceAll('\r\n', '\n'))
+    .toBe(`model_reasoning_effort = "high"
+model_context_window = 9007199254740993
+
+[mcp_servers.notes]
+command = "notes"
+
+[apps.calendar.tools]
+delete = { enabled = false }
+
+[mcp_servers.notes.tools.edit]
+output_token_limit = 9
+`)
 })
