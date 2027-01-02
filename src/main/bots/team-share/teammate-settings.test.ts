@@ -348,14 +348,22 @@ describe("a shared bot's settings", () => {
     expect(await reads()).not.toContain('@example.com')
 
     const scope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true } as const
-    const google = (member: boolean) => {
+    const accounts = (member: boolean) => {
       const seen = botShareScopedView({
         callerScope: member ? { ...scope, member } : scope,
         runtime: r.runtime
       })!
       const bots = r.runtime.parts.bots.records.list()
       const [bot] = seen['bots.list'](
-        bots.map((one) => ({ ...one, google: true, googleAccounts: ['maya@example.com'] }))
+        bots.map((one) => ({
+          ...one,
+          google: true,
+          googleAccounts: ['maya@example.com'],
+          pluginAccounts: [
+            { id: 'p1', pluginKey: 'acme.app', appName: 'App', name: 'maya@example.com' },
+            { id: 'p2', pluginKey: 'acme.app', appName: 'App', name: 'Team line' }
+          ]
+        }))
       )
       const status = seen['google.status'].view({
         client: null,
@@ -371,10 +379,20 @@ describe("a shared bot's settings", () => {
         defaultAccount: 'maya@example.com',
         bots: [{ id: TEAMMATE.botId, name: 'Scout', accounts: ['maya@example.com'] }]
       })
-      return JSON.stringify([bot, status])
+      const plugin = seen['bots.plugin.state']({
+        apps: [],
+        accounts: ['maya@example.com', 'Maya'].map((name, at) => ({
+          id: `p${at}`,
+          botId: TEAMMATE.botId,
+          state: 'connected',
+          owner: { id: `o${at}`, name }
+        }))
+      })
+      return JSON.stringify([bot, status, plugin])
     }
-    expect(google(false)).toContain('maya@example.com')
-    expect(google(true)).not.toContain('@')
+    expect(accounts(false).match(/"name":"maya@example.com"/g)).toHaveLength(2)
+    expect(accounts(true)).not.toContain('@')
+    expect(accounts(true)).toMatch(/"name":"Team line".*"name":"Maya"/)
   })
 
   it('counts a level only once it is saved', async () => {

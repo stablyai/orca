@@ -201,7 +201,20 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId, connectsHere()),
-    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, connectsHere()),
+    'bots.plugin.state': (state) => {
+      const shown = botSharePluginState(state, scope.botId, connectsHere())
+      return readsNoAddresses(scope)
+        ? {
+            ...shown,
+            accounts: shown.accounts.map(({ owner, ...account }) => ({
+              ...account,
+              ...(owner
+                ? { owner: { id: owner.id, name: nameForBot(owner.name) ?? undefined } }
+                : {})
+            }))
+          }
+        : shown
+    },
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope),
