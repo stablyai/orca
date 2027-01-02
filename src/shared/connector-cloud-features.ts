@@ -35,6 +35,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.workflows',
   // github.ci_finished (CI_FINISHED_EVENT_KINDS in automation-github-triggers.ts).
   'triggers.ci_finished',
+  // github.release_published (RELEASE_EVENT_KINDS in automation-github-triggers.ts); its GitHub App may read code.
+  'triggers.releases',
   // A rule's `exceptFrom` (except= on --on): never these people's events.
   'triggers.except',
   // A Linear rule's `project` (project= on --on), and find's `of: 'project'`.

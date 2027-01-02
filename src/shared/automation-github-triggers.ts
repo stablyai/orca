@@ -27,6 +27,14 @@ export const WORKFLOW_EVENT_KINDS: readonly string[] = ['workflow_finished']
 /** GitHub events only an Orca Cloud listing `triggers.ci_finished` sends. */
 export const CI_FINISHED_EVENT_KINDS: readonly string[] = ['ci_finished']
 
+/** GitHub events only an Orca Cloud listing `triggers.releases` sends. */
+export const RELEASE_EVENT_KINDS: readonly string[] = ['release_published']
+
+/** Whether a rule needs an Orca Cloud that lists `triggers.releases`. */
+export function needsReleases(trigger: AutomationEventTrigger): boolean {
+  return trigger.source === 'github' && RELEASE_EVENT_KINDS.includes(trigger.event)
+}
+
 /** Whether a rule needs an Orca Cloud that lists `triggers.ci_finished`. */
 export function needsCiFinished(trigger: AutomationEventTrigger): boolean {
   return trigger.source === 'github' && CI_FINISHED_EVENT_KINDS.includes(trigger.event)

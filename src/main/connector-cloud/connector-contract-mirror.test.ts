@@ -58,6 +58,7 @@ const MEANT_TO_DIFFER: Record<string, { why: string; onlyCloud: string[]; onlyAp
       'set',
       'create',
       'triggers.ci_finished',
+      'triggers.releases',
       'triggers.project',
       'slack.mirror'
     ]
