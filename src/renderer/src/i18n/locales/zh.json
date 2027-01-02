@@ -33366,6 +33366,8 @@
       },
       "activity": {
         "canceled": "取消了此事项",
+        "edited": "编辑了此事项",
+        "titleChanged": "更改了标题",
         "renamed": "将标题改为 {{value}}",
         "descriptionSet": "将描述设为 {{value}}",
         "descriptionChanged": "更改了描述",

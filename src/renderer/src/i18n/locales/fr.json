@@ -34120,6 +34120,8 @@
       },
       "activity": {
         "canceled": "· annulation de cet élément",
+        "edited": "· élément modifié",
+        "titleChanged": "· titre modifié",
         "renamed": "· nouveau titre : {{value}}",
         "descriptionSet": "· nouvelle description : {{value}}",
         "descriptionChanged": "· description modifiée",

@@ -54,7 +54,9 @@ function EditLine({ by, line }: { by: React.ReactNode; line: BotItemEditLine }):
   const sentence = (
     <>
       {by} {line.lead}
-      {line.value ? <b className={BOT_ITEM_ACTOR}>{line.value}</b> : null}
+      {line.value ? (
+        <b className={cn(BOT_ITEM_ACTOR, 'whitespace-pre-wrap')}>{line.value}</b>
+      ) : null}
       {line.tail}
     </>
   )
@@ -72,7 +74,7 @@ function EditLine({ by, line }: { by: React.ReactNode; line: BotItemEditLine }):
         onClick={() => setOpen(!open)}
       >
         {sentence}
-        {/* Keeps the arrow with the last word, never alone on a line. */}
+        {/* Keeps the arrow with the last word. */}
         <span className="whitespace-nowrap">
           {'\u00a0'}
           <BotFoldChevron open={open} className="inline size-3 align-[-1px]" />

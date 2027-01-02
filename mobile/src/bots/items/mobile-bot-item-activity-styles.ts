@@ -60,7 +60,7 @@ export const styles = themedStyleSheet((colors) => ({
   actor: { fontWeight: '500', color: colors.textSecondary },
   edits: { gap: spacing.xs },
   inline: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  inlineText: { flexShrink: 1 },
+  inlineText: { flexShrink: 1, minWidth: 0 },
   // One text line tall, so it stays by the first line of a long title.
   chevron: { height: 20, justifyContent: 'center' },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },

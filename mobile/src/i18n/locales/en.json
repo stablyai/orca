@@ -8002,6 +8002,8 @@
         "snoozed": "Snoozed"
       },
       "activity": {
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
         "renamed": "renamed this to {{value}}",
         "descriptionSet": "set the description to {{value}}",
         "descriptionChanged": "changed the description",

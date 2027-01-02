@@ -8604,6 +8604,8 @@
         "snoozed": "Zurückgestellt"
       },
       "activity": {
+        "edited": "· Eintrag bearbeitet",
+        "titleChanged": "· Titel geändert",
         "renamed": "· Umbenannt in {{value}}",
         "descriptionSet": "· Beschreibung festgelegt: {{value}}",
         "descriptionChanged": "· Beschreibung geändert",

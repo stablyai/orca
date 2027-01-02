@@ -9185,6 +9185,8 @@
         "snoozed": "다시 알림 예정"
       },
       "activity": {
+        "edited": "· 이 항목을 수정함",
+        "titleChanged": "· 제목 변경함",
         "renamed": "· 제목 변경함: {{value}}",
         "descriptionSet": "· 설명 설정함: {{value}}",
         "descriptionChanged": "· 설명 변경함",

@@ -8567,6 +8567,8 @@
         "snoozed": "已延後"
       },
       "activity": {
+        "edited": "編輯了這個項目",
+        "titleChanged": "變更了標題",
         "renamed": "將標題改為 {{value}}",
         "descriptionSet": "將說明設為 {{value}}",
         "descriptionChanged": "變更了說明",

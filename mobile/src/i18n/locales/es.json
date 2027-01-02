@@ -8797,6 +8797,8 @@
         "snoozed": "Pospuesto"
       },
       "activity": {
+        "edited": "· Elemento editado",
+        "titleChanged": "· Título modificado",
         "renamed": "· Nuevo título: {{value}}",
         "descriptionSet": "· Nueva descripción: {{value}}",
         "descriptionChanged": "· Descripción modificada",

@@ -33802,6 +33802,8 @@
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
+        "edited": "がこの項目を編集しました",
+        "titleChanged": "がタイトルを変更しました",
         "renamed": "がタイトルを {{value}} に変更しました",
         "descriptionSet": "が説明を {{value}} に設定しました",
         "descriptionChanged": "が説明を変更しました",

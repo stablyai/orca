@@ -8797,6 +8797,8 @@
         "snoozed": "Reporté"
       },
       "activity": {
+        "edited": "· élément modifié",
+        "titleChanged": "· titre modifié",
         "renamed": "· nouveau titre : {{value}}",
         "descriptionSet": "· nouvelle description : {{value}}",
         "descriptionChanged": "· description modifiée",

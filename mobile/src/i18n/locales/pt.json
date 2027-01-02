@@ -8797,6 +8797,8 @@
         "snoozed": "Adiado"
       },
       "activity": {
+        "edited": "editou este item",
+        "titleChanged": "alterou o título",
         "renamed": "renomeou isto para {{value}}",
         "descriptionSet": "definiu a descrição como {{value}}",
         "descriptionChanged": "alterou a descrição",
