@@ -1,6 +1,6 @@
 // Keep RPC method imports from eagerly loading attachment-store filesystem dependencies.
 
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
 /** Requires every store upload `body` references and claims it for `sessionId`, through the journal

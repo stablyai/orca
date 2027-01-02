@@ -89,6 +89,9 @@ export class AgentBrowserPointerCommands {
       prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
       await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
       if (preMoveParams) {
+        if (params.modifiers) {
+          preMoveParams.modifiers = params.modifiers
+        }
         await this.executor.browserManager.control.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
         if (params.type === 'mouseWheel') {
@@ -140,7 +143,8 @@ export class AgentBrowserPointerCommands {
     x: number,
     y: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    reportEffects = true
   ): Promise<unknown> {
     return this.executor.enqueueInertAction(
       worktreeId,
@@ -155,7 +159,7 @@ export class AgentBrowserPointerCommands {
             result: { moved: true }
           }
         }),
-      { ensureSession: false }
+      { ensureSession: false, reportEffects }
     )
   }
 
@@ -265,7 +269,8 @@ export class AgentBrowserPointerCommands {
     worktreeId?: string,
     browserPageId?: string,
     x?: number,
-    y?: number
+    y?: number,
+    reportEffects = true
   ): Promise<unknown> {
     return this.executor.enqueueInertAction(
       worktreeId,
@@ -294,7 +299,7 @@ export class AgentBrowserPointerCommands {
             }
           }
         }),
-      { ensureSession: false }
+      { ensureSession: false, reportEffects }
     )
   }
 }

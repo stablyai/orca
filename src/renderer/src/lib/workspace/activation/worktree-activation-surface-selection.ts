@@ -1,16 +1,15 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
-} from '../../../../../shared/worktree/creation/launch-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/creation/launch-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { IssueCommandLaunch } from '@/lib/workspace/activation/initial-surface/worktree-setup-issue-command-queue'
 
 export type WorktreeActivationSurfaceSelection = {
   /** The create picker's selection; null means Blank Terminal. */
-  agent?: TuiAgent | null
+  agent?: string | null
   /** A navigation caller is about to open its own editor, diff, or other non-terminal surface. */
   providesInitialSurface?: boolean
   /** Set only where the user deliberately opened this existing workspace; absent keeps the shell seed. */

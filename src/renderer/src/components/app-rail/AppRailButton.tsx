@@ -1,4 +1,5 @@
 import React from 'react'
+import { isWebsitePageKey, type WebsitePageKey } from '#shared/browser/pinned-websites'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
@@ -22,13 +23,13 @@ const APP_RAIL_ITEM_IDS = [
   'revealCurrent',
   'account'
 ] as const
-/** `plugin:` ids are plugin pages. */
-export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number] | `plugin:${string}`
+/** Plugin pages and pinned websites use their page key. */
+export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number] | `plugin:${string}` | WebsitePageKey
 
 export function isAppRailItemId(value: unknown): value is AppRailItemId {
   return (
     APP_RAIL_ITEM_IDS.some((id) => id === value) ||
-    (typeof value === 'string' && value.startsWith('plugin:'))
+    (typeof value === 'string' && (value.startsWith('plugin:') || isWebsitePageKey(value)))
   )
 }
 

@@ -3,7 +3,6 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { hashPluginTree } from '../../../main/plugins/artifacts/plugin-content-hash'
 import {
-  readPluginPages,
   validateDeclaredPluginArtifacts,
   validatePluginInstallContent
 } from '../../../main/plugins/artifacts/plugin-artifact-validation'
@@ -34,7 +33,7 @@ import {
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { errorMessage } from '../../../shared/errors/error-message'
 
-export type PluginFolderSummary = {
+type PluginFolderSummary = {
   pluginKey: string
   name: string
   version: string
@@ -120,13 +119,12 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   if (!parsed?.ok) {
     return { path: root, file, kind, valid: errors.length === 0, errors }
   }
-  const { manifest, warnings: pageWarnings } = await readPluginPages(root, parsed.manifest)
+  const { manifest } = parsed
   const hostCalls = await validatePluginHostCalls(root, manifest)
   errors.push(...(await contentErrors(root, manifest)), ...hostCalls.errors)
   const warnings = [
     ...strictPluginArtifactWarnings(manifest, manifestTextReader(root)),
     ...hostCalls.warnings,
-    ...pageWarnings,
     ...(parsed.warnings ?? [])
   ]
   return {

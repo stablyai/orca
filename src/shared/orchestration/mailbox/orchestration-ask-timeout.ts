@@ -1,6 +1,6 @@
-export const ORCHESTRATION_ASK_DEFAULT_TIMEOUT_MS = 600_000
+const ORCHESTRATION_ASK_DEFAULT_TIMEOUT_MS = 600_000
 export const ORCHESTRATION_ASK_MAX_TIMEOUT_MS = 1_800_000
-export const ORCHESTRATION_ASK_CLIENT_GRACE_MS = 5_000
+const ORCHESTRATION_ASK_CLIENT_GRACE_MS = 5_000
 
 export function clampOrchestrationAskTimeoutMs(timeoutMs: number | undefined): number {
   if (timeoutMs === undefined) {

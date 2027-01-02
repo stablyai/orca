@@ -1,3 +1,5 @@
+import { movesWholeTab } from '../commands/workspace-layout-whole-tab-move'
+import { draggedSplitRatio, evenSplitRatio } from '../tab-groups/tab-group-balance'
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import {
   changedSplitRatios,
@@ -26,7 +28,7 @@ type GroupPlacement = {
 }
 
 /** A command the sender may not give: it names a group hidden from it, as if the group were unknown. */
-export type ClientCommandRefusal = { readonly type: 'refused'; readonly code: 'group_not_found' }
+type ClientCommandRefusal = { readonly type: 'refused'; readonly code: 'group_not_found' }
 
 const HIDDEN_GROUP: ClientCommandRefusal = { type: 'refused', code: 'group_not_found' }
 
@@ -121,6 +123,17 @@ function sameGroupTree(left: TabGroupLayoutNode, right: TabGroupLayoutNode): boo
         sameGroupTree(left.second, right.second)
 }
 
+function groupSplitAt(root: TabGroupLayoutNode, path: string) {
+  let node = root
+  for (const side of path ? path.split('.') : []) {
+    if (node.type !== 'split') {
+      return null
+    }
+    node = side === 'first' ? node.first : node.second
+  }
+  return node.type === 'split' ? node : null
+}
+
 function mapRatioIntents(
   canonical: TabGroupLayoutNode,
   visible: TabGroupLayoutNode,
@@ -135,6 +148,11 @@ function mapRatioIntents(
     const intent = full === undefined ? null : splitRatioIntentAt(canonical, full, ratio)
     if (!intent) {
       return []
+    }
+    const held = groupSplitAt(canonical, full!)
+    const shown = groupSplitAt(visible, path)
+    if (held && shown && evenSplitRatio(held) !== evenSplitRatio(shown)) {
+      intent.ratio = draggedSplitRatio(held, ratio)
     }
     const anchors =
       drawn ??
@@ -237,7 +255,10 @@ export function clientLayoutCommand(
       return placement(workspace, { ...command, groupId }, visible)
     }
     case 'moveTabToWorkspace':
-      return placement(model.workspaces[command.toWorkspace], command, visible)
+      // A dropped tab names its place by tab and group; the sender's share is of the source workspace.
+      return movesWholeTab(command)
+        ? command
+        : placement(model.workspaces[command.toWorkspace], command, visible)
     case 'moveTab':
     case 'moveTabs': {
       const resolved = placement(

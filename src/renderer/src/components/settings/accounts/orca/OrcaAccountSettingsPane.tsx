@@ -8,12 +8,12 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { OrcaProfileSignOutConfirmDialog } from '../../../orca-profiles/OrcaProfileSignOutConfirmDialog'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
-import { isOrcaCloudConsoleAvailable } from '../../../../../../shared/orca-cloud-console'
+import { isOrcaCloudConsoleAvailable } from '#shared/orca-cloud-console'
 import {
   getDesktopReportingOrgIds,
   getOrcaCloudTeamCapabilities
-} from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsNavigationRow } from '@/components/settings/form-controls/SettingsNavigationRow'

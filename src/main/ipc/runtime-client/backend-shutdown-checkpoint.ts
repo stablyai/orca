@@ -1,3 +1,4 @@
+import { isOutdatedMovePage } from './backend-wsl-move-windows'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -11,6 +12,8 @@ import type {
 } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { WindowWriteAttribution } from '../../observability/window-write-attribution'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
+import { createBackendDesktopCoreCalls } from './backend-core-calls'
+import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendShutdownCheckpointClient = RendererShutdownCheckpointService & {
@@ -34,7 +37,10 @@ function isShutdownCheckpointResult(value: unknown): value is ShutdownCheckpoint
 /** Answers beforeunload sync staging immediately and forwards durability to the backend control lane. */
 export function createBackendShutdownCheckpointService(
   backend: BackendRuntimeControlClient,
-  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS
+  deadlineMs = SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS,
+  options?: {
+    canSkipNeverReadyCheckpoint?: () => boolean
+  }
 ): BackendShutdownCheckpointClient {
   const inFlight = new Set<Promise<ShutdownCheckpointResult>>()
   const latestByWindow = new Map<string, WindowCheckpointEntry>()
@@ -45,6 +51,18 @@ export function createBackendShutdownCheckpointService(
       senderWindowKey?: string,
       writer?: WindowWriteAttribution
     ) {
+      if (
+        options?.canSkipNeverReadyCheckpoint?.() &&
+        capture.sessions.length === 0 &&
+        inFlight.size === 0 &&
+        latestByWindow.size === 0 &&
+        !closedWindowFailed
+      ) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
+      if (isOutdatedMovePage(writer?.webContentsId)) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
       const windowKey = senderWindowKey ?? writer?.windowKey ?? MAIN_WINDOW_KEY
       const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | null = null
@@ -63,7 +81,8 @@ export function createBackendShutdownCheckpointService(
             senderId: writer?.webContentsId ?? 0,
             args: [capture, senderWindowKey, writer]
           },
-          controller.signal
+          controller.signal,
+          { holdUntilBack: true }
         )
         .then((result): ShutdownCheckpointResult =>
           isShutdownCheckpointResult(result) ? result : { ok: false }
@@ -134,15 +153,35 @@ export function createBackendShutdownCheckpointService(
   }
 }
 
+export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
+  if (backend?.getConnectionState().connected) {
+    void createBackendDesktopCoreCalls(backend)
+      .settleCloudSessions()
+      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
+  }
+}
+
 /** Drains backend shutdown checkpoints at quit and logs unconfirmed saves before stopping backend. */
 export async function drainBackendShutdownCheckpoint(
   awaitPending: (() => Promise<ShutdownCheckpointResult>) | null,
-  deadlineMs: number
+  deadlineMs: number,
+  backend?: Pick<
+    BackendSupervisor,
+    'getConnectionState' | 'callRuntimeControl' | 'readRuntimeControl'
+  > | null
 ): Promise<void> {
   if (!awaitPending) {
     return
   }
-  const result = await settleWithinMs(awaitPending(), deadlineMs)
+  const [result, sessions] = await Promise.all([
+    settleWithinMs(awaitPending(), deadlineMs),
+    backend?.getConnectionState().connected
+      ? settleWithinMs(createBackendDesktopCoreCalls(backend).settleCloudSessions(), deadlineMs)
+      : undefined
+  ])
+  if (sessions && sessions.outcome !== 'settled') {
+    console.warn('[quit] Account session drain:', sessions.outcome)
+  }
   if (result.outcome === 'timed-out') {
     console.error(
       '[quit] Timed out waiting for backend shutdown checkpoint; save was not confirmed before the backend stopped'

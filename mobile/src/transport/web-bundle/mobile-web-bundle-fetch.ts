@@ -1,16 +1,23 @@
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto'
-import { PrioritySemaphore } from '../../../../src/shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { mobileWebBundleManifestRead } from './mobile-web-bundle-operations'
 import {
+  mobileWebBundleAssets,
   shellDownloadedAssets,
   type MobileWebBundleAssetRead,
   type MobileWebBundleManifestRead,
   type MobileWebBundleManifestReply
 } from './mobile-web-bundle-reply-schemas'
+import { MOBILE_WEB_BUNDLE_WINDOW_STALL_MS, nextStallCheck } from './mobile-web-bundle-stall'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
+import type { MobileWebBundlePackCutRecord } from '#shared/mobile-web-bundle/pack-stream-protocol'
 import { runRpcOperation } from '../rpc/rpc-operation'
+import {
+  fetchMobileWebBundlePackStream,
+  isPackStreamFallbackError
+} from './mobile-web-bundle-pack-fetch'
 import {
   mobileWebBundleWindowReader,
   type MobileWebBundleWindowReader
@@ -18,9 +25,16 @@ import {
 import {
   assertWindowDescribesAsset,
   assertWindowFillsItsSlot,
-  windowSlotBytes,
-  type MobileWebBundleWindowStream
+  windowSlotBytes
 } from './mobile-web-bundle-window-checks'
+import type { MobileWebBundlePartialWindows } from './mobile-web-bundle-partial-windows'
+import {
+  holdCutRecord,
+  keepPartialAssets,
+  planAssetReads,
+  resumedBytes,
+  type AssetReassembly
+} from './mobile-web-bundle-read-plan'
 
 // The host admits four window reads per connection; one reader per asset would serialize large scripts.
 const MAX_CONCURRENT_WINDOW_READS = 4
@@ -37,13 +51,11 @@ function connectionReadsOf(client: RpcClient): ConnectionReads {
   return reads
 }
 
-// Time fetch-wide inactivity; a queued read on a slow moving link can exceed a per-request stall budget (#29697).
-export const MOBILE_WEB_BUNDLE_WINDOW_STALL_MS = 30_000
 // Bound pending-read lifetimes so failed fetches release reassembly buffers after the queued-reply allowance.
 const WINDOW_READ_BACKSTOP_MS =
   (MAX_CONCURRENT_WINDOW_READS + 1) * MOBILE_WEB_BUNDLE_WINDOW_STALL_MS
 
-// Bytes are what the reader moves (a brotli copy where it reads one, else the asset); reused assets add none.
+// Bytes are what the reader moves (a brotli copy where it reads one, else the asset); reused assets add none, resumed windows count as received.
 export type MobileWebBundleFetchProgress = {
   readonly completedAssets: number
   readonly totalAssets: number
@@ -60,20 +72,15 @@ export type MobileWebBundleFetchResult = {
   readonly elapsedMs: number
 }
 
-type AssetReassembly = {
-  readonly entry: MobileWebBundleAssetRead
-  readonly stream: MobileWebBundleWindowStream
-  whole: Uint8Array<ArrayBuffer> | null
-  outstandingWindows: number
-}
-
-// Reuse only matching content hash/length from immutable verified generations.
+// Reuse only matching content hash/length: immutable verified generations, or app seed bytes hashed before use.
 export type MobileWebBundleReusableAssets = {
   readonly has: (asset: MobileWebBundleAssetRead) => boolean
-  // Stat without reading bytes; absent/short files fall back to download and checks never reject.
+  // Stat a cached file, hash a seed one; a miss falls back to download and checks never reject.
   readonly check: (asset: MobileWebBundleAssetRead) => Promise<boolean>
   // Save a verified asset as it lands, so a fetch of the same build after a cut link reads only the rest.
   readonly keep?: (asset: MobileWebBundleAssetRead, bytes: Uint8Array) => void
+  // Windows of assets a cut fetch left unfinished; the whole asset is still hashed before use.
+  readonly partial?: MobileWebBundlePartialWindows
 }
 
 // Verify every asset hash before returning; report only wire bytes so reuse does not make progress jump then stall.
@@ -84,6 +91,8 @@ export async function fetchMobileWebBundle(args: {
   reusable?: MobileWebBundleReusableAssets
   // The manifest the caller already read; windows name its build id, so a build the desktop since replaced fails the fetch.
   opened?: MobileWebBundleManifestReply
+  // The app's own screens and every language too, for a page that belongs to no one computer.
+  asAppPage?: boolean
 }): Promise<MobileWebBundleFetchResult> {
   const startedAt = Date.now()
   const stopped = new AbortController()
@@ -95,14 +104,17 @@ export async function fetchMobileWebBundle(args: {
   const reader = mobileWebBundleWindowReader(args.client, opened)
   const connection = connectionReadsOf(args.client)
   // Before reuse: a skipped catalog an older generation lists may not be on disk there either.
-  const wanted = shellDownloadedAssets(manifest)
+  const wanted =
+    args.asAppPage === true ? mobileWebBundleAssets(manifest) : shellDownloadedAssets(manifest)
   const candidates = new Set(
     args.reusable === undefined ? [] : wanted.filter((entry) => args.reusable?.has(entry))
   )
   const fetched = wanted.filter((entry) => !candidates.has(entry))
   const assets = new Map<string, Uint8Array>()
   const reused: string[] = []
+  const started: AssetReassembly[] = []
   let receivedBytes = 0
+  let alreadyHeldBytes = 0
   let downloadBytes = 0
   let downloadAssets = 0
   let downloadedAssets = 0
@@ -117,17 +129,19 @@ export async function fetchMobileWebBundle(args: {
       stallTimer = null
     }
   }
-  const armStallClock = (delayMs = MOBILE_WEB_BUNDLE_WINDOW_STALL_MS): void => {
+  const armStallClock = (
+    delayMs = MOBILE_WEB_BUNDLE_WINDOW_STALL_MS,
+    quietSince = Date.now()
+  ): void => {
     disarmStallClock()
     // A read that lands after the fetch settled must not leave a timer behind.
     if (stopped.signal.aborted) {
       return
     }
     stallTimer = setTimeout(() => {
-      // Windows still arriving for another fetch on this connection mean this one waits for slots, not on a dead link.
-      const idleMs = Date.now() - connection.lastWindowAt
-      if (idleMs >= 0 && idleMs < MOBILE_WEB_BUNDLE_WINDOW_STALL_MS) {
-        armStallClock(MOBILE_WEB_BUNDLE_WINDOW_STALL_MS - idleMs)
+      const next = nextStallCheck(args.client, quietSince, connection.lastWindowAt)
+      if (next !== null) {
+        armStallClock(next.delayMs, next.quietSince)
         return
       }
       stopped.abort()
@@ -144,7 +158,7 @@ export async function fetchMobileWebBundle(args: {
     args.onProgress?.({
       completedAssets: downloadedAssets,
       totalAssets: downloadAssets,
-      receivedBytes,
+      receivedBytes: alreadyHeldBytes + receivedBytes,
       totalBytes: downloadBytes
     })
   }
@@ -174,6 +188,7 @@ export async function fetchMobileWebBundle(args: {
       reader.windowBytes
     )
     asset.whole.set(bytes, offset)
+    asset.received.add(offset)
     asset.outstandingWindows -= 1
     if (asset.outstandingWindows === 0) {
       const verified = await verifyReassembledAsset(asset.entry, asset.whole, reader)
@@ -186,30 +201,26 @@ export async function fetchMobileWebBundle(args: {
       args.reusable?.keep?.(asset.entry, verified)
       downloadedAssets += 1
     }
-    // Per window, not per asset: the largest asset goes first, so asset completions bunch at the end.
+    // Per window, not per asset: one large asset can take minutes on a slow link.
     receivedBytes += bytes.byteLength
     reportProgress()
   }
 
-  const readWindows = async (entries: readonly MobileWebBundleAssetRead[]): Promise<void> => {
-    const queue = planAssetReads(entries, reader)
+  const readWindows = async (queue: AssetReassembly[]): Promise<void> => {
     if (queue.length === 0) {
       return
     }
-    let nextOffset = 0
     const worker = async (): Promise<void> => {
       try {
         while (!stopped.signal.aborted) {
           // Take work before a slot, so a fetch with nothing left never waits behind another's reads.
           const asset = queue[0]
-          if (asset === undefined) {
+          const offset = asset?.unread.shift()
+          if (asset === undefined || offset === undefined) {
             return
           }
-          const offset = nextOffset
-          nextOffset += reader.windowBytes
-          if (nextOffset >= asset.stream.byteLength) {
+          if (asset.unread.length === 0) {
             queue.shift()
-            nextOffset = 0
           }
           // Rejects only when this fetch stopped while waiting; the failure that stopped it is already reported.
           const release = await connection.slots.acquire(0, stopped.signal).catch(() => null)
@@ -243,65 +254,165 @@ export async function fetchMobileWebBundle(args: {
     }
   }
 
-  const reuseCandidates = async (): Promise<MobileWebBundleAssetRead[]> => {
-    const missed: MobileWebBundleAssetRead[] = []
-    for (const entry of candidates) {
-      if (stopped.signal.aborted) {
-        break
-      }
-      throwIfCallerAborted(args.signal)
-      if (await args.reusable?.check(entry)) {
-        reused.push(entry.path)
-      } else {
-        missed.push(entry)
-      }
+  const downloadEntries = async (planned: readonly AssetReassembly[]): Promise<void> => {
+    // A pack stream only sends whole files, so the rest of a cut one is read by window.
+    await readWindows(planned.filter((asset) => asset.received.size > 0))
+    const whole = planned.filter((asset) => asset.received.size === 0)
+    if (whole.length === 0) {
+      return
     }
-    return missed
+    const streamed = await tryDownloadEntriesViaPackStream({
+      opened,
+      client: args.client,
+      buildId: manifest.buildId,
+      entries: whole.map((asset) => asset.entry),
+      signal: args.signal,
+      connection,
+      streamLength: reader.streamLength,
+      getReceivedBytes: () => receivedBytes,
+      setReceivedBytes: (next) => {
+        receivedBytes = Math.min(downloadBytes, next)
+        reportProgress()
+      },
+      onAssetVerified: (entry, verified) => {
+        assets.set(entry.path, verified)
+        args.reusable?.keep?.(entry, verified)
+        downloadedAssets += 1
+        reportProgress()
+      },
+      onCut: (record) => {
+        const asset = whole.find(({ entry }) => entry.path === record.path)
+        if (asset !== undefined) {
+          holdCutRecord(asset, record, reader)
+        }
+      }
+    })
+    if (!streamed) {
+      await readWindows(whole)
+    }
   }
 
-  const countDownload = (entries: readonly MobileWebBundleAssetRead[]): void => {
-    downloadAssets += entries.length
-    downloadBytes += entries.reduce((sum, entry) => sum + reader.streamLength(entry), 0)
+  const planDownload = (entries: readonly MobileWebBundleAssetRead[]): AssetReassembly[] => {
+    const planned = planAssetReads(entries, reader, args.reusable?.partial)
+    started.push(...planned)
+    downloadAssets += planned.length
+    downloadBytes += planned.reduce((sum, asset) => sum + asset.stream.byteLength, 0)
+    alreadyHeldBytes += planned.reduce((sum, asset) => sum + resumedBytes(asset, reader), 0)
+    return planned
   }
 
   try {
-    countDownload(fetched)
+    const planned = planDownload(fetched)
     // The caption's total before any byte, when it is not the whole bundle the session assumed.
-    if (candidates.size > 0) {
+    if (candidates.size > 0 || planned.some((asset) => asset.received.size > 0)) {
       reportProgress()
     }
     // Overlap native cache stats with network reads rather than delaying download.
-    const [, missed] = await Promise.all([readWindows(fetched), reuseCandidates()])
+    const [, missed] = await Promise.all([
+      downloadEntries(planned),
+      checkReusableCandidates(candidates, args.reusable, reused, stopped.signal, args.signal)
+    ])
     throwIfCallerAborted(args.signal)
     if (missed.length > 0 && !stopped.signal.aborted) {
-      countDownload(missed)
+      const plannedMissed = planDownload(missed)
       reportProgress()
-      await readWindows(missed)
+      await downloadEntries(plannedMissed)
     }
   } finally {
     stopped.abort()
     disarmStallClock()
+    // After the stop no late reply writes these buffers, so the next fetch may take them.
+    keepPartialAssets(started, reader, args.reusable?.partial)
   }
   // The final window sends nothing after its last reply, so no worker would see this abort.
   throwIfCallerAborted(args.signal)
   return { manifest, assets, reused, totalBytes: receivedBytes, elapsedMs: Date.now() - startedAt }
 }
 
-// Keep one entry per asset, largest first, and reserve one read even for an empty file.
-function planAssetReads(
-  entries: readonly MobileWebBundleAssetRead[],
-  reader: MobileWebBundleWindowReader
-): AssetReassembly[] {
-  const assets = entries.map((entry) => {
-    const byteLength = reader.streamLength(entry)
-    return {
-      entry,
-      stream: { path: entry.path, byteLength },
-      whole: null,
-      outstandingWindows: Math.max(1, Math.ceil(byteLength / reader.windowBytes))
+async function checkReusableCandidates(
+  candidates: ReadonlySet<MobileWebBundleAssetRead>,
+  reusable: MobileWebBundleReusableAssets | undefined,
+  reused: string[],
+  stoppedSignal: AbortSignal,
+  callerSignal: AbortSignal | undefined
+): Promise<MobileWebBundleAssetRead[]> {
+  const missed: MobileWebBundleAssetRead[] = []
+  for (const entry of candidates) {
+    if (stoppedSignal.aborted) {
+      break
     }
+    throwIfCallerAborted(callerSignal)
+    if (await reusable?.check(entry)) {
+      reused.push(entry.path)
+    } else {
+      missed.push(entry)
+    }
+  }
+  return missed
+}
+
+async function tryDownloadEntriesViaPackStream(args: {
+  opened: MobileWebBundleManifestReply
+  client: RpcClient
+  buildId: string
+  entries: readonly MobileWebBundleAssetRead[]
+  signal?: AbortSignal
+  connection: ConnectionReads
+  streamLength: (entry: MobileWebBundleAssetRead) => number
+  getReceivedBytes: () => number
+  setReceivedBytes: (next: number) => void
+  onAssetVerified: (entry: MobileWebBundleAssetRead, verified: Uint8Array) => void
+  onCut: (record: MobileWebBundlePackCutRecord) => void
+}): Promise<boolean> {
+  if (args.opened.packFrameBytes === undefined || typeof args.client.subscribe !== 'function') {
+    return false
+  }
+  const release = await args.connection.slots.acquire(0, args.signal).catch(() => {
+    throwIfCallerAborted(args.signal)
+    return null
   })
-  return assets.sort((a, b) => b.stream.byteLength - a.stream.byteLength)
+  if (release === null) {
+    return false
+  }
+  const bytesBefore = args.getReceivedBytes()
+  const expectedBytes = args.entries.reduce((sum, entry) => sum + args.streamLength(entry), 0)
+  let frameBytes = 0
+  let verifiedBytes = 0
+  const syncProgressBytes = (): void => {
+    const advanced = Math.min(expectedBytes, Math.max(verifiedBytes, frameBytes))
+    args.setReceivedBytes(bytesBefore + advanced)
+  }
+  try {
+    await fetchMobileWebBundlePackStream({
+      client: args.client,
+      buildId: args.buildId,
+      entries: args.entries,
+      signal: args.signal,
+      onActivity: () => {
+        args.connection.lastWindowAt = Date.now()
+      },
+      onFrameBytes: (bytes) => {
+        frameBytes += bytes
+        syncProgressBytes()
+      },
+      onAssetVerified: (entry, verified) => {
+        verifiedBytes += args.streamLength(entry)
+        syncProgressBytes()
+        args.onAssetVerified(entry, verified)
+      },
+      onCut: args.onCut
+    })
+    args.setReceivedBytes(bytesBefore + expectedBytes)
+    return true
+  } catch (error) {
+    if (!isPackStreamFallbackError(error)) {
+      throw error
+    }
+    args.setReceivedBytes(bytesBefore)
+    return false
+  } finally {
+    release()
+  }
 }
 
 async function verifyReassembledAsset(

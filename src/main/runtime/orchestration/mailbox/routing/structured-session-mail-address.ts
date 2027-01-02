@@ -29,7 +29,7 @@ import {
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
 
-export type OrcaAgentSessionLookup =
+type OrcaAgentSessionLookup =
   | { kind: 'found'; record: AgentSessionConversationView }
   /** The id is a provider's own session id, which rotates on `/clear`; this names the Orca id. */
   | { kind: 'provider-id'; orcaSessionId: string }
@@ -60,7 +60,11 @@ export type StructuredSessionMailReach =
   | { kind: 'other-host' }
   /** The lineage names a session with no record, or loops: not being able to look, not an end. */
   | { kind: 'unverifiable'; reason: string }
-  | { kind: 'ended'; reason: 'closed' | 'worker-identity-lost' }
+  | {
+      kind: 'ended'
+      reason: 'closed' | 'worker-identity-lost'
+      session: AgentSessionConversationView
+    }
 
 /** Whether mail to `record`'s conversation can reach the session that runs it now. */
 export function structuredSessionMailReach(
@@ -165,12 +169,12 @@ export function deriveStructuredSessionMailReach(
   const live = running.record
   if (isOrcaSessionId(live.sessionId) && !addressable(live.sessionId)) {
     // Lost worker identity cannot act through the caller resolver and therefore cannot read mail.
-    return { kind: 'ended', reason: 'worker-identity-lost' }
+    return { kind: 'ended', reason: 'worker-identity-lost', session: live }
   }
   const visible = visibility()
   if (visible?.present && !visible.isListed(live.sessionId)) {
     // Do not revive chats a person closed into invisible turns; their mail waits.
-    return { kind: 'ended', reason: 'closed' }
+    return { kind: 'ended', reason: 'closed', session: live }
   }
   return { kind: 'reachable', session: live }
 }

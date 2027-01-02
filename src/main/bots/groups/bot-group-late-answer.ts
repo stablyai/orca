@@ -18,8 +18,13 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 const QUOTED_LIMIT = 500
 
 /** A message's first words as one plain line. */
-export const quotedWords = (markdown: string): string =>
-  sliceAtGraphemeCodeUnitLimit(markdownPlainText(markdown), QUOTED_LIMIT)
+export function quotedWords(markdown: string): string {
+  const text = markdownPlainText(markdown)
+  // An absent quote means unrecorded work. Keep visible references like &nbsp; if they decode to blanks.
+  const quote =
+    !text && markdown.includes('&') ? markdownPlainText(markdown.replaceAll('&', '&amp;')) : text
+  return sliceAtGraphemeCodeUnitLimit(quote, QUOTED_LIMIT)
+}
 
 /** The request a line continues, with what it answers: `source`'s own words when a person wrote it,
  *  else whatever `source` answers. A source that is not known, or was asked by mail, names none. */
@@ -35,7 +40,11 @@ export function continuedRequest(
   return {
     rootRequestId,
     rootSequence,
-    serves: source?.serves ?? { id: rootRequestId, ...(text ? { text } : {}) }
+    serves: source?.serves ?? {
+      // Mail on an older question's thread continues that request, but answers the post that asked.
+      id: source ? rootOf(source).rootRequestId : rootRequestId,
+      ...(text ? { text } : {})
+    }
   }
 }
 

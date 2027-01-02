@@ -1,4 +1,4 @@
-import type { OpenInMainWindowRequest } from '../../../../shared/window-ownership/main-window-view-request'
+import type { OpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import {
   openBotAutomation,
   openBotAutomations
@@ -8,7 +8,6 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { openSkillsAfterSettings } from './open-skills-after-settings'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { openPluginPage } from '@/components/plugins/rail-pages/plugin-page-navigation'
 import type { TaskPageData } from '@/store/slices/ui/ui-slice-contract-core'
 
 function applyMainWindowViewRequest(
@@ -53,10 +52,6 @@ function applyMainWindowViewRequest(
       store.openMobilePage()
       return
     case 'plugins':
-      if (request.pluginPage) {
-        openPluginPage(request.pluginPage)
-        return
-      }
       store.openPluginsPage()
       return
     case 'activity':

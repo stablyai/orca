@@ -2,23 +2,23 @@ import { useEffect, useMemo, useRef } from 'react'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { chatProgramInstalled } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-rows'
-import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { chatProgramInstalled } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizeGlobalWindowsRuntimeDefault,
   normalizeProjectRuntimePreference,
   type LocalWindowsRuntimePreference
-} from '../../../../src/shared/execution-host/project-runtime-preference'
-import { parseWslUncPath } from '../../../../src/shared/file-access/wsl-paths'
+} from '#shared/execution-host/project-runtime-preference'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost
-} from '../../../../src/shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { isFloatingWorkspaceWorktreeId } from '../floating-workspace'
 import {
@@ -36,11 +36,11 @@ import {
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[a-zA-Z]:[\\/]/
 
-export function isWindowsDrivePath(path: string | null | undefined): boolean {
+function isWindowsDrivePath(path: string | null | undefined): boolean {
   return typeof path === 'string' && WINDOWS_DRIVE_PATH_PATTERN.test(path)
 }
 
-export function windowsGlobalWslDefaultOf(settings: unknown): boolean {
+function windowsGlobalWslDefaultOf(settings: unknown): boolean {
   if (!settings || typeof settings !== 'object' || !('localWindowsRuntimeDefault' in settings)) {
     return false
   }
@@ -161,6 +161,59 @@ function runsOnHost(
   return windowsPreferenceRunsOnHost(agreed ? first : { kind: 'inherit-global' }, globalWslDefault)
 }
 
+function worktreePathOf(worktreeId: string): string {
+  const separator = worktreeId.indexOf('::')
+  return separator !== -1 ? worktreeId.slice(separator + 2) : ''
+}
+
+/** True when agents here run over SSH, on another server or in WSL, or when a missing repo leaves that unknown. */
+function isRepoUnknownOrElsewhere(
+  worktreeId: string,
+  repo: MobileRuntimeRepoSummary | null
+): boolean {
+  if (!repo && !worktreeId.startsWith('folder:') && !isFloatingWorkspaceWorktreeId(worktreeId)) {
+    return true
+  }
+  return (
+    Boolean(repo?.connectionId?.trim()) ||
+    repo?.executionHostId?.startsWith('ssh:') === true ||
+    repo?.executionHostId?.startsWith('runtime:') === true ||
+    (typeof repo?.path === 'string' && parseWslUncPath(repo.path) !== null) ||
+    parseWslUncPath(worktreePathOf(worktreeId)) !== null
+  )
+}
+
+/** A relayed WSL host can idle-stop while detection stays cached; one probe per opening wakes it, and its settling re-subscribes. */
+function useWakeRelayedHostOnce(args: {
+  client: RpcClient | null
+  open: boolean
+  exec: string
+  availabilityEnabled: boolean
+  availabilityState: ReturnType<typeof useMobileStructuredAgentAvailability>['state']
+  onWakeRelayedHost: () => void
+}): void {
+  const { client, open, exec, availabilityEnabled, availabilityState, onWakeRelayedHost } = args
+  const triedRef = useRef(false)
+  useEffect(() => {
+    if (!open) {
+      triedRef.current = false
+      return
+    }
+    if (
+      !client ||
+      !availabilityEnabled ||
+      !exec.startsWith('runtime:') ||
+      availabilityState !== 'unavailable' ||
+      triedRef.current ||
+      !mobileStructuredAgentAvailabilityFeed(client).canReopen()
+    ) {
+      return
+    }
+    triedRef.current = true
+    onWakeRelayedHost()
+  }, [availabilityState, availabilityEnabled, client, onWakeRelayedHost, open, exec])
+}
+
 export function useMobileNewTabChatAvailability(args: {
   client: RpcClient | null
   connected: boolean
@@ -184,15 +237,7 @@ export function useMobileNewTabChatAvailability(args: {
     AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY
   )
   const isFolderWorkspace = args.worktreeId.startsWith('folder:')
-  const worktreeSeparator = args.worktreeId.indexOf('::')
-  const worktreePath = worktreeSeparator !== -1 ? args.worktreeId.slice(worktreeSeparator + 2) : ''
-  const repoIsNonNative =
-    (!isFolderWorkspace && !isFloatingWorkspaceWorktreeId(args.worktreeId) && !detectedRepo) ||
-    Boolean(detectedRepo?.connectionId?.trim()) ||
-    detectedRepo?.executionHostId?.startsWith('ssh:') === true ||
-    detectedRepo?.executionHostId?.startsWith('runtime:') === true ||
-    (typeof detectedRepo?.path === 'string' && parseWslUncPath(detectedRepo.path) !== null) ||
-    (worktreePath !== '' && parseWslUncPath(worktreePath) !== null)
+  const worktreePath = worktreePathOf(args.worktreeId)
   const needsWindowsRuntimeCheck =
     !isFolderWorkspace &&
     (isWindowsDrivePath(detectedRepo?.path) || isWindowsDrivePath(worktreePath))
@@ -200,23 +245,19 @@ export function useMobileNewTabChatAvailability(args: {
   // settings.get is read from the paired desktop, so a relayed Windows server's global default is unknown (fail closed).
   const globalWslDefault =
     target.exec.startsWith('runtime:') || windowsGlobalWslDefaultOf(args.settingsData)
-  const supportsChatOnlyAvailability =
+  const workspaceMayOfferChat =
     args.allowChatOnly &&
     args.structuredHost &&
     args.hostCapabilities?.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY) === true &&
     args.hostCapabilities?.includes(AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY) === true &&
     availabilityRelayed &&
-    supportsMobileExistingAgentLaunch(args.hostCapabilities)
-  const workspaceNativeCheckEnabled =
-    connected &&
-    open &&
-    needsWorkspaceNativeCheck &&
-    supportsChatOnlyAvailability &&
-    !args.detectionError &&
+    supportsMobileExistingAgentLaunch(args.hostCapabilities) &&
     args.detectedReady &&
-    args.hasSettings &&
+    !args.detectionError &&
     !target.exec.startsWith('ssh:') &&
-    !repoIsNonNative
+    !isRepoUnknownOrElsewhere(args.worktreeId, detectedRepo)
+  const workspaceNativeCheckEnabled =
+    connected && open && needsWorkspaceNativeCheck && args.hasSettings && workspaceMayOfferChat
   const host = { hostId: args.hostId, client }
   const catalogTarget = { exec: target.exec }
   const checkFolder = workspaceNativeCheckEnabled && isFolderWorkspace
@@ -259,35 +300,18 @@ export function useMobileNewTabChatAvailability(args: {
     [runtimeCheck, preferences, globalWslDefault]
   )
   const canUseAvailability =
-    supportsChatOnlyAvailability &&
-    !args.detectionError &&
-    args.detectedReady &&
-    !target.exec.startsWith('ssh:') &&
-    !repoIsNonNative &&
-    (!needsWorkspaceNativeCheck || workspaceNative === true)
+    workspaceMayOfferChat && (!needsWorkspaceNativeCheck || workspaceNative === true)
   // Wait for detection (and any open-triggered refresh/wake) so idle-stopped WSL hosts wake first and non-native workspaces never subscribe.
   const availabilityEnabled = connected && open && canUseAvailability && args.detectionSettled
   const availability = useMobileStructuredAgentAvailability(client, availabilityEnabled)
-  // If a relayed WSL host idle-stopped while detection stayed cached, one user-opened probe wakes it; disabling while fetching re-subscribes on settle.
-  const relayedWakeRetriedRef = useRef(false)
-  useEffect(() => {
-    if (!open) {
-      relayedWakeRetriedRef.current = false
-      return
-    }
-    if (
-      !client ||
-      !availabilityEnabled ||
-      !target.exec.startsWith('runtime:') ||
-      availability.state !== 'unavailable' ||
-      relayedWakeRetriedRef.current ||
-      !mobileStructuredAgentAvailabilityFeed(client).canReopen()
-    ) {
-      return
-    }
-    relayedWakeRetriedRef.current = true
-    onWakeRelayedHost()
-  }, [availability.state, availabilityEnabled, client, onWakeRelayedHost, open, target.exec])
+  useWakeRelayedHostOnce({
+    client,
+    open,
+    exec: target.exec,
+    availabilityEnabled,
+    availabilityState: availability.state,
+    onWakeRelayedHost
+  })
   const availableChatAgents = useMemo(() => {
     if (!canUseAvailability || availability.state !== 'received') {
       return undefined

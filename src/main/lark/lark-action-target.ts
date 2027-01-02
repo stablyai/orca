@@ -15,7 +15,7 @@ type MatchCandidate = {
   label: string
   exact: boolean
   personName?: string
-  /** Known only from a group list a failed request cut short: others may share the name. */
+  /** A failed group listing may have hidden another destination with this name. */
   nameUnsure?: true
 }
 
@@ -61,6 +61,8 @@ export async function findLarkCandidates(
   const typed = trimmed.toLowerCase()
   const multi = apps.length > 1
   const matches: MatchCandidate[] = []
+  const groupNameMatches: MatchCandidate[] = []
+  let groupsCutShort = false
   let incomplete = false
   let mayMissGroups = false
   for (const app of targetApps) {
@@ -71,15 +73,19 @@ export async function findLarkCandidates(
     }
     if (!personOnly) {
       mayMissGroups ||= !dir.groupsComplete
+      groupsCutShort ||= dir.groupsCutShort
       for (const group of dir.groups ?? []) {
         const byId = group.chatId.toLowerCase() === needle
         const name = group.name.toLowerCase()
-        matches.push({
+        const candidate: MatchCandidate = {
           ref: formatLarkChatRef(app.appId, group.chatId),
           label: `${group.name} (Feishu group${suffix ? ` · ${appDisplayName(app)}` : ''})`,
-          exact: byId || name === needle || name === typed,
-          ...(!byId && dir.groupsCutShort ? { nameUnsure: true as const } : {})
-        })
+          exact: byId || name === needle || name === typed
+        }
+        matches.push(candidate)
+        if (candidate.exact && !byId) {
+          groupNameMatches.push(candidate)
+        }
       }
     }
     if (groupOnly) {
@@ -113,6 +119,11 @@ export async function findLarkCandidates(
       })
     }
   }
+  if (groupsCutShort) {
+    for (const match of groupNameMatches) {
+      match.nameUnsure = true
+    }
+  }
   matches.sort((a, b) => Number(b.exact) - Number(a.exact))
   return { matches, incomplete, mayMissGroups }
 }
@@ -121,17 +132,18 @@ export async function resolveLarkTarget(
   host: LarkActionHost,
   bot: Bot,
   rawRef: string | undefined,
-  workspaceRef?: string
+  options: { workspaceRef?: string; forTrigger?: boolean } = {}
 ): Promise<
   | { dest: ParsedLarkRef; label: string }
   | { refusal: Extract<ConnectorActionResponse, { ok: false }> }
 > {
+  const nothingSent = options.forTrigger ? '' : ' Nothing sent.'
   if (!rawRef?.trim()) {
     return {
       refusal: {
         ok: false,
         refusal: 'invalid_args',
-        message: 'Pass a Feishu / Lark ref or name from `orca lark find`. Nothing sent.'
+        message: `Pass a Feishu / Lark ref or name from \`orca lark find\`.${nothingSent}`
       }
     }
   }
@@ -139,10 +151,10 @@ export async function resolveLarkTarget(
   if (parsed) {
     return { dest: parsed, label: rawRef.trim() }
   }
-  const found = await findLarkCandidates(host, bot, rawRef, workspaceRef)
+  const found = await findLarkCandidates(host, bot, rawRef, options.workspaceRef)
   if ('error' in found) {
     return {
-      refusal: { ok: false, refusal: 'not_connected', message: `${found.error} Nothing sent.` }
+      refusal: { ok: false, refusal: 'not_connected', message: `${found.error}${nothingSent}` }
     }
   }
   const exact = found.matches.filter((m) => m.exact)
@@ -156,7 +168,7 @@ export async function resolveLarkTarget(
         refusal: {
           ok: false,
           refusal: 'ambiguous',
-          message: `Orca couldn't list all of this bot's Feishu / Lark groups, so another ${namesakes} may also be named "${rawRef.trim().replace(/^[@#]/, '')}". Nothing sent. Try again, or pass the ${kind}'s ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
+          message: `Orca couldn't list all of this bot's Feishu / Lark groups, so another ${namesakes} may also be named "${rawRef.trim().replace(/^[@#]/, '')}".${nothingSent} Try again, or pass the ${kind}'s ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
         }
       }
     }
@@ -166,7 +178,7 @@ export async function resolveLarkTarget(
         refusal: {
           ok: false,
           refusal: 'ambiguous',
-          message: `"${rawRef.trim()}" is a person, but Orca couldn't list all of this bot's Feishu / Lark groups, so a group may have that name too. Nothing sent. For the person, pass "@${personName}" or their ref; for a group, pass its ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
+          message: `"${rawRef.trim()}" is a person, but Orca couldn't list all of this bot's Feishu / Lark groups, so a group may have that name too.${nothingSent} For the person, pass "@${personName}" or their ref; for a group, pass its ref:\n  ${exact[0]!.ref}  ${exact[0]!.label}`
         }
       }
     }
@@ -179,7 +191,7 @@ export async function resolveLarkTarget(
       refusal: {
         ok: false,
         refusal: 'not_found',
-        message: `Nothing in Feishu / Lark matches "${rawRef.trim()}". Nothing sent. Run \`orca lark find <name>\` to list groups and known people.`
+        message: `Nothing in Feishu / Lark matches "${rawRef.trim()}".${nothingSent} Run \`orca lark find <name>\` to list groups and known people.`
       }
     }
   }
@@ -189,8 +201,8 @@ export async function resolveLarkTarget(
     .join('\n')
   const message =
     found.matches.length === 1 && exact.length === 0
-      ? `No exact match was found for "${rawRef.trim()}" in Feishu / Lark. Nothing sent. If you meant this destination, pass the ref below.\n${choices}`
-      : `"${rawRef.trim()}" matches more than one Feishu / Lark destination. Nothing sent. Choose one ref:\n${choices}`
+      ? `No exact match was found for "${rawRef.trim()}" in Feishu / Lark.${nothingSent} If you meant this destination, pass the ref below.\n${choices}`
+      : `"${rawRef.trim()}" matches more than one Feishu / Lark destination.${nothingSent} Choose one ref:\n${choices}`
   return {
     refusal: {
       ok: false,

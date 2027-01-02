@@ -13,7 +13,7 @@ export type DirectPairing = {
 }
 
 const MAX_STALE_RUNTIME_IDS_PER_HOST = 16
-export const STALE_RUNTIME_TTL_MS = 2 * 60_000
+const STALE_RUNTIME_TTL_MS = 2 * 60_000
 const pairingByHost = new Map<string, DirectPairing>()
 const refusedHosts = new Set<string>()
 const offLanHosts = new Set<string>()
@@ -190,6 +190,10 @@ export function setHostUsesRelay(hostId: string, usesRelay: boolean): void {
   }
 }
 
+export function isHostPairingRefused(hostId: string): boolean {
+  return refusedHosts.has(hostId)
+}
+
 export function setHostPairingRefused(hostId: string, refused: boolean): void {
   if (refusedHosts.has(hostId) !== refused) {
     if (refused) {
@@ -209,6 +213,7 @@ export function setHostReachesOffLan(hostId: string, reaches: boolean): void {
     } else {
       offLanHosts.delete(hostId)
     }
+    changed()
   }
 }
 
@@ -250,7 +255,7 @@ export function readDirectPairingInstallations(): ReadonlyMap<string, DirectPair
   return acceptedPairings()
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeDirectPairingInstallations(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -259,7 +264,11 @@ function subscribe(listener: () => void): () => void {
 
 /** Each directly paired host's installation, less pairings the host refused; re-read as they change. */
 export function useDirectPairingInstallations(): ReadonlyMap<string, DirectPairing> {
-  return useSyncExternalStore(subscribe, acceptedPairings, acceptedPairings)
+  return useSyncExternalStore(
+    subscribeDirectPairingInstallations,
+    acceptedPairings,
+    acceptedPairings
+  )
 }
 
 /** Direct pairings that reach their server at least as far as `viaHostId` (the relaying desktop)

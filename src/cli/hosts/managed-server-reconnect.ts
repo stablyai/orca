@@ -20,7 +20,7 @@ export async function reportAfterClosedConnection(
     await sleep(STATUS_RETRY_MS)
     let response: RuntimeRpcSuccess<OrcadManagedRuntimeStatus>
     try {
-      response = await client.call<OrcadManagedRuntimeStatus>('managedServer.status', selector)
+      response = await client.call('managedServer.status', selector)
     } catch {
       continue
     }

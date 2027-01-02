@@ -16,6 +16,7 @@ import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
 import { useRefusedContentReload } from './useRefusedContentReload'
 import { useRefusedReadRepoll } from './useRefusedReadRepoll'
 import { useReadOfChosenFile } from './useReadOfChosenFile'
+import { updateStaleEditorText } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -180,6 +181,12 @@ export function useEditorPanelContentState({
   )
   const reloadContent = useCallback(
     (file: OpenFile, options?: ReloadContentOptions): void => {
+      if (options?.retryChanges) {
+        if (diffContentsRef.current[file.id]?.loadError) {
+          reloadDiff(file, options)
+        }
+        return
+      }
       if (file.mode === 'diff') {
         reloadDiff(file, options)
         return
@@ -213,14 +220,21 @@ export function useEditorPanelContentState({
     setDiffContents
   })
 
+  const tab = selectedConflictReviewFile ?? activeFile
+  const liveTail = tab?.readOnly === true && tab.liveTail === true
+  const usableContents =
+    tab && !liveTail && fileContents[tab.id]?.contentByteLength !== undefined
+      ? updateStaleEditorText(fileContents, tab.id)
+      : fileContents
   useEditorPanelActiveTabContentLoad({
+    liveTail,
     refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
     isChangesMode,
     gitStatusEntries,
-    fileContents,
+    fileContents: usableContents,
     diffContents,
     fileReadGenerationRef,
     outstandingFileReadsRef,
@@ -295,5 +309,5 @@ export function useEditorPanelContentState({
     setDiffContents
   )
 
-  return { fileContents, diffContents, reloadContent }
+  return { fileContents: usableContents, diffContents, reloadContent }
 }

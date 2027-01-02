@@ -1,14 +1,14 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { PendingAutomationSetupReview } from './authoring/automation-setup-review'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { automationRunVisibleProviderDetail } from '../../../../shared/automations/history/automation-run-content'
-import type { AutomationPrecheckSkipDetail } from '../../../../shared/automations/launch/automation-precheck'
+import { automationRunVisibleProviderDetail } from '#shared/automations/history/automation-run-content'
+import type { AutomationPrecheckSkipDetail } from '#shared/automations/launch/automation-precheck'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
 
 // Reuse one formatter across run cells; per-cell construction dominates large-history rendering.
@@ -134,8 +134,9 @@ export function formatAutomationPrecheckSkipDetail(
       })
 }
 
+// Matches Label's `dialog-field`; a field under another keeps Field's own smaller, muted label.
 export const AUTOMATION_EDITOR_SECTION_LABEL_CLASS =
-  'text-[11px] font-semibold uppercase tracking-[0.05em]'
+  'text-[13px] leading-none font-medium text-foreground'
 
 export function Field({
   label,

@@ -31,6 +31,34 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('keeps target line and column numbers when shortening matching path labels', () => {
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts](/Users/ada/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[/Users/ada/a.ts:42](/Users/ada/a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](C:\\src\\a.ts:42)')).toBe('a.ts:42')
+    expect(unwrapLocalLinks('[C:\\src\\a.ts](file:///c:/src/a.ts:42:7)')).toBe('a.ts:42:7')
+    expect(unwrapLocalLinks('[Read the source](/Users/ada/a.ts:42)')).toBe('Read the source')
+  })
+
+  it('shortens absolute path labels with line numbers even when the target uses a fragment', () => {
+    const reply = [
+      '[/demo/a.ts:42](/demo/a.ts#L42)',
+      '[C:\\src\\a.ts:42:7](file:///c:/src/a.ts)',
+      '[/demo/a.ts:8:3](/demo/a.ts:8)',
+      '[/demo/a.ts:8:3](/demo/a.ts:9)',
+      '[/demo/a.ts:8:3](/demo/a.ts:8:5)',
+      '[/demo/a.ts:8-12](/demo/a.ts:8)',
+      '[/demo/a.ts:42#parseConfig](/demo/a.ts)',
+      '[/other/a.ts:42](/demo/a.ts)',
+      '[D:/src/a.ts:42](C:/src/a.ts)',
+      '[Read more](/demo/a.ts)',
+      '[docs](https://example.com/a.ts#L42)'
+    ].join(' ')
+    expect(unwrapLocalLinks(reply)).toBe(
+      'a.ts:42 a.ts:42:7 a.ts:8:3 a.ts:8:3 a.ts:8:3 a.ts:8-12 /demo/a.ts:42#parseConfig /other/a.ts:42 D:/src/a.ts:42 Read more [docs](https://example.com/a.ts#L42)'
+    )
+  })
+
   it('unwraps links whose label holds paired brackets, such as a [slug] route', () => {
     expect(
       unwrapLocalLinks(
@@ -60,6 +88,37 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Label [Quarterly Notes](file:///C:/Users/ada/notes.txt).')).toBe(
       'Label Quarterly Notes.'
     )
+  })
+
+  it('keeps Windows route groups inside the destination without leaking the path', () => {
+    const page = String.raw`C:\repo\app\(auth)\login\page.tsx`
+    expect(unwrapLocalLinks(`Open [login](${page}) at [${page}](${page}).`)).toBe(
+      'Open login at page.tsx.'
+    )
+    // An escaped `\(1\)` in a file name is still Markdown, even after a route group.
+    expect(unwrapLocalLinks(String.raw`[](C:\repo\(auth)/a\(1\).png)`)).toBe('a(1).png')
+  })
+
+  it('unwraps bare local paths with spaces to a label or file name', () => {
+    expect(unwrapLocalLinks('Open [Report](/Users/ann/My Docs/report.pdf).')).toBe('Open Report.')
+    expect(unwrapLocalLinks('![](/Users/ann/项目 资料/图表 (1).png)')).toBe('图表 (1).png')
+    expect(unwrapLocalLinks('[](C:\\Users\\Ann Lee\\notes.txt)')).toBe('notes.txt')
+    const draft = String.raw`C:\Users\Ann Lee\(draft).pdf`
+    expect(unwrapLocalLinks(`[](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks(`[${draft}](${draft})`)).toBe('(draft).pdf')
+    expect(unwrapLocalLinks("[](/docs/John's report.pdf)")).toBe("John's report.pdf")
+    expect(unwrapLocalLinks('See [folder](C:\\Users\\Ann Lee\\).')).toBe('See folder.')
+  })
+
+  it('preserves web links, titles and inline code alongside spaced paths', () => {
+    const keep = [
+      '[web](https://example.com/my docs/report.pdf)',
+      '[title](/docs/a.pdf "Read me")',
+      "[x](/docs/source 'see fig.png) for detail')",
+      '`[code](/docs/my file.pdf)`',
+      '[mixed](/docs/my `file`.pdf)'
+    ].join(' ')
+    expect(unwrapLocalLinks(`${keep} [local](/docs/my file.pdf)`)).toBe(`${keep} local`)
   })
 
   it('unwraps angle-bracket local paths with spaces or unbalanced parentheses without leaking host paths', () => {
@@ -139,6 +198,12 @@ describe('unwrapLocalLinks', () => {
     )
     expect(unwrapLocalLinks('`[stay](/Users/x/a.pdf)\\` and [](</Users/x/report.pdf>)')).toBe(
       '`[stay](/Users/x/a.pdf)\\` and report.pdf'
+    )
+    expect(unwrapLocalLinks('\\``[stay](/Users/x/a.pdf)` and [out](/Users/x/b.pdf)')).toBe(
+      '\\``[stay](/Users/x/a.pdf)` and out'
+    )
+    expect(unwrapLocalLinks('\\```[stay](/Users/x/a.pdf)`` and [out](/Users/x/b.pdf)')).toBe(
+      '\\```[stay](/Users/x/a.pdf)`` and out'
     )
   })
 

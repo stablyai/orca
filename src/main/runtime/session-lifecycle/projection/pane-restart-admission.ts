@@ -1,8 +1,8 @@
-import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -20,12 +20,11 @@ import type { ProviderSessionHolders } from './provider-session-holders'
 import { indexedPaneBinding } from './stored-pane-binding'
 
 type CodexRestart = {
-  fallback?: Promise<LayoutApplyReply>
   pty: RuntimePtyWorktreeRecord
   result: Promise<AgentPaneRestartResult | null>
 }
 
-export type PaneRestartAdmissionHost = {
+type PaneRestartAdmissionHost = {
   readonly terminals: {
     get(ptyId: string): RuntimePtyWorktreeRecord | undefined
     paneOf(pty: PtyPaneSource | null | undefined): PtyPane
@@ -69,7 +68,13 @@ export class PaneRestartAdmission {
     }
     const recorded = this.host.terminals.paneOf(pty)
     const rows = recorded.paneKey ? this.host.getAgentStatusRowsForPane(recorded.paneKey) : []
-    if (rows.some((row) => row.agentType === 'claude' && row.executionHost === 'shared')) {
+    if (
+      rows.some(
+        (row) =>
+          conversationAgentOf(row.agentType, row.harness) === 'claude' &&
+          row.executionHost === 'shared'
+      )
+    ) {
       return 'shared_session'
     }
     const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId

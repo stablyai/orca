@@ -2,7 +2,7 @@
 // this is a no-op. Counts only: never host ids.
 import type { Env } from './env'
 
-export type MetricEvent =
+type MetricEvent =
   // An accepted socket: label 'new' | 'replaced' (an older socket for the host was closed 4409).
   | 'socket_open'
   // label = close code the desktop or runtime gave.

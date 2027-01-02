@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../types'
+import type { GitWorktreeInfo } from '../types'
 import {
   ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
   isArchiveHookRemovalError
@@ -27,6 +27,8 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
   )
 }
 
+export const PARTIAL_WORKTREE_REMOVAL_WARNING =
+  'Orca moved this checkout aside and may already have deleted some files.'
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
 const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
@@ -78,8 +80,15 @@ export function isProvenLivePtyRemovalError(error: string): boolean {
   )
 }
 
+export const WORKTREE_PREFLIGHT_REFUSAL = 'worktree_preflight_refused'
+
+/** Only a refusal before any checkout removal can rule out a lost recovery result. */
+export class WorktreePreflightRefusal extends Error {
+  readonly data = { kind: WORKTREE_PREFLIGHT_REFUSAL }
+}
+
 /** A lock confirmed before teardown. A later Git failure may have already stopped processes. */
-export class PreflightWorktreeLockError extends Error {}
+export class PreflightWorktreeLockError extends WorktreePreflightRefusal {}
 
 /** Refused because an older paired server lacks host-qualified removal for a same-path twin. */
 export class PairedServerUpdateRequiredRemovalError extends Error {}
@@ -137,6 +146,9 @@ export function isUncheckedWorktreeRemovalRefusal(message: string): boolean {
 
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return PARTIAL_WORKTREE_REMOVAL_WARNING
+  }
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
     return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
   }
@@ -262,10 +274,4 @@ export function isStructuredSessionForceDeleteReason(
 export type WorktreeRemovalTarget = {
   id: string
   executionHostId: ExecutionHostId | null
-}
-
-export function toWorktreeRemovalTarget(
-  worktree: Pick<Worktree, 'id' | 'hostId'>
-): WorktreeRemovalTarget {
-  return { id: worktree.id, executionHostId: worktree.hostId ?? null }
 }

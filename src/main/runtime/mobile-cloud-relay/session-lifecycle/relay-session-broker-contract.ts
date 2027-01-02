@@ -29,8 +29,8 @@ export type RelaySessionBrokerOptions = {
   appVersion: string
   mobileSocketWiring: MobileSocketWiring
   isCurrent: () => boolean
-  refreshAccessToken: () => Promise<RelayAccessTokenRefresh>
-  /** The broker gave up on token refresh and closed; its owner should reconcile now, not at a tick. */
+  refreshAccessToken: (rejectedAccessToken?: string) => Promise<RelayAccessTokenRefresh>
+  /** The broker gave up on its token or team and closed; its owner should reconcile now, not at a tick. */
   onSelfClose?: () => void
   resolvePreferredRegion?: () => Promise<RelayRegion | undefined>
   measureRegionDecision?: (window: RelayRegionWindow) => Promise<RelayRegionDecision>

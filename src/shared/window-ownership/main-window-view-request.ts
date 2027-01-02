@@ -1,9 +1,8 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
-export const MAIN_WINDOW_APP_VIEWS = [
+const MAIN_WINDOW_APP_VIEWS = [
   'settings',
   'tasks',
   'automations',
@@ -15,15 +14,15 @@ export const MAIN_WINDOW_APP_VIEWS = [
   'app-update'
 ] as const
 
-export type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
+type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
 
-export type MainWindowAutomationRunNavigation = {
+type MainWindowAutomationRunNavigation = {
   readonly automationId: string
   readonly runId: string | null
   readonly hostId: ExecutionHostId
 }
 
-export type MainWindowAutomationBotFilter = {
+type MainWindowAutomationBotFilter = {
   readonly workspaceId: string
   readonly name: string
   readonly hostId: ExecutionHostId
@@ -36,13 +35,11 @@ export type OpenInMainWindowRequest = {
   readonly taskTarget?: unknown
   readonly automationRunNavigation?: MainWindowAutomationRunNavigation
   readonly automationBotFilter?: MainWindowAutomationBotFilter
-  /** With `plugins`: the plugin page to open, by tab key, instead of the catalog. */
-  readonly pluginPage?: string
 }
 
 const MAIN_WINDOW_APP_VIEW_SET: ReadonlySet<string> = new Set(MAIN_WINDOW_APP_VIEWS)
 
-export function isMainWindowAppView(value: unknown): value is MainWindowAppView {
+function isMainWindowAppView(value: unknown): value is MainWindowAppView {
   return typeof value === 'string' && MAIN_WINDOW_APP_VIEW_SET.has(value)
 }
 
@@ -101,9 +98,6 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
     ...(settingsTarget !== undefined ? { settingsTarget } : {}),
     ...(isPlainRecord(taskTarget) ? { taskTarget } : {}),
     ...(automationRunNavigation ? { automationRunNavigation } : {}),
-    ...(automationBotFilter ? { automationBotFilter } : {}),
-    ...(isNonEmptyString(raw.pluginPage) && isPluginPanelTabKey(raw.pluginPage)
-      ? { pluginPage: raw.pluginPage }
-      : {})
+    ...(automationBotFilter ? { automationBotFilter } : {})
   }
 }

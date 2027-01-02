@@ -1,7 +1,7 @@
 import { jiraGetIssue } from '@/runtime/jira/runtime-jira-client'
 import { jiraLookupIssueSummary } from '@/runtime/jira/runtime-jira-summary-client'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import type { JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
@@ -12,7 +12,6 @@ import {
   inflightIssueSummaryRequests,
   isFreshJiraCacheEntry,
   looksLikeJiraAuthError,
-  markJiraConnectionLost,
   scopedJiraCacheKey,
   shouldRefreshJiraStatusAfterRead,
   subscribeToJiraSummaryRequest,
@@ -125,27 +124,16 @@ export function createJiraIssueReadActions(
         .catch((error) => {
           console.warn('[jira] fetchJiraIssue failed:', error)
           if (
-            isIntegrationCredentialDecryptionError(error) &&
+            (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error)) &&
             canWriteJiraReadResult(
               scope.contextKey,
               requestMutationGeneration,
               get().settings,
               scope.explicitSource
-            )
+            ) &&
+            !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus)
           ) {
-            if (!shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus)) {
-              void get().checkJiraConnection()
-            }
-          } else if (
-            looksLikeJiraAuthError(error) &&
-            canWriteJiraReadResult(
-              scope.contextKey,
-              requestMutationGeneration,
-              get().settings,
-              scope.explicitSource
-            )
-          ) {
-            markJiraConnectionLost(set, scope)
+            void get().checkJiraConnection()
           }
           return null
         })

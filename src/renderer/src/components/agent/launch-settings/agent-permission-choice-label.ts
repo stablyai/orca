@@ -1,7 +1,7 @@
 // @protected-copy scope=file
 // What a permission choice does: a language pack must never misstate it.
-import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
-import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import { allowedAgentPermission } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import type { AgentPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'

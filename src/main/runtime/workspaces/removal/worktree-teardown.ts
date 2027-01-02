@@ -1,14 +1,14 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { PtyHostPart } from '../../terminal/lifecycle/pty-host-part'
 import {
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
-} from '../../../../shared/worktree/removal/removal'
-import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+} from '#shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
 import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
@@ -42,10 +42,13 @@ import {
 } from './unstopped-pty-verification'
 import { isWorkspaceSelectorNotFound } from '../catalog/workspace-selector-candidates'
 
-export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
-  Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'> & {
-    parts: { stops: Pick<TerminalStops, 'stopTerminalsForWorktree'> }
+export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime & {
+  parts: {
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> &
+      Partial<Pick<PtyHostPart, 'ptyController'>>
+    stops: Pick<TerminalStops, 'stopTerminalsForWorktree'>
   }
+}
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
@@ -252,7 +255,7 @@ export async function killAllProcessesForWorktree(
       deps.includeProviderInventory !== false ||
         (deps.resolvedConnectionId === undefined &&
           deps.resolvedRuntimeEnvironmentId === undefined),
-      deps.runtime
+      deps.runtime?.parts.ptyHost
     )
     if (verdict.status === 'exited') {
       for (const ptyId of failedPtyIds) {

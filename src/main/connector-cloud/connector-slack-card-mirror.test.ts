@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as cloud from '../../../cloud/packages/connector-contract/src/slack-card'
-import * as mirror from '#shared/connector-slack-card'
+import * as mirror from '#shared/connectors/connector-slack-card'
 
 const LIMITS = cloud.SLACK_CARD_LIMITS
 const CARD_COUNT = 2_000
@@ -21,6 +21,10 @@ function createCardGenerator(seed: number): () => unknown {
       : pick(['a', '  padded  ', 'x'.repeat(max), '\u{1F600}'.repeat(max)])
   const label = (index: number, max: number): unknown =>
     rarely() ? text(max) : `${rarely() ? 0 : index}`.padEnd(pick([1, max]), '.')
+  const part = (fields: Record<string, unknown>): unknown => ({
+    ...fields,
+    ...(rarely() && { extra: 1 })
+  })
   const number = (): unknown =>
     rarely() ? pick([0, -1, Number.NaN, Infinity, '3']) : pick([1, 2.5])
   const list = (max: number, item: (index: number) => unknown): unknown => {
@@ -53,14 +57,16 @@ function createCardGenerator(seed: number): () => unknown {
         return { text: text(LIMITS.maxTextChars), ...(rarely() && { muted: pick([true, false]) }) }
       case 'fields':
         return {
-          fields: list(LIMITS.maxFields, () => ({
-            label: text(pick([20, LIMITS.maxFieldFormattedChars - 4])),
-            value: text(20)
-          }))
+          fields: list(LIMITS.maxFields, () =>
+            part({
+              label: text(pick([20, LIMITS.maxFieldFormattedChars - 4])),
+              value: text(20)
+            })
+          )
         }
       case 'table': {
         const width = pick([1, 2, LIMITS.maxTableColumns])
-        const cell = pick(['', 'c', 'x'.repeat(10), 'x'.repeat(LIMITS.maxTableChars / 2)])
+        const cell = pick(['', ' c ', 'x'.repeat(10), 'x'.repeat(LIMITS.maxTableChars / 2)])
         return {
           caption: text(LIMITS.maxTableCaptionChars),
           columns: rarely()
@@ -81,28 +87,29 @@ function createCardGenerator(seed: number): () => unknown {
         return {
           title: text(LIMITS.maxChartTitleChars),
           chart: pick([
-            {
+            part({
               kind: 'pie',
-              segments: list(LIMITS.maxChartPieSegments, (index) => ({
-                label: label(index, LIMITS.maxChartLabelChars),
-                value: number()
-              }))
-            },
-            {
+              segments: list(LIMITS.maxChartPieSegments, (index) =>
+                part({ label: label(index, LIMITS.maxChartLabelChars), value: number() })
+              )
+            }),
+            part({
               kind: rarely() ? 'radar' : pick(cloud.SLACK_CARD_SERIES_CHART_KINDS),
               categories: rarely()
                 ? wrongLength(LIMITS.maxChartPoints, String)
                 : Array.from({ length: points }, (_, index) =>
                     label(index, LIMITS.maxChartLabelChars)
                   ),
-              series: list(LIMITS.maxChartSeries, (index) => ({
-                name: label(index, LIMITS.maxChartLabelChars),
-                values: rarely()
-                  ? wrongLength(LIMITS.maxChartPoints, number)
-                  : Array.from({ length: points }, number)
-              })),
+              series: list(LIMITS.maxChartSeries, (index) =>
+                part({
+                  name: label(index, LIMITS.maxChartLabelChars),
+                  values: rarely()
+                    ? wrongLength(LIMITS.maxChartPoints, number)
+                    : Array.from({ length: points }, number)
+                })
+              ),
               ...axis
-            }
+            })
           ])
         }
       }
@@ -110,21 +117,17 @@ function createCardGenerator(seed: number): () => unknown {
         return { url: url(), alt: text(LIMITS.maxImageAltChars) }
       case 'links':
         return {
-          links: list(LIMITS.maxLinks, () => ({
-            label: text(LIMITS.maxLinkLabelChars),
-            url: url()
-          }))
+          links: list(LIMITS.maxLinks, () =>
+            part({ label: text(LIMITS.maxLinkLabelChars), url: url() })
+          )
         }
       default:
         return {}
     }
   }
 
-  const blockOf = (type: string): unknown => ({
-    type: rarely() ? pick(['button', 'video', 3]) : type,
-    ...block(type),
-    ...(rarely() && { extra: 1 })
-  })
+  const blockOf = (type: string): unknown =>
+    part({ type: rarely() ? pick(['button', 'video', 3]) : type, ...block(type) })
   const blocksOf = (count: number, types: readonly string[]): unknown[] =>
     Array.from({ length: count }, () => blockOf(pick(types)))
   const fullText = { type: 'text', text: 'x'.repeat(LIMITS.maxTextChars) }
@@ -147,7 +150,7 @@ function createCardGenerator(seed: number): () => unknown {
   })
 }
 
-describe('src/shared/connector-slack-card, the copy of cloud/packages/connector-contract', () => {
+describe('src/shared/connectors/connector-slack-card, the copy of cloud/packages/connector-contract', () => {
   it('has the same limits and names', () => {
     expect(mirror.SLACK_CARD_LIMITS).toEqual(cloud.SLACK_CARD_LIMITS)
     expect(mirror.SLACK_CARD_BLOCK_TYPES).toEqual(cloud.SLACK_CARD_BLOCK_TYPES)

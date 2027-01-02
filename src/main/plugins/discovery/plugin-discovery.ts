@@ -1,4 +1,5 @@
-import { readdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -39,8 +40,6 @@ import {
   getRequiredTeamPlugins,
   teamAllowsMemberPluginSource
 } from '../installation/plugin-team-install-policy'
-import { readPluginPages } from '../pages/plugin-pages-file'
-import { devFolderConsentIdentity } from './plugin-dev-consent-identity'
 import { logPluginManifestWarnings } from './plugin-manifest-warning-log'
 
 const INSTALLED_PLUGIN_DISCOVERY_CONCURRENCY = 8
@@ -56,6 +55,7 @@ export type ValidDiscoveredPlugin = {
   consentFingerprint: string
   /** Content identity included in consent for declarative packs (see hashDeclarativePluginContent). */
   consentContentHash?: string | null
+  manifestDigest?: string
   /** Null for mutable dev trees. */
   contentHash: string | null
   /** Present for team requirements only and bound to the installed bytes. */
@@ -100,8 +100,11 @@ async function readManifestDir(
   installedContentHash?: string
 ): Promise<DiscoveredPlugin> {
   let rawText: string
+  let manifestBytes: Buffer | undefined
   try {
-    rawText = await readPluginManifestText(rootDir)
+    rawText = await readPluginManifestText(rootDir, (bytes) => {
+      manifestBytes = bytes
+    })
   } catch (error) {
     return {
       rootDir,
@@ -133,8 +136,7 @@ async function readManifestDir(
     installedPublisher ?? localPluginPublisher(parsed.manifest.publisher)
   )
   const pluginKey = qualifiedPluginKey(manifest)
-  const pages = await readPluginPages(rootDir, manifest)
-  logPluginManifestWarnings(rootDir, pluginKey, [...(parsed.warnings ?? []), ...pages.warnings])
+  logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
   const manifestPaths = isDev ? recordPluginDevManifest(rootDir, manifest) : undefined
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
     return {
@@ -175,18 +177,30 @@ async function readManifestDir(
   return {
     pluginKey,
     rootDir,
-    manifest: pages.manifest,
+    manifest,
     consentFingerprint: fingerprintPluginConsent(
       manifest,
       isDev
         ? await devFolderConsentIdentity(rootDir, consentContentIdentity)
         : consentContentIdentity
     ),
+    ...(installedContentHash && !isDev && manifest.contributes.languagePacks.length && manifestBytes
+      ? { manifestDigest: createHash('sha256').update(manifestBytes).digest('hex') }
+      : {}),
     consentContentHash: consentContentIdentity ?? null,
     contentHash: null,
     ...(isDev && manifest.main ? { devRevision } : {}),
     isDev
   }
+}
+
+/** Why the folder: otherwise approving one dev folder approves any other claiming the same key. */
+export async function devFolderConsentIdentity(
+  rootDir: string,
+  contentIdentity?: string
+): Promise<string> {
+  const folder = await realpath(rootDir).catch(() => rootDir)
+  return `dev-folder:${folder}\0${contentIdentity ?? ''}`
 }
 
 async function readInstalledPlugin(

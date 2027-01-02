@@ -3,7 +3,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type RuntimeProjectLaunchContextHost = {
+type RuntimeProjectLaunchContextHost = {
   resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   requireStore(): RuntimeStore
 }
@@ -11,10 +11,14 @@ export type RuntimeProjectLaunchContextHost = {
 export class RuntimeProjectLaunchContext {
   constructor(private readonly host: RuntimeProjectLaunchContextHost) {}
 
-  async detect(repoSelector: string, onlyTuiAgent?: TuiAgent) {
+  async detect(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
     const repo = await this.host.resolveRepoSelector(repoSelector)
     const { detectProjectLaunchContext } =
       await import('../../../preflight/workspace-agent-detection')
-    return detectProjectLaunchContext(this.host.requireStore(), repo, onlyTuiAgent)
+    return detectProjectLaunchContext(this.host.requireStore(), repo, onlyTuiAgent, options)
   }
 }

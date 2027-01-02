@@ -3,7 +3,6 @@ import { automationHookId } from '../../../../../../src/shared/automation-event-
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/requests/bot-request-card-view'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isBotItemMail } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
@@ -24,9 +23,12 @@ export type MobileBotUpdateGroup = {
 /** A gap with more sources than this folds them all into one "N updates" row. */
 const SOURCE_ROWS = 3
 
-/** Who sent an update: an automation's runs share one source, as do one agent's messages. */
-export function mobileBotUpdateSource(row: NativeChatMessage): string {
+/** Who sent an update: one automation's runs, one agent's messages and one app's share a source. */
+function mobileBotUpdateSource(row: NativeChatMessage): string {
   const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
+  if (notice?.automationResult?.outcome === 'sentHere') {
+    return `app:${notice.automationResult.automationId}`
+  }
   const automation = notice?.automationResult?.automationId ?? row.automationRun?.automation.id
   if (automation) {
     return `automation:${automation}`
@@ -152,7 +154,7 @@ export function mobileBotUpdateGroups(
         row.automationRun ||
         saved ||
         row.waitEnded ||
-        (row.botItemNote && isAgentOwnItemStatusNote(row.botItemNote)) ||
+        row.botItemNote ||
         // An automation's result note is passive like its run, so an hourly automation folds.
         notice?.automationResult !== undefined ||
         notice?.botContext !== undefined ||

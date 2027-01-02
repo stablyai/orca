@@ -13,7 +13,7 @@ import type {
   RemoteTrackingBase
 } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import {
-  hasGitCompanion,
+  companionsSharingBranchName,
   resolveProjectPrimaryMembersForWorktree
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
@@ -23,8 +23,9 @@ import {
   type LocalWorktreeCreateBase
 } from '../local-worktree-create-base'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
+import type { CompanionRepo } from '../worktree-create-candidates'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
-import { computeWorkspaceRootAsync } from '../../paths/worktree-logic'
+import { resolveCreateWorkspaceRoot } from '../create-workspace-root'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
 
 /** The commit-ish a create starts from, and how it was reached. */
@@ -55,6 +56,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   branchSettings: LocalWorktreeCreate['settings']
   chosenBase: LocalWorktreeCreateBase
   taskFolderWorkspaceRoot: string | undefined
+  companions: CompanionRepo[]
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
   // Resolve username only for generated username-prefixed branches; overlap its independent probe with base resolution.
@@ -63,15 +65,16 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       ? resolveLocalGitUsername(repo, store)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  const companions = companionsSharingBranchName(anchorMemberPlan, args)
   const branchSettingsPromise =
-    args.branchNameOverride || hasGitCompanion(anchorMemberPlan)
+    args.branchNameOverride || companions.length > 0
       ? Promise.resolve(settings)
       : usernamePromise.then((username) =>
           withStoredBranchPrefixCase(repo.path, create.gitOptions, settings, username)
         )
   // Refused before the fetch and any Git work; only multi-member creates resolve the root this early.
   const taskFolderWorkspaceRoot = anchorMemberPlan?.companions.length
-    ? await computeWorkspaceRootAsync(repo.path, create.pathSettings)
+    ? await resolveCreateWorkspaceRoot(repo, create.pathSettings)
     : undefined
   if (anchorMemberPlan && taskFolderWorkspaceRoot) {
     assertTaskFolderGitMembersShareRootFilesystem(
@@ -92,7 +95,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
       resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
       gitOptions: create.gitOptions,
-      probes: create.runtime.remoteFetches
+      probes: create.runtime.parts.workspaces.remoteFetches
     })
   )
   const [username, branchSettings, chosenBase] = await Promise.all([
@@ -105,7 +108,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot }
+  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot, companions }
 }
 
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */
@@ -116,7 +119,11 @@ export async function startLocalCreateBase(
   const { repo, runtime, gitOptionArgs } = create
   const remoteTrackingBase =
     trackingBase ??
-    (await runtime.remoteFetches.resolveRemoteTrackingBase(repo.path, baseBranch, ...gitOptionArgs))
+    (await runtime.parts.workspaces.remoteFetches.resolveRemoteTrackingBase(
+      repo.path,
+      baseBranch,
+      ...gitOptionArgs
+    ))
   if (!remoteTrackingBase) {
     return startUntrackedBase(create, baseBranch)
   }
@@ -158,7 +165,7 @@ async function startUntrackedBase(
   const legacyFetch = fetchMissingCreateBase(
     repo,
     baseBranch,
-    runtime.remoteFetches,
+    runtime.parts.workspaces.remoteFetches,
     ...gitOptionArgs
   ).catch(() => undefined)
   const remoteTrackingBase = await resolveRemoteOnlyBase(
@@ -186,7 +193,7 @@ function refreshTrackingBase(
   { repo, runtime, gitOptionArgs }: LocalWorktreeCreate,
   base: RemoteTrackingBase
 ): Promise<RemoteFetchResult> {
-  return runtime.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
+  return runtime.parts.workspaces.remoteFetches.getOrStartRemoteTrackingBaseRefresh(
     repo.path,
     base,
     ...gitOptionArgs
@@ -198,7 +205,13 @@ async function hasTrackingRef(
   baseBranch: string,
   base: RemoteTrackingBase
 ): Promise<boolean> {
-  if (await runtime.remoteFetches.hasRemoteTrackingRef(repo.path, base, ...gitOptionArgs)) {
+  if (
+    await runtime.parts.workspaces.remoteFetches.hasRemoteTrackingRef(
+      repo.path,
+      base,
+      ...gitOptionArgs
+    )
+  ) {
     return true
   }
   // Confirm true absence before switching to a local fallback so a transient object read error never picks a different branch.

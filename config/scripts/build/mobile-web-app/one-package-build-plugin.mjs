@@ -63,6 +63,12 @@ const PACKAGE_BUILD_REDIRECTS = [
     )
   },
   {
+    // Its own Alert is a no-op; the page's asks the phone for a native one.
+    from: './exports/Alert',
+    to: fileURLToPath(new URL('../../../../mobile/web-entry/alert-page.ts', import.meta.url)),
+    importer: /[\\/]react-native-web[\\/]dist[\\/](?:cjs[\\/])?index\.js$/
+  },
+  {
     // The page only renders SVG elements (no SvgXml/SvgUri/CSS parsing); elements.web.js drops xml.js, transformToRn.js, and SvgTouchableMixin.js.
     from: 'react-native-svg',
     to: 'react-native-svg/lib/module/elements.web.js'
@@ -128,6 +134,24 @@ export const packageBuildPlugin = {
           'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
         )
     }
+    // CI installs two copies. Resolve shared imports from mobile only for identical, exact pins.
+    const sharedDir = join(mobileDir, '..', 'src', 'shared') + sep
+    const mobileDeps = mobileRequire('./package.json').dependencies
+    const rootDeps = mobileRequire('../package.json').devDependencies
+    build.onResolve(
+      { filter: /^(diff|entities\/lib\/decode\.js)$/ },
+      ({ path, importer, kind }) => {
+        const name = path.split('/')[0]
+        const pin = mobileDeps[name]
+        if (
+          importer.startsWith(sharedDir) &&
+          pin === rootDeps[name] &&
+          /^\d+\.\d+\.\d+$/.test(pin)
+        ) {
+          return build.resolve(path, { kind, resolveDir: mobileDir })
+        }
+      }
+    )
     const filter = new RegExp(
       `^(?:${PACKAGE_BUILD_REDIRECTS.map(({ from }) => escapeRegExp(from)).join('|')})$`
     )

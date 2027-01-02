@@ -158,6 +158,7 @@ export function sanitizeHydratedEntry(
       ? record.compactTrigger
       : undefined
   const turnStartedAt = record.turnStartedAt
+  const personSentAt = record.personSentAt
   const turnEndedAt = record.turnEndedAt
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
@@ -194,6 +195,9 @@ export function sanitizeHydratedEntry(
     stateStartedAt,
     ...(typeof turnStartedAt === 'number' && Number.isFinite(turnStartedAt) && turnStartedAt > 0
       ? { turnStartedAt }
+      : {}),
+    ...(typeof personSentAt === 'number' && Number.isFinite(personSentAt) && personSentAt > 0
+      ? { personSentAt }
       : {}),
     ...(isTurnEndedAt(turnEndedAt) ? { turnEndedAt } : {}),
     ...(isTurnEndDisposition(record.turnEndDisposition)

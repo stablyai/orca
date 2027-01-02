@@ -1,5 +1,12 @@
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
+import {
+  withClaudeConfigDirEnv,
+  withoutInheritedClaudeConfigDir
+} from '../../../claude/structured/launch/claude-config-dir-pin'
+import { claudeUsesNonSubscriptionAuth } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
+import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
@@ -66,7 +73,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings
-  ) => NodeJS.ProcessEnv
+  ) => Record<string, string>
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome: (provider: OrderedAccountProvider) => Promise<AgentSessionAccountHome | null>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
@@ -121,6 +128,12 @@ export function createHostAutomaticSwitchAdapters(
   )
   const codexTerminal = createCodexAutomaticTerminalAdapter(terminalRuntime, rec('codex'))
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(terminalRuntime)
+
+  const claudeEnvironment = createStructuredAgentEnvironmentResolvers({
+    prewarm: false,
+    resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(deps.settings()),
+    resolveAgentLaunchEnv: () => deps.structuredAgentLaunchEnv('claude', deps.settings())
+  })
 
   const managedAdapter = (
     provider: OrderedAccountProvider,
@@ -200,6 +213,13 @@ export function createHostAutomaticSwitchAdapters(
                 ...process.env,
                 ...deps.structuredAgentLaunchEnv(provider, deps.settings())
               }),
+              usesNonSubscriptionAuth: async (home) => {
+                const env = await claudeEnvironment.resolveAgentEnvironment('claude')
+                return claudeUsesNonSubscriptionAuth(
+                  home,
+                  withClaudeConfigDirEnv(withoutInheritedClaudeConfigDir(env), home)
+                )
+              },
               launchHome: deps.launchHome,
               hostLaunchHome: () => deps.hostLaunchHome(provider),
               transcript: async (record, env, assertCurrent) => {
@@ -283,8 +303,9 @@ export function createHostAutomaticSwitchAdapters(
   // OpenCode and OpenCode 2 share one profile pool, so one adapter decides both.
   const openCode = dataAdapter('opencode', 'OpenCode')
   const devin = dataAdapter('devin', 'Devin')
+  const muse = dataAdapter('muse', 'Muse')
   onProfileSignIn((provider, id, signedIn) => {
-    const adapter = provider === 'opencode' ? openCode : devin
+    const adapter = provider === 'opencode' ? openCode : provider === 'devin' ? devin : muse
     if (signedIn) {
       adapter.signedIn(id)
     } else {
@@ -299,6 +320,7 @@ export function createHostAutomaticSwitchAdapters(
     ].map((adapter) => [adapter.provider, adapter] as const),
     ['opencode', openCode],
     ['opencode2', openCode],
-    ['devin', devin]
+    ['devin', devin],
+    ['muse', muse]
   ])
 }

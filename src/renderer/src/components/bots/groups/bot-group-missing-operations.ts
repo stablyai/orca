@@ -1,12 +1,6 @@
-import {
-  isBotGroupWokenOperation,
-  type BotGroupJournalLookup
-} from '../../../../../shared/bots/groups/bot-group'
-import {
-  MAX_EARLIER_OPERATIONS_QUERY,
-  type EarlierOperationsResult
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isBotGroupWokenOperation, type BotGroupJournalLookup } from '#shared/bots/groups/bot-group'
+import { MAX_EARLIER_OPERATIONS_QUERY } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 
@@ -28,7 +22,7 @@ export type BotGroupHistoryPagingOptions = {
   trimHistory: () => void
 }
 
-export type BotGroupMissingOperations = {
+type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
 }
@@ -65,17 +59,35 @@ export function createBotGroupPagingTracker(): BotGroupPagingTracker {
   }
 }
 
-export function resetBotGroupPagingTracker(
+/** Another session starts over; another oldest row makes what failed or settled worth a try again. */
+export function followBotGroupPagingPosition(
   paging: BotGroupPagingTracker,
   sessionKey: string,
-  oldestSequence: number | null
+  oldestSequence: number | null,
+  on: { onNewSession: () => void; onNewOldest: () => void }
 ): void {
-  paging.sessionKey = sessionKey
-  paging.lastOldestSequence = oldestSequence
-  paging.earlierOperation = null
-  paging.settledKey = null
-  paging.failedAttempts = 0
-  paging.inFlight = false
+  if (paging.sessionKey !== sessionKey) {
+    on.onNewSession()
+    paging.sessionKey = sessionKey
+    paging.lastOldestSequence = oldestSequence
+    paging.earlierOperation = null
+    paging.settledKey = null
+    paging.failedAttempts = 0
+    paging.inFlight = false
+  }
+  if (paging.lastOldestSequence !== oldestSequence) {
+    on.onNewOldest()
+    paging.lastOldestSequence = oldestSequence
+    paging.failedAttempts = 0
+    paging.settledKey = null
+  }
+  if (
+    paging.earlierOperation !== null &&
+    oldestSequence !== null &&
+    oldestSequence <= paging.earlierOperation.sequence
+  ) {
+    paging.earlierOperation = null
+  }
 }
 
 export function classifyMissingBotGroupOperations(
@@ -140,7 +152,7 @@ export async function queryEarliestEarlierOperation(params: {
     if (!params.isCurrent()) {
       return null
     }
-    const result = await callStructuredAgentSession<EarlierOperationsResult>(
+    const result = await callStructuredAgentSession(
       params.target,
       'agentSession.earlierOperations',
       {

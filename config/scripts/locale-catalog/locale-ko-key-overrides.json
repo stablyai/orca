@@ -101,9 +101,6 @@
   "auto.components.GitHubItemDialog.f4b1292569": {
     "ko": "이 체크에 기본 AI 에이전트 시작"
   },
-  "auto.components.GitLabItemDialog.00d0d25825": {
-    "ko": "파일, 줄, 댓글이 필요합니다."
-  },
   "auto.components.GitLabItemDialog.4168eb2c51": {
     "ko": "해결"
   },
@@ -327,7 +324,7 @@
     "ko": "정렬 순서"
   },
   "auto.components.TaskPage.606a85c774": {
-    "ko": "열기"
+    "ko": "열림"
   },
   "auto.components.TaskPage.6430594b18": {
     "ko": "알 수 없는 작성자"
@@ -466,9 +463,6 @@
   },
   "auto.components.activity.ActivityPrototypePage.b29191b3e0": {
     "ko": "워크트리"
-  },
-  "auto.components.agent.AgentCombobox.48c6a5a9b4": {
-    "ko": "에이전트 검색..."
   },
   "auto.components.agent.AgentCombobox.986f946354": {
     "ko": "빈 터미널"
@@ -831,7 +825,7 @@
     "ko": "/signup"
   },
   "auto.components.feature.wall.ConnectIntegrationsList.33b650af52": {
-    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Orca는 이슈 제목, 링크, 컨텍스트가 이미 첨부된 워크스페이스를 시작합니다."
+    "ko": "팀이 작업을 추적하는 서비스를 연결하세요. Orca가 이슈 제목, 링크, 컨텍스트를 미리 담아 워크스페이스를 시작합니다."
   },
   "auto.components.feature.wall.ConnectIntegrationsList.code_host_tasks_caption": {
     "ko": "코드 호스트의 이슈도 작업으로 사용할 수 있습니다."
@@ -894,7 +888,7 @@
     "ko": "커밋 3개 앞섬"
   },
   "auto.components.feature.wall.TasksAnimatedVisual.b13375617e": {
-    "ko": "워크트리 선택기가 이름을 자릅니다."
+    "ko": "워크트리 선택기에서 이름이 잘리는 문제"
   },
   "auto.components.feature.wall.WorkbenchAnimatedVisual.0b20782e0f": {
     "ko": "워커 4개로 12개 테스트 실행"
@@ -930,7 +924,7 @@
     "ko": "하위 2개"
   },
   "auto.components.feature.wall.agents.orchestration.StatusesPage.78f0318ac1": {
-    "ko": "실행하려고 함"
+    "ko": "실행 요청"
   },
   "auto.components.feature.wall.agents.orchestration.StatusesPage.7b26349cb2": {
     "ko": "pnpm migrate latest"
@@ -1876,9 +1870,6 @@
   },
   "auto.components.settings.ShortcutTerminalPolicyControl.0f55c6f15c": {
     "ko": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요."
-  },
-  "auto.components.settings.ShortcutsPane.4b7ae34062": {
-    "ko": "파일을 직접 편집하세요."
   },
   "auto.components.settings.SourceControlAiActionRecipeDefaults.2037c78a6f": {
     "ko": "템플릿"
@@ -2899,9 +2890,6 @@
   },
   "auto.components.settings.terminal.search.abaa24752d": {
     "ko": "키보드"
-  },
-  "auto.components.settings.terminal.search.ask_before_closing_running_terminals_description": {
-    "ko": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인합니다."
   },
   "auto.components.settings.terminal.search.ask_before_closing_running_terminals_title": {
     "ko": "실행 중인 터미널을 닫기 전에 확인"
@@ -4097,9 +4085,6 @@
   "auto.components.settings.terminal.search.tui": {
     "ko": "TUI"
   },
-  "auto.components.settings.terminal.search.running": {
-    "ko": "실행 중"
-  },
   "auto.components.settings.terminal.search.minimumContrast.contrast": {
     "ko": "대비"
   },
@@ -5065,9 +5050,6 @@
   },
   "auto.components.settings.Settings.c6c01ac209": {
     "ko": "휴대폰에서 터미널과 에이전트를 제어하세요."
-  },
-  "auto.components.settings.MobileRelayBetaNotice.notice": {
-    "ko": "Orca Relay는 베타 버전입니다."
   },
   "auto.components.settings.MobilePairingConnectionOptions.relaySignInDetail": {
     "ko": "이 데스크톱에서 Orca에 로그인하고 휴대폰 연결을 Orca 서버를 통해 전달합니다. LAN 연결에는 계정이 필요하지 않습니다."

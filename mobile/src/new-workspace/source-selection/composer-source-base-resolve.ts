@@ -1,5 +1,6 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { GitHubPrStartPoint } from '../../../../src/shared/worktree/types'
+import type { GitHubPrStartPoint } from '#shared/worktree/types'
+import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 import {
   worktreeMrBaseResolve,
   worktreePrBaseResolve
@@ -39,7 +40,7 @@ export async function resolveComposerPrBase(args: {
       ...(baseRefName ? { baseRefName } : {}),
       ...(isCrossRepository !== undefined ? { isCrossRepository } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
   )
   const result = worktreePrBaseResolve.interpret(reply)
   if ('error' in result) {
@@ -104,7 +105,7 @@ export async function resolveComposerMrBase(args: {
       ...(targetBranch ? { targetBranch } : {}),
       ...(isCrossRepository !== undefined ? { isCrossRepository } : {})
     },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
   )
   const result = worktreeMrBaseResolve.interpret(reply)
   if ('error' in result) {

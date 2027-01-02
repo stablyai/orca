@@ -28,7 +28,6 @@ import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-in
 import { publishPluginInstall } from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
-import { readPluginPages } from '../pages/plugin-pages-file'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
@@ -60,14 +59,20 @@ async function readInstallManifest(
   rootDir: string,
   hostVersion: string
 ): Promise<{ ok: true; manifest: PluginManifest } | { ok: false; error: string }> {
-  let raw: unknown
+  let rawText: string
   try {
-    raw = JSON.parse(await readPluginManifestText(rootDir))
+    rawText = await readPluginManifestText(rootDir)
   } catch (error) {
     return {
       ok: false,
       error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`
     }
+  }
+  let raw: unknown
+  try {
+    raw = JSON.parse(rawText)
+  } catch (error) {
+    return { ok: false, error: `invalid manifest: ${errorMessage(error)}` }
   }
   const parsed = parseHostPluginManifest(raw)
   if (!parsed.ok) {
@@ -134,8 +139,7 @@ export async function inspectPluginInstallTree(input: {
   }
   return {
     ok: true,
-    // After the release check: a catalog entry describes the manifest, not the pages file.
-    manifest: (await readPluginPages(input.rootDir, manifest)).manifest,
+    manifest,
     pluginKey,
     contentHash: treeHash.hash,
     consentFingerprint: fingerprintPluginConsent(manifest, treeHash.hash)
@@ -156,7 +160,7 @@ export async function installStagedPluginTree(input: {
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
-  beforePublish?: () => Promise<void>
+  beforePublish?: (installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -179,11 +183,9 @@ export async function installStagedPluginTree(input: {
   if (trustError) {
     return { ok: false, error: trustError }
   }
+  const installed = (await readPluginLockfile(input.pluginsDir)).plugins[sourceInspection.pluginKey]
   // Why: marketplace installs check this before checkout; a direct source learns its key only here.
   if (input.source.kind === 'git' || input.source.kind === 'local-path') {
-    const installed = (await readPluginLockfile(input.pluginsDir)).plugins[
-      sourceInspection.pluginKey
-    ]
     const takeoverError = pluginCatalogTakeoverError(
       sourceInspection.pluginKey,
       installed?.source,
@@ -291,12 +293,10 @@ export async function installStagedPluginTree(input: {
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
     // Why kept on update: install order decides which plugin replaces a built-in action.
-    installedAt:
-      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
-        ?.installedAt ?? Date.now()
+    installedAt: installed?.installedAt ?? Date.now()
   }
   try {
-    await input.beforePublish?.()
+    await input.beforePublish?.(installed ?? null)
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
     if (addedVersion) {

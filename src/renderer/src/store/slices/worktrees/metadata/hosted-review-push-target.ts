@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { GitPushTarget, Worktree } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitPushTarget, Worktree } from '#shared/worktree/types'
 
 export const hostedReviewPushTargetLookupsInFlight = new Set<string>()
 
@@ -34,7 +34,7 @@ export async function resolveGitHubReviewPushTarget(
   }
 }
 
-export async function resolveGitLabReviewPushTarget(
+async function resolveGitLabReviewPushTarget(
   target: RuntimeClientTarget,
   repoId: string,
   mrIid: number

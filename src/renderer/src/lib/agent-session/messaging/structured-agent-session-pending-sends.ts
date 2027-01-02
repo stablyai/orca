@@ -1,8 +1,9 @@
 import type {
   structuredAgentSessionSendBody,
   StructuredAgentSessionTargetSelection
-} from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 // Keep unanswered sends in memory only for the sender and mounted views.
 
 export type StructuredAgentSessionUploadFailureReason =
@@ -18,6 +19,7 @@ export type StructuredAgentSessionPendingSend = {
   /** Staged uploads join the dispatch queue only after their files are ready. */
   dispatchQueuedAt?: number
   delivery?: 'queue-if-active'
+  writtenBehindTurn?: true
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
   optionsAgent?: string
@@ -33,6 +35,8 @@ export type StructuredAgentSessionPendingSend = {
   uploadFailureReason?: StructuredAgentSessionUploadFailureReason
   /** A read past this acknowledgement supersedes the echo even when its row is off-page. */
   recordedCursor?: AgentJournalCursor
+  /** The queue list shown when the host queued this send; a newer one without its card means the card is gone. */
+  recordedQueue?: readonly AgentSessionQueuedMessage[] | null
   /** Captured placement only, never evidence that the host received this input. */
   afterSequence?: number
   /** Its request went out, so it may have reached the host. */
@@ -45,6 +49,8 @@ export type StructuredAgentSessionPendingSend = {
   sentWhileStopping?: true
   /** Each image's SSH connection, in body order, so a returned image still opens remotely. */
   imageConnectionIds?: readonly (string | null)[]
+  /** Checking whether the local backend recorded an unconfirmed send; shows the waiting line until settled. */
+  checkingLostSend?: true
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
@@ -60,8 +66,29 @@ type SessionSends = {
   listeners: Set<() => void>
 }
 
-export const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
+const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const sessions = new Map<string, SessionSends>()
+const entryObservers = new Map<string, Set<() => void>>()
+
+/** Internal observer for entry transitions without counting as a mounted view watcher. */
+export function subscribeStructuredAgentSessionPendingSendChanges(
+  sessionId: string,
+  observer: () => void
+): () => void {
+  let observers = entryObservers.get(sessionId)
+  if (!observers) {
+    observers = new Set()
+    entryObservers.set(sessionId, observers)
+  }
+  observers.add(observer)
+  const owned = observers
+  return () => {
+    owned.delete(observer)
+    if (owned.size === 0 && entryObservers.get(sessionId) === owned) {
+      entryObservers.delete(sessionId)
+    }
+  }
+}
 
 function sessionSends(sessionId: string): SessionSends {
   let state = sessions.get(sessionId)
@@ -85,6 +112,14 @@ export function publishStructuredAgentSessionSends(
   Object.assign(state, change)
   for (const listener of state.listeners) {
     listener()
+  }
+  if ('entries' in change) {
+    const observers = entryObservers.get(sessionId)
+    if (observers) {
+      for (const observer of Array.from(observers)) {
+        observer()
+      }
+    }
   }
 }
 

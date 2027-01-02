@@ -11,9 +11,13 @@ import type { TidyUpChat, TidyUpMemoryFile } from './bot-memory-tidy-up'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 import type { BotTurnWatch } from '../runs/bot-run-turn-watch'
 import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
+import type { LookUsageLimit } from '../automations/bot-background-run-history'
 
 export type BotTidyUpRunnerDeps = {
+  /** Those it may start something in. */
   bots: () => readonly Bot[]
+  /** Also those that are being moved, whose runs a restart cut off all the same. */
+  allBots: () => readonly Bot[]
   store: Pick<BotLookAroundStore, 'get' | 'update'>
   /** The bot's chats with lines from its owner since `since`, newest first and only as many as the
    *  prompt reads; never its looks or tidy-ups. */
@@ -37,6 +41,10 @@ export type BotTidyUpRunnerDeps = {
   watchTurns: () => Promise<BotTurnWatch>
   stopTurn: BackgroundRunStop
   turnRunning: (sessionId: string) => boolean
+  /** The usage limit that ended the Tidy-up turn, or null when none did. */
+  usageLimitOf: (sessionId: string) => Promise<LookUsageLimit | null>
+  /** The selected saved account, which lifts a limit hit by another account. */
+  selectedAccount?: (agent: string) => string | undefined
   /** A line in the bot's Home Chat: this tidy-up changed something. */
   noteTidied: (bot: Bot, note: BotTidyUpNote) => void
   /** Turns the bot's Tidy-up off after too many failed runs in a row, saying why.

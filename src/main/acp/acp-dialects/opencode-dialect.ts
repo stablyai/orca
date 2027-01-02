@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import {
   readProviderRetry,
   type AgentSessionProviderRetry
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
@@ -85,6 +85,13 @@ function promptFailure(error: AcpAgentError, at: number) {
     stopReason: 'rate_limit',
     ...(reset === undefined ? {} : { usageLimit: { resetsAt: reset } })
   }
+}
+
+// OpenCode 2.x refuses an unknown model write with -32602 and `{ modelId, providerId? }`.
+const invalidModelDataSchema = lazyZodSchema(() => z.looseObject({ modelId: z.string().min(1) }))
+
+function unknownModelOption(error: AcpAgentError): boolean {
+  return error.code === -32602 && invalidModelDataSchema.safeParse(error.data).success
 }
 
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
@@ -220,7 +227,13 @@ const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, lis
   ) {
     return null
   }
-  return { ...saved, model: base.id, effort: saved.effort ?? variant }
+  const override = saved.effort
+  const effort =
+    override &&
+    (base.effortsKnown === false || base.efforts.some(({ value }) => value === override))
+      ? override
+      : variant
+  return { ...saved, model: base.id, effort }
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
@@ -262,7 +275,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
-  sessionInOtherFolder
+  sessionInOtherFolder,
+  unknownModelOption
 }
 
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */

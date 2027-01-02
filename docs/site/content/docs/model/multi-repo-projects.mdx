@@ -33,7 +33,7 @@ Membership changes apply to new tasks. Older task folders may still contain link
 Different repositories in a multi-repo project often track different remotes or default branches (for example `origin/main`, `upstream/develop`, or `origin/master`).
 
 - **Project defaults**: In **Project Settings → Repositories & folders**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
-- **Per-workspace overrides**: In the **New workspace** modal, expand **Repos** to select repositories and set a starting branch for each, using the branch picker. If the new branch name already exists in a companion, choose another name.
+- **Per-workspace overrides**: In the **New workspace** modal, expand **Repos** to select repositories and set a starting branch for each, using the branch picker. If a branch name you chose already exists in a companion, choose another name.
 
 In the CLI, repeat `--member` to choose repositories for one workspace. For example, `orca worktree create --project example-app --name add-pagination --member api --member web` creates checkouts for `api` and `web`. Shared folders stay available, and Git-rooted projects require their root repository. Omit `--member` to include every repository.
 
@@ -51,7 +51,7 @@ When you open the original local parent folder, Source Control shows a read-only
 
 ## MCP servers & secrets
 
-Multi-repo projects inherit global MCP servers configured for **All workspaces** in **Settings → MCP servers**. Open **Project Settings → MCP servers** to see which global servers are **Inherited**, override individual servers for this project (**Off here** / **Project override**), or jump straight to **Manage global**.
+Multi-repo projects inherit global MCP servers configured for **All workspaces** in **Settings → MCP servers** (**Settings → Skills & MCP** if your Orca has the Skills page). Open **Project Settings → MCP servers** to see which global servers are **Inherited**, override individual servers for this project (**Off here** / **Project override**), or jump straight to **Manage global**.
 
 Project-wide environment variables and host-bound secrets configured in [**Project Settings → Secrets & environment**](/docs/model/secrets-and-environment) are injected into every terminal, agent, and hook launched inside the project's workspaces.
 

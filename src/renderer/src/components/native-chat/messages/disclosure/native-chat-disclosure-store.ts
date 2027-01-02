@@ -39,6 +39,8 @@ export const MAX_NATIVE_CHAT_DISCLOSURES = 512
 
 const NO_DISCLOSURES: ReadonlyMap<string, boolean> = new Map()
 
+const disclosureSlot = (memoryKey = ''): string => `disclosures:${memoryKey}`
+
 // One tab listener per transcript. Scrolling and other changes to the tab leave every disclosure alone.
 function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   const read = () => readNativeChatViewMemory<ReadonlyMap<string, boolean>>(tab, slot)
@@ -67,13 +69,30 @@ function observeDisclosures(tab: NativeChatViewTab, slot: string) {
   return { read: (key: string) => read()?.get(key), subscribe }
 }
 
+/** Reads what a chat tab remembers of being opened, without rerendering as it changes. */
+export function useNativeChatDisclosureReader(
+  memoryKey?: string
+): (key: string) => boolean | undefined {
+  const tab = useContext(NativeChatViewTabContext)
+  return useCallback(
+    (key) =>
+      tab
+        ? readNativeChatViewMemory<ReadonlyMap<string, boolean>>(
+            tab,
+            disclosureSlot(memoryKey)
+          )?.get(key)
+        : undefined,
+    [tab, memoryKey]
+  )
+}
+
 /** `memoryKey` names the transcript within its chat tab, so a released chat view returns with its disclosures. */
 export function useNativeChatDisclosures(
   memoryKey?: string,
   deferToolRunMount = false
 ): NativeChatDisclosureStore {
   const tab = useContext(NativeChatViewTabContext)
-  const slot = `disclosures:${memoryKey ?? ''}`
+  const slot = disclosureSlot(memoryKey)
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
     slot,
     NO_DISCLOSURES,

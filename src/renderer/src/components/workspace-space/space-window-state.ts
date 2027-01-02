@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -34,6 +35,8 @@ export function pickSpaceWindowState(state: AppState) {
     editorDrafts: state.editorDrafts,
     browserTabsByWorktree: state.browserTabsByWorktree,
     gitStatusByWorktree: state.gitStatusByWorktree,
+    gitStatusHostByWorktree: state.gitStatusHostByWorktree,
+    gitStatusReadErrorByWorktree: state.gitStatusReadErrorByWorktree,
     hostedReviewCache: state.hostedReviewCache,
     issueCache: state.issueCache,
     linearIssueCache: state.linearIssueCache,
@@ -47,10 +50,10 @@ export function pickSpaceWindowState(state: AppState) {
 }
 
 export type SpaceWindowState = ReturnType<typeof pickSpaceWindowState>
-export type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
+type SpaceWindowStateUpdate = Omit<SpaceWindowState, 'editorDrafts'> &
   Partial<Pick<SpaceWindowState, 'editorDrafts'>>
 /** What crosses IPC: agent statuses as rows, since their projection holds listeners IPC can't clone. */
-export type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
+type SpaceWindowMessage = Omit<SpaceWindowStateUpdate, 'agentStatusByPaneKey'> & {
   agentStatusByPaneKey: [string, AgentStatusEntry][]
 }
 
@@ -62,7 +65,38 @@ export function fromSpaceWindowMessage(message: SpaceWindowMessage): SpaceWindow
   return { ...message, agentStatusByPaneKey: acceptedAgentStatuses(message.agentStatusByPaneKey) }
 }
 
-export function selectSpaceWindowAnalysis(
+export function mergeSpaceWindowState(
+  current: Pick<
+    AppState,
+    | 'workspaceSpaceAnalysis'
+    | 'workspaceSpaceScanning'
+    | 'workspaceSpaceScanProgress'
+    | 'workspaceSpaceScanError'
+    | 'workspaceSpaceMeasurements'
+  >,
+  incoming: SpaceWindowStateUpdate,
+  localScanInFlight: boolean
+): SpaceWindowStateUpdate {
+  const currentAnalysis = current.workspaceSpaceAnalysis
+    ? sanitizeDesktopWorkspaceSpaceAnalysis(current.workspaceSpaceAnalysis, incoming)
+    : null
+  const incomingAnalysis = incoming.workspaceSpaceAnalysis
+    ? sanitizeDesktopWorkspaceSpaceAnalysis(incoming.workspaceSpaceAnalysis, incoming)
+    : null
+  return {
+    ...incoming,
+    workspaceSpaceAnalysis: selectSpaceWindowAnalysis(currentAnalysis, incomingAnalysis),
+    // A busy flag copied from the main window does not make the scan local.
+    ...(localScanInFlight && {
+      workspaceSpaceScanning: current.workspaceSpaceScanning,
+      workspaceSpaceScanProgress: current.workspaceSpaceScanProgress,
+      workspaceSpaceScanError: current.workspaceSpaceScanError,
+      workspaceSpaceMeasurements: current.workspaceSpaceMeasurements
+    })
+  }
+}
+
+function selectSpaceWindowAnalysis(
   current: SpaceWindowState['workspaceSpaceAnalysis'],
   incoming: SpaceWindowState['workspaceSpaceAnalysis']
 ): SpaceWindowState['workspaceSpaceAnalysis'] {

@@ -6,35 +6,25 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
-import { quotedBotItemQuestion, type BotItemShown } from '#shared/bots/items/bot-item-question-view'
+import { quotedBotItemQuestion } from '#shared/bots/items/bot-item-question-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
+  parseGitHubPrRefOrLink,
   type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
 } from '../../shared/bots/items/bot-items'
 
-export type BotItemWriteView = {
-  item: BotItem
-  eventId: string | null
-  created?: boolean
-  unchanged?: boolean
-  advice?: { codes: string[]; tip: string }
-}
+type BotItemWriteView = RpcResultByMethod['bots.items.set']
 
-export type BotItemListView = {
-  botId: string
-  botName: string
-  items: BotItem[]
-  counts: Partial<Record<BotItemStatus, number>>
-  nextCursor?: string
-}
+type BotItemListView = RpcResultByMethod['bots.items.list']
 
-export type BotItemShowView = BotItemShown & { nextCursor?: string }
+type BotItemShowView = RpcResultByMethod['bots.items.show']
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -66,7 +56,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
+      ...(view.otherBotOwner || (item.madeBy && item.owner.botId !== item.madeBy.botId)
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
@@ -78,6 +68,15 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   if (view.advice) {
     lines.push(view.advice.tip)
   }
+  if (view.slackQuestion) {
+    lines.push(view.slackQuestion)
+  }
+  if (view.waits) {
+    lines.push(view.waits)
+  }
+  if (view.intro) {
+    lines.push(view.intro)
+  }
   return lines.join('\n')
 }
 
@@ -87,16 +86,25 @@ const ROW_PRS = 5
 function linkSummary(links: readonly BotItemLinkView[]): string[] {
   const workers = links.filter((link) => link.kind === 'dispatch')
   const prs: string[] = []
+  const labels = new Map<string, { ref: string; number: number }>()
+  const repoCounts = new Map<number, number>()
   let serverPr = false
   for (const link of links) {
     const pr = link.kind === 'pr' || link.kind === 'dispatch' ? link.pr : null
     if (pr?.shown) {
-      prs.push(`#${pr.number}`)
+      const ref =
+        parseGitHubPrRefOrLink(pr.url) ?? parseGitHubPrRefOrLink(pr.ref) ?? `#${pr.number}`
+      const key = ref.toLowerCase()
+      if (!labels.has(key)) {
+        labels.set(key, { ref, number: pr.number })
+        repoCounts.set(pr.number, (repoCounts.get(pr.number) ?? 0) + 1)
+      }
+      prs.push(key)
     } else if (pr) {
       serverPr = true
     }
   }
-  const unique = [...new Set(prs)]
+  const unique = [...labels.keys()]
   // Past the cap, the newest distinct PRs: a later link to an earlier PR counts as new.
   const shown =
     unique.length <= ROW_PRS
@@ -105,7 +113,11 @@ function linkSummary(links: readonly BotItemLinkView[]): string[] {
   const hidden = unique.length - shown.length
   return [
     ...(workers.length > 0 ? [`${workers.length} worker${workers.length === 1 ? '' : 's'}`] : []),
-    ...shown,
+    // Qualify a collision even when the other PR fell behind the row cap.
+    ...shown.map((key) => {
+      const { ref, number } = labels.get(key)!
+      return repoCounts.get(number) === 1 ? `#${number}` : ref
+    }),
     ...(hidden > 0 ? [`${hidden} more PR${hidden === 1 ? '' : 's'}`] : []),
     ...(serverPr ? ['PR not shown for server work yet'] : [])
   ]
@@ -132,6 +144,12 @@ function snoozedUntil(item: BotItem, now: number): string | null {
     : null
 }
 
+/** The first question; `text` opens with the context when the ask has one. */
+function askLine({ text, decisions = [] }: NonNullable<BotItem['question']>): string {
+  const first = decisions[0]?.question ?? text
+  return `${decisions.length > 1 ? '1. ' : ''}${first.split('\n')[0]}`
+}
+
 export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
     titleLine(item),
@@ -140,7 +158,7 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
-  const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
+  const question = item.question ? `\n    asks: ${askLine(item.question)}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
   return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
@@ -168,6 +186,7 @@ function linkLine(link: BotItemLinkView): string {
       return link.pr?.shown ? `pr:${link.ref} · ${link.pr.url}` : `pr:${link.ref}`
     case 'url':
     case 'file':
+    case 'item':
       return `${link.kind}:${link.ref}`
     case 'automation':
       return `automation:${link.ref} · ${link.name ?? 'automation'} · ${link.active ? 'on' : 'gone or off'}`
@@ -236,14 +255,14 @@ function eventLine(event: BotItemEvent): string | null {
   return words === null ? null : `${event.id}  ${who}${words}`
 }
 
-export function formatBotItemShow(view: BotItemShowView, now = Date.now()): string {
+export function formatBotItemShow(view: BotItemShowView, now = Date.now(), isHere = true): string {
   const { item } = view
   const until = snoozedUntil(item, now)
   const assignee = item.assignee?.kind === 'owner' ? ' · assignee owner' : ''
   const lines = [
     `item ${item.number} · ${STATUS_WORDS[item.status]} · ${titleLine(item)} · ${chatWords(item)} · owner ${item.owner.name ?? item.owner.botId}${assignee}`,
     `Version: ${item.version}`,
-    `Link as: ${botItemReference(item.title, item.number)}`,
+    ...(isHere ? [`Link as: ${botItemReference(item.title, item.number)}`] : []),
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),

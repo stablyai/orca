@@ -1,4 +1,5 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -50,16 +51,30 @@ export const APP_RAIL_DESTINATION_IDS = [
 ] as const
 export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]
 
-type AppRailPageState = AppRailOnState &
-  Pick<UISlice, 'activeView' | 'pluginPageKeepsWorkspaceList'>
+/** The list rows' labels, so the rail reads the same. */
+export function railDestinationLabel(id: AppRailDestinationId, t: Translate): string {
+  switch (id) {
+    case 'tasks':
+      return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
+    case 'automations':
+      return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
+    case 'artifacts':
+      return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
+    case 'skills':
+      return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+    case 'plugins':
+      return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
+    case 'mobile':
+      return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
+  }
+}
 
-/** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses,
- *  unless it is a plugin's page that keeps the list. */
+type AppRailPageState = AppRailOnState & Pick<UISlice, 'activeView'>
+
+/** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses. */
 export function selectRailPageHidesWorkspaceList(state: AppRailPageState): boolean {
   return (
-    selectAppRailVisible(state) &&
-    APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView) &&
-    !(state.activeView === 'plugins' && state.pluginPageKeepsWorkspaceList)
+    selectAppRailVisible(state) && APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView)
   )
 }
 

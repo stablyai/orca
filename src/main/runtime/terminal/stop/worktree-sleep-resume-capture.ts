@@ -17,7 +17,7 @@ type ReadIdentity = NonNullable<
   Parameters<typeof captureWorktreeSleepResumeRecords>[0]['readIdentity']
 >
 
-export type WorktreeSleepResumeCapturerHost = {
+type WorktreeSleepResumeCapturerHost = {
   collectPaneKeysForPty(ptyId: string): Set<string>
   getLaunchFacts(ptyId: string): PtyLaunchFacts | undefined
   getAgentPresenceCheck():

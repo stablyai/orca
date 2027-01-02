@@ -52,6 +52,14 @@ export type RunApprovedWorktreeSetupResult =
   // The content changed again since the prompt; nothing ran.
   | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
 
+/** Run a created worktree's Setup on this machine and settle when it ends, before its chat opens. */
+export type RunSetupBeforeChatArgs = {
+  worktreeId: string
+  worktreePath: string
+  setup: WorktreeSetupLaunch
+  defaultTabs?: WorktreeDefaultTabsLaunch
+}
+
 export type WorktreeCreateTimingPhase = {
   phase: string
   startedAtMs: number
@@ -240,8 +248,9 @@ export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
-   *  absent: an existing branch Git refused to delete. Additive, older hosts omit it. */
-  reason?: 'detached-commits'
+   *  'protected': report the branch without offering a forced delete or attaching a fallback commit.
+   *  'unverified': the default check failed. Allow a manual retry only. */
+  reason?: 'detached-commits' | 'protected' | 'unverified'
 }
 
 export type WorktreeBranchDeleteOutcome =
@@ -252,6 +261,12 @@ export type WorktreeBranchDeleteOutcome =
   | 'not-found'
   | 'detached'
 
+export type WorktreeBranchRecovery = {
+  branchName: string
+  head: string
+  status: 'restored' | 'missing' | 'unconfirmed'
+}
+
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -259,12 +274,15 @@ export type RemoveWorktreeResult = {
   branchDeleted?: boolean
   /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** The deleted tip after Git attempted to restore it. Never a force-delete target. */
+  branchRecovery?: WorktreeBranchRecovery
   preservedBranch?: PreservedWorktreeBranch
   /** Only hosts that enforce a runtime-qualified branch selector return this. */
   preservedBranchRuntimeId?: string
   /** The host saved no fork remote to prune on retry. Older hosts omit this. */
   preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
+  nestedBranchRecoveries?: (WorktreeBranchRecovery & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
   /** Present when a configured archive script ran and succeeded before deletion. */
@@ -276,6 +294,8 @@ export type RemoveWorktreeResult = {
   /** The detached HEAD whose unpushed commits Orca could not save on a branch; `warning` holds the
    *  recovery command. Additive, older hosts omit it. */
   unsavedDetachedHead?: string
+  /** The checkout is gone, but the final commit recovery result is unavailable. */
+  commitRecoveryUnknown?: true
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
   /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */
@@ -311,3 +331,8 @@ export function keptCheckoutCertainty(
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true
 }
+
+/** Electron strips error data. A caller that understands recovery can request the refusal as a reply. */
+export type ForceDeleteWorktreeBranchReply =
+  | ForceDeleteWorktreeBranchResult
+  | { branchRecovery: WorktreeBranchRecovery['status']; message: string }

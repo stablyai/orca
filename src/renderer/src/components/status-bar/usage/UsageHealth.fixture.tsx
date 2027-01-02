@@ -6,13 +6,13 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import { CURSOR_MODELS_BUCKET_NAME } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { AccountSwitchList } from '../accounts/AccountSwitchList'
 import { AccountSwitchRowItem } from '../accounts/AccountSwitchRowItem'
 import { AccountUsageGauge, AccountUsageNotChecked } from '../accounts/AccountUsageGauge'
@@ -23,7 +23,7 @@ import { UsageRosterPanel } from './UsageRosterPanel'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 const NOW = Date.now()
 const MIN = 60_000
@@ -210,7 +210,7 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
     active?: boolean
     usage: 'none' | 'unchecked' | ProviderRateLimits
   }[] = [
-    { label: 'System default', usage: 'none' },
+    { label: 'Claude CLI login', usage: 'none' },
     { label: 'alpha@example.com', active: true, usage: claude },
     { label: 'bravo@example.com', usage: 'unchecked' },
     { label: 'charlie@example.com', usage: OTHER_ACCOUNT },
@@ -402,31 +402,3 @@ export const rosterFableOnlyRefreshError = rosterFixture(
 
 export const rosterFableOnlyLow = rosterFixture(PRESETS.fableOnlyLow, 'used', 'compact')
 export const rosterFableOnlyLowDetailed = rosterFixture(PRESETS.fableOnlyLow, 'used', 'verbose')
-
-// Why: native title tooltips never paint in a screenshot, so print each Fable title under the roster.
-function revealFableTitles(frame: HTMLElement): void {
-  const doc = frame.ownerDocument
-  const titles = [
-    ...doc.querySelectorAll<HTMLElement>(
-      '[data-usage-scoped-only],[data-usage-scoped-urgent],[data-usage-window][title]'
-    )
-  ]
-    .map((element) => element.title)
-    .filter(Boolean)
-  doc.querySelector('[data-fixture-titles]')?.remove()
-  const note = doc.createElement('pre')
-  note.setAttribute('data-fixture-titles', '')
-  note.style.cssText =
-    'position:fixed;left:12px;bottom:12px;padding:6px 8px;border:1px dashed currentColor;font:12px ui-monospace,monospace;z-index:99999;background:var(--background);color:var(--foreground)'
-  note.textContent = `title: ${titles.join('\ntitle: ') || '(none)'}`
-  doc.body.appendChild(note)
-}
-
-export const rosterFableTitleUsed = defineFixture({
-  ...rosterFixture(PRESETS.fableOnly, 'used', 'compact'),
-  interact: revealFableTitles
-})
-export const rosterFableTitleLeft = defineFixture({
-  ...rosterFixture(PRESETS.fable, 'remaining', 'verbose'),
-  interact: revealFableTitles
-})

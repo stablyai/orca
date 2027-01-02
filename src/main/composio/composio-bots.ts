@@ -1,5 +1,6 @@
 // Each bot's Composio apps on its host. A bot's sign-ins belong to its own Composio user, and its
 // Composio tool is that user's session MCP server, reached through Orca's relay, which adds the key.
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   composioUserOfBot,
   type ComposioApp,
@@ -7,12 +8,17 @@ import {
   type ComposioConnection,
   type ComposioConnections,
   type ComposioStatus
-} from '../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import type { BotToolsHome } from '../bots/tools/bot-tools-host'
 import { removeBotTool } from '../bots/tools/bot-tools-removal'
 import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
-import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
+import {
+  ComposioCleanup,
+  composioCleanupFile,
+  composioProjectOf,
+  removeComposioUser
+} from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
 import { ComposioKeyAccess, type ComposioKeyStore } from './composio-key-access'
 import { composioServerOf, ensureComposioTool, sessionIdOf } from './composio-bot-tool'
@@ -44,7 +50,8 @@ type ComposioBotsDeps = {
     botId: string,
     app: string,
     connection: ComposioConnection | null,
-    card: ComposioConnectCard
+    card: ComposioConnectCard,
+    by: BotHomeOf | null
   ) => void
   api?: (key: string) => ComposioApi
   now?: () => number
@@ -64,12 +71,12 @@ export class ComposioBots extends ComposioKeyAccess {
     this.waits = new ComposioConnectWaits({
       read: (accountId) => this.withKey((api) => api.connection(accountId)),
       onChange: () => this.deps.onChange(),
-      ended: async (botId, app, connection, card) => {
+      ended: async (botId, app, connection, card, by) => {
         if (connection) {
           await this.dropOtherSignIns(botId, connection)
         }
         this.deps.onChange()
-        this.deps.onConnectEnded?.(botId, app, connection, card)
+        this.deps.onConnectEnded?.(botId, app, connection, card, by)
       },
       now: this.now
     })
@@ -188,16 +195,27 @@ export class ComposioBots extends ComposioKeyAccess {
   async connect(
     botId: string,
     app: string,
+    by: BotHomeOf | null,
     card: ComposioConnectCard = null
   ): Promise<{ url: string }> {
-    const sessionId = await this.ensureTool(botId)
-    const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
-    this.waits.start(botId, app, link, card)
-    return { url: link.url }
+    const release = this.waits.claim(botId, app, by)
+    try {
+      const sessionId = await this.ensureTool(botId)
+      const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
+      this.waits.start(botId, app, by, link, card)
+      return { url: link.url }
+    } finally {
+      release()
+    }
   }
 
-  cancelConnect(botId: string, app: string): void {
-    this.waits.cancel(botId, app)
+  /** Whether the Connect that gave this link still waits, not a newer one of its app. */
+  isConnecting(botId: string, app: string, url: string): boolean {
+    return this.waits.of(botId).some((wait) => wait.app === app && wait.url === url)
+  }
+
+  cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
+    this.waits.cancel(botId, app, by)
   }
 
   /** Signs the app out at Composio; only one of this bot's own sign-ins. */
@@ -249,6 +267,15 @@ export class ComposioBots extends ComposioKeyAccess {
       await removeBotTool(cli, server.name)
     }
     this.deps.onChange()
+  }
+
+  /** Of a bot that gets a new owner: ends its connections and triggers there. It fails while the key is refused
+   *  or can't be read, as another one of the same project would reach them again. */
+  async signOutBot(botId: string): Promise<void> {
+    this.waits.cancelAll(botId)
+    if ((await this.keyState()) !== 'none') {
+      await this.withKey((api) => removeComposioUser(api, composioUserOfBot(botId)))
+    }
   }
 
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash

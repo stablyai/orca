@@ -5,7 +5,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionResumeHold, ResumedAgentSession } from './agent-session-resume-claims'
 
-export type ProviderSessionHoldersHost = {
+type ProviderSessionHoldersHost = {
   getRowsForSession(
     agent: string,
     session: ResumedAgentSession['providerSession']

@@ -1,14 +1,16 @@
-import type { PluginHostPanel } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostPanel } from '#shared/plugins/plugin-list-entry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { Button } from '../../ui/button'
-import { openPluginPage } from '../rail-pages/plugin-page-navigation'
+import { openPluginPage } from '../pages/plugin-pages'
 import { pluginPanelUnavailableReason } from './plugin-contribution-action-availability'
 
 /** Leaves Settings for the workspace it came from and reveals the panel there. */
-export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey' | 'page'>): void {
-  if (panel.page) {
-    openPluginPage(panel.tabKey)
+export function openPluginPanelFromSettings(
+  panel: Pick<PluginHostPanel, 'tabKey' | 'placement'>
+): void {
+  if (panel.placement === 'page') {
+    void openPluginPage(panel.tabKey)
     return
   }
   const state = useAppStore.getState()
@@ -27,8 +29,9 @@ export function PluginContributionActionPanel({
   panel: PluginHostPanel
 }): React.JSX.Element {
   const t = useTranslate()
+  const page = panel.placement === 'page'
   const unavailableReason = useAppStore((state) =>
-    panel.page ? null : pluginPanelUnavailableReason(state)
+    page ? null : pluginPanelUnavailableReason(state)
   )
   return (
     <span className="flex items-center gap-2">
@@ -39,14 +42,24 @@ export function PluginContributionActionPanel({
         variant="outline"
         size="xs"
         disabled={unavailableReason !== null}
-        aria-label={t(
-          'auto.components.settings.PluginContributionActionPanel.openName',
-          'Open panel: {{value0}}',
-          { value0: panel.title }
-        )}
+        aria-label={
+          page
+            ? t(
+                'auto.components.settings.PluginContributionActionPanel.openPageName',
+                'Open page: {{value0}}',
+                { value0: panel.title }
+              )
+            : t(
+                'auto.components.settings.PluginContributionActionPanel.openName',
+                'Open panel: {{value0}}',
+                { value0: panel.title }
+              )
+        }
         onClick={() => openPluginPanelFromSettings(panel)}
       >
-        {t('auto.components.settings.PluginContributionActionPanel.open', 'Open panel')}
+        {page
+          ? t('auto.components.settings.PluginContributionActionPanel.openPage', 'Open page')
+          : t('auto.components.settings.PluginContributionActionPanel.open', 'Open panel')}
       </Button>
     </span>
   )

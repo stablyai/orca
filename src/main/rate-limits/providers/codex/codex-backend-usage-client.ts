@@ -1,10 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_SESSION_WINDOW_MINUTES,
+  CODEX_WEEKLY_WINDOW_MINUTES
+} from '#shared/agent-usage/rate-limits/codex-window-minutes'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   classifyCodexRateLimitWindows,
-  CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 import {
@@ -20,6 +22,7 @@ import {
 } from './codex-rate-limit-window-mapper'
 import { mapBackendRateLimitResetCredits } from './codex-reset-credit-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
+import { CODEX_RATE_LIMITED_ERROR } from './codex-rpc-failure-kind'
 
 const CODEX_USAGE_URL = 'https://chatgpt.com/backend-api/wham/usage'
 
@@ -58,16 +61,6 @@ function backendWindowToSnapshot(
   return { usedPercent: raw.used_percent, windowDurationMins, resetsAt: raw.reset_at }
 }
 
-function snapshotWindowMinutes(
-  snapshot: CodexRateWindowSnapshot | null,
-  fallbackWindowMinutes: number
-): number {
-  const duration = snapshot?.windowDurationMins
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-    ? duration
-    : fallbackWindowMinutes
-}
-
 export async function fetchCodexRateLimitsViaBackend(
   request: CodexBackendRequest,
   options?: CodexRateLimitFetchOptions
@@ -97,7 +90,7 @@ export async function requestCodexBackendUsage(
         session: null,
         weekly: null,
         updatedAt: now,
-        error: 'Codex usage is temporarily rate limited.',
+        error: CODEX_RATE_LIMITED_ERROR,
         status: 'error',
         usageMetadata: {
           source: 'web',
@@ -127,14 +120,8 @@ export async function requestCodexBackendUsage(
     primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
     secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
   })
-  const session = mapCodexRateLimitWindow(
-    classified.session,
-    snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-  )
-  const weekly = mapCodexRateLimitWindow(
-    classified.weekly,
-    snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
-  )
+  const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+  const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   const individualLimit = payload.spend_control?.individual_limit
   const extraUsage = mapCodexCredits({
     hasCredits: payload.credits?.has_credits,

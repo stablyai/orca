@@ -1,8 +1,14 @@
-import { unrefTimer } from '../../shared/timers/unref-timer'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
-import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
+import type {
+  WorkerGracefulClose,
+  WorkerRequestTransport,
+  WorkerThreadFactory
+} from './worker-thread-transport'
 
 const RETIREMENT_WAIT_MS = 2_000
+
+type WorkerRetirement = { completion: Promise<void>; failure?: unknown }
 
 function ignoreRetiredWorkerError(): void {}
 
@@ -14,7 +20,8 @@ export class LazyWorkerThreadHost<TResponse> {
   private cleanupListeners: (() => void) | null = null
   private reportedUnavailable = false
   private lastSpawnFailure: unknown
-  private retiring: { completion: Promise<void>; failure?: unknown } | null = null
+  private workerExited = false
+  private retiring: WorkerRetirement | null = null
 
   constructor(
     private readonly options: {
@@ -32,6 +39,8 @@ export class LazyWorkerThreadHost<TResponse> {
       awaitRetirement?: boolean
       /** Usage ownership fences require exact exit proof after termination fails. */
       strictRetirement?: boolean
+      /** Ask the worker to close cleanly before falling back to terminate(). */
+      gracefulClose?: WorkerGracefulClose
     }
   ) {}
 
@@ -60,7 +69,12 @@ export class LazyWorkerThreadHost<TResponse> {
       const worker = this.options.factory()
       const onMessage = (response: TResponse): void => this.options.onMessage(response)
       const onError = (error: Error): void => this.options.onError(error)
-      const onExit = (code: number): void => this.options.onExit(code)
+      const onExit = (code: number): void => {
+        if (this.worker === worker) {
+          this.workerExited = true
+        }
+        this.options.onExit(code)
+      }
       worker.on('message', onMessage)
       worker.on('error', onError)
       worker.on('exit', onExit)
@@ -72,6 +86,7 @@ export class LazyWorkerThreadHost<TResponse> {
       // Never keep the app alive for background work.
       worker.unref?.()
       this.worker = worker
+      this.workerExited = false
       this.lastSpawnFailure = undefined
       return worker
     } catch (err) {
@@ -88,6 +103,8 @@ export class LazyWorkerThreadHost<TResponse> {
     this.clearIdleTimer()
     const worker = this.worker
     this.worker = null
+    const alreadyExited = this.workerExited
+    this.workerExited = false
     if (!worker) {
       return
     }
@@ -96,34 +113,95 @@ export class LazyWorkerThreadHost<TResponse> {
     worker.removeAllListeners()
     // A queued worker error can arrive after the owner detaches during termination.
     worker.on('error', ignoreRetiredWorkerError)
-    if (!this.options.awaitRetirement) {
-      void worker.terminate().catch(() => {})
+    if (alreadyExited) {
       return
     }
-    const retirement: { completion: Promise<void>; failure?: unknown } = {
-      completion: Promise.resolve()
+    const gracefulClose = this.options.gracefulClose
+    if (!this.options.awaitRetirement && !gracefulClose) {
+      void worker.terminate().catch(() => {
+        // Ignore termination failures on detached workers.
+      })
+      return
     }
-    this.retiring = retirement
+    this.retireWorker(worker, gracefulClose)
+  }
+
+  private retireWorker(
+    worker: WorkerRequestTransport,
+    gracefulClose: WorkerGracefulClose | undefined
+  ): void {
+    const retirement: WorkerRetirement | null = this.options.awaitRetirement
+      ? { completion: Promise.resolve() }
+      : null
+    if (retirement) {
+      this.retiring = retirement
+    }
     let proveExit!: () => void
     const exitProof = new Promise<void>((resolve) => {
       proveExit = resolve
     })
-    const onExit = (): void => {
-      worker.off('exit', onExit)
-      if (this.retiring === retirement) {
+    let settled = false
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null
+    const clearFallbackTimer = (): void => {
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer)
+        fallbackTimer = null
+      }
+    }
+    const finish = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearFallbackTimer()
+      worker.off('exit', finish)
+      if (retirement && this.retiring === retirement) {
         this.retiring = null
       }
       proveExit()
     }
-    worker.on('exit', onExit)
-    const terminated = worker.terminate().then(onExit, (error: unknown) => {
-      if (this.options.strictRetirement) {
-        retirement.failure = error
-      } else {
-        onExit()
+    const forceTerminate = (): Promise<void> =>
+      worker.terminate().then(finish, (error: unknown) => {
+        if (settled) {
+          return
+        }
+        if (retirement && this.options.strictRetirement) {
+          clearFallbackTimer()
+          // Keep the exit listener registered so a late exit clears this.retiring and unblocks callers.
+          retirement.failure = error
+          proveExit()
+        } else {
+          finish()
+        }
+      })
+    worker.on('exit', finish)
+    if (!gracefulClose) {
+      const terminated = forceTerminate()
+      if (retirement) {
+        retirement.completion = Promise.race([exitProof, terminated])
       }
-    })
-    retirement.completion = Promise.race([exitProof, terminated])
+      return
+    }
+    let fallbackPromise: Promise<void> | null = null
+    try {
+      gracefulClose.requestClose(worker)
+    } catch {
+      fallbackPromise = forceTerminate()
+    }
+    if (!fallbackPromise && !settled) {
+      fallbackTimer = setTimeout(() => {
+        fallbackTimer = null
+        if (!settled) {
+          void forceTerminate()
+        }
+      }, gracefulClose.timeoutMs)
+      unrefTimer(fallbackTimer)
+    }
+    if (retirement) {
+      retirement.completion = fallbackPromise
+        ? Promise.race([exitProof, fallbackPromise])
+        : exitProof
+    }
   }
 
   async retired(): Promise<void> {
@@ -149,7 +227,8 @@ export class LazyWorkerThreadHost<TResponse> {
       this.retirementWait = false
       return (canResume ? onReady : onUnavailable)()
     }
-    const timer = setTimeout(() => settle(false), RETIREMENT_WAIT_MS)
+    const waitMs = RETIREMENT_WAIT_MS + (this.options.gracefulClose?.timeoutMs ?? 0)
+    const timer = setTimeout(() => settle(false), waitMs)
     unrefTimer(timer)
     void this.retired().then(
       () => settle(!this.isRetiring),

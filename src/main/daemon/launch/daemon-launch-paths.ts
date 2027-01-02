@@ -10,6 +10,7 @@ import {
 } from '../endpoint/publication/daemon-private-file-modes'
 import { scheduleTerminalHistoryPermissionRepair } from '../history/storage/terminal-history-permission-repair'
 import { getDaemonLogFilePath } from '../../observability/logs-directory'
+import { daemonSocketConnectPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
@@ -54,7 +55,7 @@ export async function repairExistingDaemonHistoryDirPermissions(): Promise<void>
   void scheduleTerminalHistoryPermissionRepair(dir)
 }
 
-export type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
+type DaemonEntryFileName = 'daemon-entry.js' | 'daemon-relay-entry.js'
 
 export function getDaemonEntryPath(entryFileName: DaemonEntryFileName = 'daemon-entry.js'): string {
   const appPath = getAppEnvironment().getAppPath()
@@ -96,7 +97,7 @@ export async function probeDaemonSocket(
     }
   }
   return new Promise<boolean>((resolve) => {
-    const socket = connect({ path: socketPath })
+    const socket = connect({ path: daemonSocketConnectPath(socketPath) })
     let settled = false
     let timer: ReturnType<typeof setTimeout>
     const finish = (alive: boolean, destroy = false): void => {
@@ -126,7 +127,8 @@ export async function getAliveDaemonSessionCount(
   tokenPath: string,
   recoveryDeadlineMs: number,
   protocolVersion = PROTOCOL_VERSION,
-  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void
+  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void,
+  onFailure?: (error: unknown) => void
 ): Promise<number | null> {
   const client = new DaemonClient({
     socketPath,
@@ -149,7 +151,8 @@ export async function getAliveDaemonSessionCount(
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
     return countLiveDaemonSessions(result)
-  } catch {
+  } catch (error) {
+    onFailure?.(error)
     return null
   } finally {
     client.disconnect()

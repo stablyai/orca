@@ -1,11 +1,12 @@
 import { useRef } from 'react'
-import { ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, MessageSquare, ZoomIn, ZoomOut } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
+import { MEDIA_VIEWER_PAN_INSETS } from './native-chat-media-viewer-insets'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 
 /** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
@@ -114,7 +115,7 @@ export function NativeChatMediaViewerDock({
   const desiredTop = followsPicture
     ? (frozenTop ?? (pictureBottom !== null ? Math.round(pictureBottom + 16) : null))
     : null
-  const dockTop = desiredTop === null ? null : Math.max(48, desiredTop)
+  const dockTop = desiredTop === null ? null : Math.max(MEDIA_VIEWER_PAN_INSETS.top + 4, desiredTop)
   const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
   const lockDockPosition = (): void => {
     const dock = dockGroupRef.current
@@ -174,7 +175,7 @@ export function NativeChatMediaViewerDock({
             onFreezeTop?.(null)
           }
         }}
-        className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md"
+        className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md max-[380px]:gap-0"
       >
         {step && step.count > 1 ? (
           <>
@@ -227,9 +228,9 @@ export function NativeChatMediaViewerDock({
             onClick={() => !zoomLockedReason && toggleZoom()}
           >
             {zoomClickZoomsIn ? (
-              <ZoomIn aria-hidden className="size-3.5" />
+              <ZoomIn aria-hidden className="size-3.5 max-[380px]:hidden" />
             ) : (
-              <ZoomOut aria-hidden className="size-3.5" />
+              <ZoomOut aria-hidden className="size-3.5 max-[380px]:hidden" />
             )}
             <span aria-live="polite" className="min-w-7 text-center tabular-nums">
               {zoomLabel}
@@ -247,8 +248,12 @@ export function NativeChatMediaViewerDock({
             variant={annotating ? 'media-note' : 'media-dock-cta'}
             size="toolbar-responsive"
           >
-            {annotating && !inVideoTab ? null : <MessageSquare aria-hidden className="size-3.5" />}
-            <span className={annotating ? undefined : 'max-[480px]:hidden'}>{annotateLabel}</span>
+            {annotating && !inVideoTab ? (
+              <Check aria-hidden className="hidden size-3.5 max-[480px]:block" />
+            ) : (
+              <MessageSquare aria-hidden className="size-3.5" />
+            )}
+            <span className="max-[480px]:hidden">{annotateLabel}</span>
             <ShortcutKeyCombo
               // Hidden in place, so no button moves when the list or a note opens.
               className={cn('max-[480px]:hidden', annotating && !escFinishes && 'invisible')}

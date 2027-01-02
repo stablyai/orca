@@ -1,9 +1,10 @@
 import type { EdgeDevice } from '@orca-cloud/push-contract/edge-link-messages'
 import { decodeChanges, decodeSnapshot, encodeChanges, encodeSnapshot } from './shard-encoding'
+import type { SavedIds } from './saved-ids'
 import type { ShardChange, ShardState } from './shard-state'
 
 // Commits overwrite a fixed ring of rows, so nothing is ever deleted. Nearly every commit is one row.
-export const LOG_SLOTS = 2048
+const LOG_SLOTS = 2048
 // Characters, about. Far under the 8 MB row limit.
 const SNAPSHOT_PART_WEIGHT = 500_000
 
@@ -22,7 +23,10 @@ export class ShardStorage {
   private snapshotSeq = 0
   rowsWritten = 0
 
-  constructor(private readonly storage: DurableObjectStorage) {
+  constructor(
+    private readonly storage: DurableObjectStorage,
+    private readonly ids: SavedIds
+  ) {
     storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS log (slot INTEGER PRIMARY KEY, seq INTEGER NOT NULL, body TEXT NOT NULL)'
     )
@@ -42,7 +46,7 @@ export class ShardStorage {
     for (const part of sql.exec<{ seq: number; body: string }>(
       'SELECT seq, body FROM snapshot ORDER BY part'
     )) {
-      state.restore(decodeSnapshot(part.body))
+      state.restore(decodeSnapshot(part.body, this.ids))
       // What expired while the shard was down must not have to fit in its memory.
       state.forgetOld(now)
       this.seq = this.snapshotSeq = part.seq
@@ -54,7 +58,7 @@ export class ShardStorage {
       if (row.seq !== this.seq + 1) {
         throw new Error('shard log has a gap')
       }
-      for (const change of decodeChanges(row.body)) {
+      for (const change of decodeChanges(row.body, this.ids)) {
         state.apply(change)
       }
       this.seq = row.seq
@@ -68,7 +72,7 @@ export class ShardStorage {
   // Throws if any of it fails; the caller must then drop its memory, which already has the changes.
   commit(changes: ShardChange[], devices: DeviceChange[]): void {
     this.storage.transactionSync(() => {
-      for (const body of encodeChanges(changes)) {
+      for (const body of encodeChanges(changes, this.ids)) {
         const seq = this.seq + 1
         this.run(
           'INSERT OR REPLACE INTO log (slot, seq, body) VALUES (?, ?, ?)',
@@ -115,7 +119,7 @@ export class ShardStorage {
           'INSERT OR REPLACE INTO snapshot (part, seq, body) VALUES (?, ?, ?)',
           parts++,
           this.seq,
-          encodeSnapshot(part)
+          encodeSnapshot(part, this.ids)
         )
       }
       this.run('DELETE FROM snapshot WHERE part >= ?', parts)

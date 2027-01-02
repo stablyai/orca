@@ -47,14 +47,20 @@ function resumedWorker(stage: string): OrchestrationDb {
 }
 
 const runtime = (orchestrationDb: OrchestrationDb, paneConversation = 'worker-conversation') => ({
-  getAgentStatusRowsForPane: () =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
-    [{ providerSession: { key: 'session_id', id: paneConversation } }] as never,
-  getLiveTerminalPaneKey: (handle: string) =>
-    handle === 'term_resumed' ? 'tab_new:leaf_new' : null,
-  getTerminalHandleForPaneKey: (paneKey: string) =>
-    paneKey === 'tab_new:leaf_new' ? 'term_resumed' : null,
-  getExistingOrchestrationDb: () => orchestrationDb
+  parts: {
+    records: {
+      getLiveTerminalPaneKey: (handle: string) =>
+        handle === 'term_resumed' ? 'tab_new:leaf_new' : null,
+      getTerminalHandleForPaneKey: (paneKey: string) =>
+        paneKey === 'tab_new:leaf_new' ? 'term_resumed' : null
+    },
+    orchestration: { getExistingOrchestrationDb: () => orchestrationDb },
+    agents: {
+      getAgentStatusRowsForPane: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these fields.
+        [{ providerSession: { key: 'session_id', id: paneConversation } }] as never
+    }
+  }
 })
 
 describe('restartResumedCallerHandle', () => {

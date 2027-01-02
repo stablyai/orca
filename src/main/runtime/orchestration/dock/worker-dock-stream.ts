@@ -1,6 +1,7 @@
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerDock, workerDockSession, type WorkerDockReadOptions } from './worker-dock-read'
-import type { WorkerDockSnapshot } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import type { WorkerDockElsewhereActivitySource } from './worker-dock-elsewhere-activity'
 import { workerDockElsewhereSignature, type WorkerDockElsewhereRead } from './worker-dock-elsewhere'
 import {
@@ -176,7 +177,8 @@ export function subscribeWorkerDock(
     function armAging(snapshot: WorkerDockSnapshot = held.snapshot) {
       clearSlot('aging')
       if (snapshot.nextExpiry !== undefined) {
-        armTimer('aging', Math.max(1, snapshot.nextExpiry - Date.now()), () => {
+        const delay = Math.min(MAX_TIMER_DELAY_MS, snapshot.nextExpiry - Date.now())
+        armTimer('aging', Math.max(1, delay), () => {
           db.workerDockSources.invalidate(source, false)
           schedule()
         })
@@ -268,7 +270,10 @@ export function subscribeWorkerDock(
       seen = db.workerDockSources.version(source)
       armAging()
       // No SQL here: notices come from inside transactions that may still roll back.
-      unwatchDb = db.crewChanges.subscribe(() => {
+      unwatchDb = db.crewChanges.subscribe((facets) => {
+        if (facets.size === 0 && facets.sessionIds && !facets.sessionIds.has(source)) {
+          return
+        }
         if (closed) {
           return
         }

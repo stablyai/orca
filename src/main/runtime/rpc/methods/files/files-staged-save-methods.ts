@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineMethod } from '../../core'
 import {
   FileSaveAbort,
@@ -27,7 +28,10 @@ export const FILE_STAGED_SAVE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FileSaveBegin,
-    handler: async (params, { runtime, connectionId, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, connectionId, clientKind }
+    ): Promise<RpcResultByMethod['files.saveBegin']> => {
       if (clientKind === 'mobile') {
         if (params.expectedExecutionHostId !== 'local') {
           throw new Error('Mobile staged saves require a local worktree owner')
@@ -69,15 +73,14 @@ export const FILE_STAGED_SAVE_METHODS = [
       teammate: { class: 'own', hostWindow: 'none' }
     },
     params: FileSaveCommit,
-    handler: async (params, { runtime, connectionId, clientKind, callerScope }) => {
+    handler: async (params, { runtime, connectionId, clientKind }) => {
       if (clientKind === 'mobile' && params.diskPrecondition?.requireLosslessUtf8 !== true) {
         throw new Error('Mobile staged saves require a lossless UTF-8 disk precondition')
       }
       return runtime.stagedFileSaves.commit(
         owner(connectionId),
         params.saveId,
-        params.diskPrecondition,
-        callerScope?.kind === 'bot-share'
+        params.diskPrecondition
       )
     }
   }),

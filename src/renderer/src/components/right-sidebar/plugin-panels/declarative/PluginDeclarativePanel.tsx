@@ -19,7 +19,6 @@ import { useReportDeclarativePanelDraw } from '../health/use-plugin-panel-draw-r
 import { usePluginDeclarativeImages } from './use-plugin-declarative-images'
 import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
 import {
   PluginDeclarativeIssueNotice,
   PluginDeclarativeReloadedNotice
@@ -27,6 +26,7 @@ import {
 
 type PluginDeclarativePanelProps = {
   tabKey: string
+  page?: boolean
   panelId: string
   title: string
   guest: PluginFrameGuest
@@ -52,6 +52,7 @@ function subscribeDocumentVisibility(onChange: () => void): () => void {
  */
 export function PluginDeclarativePanel({
   tabKey,
+  page = false,
   panelId,
   title,
   guest,
@@ -66,8 +67,6 @@ export function PluginDeclarativePanel({
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
   const sidebarOpen = useAppStoreKey('rightSidebarOpen')
-  // A page shows without the sidebar, and is mounted only while it shows.
-  const isPage = usePluginPageRoute((route) => route.tabKey === tabKey)
   const windowVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     () => document.visibilityState !== 'hidden'
@@ -75,7 +74,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: (sidebarOpen || isPage) && windowVisible,
+    visible: (page || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })

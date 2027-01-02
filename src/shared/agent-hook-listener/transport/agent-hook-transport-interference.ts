@@ -31,7 +31,7 @@ export function classifyTruncatedHookRequest(
 }
 
 /** Repeated truncations suggest loopback interference; one may be a crashed writer. */
-export const HOOK_TRANSPORT_INTERFERENCE_THRESHOLD = 3
+const HOOK_TRANSPORT_INTERFERENCE_THRESHOLD = 3
 
 export type HookTransportInterferenceReport = {
   /** Total authenticated-but-truncated hook POSTs observed since start. */
@@ -42,7 +42,7 @@ export type HookTransportInterferenceReport = {
   contentLength: number
 }
 
-export type HookTransportInterferenceTracker = {
+type HookTransportInterferenceTracker = {
   record: (detail: { source: string | null; error: HookRequestTruncatedError }) => void
   getCount: () => number
   reset: () => void

@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -14,7 +15,7 @@ import {
 import { interruptedAcknowledgedCheck } from '../routing'
 import { routeAllMailboxPages } from './mailbox-page-routing'
 import { resolveRunScope } from '../runs/run-scope'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import type {
@@ -27,7 +28,7 @@ import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
-import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 export async function checkRunMailbox(
   args: {
@@ -47,7 +48,7 @@ export async function checkRunMailbox(
     reconciliation: CheckMailReconciliation
     revalidateCaller: () => void
   } & RecoveredRunChecker
-): Promise<unknown> {
+): Promise<OrchestrationCheckResult> {
   const {
     params,
     runtime,
@@ -85,7 +86,7 @@ export async function checkRunMailbox(
   })
   const generation = run.consumer_generation
   const address = `run:${run.id}`
-  runtime.ensureOrchestrationFederationRelay(run.id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
     db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
@@ -136,26 +137,9 @@ export async function checkRunMailbox(
     return pending.result
   }
   const acknowledged = pending.acknowledged
-  if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.runDeliveries.getRunMailboxHistory(run.id, 100, typeFilter)
-    const result = {
-      messages: exposeMessages(messages),
-      count: messages.length,
-      acknowledged: acknowledged ?? null
-    }
-    if (params.format || params.inject) {
-      return {
-        ...result,
-        formatted: messages
-          .map((message) => formatMessageBanner(message, { senderRecords: db }))
-          .join('\n\n'),
-        runId: run.id
-      }
-    }
-    return { ...result, runId: run.id }
-  }
-
-  const peekResult = (messages: MessageRow[]) => ({
+  const showAll = params.all === true || (params.unread === false && params.peek !== true)
+  const readOnly = showAll || params.peek
+  const readOnlyResult = (messages: MessageRow[]) => ({
     runId: run.id,
     messages: exposeMessages(messages),
     count: messages.length,
@@ -168,17 +152,23 @@ export async function checkRunMailbox(
         }
       : {})
   })
-  const audienceReader = resolveRunMailboxAudienceReader({
-    runtime,
-    db,
-    runId: run.id,
-    consumerGeneration: generation,
-    sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
-  })
-  const readPeek = () =>
-    audienceReader
+  const audienceReader = showAll
+    ? undefined
+    : resolveRunMailboxAudienceReader({
+        runtime,
+        db,
+        runId: run.id,
+        consumerGeneration: generation,
+        sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
+      })
+  const readMessages = () => {
+    if (showAll) {
+      return db.runDeliveries.getRunMailboxHistory(run.id, 100, typeFilter)
+    }
+    return audienceReader
       ? audienceReader.readPeek(100, typeFilter)
       : db.runDeliveries.getUnreadRunMailbox(run.id, 100, typeFilter)
+  }
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -223,10 +213,10 @@ export async function checkRunMailbox(
       record: args.recordMutationReceipt,
       wake
     })
-  if (params.peek) {
-    const peeked = readPeek()
-    if (peeked.length > 0 || !params.wait) {
-      return peekResult(peeked)
+  if (readOnly) {
+    const messages = readMessages()
+    if (messages.length > 0 || !params.wait) {
+      return readOnlyResult(messages)
     }
   } else {
     const current = await takeDelivery(params.wait ? typeFilter : undefined)
@@ -239,7 +229,7 @@ export async function checkRunMailbox(
   const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
-      runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
     } catch (error) {
       console.warn('[orchestration] federation relay re-arm failed during check --wait', error)
     }
@@ -281,12 +271,17 @@ export async function checkRunMailbox(
           cancelled: waitResult === 'cancelled',
           connectionLost: waitResult === 'cancelled' && signal?.aborted === true
         }
-        return params.peek ? { ...peekResult([]), ...ended } : { ...result(undefined), ...ended }
+        return readOnly ? { ...readOnlyResult([]), ...ended } : { ...result(undefined), ...ended }
       }
-      if (params.peek) {
-        const peeked = readPeek()
-        if (peeked.length > 0 || !audienceReader) {
-          return { ...peekResult(peeked), timedOut: false, cancelled: false, connectionLost: false }
+      if (readOnly) {
+        const messages = readMessages()
+        if (messages.length > 0 || !audienceReader) {
+          return {
+            ...readOnlyResult(messages),
+            timedOut: false,
+            cancelled: false,
+            connectionLost: false
+          }
         }
         continue
       }

@@ -72,7 +72,7 @@ export const jiraIssueRead = bindDeferredRpcOperation(
     method: 'jira.getIssue',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('jira-issue', jiraIssueRowSchema)
+    read: rpcResultVariant('jira-issue', jiraIssueRowSchema.nullable())
   })
 )
 

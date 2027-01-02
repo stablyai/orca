@@ -2,9 +2,9 @@ import {
   CLIPBOARD_TEXT_WRITE_MAX_BYTES,
   assertClipboardTextWithinLimit,
   assertClipboardTextWriteWithinLimit
-} from '../../../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { CSV_MAX_COLUMNS, CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
-import { measureUtf8ByteLength } from '../../../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { parseCsv } from '@/lib/editor/csv/csv-parse'
 import { serializeCsvCell } from '@/lib/editor/csv/csv-serialization'
 import { csvSelectionBounds, type CsvCellSelection } from '../../grid/csv-cell-selection'
@@ -13,6 +13,8 @@ import type { CsvCellEdit } from '@/lib/editor/csv/csv-text-document'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 const CLIPBOARD_CELLS = 1024 * 1024
+// Paste reads a quote later in a cell as plain text, so `5" pipe` copies as it is.
+const CELL_NEEDS_QUOTES = /^["\ufeff]|[\t\r\n]/
 // Early stop sized to the largest TSV copy of a record that fits: copy can double quotes and add
 // two per field. editCsvTextCells still checks the destination record bytes.
 const CSV_PASTE_MAX_TSV_RECORD_LENGTH = 2 * CSV_RECORD_BYTES + 2 * CSV_MAX_COLUMNS
@@ -36,7 +38,8 @@ export function copyCsvSelection(
       if (++cells > CLIPBOARD_CELLS) {
         throw new CsvPreviewError('copy-too-many-cells')
       }
-      values.push(serializeCsvCell(source[column] ?? '', '\t'))
+      const cell = source[column] ?? ''
+      values.push(CELL_NEEDS_QUOTES.test(cell) ? serializeCsvCell(cell, '\t', true) : cell)
     }
     const fields = values.join('\t')
     // Paste would read a bare empty last line as the final newline and drop the row.
@@ -67,6 +70,7 @@ export function pasteCsvSelection(
           maxCells: CLIPBOARD_CELLS,
           maxColumns: CSV_MAX_COLUMNS,
           maxRecordLength: CSV_PASTE_MAX_TSV_RECORD_LENGTH,
+          requireCompleteQuotes: true,
           stripBom: false
         }).rows
   const bounds = csvSelectionBounds(selection)
@@ -84,11 +88,12 @@ export function pasteCsvSelection(
   }
   const edits: CsvCellEdit[] = []
   for (let row = 0; row < height; row += 1) {
-    for (let column = 0; column < width; column += 1) {
+    const rowWidth = fill ? width : pasted[row]!.length
+    for (let column = 0; column < rowWidth; column += 1) {
       edits.push({
         row: csvSourceRow(bounds.firstRow + row, inspectionRows),
         column: bounds.firstColumn + column,
-        value: fill ? pasted[0]![0]! : (pasted[row]?.[column] ?? '')
+        value: fill ? pasted[0]![0]! : pasted[row]![column]!
       })
     }
   }

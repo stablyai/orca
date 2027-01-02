@@ -13,9 +13,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   writeAcpInstructionsFile,
   writeAcpInstructionsFolder
@@ -385,7 +385,7 @@ describe('chat-file-cleanup', () => {
       getRepos: () => [],
       getFolderWorkspaces: () => [],
       getBots: () => [],
-      getBotsIncludingPending: () => [],
+      getBotsWithHome: () => [],
       getAllWorktreeMeta: () => ({}),
       getAllWorktreeMetaForHost: () => ({})
     } as unknown as RuntimeStore

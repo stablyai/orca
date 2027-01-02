@@ -4,6 +4,8 @@ import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicallyIfUnchanged } from '../../filesystem/atomic-file-publication'
 import type { BotOwnTool, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { redactedBotToolDetail } from './bot-tool-redaction'
 import {
   advanceBotToolsEpoch,
@@ -39,8 +41,7 @@ export type BotToolNewCredential = BotToolCredential | { url: string; signIn: tr
 import { revokeBotToolSignIns } from '../tool-oauth/bot-tool-oauth-revoke'
 import { botToolSignInStatusOf } from '../tool-oauth/bot-tool-oauth-tokens'
 
-const stale = () =>
-  new Error('Tools changed since this editor opened. Close and reopen it before saving.')
+const stale = () => new BotFailureError('toolsChanged')
 
 export { botToolsPath }
 export { botToolEntries, type BotToolsSnapshot } from './bot-tools-snapshot'
@@ -151,7 +152,7 @@ function writeServers(
         current ? undefined : { url, grant: 0, record: { resource: url } }
       )
       if (!entry) {
-        throw new Error('The bot’s tool credentials changed in another Orca. Try again.')
+        throw new BotFailureError('toolCredentialsRaced')
       }
       created.push(id)
     }
@@ -220,6 +221,14 @@ type ChangeOptions = {
   credentials?: ReadonlyMap<string, BotToolNewCredential>
   topLevel?: (file: Readonly<Record<string, unknown>>) => Record<string, unknown>
   replaceSignInWithHeaders?: boolean
+  /** By who holds them. */
+  evenHeld?: boolean
+}
+
+let isHeld = (_folder: string): boolean => false
+/** Whose tools nobody else changes meanwhile: their entries say what is still to be signed out of. */
+export function holdBotTools(held: typeof isHeld): void {
+  isHeld = held
 }
 
 /** As `changeBotToolServers`; the change can also set each server's extra keys, and `topLevel`
@@ -235,10 +244,20 @@ export function changeBotToolEntries(
 function changeSnapshot(
   folder: string,
   change: (snapshot: BotToolsSnapshot) => BotToolChange[],
-  { expectedVersion, rename, credentials, topLevel, replaceSignInWithHeaders }: ChangeOptions
+  {
+    expectedVersion,
+    rename,
+    credentials,
+    topLevel,
+    replaceSignInWithHeaders,
+    evenHeld
+  }: ChangeOptions
 ): Promise<void> {
   return botToolCredentialsTransaction(folder, async () => {
     const snapshot = await readMigratedSnapshot(folder)
+    if (!evenHeld && isHeld(folder)) {
+      throw new Error(BOT_IS_UNAVAILABLE)
+    }
     if (expectedVersion !== undefined && expectedVersion !== snapshot.version) {
       throw stale()
     }

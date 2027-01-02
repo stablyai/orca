@@ -1,7 +1,7 @@
 import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
-} from '../../../../../src/shared/markdown/markdown-code-span-runs'
+} from '#shared/markdown/markdown-code-span-runs'
 import {
   decodeMarkdownEntities,
   entityStartBefore,
@@ -27,6 +27,10 @@ import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 
+// The reader gives &copy; and &amp;copy; the same attribute value. Keep their spellings distinct on save.
+export const RAW_LINK_TARGET_ATTRIBUTE = 'data-raw-link-target'
+export const RAW_LINK_TITLE_ATTRIBUTE = 'data-raw-link-title'
+
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
 
@@ -44,18 +48,30 @@ export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
 /** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+export const BARE_MARKER_ATTRIBUTE = 'data-bare-marker'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
 export const LIST_RUN_ATTRIBUTE = 'data-list-run'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
+function rawLinkAttribute(
+  value: string,
+  escaped: string,
+  attribute = RAW_LINK_TARGET_ATTRIBUTE
+): string {
+  return /&amp;[a-z][a-z0-9]*;/i.test(escaped) && !/[\r\n]/.test(value)
+    ? ` ${attribute}="${escapeLiteralHtml(value)}"`
+    : ''
+}
+
 function imageSourceAttribute(href: string): string {
   const name =
     routeMarkdownHref(decodeMarkdownEntities(href)).kind === 'file'
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
-  return `${name}="${escapeAttr(href)}"`
+  const address = escapeAttr(href)
+  return `${name}="${address}"${rawLinkAttribute(href, address)}`
 }
 
 function opensAngleBefore(text: string, index: number): boolean {
@@ -67,12 +83,13 @@ function opensAngleBefore(text: string, index: number): boolean {
 }
 
 /** A bare URL's link and the punctuation left after it, as the page holds them. */
-export function bareUrlHtml(url: string, tail: string): string {
+export function bareUrlHtml(url: string, tail: string, source?: string): string {
   const link = escapeLiteralHtml(url)
   const href = link.replace(/\r\n?|\n/g, ' ')
   const text = escapeLiteralHtml(tail)
   const tailAttribute = text ? ` ${BARE_URL_TAIL_ATTRIBUTE}="${text}"` : ''
-  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
+  const raw = source ? rawLinkAttribute(source, link + text) : ''
+  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}${raw}>${link}</a>${text}`
 }
 
 // Preserve an existing path's spelling unless the reader would take adjacent text into it.
@@ -80,7 +97,15 @@ export const OPEN_PATH_ATTRIBUTE = 'data-open-path'
 
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
-  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+  if (!titled) {
+    return [target, '']
+  }
+  const title = titled[2]!
+  const escaped = escapeAttr(title)
+  return [
+    titled[1]!,
+    ` title="${escaped}"${rawLinkAttribute(title, escaped, RAW_LINK_TITLE_ATTRIBUTE)}`
+  ]
 }
 
 function formatCodeSpan(rawCode: string): string {
@@ -89,6 +114,34 @@ function formatCodeSpan(rawCode: string): string {
     code = code.slice(1, -1)
   }
   return `<code>${escapeLiteralHtml(code)}</code>`
+}
+
+/** The image at `start`, whose alt text ends at `altEnd` and whose target ends at `end`. */
+function imageHtml(text: string, start: number, altEnd: number, end: number): string {
+  const [src, title] = linkTarget(text.slice(altEnd + 2, end))
+  return `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, altEnd))}" />`
+}
+
+/** A link's opening tag, for what its parentheses hold. */
+function linkOpenTag(target: string): string {
+  const [href, title] = linkTarget(target)
+  const address = escapeAttr(href)
+  const original =
+    href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
+  return `<a href="${address}"${title}${original}${rawLinkAttribute(href, address)}>`
+}
+
+/** The link for the bare URL between `start` and `end`. */
+function bareUrlLinkHtml(text: string, start: number, end: number): string {
+  const rawUrl = text.slice(start, end)
+  // Split as shown, so a character reference is never cut in half.
+  const url = decodeMarkdownEntities(rawUrl)
+  // `<url>` gives the address exactly, however its `<` is spelled.
+  const exact = text.charCodeAt(end) === 62 && opensAngleBefore(text, start)
+  const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
+  // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
+  const source = rawUrl === url ? undefined : rawUrl
+  return bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd), source)
 }
 
 const CLEAR_REGEXP_INPUT = /^/
@@ -186,10 +239,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       if (!img) {
         continue
       }
-      emitBracket(start, img, () => {
-        const [src, title] = linkTarget(text.slice(img[0] + 2, img[1]))
-        return `<img ${imageSourceAttribute(src)}${title} alt="${escapeAttr(text.slice(start + 2, img[0]))}" />`
-      })
+      emitBracket(start, img, () => imageHtml(text, start, img[0], img[1]))
     } else if (code0 === 91 /* [ */) {
       if (insideLink) {
         continue
@@ -205,12 +255,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         continue
       }
       emitBracket(start, link, () => {
-        const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-        const original =
-          href.includes('(') && !href.includes(')')
-            ? ` ${OPEN_PATH_ATTRIBUTE}="${escapeAttr(href)}"`
-            : ''
-        return `<a href="${escapeAttr(href)}"${title}${original}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const label = text.slice(start + 1, link[0])
+        return `${linkOpenTag(text.slice(link[0] + 2, link[1]))}${renderInline(label, allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
@@ -219,18 +265,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         end,
         stream?.open() ? (ch, s, e) => stream!.url(ch, s, e, underscoreId) : null
       )
-      const rawUrl = text.slice(start, urlEnd)
-      if (!insideLink && urlEnd > end) {
-        // Split as shown, so a character reference is never cut in half.
-        const url = decodeMarkdownEntities(rawUrl)
-        // `<url>` gives the address exactly, however its `<` is spelled.
-        const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
-        const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
-        // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
-        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))
-      } else {
-        appendChunk(escapeHtml(rawUrl))
-      }
+      appendChunk(
+        !insideLink && urlEnd > end
+          ? bareUrlLinkHtml(text, start, urlEnd)
+          : escapeHtml(text.slice(start, urlEnd))
+      )
       lastWasBreak = false
       pattern.lastIndex = lastIndex = urlEnd
     } else {

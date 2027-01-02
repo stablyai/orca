@@ -1,5 +1,5 @@
 import { useIntlLocale } from '@/i18n/use-translate'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import React, { useCallback, useState } from 'react'
 import { Activity, CircleX } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
@@ -16,13 +16,13 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import type { SlotLineKind } from './worktree-card-slot-signal'
 import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 
 /** The slot's glyphs, so a count or menu item reads the same as the row it stands for. */
-export function SlotKindGlyph({
+function SlotKindGlyph({
   kind,
   monitoring = false,
   spinnerSize = 8
@@ -96,7 +96,15 @@ function SlotTargetMenuItem({
         <span className="flex justify-center">
           <SlotKindGlyph kind={target.kind} />
         </span>
-        {target.agentType ? <AgentTypeIcon agentType={target.agentType} size={12} /> : <span />}
+        {target.agentType ? (
+          <AgentTypeIcon
+            agentType={target.agentType}
+            executionHostId={target.executionHostId}
+            size={12}
+          />
+        ) : (
+          <span />
+        )}
         <span className="truncate">{targetText(target)}</span>
         <span className="text-3xs text-muted-foreground tabular-nums">
           {target.at === null ? '' : formatUiShortTimeAgo(target.at, intlLocale, now)}
@@ -146,6 +154,7 @@ export function SlotJumpTrigger({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          data-worktree-card-slot-trigger=""
           aria-label={label}
           className={cn(
             'cursor-pointer rounded-[5px] outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring',

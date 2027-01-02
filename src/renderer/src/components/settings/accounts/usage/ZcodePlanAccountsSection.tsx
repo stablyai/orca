@@ -1,3 +1,5 @@
+import { hasZcodePlanRuleDiagnostic } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
@@ -93,6 +95,10 @@ export function ZcodePlanAccountsSection({
   const { limits: drawnUsage, now: resetNow } = useUsageAfterReset(usage)
   const usageWindows = collectZcodeUsageWindows(drawnUsage)
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
+  const ruleDiagnostic =
+    !apiKeyConfigured && hasZcodePlanRuleDiagnostic(usage)
+      ? formatRateLimitUserFacingError(usage?.error, t)
+      : null
 
   return (
     <AccountProvider
@@ -149,6 +155,7 @@ export function ZcodePlanAccountsSection({
               apiKeyConfigured={apiKeyConfigured}
               cliConfigured={status?.zcodeCliConfigured === true}
               site={site}
+              ruleDiagnostic={ruleDiagnostic}
             />
           )}
           {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
@@ -217,10 +224,19 @@ export function ZcodePlanAccountsSection({
         {unreadableNotice ? (
           <p className="text-xs text-muted-foreground">{unreadableNotice}</p>
         ) : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (apiKeyField.validate()) {
+              void credentials.saveApiKey()
+            }
+          }}
+        >
           <Input
             id="zcode-plan-api-key"
             type="password"
+            autoComplete="off"
             disabled={credentialBusy || !keyEditable}
             {...apiKeyField.props}
             value={apiKeyDraft}
@@ -233,12 +249,8 @@ export function ZcodePlanAccountsSection({
             className="flex-1"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (apiKeyField.validate()) {
-                void credentials.saveApiKey()
-              }
-            }}
             disabled={credentialBusy || !keyEditable}
             className="shrink-0"
           >
@@ -249,6 +261,7 @@ export function ZcodePlanAccountsSection({
           </Button>
           {apiKeyConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void credentials.clearApiKey()}
@@ -258,7 +271,7 @@ export function ZcodePlanAccountsSection({
               {t('auto.components.settings.ZcodePlanAccountsSection.forgetKey', 'Forget key')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {apiKeyField.hint}
         {credentials.statusRegion}
         <p className="text-xs text-muted-foreground">

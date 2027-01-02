@@ -1,6 +1,6 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
-import type { JiraIssue, JiraStatus } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraStatus } from '#shared/jira/jira-types'
 import { JiraBoardMoveDialog } from '../boards/task-page-jira-board-move-dialog'
 import { JIRA_SCOPE_ERROR } from '../jira-scope-error-fixture'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
@@ -37,6 +37,7 @@ export const transitionPopover = defineFixture({
   render: () => (
     <JiraIssueTransitionControl
       issue={issue}
+      issueScope={null}
       transitions={[]}
       loading={false}
       error={JIRA_SCOPE_ERROR}
@@ -64,12 +65,13 @@ export const commentsPanel = defineFixture({
       setLabelsDraft={() => {}}
       handleSaveTitle={() => {}}
       handleSaveLabels={() => {}}
-      pendingField={null}
+      pendingFields={new Set()}
       comments={[]}
       commentsError={JIRA_SCOPE_ERROR}
       commentsLoading={false}
       retryComments={() => {}}
       onUse={() => {}}
+      hasReachableBot={false}
       actionItems={[]}
     />
   ),
@@ -89,11 +91,12 @@ export const boardMoveDialog = defineFixture({
         error: JIRA_SCOPE_ERROR,
         loading: false
       }}
+      issueScope={null}
       pending={false}
       onClose={() => {}}
       onBack={() => {}}
       onChoose={() => {}}
-      onSubmit={async () => {}}
+      onSubmit={async () => false}
       onRetry={() => {}}
     />
   ),

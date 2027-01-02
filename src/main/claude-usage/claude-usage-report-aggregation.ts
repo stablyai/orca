@@ -1,4 +1,6 @@
+import { priceDailyUsage, type DailyUsagePrice } from '../usage/rollups/daily-usage-price'
 import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countSessionOnce } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageBreakdownRow,
@@ -6,7 +8,7 @@ import type {
   ClaudeUsageRange,
   ClaudeUsageScope,
   ClaudeUsageSummary
-} from '../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   ClaudeUsageDailyAggregate,
   ClaudeUsageLocationBreakdown,
@@ -26,28 +28,11 @@ import {
   getUsageRangeCutoff
 } from '../usage/reporting/range-query/usage-calendar-range'
 
-/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
 export function priceClaudeDailyRows(
   rows: readonly ClaudeUsageDailyAggregate[],
   visit?: (row: ClaudeUsageDailyAggregate) => void
-): {
-  estimatedCostUsd: number | null
-  hasUnpricedModels: boolean
-} {
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
-  for (const row of rows) {
-    visit?.(row)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
-  }
-  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+): DailyUsagePrice {
+  return priceDailyUsage(rows, estimateCostUsd, visit)
 }
 
 export function buildSummary(
@@ -191,37 +176,17 @@ export function buildBreakdown(
     const matchingLocations = session.locationBreakdown.filter((entry) =>
       scope === 'all' ? true : entry.worktreeId !== null
     )
-    const seen = new Set<string>()
-    if (kind === 'model') {
-      // Models are stored without a day, so a session older than the range can only vouch for its last one.
-      const startDay = getLocalUsageDay(session.firstTimestamp)
-      const startedInRange = !cutoff || (startDay !== null && startDay >= cutoff)
-      const models = startedInRange
-        ? scopedSessionModels(session, matchingLocations, scope)
-        : [session.model]
-      for (const model of models) {
-        const key = withoutFastLabel(model ?? 'unknown')
-        if (seen.has(key)) {
-          continue
-        }
-        seen.add(key)
-        const row = rows.get(key)
-        if (row) {
-          row.sessions++
-        }
-      }
+    if (kind !== 'model') {
+      countSessionOnce(rows, matchingLocations, (location) => location.locationKey)
       continue
     }
-    for (const location of matchingLocations) {
-      if (seen.has(location.locationKey)) {
-        continue
-      }
-      seen.add(location.locationKey)
-      const row = rows.get(location.locationKey)
-      if (row) {
-        row.sessions++
-      }
-    }
+    // Models are stored without a day, so a session older than the range can only vouch for its last one.
+    const startDay = getLocalUsageDay(session.firstTimestamp)
+    const startedInRange = !cutoff || (startDay !== null && startDay >= cutoff)
+    const models = startedInRange
+      ? scopedSessionModels(session, matchingLocations, scope)
+      : [session.model]
+    countSessionOnce(rows, models, (model) => withoutFastLabel(model ?? 'unknown'))
   }
 
   if (kind === 'model') {

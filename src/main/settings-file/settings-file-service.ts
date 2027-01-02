@@ -35,7 +35,7 @@ import { watchSettingsFile, type SettingsFileWatch } from './settings-file-watch
 const WRITE_DELAY_MS = 250
 const MAX_WRITE_ATTEMPTS = 5
 
-export type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings'> &
+type SettingsFileStore = Pick<Store, 'getSettings' | 'updateSettings'> &
   StorePartsPick<{ preferences: 'onSettingsApplied' }>
 
 export type SettingsFileAppliedListener = (change: {
