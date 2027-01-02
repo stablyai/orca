@@ -7,9 +7,11 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
+import { OTHER_WINDOWS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
   getFolderWorkspaceRowGeometry,
+  HOST_SECTION_INSET,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
   FLUSH_CARD_CONTENT_PULLBACK,
@@ -73,6 +75,7 @@ export function buildLineageRowProjection(
   const isGrouped = groupBy !== 'none'
   let hasNestedLineage = false
   let hasCollapsedLineage = false
+  let hostInset = 0
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]
     const isWorkspace = row.type === 'item' || row.type === 'folder-workspace'
@@ -90,7 +93,13 @@ export function buildLineageRowProjection(
       frames[top].end = index - 1
     }
     const parent = isWorkspace ? (stack.at(-1) ?? null) : null
-    let left = 0
+    if (row.type === 'host-header') {
+      hostInset = HOST_SECTION_INSET
+    } else if (row.type === 'header' && row.key === OTHER_WINDOWS_GROUP_KEY) {
+      // Why: this list-wide section follows the last host's rows but belongs to no host.
+      hostInset = 0
+    }
+    let left = row.type === 'host-header' ? 0 : hostInset
     let right = 0
     let contentIndent = 0
     let before = 0
@@ -125,11 +134,11 @@ export function buildLineageRowProjection(
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
         })
-        left = geometry.surfaceInset
+        left += geometry.surfaceInset
         contentIndent = Math.max(0, geometry.cardContentIndent)
       } else {
         const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        left = surfaceInset
+        left += surfaceInset
         contentIndent = Math.max(
           0,
           getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset

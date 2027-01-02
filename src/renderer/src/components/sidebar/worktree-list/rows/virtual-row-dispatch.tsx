@@ -161,12 +161,14 @@ export function renderWorktreeVirtualRow(
     return renderHostHeaderVirtualRow(ctx, row, vItem)
   }
 
+  const frame = ctx.projection.frames[vItem.index]
   if (row.type === 'header') {
     return renderWorktreeSectionHeaderRow(
       {
         ctx: ctx.header,
         row,
         vItem,
+        inset: frame.left,
         isActiveStickyHeader: ctx.activeStickyRef.current.groupIndex === vItem.index,
         hasStickyHost: ctx.activeStickyRef.current.hostIndex !== null,
         stickyPush: ctx.activeStickyRef.current.groupPush,
@@ -186,6 +188,7 @@ export function renderWorktreeVirtualRow(
     return renderImportedWorktreesVirtualRow({
       row,
       vItem,
+      inset: frame.left,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionStateByProjectId: ctx.importedWorktreeCardActionState,
       onShow: ctx.onShowImportedWorktrees,
@@ -197,6 +200,7 @@ export function renderWorktreeVirtualRow(
     return renderNewExternalWorktreesInboxVirtualRow({
       row,
       vItem,
+      inset: frame.left,
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionState: ctx.newExternalWorktreeInboxActionState.get(getRepoHostIdentity(row.repo)),
       onReview: ctx.onOpenWorktreeVisibility,
@@ -208,6 +212,7 @@ export function renderWorktreeVirtualRow(
     return renderPendingCreationVirtualRow({
       row,
       vItem,
+      inset: frame.left,
       measureVirtualRowElement: ctx.measureVirtualRowElement
     })
   }
@@ -216,11 +221,11 @@ export function renderWorktreeVirtualRow(
     return renderProjectWindowMarkerVirtualRow({
       row,
       vItem,
+      inset: frame.left,
       measureVirtualRowElement: ctx.measureVirtualRowElement
     })
   }
 
-  const frame = ctx.projection.frames[vItem.index]
   const folder = row.type === 'folder-workspace'
   const itemWorkspaceStatus =
     !folder && ctx.groupBy === 'workspace-status'

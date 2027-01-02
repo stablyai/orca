@@ -110,21 +110,16 @@ export function HostSectionHeader({
   const isSuspended = row.health === 'suspended'
   const detail = getHostHeaderDetail(row, t)
   return (
-    <div className="px-2 pt-1">
-      {/* Why: outlined card + server glyph marks hosts as machines, not mere groups. */}
+    <div className="pt-1">
       <div
         role="button"
         tabIndex={0}
         data-host-header-drag-id={row.hostId}
         aria-expanded={!row.collapsed}
         className={cn(
-          'group/host-header flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border px-2 text-left transition-all',
+          'group/host-header flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left transition-all',
           onDragPointerDown && 'select-none',
-          isBlocked
-            ? 'border-destructive/40 bg-destructive/10'
-            : isDisconnected || isSuspended
-              ? 'border-worktree-sidebar-border/70 bg-worktree-sidebar-accent/35 text-muted-foreground'
-              : 'border-worktree-sidebar-border bg-worktree-sidebar-accent/70',
+          isBlocked ? 'bg-destructive/10' : 'hover:bg-worktree-sidebar-accent',
           dragging && 'pointer-events-none opacity-0'
         )}
         onPointerDown={(event) => {
