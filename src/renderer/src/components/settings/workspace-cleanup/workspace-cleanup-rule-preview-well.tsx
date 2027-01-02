@@ -51,6 +51,178 @@ type WorkspaceCleanupRuleRowCardProps = {
   pinKeep?: WorkspaceCleanupWellPinKeep
 }
 
+function MatchRow({
+  row,
+  rowKey,
+  first,
+  pinKeep
+}: {
+  row: WorkspaceCleanupPreviewRow
+  rowKey: string
+  first: boolean
+  pinKeep?: WorkspaceCleanupWellPinKeep
+}): React.JSX.Element {
+  const t = useTranslate()
+  const canPin = Boolean(
+    pinKeep?.show && (!pinKeep.eligibleKeys || pinKeep.eligibleKeys.has(rowKey))
+  )
+  const pinned = canPin && Boolean(pinKeep?.kept.has(rowKey))
+  const held =
+    canPin && (pinned || Boolean(row.folderKey && pinKeep?.heldFolders.has(row.folderKey)))
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-3 py-2 text-xs',
+        !first && 'border-t border-border/50'
+      )}
+    >
+      <div className={cn('min-w-0', !canPin && 'contents')}>
+        <div
+          title={row.displayName}
+          className={cn('truncate font-medium', held ? 'text-muted-foreground' : 'text-foreground')}
+        >
+          {row.displayName}
+        </div>
+        <div
+          title={row.repoName}
+          className={cn('truncate text-muted-foreground', !canPin && 'max-w-36')}
+        >
+          {row.repoName}
+        </div>
+      </div>
+      <span
+        className={cn(
+          'text-right tabular-nums',
+          held
+            ? 'text-muted-foreground/60 line-through decoration-muted-foreground/60'
+            : 'text-muted-foreground'
+        )}
+      >
+        {row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : ''}
+      </span>
+      {canPin && pinKeep ? (
+        <div className="flex min-w-24 shrink-0 justify-end">
+          {!pinned && held ? (
+            <span className="text-right text-xs text-muted-foreground">
+              {t(
+                'components.settings.workspaceCleanup.pinAndKeep.keptWithFolder',
+                'Kept with folder'
+              )}
+            </span>
+          ) : (
+            <button
+              type="button"
+              aria-pressed={pinned}
+              aria-label={t(
+                'components.settings.workspaceCleanup.pinAndKeep.named',
+                'Pin and keep {{name}}',
+                { name: row.displayName }
+              )}
+              title={t(
+                'components.settings.workspaceCleanup.pinAndKeep.description',
+                'Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.'
+              )}
+              disabled={pinKeep.disabled}
+              onClick={() => pinKeep.onToggle(row)}
+              className={cn(
+                'inline-flex min-w-24 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50',
+                pinned
+                  ? 'border-status-success-border bg-status-success-background text-status-success hover:bg-status-success-background/80'
+                  : 'border-border bg-background/70 text-foreground hover:bg-accent hover:text-accent-foreground'
+              )}
+            >
+              <Pin className={cn('size-3 shrink-0', pinned && 'fill-current')} aria-hidden="true" />
+              {pinned
+                ? t('components.settings.workspaceCleanup.pinAndKeep.pinned', 'Pinned')
+                : t('components.settings.workspaceCleanup.pinAndKeep.short', 'Pin & keep')}
+            </button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function MatchWell({
+  matches,
+  size,
+  dryRun,
+  pinKeep
+}: {
+  matches: WorkspaceCleanupRuleMatches
+  size: string | null
+  dryRun: boolean
+  pinKeep?: WorkspaceCleanupWellPinKeep
+}): React.JSX.Element {
+  const t = useTranslate()
+  const count = matches.rows.length
+  const countSummary =
+    size !== null
+      ? t(
+          'components.settings.workspaceCleanup.rules.workspaceCountWithSize',
+          '{{count}} workspaces · {{size}}',
+          {
+            count,
+            size,
+            defaultValue_one: '1 workspace · {{size}}'
+          }
+        )
+      : t('components.settings.workspaceCleanup.rules.workspaceCount', '{{count}} workspaces', {
+          count,
+          defaultValue_one: '1 workspace'
+        })
+
+  return (
+    <div className="mt-2.5 overflow-hidden rounded-lg border border-border/60 bg-muted/35">
+      {matches.rows.length === 0 ? (
+        <p className="px-3 py-2.5 text-xs text-muted-foreground">
+          {t(
+            'components.settings.workspaceCleanup.rules.previewEmpty',
+            'No workspaces match this rule right now.'
+          )}
+        </p>
+      ) : (
+        // Past five matches they scroll above the footer, at about five and a half rows.
+        <div
+          className={cn(
+            count > SETTINGS_GROUP_SCROLL_ROW_LIMIT && [
+              'scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain',
+              pinKeep?.show ? 'max-h-[16.75rem]' : 'max-h-[11.25rem]'
+            ]
+          )}
+        >
+          {matches.rows.map((row, index) => {
+            const rowKey = workspaceCleanupRowKey(row)
+            return (
+              <MatchRow
+                key={rowKey}
+                row={row}
+                rowKey={rowKey}
+                first={index === 0}
+                pinKeep={pinKeep}
+              />
+            )
+          })}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-muted/25 px-3 py-1.5 text-2xs text-muted-foreground">
+        <span>
+          {dryRun
+            ? t(
+                'components.settings.workspaceCleanup.rules.dryRunNote',
+                'Dry run only. Nothing is deleted until you turn this rule on.'
+              )
+            : t(
+                'components.settings.workspaceCleanup.rules.nextRunNote',
+                'Will be removed on the next cleanup run.'
+              )}
+        </span>
+        <span className="tabular-nums">{countSummary}</span>
+      </div>
+    </div>
+  )
+}
+
 /** Single cleanup rule row with pure switch column and inline disclosure well. */
 export function WorkspaceCleanupRuleRowCard({
   label,
@@ -94,22 +266,6 @@ export function WorkspaceCleanupRuleRowCard({
   const count = activeMatches?.rows.length ?? 0
   const sizeBytes = activeMatches?.sizeBytes ?? 0
   const formattedSize = sizeBytes > 0 ? formatBytes(sizeBytes) : null
-
-  const countSummary =
-    formattedSize !== null
-      ? t(
-          'components.settings.workspaceCleanup.rules.workspaceCountWithSize',
-          '{{count}} workspaces · {{size}}',
-          {
-            count,
-            size: formattedSize,
-            defaultValue_one: '1 workspace · {{size}}'
-          }
-        )
-      : t('components.settings.workspaceCleanup.rules.workspaceCount', '{{count}} workspaces', {
-          count,
-          defaultValue_one: '1 workspace'
-        })
 
   const collapsedLabel =
     formattedSize !== null
@@ -217,136 +373,12 @@ export function WorkspaceCleanupRuleRowCard({
       {hasDisclosure && activeMatches ? (
         <Collapse open={open}>
           {open ? (
-            <div className="mt-2.5 overflow-hidden rounded-lg border border-border/60 bg-muted/35">
-              {activeMatches.rows.length === 0 ? (
-                <p className="px-3 py-2.5 text-xs text-muted-foreground">
-                  {t(
-                    'components.settings.workspaceCleanup.rules.previewEmpty',
-                    'No workspaces match this rule right now.'
-                  )}
-                </p>
-              ) : (
-                // Past five matches they scroll above the footer, at about five and a half rows.
-                <div
-                  className={cn(
-                    count > SETTINGS_GROUP_SCROLL_ROW_LIMIT && [
-                      'scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain',
-                      pinKeep?.show ? 'max-h-[16.75rem]' : 'max-h-[11.25rem]'
-                    ]
-                  )}
-                >
-                  {activeMatches.rows.map((row, index) => {
-                    const rowKey = workspaceCleanupRowKey(row)
-                    const canPin = Boolean(
-                      pinKeep?.show && (!pinKeep.eligibleKeys || pinKeep.eligibleKeys.has(rowKey))
-                    )
-                    const pinned = canPin && Boolean(pinKeep?.kept.has(rowKey))
-                    const held =
-                      canPin &&
-                      (pinned || Boolean(row.folderKey && pinKeep?.heldFolders.has(row.folderKey)))
-                    return (
-                      <div
-                        key={rowKey}
-                        className={cn(
-                          'grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 px-3 py-2 text-xs',
-                          index > 0 && 'border-t border-border/50'
-                        )}
-                      >
-                        <div className={cn('min-w-0', !canPin && 'contents')}>
-                          <div
-                            title={row.displayName}
-                            className={cn(
-                              'truncate font-medium',
-                              held ? 'text-muted-foreground' : 'text-foreground'
-                            )}
-                          >
-                            {row.displayName}
-                          </div>
-                          <div
-                            title={row.repoName}
-                            className={cn('truncate text-muted-foreground', !canPin && 'max-w-36')}
-                          >
-                            {row.repoName}
-                          </div>
-                        </div>
-                        <span
-                          className={cn(
-                            'text-right tabular-nums',
-                            held
-                              ? 'text-muted-foreground/60 line-through decoration-muted-foreground/60'
-                              : 'text-muted-foreground'
-                          )}
-                        >
-                          {row.sizeBytes !== undefined ? formatBytes(row.sizeBytes) : ''}
-                        </span>
-                        {canPin && pinKeep ? (
-                          <div className="flex min-w-24 shrink-0 justify-end">
-                            {!pinned && held ? (
-                              <span className="text-right text-xs text-muted-foreground">
-                                {t(
-                                  'components.settings.workspaceCleanup.pinAndKeep.keptWithFolder',
-                                  'Kept with folder'
-                                )}
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                aria-pressed={pinned}
-                                aria-label={t(
-                                  'components.settings.workspaceCleanup.pinAndKeep.named',
-                                  'Pin and keep {{name}}',
-                                  { name: row.displayName }
-                                )}
-                                title={t(
-                                  'components.settings.workspaceCleanup.pinAndKeep.description',
-                                  'Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.'
-                                )}
-                                disabled={pinKeep.disabled}
-                                onClick={() => pinKeep.onToggle(row)}
-                                className={cn(
-                                  'inline-flex min-w-24 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:opacity-50',
-                                  pinned
-                                    ? 'border-status-success-border bg-status-success-background text-status-success hover:bg-status-success-background/80'
-                                    : 'border-border bg-background/70 text-foreground hover:bg-accent hover:text-accent-foreground'
-                                )}
-                              >
-                                <Pin
-                                  className={cn('size-3 shrink-0', pinned && 'fill-current')}
-                                  aria-hidden="true"
-                                />
-                                {pinned
-                                  ? t(
-                                      'components.settings.workspaceCleanup.pinAndKeep.pinned',
-                                      'Pinned'
-                                    )
-                                  : t(
-                                      'components.settings.workspaceCleanup.pinAndKeep.short',
-                                      'Pin & keep'
-                                    )}
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-muted/25 px-3 py-1.5 text-2xs text-muted-foreground">
-                <span>
-                  {dryRun
-                    ? t(
-                        'components.settings.workspaceCleanup.rules.dryRunNote',
-                        'Dry run only. Nothing is deleted until you turn this rule on.'
-                      )
-                    : t(
-                        'components.settings.workspaceCleanup.rules.nextRunNote',
-                        'Will be removed on the next cleanup run.'
-                      )}
-                </span>
-                <span className="tabular-nums">{countSummary}</span>
-              </div>
-            </div>
+            <MatchWell
+              matches={activeMatches}
+              size={formattedSize}
+              dryRun={dryRun}
+              pinKeep={pinKeep}
+            />
           ) : null}
         </Collapse>
       ) : null}
