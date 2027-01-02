@@ -7,6 +7,7 @@ import {
   selectPendingCreationShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { recentWorkspaceShortcut } from '@/lib/workspace/activation/switch-to-recent-workspace'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
@@ -140,6 +141,7 @@ export function createAppCommandHandlers(
         return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
       }
     ],
+    ['worktree.switchRecent', recentWorkspaceShortcut(claim)],
     [
       'sidebar.left.toggle',
       () =>
