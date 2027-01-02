@@ -13,23 +13,13 @@ import {
   getRepoExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
-import {
-  selectSingleWorktreeCandidate,
-  filterWorktreesByHost,
-  type WorkspaceSelectorOptions,
-  type WorkspaceSelectorCandidate,
-  folderCatalogOf,
-  selectWorkspaceCandidate,
-  folderCandidate,
-  resolveKeyedFolderWorkspace,
-  matchFolderWorkspaceRows,
-  isWorkspaceSelectorNotFound
-} from './catalog/workspace-selector-candidates'
+import * as workspaceCandidates from './catalog/workspace-selector-candidates'
+import { selectWorktreeCandidateOrThrowMissingGit } from './catalog/workspace-selector-git-missing'
 import { outdateRowsMissingCheckout } from './catalog/missed-checkout-refresh'
 import { resolveSshWorktreeIdFallback } from './catalog/resolved-worktree-row'
 import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { worktreeIdentityKey } from '#shared/worktree/id'
-import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
+import * as hostLookup from '#shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isFolderRepo } from '#shared/repository/repo-kind'
@@ -92,7 +82,7 @@ export class WorkspaceSelectorLookup {
     try {
       return await this.lookUpGitWorktree(selector, requiredHostId, reads)
     } catch (error) {
-      if (!isWorkspaceSelectorNotFound(error)) {
+      if (!workspaceCandidates.isWorkspaceSelectorNotFound(error)) {
         throw error
       }
       const worktreeId = await outdateRowsMissingCheckout({
@@ -131,16 +121,21 @@ export class WorkspaceSelectorLookup {
       const worktreeId = explicitWorktreeId ?? selector.slice(3)
       const indexed = this.cache.matchById(allWorktrees, worktreeId, requiredHostId)
       if (indexed !== null) {
-        return selectSingleWorktreeCandidate(
-          indexed.length
-            ? indexed
-            : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
+        const candidates = indexed.length
+          ? indexed
+          : resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
+        return selectWorktreeCandidateOrThrowMissingGit(
+          this.store,
+          candidates,
+          selector,
+          requiredHostId,
+          explicitWorktreeId
         )
       }
     }
     return this.matchWorktree(
       selector,
-      filterWorktreesByHost(allWorktrees, requiredHostId),
+      workspaceCandidates.filterWorktreesByHost(allWorktrees, requiredHostId),
       explicitWorktreeId,
       requiredHostId,
       reads
@@ -154,8 +149,12 @@ export class WorkspaceSelectorLookup {
     requiredHostId?: ExecutionHostId,
     reads?: ScopedWorktreeReads
   ): ResolvedWorktree {
-    return selectSingleWorktreeCandidate(
-      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads)
+    return selectWorktreeCandidateOrThrowMissingGit(
+      this.store,
+      this.matchWorktreeCandidates(selector, worktrees, explicitWorktreeId, requiredHostId, reads),
+      selector,
+      requiredHostId,
+      explicitWorktreeId
     )
   }
 
@@ -195,7 +194,7 @@ export class WorkspaceSelectorLookup {
       candidates = worktrees.filter((worktree) => matchesWorktreePath(worktree, targetPath))
       if (candidates.length > 1) {
         const repos = this.store?.getRepos() ?? []
-        const lookup = createRepoRowExecutionHostLookup(repos)
+        const lookup = hostLookup.createRepoRowExecutionHostLookup(repos)
         const routes = candidates.map((worktree) =>
           resolveWorktreeHostRouting(repos, worktree, lookup)
         )
@@ -245,8 +244,8 @@ export class WorkspaceSelectorLookup {
   /** The one runtime matcher for worktrees and folder workspaces (see WorkspaceSelectorOptions). */
   async resolveWorkspace(
     selector: string,
-    options: WorkspaceSelectorOptions = {}
-  ): Promise<WorkspaceSelectorCandidate> {
+    options: workspaceCandidates.WorkspaceSelectorOptions = {}
+  ): Promise<workspaceCandidates.WorkspaceSelectorCandidate> {
     return matchTypedOrRealPath(this.store, selector, options.requiredHostId, (typed, hostId) =>
       this.findWorkspace(typed, { ...options, requiredHostId: hostId })
     )
@@ -254,8 +253,8 @@ export class WorkspaceSelectorLookup {
 
   private async findWorkspace(
     selector: string,
-    options: WorkspaceSelectorOptions
-  ): Promise<WorkspaceSelectorCandidate> {
+    options: workspaceCandidates.WorkspaceSelectorOptions
+  ): Promise<workspaceCandidates.WorkspaceSelectorCandidate> {
     const folderId = folderIdOfSelector(selector)
     const { requiredHostId } = options
     if (folderId === undefined && !options.matchFolders) {
@@ -264,21 +263,27 @@ export class WorkspaceSelectorLookup {
         worktree: await this.findGitWorktree(selector, requiredHostId)
       }
     }
-    const catalog = folderCatalogOf(this.store)
+    const catalog = workspaceCandidates.folderCatalogOf(this.store)
     if (folderId !== undefined && options.anyFolderHost) {
       const row = catalog.folderWorkspaces.find((folder) => folder.id === folderId)
-      return selectWorkspaceCandidate(selector, row ? [folderCandidate(catalog, row)] : [], catalog)
+      return workspaceCandidates.selectWorkspaceCandidate(
+        selector,
+        row ? [workspaceCandidates.folderCandidate(catalog, row)] : [],
+        catalog
+      )
     }
-    const keyed = resolveKeyedFolderWorkspace(catalog, selector, requiredHostId)
+    const keyed = workspaceCandidates.resolveKeyedFolderWorkspace(catalog, selector, requiredHostId)
     if (keyed) {
       return { kind: 'folder', folder: keyed, hostId: keyed.executionHostId ?? null }
     }
     const onHost = (hostId: string | null | undefined) =>
       requiredHostId === undefined || hostId === requiredHostId
     const folders = (
-      options.matchFolders ? matchFolderWorkspaceRows(selector, catalog.folderWorkspaces) : []
+      options.matchFolders
+        ? workspaceCandidates.matchFolderWorkspaceRows(selector, catalog.folderWorkspaces)
+        : []
     )
-      .map((folder) => folderCandidate(catalog, folder))
+      .map((folder) => workspaceCandidates.folderCandidate(catalog, folder))
       .filter((candidate) => onHost(candidate.hostId))
     if (folders.length === 0) {
       return {
@@ -292,7 +297,7 @@ export class WorkspaceSelectorLookup {
       undefined,
       requiredHostId
     )
-    const candidate = selectWorkspaceCandidate(
+    const candidate = workspaceCandidates.selectWorkspaceCandidate(
       selector,
       [...worktrees.map((worktree) => ({ kind: 'worktree' as const, worktree })), ...folders],
       catalog

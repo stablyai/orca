@@ -10,11 +10,18 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { callerWslFolder } from './caller-cwd-containment'
+import { callerWslFolder, createCwdContainment } from './caller-cwd-containment'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CatalogRow } from './workspace-catalog-row'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -81,6 +88,14 @@ export async function resolveCurrentWorktreeSelection(
     purpose
   )
   if (!selection) {
+    try {
+      const probeSelector = await resolveMissingGitCurrentProbeSelector(cwd, client)
+      await client.call('worktree.show', { worktree: probeSelector })
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'git_not_found') {
+        throw error
+      }
+    }
     throw new RuntimeClientError(
       'selector_not_found',
       `No Orca workspace contains the current directory: ${resolvePath(cwd)}`
@@ -186,6 +201,28 @@ export async function getBrowserWorktreeSelector(
     )
   }
   return own
+}
+
+/** Resolve the deepest registered local Git repo enclosing cwd so subdirectory misses probe that repo directly. */
+async function resolveMissingGitCurrentProbeSelector(
+  cwd: string,
+  client: RuntimeClient
+): Promise<string> {
+  const reposResponse = await client
+    .call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
+    .catch(() => null)
+  const contains = createCwdContainment(cwd, getCallerExecutionHostId())
+  let best: { repo: Repo; keyLength: number } | null = null
+  for (const repo of reposResponse?.result.repos ?? []) {
+    if (isFolderRepo(repo) || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+      continue
+    }
+    const key = contains(repo.path, true)
+    if (key !== null && (!best || key.length > best.keyLength)) {
+      best = { repo, keyLength: key.length }
+    }
+  }
+  return best ? `path:${best.repo.path}` : buildCurrentWorktreeSelector(cwd)
 }
 
 /** The caller's WSL folder when no workspace listed here contains it, as after its project moved. */

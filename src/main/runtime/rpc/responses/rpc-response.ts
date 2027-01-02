@@ -72,6 +72,7 @@ import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { stripRequestSentData } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import { WORKSPACE_GIT_NOT_FOUND_CODE } from '../../workspaces/catalog/workspace-selector-git-missing'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -111,6 +112,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'selector_ambiguous',
   // A refused worker-start names its flag in data; a plain Error('selector_not_found') keeps the bare code.
   'selector_not_found',
+  WORKSPACE_GIT_NOT_FOUND_CODE,
   'wsl_distro_stopped',
   'run_not_found',
   'run_home_unreachable',
