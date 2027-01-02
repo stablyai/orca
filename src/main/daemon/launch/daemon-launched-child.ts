@@ -243,7 +243,10 @@ async function launchDaemonChildAttempt(
         ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
         : error
       try {
-        await terminateLaunchedDaemonChild(child)
+        // Killed here, so its record would count as a crash; one that exited by itself keeps it.
+        if (await terminateLaunchedDaemonChild(child)) {
+          await removeBunDaemonRun(getDaemonRuntimeDirPath(), launchNonce)
+        }
       } catch (cleanupError) {
         reject(
           new DaemonStartupCleanupError(
