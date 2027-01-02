@@ -3,9 +3,9 @@ import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shar
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
-import { getMainHttpClient } from '../../network/http-client'
 import { BotToolSignInError, ORCA_CLIENT_METADATA_URL, documentFetch } from './bot-tool-oauth'
 import { usesClientMetadataDocument } from './bot-tool-oauth-discovery'
+import { fetchAsOrca } from './secure-oauth-fetch'
 
 const DOCUMENT_DEADLINE_MS = 5_000
 const DOCUMENT_LIMIT = 64 * 1024
@@ -24,8 +24,7 @@ const OrcaDocument = lazyZodSchema(() =>
  * only, such as a proxy's 403, redirect or block page.
  */
 async function orcaDocumentState(signal?: AbortSignal): Promise<'served' | 'missing' | 'unknown'> {
-  const send =
-    documentFetch() ?? ((url: string, init: RequestInit) => getMainHttpClient().fetch(url, init))
+  const send = documentFetch() ?? fetchAsOrca
   try {
     const response = await send(ORCA_CLIENT_METADATA_URL, {
       redirect: 'manual',
