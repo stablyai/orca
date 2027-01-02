@@ -7,7 +7,11 @@ import {
   type GoPackageQualifier
 } from './go-package-qualifier'
 import type { LocalSymbolImport } from './import-path-resolver'
-import { findJavaLocalDeclaration } from './java-local-definition'
+import {
+  findJavaLocalDeclaration,
+  isJavaFieldOutOfScope,
+  javaStaticImportOwners
+} from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -25,7 +29,8 @@ import type {
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
-import { findRustLocalDeclaration } from './rust-local-definition'
+import { findPhpParameter } from './php-parameter-definition'
+import { findRustAliasedUse, findRustLocalDeclarations } from './rust-local-definition'
 import {
   bindsPythonName,
   collectSymbolCaptures,
@@ -45,26 +50,25 @@ type SameFileDefinitionSite = SymbolDefinitionSite & {
 
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
-  importStatementsText: string | null
-  aliasedImport?: LocalSymbolImport
-  goPackageQualifier?: GoPackageQualifier | null
-  moduleQualifier?: ModuleQualifier | null
-  localBinding?: SymbolDefinitionSite | null
-}
-
-export type SameFileDefinitions = {
-  targets: SymbolDefinitionTarget[]
-  ownDeclTargets: SymbolDefinitionTarget[]
-  /** Definitions local to a function that does not contain the cursor. */
-  outOfScopeTargets: SymbolDefinitionTarget[]
   /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
   aliasedImport?: LocalSymbolImport
-  goPackageQualifier: GoPackageQualifier | null
-  moduleQualifier: ModuleQualifier | null
-  /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
-  localBindingTarget: SymbolDefinitionTarget | null
+  rustAliasedUse?: ReturnType<typeof findRustAliasedUse>
+  javaStaticOwners?: Set<string>
+  goPackageQualifier?: GoPackageQualifier | null
+  moduleQualifier?: ModuleQualifier | null
+  localBindings?: SymbolDefinitionSite[]
+}
+
+export type SameFileDefinitions = Omit<SameFileDefinitionScan, 'sites' | 'localBindings'> & {
+  targets: SymbolDefinitionTarget[]
+  ownDeclTargets: SymbolDefinitionTarget[]
+  /** Definitions local to a function that does not contain the cursor. */
+  outOfScopeTargets: SymbolDefinitionTarget[]
+  /** What the name at the cursor means when no definition query lists it: one parameter or local variable, or every
+   * declaration of a Rust trait's associated type. */
+  localBindingTargets: SymbolDefinitionTarget[]
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -85,7 +89,8 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
 // A name bound inside one of these is not visible to the rest of the module or package.
 const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
   python: new Set(['function_definition', 'class_definition']),
-  go: new Set(['block'])
+  go: new Set(['block']),
+  rust: new Set(['block', 'impl_item', 'trait_item', 'mod_item'])
 }
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
@@ -102,6 +107,7 @@ export async function lookupSameFileDefinitions(
         importStatementsText: null
       }
     : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
+  const { sites, localBindings = [], ...imports } = scan
   const textBeforeSymbol = textBeforeSymbolAtCursor(request.lineText, column, symbolName)
   // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import; `...name` is a spread.
   const isMemberAccess = /(?<!\.)\.$/.test(textBeforeSymbol)
@@ -111,7 +117,7 @@ export async function lookupSameFileDefinitions(
   const ownDeclTargets: SymbolDefinitionTarget[] = []
   const outOfScopeTargets: SymbolDefinitionTarget[] = []
   const receiverTargets: SymbolDefinitionTarget[] = []
-  for (const { outOfScope, needsReceiver, isCommonJsExport, ...site } of scan.sites) {
+  for (const { outOfScope, needsReceiver, isCommonJsExport, ...site } of sites) {
     const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
     if (isCursorInsideSite(lineNumber, column, site)) {
       ownDeclTargets.push(target)
@@ -128,16 +134,15 @@ export async function lookupSameFileDefinitions(
     }
   }
   return {
+    ...imports,
     targets,
     ownDeclTargets,
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
-    importStatementsText: scan.importStatementsText,
-    aliasedImport: scan.aliasedImport,
-    goPackageQualifier: scan.goPackageQualifier ?? null,
-    moduleQualifier: scan.moduleQualifier ?? null,
-    localBindingTarget: scan.localBinding
-      ? { filePath: request.filePath, relativePath: request.relativePath, ...scan.localBinding }
-      : null
+    localBindingTargets: localBindings.map((site) => ({
+      filePath: request.filePath,
+      relativePath: request.relativePath,
+      ...site
+    }))
   }
 }
 
@@ -159,10 +164,16 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const rustLocal =
-        grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
-      if (rustLocal) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
+      if (grammarId === 'php' && !moduleScopeOnly) {
+        const parameter = findPhpParameter(tree, symbolName, lineNumber, column)
+        if (parameter) {
+          return { sites: [], importStatementsText: null, localBindings: [nodeToSite(parameter)] }
+        }
+      }
+      const rustLocals =
+        grammarId === 'rust' ? findRustLocalDeclarations(tree, symbolName, lineNumber, column) : []
+      if (rustLocals.length > 0) {
+        return { sites: [], importStatementsText: null, localBindings: rustLocals.map(nodeToSite) }
       }
       const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
@@ -179,7 +190,7 @@ export async function scanSameFileDefinitions(
         }
         const variable = findCSharpLocalDeclaration(user)
         if (variable) {
-          return { sites: [], importStatementsText: null, localBinding: nodeToSite(variable) }
+          return { sites: [], importStatementsText: null, localBindings: [nodeToSite(variable)] }
         }
       }
       if (scopeTypes && !moduleScopeOnly) {
@@ -190,7 +201,11 @@ export async function scanSameFileDefinitions(
         }
         const localBinding = findLocalBinding(user, sourceText, symbolName, captures)
         if (localBinding) {
-          return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
+          return {
+            sites: [],
+            importStatementsText: null,
+            localBindings: [nodeToSite(localBinding)]
+          }
         }
       }
       if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
@@ -202,15 +217,16 @@ export async function scanSameFileDefinitions(
           const isListed = captures.definitionNodes.some((node) => node.id === local.id)
           return isListed
             ? { sites: [nodeToSite(local)], importStatementsText: null }
-            : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
+            : { sites: [], importStatementsText: null, localBindings: [nodeToSite(local)] }
         }
       }
-      const javaLocal =
+      const javaUser =
         grammarId === 'java' && !moduleScopeOnly
-          ? findJavaLocalDeclaration(tree, symbolName, lineNumber, column)
+          ? findNameNodeAtCursor(tree, symbolName, lineNumber, column)
           : null
+      const javaLocal = javaUser && findJavaLocalDeclaration(javaUser, symbolName)
       if (javaLocal) {
-        return { sites: [], importStatementsText: null, localBinding: nodeToSite(javaLocal) }
+        return { sites: [], importStatementsText: null, localBindings: [nodeToSite(javaLocal)] }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
@@ -233,6 +249,10 @@ export async function scanSameFileDefinitions(
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
           !(isCppType && isNestedCppFunctionName(node))
       )
+      const javaStaticOwners =
+        javaUser && /\bimport(?:\s+static\b|\s*\/)/.test(sourceText)
+          ? javaStaticImportOwners(javaUser)
+          : undefined
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
         : null
@@ -240,6 +260,9 @@ export async function scanSameFileDefinitions(
         const site = nodeToSite(node)
         const outOfScope =
           scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (javaStaticOwners && javaUser && isJavaFieldOutOfScope(node, javaUser)) {
+          return { ...site, needsReceiver: true }
+        }
         if (!outOfScope && needsReceiver?.has(node.id)) {
           return { ...site, needsReceiver: true }
         }
@@ -252,7 +275,7 @@ export async function scanSameFileDefinitions(
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       // Only TypeScript, JavaScript and Python have function scopes here.
       const moduleQualifier =
-        !moduleScopeOnly && scopeTypes && importNodes.length > 0
+        !moduleScopeOnly && scopeTypes
           ? findModuleQualifier(
               tree,
               grammarId,
@@ -264,7 +287,13 @@ export async function scanSameFileDefinitions(
             )
           : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
+        return {
+          sites,
+          importStatementsText: null,
+          goPackageQualifier,
+          moduleQualifier,
+          javaStaticOwners
+        }
       }
       const importStatementsText = importNodes
         .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
@@ -272,7 +301,12 @@ export async function scanSameFileDefinitions(
         .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
         .join('\n')
-      return { sites, importStatementsText, goPackageQualifier, moduleQualifier }
+      const rustName =
+        grammarId === 'rust' && sites.length === 0
+          ? findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+          : null
+      const rustAliasedUse = rustName ? findRustAliasedUse(rustName, importNodes) : undefined
+      return { sites, importStatementsText, goPackageQualifier, moduleQualifier, rustAliasedUse }
     },
     unavailable
   )

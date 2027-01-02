@@ -3,7 +3,7 @@ import type { JiraMediaFormat } from '#shared/jira/jira-attachment-image'
 import { JiraSummaryLookupError } from '#shared/jira/jira-summary-lookup'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
-import { clearToken, getClients, isAuthError } from './client'
+import { getClients, isAuthError } from './client'
 import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
 import {
   ISSUE_DETAIL_FIELDS,
@@ -67,9 +67,7 @@ export async function getIssue(
       // Release the API pool before downloading binary media.
       mediaRequest = collectIssueMediaRequest(issue, mediaFormat)
     } catch (error) {
-      if (isAuthError(error)) {
-        await clearToken(entry)
-      } else {
+      if (!isAuthError(error)) {
         console.warn('[jira] getIssue failed:', error)
       }
       // Null means Jira has no such issue, so only a 404 may end that way.

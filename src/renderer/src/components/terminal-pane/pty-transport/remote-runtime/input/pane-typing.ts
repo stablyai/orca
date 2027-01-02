@@ -179,10 +179,12 @@ export class PaneTyping {
   }
 
   hasUndelivered(): boolean {
+    // Why: input past the outage grace is never sent, and nothing discards it until the next key or retry.
     return (
-      this.batch.hasPendingInput() ||
-      this.hold.hasPendingInput() ||
-      this.deps.delivery.hasUndelivered
+      !this.outageGrace.isExpired() &&
+      (this.batch.hasPendingInput() ||
+        this.hold.hasPendingInput() ||
+        this.deps.delivery.hasUndelivered)
     )
   }
 

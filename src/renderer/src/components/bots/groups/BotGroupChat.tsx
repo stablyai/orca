@@ -23,6 +23,7 @@ import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply
 import { NativeChatComposer } from '../../native-chat/composer/NativeChatComposer'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import { useBotGroupComposerRoom, useBotGroupRoomNotices } from './use-bot-group-composer-room'
+import { useBotGroupStartFailureNotices } from './use-bot-group-start-failure-notices'
 import { botGroupPendingPostMessage } from './bot-group-pending-post'
 import { useBotGroupComposerTransport } from './use-bot-group-composer-transport'
 import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
@@ -93,8 +94,8 @@ export function BotGroupChat({
   }, [tabId, roomName])
   const bots = useBots()
 
-  const { notices, setError } = useBotGroupRoomNotices(placeGroup)
-  const { sessions, report } = useBotGroupSessions()
+  const { notices: roomNotices, setError } = useBotGroupRoomNotices(placeGroup)
+  const { sessions, startFailures, report } = useBotGroupSessions()
   const { data, apply, loadEarlier, loadEarlierUntil, stopLoading } = useBotGroupTranscript(
     place?.group,
     threadId,
@@ -125,6 +126,7 @@ export function BotGroupChat({
     bots,
     (group) => apply({ kind: 'group', group: botGroupRoom(group, threadId) })
   )
+  const notices = useBotGroupStartFailureNotices(roomNotices, group, localBots, startFailures)
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)
@@ -166,10 +168,16 @@ export function BotGroupChat({
   }, [messages, ownerRows])
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
+  const cancelRestore = useRef<(() => void) | null>(null)
+  const onReaderScroll = useCallback(() => {
+    stopLoading()
+    cancelRestore.current?.()
+  }, [stopLoading])
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
-    onReaderScroll: stopLoading,
+    cancelRestoreRef: cancelRestore,
+    onReaderScroll,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -253,7 +261,12 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop } = follow
+  const { jumpToLatest: followJumpToLatest, scrollMessageToTop } = follow
+  const jumpToLatest = useCallback(() => {
+    // Cancel any pending clamped restore so later visual growth does not undo the jump to end.
+    cancelRestore.current?.()
+    followJumpToLatest()
+  }, [followJumpToLatest])
   // This visit takes a notification click's request from the tab, so leaving the room ends it.
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
@@ -315,7 +328,7 @@ export function BotGroupChat({
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              onJump={jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
@@ -365,6 +378,8 @@ export function BotGroupChat({
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
                       showLatest={isFront && latestAsked ? showLatest : null}
+                      repinIfFollowing={follow.repinIfFollowing}
+                      recordApplicationGeometry={follow.recordApplicationGeometry}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
@@ -374,6 +389,7 @@ export function BotGroupChat({
                       onStop={stop}
                       onReply={reply}
                       revealRef={revealRow}
+                      cancelRestoreRef={cancelRestore}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

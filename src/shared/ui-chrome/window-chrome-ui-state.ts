@@ -1,5 +1,6 @@
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/sidebar/bot-sidebar-view'
 import { persistedUIValuesEqual } from '../collections/persisted-ui-equality'
+import { isPluginPageArrangementId } from '../plugins/frames/plugin-tab-key'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
 import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../workspace-view/sleeping-workspace-visibility'
 import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
@@ -212,13 +213,66 @@ export function overlayWindowChromeUIState(
   }
 }
 
+/**
+ * Only the main window arranges plugin pages, and it saves them without a broadcast. Every comparison against a
+ * last-sent snapshot must go through this, or a later per-window write resends everything to every window.
+ */
+export function withoutPluginPageIds<T extends Partial<PersistedUIState>>(ui: T): T {
+  const others = (ids: string[] = []): string[] =>
+    ids.filter((id) => !isPluginPageArrangementId(id))
+  return {
+    ...ui,
+    activityBarOrder: others(ui.activityBarOrder),
+    activityBarHidden: others(ui.activityBarHidden)
+  }
+}
+
+type SharedActivityLists = Pick<Partial<PersistedUIState>, 'activityBarOrder' | 'activityBarHidden'>
+
+/** The lists in `incoming` with `own`'s plugin page ids: another window's copy can predate the last page change. */
+export function keepOwnPluginPages(
+  incoming: SharedActivityLists,
+  own: SharedActivityLists
+): SharedActivityLists {
+  const merge = (theirs: string[], ours: string[] = []): string[] => {
+    const merged = [
+      ...theirs.filter((id) => !isPluginPageArrangementId(id)),
+      ...ours.filter(isPluginPageArrangementId)
+    ]
+    return persistedUIValuesEqual(merged, ours) ? ours : merged
+  }
+  const { activityBarOrder, activityBarHidden } = incoming
+  return {
+    ...(activityBarOrder && { activityBarOrder: merge(activityBarOrder, own.activityBarOrder) }),
+    ...(activityBarHidden && {
+      activityBarHidden: merge(activityBarHidden, own.activityBarHidden)
+    })
+  }
+}
+
+/** True when `updates` only moves, hides or shows plugin pages. */
+export function onlyArrangesPluginPages(
+  previous: Partial<PersistedUIState>,
+  updates: Partial<PersistedUIState>
+): boolean {
+  const keys = Object.keys(updates)
+  return (
+    keys.length > 0 &&
+    keys.every((key) => key === 'activityBarOrder' || key === 'activityBarHidden') &&
+    persistedUIValuesEqual(
+      withoutPluginPageIds(previous),
+      withoutPluginPageIds({ ...previous, ...updates })
+    )
+  )
+}
+
 /** True when any shared (non-per-window, non-activeView) field differs between two PersistedUIState snapshots. */
 export function hasSharedPersistedUIChange(
   previous: PersistedUIState,
   next: PersistedUIState
 ): boolean {
-  const prevEntries = new Map<string, unknown>(Object.entries(previous))
-  const nextEntries = new Map<string, unknown>(Object.entries(next))
+  const prevEntries = new Map<string, unknown>(Object.entries(withoutPluginPageIds(previous)))
+  const nextEntries = new Map<string, unknown>(Object.entries(withoutPluginPageIds(next)))
   const keys = new Set<string>([...prevEntries.keys(), ...nextEntries.keys()])
   for (const key of keys) {
     if (key === 'activeView' || isPerWindowUIKey(key)) {

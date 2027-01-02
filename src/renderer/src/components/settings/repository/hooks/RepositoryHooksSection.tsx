@@ -18,7 +18,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { getRepositoryLocalCommandsSectionId } from '../repository-settings-targets'
+import { getRepositoryLocalCommandsSectionId } from '@/lib/settings/repository-settings-targets'
 import { getLocalHookFields, type HookYamlPresentation } from './repository-hook-settings-draft'
 import { repositoryHookPolicyView, repositoryYamlHooksState } from './repository-hooks-section-view'
 import {
@@ -37,7 +37,7 @@ import {
   useRepositoryHookSettingsDraft,
   type UpdateHookSettings
 } from './use-repository-hook-settings-draft'
-import { copyUnsavedHookScript } from './copy-unsaved-hook-script'
+import { copyUnsavedHookScripts, markHookScriptsSaved } from './copy-unsaved-hook-script'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -107,16 +107,20 @@ export function RepositoryHooksSection({
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
-      ? (unsaved) =>
-          toast.error(
-            t(
-              'components.settings.repositoryHooks.saveFailed',
-              'The hook settings for {{name}} may not have been saved. Check them and try again.',
-              { name: gitRepo.displayName }
-            ),
-            copyUnsavedHookScript(repoHostIdentity, unsaved)
-          )
-      : undefined
+      ? (unsaved) => {
+          for (const options of copyUnsavedHookScripts(repoHostIdentity, unsaved)) {
+            toast.error(
+              t(
+                'components.settings.repositoryHooks.saveFailed',
+                'The hook settings for {{name}} may not have been saved. Check them and try again.',
+                { name: gitRepo.displayName }
+              ),
+              options
+            )
+          }
+        }
+      : undefined,
+    onSaved: (saved) => markHookScriptsSaved(repoHostIdentity, repo.displayName, saved)
   })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)

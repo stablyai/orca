@@ -1,8 +1,8 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { defineMethod } from '../../../core'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
-import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
+import { requirePersonInteractionCaller } from '../../../callers/require-person-caller'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
   requireStructuredAgentAudience,
@@ -17,13 +17,9 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { decodeAgentSessionQuestionAnswers } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
-
-function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
-  if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
-    throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
-  }
-}
+import { assertConfinedTeammateAttachmentPaths } from '../attachments/confined-teammate-attachment-admission'
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
@@ -51,13 +47,19 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondToQuestionParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.respondToQuestion']> => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
-        callerFor(ctx),
-        {
-          ...params,
-          kind: 'question'
-        }
-      )
+      const host = requireSessionHost(ctx, params.envelope.sessionId)
+      const answers =
+        params.answers ??
+        (params.optionId ? decodeAgentSessionQuestionAnswers(params.optionId) : null) ??
+        []
+      const attachmentPaths = answers.flatMap((answer) => answer.attachments ?? [])
+      if (attachmentPaths.length > 0) {
+        await assertConfinedTeammateAttachmentPaths(ctx, attachmentPaths)
+      }
+      return host.mutations.respondToPrompt(callerFor(ctx), {
+        ...params,
+        kind: 'question'
+      })
     }
   }),
   defineMethod({
@@ -83,6 +85,9 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: SetTargetSelectionParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.setTargetSelection']> => {
+      if (params.targetSelection?.permissionMode !== undefined) {
+        requirePersonInteractionCaller(ctx, 'change agent session permission mode')
+      }
       const host = requireSessionHost(ctx, params.envelope.sessionId)
       if (params.targetSelection !== null && isAgentSessionProviderSwitchReleased()) {
         requireStructuredAgentAudience(ctx, params.targetSelection.agent)

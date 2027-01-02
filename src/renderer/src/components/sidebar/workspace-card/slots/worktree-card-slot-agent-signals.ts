@@ -51,9 +51,26 @@ export function buildSlotAgentSignals(
 ): SlotAgentSignals {
   const lines = agents.map((agent, index): SlotAgentLine => {
     const { dotState, kind } = projectSlotAgentLine(agent, unread[index] ?? false)
+    const leadState = agent.entry.mainAgent?.state
+    const countedByChild =
+      dotState === 'waiting' &&
+      (leadState === 'working' || leadState === 'done') &&
+      lineageTree.childrenByParentPaneKey
+        .get(agent.paneKey)
+        ?.some(
+          (child) =>
+            child.rowSource === 'subagent' &&
+            child.activationPaneKey === agent.paneKey &&
+            child.childRow?.displayState === 'waiting'
+        )
     return {
       agent,
-      signal: { kind, at: slotLineAt(agent, kind), monitoring: dotState === 'monitoring' }
+      signal: {
+        kind,
+        at: slotLineAt(agent, kind),
+        monitoring: dotState === 'monitoring',
+        ...(countedByChild ? { countedByChild } : {})
+      }
     }
   })
   return {

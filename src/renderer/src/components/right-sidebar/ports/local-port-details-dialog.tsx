@@ -6,6 +6,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,9 +19,12 @@ export function LocalPortDetailsDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const open = Boolean(port)
+  // No DialogTrigger: the details open from a context menu, so closing would drop the keyboard.
+  const returnFocus = useDialogFocusReturn(open)
   return (
-    <Dialog open={Boolean(port)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent onCloseAutoFocus={returnFocus}>
         <DialogHeader>
           <DialogTitle>
             {port

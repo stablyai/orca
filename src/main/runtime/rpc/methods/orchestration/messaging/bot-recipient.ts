@@ -15,7 +15,7 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type { AutomationTriggeredBy, BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
-  botNotFound,
+  botNotHere,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -72,7 +72,7 @@ export function botAddressReach(
     const paired = fromPairedComputer ? undefined : runtime.parts.bots.pairedBotRosters.lastRead()
     return bot
       ? { kind: 'bot', receiving: { bot, via: 'alias', chat: null } }
-      : refuse(botNotFound(name, bots, paired))
+      : refuse(botNotHere(name, runtime.parts.bots.records, paired))
   }
   if (bots.length === 0) {
     return { kind: 'none' }
@@ -197,6 +197,8 @@ export type ActingMail = {
   /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
    *  owner's, and lands in their Home. */
   teammate?: { accountId: string }
+  /** Pulled from the host of an agent shared with this account: its owner's ask, never this one's. */
+  sharedBy?: ReturnType<typeof botShareAskerOf>
 }
 
 /** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
@@ -209,9 +211,11 @@ export async function readActingSender(
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
-  if (mail.teammate && receiving) {
+  const asker =
+    mail.sharedBy ??
+    (mail.teammate && receiving && botShareAskerOf(receiving.bot, mail.teammate.accountId))
+  if (asker) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
-    const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
     const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
     const carried = mail.carriedAskers?.map(asTeammate)
     const isFor = mail.carriedIsFor?.map(asTeammate)

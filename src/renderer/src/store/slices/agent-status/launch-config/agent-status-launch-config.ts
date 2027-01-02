@@ -139,6 +139,7 @@ export function getLaunchConfigForEntry(
       : undefined,
     record: state.sleepingAgentSessionsByPaneKey[entry.paneKey],
     agentType: entry.agentType,
+    harness: entry.harness,
     providerSession: entry.providerSession
   })
 }
@@ -150,13 +151,18 @@ export function invocationLaunchConfig(args: {
   registry: SleepingAgentLaunchConfig | undefined
   record: AppState['sleepingAgentSessionsByPaneKey'][string] | undefined
   agentType: AgentStatusEntry['agentType']
+  harness?: AgentStatusEntry['harness']
   providerSession: AgentProviderSessionMetadata | undefined
 }): SleepingAgentLaunchConfig | undefined {
-  const { record, agentType, providerSession } = args
+  const { record, agentType, harness, providerSession } = args
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? savedConversationAccount(record, args)
   }
-  if (args.registry || !record?.launchConfig || record.agent !== conversationAgentOf(agentType)) {
+  if (
+    args.registry ||
+    !record?.launchConfig ||
+    record.agent !== conversationAgentOf(agentType, harness)
+  ) {
     return args.registry
   }
   return args.launchAttested ||

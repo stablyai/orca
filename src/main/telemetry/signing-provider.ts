@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { PostHog } from 'posthog-node'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { ClaudeWindowsLoginStore } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import { readClaudeWindowsLoginStore } from './claude-windows-login-props'
 import { appOpenedSettingProps } from './app-opened-setting-props'
 import {
   readLinuxAppOpenedProps,
@@ -56,16 +58,13 @@ export function readWindowsSigningProvider(options?: {
   return memoizedRead
 }
 
-/** Strips renderer-supplied signing_provider off Windows so callers cannot spoof it. */
+/** Strips renderer-supplied Windows facts off Windows so callers cannot spoof them. */
 export function stripNonWindowsSigningProvider(
   props: Readonly<Record<string, unknown>>,
   platform: NodeJS.Platform = process.platform
 ): Record<string, unknown> {
-  if (platform === 'win32' || !('signing_provider' in props)) {
-    return { ...props }
-  }
-  const { signing_provider: _ignored, ...rest } = props
-  return rest
+  const { signing_provider: _signing, claude_windows_login_store: _login, ...rest } = props
+  return platform === 'win32' ? { ...props } : rest
 }
 
 export function mergeAppOpenedProps(
@@ -82,12 +81,17 @@ export function mergeAppOpenedProps(
 
 type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
   signing_provider?: WindowsSigningProvider
+  claude_windows_login_store?: ClaudeWindowsLoginStore
 }
 
 function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
   if (process.platform === 'win32') {
-    void readWindowsSigningProvider().then((provider) =>
-      emit(provider ? { signing_provider: provider } : {})
+    void Promise.all([readWindowsSigningProvider(), readClaudeWindowsLoginStore()]).then(
+      ([provider, store]) =>
+        emit({
+          ...(provider ? { signing_provider: provider } : {}),
+          ...(store ? { claude_windows_login_store: store } : {})
+        })
     )
     return
   }

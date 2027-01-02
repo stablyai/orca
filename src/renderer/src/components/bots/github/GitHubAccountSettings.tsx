@@ -16,9 +16,13 @@ import {
   useConnectorConnect
 } from '@/lib/bots/connectors/connector-connect-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { awaitGitHubChange, refreshBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
+import {
+  awaitGitHubChange,
+  refreshBotGitHub,
+  useBotGitHub
+} from '@/lib/bots/connectors/bot-github-state'
 import { GITHUB_INSTALL_FOLLOW } from '@/lib/bots/connectors/bot-github-install-record'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { useBotHostPagesOpen } from '@/lib/bots/hosts/bot-host-page'
 import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import {

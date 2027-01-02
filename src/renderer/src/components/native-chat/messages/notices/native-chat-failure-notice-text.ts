@@ -8,8 +8,10 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure-copy'
 import {
   ANTIGRAVITY_RESTART as restart,
-  agentSessionFailureSentence
+  agentSessionFailureSentence,
+  type AgentSessionFailureView
 } from '#shared/agent-session/failures/agent-session-failure-words'
+import { readHostFailureWords } from '#shared/agent-session/failures/agent-session-host-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
@@ -20,6 +22,7 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'antigravityAuthUnreachable',
   'autoPermissionUnavailable',
   'savedConversationMissing',
+  'conversationOpenElsewhere',
   'claudeBackgroundSessionOwned',
   'pluginInputRequired',
   'modelUnavailable',
@@ -66,7 +69,7 @@ export function nativeChatFailureNoticeText({
   failure: AgentSessionFailureFact | undefined
   agentName?: string
   hostAgentName?: string
-  view?: 'chat' | 'group'
+  view?: AgentSessionFailureView
   hostLabel: string | null
   remoteHost: boolean
   wslDistro?: string | null
@@ -80,22 +83,25 @@ export function nativeChatFailureNoticeText({
   }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem) {
+    const firstScreen = view === 'firstScreen'
+    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem || firstScreen) {
       const factWordsName =
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)
           : agentName
-      // Some hosts record these words without the agent's name.
-      const factSurface = FAILURE_SURFACES.find((surface) =>
-        [factWordsName, undefined].some(
-          (name) => text === agentSessionFailureSentence(failure, surface, { agentName: name })
-        )
-      )
-      if (factSurface) {
+      const hostWords = readHostFailureWords(text, failure, factWordsName)
+      if (hostWords) {
         return agentSessionFailureSentence(
           failure,
-          factSurface,
-          { agentName, view },
+          hostWords.surface,
+          {
+            agentName: hostWords.writtenName ?? agentName,
+            view,
+            ...(firstScreen && {
+              wslDistro: wslDistro ?? undefined,
+              hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t)
+            })
+          },
           sayAgentSessionFailureTranslated
         )
       }

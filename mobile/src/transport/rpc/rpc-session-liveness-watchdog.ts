@@ -106,8 +106,9 @@ export class RpcSessionLivenessWatchdog {
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground = (
     identity: RpcSessionIdentity,
-    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
-  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, 1)
+    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS,
+    decisiveMissedLimit = 1
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, decisiveMissedLimit)
 
   private requestProbe(
     identity: RpcSessionIdentity,
@@ -271,6 +272,8 @@ export class RpcSessionLivenessWatchdog {
     // Frames heard within the window prove the link alive; on a slow link the reply queues behind them (#42588).
     if (decisiveTimeoutMs !== null && this.lastInboundAt > sentAt) {
       const heardAt = this.lastInboundAt
+      // A slow relay pauses between frames; a direct path that stutters is better redialed soon.
+      this.missedProbes = this.options.transport === 'relay' ? 0 : this.missedProbes
       this.timer = this.setTimer(
         () => this.handleProbeTimeout(identity, heardAt, decisiveTimeoutMs),
         Math.max(1, heardAt + decisiveTimeoutMs - this.now())

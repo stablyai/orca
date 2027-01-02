@@ -18,9 +18,15 @@ import {
   SharedBotHostStore,
   type SharedBotHostEntry
 } from './shared-bot-host-store'
-import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
+import {
+  applySharedBotMine,
+  setSharedBotHostSidebarOrder,
+  sharedBotRequests,
+  usableHere
+} from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
+import { SharedBotOwnersLeft } from './shared-bot-owners-left'
 import { callHoldingHost } from './shared-bot-held-call'
 import type { MineShare } from './shared-bot-pairing'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
@@ -32,6 +38,8 @@ import { hasRelayCredential } from './shared-bot-host-key'
 
 // How long a call on a dropped link waits for the share list to say whether it was a revoke.
 const SHARES_LIST_WAIT_MS = 5000
+// A host may close a connection before the cloud has heard that the share ended: read once more by then.
+const DROP_READ_AGAIN_MS = 3000
 
 export type SharedBotHostsDeps = Partial<Pick<SharedBotReadPaceDeps, 'invites' | 'random'>> & {
   userDataPath: string
@@ -58,8 +66,10 @@ export class SharedBotHosts {
   private readonly pace: SharedBotReadPace
   readonly offerWaits = new SharedBotOfferWaits()
   private readonly now: () => number
+  private readonly ownersLeft: SharedBotOwnersLeft
   private loaded: Promise<void> | null = null
   private stopped = false
+  private dropRead: ReturnType<typeof setTimeout> | undefined
   private closingBatch = 0
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
@@ -71,6 +81,7 @@ export class SharedBotHosts {
       deps.onlyAccount ? deps.account : undefined
     )
     this.now = deps.now ?? Date.now
+    this.ownersLeft = new SharedBotOwnersLeft(this.now, this.store)
     this.held = new SharedBotHeldSends({
       store: this.store,
       cloud: deps.cloud,
@@ -130,6 +141,8 @@ export class SharedBotHosts {
     this.offerWaits.clearBackoff()
     this.links.forEach((link) => link.close())
     this.links.clear()
+    // Closing a link is a drop too.
+    clearTimeout(this.dropRead)
     // As an ended share's: its host's connections go even where no link was made here.
     this.store.list().forEach((entry) => endSharedBotHostConnections(entry.environmentId))
     void this.store.flushed()
@@ -147,9 +160,43 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     const shares = this.currentShares()
-    return this.listed().map((entry) =>
-      sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this)
+    return [
+      ...this.listed().map((entry) => ({
+        ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
+        ...this.ownersLeft.leaving(entry.environmentId)
+      })),
+      ...(this.ownersLeftHere()?.views() ?? [])
+    ]
+  }
+
+  /** Null from the moment another account is signed in, before what is kept for the last one goes. */
+  private ownersLeftHere(): SharedBotOwnersLeft | null {
+    return this.currentShares() ? this.ownersLeft : null
+  }
+
+  /** The user removes an ended agent that is still shown; false when it isn't one. */
+  removeEnded(environmentId: string): boolean {
+    const removed = this.ownersLeft.dismiss(environmentId)
+    if (removed) {
+      this.publish()
+    }
+    return removed
+  }
+
+  /** Saves this viewer's sidebar order for a shared agent, one that ended included; null when unknown. */
+  setSidebarOrder(environmentId: string, sidebarOrder: number): 'unchanged' | 'changed' | null {
+    return (
+      setSharedBotHostSidebarOrder(this.store, environmentId, sidebarOrder) ??
+      this.ownersLeftHere()?.place(environmentId, sidebarOrder) ??
+      null
     )
+  }
+
+  /** A host's own answer to a call the paired path took to it. */
+  noteAnswer(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
+    if (this.ownersLeft.hear(environmentId, method, response)) {
+      this.publish()
+    }
   }
 
   /** The user opened the agent or is sending to it: a refused host is dialed now, not after its wait. */
@@ -268,6 +315,16 @@ export class SharedBotHosts {
 
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number, account: string | null): void {
+    // Signed out, an empty list says nothing of why.
+    if (account !== null) {
+      const listed = new Set(shares.map((share) => share.shareId))
+      this.listed()
+        .filter((entry) => !listed.has(entry.shareId))
+        .forEach((entry) =>
+          this.ownersLeft.shareEnded(entry, this.currentShares()?.get(entry.shareId))
+        )
+    }
+    this.ownersLeft.sharedAgain(shares)
     this.shares = this.offerWaits.applyMine(this.shares, shares)
     this.sharesAccount = account
     const { store, held, closeLink } = this
@@ -290,6 +347,9 @@ export class SharedBotHosts {
 
   /** Removes, without asking the cloud, what is kept for an account other than `account`; null, all. */
   async leaveOtherAccounts(account: string | null): Promise<void> {
+    if (account === null || account !== this.sharesAccount) {
+      this.ownersLeft.clear()
+    }
     this.shares = null
     this.sharesAccount = null
     await this.ready()
@@ -414,6 +474,7 @@ export class SharedBotHosts {
   }
 
   private readonly onAccountSwitched = (): void => {
+    this.ownersLeft.clear()
     if (this.deps.onlyAccount) {
       this.shares = null
       this.sharesAccount = null
@@ -437,9 +498,15 @@ export class SharedBotHosts {
           if (this.closingBatch > 0) {
             return
           }
+          if (previous === 'live') {
+            this.ownersLeft.linkDropped(entry.environmentId)
+          }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {
             void this.refresh()
+            clearTimeout(this.dropRead)
+            this.dropRead = setTimeout(() => void this.refresh(), DROP_READ_AGAIN_MS)
+            this.dropRead.unref?.()
           }
         }
       })

@@ -9,7 +9,12 @@ import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
 } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { AutomationRetryableStartError } from '../../automations/launch/automation-launch'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
+import {
+  AutomationRetryableStartError,
+  AutomationRunLaunchError
+} from '../../automations/launch/automation-launch'
+import { refusedSendFailureCode, wireRefusalFailureCode } from '../turns/bot-turn-failure-fields'
 import type {
   BotAutomationSessions,
   BotRunReconcile
@@ -31,6 +36,7 @@ import { runtimeBotGroups } from '../groups/bot-group-runtime'
 import { automationHome } from '../access/bot-conversation-acts-for'
 import { closeSupersededLooks } from '../look-around/bot-superseded-look-close'
 import { isBotSessionThreadLinked } from '../chats/bot-chat-replacement'
+import { teammateOf } from '../turns/bot-turn-audience'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 
 const MAX_TRACKED_AUTOMATIONS = 512
@@ -80,17 +86,22 @@ export function chatThatTookIt(sent: {
 }): BotRunSend {
   const { outcome } = sent
   if (outcome.kind === 'refused') {
+    const errorCode = wireRefusalFailureCode(outcome.refusal)
     if (wireRefusalIsTransientStartFailure(outcome.refusal)) {
-      throw new AutomationRetryableStartError(outcome.refusal.message)
+      throw new AutomationRetryableStartError(outcome.refusal.message, errorCode)
     }
-    throw new Error(outcome.refusal.message)
+    throw new AutomationRunLaunchError(automationRunCodedError(errorCode, outcome.refusal.message))
   }
   if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
     const message = outcome.submission.reason ?? "The bot's Chat did not take the prompt."
+    const errorCode = refusedSendFailureCode(
+      outcome.submission.rejection,
+      outcome.submission.reason
+    )
     if (dispatchRejectedByTransientStartFailure(outcome.submission)) {
-      throw new AutomationRetryableStartError(message)
+      throw new AutomationRetryableStartError(message, errorCode)
     }
-    throw new Error(message)
+    throw new AutomationRunLaunchError(automationRunCodedError(errorCode, message))
   }
   return {
     sessionId: sent.sessionId,
@@ -159,7 +170,7 @@ export function botAutomationSessions(
       const delivering = (): boolean => {
         const kept = beforeDelivery?.() ?? true
         if (kept) {
-          run?.admitted?.(send)
+          void run?.admitted?.(send)
         }
         return kept
       }
@@ -184,7 +195,9 @@ export function botAutomationSessions(
         )
       }
       if (!chat) {
-        throw new Error(botChatGone(bot.name, chatId))
+        throw new AutomationRunLaunchError(
+          automationRunCodedError('botChatUnavailable', botChatGone(bot.name, chatId))
+        )
       }
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
     },
@@ -220,7 +233,7 @@ export function runtimeBotAutomationSessions(
     homeOf: (bot, target) => {
       const refusal = automationPersonRefusal(runtime, bot, target)
       if (refusal) {
-        throw new Error(refusal)
+        throw new AutomationRunLaunchError(automationRunCodedError('botAccessLost', refusal))
       }
       return automationHome(runtime, bot, target)
     }
@@ -246,9 +259,10 @@ export function runtimeBotAutomationSessions(
 export function automationPersonRefusal(
   runtime: OrcaRuntimeService,
   bot: Pick<Bot, 'id' | 'shares'>,
-  target: Pick<AutomationBotTarget, 'home'> | undefined
+  target: Pick<AutomationBotTarget, 'home' | 'isFor'> | undefined
 ): string | null {
-  const accountId = target?.home
+  // A helper's names its person without their Home. Only whoever has the bot through a team is asked about.
+  const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor, true)?.accountId)
   const throughTeam = bot.shares?.some(
     (share) =>
       share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)

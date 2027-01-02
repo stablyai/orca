@@ -1,5 +1,6 @@
 // The desktop's Request access wording, from the shared table, for the phone's bot sheet.
 import type { BotAccessHost } from '#shared/bots/access/bot-access-copy'
+import { gitHubReachCopy } from '#shared/bots/access/bot-access-copy'
 import { accessRequestIdentity, accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import {
@@ -90,6 +91,8 @@ export type PhoneAccessGrant = {
   /** What the connector goes by there, e.g. Feishu for a Lark app of that region. */
   service?: string
   connector: BotAccessConnector
+  /** The account the bot works as on GitHub, where its host says. */
+  gitHubAs?: string | null
   workspace: string | null
   /** A person already on the list, or a teammate, can approve too. */
   invited?: boolean
@@ -141,7 +144,7 @@ export function accessDecisionCopy(
   const scope = botAccessScope(grant.people)
   const { tone, rows } = botAccessConfirm({
     permission: botStartingPermission(bot, null),
-    connector: grant.connector,
+    connector: grant.gitHubAs === null ? null : grant.connector,
     // Unknown counts, as on the desktop: the phone can't read which Google areas are on.
     google: bot.google === true
   })
@@ -192,7 +195,12 @@ export function accessDecisionCopy(
           return {
             kind: row.kind,
             connector: row.connector,
-            text: mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
+            text:
+              row.connector === 'github' && grant.gitHubAs
+                ? mobileBotAccessCopy(t, gitHubReachCopy(grant.gitHubAs), {
+                    account: grant.gitHubAs
+                  })
+                : mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
           }
       }
     })

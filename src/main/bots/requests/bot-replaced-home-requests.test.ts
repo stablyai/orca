@@ -186,6 +186,11 @@ function request(
   return id
 }
 
+const patchRecord = (id: string, patch: object) =>
+  db.db
+    .prepare('UPDATE bot_requests SET record=json_patch(record,?) WHERE message_id=?')
+    .run(JSON.stringify(patch), id)
+
 async function replaceHome(next: OrcaSessionId): Promise<void> {
   const replaced = home
   home = next
@@ -195,6 +200,9 @@ async function replaceHome(next: OrcaSessionId): Promise<void> {
 
 const mailTo = (sessionId: OrcaSessionId) =>
   db.inbox.getAllMessagesForHandle(formatOrcaSessionAddress(sessionId))
+
+const outcomesOf = (ids: string[]) =>
+  ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))
 
 const askerTold = () => db.inbox.getAllMessagesForHandle(asker).map(({ body }) => body)
 
@@ -214,10 +222,7 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   await replaceHome(NEW_HOME)
 
   expect(askerTold()).toEqual([])
-  expect([read, pointed].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
-    null,
-    null
-  ])
+  expect(outcomesOf([read, pointed])).toEqual([null, null])
   const [readRow, pointedRow, notice, ...rest] = mailTo(NEW_HOME).toSorted(
     (a, b) => a.sequence - b.sequence
   )
@@ -299,18 +304,15 @@ function handoffRun(coordinatorOrcaSessionId: OrcaSessionId) {
 
 function limitedHandoff(ids: string[], target?: string) {
   const runId = target === 'run' ? handoffRun(OLD_HOME) : undefined
-  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff', runId) }))
+  ids.forEach((id) => request(id, OLD_HOME, 'handoff', runId))
   db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
   if (target?.startsWith('room')) {
-    db.db
-      .prepare(
-        "UPDATE bot_requests SET record=json_set(record,'$.group',json_object('id','room','name','Room'))"
-      )
-      .run()
+    ids.forEach((id) => patchRecord(id, { group: { id: 'room', name: 'Room' } }))
   }
-  const opener = {
-    itemId: 'mail',
-    body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
+  const mail = (itemId: string, mailIds: string[]) => {
+    const messages = mailIds.map((messageId) => ({ messageId }))
+    const from = { orchestration: { message: 'mail-notice', messages } }
+    return { itemId, body: { kind: 'message', from } }
   }
   let notice: Notice = 'held'
   let ended = false
@@ -324,11 +326,12 @@ function limitedHandoff(ids: string[], target?: string) {
     }
   }
   let changed: ((sessionId?: string) => void) | undefined
-  const failure = {
+  const row = { revision: 1, observedAt: 1 }
+  const failure = (id = 'a') => ({
     sessionId: OLD_HOME,
     kind: 'turn' as const,
     agent: 'codex',
-    id: 'a',
+    id,
     outcome: 'failure' as const,
     read: async () => ({
       sessionId: OLD_HOME,
@@ -336,23 +339,16 @@ function limitedHandoff(ids: string[], target?: string) {
       submissions: [],
       items: [
         {
-          itemId: 'a',
-          revision: 1,
+          ...row,
+          itemId: id,
           sequence: 1,
-          observedAt: 1,
-          body: {
-            kind: 'turn' as const,
-            turnId: 'a',
-            state: 'completed' as const,
-            outcome: 'failure' as const
-          }
+          body: { kind: 'turn', turnId: id, state: 'completed', outcome: 'failure' } as const
         },
         {
-          itemId: 'error',
-          revision: 1,
+          ...row,
+          itemId: target === 'exit row' && id === 'c' ? 'orca:provider-exit%3Achat' : 'error',
           sequence: 2,
-          observedAt: 1,
-          turnScope: { kind: 'turn' as const, turnItemId: 'a' },
+          turnScope: { kind: 'turn' as const, turnItemId: id },
           body: {
             kind: 'status' as const,
             ...agentSessionFailureWords(
@@ -363,10 +359,11 @@ function limitedHandoff(ids: string[], target?: string) {
         }
       ]
     })
-  }
+  })
   let latestTurn = { turnId: 'person', state: 'completed' }
   let waitingAnswer: unknown
-  const extraTurns = new Map<string, typeof opener>()
+  const mailTurns = new Map([['a', mail('mail', ids)]])
+  let third: { state: string; outcome?: string } | undefined
   const reads = {
     operationWindow: async () => ({ snapshot: { items: [] }, complete: true }),
     input: async () => ({
@@ -376,34 +373,34 @@ function limitedHandoff(ids: string[], target?: string) {
         { kind: 'waiting-person', answer: waitingAnswer }
       ]
     }),
-    turnAttribution: async (id: string) =>
-      id === 'a'
-        ? { opener, messages: [opener] }
-        : id === 'b'
-          ? { opener: next, messages: [next] }
-          : extraTurns.has(id)
-            ? { opener: extraTurns.get(id)!, messages: [extraTurns.get(id)!] }
-            : { messages: [] },
-    acceptedSendOfRow: async () => ({ continuesTurnItemId: 'a' }),
-    requestFailure: failure.read,
-    automationRun: async () => ({
-      submissions: [{ clientMessageId: 'next', dispatchState: 'accepted', providerItemId: null }],
-      items: [
-        {
-          itemId: 'b',
-          body: {
-            kind: 'turn',
-            turnId: 'b',
-            userItemId: 'orca:next',
-            state: target === 'quit' ? 'interrupted' : 'completed',
-            outcome: target === 'quit' ? undefined : 'failure'
+    turnAttribution: async (id: string) => {
+      const own = { b: next, c: { ...next, itemId: 'third' } }[id]
+      const messages = [own, mailTurns.get(id)].filter((message) => message !== undefined)
+      return { opener: messages[0], messages }
+    },
+    // Each later Continue names the first limited turn.
+    acceptedSendOfRow: async (itemId: string) =>
+      itemId === 'mail' ? null : { continuesTurnItemId: 'a', clientMessageId: itemId },
+    requestFailure: async (_kind: string, id: string) => failure(id).read(),
+    automationRun: async (clientMessageId: string) => {
+      const turnId = clientMessageId === 'third' ? 'c' : 'b'
+      const ended =
+        target === 'quit' ? { state: 'interrupted' } : { state: 'completed', outcome: 'failure' }
+      const turn = turnId === 'c' ? third : ended
+      return {
+        submissions: [{ clientMessageId, dispatchState: 'accepted', providerItemId: null }],
+        items: [
+          {
+            itemId: turnId,
+            body: { kind: 'turn', turnId, userItemId: `orca:${clientMessageId}`, ...turn }
           }
-        }
-      ]
-    }),
-    turnContinuation: async ([turn]: string[]) =>
-      turn === 'a' && (target === 'linked failure after restart' || target === 'quit')
-        ? { clientMessageId: 'next', dispatchState: 'accepted' }
+        ]
+      }
+    },
+    turnContinuation: async (turns: string[]) =>
+      turns.includes('a') &&
+      (third || target === 'linked failure after restart' || target === 'quit')
+        ? { clientMessageId: third ? 'third' : 'next', dispatchState: 'accepted' }
         : refused
           ? { clientMessageId: 'next', dispatchState: 'rejected' }
           : null
@@ -453,16 +450,16 @@ function limitedHandoff(ids: string[], target?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
-    finish: async (turnId: string, newest = turnId) => {
+    finish: async (turnId: string, newest = turnId, awaitingUser?: true) => {
       latestTurn = { turnId: newest, state: newest === turnId ? 'completed' : 'running' }
-      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success' })
+      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success', awaitingUser })
     },
     withMailTurn: (turnId: string, mailIds: string[]) => {
-      const messages = mailIds.map((messageId) => ({ messageId }))
-      extraTurns.set(turnId, {
-        itemId: `u-${turnId}`,
-        body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
-      })
+      mailTurns.set(turnId, mail(`u-${turnId}`, mailIds))
+    },
+    thirdAccount: (state: string, outcome?: string) => {
+      ended = true
+      third = { state, outcome }
     },
     setWaitingPerson: (value: unknown) => {
       waitingAnswer = value
@@ -470,17 +467,17 @@ function limitedHandoff(ids: string[], target?: string) {
     overtaken: async (unreadable: boolean) => {
       const turn = { superseded: AbortSignal.abort(), runIfCurrent: async () => {} }
       await settleBotRequestFailure(runtime, {
-        ...failure,
+        ...failure(),
         turn,
-        read: async () =>
-          unreadable
-            ? null
-            : { ...(await failure.read()), items: (await failure.read()).items.slice(0, 1) }
+        read: async () => {
+          const found = await failure().read()
+          return unreadable ? null : { ...found, items: found.items.slice(0, 1) }
+        }
       })
     },
     fail: async (value: Notice, id = 'a') => {
       notice = value
-      await settleBotRequestFailure(runtime, { ...failure, id })
+      await settleBotRequestFailure(runtime, failure(id))
     },
     end: async (story: string) => {
       ended = true
@@ -499,8 +496,18 @@ function limitedHandoff(ids: string[], target?: string) {
   }
 }
 
-it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
-  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
+const expectAnsweredEnded = () =>
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeTruthy()
+
+it.each(['a', 'idle'])('settles superseded handoffs only at an idle end: %s', async (end) => {
+  const { finish, setWaitingPerson } = limitedHandoff([
+    'msg_first',
+    'msg_answered',
+    'msg_passed_on'
+  ])
+  request('msg_parent', NEW_HOME, 'handoff')
+  // Asked from another conversation, so it has no card that would keep an end silent.
+  patchRecord('msg_passed_on', { answersRequest: 'msg_parent', askedInConversation: 'other' })
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
   await finish('person', 'newer')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
@@ -509,10 +516,17 @@ it('settles a superseded handoff only at the latest idle end, including answered
 
   await finish('newer')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
-  // Card-backed handoffs settle passively, without waking the sender.
+  expectAnsweredEnded()
+  // A passed-on handoff waits only while the request it answers is open.
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBeNull()
+  db.botRequestOutcomes.recordBotAnswer('msg_parent')
+  setWaitingPerson({})
+  await finish(end, end, end === 'a' || undefined)
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBeNull()
+  setWaitingPerson(undefined)
+  await finish(end)
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_passed_on')).toBe('unanswered')
+  // These settle passively, without waking the sender.
   expect(askerTold()).toEqual([])
 })
 
@@ -530,9 +544,7 @@ it('recovers superseded handoffs only for Runs the chat still coordinates', asyn
 
   await finish('person')
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
+  expectAnsweredEnded()
   expect(db.botRequestOutcomes.getBotRequestOutcome(stale)).toBeNull()
   expect(db.botRequestOutcomes.getBotRequestOutcome(other)).toBeNull()
   expect(askerTold()).toEqual([])
@@ -577,9 +589,7 @@ it.each(['creator', 'coordinator'])(
     })
     await finish('idle')
     expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-      expect.any(String)
-    )
+    expectAnsweredEnded()
   }
 )
 
@@ -609,11 +619,8 @@ it('closes a long-forgotten handoff without asking its sender to redo it', async
     .run()
   await finish('person')
   // Ended here only, the paired sender's own copy would stay open for good.
-  expect(
-    ['msg_old', 'msg_peer', 'msg_recent'].map((id) =>
-      db.botRequestOutcomes.getBotRequestOutcome(id)
-    )
-  ).toEqual(['unanswered', null, 'unanswered'])
+  expect(outcomesOf(['msg_old', 'msg_recent'])).toEqual(['unanswered', 'unanswered'])
+  expect(outcomesOf(['msg_peer'])).toEqual([null])
   expect(db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)).toEqual([
     'msg_recent'
   ])
@@ -635,11 +642,7 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
     'msg_open',
     'msg_answered'
   ])
-  db.db
-    .prepare(
-      "UPDATE bot_requests SET record = json_set(record, '$.fromWorker', json('true')) WHERE message_id = 'msg_open'"
-    )
-    .run()
+  patchRecord('msg_open', { fromWorker: true })
   db.botRequestOutcomes.recordBotAnswer('msg_answered')
   const runId = handoffRun(OLD_HOME)
   const report = db.messages.insertMessage({
@@ -724,9 +727,7 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
   await finish('report')
   const notices = () => db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
-  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-    expect.any(String)
-  )
+  expectAnsweredEnded()
   expect(notices()).toEqual(['msg_open'])
   // A restart and repeated settlement of the same turn never sends a second notice.
   await end('restart')
@@ -734,20 +735,35 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
   expect(notices()).toEqual(['msg_open'])
 })
 
-it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {
+it.each([
+  ['b', 'completed', 'failure'],
+  ['c', 'completed', 'failure'],
+  ['c', 'interrupted', undefined],
+  ['c', 'interrupted', undefined, 'exit row'],
+  ['c', 'completed', 'success']
+])('keeps two handoffs until turn %s is %s: %s', async (last, state, outcome, row?: string) => {
   const ids = ['msg_a', 'msg_b']
-  const { fail } = limitedHandoff(ids)
+  const { fail, finish, withMailTurn, thirdAccount } = limitedHandoff(['msg_a'], row)
   await fail('held')
   await fail('moved')
+  request('msg_b', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered(['msg_b'], { kind: 'session', sessionId: OLD_HOME })
+  withMailTurn('b', ['msg_b'])
+  if (last === 'c') {
+    await fail('moved', 'b')
+    thirdAccount('running')
+    await recheckBotHandoffs(runtime, db)
+  }
   expect(askerTold()).toEqual([])
-  expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([null, null])
+  expect(outcomesOf(ids)).toEqual([null, null])
   db.botRequestOutcomes.recordBotAnswer(ids[0]!)
-  await fail(undefined, 'b')
-  expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
-    'answered',
-    'unanswered'
-  ])
-  expect(askerTold()).toHaveLength(1)
+  if (last === 'c') {
+    thirdAccount(state, outcome)
+  }
+  const end = () => (outcome === 'success' ? finish(last) : fail(undefined, last))
+  await (row ? recheckBotHandoffs(runtime, db) : end())
+  expect(outcomesOf(ids)).toEqual(['answered', 'unanswered'])
+  expect(askerTold()).toHaveLength(outcome === 'success' ? 0 : 1)
 })
 
 it('drops a superseded limit before it closes the handoff', async () => {
@@ -775,11 +791,7 @@ it.each(['quit', 'restart', 'unreadable first', 'room hold'])(
     const { fail, end } = limitedHandoff(['msg_a'], story)
     if (story === 'unreadable first') {
       request('msg_0', NEW_HOME, 'handoff')
-      db.db
-        .prepare(
-          "UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn','z') WHERE message_id='msg_0'"
-        )
-        .run(NEW_HOME)
+      patchRecord('msg_0', { limitSession: NEW_HOME, limitTurn: 'z' })
     }
     await fail(story === 'quit' ? 'moved' : 'held')
     if (story !== 'room hold') {
@@ -838,12 +850,7 @@ it.each([
         await end(story)
       }
     }
-    await vi.waitFor(() =>
-      expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
-        'unanswered',
-        'unanswered'
-      ])
-    )
+    await vi.waitFor(() => expect(outcomesOf(ids)).toEqual(['unanswered', 'unanswered']))
     const replies = db.inbox
       .getAllMessagesForHandle(asker)
       .flatMap((m) => (m.reply_to ? [m.reply_to] : []))

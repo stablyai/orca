@@ -6,6 +6,17 @@ import {
   type RichMarkdownTableAction
 } from '../tables/rich-markdown-table-actions'
 import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
+import { isRichMarkdownBlockInsertDisabled } from './rich-markdown-slash-command-primitives'
+
+const CELL_BLOCKED_COMMANDS = [
+  'code-block',
+  'divider',
+  'heading-1',
+  'heading-2',
+  'heading-3',
+  'heading-4',
+  'heading-5'
+] as const
 
 export function isRichMarkdownTableContextCommand(
   command: RichMarkdownContextMenuCommandPayload['command']
@@ -51,6 +62,10 @@ export function runRichMarkdownContextCommand({
     } catch {
       return
     }
+  }
+  const block = CELL_BLOCKED_COMMANDS.find((id) => id === command)
+  if (block && isRichMarkdownBlockInsertDisabled(editor, block)) {
+    return
   }
   switch (command) {
     case 'add-link':

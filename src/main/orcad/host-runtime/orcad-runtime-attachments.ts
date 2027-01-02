@@ -1,4 +1,3 @@
-import type { OpenAccountBrowser } from '../../orca-profiles/cloud-console/cloud-console-link'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -6,10 +5,14 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { installOrcadRelayAndAccount } from '../orcad-orca-account'
+import { installOrcadRelayAndAccount, type DesktopAccountBrowsers } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
+import {
+  registerAgentCliConsent,
+  unregisterAgentCliConsent
+} from '../../runtime/host-runtime-capabilities'
 
 /** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
@@ -31,10 +34,15 @@ export async function attachOrcadRuntimeServices(args: {
   store: Store
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  openBrowser?: OpenAccountBrowser
+  host: { browsers?: DesktopAccountBrowsers; desktopProfile?: boolean }
   attachAccounts: () => void
+  /** Settles once the server published its port. */
+  serving: Promise<void>
 }): ReturnType<typeof installOrcadRelayAndAccount> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Register before RPC starts so early status reads already advertise CLI consent and receipt capabilities.
+  registerAgentCliConsent(runtime, store, Boolean(args.host.desktopProfile))
+  registerCleanup(() => unregisterAgentCliConsent(runtime))
   // Open existing assignments before attaching the status store can restart a limited worker.
   await loadStoredBotGroups(runtime)
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
@@ -66,7 +74,7 @@ export async function attachOrcadRuntimeServices(args: {
   installHostPRCache(store, runtime)
   const { installOrcadEmulatorBridge } = await import('./orcad-emulator-bridge')
   installOrcadEmulatorBridge(runtime, registerCleanup)
-  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.openBrowser)
+  const services = await installOrcadRelayAndAccount(runtime, registerCleanup, args.host.browsers)
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,
@@ -89,7 +97,7 @@ export async function attachOrcadRuntimeServices(args: {
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
-  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
+  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath, args.serving))
   return services
 }
 

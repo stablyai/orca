@@ -3,7 +3,12 @@
 import { automationWebhookTrigger, EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { Bot } from '#shared/bot-types'
 import { hookIdOfRule } from '#shared/connector-webhook-contract'
-import type { ComposioIngress } from '../../../../../composio/composio-events-ingress'
+import type { Automation } from '#shared/automations/automation-definition'
+import { BotFolderRefused } from '../../../../../bots/move/bot-move-folder'
+import {
+  ComposioIngressStore,
+  type ComposioIngress
+} from '../../../../../composio/composio-events-ingress'
 import type { RuntimeCommandsPart } from '../../../../construction/runtime-commands-part'
 import { InvalidArgumentError } from '../../../core'
 
@@ -47,4 +52,15 @@ export async function createComposioIngress(
     throw new Error('Orca couldn’t make the Composio events hook. Try again.')
   }
   return { automationId: automation.id, hookId }
+}
+
+/** The hook would go along with its bot, and the other bots here would hear of no event any more. */
+export async function assertNoComposioEvents(
+  automations: readonly Automation[],
+  botId: string
+): Promise<void> {
+  const shared = await new ComposioIngressStore().automationIds()
+  if (automations.some(({ id, bot }) => bot?.botId === botId && shared.has(id))) {
+    throw new BotFolderRefused('invalid', 'composio')
+  }
 }

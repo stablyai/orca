@@ -28,6 +28,9 @@ export type OrchestrationSessionWorker = {
   /** The agent the worker runs, e.g. `claude` or `codex`; null when the host never named one. */
   agent: string | null
   state: OrchestrationSessionWorkerState
+  /** The Dispatch's transitional lifecycle phase while open (`starting` or `stopping`); absent
+   *  once ready or settled, and absent from older hosts. */
+  phase?: 'starting' | 'stopping'
   /** The agent's own reported state while its process is live; `unknown` without a fresh report.
    *  Absent from older hosts. */
   activity?: OrchestrationSessionWorkerActivity

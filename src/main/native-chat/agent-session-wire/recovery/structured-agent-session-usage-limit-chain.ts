@@ -113,6 +113,8 @@ export type HostUsageLimitFailedContinue = {
   resetsAt?: number
   /** Latest failed continuation turn id when the onward failure ended a turn. */
   turnItemId?: string
+  /** The account that turn ran on; a queued message can restart the agent before the next move. */
+  launchAccount?: AgentSessionLaunchedAccount
   /** With `'signed-out'`: the login works, but its account has no plan. */
   noSubscription?: NoSubscriptionStop
 }
