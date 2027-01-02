@@ -97,10 +97,11 @@ export class RuntimeLinearCommandBase {
     signal?.throwIfAborted()
     const link = getLinearCurrentIssueFromWorktree(worktree)
     if (!link.workspaceId) {
+      // Sign-ins that can't be read leave the link its address; a team's bot needs none of them.
       const backfill = await resolveLegacyLinearLinkWorkspace(
         worktree.linkedLinearIssue ?? '',
         worktree.linkedLinearIssueOrganizationUrlKey
-      )
+      ).catch(() => undefined)
       if (backfill?.workspaceId) {
         // The answer still serves this lookup; persisting it waits out a WSL move. Folder workspaces keep links on their own row, not in worktree metadata.
         if (
