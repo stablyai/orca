@@ -23,7 +23,7 @@ import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launc
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import {
   useAgentPickerInventoryEntries,
@@ -70,7 +70,7 @@ function filterCustomAgentMenuRows(
   if (mode === 'select' || model?.state !== 'settled') {
     return []
   }
-  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const words = toSearchWords(query)
   return model.rows.filter((row) => {
     if (
       (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
@@ -78,13 +78,13 @@ function filterCustomAgentMenuRows(
     ) {
       return false
     }
-    if (!searchQuery.lower) {
+    if (words.length === 0) {
       return true
     }
     const label = foldSearchText(rowLabel(row, t))
-    return (
-      includesComposedSearchText(label, searchQuery) ||
-      includesComposedSearchText(foldSearchText(row.agent), searchQuery)
+    const agent = foldSearchText(row.agent)
+    return words.every(
+      (word) => includesComposedSearchText(label, word) || includesComposedSearchText(agent, word)
     )
   })
 }
