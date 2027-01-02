@@ -2325,6 +2325,11 @@
         "running": "Schließen eines laufenden Chats oder Terminals",
         "chat": "Löschen eines Chats",
         "phone": "Entfernen eines Smartphones",
+        "forceDelete": "Erzwungenes Löschen eines Arbeitsbereichs",
+        "forceDeleteHelp": "Nicht committete Änderungen gehen verloren.",
+        "preservedBranch": "Löschen eines beibehaltenen Branches",
+        "codexReset": "Zurücksetzen eines Codex-Limits",
+        "codexResetHelp": "Dafür wird ein Credit zum Zurücksetzen verbraucht.",
         "thread": "Löschen eines Threads"
       },
       "pages": {

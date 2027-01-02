@@ -1323,6 +1323,11 @@
         "running": "关闭运行中的聊天或终端",
         "chat": "删除聊天",
         "phone": "移除手机",
+        "forceDelete": "强制删除工作区",
+        "forceDeleteHelp": "其未提交的更改将会丢失",
+        "preservedBranch": "删除保留的分支",
+        "codexReset": "重置 Codex 限额",
+        "codexResetHelp": "会使用一次重置额度",
         "thread": "删除对话"
       },
       "pages": {

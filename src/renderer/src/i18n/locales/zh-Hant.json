@@ -3333,6 +3333,11 @@
         "running": "關閉執行中的聊天或終端機",
         "chat": "刪除聊天",
         "phone": "移除手機",
+        "forceDelete": "強制刪除工作區",
+        "forceDeleteHelp": "其未提交的變更將遺失。",
+        "preservedBranch": "刪除保留的分支",
+        "codexReset": "重設 Codex 限額",
+        "codexResetHelp": "會使用一次重設額度。",
         "thread": "刪除討論串"
       },
       "pages": {

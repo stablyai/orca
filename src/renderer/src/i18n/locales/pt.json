@@ -3621,6 +3621,11 @@
         "running": "Fechar um chat ou terminal em execução",
         "chat": "Excluir um chat",
         "phone": "Remover um celular",
+        "forceDelete": "Forçar a exclusão de um espaço de trabalho",
+        "forceDeleteHelp": "As alterações não commitadas são perdidas.",
+        "preservedBranch": "Excluir uma branch preservada",
+        "codexReset": "Redefinir um limite do Codex",
+        "codexResetHelp": "Usa um crédito de redefinição.",
         "thread": "Excluir uma thread"
       },
       "pages": {

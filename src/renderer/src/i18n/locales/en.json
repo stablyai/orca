@@ -2384,6 +2384,11 @@
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
         "phone": "Removing a phone",
+        "forceDelete": "Force deleting a workspace",
+        "forceDeleteHelp": "Its uncommitted changes are lost.",
+        "preservedBranch": "Deleting a preserved branch",
+        "codexReset": "Resetting a Codex limit",
+        "codexResetHelp": "It uses one reset credit.",
         "thread": "Deleting a thread"
       },
       "pages": {

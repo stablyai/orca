@@ -1810,6 +1810,11 @@
         "running": "Cerrar un chat o terminal en ejecución",
         "chat": "Eliminar un chat",
         "phone": "Quitar un teléfono",
+        "forceDelete": "Forzar la eliminación de un espacio de trabajo",
+        "forceDeleteHelp": "Se pierden sus cambios sin confirmar.",
+        "preservedBranch": "Eliminar una rama conservada",
+        "codexReset": "Reiniciar un límite de Codex",
+        "codexResetHelp": "Usa un crédito de reinicio.",
         "thread": "Eliminar un hilo"
       },
       "pages": {

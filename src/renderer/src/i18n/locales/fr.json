@@ -2590,6 +2590,11 @@
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
         "chat": "Suppression d'un chat",
         "phone": "Retrait d'un téléphone",
+        "forceDelete": "Suppression forcée d'un espace de travail",
+        "forceDeleteHelp": "Ses modifications non commitées sont perdues.",
+        "preservedBranch": "Suppression d'une branche conservée",
+        "codexReset": "Réinitialisation d'une limite de Codex",
+        "codexResetHelp": "Un crédit de réinitialisation est utilisé.",
         "thread": "Suppression d’un fil"
       },
       "pages": {

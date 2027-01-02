@@ -2725,6 +2725,11 @@
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
         "chat": "Sohbet silme",
         "phone": "Bir telefonu kaldırma",
+        "forceDelete": "Bir çalışma alanını zorla silme",
+        "forceDeleteHelp": "Commit'lenmemiş değişiklikleri kaybolur.",
+        "preservedBranch": "Korunan bir branch'i silme",
+        "codexReset": "Bir Codex sınırını sıfırlama",
+        "codexResetHelp": "Bir sıfırlama kredisi kullanılır.",
         "thread": "İleti dizisi silme"
       },
       "pages": {

@@ -1753,6 +1753,11 @@
         "running": "실행 중인 채팅 또는 터미널 닫기",
         "chat": "채팅 삭제",
         "phone": "휴대폰 제거",
+        "forceDelete": "워크스페이스 강제 삭제",
+        "forceDeleteHelp": "커밋되지 않은 변경 사항이 손실됩니다.",
+        "preservedBranch": "보존된 브랜치 삭제",
+        "codexReset": "Codex 한도 재설정",
+        "codexResetHelp": "재설정 크레딧 1개를 사용합니다.",
         "thread": "스레드 삭제"
       },
       "pages": {

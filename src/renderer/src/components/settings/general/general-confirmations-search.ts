@@ -71,6 +71,46 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       )
     ])
   },
+  forceDelete: {
+    title: translate('settings.general.confirmations.forceDelete', 'Force deleting a workspace'),
+    description: translate(
+      'settings.general.confirmations.forceDeleteHelp',
+      'Its uncommitted changes are lost.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.84c67d0108', 'delete'],
+      ['auto.components.settings.general.search.df10666259', 'worktree'],
+      ['auto.components.settings.general.search.7baf524b04', 'workspace'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
+      ['auto.components.settings.general.search.7e9b556873', 'skip'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before'],
+      translate('workspaceDeletion.alwaysForceDelete', 'Always force delete')
+    ])
+  },
+  preservedBranch: {
+    title: translate(
+      'settings.general.confirmations.preservedBranch',
+      'Deleting a preserved branch'
+    ),
+    description: translate(
+      'workspaceDeletion.preservedBranchDescription',
+      "Git couldn't safely delete it."
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.84c67d0108', 'delete'],
+      ['auto.components.settings.auto.rename.branch.search.9319bd9827', 'branch'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
+      ['auto.components.settings.general.search.7e9b556873', 'skip'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before'],
+      translate('workspaceDeletion.alwaysForceDeleteBranches', 'Always delete preserved branches')
+    ])
+  },
   thread: {
     id: 'general-skip-delete-thread-confirm',
     title: translate('settings.general.confirmations.thread', 'Deleting a thread'),
@@ -150,6 +190,22 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
     title: translate('settings.general.confirmations.phone', 'Removing a phone'),
     keywords: searchKeywords([
       ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
+      ['auto.components.settings.general.search.7e9b556873', 'skip'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before']
+    ])
+  },
+  codexReset: {
+    title: translate('settings.general.confirmations.codexReset', 'Resetting a Codex limit'),
+    description: translate(
+      'settings.general.confirmations.codexResetHelp',
+      'It uses one reset credit.'
+    ),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.accounts.search.70d1b8def5', 'codex'],
       ['auto.components.settings.general.search.9f8558233a', 'confirm'],
       ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
       ['auto.components.settings.general.search.7e9b556873', 'skip'],
