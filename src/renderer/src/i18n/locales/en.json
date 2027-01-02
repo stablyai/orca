@@ -1867,6 +1867,10 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "minimizeToTaskbarOnClose": {
+        "title": "Minimize to taskbar on close",
+        "description": "Close the window to keep Orca running in the taskbar."
       }
     },
     "browser": {

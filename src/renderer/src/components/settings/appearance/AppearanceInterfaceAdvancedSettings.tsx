@@ -26,6 +26,7 @@ export function AppearanceInterfaceAdvancedSettings({
   const titlebarEntry = getTitlebarEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
+  const taskbarEntry = getSystemTrayEntries({ showSystemTray: supportsSystemTray })[1]
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
@@ -79,7 +80,26 @@ export function AppearanceInterfaceAdvancedSettings({
             )}
             checked={settings.minimizeToTrayOnClose === true}
             onChange={() =>
-              updateSettings({ minimizeToTrayOnClose: !settings.minimizeToTrayOnClose })
+              updateSettings({
+                minimizeToTrayOnClose: !settings.minimizeToTrayOnClose,
+                minimizeToTaskbarOnClose: false
+              })
+            }
+          />
+        </SearchableSetting>
+      ) : null}
+
+      {taskbarEntry ? (
+        <SearchableSetting {...taskbarEntry} id="appearance-minimize-to-taskbar">
+          <SettingsSwitchRow
+            label={taskbarEntry.title}
+            description={taskbarEntry.description}
+            checked={settings.minimizeToTaskbarOnClose === true}
+            onChange={() =>
+              updateSettings({
+                minimizeToTaskbarOnClose: !settings.minimizeToTaskbarOnClose,
+                minimizeToTrayOnClose: false
+              })
             }
           />
         </SearchableSetting>

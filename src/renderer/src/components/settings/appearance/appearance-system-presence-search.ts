@@ -24,7 +24,26 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
       ['auto.components.settings.appearance.search.tray.notification', 'notification area'],
       ['auto.components.settings.appearance.search.tray.background', 'background']
     ])
-  }
+  },
+  ...(getRendererAppPlatform() === 'win32'
+    ? [
+        {
+          title: translate(
+            'settings.appearance.minimizeToTaskbarOnClose.title',
+            'Minimize to taskbar on close'
+          ),
+          description: translate(
+            'settings.appearance.minimizeToTaskbarOnClose.description',
+            'Close the window to keep Orca running in the taskbar.'
+          ),
+          keywords: searchKeywords([
+            ['auto.components.settings.appearance.search.tray.minimize', 'minimize'],
+            ['auto.components.settings.appearance.search.tray.close', 'close'],
+            ['auto.components.settings.appearance.search.e5bc35d59e', 'window']
+          ])
+        }
+      ]
+    : [])
 ])
 
 const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [

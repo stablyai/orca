@@ -64,6 +64,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **UI zoom** — under **Appearance → Interface**, adjust the desktop app’s UI scale.
 - **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
+- **Minimize to taskbar on close** — on Windows, keep Orca running in the taskbar when you close its window.
 - Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, and workspace disk scans). With paired servers, its Resources view opens with CPU and memory for each machine; select a machine to see its workspaces and processes.
 - **Usage percentages** — show provider limits as **Used** or **Remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
@@ -266,6 +267,7 @@ A missing line means the default.
 | `appearance.codeFontSmoothing`     | `"grayscale"`, `"native"` (macOS)                      | `"grayscale"` |
 | `appearance.reduceVisualEffects`   | `true`, `false`                                        | `false`       |
 | `appearance.showAppNameInTitleBar` | `true`, `false`                                        | `true`        |
+| `appearance.closeToTaskbar`        | `true`, `false` (Windows)                              | `false`       |
 | `sidebar.showTasks`                | `true`, `false`                                        | `true`        |
 | `sidebar.showAutomations`          | `true`, `false`                                        | `true`        |
 | `sidebar.showArtifacts`            | `true`, `false`                                        | `false`       |
