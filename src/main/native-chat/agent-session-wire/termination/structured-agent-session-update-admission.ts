@@ -1,4 +1,4 @@
-import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
+import { BOT_IS_MOVING, BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError,
@@ -42,10 +42,9 @@ export function assertChatNotPaused(
   founding?: AgentSessionConversationView
 ): void {
   const paused = context.deps.chatPaused?.(sessionId, founding)
-  if (paused === 'leaving') {
-    throw new AgentSessionRefusalError(
-      refuseUnclassified('execution_owner_reconciling', BOT_IS_MOVING)
-    )
+  if (paused === 'leaving' || paused === 'unavailable') {
+    const why = paused === 'leaving' ? BOT_IS_MOVING : BOT_IS_UNAVAILABLE
+    throw new AgentSessionRefusalError(refuseUnclassified('execution_owner_reconciling', why))
   }
   if (paused) {
     throw agentSessionRefusalError(

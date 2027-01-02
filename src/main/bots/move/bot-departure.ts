@@ -172,7 +172,7 @@ export function botDepartures(
     },
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
-        if (rowOf(move.botId)) {
+        if (rowOf(move.botId) || store().parts.bots.getBotOfferRow('botOldOwner', move.botId)) {
           throw new Error('bot_move_changed')
         }
         if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {

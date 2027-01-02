@@ -98,18 +98,15 @@ export function createConnectorCloud({
   const environment = getAppEnvironment()
   // With the people of a bot's team who have not answered yet: the cloud offers it to them.
   // Not those of another account than the one signed in here: the cloud knows them as that one's.
-  const notOurs = () => new Set(store.parts.bots.getBotOldOwners().map(([id]) => id))
-  const ourBots = () => {
-    const others = notOurs()
-    return others.size > 0 ? store.getBots().filter(({ id }) => !others.has(id)) : store.getBots()
-  }
   const ourTriggers = () => {
-    const others = notOurs()
+    const others = new Set(store.parts.bots.getBotOldOwners().map(([id]) => id))
     const ours = store.listAutomations().filter(({ bot }) => !bot || !others.has(bot.botId))
     return connectorTriggers(ours, (hookId) => webhooks.pausing(hookId))
   }
   const sharedBots = () =>
-    withTeamOffers(ourBots(), (id) => runtime.parts.bots.records.shareRoles.offeringTeam(id))
+    withTeamOffers(store.parts.bots.getOurBots(), (id) =>
+      runtime.parts.bots.records.shareRoles.offeringTeam(id)
+    )
   const purposes = new ConnectorBotPurposes({ bots: sharedBots })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.parts.bots.onBotsWritten(() => void purposes.refresh())
@@ -208,6 +205,7 @@ export function createConnectorCloud({
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
     onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
+    onAccountChanged: () => runtime.parts.bots.records.oldOwners.settle(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
       botGitHubOf(runtime.parts.bots).connects.drop()

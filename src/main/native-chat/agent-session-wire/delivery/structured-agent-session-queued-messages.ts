@@ -37,7 +37,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
-  chatPaused?: (sessionId: string) => boolean | 'leaving'
+  chatPaused?: (sessionId: string) => boolean | 'leaving' | 'unavailable'
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>

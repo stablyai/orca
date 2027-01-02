@@ -80,10 +80,13 @@ export async function sendToBot(
     return null
   }
   const { id, name } = found.bot
-  if (runtime.parts.bots.records.departures.leaving().has(id)) {
+  const { departures } = runtime.parts.bots.records
+  if (departures.leaving().has(id)) {
     throw new OrchestrationError(
       'runtime_unavailable',
-      `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+      departures.moving().has(id)
+        ? `${name} is moving to another computer. Nothing was sent. Send it again in a minute.`
+        : `${name} is unavailable. Nothing was sent. Try again later.`
     )
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
