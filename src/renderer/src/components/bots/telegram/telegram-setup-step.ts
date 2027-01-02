@@ -6,7 +6,7 @@ import {
   type ConnectorTelegramClaimResult,
   type ConnectorTelegramPairingPollResult,
   type ConnectorTelegramPairingStartResult
-} from '../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 
 import { formatQrCountdown, QR_COUNTDOWN_THRESHOLD_MS } from '../connectors/connector-qr-countdown'
 
@@ -106,7 +106,7 @@ export function telegramBotOpenUrl(botUsername: string): string {
   return `https://t.me/${encodeURIComponent(botUsername.replace(/^@+/, ''))}`
 }
 
-export type TelegramPollLoopResult =
+type TelegramPollLoopResult =
   | { ok: true; value: ConnectorTelegramPairingPollResult }
   | { ok: false; error: string }
 

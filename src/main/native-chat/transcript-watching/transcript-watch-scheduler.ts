@@ -9,7 +9,7 @@ type TranscriptWatchSchedulerOptions = {
   reconcile: () => Promise<void>
 }
 
-export type TranscriptWatchScheduler = {
+type TranscriptWatchScheduler = {
   scheduleEventDrain: () => void
   scheduleRetry: (delayMs: number) => boolean
   startReconciliation: () => void

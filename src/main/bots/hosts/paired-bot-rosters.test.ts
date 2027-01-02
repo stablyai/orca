@@ -5,7 +5,7 @@ import { readPairedBotRosters, type PairedBotServers } from './paired-bot-roster
 
 describe('readPairedBotRosters', () => {
   it('filters invalid ids/oversized names, cleans display fields, and falls back on unsafe server names', async () => {
-    const runtime: PairedBotServers = {
+    const orchestration: PairedBotServers = {
       listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name: 'Neil’s Mac' }],
       callOrchestrationWorkerServer: async () => ({
         bots: [
@@ -37,7 +37,7 @@ describe('readPairedBotRosters', () => {
       })
     }
 
-    const rosters = await readPairedBotRosters(runtime)
+    const rosters = await readPairedBotRosters(orchestration)
     expect(rosters).toHaveLength(1)
     const roster = rosters[0]!
     expect('bots' in roster).toBe(true)
@@ -57,5 +57,24 @@ describe('readPairedBotRosters', () => {
     const refusal = botNotFound('bot-1', [], [roster])
     expect(refusal.message).toContain('--on env-1 --to bot:bot-1')
     expect(refusal.message).not.toContain('\n')
+  })
+
+  it('keeps a bot on a custom ACP agent and drops one whose agent is not an agent ID', async () => {
+    const agents = ['claude', 'my-acp', 'bad agent\n\u001b[31mforged']
+    const rosters = await readPairedBotRosters({
+      listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name: 'Laptop' }],
+      callOrchestrationWorkerServer: async () => ({
+        bots: agents.map((agent, index) => ({
+          id: `bot-${index}`,
+          name: `Bot ${index}`,
+          agent,
+          paused: false,
+          specialty: null,
+          linked: []
+        }))
+      })
+    })
+
+    expect(rosters).toMatchObject([{ bots: [{ agent: 'claude' }, { agent: 'my-acp' }] }])
   })
 })

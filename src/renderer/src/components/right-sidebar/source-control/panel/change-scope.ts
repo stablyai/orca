@@ -3,10 +3,12 @@ import type {
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitStagingArea } from '#shared/git/status/git-status-types'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
@@ -116,17 +118,20 @@ export function filterHistoryCommits(
   items: readonly GitHistoryItem[],
   rawQuery: string
 ): readonly GitHistoryItem[] {
-  const query = rawQuery.trim()
-  if (!query) {
+  const words = toSearchWords(rawQuery)
+  if (words.length === 0) {
     return items
   }
-  const folded = toComposedSearchQuery(query)
-  return items.filter(
-    (item) =>
-      includesComposedSearchText(item.subject.toLowerCase(), folded) ||
-      item.id.startsWith(folded.lower) ||
-      (item.author !== undefined && includesComposedSearchText(item.author.toLowerCase(), folded))
-  )
+  return items.filter((item) => {
+    const subject = foldSearchText(item.subject)
+    const author = item.author !== undefined ? foldSearchText(item.author) : ''
+    return words.every(
+      (word) =>
+        includesComposedSearchText(subject, word) ||
+        item.id.startsWith(word.lower) ||
+        (author !== '' && includesComposedSearchText(author, word))
+    )
+  })
 }
 
 export function shortCommitId(item: GitHistoryItem): string {
@@ -140,7 +145,7 @@ export type ChangeScopeSummary = {
 }
 
 export function summarizeChangeScopeEntries(
-  entries: readonly { path: string; added?: number; removed?: number }[]
+  entries: readonly { path: string; added?: number; removed?: number; area?: GitStagingArea }[]
 ): ChangeScopeSummary {
   const paths = new Set<string>()
   let added = 0
@@ -148,11 +153,13 @@ export function summarizeChangeScopeEntries(
   let known = true
   for (const entry of entries) {
     paths.add(entry.path)
-    if (entry.added === undefined || entry.removed === undefined) {
+    // Why: an untracked text file's count has additions only; no removals is known, not unknown.
+    const rowRemoved = entry.removed ?? (entry.area === 'untracked' ? 0 : undefined)
+    if (entry.added === undefined || rowRemoved === undefined) {
       known = false
     } else {
       added += entry.added
-      removed += entry.removed
+      removed += rowRemoved
     }
   }
   return { files: paths.size, lines: known ? { added, removed } : null }

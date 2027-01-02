@@ -1,4 +1,5 @@
 import type { AppState, AppStoreSet } from '../../types'
+import { listRuntimeEnvironmentsForDisplay } from '../runtime-status/runtime-status-hydration'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -21,7 +22,7 @@ import {
 
 const MAX_CONCURRENT_REMOTE_SERVER_UPDATES = 2
 
-export type RemoteServerUpdateRuns = Pick<
+type RemoteServerUpdateRuns = Pick<
   RemoteServerUpdatesSlice,
   'refreshRemoteServerUpdates' | 'startRemoteServerUpdates'
 > & {
@@ -62,9 +63,11 @@ export function createRemoteServerUpdateRuns(
         ...(checkOptions ? { remoteServerUpdateCheckOptions: checkOptions } : {})
       })
       try {
-        const listed = await window.api.runtimeEnvironments.list()
-        const environments = listed.filter(isListedRemoteServer)
-        get().setRuntimeEnvironments(listed)
+        const listed = await listRuntimeEnvironmentsForDisplay(get)
+        const environments = listed?.filter(isListedRemoteServer) ?? []
+        if (listed) {
+          get().setRuntimeEnvironments(listed)
+        }
         const previous = get().remoteServerUpdates
         const initial = new Map(
           environments.map((environment) => {

@@ -8,7 +8,7 @@ import {
   parseDraftPane,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -18,11 +18,11 @@ import {
   getConnectionExecutionHostId,
   parseExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -36,7 +36,8 @@ import {
 export type NativeChatRuntimeSessionAttachmentOwner = {
   kind: 'runtime-session'
   environmentId: string
-  pairingRevision: number
+  /** Absent for a view of a teammate's workspace, which has no pairing to pin. */
+  pairingRevision?: number
   sessionId: string
 }
 
@@ -218,6 +219,7 @@ export type NativeChatStructuredAttachmentSession = {
   attachmentStagingScope?: string
   /** Null: the chat runs on this machine. */
   runtimeEnvironmentId: string | null
+  runtime?: 'local' | 'remote'
   /** The host has not confirmed this chat, so nothing can be uploaded into it. */
   sessionPending?: boolean
   sessionPendingNotice?: string
@@ -228,12 +230,9 @@ export function resolveNativeChatRuntimeSessionAttachmentOwner(session: {
   sessionId: string
   runtimeEnvironmentId: string
 }): NativeChatAttachmentOwner {
-  // Why: a relayed WSL host has no pairing of its own; its calls are pinned to its paired machine's.
-  const pairingRevision = getRuntimeEnvironmentRevision(
-    parseRelayedWslHostEnvironmentId(session.runtimeEnvironmentId)?.pairedEnvironmentId ??
-      session.runtimeEnvironmentId
-  )
-  if (pairingRevision === undefined) {
+  const pairingId = runtimeEnvironmentPairingId(session.runtimeEnvironmentId)
+  const pairingRevision = pairingId === null ? undefined : getRuntimeEnvironmentRevision(pairingId)
+  if (pairingId !== null && pairingRevision === undefined) {
     return { kind: 'not-ready' }
   }
   return {

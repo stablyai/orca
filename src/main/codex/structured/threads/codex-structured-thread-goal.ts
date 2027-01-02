@@ -21,7 +21,7 @@ type CodexThreadGoalRequest = {
   params: Record<string, unknown>
 }
 
-export function codexThreadGoalRequests(
+function codexThreadGoalRequests(
   threadId: string,
   change: AgentSessionThreadGoalChange,
   replacesGoal: boolean
@@ -116,7 +116,10 @@ export async function changeCodexThreadGoal(
       // Codex words a missing goal with internal ids; say it in the user's terms instead.
       if (change.kind === 'status') {
         throwIfSignalAborted(signal)
-        const missing = await codexThreadGoalMissing(session, timeoutMs)
+        const missing = await waitForPromiseWithSignal(
+          codexThreadGoalMissing(session, timeoutMs),
+          signal
+        )
         throwIfSignalAborted(signal)
         if (missing) {
           return { ok: false, rejected: AGENT_SESSION_GOAL_CONTROL_COPY.noGoal }
@@ -144,7 +147,16 @@ export async function changeCodexThreadGoalWithSettings(
     input.change.kind === 'set' ||
     (input.change.kind === 'status' && input.change.status === 'active')
   if (startsWork) {
-    const installed = await installCodexRequestedSettings(session, input, timeoutMs, current)
+    const installed = await installCodexRequestedSettings(
+      session,
+      {
+        ...input,
+        // Codex starts no goal work in Plan, so it must hear that the chat left it, never that it entered.
+        interactionMode: input.executionOptions?.interactionMode === 'plan' ? undefined : 'default'
+      },
+      timeoutMs,
+      current
+    )
     if (!installed.ok) {
       return { ok: false, rejected: installed.rejected }
     }

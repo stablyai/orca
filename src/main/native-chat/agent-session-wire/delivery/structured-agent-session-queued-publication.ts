@@ -17,18 +17,21 @@ import {
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
+import { isUnpickedAgentMail } from './structured-agent-session-queued-send-pick'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import {
   markLimitHeld,
   pauseOverUsageLimit,
   queuePauseUsageLimitCut
 } from './structured-agent-session-queued-gate'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
@@ -51,10 +54,29 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | null
 >
 
+type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+  /** Whether clients show the chat's background work as running. */
+  isMonitoring?: (sessionId: string) => boolean
+} & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
+
+/** An open worker task holds a card picked for another agent. Shown background work keeps it next, so clients name that wait. */
+function openTaskHoldsSwitch(
+  host: QueueSendGateHost,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  return (
+    record !== null &&
+    structuredAgentSessionSendSwitchesAgent(card.targetSelection?.agent, record.provider) &&
+    (host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+    host.hasOpenDispatch?.(record) === true &&
+    host.isMonitoring?.(record.sessionId) !== true
+  )
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: QueueSendGateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -79,12 +101,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
+    const { card } = answer.queue
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
 }
@@ -93,7 +117,7 @@ export function structuredQueueSendGate(
 function computePublishedQueuedMessages(
   rows: readonly QueuedMessageRow[],
   pauses: readonly DerivedQueuePause[],
-  publishTargetAgent: boolean
+  picksApply: boolean
 ): AgentSessionQueuedMessage[] {
   const published: AgentSessionQueuedMessage[] = []
   for (const row of rows) {
@@ -130,9 +154,10 @@ function computePublishedQueuedMessages(
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(returnedRejection ? { returnedRejection } : {}),
       ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
-        : {})
+      ...(picksApply && row.state === 'waiting' && !row.body.command && isUnpickedAgentMail(row)
+        ? { unpickedAgentMail: true as const }
+        : {}),
+      ...(picksApply && row.targetSelection ? { targetAgent: row.targetSelection.agent } : {})
     })
   }
   return published
@@ -145,6 +170,8 @@ type ListMemo = {
   list: AgentSessionQueuedMessage[]
   rows: QueuedMessageRow[]
   pauses: DerivedQueuePause[]
+  /** Mail the list leaves out while its check runs; 'due' once that check ended. */
+  leftOut?: 'checking' | 'due'
 }
 /** Stable identity avoids repeated serialization on token frames. */
 const listMemos = new WeakMap<AgentSessionJournal, ListMemo>()
@@ -213,20 +240,47 @@ function publishBatchBlock(
   return next
 }
 
-async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
+/** A check ended: the next list shows all. True when the last one left mail out. */
+export function showLeftOutMail(journal: AgentSessionJournal): boolean {
+  const memo = listMemos.get(journal)
+  if (memo?.leftOut === 'checking') {
+    memo.leftOut = 'due'
+  }
+  return memo?.leftOut === 'due'
+}
+
+/** `checking`: the drain may be handing new mail to the running turn now. It is left out meanwhile,
+ *  so mail taken at once is drawn only where it was taken; mail already published stays. */
+async function publishedQueueRows(
+  journal: AgentSessionJournal,
+  checking: () => boolean
+): Promise<ListMemo> {
   const picksApply = isAgentSessionProviderSwitchReleased()
   const queue = journal.queuedMessages
   const key = `${queue.revision()}:${Number(picksApply)}:${queue.releasedMailTurn ?? ''}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
-  if (memo && memo.key === key && memo.floor === floor) {
+  const leavesOut = (): boolean => memo?.leftOut !== 'due' && checking()
+  if (memo && memo.key === key && memo.floor === floor && (!memo.leftOut || leavesOut())) {
     return memo
   }
+  const leaves = leavesOut()
   // Both reads capture queue facts synchronously with the memo key.
   const [rows, pauses] = await Promise.all([queue.list(), queue.pauses()])
-  const list = computePublishedQueuedMessages(rows, pauses, picksApply)
+  if (leaves && !leavesOut()) {
+    // The check ended meanwhile, so these rows may still hold mail it handed over.
+    return publishedQueueRows(journal, checking)
+  }
+  const published = leaves ? publications.get(journal)?.queuedMessages : undefined
+  const known = published && new Set(published.map((card) => card.messageId))
+  const listed = known
+    ? rows.filter(
+        (row) => row.state !== 'waiting' || row.body.from === undefined || known.has(row.messageId)
+      )
+    : rows
+  const list = computePublishedQueuedMessages(listed, pauses, picksApply)
   if (list.length >= 2) {
-    list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)
+    list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, listed, pauses)
   }
   const serialized = JSON.stringify(list)
   const next = {
@@ -235,7 +289,8 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
     serialized,
     list: memo?.serialized === serialized ? memo.list : list,
     rows,
-    pauses
+    pauses,
+    ...(listed.length < rows.length ? { leftOut: 'checking' as const } : {})
   }
   listMemos.set(journal, next)
   return next
@@ -254,10 +309,11 @@ function sameQueuePause(
 export async function readQueuePublication(
   journal: AgentSessionJournal,
   gate: QueueSendGate,
-  inLane = false
+  inLane = false,
+  checking: () => boolean = () => false
 ): Promise<QueuePublication | null> {
   const read = async () => {
-    const memo = await publishedQueueRows(journal)
+    const memo = await publishedQueueRows(journal, checking)
     const { rows: cardRows, pauses } = memo
     const personal = { queue: { cards: new Map(cardRows.map((row) => [row.messageId, row])) } }
     const limitCut = await queuePauseUsageLimitCut(journal, pauses, cardRows)
@@ -316,10 +372,11 @@ export async function readQueuePublication(
 export async function tryReadQueuePublication(
   journal: AgentSessionJournal | undefined,
   gate: QueueSendGate,
-  inLane = false
+  inLane = false,
+  checking?: () => boolean
 ): Promise<QueuePublication | null | undefined> {
   try {
-    return journal ? await readQueuePublication(journal, gate, inLane) : undefined
+    return journal ? await readQueuePublication(journal, gate, inLane, checking) : undefined
   } catch {
     return undefined
   }

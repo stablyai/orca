@@ -28,7 +28,13 @@ export const transientToastStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface,
     overflow: 'hidden'
   },
-  withAction: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Not clipped: the action's target is taller than the toast.
+  withAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    overflow: 'visible'
+  },
   // A long message wraps beside its action; the action keeps its width and is never pushed off.
   message: { flexShrink: 1, color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
   // A 44 pt target that doesn't grow the toast: the page ignores hitSlop, so it is real padding.

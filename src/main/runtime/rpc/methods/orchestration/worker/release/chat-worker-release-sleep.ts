@@ -31,13 +31,13 @@ function followUpLineage(db: OrchestrationDb, dispatchId: string): Set<string> {
   return lineage
 }
 
-export const WORKSPACE_MADE_FOR_WORKER_SQL = `SELECT dispatch_id, effects FROM worker_dispatches
+const WORKSPACE_MADE_FOR_WORKER_SQL = `SELECT dispatch_id, effects FROM worker_dispatches
   WHERE ${WORKER_DISPATCH_WORKTREE_EXPR} = ?
  UNION ALL
  SELECT dispatch_id, effects FROM remote_dispatch_attachments WHERE worktree_id = ?`
 
 /** Whether this worker made the workspace and no other worker ever ran in it; Sleep acts on the whole workspace. */
-export function workspaceMadeForWorker(
+function workspaceMadeForWorker(
   db: OrchestrationDb,
   dispatchId: string,
   worktreeId: string
@@ -56,7 +56,7 @@ export function workspaceMadeForWorker(
 
 /** `refused`: an automatic release met a turn in the chat's session lane. `unproven`: it was
  *  admitted there but Sleep did not prove the stop. `not_applicable`: nothing was judged; close instead. */
-export type ChatWorkerReleaseSleep = 'slept' | 'refused' | 'unproven' | 'not_applicable'
+type ChatWorkerReleaseSleep = 'slept' | 'refused' | 'unproven' | 'not_applicable'
 
 /** Whether the workspace provably holds nothing but this worker's chat: Sleep stops and hides
  *  everything in it, so anything Orca cannot see for certain counts as something else. */
@@ -116,7 +116,7 @@ export async function sleepChatWorkerForRelease(args: {
   const worktreeId = resource.worktree_id ?? structured.worktreeId
   if (
     !worktreeId ||
-    !startedForBot(db, dispatchId, (id) => botOfSession(runtime.bots, id) !== null) ||
+    !startedForBot(db, dispatchId, (id) => botOfSession(runtime.parts.bots.records, id) !== null) ||
     !workspaceMadeForWorker(db, dispatchId, worktreeId)
   ) {
     return 'not_applicable'

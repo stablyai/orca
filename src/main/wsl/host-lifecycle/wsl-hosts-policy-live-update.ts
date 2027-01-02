@@ -1,12 +1,12 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isWslHostsInternalGateOpen } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   parseWslHostsPolicy,
   wslHostsPolicyAutoMove,
   WSL_HOSTS_POLICY_MAX_BYTES,
   type WslHostsAutoMove,
   type WslHostsPolicy
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   readCachedReleaseAssetPolicy,
@@ -23,7 +23,7 @@ import {
   noteWslMoveAutoMoveLive
 } from './wsl-move-auto-move-policy'
 
-export type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
+type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
 
 const WSL_HOSTS_POLICY: ReleaseAssetPolicySpec<WslHostsPolicy> = {
   name: 'wsl-hosts-policy',
@@ -47,7 +47,7 @@ export function readCachedWslHostsPolicy(
   return readCachedReleaseAssetPolicy(WSL_HOSTS_POLICY, userDataPath, appVersion)
 }
 
-export type WslHostsPolicyLiveUpdateDeps = Omit<
+type WslHostsPolicyLiveUpdateDeps = Omit<
   ReleaseAssetPolicyLiveUpdateDeps<WslHostsPolicy>,
   'onFetched'
 > & {

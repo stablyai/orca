@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as Timers from 'node:timers/promises'
@@ -49,13 +50,23 @@ let runId: string
 function open() {
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   const bots = {
+    departures: NO_MOVING_BOTS,
     assertEnabled: () => {},
     list: () => [
       { id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' },
       { id: 'bot-1', name: 'Writer', avatar: null, agent: 'claude' }
     ]
   }
-  const runtime = { getOrchestrationDb: () => db, bots, notifyBotGroupsChanged: () => {} }
+  const runtime = {
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: bots
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads and recovery only use the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
   return { store: groups.store, groups }

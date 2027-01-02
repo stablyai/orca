@@ -99,6 +99,19 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
+/** A message on its way to the agent, never stored. `beside`: the same message with its worker mail
+ *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
+ *  the workers' words, `orca` what Orca wrote around them. */
+export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  /** Changed standing instructions and the full message without those instructions. */
+  standing?: { text?: string; rules?: string; blocks: NativeChatBlock[] }
+  beside?: {
+    /** Short mail lines, also omitting any standing instructions sent separately. */
+    blocks: NativeChatBlock[]
+    mail: { id: string; text: string; orca: string }
+  }
+}
+
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
 /** How a call that did not finish on its own ended, finer than its `failed` state. Persisted and
@@ -126,6 +139,9 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
+  /** Host clock when a live or history catch-up write ended a saved running call; observedAt stays
+   *  its start. Absent for a call already settled when first written. */
+  completedAt?: number
   output?: AgentJournalBoundedPayload
   /** Saved edges omit or change the pull request URLs from the original result. */
   incompletePrEvidence?: true
@@ -251,6 +267,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** The provider asked about a command and did not say which: `detail` is at most its reason. */
+  withoutCommand?: true
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution
@@ -451,10 +469,10 @@ export type AgentJournalSubmission = {
   /** The queued draft this submission hands off; absent for a direct send. Read this, never
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string
-  /** Host-only: who asked for this turn — a person over the client send RPC, or Orca itself.
-   *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
-   *  carries it; no released client reads it. */
+  /** Who asked for this turn. A snapshot may omit it, so never infer a host retry from the ID. */
   origin?: 'client' | 'host'
+  /** The usage-limited turn this automatic send goes on with. */
+  continuesTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the

@@ -66,6 +66,9 @@ function createReportDeps({
     notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
     retryGoneReport: (dispatchId, retry) =>
       mail.mailPointerRepointScheduler.retryGoneReport(dispatchId, retry),
+    retryRestReport: (dispatchId, retry) =>
+      mail.mailPointerRepointScheduler.retryRestReport(dispatchId, retry),
+    dropRestReport: (dispatchId) => mail.mailPointerRepointScheduler.dropRestReport(dispatchId),
     ...coordinatorMailboxDeps(
       () => orchestration.openedDb,
       (mailbox) => mail.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
@@ -97,13 +100,14 @@ function createModelWaits(
 }
 
 function createUnconfirmedStarts(
-  { host, orchestration, queries, input }: AgentWorkersDeps,
+  { host, orchestration, queries, input, mail }: AgentWorkersDeps,
   reportDeps: WorkerTurnStopReportDeps
 ) {
   return new UnconfirmedWorkerStartReporter({
     reportDeps,
     getDb: () => orchestration.getExistingOrchestrationDb(),
-    settleRestartCutStart: (db, dispatchId) => settleRestartCutStart(db, dispatchId, host.service),
+    settleRestartCutStart: (db, dispatchId) =>
+      settleRestartCutStart(db, dispatchId, host.service, mail),
     readTerminal: (handle, options) => queries.readTerminal(handle, options),
     readPromptAftermath: (...prompt) => input.readTerminalAgentPromptAftermath(...prompt)
   })

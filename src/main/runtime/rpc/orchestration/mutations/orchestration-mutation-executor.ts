@@ -1,7 +1,7 @@
 import {
   isDurableMutation,
   isTerminalPromptMutation
-} from '../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   beginAtomicWorkerReceipt,
   openMutationReceiptAccess
@@ -308,7 +308,7 @@ export class OrchestrationMutationExecutor {
   }
 
   getLocalAuthenticatedCallerFingerprint(): string {
-    const { mutationReceipts } = this.runtime.getOrchestrationDbForReceipts()
+    const { mutationReceipts } = this.runtime.parts.orchestration.getOrchestrationDbForReceipts()
     return mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   }
 }

@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { GlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { GlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { useState } from 'react'
@@ -72,6 +72,7 @@ export function DefaultWindowsProjectRuntimeSetting({
           'Default project runtime'
         )}
         alignTop
+        setting="localWindowsRuntimeDefault"
         description={getDefaultRuntimeDescription(
           defaultRuntime,
           wslAvailable,
@@ -119,7 +120,11 @@ export function DefaultWindowsProjectRuntimeSetting({
                 }}
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-52">
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('auto.components.RunTargetCombobox.wslDistro', 'WSL distro')}
+                  className="w-full min-w-52"
+                >
                   <SelectValue
                     placeholder={t(
                       'auto.components.settings.DefaultWindowsProjectRuntimeSetting.selectDistro',

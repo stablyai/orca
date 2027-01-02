@@ -3,6 +3,7 @@ import {
   defineFixture,
   type ComponentFixture
 } from '../../../../component-fixtures/component-fixture'
+import { Toaster } from '@/components/ui/sonner'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewReviewer,
@@ -50,6 +51,10 @@ const MIXED: HostedReviewReviewer[] = [
   person('sam-ortega', '#6366f1', 'DISMISSED'),
   { kind: 'team', ...team('mobile-team'), requested: true, state: null }
 ]
+const MANY = Array.from({ length: 14 }, (_, index) => {
+  const { login, avatarUrl, state } = V48[index % V48.length]
+  return { ...person(`${login}-${index + 1}`, '', state), avatarUrl }
+})
 const CHOICES: HostedReviewReviewerCandidates = {
   users: [...V48, person('priya-n', '#e11d48', null), person('sam-ortega', '#6366f1', null)],
   teams: [team('mobile-team'), team('orca-maintainers')]
@@ -95,6 +100,7 @@ function Panel({ reviewers = loaded(V48), canEdit = true, gitlab }: State): Reac
   return (
     <div ref={setPanel} className="bg-sidebar px-3 py-4">
       <PullRequestReviewersRow
+        reviewKey={`fixture-${number}`}
         repo={REPO}
         target={{ ...(gitlab ? GITLAB_TARGET : GITHUB_TARGET), number }}
         author="morgan-d"
@@ -121,6 +127,15 @@ async function pick(frame: HTMLElement, key: string): Promise<void> {
   await settle()
 }
 
+/** Types into the open list's search field. */
+async function search(frame: HTMLElement): Promise<void> {
+  await clickEdit(frame)
+  const field = document.querySelector<HTMLInputElement>('[cmdk-input]')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '@bot')
+  field?.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+}
+
 const pickTeam = (frame: HTMLElement): Promise<void> => pick(frame, 'team:acme/mobile-team')
 
 const pickThenClose = (frame: HTMLElement): Promise<void> =>
@@ -132,7 +147,7 @@ const atEveryWidth = (state: State = {}): ComponentFixture =>
     width: 832,
     render: () => (
       <div className="flex flex-col gap-4">
-        {[220, 260, 350, 420, 800].map((width) => (
+        {[220, 260, 350, 420, 500, 800].map((width) => (
           <div key={width} style={{ width }}>
             <Panel {...state} />
           </div>
@@ -153,6 +168,7 @@ const pickerAt = (
     render: () => (
       <div className="-mr-4 ml-auto flex h-112 flex-col justify-end bg-sidebar" style={{ width }}>
         <Panel {...state} />
+        <Toaster />
       </div>
     ),
     interact
@@ -169,6 +185,7 @@ const ONE = { gitlab: 'one', reviewers: loaded(V48.slice(1, 2)), choices: { team
 
 export const v48 = atEveryWidth()
 export const mixed = atEveryWidth({ reviewers: loaded(MIXED) })
+export const many = atEveryWidth({ reviewers: loaded(MANY) })
 export const readOnly = atEveryWidth({ reviewers: loaded(MIXED), canEdit: false })
 export const empty = atEveryWidth(EMPTY)
 export const readOnlyEmpty = atEveryWidth({ ...EMPTY, canEdit: false })
@@ -181,6 +198,7 @@ export const picker260 = pickerAt(260)
 export const picker350 = pickerAt(350)
 export const picker420 = pickerAt(420)
 export const picker800 = pickerAt(800)
+export const pickerSearch = pickerAt(350, {}, search)
 export const pickerGitLab = pickerAt(350, GITLAB)
 export const pickerGitLabOne = pickerAt(350, ONE)
 export const pickerNoTeams = pickerAt(260, { choices: { teams: null } })

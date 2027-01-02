@@ -1,11 +1,11 @@
 // Build SSH hook envelopes from parsed events/raw bodies; publication owns shedding and redelivery.
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type {
   AgentHookRelayEnvelope,
   AgentHookSource
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { hasSeparateHookSessionAdmission } from '../../../shared/agent-hook-listener/pane-provider-session'
-import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { hasSeparateHookSessionAdmission } from '#shared/agent-hook-listener/pane-provider-session'
+import { pickHostTurnEnd } from '#shared/agent-status/contracts/agent-status-types'
 
 // Why: cap metadata to prevent a misbehaving CLI growing the cache unboundedly.
 const MAX_HOOK_META_LEN = 64
@@ -43,6 +43,7 @@ export function buildRelayHookEnvelope(
     hasExplicitPrompt: event.hasExplicitPrompt,
     promptInteractionKey: event.promptInteractionKey,
     hookEventName: event.hookEventName,
+    ...(event.unboundCodexStop ? { unboundCodexStop: true } : {}),
     providerPromptId: event.providerPromptId,
     grokPromptBoundary: event.grokPromptBoundary,
     ...(event.opensTurn ? { opensTurn: true } : {}),

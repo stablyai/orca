@@ -21,15 +21,15 @@ import type {
 } from '../terminal-host/terminal-host-create-contract'
 import { setXtermFastPath } from '../emulation/xterm-fast-path-switch'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
   isAgentSessionExecutionClaim,
   isAgentSessionSurfaceBinding
-} from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
@@ -134,6 +134,7 @@ export class DaemonTerminalAdmission {
           ? { startupNotice: payload.startupNotice }
           : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
+        ...(payload.userWroteCommand === true ? { userWroteCommand: true } : {}),
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,

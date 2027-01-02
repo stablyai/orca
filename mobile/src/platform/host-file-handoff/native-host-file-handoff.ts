@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { AppState, Platform } from 'react-native'
 import { File as FsFile } from 'expo-file-system'
 import { useFocusEffect, useNavigation } from 'expo-router'
-import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { attachmentBase64Ranges } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { attachmentBase64Ranges } from '#shared/agent-session/agent-session-attachment-paged-read'
 import {
   createMobileChatAttachmentReader,
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR

@@ -11,7 +11,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
 
-export type SessionConnectionVerdictInputs = {
+type SessionConnectionVerdictInputs = {
   state: ConnectionState
   reconnectAttempts: number
   lastConnectedAt: number | null
@@ -39,14 +39,22 @@ export function isSessionErrorVerdict(verdict: ConnectionVerdict): boolean {
   return isConnectionOutage(verdict) || verdict.kind === 'auth-failed'
 }
 
-/** Whether the header and composer offer a redial: only for outages a redial can heal. */
-export function sessionRetryAvailable(verdict: ConnectionVerdict, canReconnect: boolean): boolean {
-  // A refused pairing or Relay credential needs a re-pair, which no redial gives.
-  return canReconnect && isConnectionOutage(verdict) && verdict.relay !== 'credential-refused'
+/** Whether the header and composer offer a redial: for a link that is down and that a redial can heal. */
+export function sessionRetryAvailable(
+  verdict: ConnectionVerdict,
+  /** The paired computer's calmed state; a server behind it is never dialed from here. */
+  presentedPairedState: ConnectionState
+): boolean {
+  if (isConnectionOutage(verdict)) {
+    // A refused pairing or Relay credential needs a re-pair, which no redial gives.
+    return verdict.relay !== 'credential-refused'
+  }
+  // A link that stopped dialing comes back only when asked.
+  return verdict.kind === 'normal' && !verdict.dialing && presentedPairedState === 'disconnected'
 }
 
 /** The header's status line, or null while it shows the connected place label instead. */
-export type SessionStatusLine = { label: string; withRetrySuffix: boolean } | null
+type SessionStatusLine = { label: string; withRetrySuffix: boolean } | null
 
 export function sessionStatusLine(args: {
   verdict: ConnectionVerdict
@@ -59,6 +67,10 @@ export function sessionStatusLine(args: {
 }): SessionStatusLine {
   const { verdict } = args
   // Why: errors skip the calm window, like the host header; a short drop never produces one.
+  if (verdict.kind === 'auth-failed') {
+    // Short enough for the header; the banner under it has the way on.
+    return { label: mobileSessionStatusLabel('auth-failed', args.t), withRetrySuffix: false }
+  }
   if (isSessionErrorVerdict(verdict)) {
     return { label: verdictDisplayLabel(verdict, args.t), withRetrySuffix: args.retryShown }
   }
@@ -70,8 +82,22 @@ export function sessionStatusLine(args: {
   }
   return {
     label: mobileSessionStatusLabel(args.presentedConnState, args.t),
-    withRetrySuffix: false
+    withRetrySuffix: args.retryShown
   }
+}
+
+/** A chat's state in a word or two, for its header; the card above its message box says the rest. */
+export function sessionChatStatusWord(
+  verdict: ConnectionVerdict,
+  presentedConnState: ConnectionState,
+  t: Translate
+): string {
+  if (verdict.kind === 'auth-failed') {
+    return t('session.header.notPaired', 'Not paired')
+  }
+  return isConnectionOutage(verdict)
+    ? t('agents.sections.offline', 'Offline')
+    : mobileSessionStatusLabel(presentedConnState, t)
 }
 
 /** The header dot: the calmed state with no verdict during a hidden drop, else the verdict's severity. */

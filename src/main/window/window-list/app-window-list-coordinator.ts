@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { appWindows, onAppWindowsChanged, type AppWindowEntry } from '../app-window-registry'
+import type { WindowRect } from '../presentation/window-bounds-validation'
 import * as boundsTracker from './window-list-bounds-tracker'
 import type { TrackedWindowState } from './window-list-bounds-tracker'
 import { WindowListMetadataStore, type WindowListUIStore } from './window-list-metadata'
@@ -25,7 +26,7 @@ import type {
 
 const DEFAULT_BOUNDS_DEBOUNCE_MS = 500
 
-export type AppWindowListCoordinatorOptions = {
+type AppWindowListCoordinatorOptions = {
   saveDebounceMs?: number
   firstPaintFallbackMs?: number
   yieldAfterPaint?: () => Promise<void>
@@ -133,6 +134,13 @@ export class AppWindowListCoordinator {
     return this.startupLoadPromise
   }
 
+  /** The bounds to restore a window to; for a maximized window they are on the display it fills. */
+  readNormalBounds(window: BrowserWindow): WindowRect | null {
+    const tracked = this.trackedByWebContentsId.get(window.webContents.id)
+    tracked?.refreshLiveBounds()
+    return tracked?.bounds ?? null
+  }
+
   setWindowPayload(
     windowKey: string,
     payload: unknown,
@@ -174,6 +182,10 @@ export class AppWindowListCoordinator {
         this.secondaryOpeners.delete(kind)
       }
     }
+  }
+
+  pendingLaunchRecords(): readonly PersistedWindowRecord[] {
+    return this.startupSnapshot.filter((record) => record.kind !== 'main')
   }
 
   getStartupPlan(options?: { primaryFullScreenDisplayId?: number | null }): WindowRestorePlan {
@@ -302,6 +314,10 @@ export class AppWindowListCoordinator {
     })
     if (entry.kind === 'main') {
       this.lastClosedMain = null
+    } else {
+      this.startupSnapshot = this.startupSnapshot.filter(
+        (record) => record.windowKey !== entry.windowKey
+      )
     }
     this.trackedByWebContentsId.set(entry.webContentsId, tracked)
     this.schedulePersist()

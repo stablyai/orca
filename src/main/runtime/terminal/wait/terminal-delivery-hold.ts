@@ -1,4 +1,6 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { readCursorAgentTypedDraft } from '#shared/terminal/input/cursor-agent-composer-draft'
+import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import {
   agentComposerHoldsTextAtCursor,
   agentComposerHoldsUnsentText,
@@ -12,7 +14,12 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
 
-export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent' | 'stopping'
+export type PtyDeliveryHold =
+  | AntigravityDeliveryScreenHold
+  | 'draft'
+  | 'open-subagent'
+  | 'overlay'
+  | 'stopping'
 export type PtyInputHold = Exclude<PtyDeliveryHold, 'draft'>
 
 /** False once Orca wrote after the person: a draft showing then may be Orca's. */
@@ -61,7 +68,11 @@ export function evaluatePtyDeliveryHold(args: {
   const draft =
     agentComposerHoldsUnsentText(cursor, args.agent) ||
     args.providerHasDraft === true ||
-    args.reportedDraft === true
+    args.reportedDraft === true ||
+    // Only here, so the cap bounds a misread of Cursor's box.
+    (args.agent === 'cursor' &&
+      facts.readLastTypedInputAt(ptyId) !== null &&
+      Boolean(readCursorAgentTypedDraft(cursor)))
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.
@@ -75,6 +86,10 @@ export function evaluatePtyDeliveryHold(args: {
   // screen still restoring cannot rule out yet.
   const restoring = !state && args.hydrationPending
   const unattributedSince = facts.noteUnattributedDraft(ptyId, unattributed && (draft || restoring))
+  // Why no cap: a shell would run the notice, and its `check` reads the mail without the agent.
+  if (isTerminalComposerInShellMode(cursor)) {
+    return 'draft'
+  }
   if (
     draft &&
     wasLastTextTypedByUser(facts, ptyId) &&

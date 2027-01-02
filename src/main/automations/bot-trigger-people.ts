@@ -6,8 +6,15 @@ import {
   type AutomationEventTrigger
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
-import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
+import {
+  needsCiFinished,
+  needsGitHub2,
+  needsReleases,
+  needsWorkflows
+} from '#shared/automation-github-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
+import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 
 type Person = { id: string; name: string }
@@ -21,7 +28,8 @@ const PERSON_ID: Record<AutomationCloudEventTrigger['source'], RegExp> = {
   // Full-length ids only (as LEGACY_PLACE_PATTERNS.slack): short caps words like BILL or WEI are names.
   slack: /^[UWB][A-Z0-9]{8,}$/,
   github: /^\d+$/,
-  linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  linear: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  teams: TEAMS_ID_PATTERN
 }
 
 // Slack member search labels apps with a trailing "(app)" suffix.
@@ -30,10 +38,11 @@ const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
 function matchesPersonName(
   source: AutomationCloudEventTrigger['source'],
   listed: Person,
-  query: string
+  query: string,
+  fold: (text: string) => string
 ): boolean {
-  const wanted = query.toLowerCase()
-  const name = listed.name.toLowerCase()
+  const wanted = fold(query)
+  const name = fold(listed.name)
   if (name === wanted) {
     return true
   }
@@ -44,14 +53,14 @@ function matchesPersonName(
   return bare !== name && bare === wanted
 }
 
-export const OWN_TRIGGERS_UNSUPPORTED =
+const OWN_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take from=me yet: leave it out, or try again after it updates."
 
 /**
  * A new rule that your own pull requests start is refused where Orca Cloud can't take it: an older
  * cloud drops `fromOwner` and never sends them. One already saved stays, as the people filters do.
  */
-export function assertOwnTriggers(
+function assertOwnTriggers(
   takesOwn: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
   saved: readonly AutomationEventTrigger[] = []
@@ -67,7 +76,7 @@ export function assertOwnTriggers(
   }
 }
 
-export const GITHUB2_TRIGGERS_UNSUPPORTED =
+const GITHUB2_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send that GitHub event (or label=) yet: wait on another event, or try again after it updates."
 
 /** A new rule this host's Orca Cloud can't send is refused (an older cloud keeps it and never fires
@@ -85,19 +94,25 @@ function refuseNewRules(
   }
 }
 
-export const WORKFLOW_TRIGGERS_UNSUPPORTED =
+const WORKFLOW_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.workflow_finished yet: make it a reminder at the time the run should be done (--once --by), or try again after it updates."
 
-export const CI_FINISHED_TRIGGERS_UNSUPPORTED =
+const CI_FINISHED_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.ci_finished yet: wait on github.ci_passed and github.ci_failed instead, or try again after it updates."
 
-export const PROJECT_TRIGGERS_UNSUPPORTED =
+const RELEASE_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't send github.release_published yet, so it would never start. Nothing was saved."
+
+const PROJECT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
 
 const needsProject = (rule: AutomationEventTrigger) =>
   isCloudEventTrigger(rule) && (rule.project?.length ?? 0) > 0
 
-export const EXCEPT_TRIGGERS_UNSUPPORTED =
+const TEAMS_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't send events of Microsoft Teams. Nothing was saved."
+
+const EXCEPT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take except= yet: leave it out, or try again after it updates."
 
 const needsExcept = (rule: AutomationEventTrigger) =>
@@ -105,15 +120,18 @@ const needsExcept = (rule: AutomationEventTrigger) =>
 
 /** What this host's Orca Cloud takes: rules on your own pull requests (`triggers.own`), GitHub's
  *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
- *  finished CI (`triggers.ci_finished`), except= (`triggers.except`) and Linear's project=
- *  (`triggers.project`). */
-export type CloudTriggers = {
+ *  finished CI (`triggers.ci_finished`), releases (`triggers.releases`), except=
+ *  (`triggers.except`) and Linear's project= (`triggers.project`). */
+type CloudTriggers = {
   own: boolean
   github2: boolean
   workflows: boolean
   ciFinished: boolean
+  releases: boolean
   except: boolean
   project: boolean
+  /** Rules about a channel in Teams (`triggers.teams`). */
+  teams?: boolean
 }
 
 /** Before Orca Cloud says what it takes: no rule that needs it. */
@@ -122,6 +140,7 @@ export const NO_CLOUD_TRIGGERS: CloudTriggers = {
   github2: false,
   workflows: false,
   ciFinished: false,
+  releases: false,
   except: false,
   project: false
 }
@@ -136,11 +155,19 @@ export function assertCloudTakesTriggers(
   refuseNewRules(takes.github2, needsGitHub2, GITHUB2_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.workflows, needsWorkflows, WORKFLOW_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(takes.releases, needsReleases, RELEASE_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.project, needsProject, PROJECT_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(
+    takes.teams === true,
+    ({ source }) => source === 'teams',
+    TEAMS_TRIGGERS_UNSUPPORTED,
+    on,
+    saved
+  )
 }
 
-export const TRIGGER_PEOPLE_UNSUPPORTED =
+const TRIGGER_PEOPLE_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take from= or on=mine yet: leave them out, or try again after it updates."
 
 /**
@@ -234,7 +261,11 @@ async function person(
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
   // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
-  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
+  const matching = (fold: (text: string) => string) =>
+    found.filter((listed) => matchesPersonName(source, listed, query, fold))
+  const sameLetters = matching((text) => text.toLowerCase())
+  // Names that only fold alike can be two people, so folding counts only when nobody has the typed name.
+  const exact = sameLetters.length > 0 ? sameLetters : matching(foldSearchText)
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only
@@ -266,9 +297,13 @@ async function person(
  */
 export function cloudTriggerPeopleSearch(
   client: BotsCloudClient,
-  bot: Pick<Bot, 'id' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces'>
+  bot: Pick<Bot, 'id' | 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'members'>
 ): TriggerPeopleSearch {
   return async (source, query) => {
+    // Orca Cloud keeps no names of Teams: only who is on Who can ask has one, on this computer.
+    if (source === 'teams') {
+      return botMembersFrom(bot.members ?? [], 'teams').map(({ id, name }) => ({ id, name }))
+    }
     const lookups =
       source === 'slack'
         ? botSlackApps(bot).map((app) => client.slackMembers(bot.id, query, app.teamId, true))

@@ -19,7 +19,7 @@ function normalizeEnvironmentValue(value: string): string {
   return value.trim().replace(/[\r\n]+/g, ' ')
 }
 
-export function formatClientEnvironmentInfo(info: ClientEnvironmentInfo): string {
+function formatClientEnvironmentInfo(info: ClientEnvironmentInfo): string {
   const version = normalizeEnvironmentValue(info.appVersion) || 'unknown'
   const platform = normalizeEnvironmentValue(info.platform) || 'unknown'
   const osRelease = normalizeEnvironmentValue(info.osRelease)

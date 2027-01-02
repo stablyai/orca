@@ -1,32 +1,50 @@
 import { useEffect, useMemo, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import { useSharedBotProjects } from '@/components/bots/settings-view/use-shared-bot-projects'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { catalogOwnsHost } from '@/store/project-groups/project-group-owner-routing'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type {
-  BotOwnSkillsView,
-  BotSkillProjectView
-} from '../../../../../shared/bots/skills/bot-skill-projects'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+
+/** What the Skills page draws of a project. */
+export type BotSkillRepo = Pick<Repo, 'id' | 'displayName' | 'connectionId' | 'executionHostId'> & {
+  /** Absent for a teammate: their host keeps its folders to itself. */
+  path?: string
+}
 
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
-export function useBotHostRepos({ hostId }: BotOnHost): readonly Repo[] {
+export function useBotHostRepos(bot: Bot): readonly BotSkillRepo[] {
+  const { hostId } = bot
   const repos = useUserManagedRepos()
-  return useMemo(
+  const own = useMemo(
     () => repos.filter((repo) => catalogOwnsHost(hostId, getRepoExecutionHostId(repo))),
     [repos, hostId]
   )
+  return useSharedBotProjects(bot)?.repos ?? own
 }
 
 /** The projects' skills as the bot's host reads them: its projects are that host's. */
-export function scanBotSkillProjects(
+function scanBotSkillProjects(
   bot: BotOnHost,
   repoIds: readonly string[]
 ): Promise<BotSkillProjectView[]> {
-  return callBotRpc<{ projects: BotSkillProjectView[] }>(bot, 'bots.skillProjects.scan', {
+  return callBotRpc(bot, 'bots.skillProjects.scan', {
     repoIds
   }).then((answer) => answer.projects)
+}
+
+/** How often the host came back: reads follow that, and going away keeps what they last found. */
+function useHostComebacks(hostId: BotOnHost['hostId']): number {
+  const offline = useBotHostOffline(hostId)
+  const [seen, setSeen] = useState({ offline, comebacks: 0 })
+  if (seen.offline !== offline) {
+    setSeen({ offline, comebacks: seen.comebacks + (offline ? 0 : 1) })
+  }
+  return seen.comebacks
 }
 
 /** The projects' skills, read again whenever the list changes; null until the first read lands. */
@@ -38,6 +56,7 @@ export function useBotSkillProjects(
   const [views, setViews] = useState<Map<string, BotSkillProjectView> | null>(null)
   const key = repoIds.join('\n')
   const { hostId } = bot
+  const comebacks = useHostComebacks(hostId)
   useEffect(() => {
     if (!enabled) {
       return
@@ -58,7 +77,7 @@ export function useBotSkillProjects(
     return () => {
       current = false
     }
-  }, [key, enabled, hostId])
+  }, [key, enabled, hostId, comebacks])
   return views
 }
 
@@ -69,10 +88,11 @@ export function useBotOwnSkills(
 ): BotOwnSkillsView | null | undefined {
   const [own, setOwn] = useState<BotOwnSkillsView | null | undefined>(undefined)
   const { hostId, id, agent } = bot
+  const comebacks = useHostComebacks(hostId)
   useEffect(() => {
     let current = true
     setOwn(undefined)
-    void callBotRpc<{ own?: BotOwnSkillsView }>({ hostId }, 'bots.skillProjects.scan', {
+    void callBotRpc({ hostId }, 'bots.skillProjects.scan', {
       repoIds: [],
       botId: id
     })
@@ -86,7 +106,7 @@ export function useBotOwnSkills(
     return () => {
       current = false
     }
-  }, [hostId, id, agent])
+  }, [hostId, id, agent, comebacks])
   return own
 }
 

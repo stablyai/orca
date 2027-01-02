@@ -1,17 +1,24 @@
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_GROUP_PREFIX,
+  isThreadWorkspaceId
+} from '#shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rmdir } from 'node:fs/promises'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import { join } from 'node:path'
-import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
+  createNormalizedPathInsideOrEqualMatcher,
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { hasStartupJournalFiles } from '../agent-session/records/persisted-agent-session-database-file'
+import { peekActiveAgentSessionRecordStore } from '../session-tabs/chat/migrated-folder-workspace-rekey'
 import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -40,9 +47,7 @@ export function isThreadHomeGroup(group: ProjectGroup) {
     (group.createdFrom === 'thread-home' ||
       (group.createdFrom === 'manual' && group.id.startsWith(THREAD_HOME_GROUP_PREFIX))) &&
     isRepoOnCatalogHost(group) &&
-    (group.parentPath === null ||
-      normalizeRuntimePathForComparison(group.parentPath) ===
-        normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home')))
+    (group.parentPath === null || isLegacyThreadHomeFolder(group.parentPath))
   )
 }
 
@@ -98,9 +103,13 @@ export async function createThreadWorkspace(
 }
 
 export function isThreadFolder(workspaceId: string, folderPath: string) {
+  return isThreadWorkspaceId(workspaceId) && folderPath === join(threadFoldersPath(), workspaceId)
+}
+
+export function isLegacyThreadHomeFolder(folderPath: string) {
   return (
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(workspaceId) &&
-    folderPath === join(threadFoldersPath(), workspaceId)
+    normalizeRuntimePathForComparison(folderPath) ===
+    normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home'))
   )
 }
 
@@ -125,13 +134,29 @@ async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: stri
   }
 }
 
+/** A tab moved to another workspace still starts in its old folder. */
+async function savedTabMayStartIn(store: RuntimeStore, folderPath: string): Promise<boolean> {
+  const inside = createNormalizedPathInsideOrEqualMatcher(folderPath)
+  const usesFolder = (path?: string) =>
+    path !== undefined && inside(normalizeRuntimePathForComparison(path))
+  const terminals = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).tabsByWorktree
+  if (Object.values(terminals).some((tabs) => tabs.some((tab) => usesFolder(tab.startupCwd)))) {
+    return true
+  }
+  const chats = peekActiveAgentSessionRecordStore()
+  return chats
+    ? chats.listHeldSessionIds().some((id) => usesFolder(chats.retainedLaunchDirectory(id)))
+    : hasStartupJournalFiles(getProfileUserDataPath())
+}
+
 export async function removeEmptyThreadFolder(store: RuntimeStore, workspace: FolderWorkspace) {
   if (
     isRepoOnCatalogHost(workspace) &&
     isThreadFolder(workspace.id, workspace.folderPath) &&
     store
       .getProjectGroups()
-      .some((group) => group.id === workspace.projectGroupId && isThreadHomeGroup(group))
+      .some((group) => group.id === workspace.projectGroupId && isThreadHomeGroup(group)) &&
+    !(await savedTabMayStartIn(store, workspace.folderPath))
   ) {
     await removeUnreferencedDirectory(store, workspace.folderPath)
   }

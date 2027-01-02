@@ -7,13 +7,13 @@ import {
   canonicalExecutionHostId,
   getRepoSshConnectionId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   AdmittedDetectedWorktreeRefresh,
   WorktreeCatalogAuthority
 } from './worktree-slice-types'
 
-// A fallback listing can clear catalog authority. Keep scan order only while a dialog waits.
+// A fallback listing can clear catalog authority. Keep scan order only while someone waits for one.
 const watching = new Map<string, { users: number; lastApplied: number }>()
 
 function scanKey(repoId: string, hostId: ExecutionHostId): string {
@@ -33,6 +33,10 @@ export function watchWorktreeScans(repoId: string, hostId: ExecutionHostId | nul
       watching.delete(key)
     }
   }
+}
+
+export function lastAppliedWorktreeScan(repoId: string, hostId: ExecutionHostId): number {
+  return watching.get(scanKey(repoId, hostId))?.lastApplied ?? 0
 }
 
 export function noteAppliedWorktreeScan(
@@ -78,7 +82,7 @@ export function isCurrentRefreshFailure(
     !('path' in owner) ||
     owner.path !== failure.path ||
     getRepoSshConnectionId(owner) !== failure.connectionId ||
-    (watching.get(scanKey(repoId, executionHostId))?.lastApplied ?? 0) > failure.requestedAfter ||
+    lastAppliedWorktreeScan(repoId, executionHostId) > failure.requestedAfter ||
     (!failure.directSshAuthority && getCurrentDirectSshAuthority(state, executionHostId))
   ) {
     return false

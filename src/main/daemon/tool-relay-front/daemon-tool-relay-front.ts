@@ -12,13 +12,13 @@ export const TOOL_RELAY_FRONT_MAX_HELD = 64
 /** Keeps the front's whole share (below) under 400 descriptors, well inside a default limit. */
 export const TOOL_RELAY_FRONT_MAX_PIPES = 128
 /** Connections being answered 503 (each lingers briefly for its peer to read the answer). */
-export const TOOL_RELAY_FRONT_MAX_ANSWERING = 64
+const TOOL_RELAY_FRONT_MAX_ANSWERING = 64
 /**
  * The front's share of the daemon's file descriptors, beside its terminals: the listener, one per
  * held or answering connection, two per pipe. Sizing it from the daemon's own descriptor limit is a
  * follow-up.
  */
-export const TOOL_RELAY_FRONT_FD_BUDGET =
+const TOOL_RELAY_FRONT_FD_BUDGET =
   1 + TOOL_RELAY_FRONT_MAX_HELD + TOOL_RELAY_FRONT_MAX_ANSWERING + 2 * TOOL_RELAY_FRONT_MAX_PIPES
 /** How long an answered connection may stay open for its peer to read the answer. */
 const ANSWER_LINGER_MS = 5_000

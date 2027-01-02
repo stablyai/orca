@@ -1,9 +1,9 @@
 import { constants } from 'node:fs'
 import { lstat, open, readlink, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, parse, relative, sep } from 'node:path'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MAX_TAIL_BYTES = 256 * 1024
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'

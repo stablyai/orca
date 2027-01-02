@@ -1,5 +1,4 @@
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import {
   getRepoExecutionHostId,
@@ -10,7 +9,7 @@ import type {
   HostedReviewLabel,
   HostedReviewPropertiesParams
 } from '#shared/rpc-contract/source-control/hosted-review-params'
-import type { PropertyChanges } from './pull-request-property-edits'
+import { PropertySaveError, type PropertyChanges } from './pull-request-property-edits'
 import { callSidebarGitHub } from './use-pull-request-sidebar-details'
 
 /** Saves one batch on the repository's own host; throws the provider's reason when refused. */
@@ -41,12 +40,19 @@ export async function updateHostedReviewLabels(
           { ownerRepo: target.prRepo }
         )
   if (!result.ok) {
-    throw new Error(codeHostErrorText(result))
+    throw new PropertySaveError(result)
   }
+}
+
+/** Other views of the pull request read it again. */
+export function announceSavedLabels(
+  repo: Repo,
+  target: HostedReviewPropertiesParams['target']
+): void {
   if (target.provider === 'github') {
     notifyWorkItemDetailsMutation(
       { repoPath: repo.path, repoId: repo.id, type: 'pr', number: target.number },
-      { local: parseRoutableExecutionHostId(repoOwnerExecutionHostId)?.kind !== 'runtime' }
+      { local: parseRoutableExecutionHostId(getRepoExecutionHostId(repo))?.kind !== 'runtime' }
     )
   }
 }

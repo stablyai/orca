@@ -81,7 +81,7 @@ function PropertyOptions<T>({
                 >
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                   {on ? (
-                    <Check className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <Check className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   ) : null}
                 </CommandItem>
               )
@@ -104,7 +104,6 @@ export function PullRequestPropertyPicker<T>({
   applied,
   saving,
   boundary,
-  failure,
   loadChoices,
   onToggle,
   children
@@ -114,10 +113,9 @@ export function PullRequestPropertyPicker<T>({
   saving: boolean
   /** The panel the list must stay inside. */
   boundary: Element | null
-  failure: React.ReactNode
   loadChoices: () => Promise<PropertyChoices<T>>
   onToggle: (item: T) => void
-  children: (trigger: React.ReactNode, open: boolean) => React.ReactElement
+  children: (trigger: React.ReactNode) => React.ReactElement
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -177,7 +175,7 @@ export function PullRequestPropertyPicker<T>({
   )
   return (
     <Popover open={open} onOpenChange={changeOpen}>
-      <PopoverAnchor asChild>{children(trigger, open)}</PopoverAnchor>
+      <PopoverAnchor asChild>{children(trigger)}</PopoverAnchor>
       <PopoverContent
         align="start"
         aria-label={copy.edit}
@@ -188,9 +186,6 @@ export function PullRequestPropertyPicker<T>({
           kind.logins ? 'w-64' : 'w-52'
         )}
       >
-        {failure ? (
-          <div className="border-b border-menu-separator px-2.5 py-2">{failure}</div>
-        ) : null}
         {choices.status === 'loaded' ? (
           // What the review already has comes first, and stays put while the list is open.
           <PropertyOptions

@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BotGroupTurn } from '#shared/bots/groups/bot-group'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
@@ -25,6 +26,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     vi.useRealTimers()
   })
   const bots = {
+    departures: NO_MOVING_BOTS,
     enabled: () => true,
     assertEnabled: () => {},
     list: () =>
@@ -35,7 +37,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
         agent: 'claude'
       }))
   }
-  const { db, groups, store } = setup({ bots })
+  const { db, groups, store } = setup({ bots: { records: bots } })
   const group = room()
   const members = [...group.members, { botId: 'writer', sessionId: WRITER }]
   const others = members.map((member) => ({ ...member, sessionId: `${member.sessionId}-other` }))

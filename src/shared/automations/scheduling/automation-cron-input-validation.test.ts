@@ -5,7 +5,6 @@ import {
 } from './automation-schedule-occurrences'
 import {
   isRunnableAutomationSchedule,
-  isValidAutomationCronSchedule,
   isValidAutomationSchedule,
   parseCronExpression
 } from './automation-schedule-parsing'
@@ -50,7 +49,6 @@ describe('cron numbers in JavaScript notation (#49684)', () => {
   it.each(['0x10 * * * *', '1e1 * * * *', '*/0b10 * * * *', '+5 * * * *', '5.0 * * * *'])(
     'refuses %s as new input',
     (schedule) => {
-      expect(isValidAutomationCronSchedule(schedule)).toBe(false)
       expect(isValidAutomationSchedule(schedule)).toBe(false)
     }
   )

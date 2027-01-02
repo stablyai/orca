@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
-import { statusesEqual } from '../releases/updater-fallback'
+import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/updater-fallback'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -68,7 +69,7 @@ export class UpdateStatusPublisher {
     const decoratedStatus = this.decorate(status)
 
     if (status.state !== 'checking') {
-      check.attempts.finish()
+      check.stop()
     }
 
     if (
@@ -104,7 +105,11 @@ export class UpdateStatusPublisher {
     this.notifyWindow('updater:status', decoratedStatus)
   }
 
-  sendError(failure: string | UpdaterCodedMessage, userInitiated?: boolean): void {
+  sendError(
+    failure: string | (UpdaterCodedMessage & { retryable?: boolean }),
+    userInitiated?: boolean,
+    sourceError?: unknown
+  ): void {
     const coded = typeof failure === 'string' ? { message: failure } : failure
     const { message } = coded
     if (
@@ -121,11 +126,21 @@ export class UpdateStatusPublisher {
         message: 'Windows update signature check could not run'
       })
     }
+    // A failed check clears its offer first, so a download still on offer failed to install.
+    const failurePhase =
+      this.status.state === 'downloading'
+        ? 'download'
+        : this.status.state === 'downloaded' && this.updater.available.version !== null
+          ? 'install'
+          : undefined
+    if (failurePhase === 'download' && isMissingReleaseArtifactFailure(message, sourceError)) {
+      this.updater.available.markMissingArtifact()
+    }
     this.send({
       state: 'error',
       ...coded,
       userInitiated,
-      ...(this.status.state === 'downloading' ? { failurePhase: 'download' } : {})
+      ...(failurePhase ? { failurePhase } : {})
     })
   }
 
@@ -135,18 +150,33 @@ export class UpdateStatusPublisher {
     if (retainedStatus) {
       this.send(retainedStatus)
     } else if (status.state === 'error') {
-      const { message, messageCode, messageParams } = status
+      const { message, messageCode, messageParams, retryable } = status
       this.sendError(
         {
           message,
           ...(messageCode === undefined ? {} : { messageCode }),
-          ...(messageParams === undefined ? {} : { messageParams })
+          ...(messageParams === undefined ? {} : { messageParams }),
+          ...(retryable === undefined ? {} : { retryable })
         },
         status.userInitiated
       )
     } else {
       this.send(status)
     }
+  }
+
+  /** Clears only what is shown: `send` would end a check under way and settle its nudge. */
+  dismissError(): void {
+    if (!isDismissibleUpdateError(this.status)) {
+      return
+    }
+    const { feed, available } = this.updater
+    if (!feed.isRoutine && !feed.isSelectingBuild) {
+      available.clear()
+      feed.restoreRelease()
+    }
+    this.status = { state: 'idle' }
+    this.notifyWindow('updater:status', this.status)
   }
 
   /** Reports a failed local build and goes back to the release feed. */

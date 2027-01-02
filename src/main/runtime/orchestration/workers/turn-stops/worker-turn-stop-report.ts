@@ -68,7 +68,7 @@ export type WorkerTurnStop = {
    *  is still not ready; a reused terminal's start waits however long the person takes. */
   blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
-  startSurface?: 'terminal' | 'chat'
+  startSurface?: 'terminal' | 'chat' | 'argv'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
   startEvidence?: UnconfirmedStartEvidence
   /** How its going away settled the Dispatch; absent while the Dispatch stays open. */
@@ -103,6 +103,8 @@ export type WorkerRequestError = {
   kind?: string
   /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
   agentUpdate?: string
+  /** Claude's gateway refused the model, so updating the CLI would not help. */
+  gatewayModelRefusal?: true
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
   /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
@@ -127,6 +129,11 @@ export type WorkerTurnStopReportDeps = {
   redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  /** Tries again to report a rest that could not be saved, until the worker does something new. */
+  retryRestReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  dropRestReport?: (dispatchId: string) => void
+  /** A retried report of a terminal's approval went out, so its close owes a closing line. */
+  markApprovalReported?: (approvalId: string) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** The coordinator open here that a mailbox reaches; unknown reads as none. */
@@ -139,6 +146,8 @@ export type WorkerTurnStopReportDeps = {
   chatTurnEndInferred?: (sessionId: string) => boolean
   /** A chat whose open turn waits on a command it moved to the background. */
   chatRunsInTurnBackgroundCommand?: (sessionId: string) => boolean
+  /** When the chat's latest planned sleep ends, or ended. */
+  chatSleepingUntil?: (sessionId: string) => number | undefined
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */

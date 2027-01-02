@@ -14,11 +14,14 @@ import type {
   WorkerTerminalRetainedReason
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
-import { requestWorkerTerminalRelease } from './worker-terminal-release-request'
+import {
+  requestWorkerTerminalRelease,
+  type WorkerTerminalReleaseOptions
+} from './worker-terminal-release-request'
 import {
   canSettleSweptDeadWorkerTerminal,
   listSettledWorkerTerminalsStillOwned,
@@ -250,7 +253,7 @@ export class WorkerTerminalReleaseStore extends OrchestrationStore {
 
   requestWorkerTerminalRelease(
     dispatchId: string,
-    options?: { structuredSessionClosed?: boolean }
+    options?: WorkerTerminalReleaseOptions
   ):
     | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
     | { disposition: 'released'; resource: null }

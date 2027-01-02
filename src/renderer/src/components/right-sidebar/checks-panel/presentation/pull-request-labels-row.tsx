@@ -1,10 +1,7 @@
 import { Tag } from 'lucide-react'
 import { GitHubLabelChip } from '@/components/github/github-label-chip'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  getHostedReviewPropertiesCacheKey,
-  readHostedReviewLabelCandidates
-} from '@/runtime/source-control/reviews/hosted-review-properties-client'
+import { readHostedReviewLabelCandidates } from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewLabel,
@@ -12,10 +9,15 @@ import type {
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import { hasGitLabScopeConflict, labelRules } from '../review-data/pull-request-label-edits'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
-import { updateHostedReviewLabels } from '../review-data/update-hosted-review-labels'
+import {
+  announceSavedLabels,
+  updateHostedReviewLabels
+} from '../review-data/update-hosted-review-labels'
 import { PullRequestPropertyRow } from './pull-request-property-row'
 
 type PullRequestLabelsRowProps = {
+  /** Names the host, account and exact review. */
+  reviewKey: string
   repo: Repo
   /** The exact review shown; its edits always go to it. */
   target: HostedReviewPropertiesParams['target']
@@ -56,7 +58,7 @@ export function PullRequestLabelsRow({
       label={t('auto.components.GitHubItemDialog.217e55d87c', 'Labels')}
       state={labels}
       skeletons={['h-6 w-20', 'h-6 w-28']}
-      reviewKey={getHostedReviewPropertiesCacheKey(repo, target)}
+      provider={target.provider}
       kind={{
         copy: {
           edit: t('auto.components.GitHubItemDialog.4ba0132f37', 'Edit labels'),
@@ -74,6 +76,7 @@ export function PullRequestLabelsRow({
       save={(changes) => updateHostedReviewLabels(repo, target, changes)}
       onSaved={(saved) => {
         setLabels(saved)
+        announceSavedLabels(repo, target)
         // Some GitLab plans keep one label per scope, so only GitLab knows which one stayed.
         if (target.provider === 'gitlab' && hasGitLabScopeConflict(saved)) {
           onReload()

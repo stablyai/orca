@@ -1,3 +1,5 @@
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
 
 type PropertyChange<T> = { item: T; on: boolean }
@@ -9,7 +11,7 @@ export type PropertyRules<T> = {
   isOn: (item: T) => boolean
   /** The item once turned on or off; null when it leaves the review. */
   turn: (item: T, on: boolean) => T | null
-  /** Edits on screen, unsaved or refused, by review, so a returning row never starts a second writer. */
+  /** By review, while on screen, unsaved or newer than the last read, so two rows never write at once. */
   inUse: Map<string, PullRequestPropertyEdits<T>>
 }
 
@@ -17,15 +19,23 @@ type PropertyEditsSnapshot<T> = {
   /** What to show: the saved items with the unsaved picks on top. */
   items: readonly T[]
   saving: boolean
-  /** Why the last save failed; its picks wait for `retry`. */
-  error: string | null
 }
 
 export type PropertyEditsOwner<T> = {
   save: (changes: PropertyChanges<T>) => Promise<void>
   onSaved: (items: T[]) => void
-  onFailed: (error: string, shown: boolean) => void
-  errorText: (failure: unknown) => string
+  /** The picks are already taken back. `retry` is null when newer picks replaced all of them. */
+  onFailed: (failure: unknown, retry: (() => void) | null) => void
+}
+
+/** A save the provider refused, with its code so the message can be worded for it. */
+export class PropertySaveError extends Error {
+  readonly errorCode: string | undefined
+
+  constructor(failure: { error: string; errorCode?: unknown }) {
+    super(codeHostErrorText(failure))
+    this.errorCode = typeof failure.errorCode === 'string' ? failure.errorCode : undefined
+  }
 }
 
 /** The review's edits still in use, or new ones that start from `saved`. */
@@ -35,7 +45,11 @@ export function propertyEditsFor<T>(
   rules: PropertyRules<T>,
   owner: PropertyEditsOwner<T>
 ): PullRequestPropertyEdits<T> {
-  return rules.inUse.get(reviewKey) ?? new PullRequestPropertyEdits(reviewKey, saved, rules, owner)
+  const edits =
+    rules.inUse.get(reviewKey) ?? new PullRequestPropertyEdits(reviewKey, saved, rules, owner)
+  // Kept from the start: the sidebar and a tab can both open the review in one render.
+  rules.inUse.set(reviewKey, edits)
+  return edits
 }
 
 /**
@@ -45,18 +59,19 @@ export function propertyEditsFor<T>(
 class PullRequestPropertyEdits<T> {
   private sending: PropertyChangeMap<T> = new Map()
   private waiting: PropertyChangeMap<T> = new Map()
-  private failed: PropertyChangeMap<T> = new Map()
-  private error: string | null = null
   private readonly listeners = new Set<() => void>()
   private snapshot: PropertyEditsSnapshot<T>
+  /** The last read, plus the saves that landed since. */
+  private saved: readonly T[]
 
   constructor(
     private readonly reviewKey: string,
-    private saved: readonly T[],
+    private loaded: readonly T[],
     private readonly rules: PropertyRules<T>,
     private owner: PropertyEditsOwner<T>
   ) {
-    this.snapshot = { items: saved, saving: false, error: null }
+    this.saved = loaded
+    this.snapshot = { items: loaded, saving: false }
   }
 
   readonly getSnapshot = (): PropertyEditsSnapshot<T> => this.snapshot
@@ -76,14 +91,17 @@ class PullRequestPropertyEdits<T> {
   }
 
   /** A newer read from the provider; unsaved picks stay on top of it. */
-  rebase(saved: readonly T[]): void {
-    this.saved = saved
-    // A save reported as failed can still have landed.
-    this.setFailed(this.missingFrom(saved, this.failed), this.error)
+  rebase(loaded: readonly T[]): void {
+    // A row that returns can bring the same read again, which knows nothing of saves since.
+    if (loaded === this.loaded) {
+      return
+    }
+    this.loaded = loaded
+    this.saved = loaded
     this.publish()
   }
 
-  /** `only` turns every other item off in the same save, and forgets refused picks. */
+  /** `only` turns every other item off in the same save. */
   toggle(item: T, only = false): void {
     const { keyOf, isOn } = this.rules
     const key = keyOf(item)
@@ -96,20 +114,14 @@ class PullRequestPropertyEdits<T> {
       ...others.map((other) => [keyOf(other), { item: other, on: false }] as const),
       [key, { item, on }]
     ])
-    this.setFailed(only ? new Map() : this.failed, this.error)
     this.sendNext()
   }
 
-  retry(): void {
-    this.waiting = new Map([...this.failed, ...this.waiting])
-    this.setFailed(new Map(), null)
+  /** Sends refused picks again, except where a newer pick for the same item is on its way. */
+  private resend(refused: PropertyChangeMap<T>): void {
+    const older = [...refused].filter(([key]) => !this.sending.has(key))
+    this.waiting = new Map([...older, ...this.waiting])
     this.sendNext()
-  }
-
-  /** A newer pick for the same item replaces the failed one. */
-  private setFailed(failed: PropertyChangeMap<T>, error: string | null): void {
-    this.failed = new Map([...failed].filter(([key]) => !this.waiting.has(key)))
-    this.error = this.failed.size > 0 ? error : null
   }
 
   private sendNext(): void {
@@ -126,26 +138,27 @@ class PullRequestPropertyEdits<T> {
   private async send(changes: PropertyChangeMap<T>): Promise<void> {
     const turned = (on: boolean): T[] =>
       [...changes.values()].filter((change) => change.on === on).map(({ item }) => item)
-    let error: string | null = null
-    try {
-      await this.owner.save({ add: turned(true), remove: turned(false) })
-    } catch (failure) {
-      error = this.owner.errorText(failure)
-    }
+    const outcome = await this.owner.save({ add: turned(true), remove: turned(false) }).then(
+      () => null,
+      (failure: unknown) => ({ failure })
+    )
     this.sending = new Map()
-    if (error === null) {
+    if (!outcome) {
       this.saved = this.apply(this.saved, changes)
       this.owner.onSaved([...this.saved])
     } else {
-      this.setFailed(new Map([...this.failed, ...changes]), error)
-      this.owner.onFailed(error, this.listeners.size > 0)
+      const refused = new Map([...changes].filter(([key]) => !this.waiting.has(key)))
+      // By then another row may have taken over this review's edits.
+      const retry = (): void => (this.rules.inUse.get(this.reviewKey) ?? this).resend(refused)
+      this.owner.onFailed(outcome.failure, refused.size > 0 ? retry : null)
     }
     this.sendNext()
   }
 
   private keepWhileInUse(): void {
     const { inUse } = this.rules
-    if (this.listeners.size + this.sending.size + this.waiting.size + this.failed.size > 0) {
+    const newerThanRead = this.saved !== this.loaded
+    if (this.listeners.size + this.sending.size + this.waiting.size > 0 || newerThanRead) {
       inUse.set(this.reviewKey, this)
     } else if (inUse.get(this.reviewKey) === this) {
       inUse.delete(this.reviewKey)
@@ -156,8 +169,7 @@ class PullRequestPropertyEdits<T> {
     this.keepWhileInUse()
     this.snapshot = {
       items: this.apply(this.apply(this.saved, this.sending), this.waiting),
-      saving: this.sending.size > 0,
-      error: this.error
+      saving: this.sending.size > 0
     }
     this.listeners.forEach((listener) => listener())
   }

@@ -1,4 +1,5 @@
 import { openSwitchTracker, type AntigravityLaunchRestore } from '../accounts/native-account-drift'
+import type { AgyQuotaRefusal } from '../accounts/agy-quota-group'
 import type { AntigravityLoginReader } from '../accounts/native-account-login-view'
 import type {
   AntigravityAccountVault,
@@ -7,7 +8,11 @@ import type {
 import type { AntigravityUsageReadDeps } from '../accounts/native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { antigravityOAuthGrant } from '../accounts/native-account-usage-schema'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT, markPublishedError } from './native-file-credential-stage'
+import {
+  ANTIGRAVITY_CREDENTIAL_CONFLICT,
+  AntigravityCredentialWriteRefused,
+  markPublishedError
+} from './native-file-credential-stage'
 import { AntigravityKeychainAccessError, withBriefKeychainAccess } from './native-macos-credentials'
 export type AntigravityAccountSwitchDetails = {
   /** Native saved account displaced by the write, or null when unsigned/unsaved. */
@@ -34,28 +39,29 @@ export class AntigravityAutomaticSelectionBlocked extends AntigravitySelectionSu
 /** Why an automatic selection can't run now: `busy` passes once other account work ends;
  *  `keychain` waits for a person. */
 export type AntigravityAutomaticSelectionBlock = 'busy' | 'keychain' | null
+export type AntigravitySelectionKind = 'chat' | 'terminal'
 
 export function antigravityAutomaticSelectionGate(
   state: () => {
     backend: AntigravityCredentialBackend
     briefAccessFailed: boolean
-    pending: number
+    pending: (kind?: AntigravitySelectionKind) => number
   }
 ) {
-  const now = (): AntigravityAutomaticSelectionBlock => {
+  const now = (kind?: AntigravitySelectionKind): AntigravityAutomaticSelectionBlock => {
     const { backend, briefAccessFailed, pending } = state()
     return !backend.automaticSelection || briefAccessFailed
       ? 'keychain'
-      : pending > 0
+      : pending(kind) > 0
         ? 'busy'
         : null
   }
   return {
     now,
     /** Also asks the backend; a check that didn't answer in time counts as busy. */
-    check: async (): Promise<AntigravityAutomaticSelectionBlock> =>
-      now() ??
-      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'))(
+    check: async (kind?: AntigravitySelectionKind): Promise<AntigravityAutomaticSelectionBlock> =>
+      now(kind) ??
+      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now(kind) : 'keychain'))(
         await state().backend.automaticSelection!()
       ),
     rejection: (block: 'busy' | 'keychain') =>
@@ -82,11 +88,15 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
     !(error instanceof Error && 'published' in error && error.published === true) &&
     (error instanceof AntigravitySelectionSuperseded ||
       error instanceof AntigravityKeychainAccessError ||
+      error instanceof AntigravityCredentialWriteRefused ||
       (error instanceof Error && error.message === ANTIGRAVITY_CREDENTIAL_CONFLICT))
   )
 }
 export type AntigravitySelectionGuard = {
   source: string
+  kind?: AntigravitySelectionKind
+  /** The limit that moves the host off `source`; only its saved reading uses this. */
+  refusal?: AgyQuotaRefusal
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
@@ -246,7 +256,11 @@ export async function commitAntigravityAccountSelection(
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
-    await deps.withVaultWrite(() => deps.store.write({ ...vault, pendingAutomaticSelection: id }))
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      delete latest.pendingManualSelection
+      await deps.store.write({ ...latest, pendingAutomaticSelection: id })
+    })
     beforeWrite = () => {
       if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
         throw new AntigravitySelectionSuperseded(deps.accountSwitchingEnabled())
@@ -254,12 +268,23 @@ export async function commitAntigravityAccountSelection(
       commit()
       publishing = true
     }
+  } else if (previousNative !== id && previousSelected !== id) {
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      delete latest.verifiedLogin
+      delete latest.pendingAutomaticSelection
+      await deps.store.write({ ...latest, pendingManualSelection: id })
+    })
   }
   const sw = openSwitchTracker(deps.launchRestore, id)
   const rollback = async (error: unknown): Promise<never> => {
     if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
-      const { verifiedLogin: _verifiedLogin, ...restored } = vault
-      await deps.withVaultWrite(() => deps.store.write(restored))
+      await deps.withVaultWrite(async () => {
+        const latest = await deps.store.read()
+        delete latest.verifiedLogin
+        delete latest.pendingAutomaticSelection
+        await deps.store.write(latest)
+      })
     } else if (guard && publishing && !reported) {
       wrote()
     }
@@ -279,6 +304,7 @@ export async function commitAntigravityAccountSelection(
       latestPrevious = next.selectedAccountId ?? null
       next.selectedAccountId = id
       delete next.pendingAutomaticSelection
+      delete next.pendingManualSelection
       deps.updateSnapshot(next, readback)
       const applied = deps.logins.applyVerified(next, readback)
       if (!applied.matched) {

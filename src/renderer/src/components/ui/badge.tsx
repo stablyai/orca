@@ -19,10 +19,14 @@ const badgeVariants = cva(
         /** Compact outlined metadata tag (11px), e.g. Modified status in shortcut rows. */
         compactOutline:
           'border-border text-2xs text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Filled square-cornered tag inside a picker chip, e.g. its terminal mark. */
+        chip: 'h-5 rounded border-border bg-secondary px-1.5 py-0 text-2xs text-foreground',
         /** Compact muted outlined tag (11px), e.g. Disabled status in shortcut rows. */
         compactMuted: 'border-border text-2xs text-muted-foreground',
         /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */
         compactSubtle: 'border-border/70 text-2xs text-muted-foreground',
+        /** Status as plain muted words, for rows that carry no frame of their own. */
+        plain: 'rounded-sm border-0 p-0 font-normal text-muted-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
@@ -66,6 +70,9 @@ const badgeVariants = cva(
         /** Who sent a chat message from another app, over its bubble; a button when it opens. */
         chatSender:
           'h-5 max-w-full border-chat-user-border px-2 text-2xs font-normal text-chat-foreground-faint focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [button&]:cursor-pointer [button&]:hover:bg-accent',
+        /** Inline workspace or entity name highlighted inside toast or notice copy. */
+        inlineEntity:
+          'max-w-full cursor-default justify-start overflow-visible rounded-md border-transparent bg-secondary px-1.5 py-0 align-baseline text-[13px] leading-5 text-foreground',
         /** Someone whose words a chat message carries as context only, such as a person without access. */
         chatContextSender:
           'h-5 max-w-full border-dashed border-chat-user-border px-2 text-2xs font-normal text-chat-foreground-faint'

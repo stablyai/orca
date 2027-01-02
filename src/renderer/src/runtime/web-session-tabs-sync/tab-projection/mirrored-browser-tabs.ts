@@ -1,17 +1,18 @@
-import { redactBrowserMetadata } from '../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { forwardConversionAfterNavigation } from '@/store/slices/browser/pages/browser-page-conversion'
 import {
   browserInitializationPresentation,
   browserInitializationReceiptCurrent,
   type BrowserInitializationPresentation
 } from './browser-initialization-presentation'
 import { hasBrowserPageInitializationAction } from '@/lib/browser/navigation/browser-page-deferred-navigation'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   WebSessionTabsSyncState,
   MirroredBrowserTab,
@@ -100,7 +101,7 @@ export function browserWorkspaceHasClientHostedEnvironmentPage(
 }
 
 /** Retain local title against host URL/Browser fallbacks only while URL matches. Covers staged, server-driven and other-client mirrors; our own guest rows bypass this via resolveMirroredBrowserPageContent. */
-export function resolveMirroredBrowserTitle(
+function resolveMirroredBrowserTitle(
   tab: RuntimeMobileSessionBrowserTab,
   existingPage: BrowserPage | undefined
 ): string {
@@ -114,7 +115,7 @@ export function resolveMirroredBrowserTitle(
 }
 
 /** Only exact placement lease-holder identity proves this client hosts the guest; client kind alone includes other desktops/web. Ownership starts before attachment to prevent first-snapshot title flicker. */
-export function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserTab): boolean {
+function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserTab): boolean {
   if (tab.placement?.kind !== 'client') {
     return false
   }
@@ -123,7 +124,7 @@ export function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserT
 }
 
 /** Our guest row owns content; host metadata is delayed echo/create defaults. Rewinding URL also defeats staged-title matching next frame. Other clients have no guest evidence and must follow host content rather than freeze their first snapshot. */
-export function resolveMirroredBrowserPageContent(
+function resolveMirroredBrowserPageContent(
   tab: RuntimeMobileSessionBrowserTab,
   existingPage: BrowserPage | undefined,
   presentation?: BrowserInitializationPresentation,
@@ -253,6 +254,7 @@ export function buildMirroredBrowserTabs(
       workspaceId,
       worktreeId: snapshot.worktree,
       ...content,
+      convertedTo: forwardConversionAfterNavigation(existing?.page, content),
       // Guest owns client-hosted loadError; host omission must not clear it.
       loadError:
         (tab.placement?.kind === 'client'

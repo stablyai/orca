@@ -221,7 +221,7 @@ export function resolveInheritedModelChoice(
   }
   const modernLocal = normalized.selectedModelByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
   const legacyLocal = legacy?.selectedModelByAgentByHost?.[LOCAL_COMMIT_MESSAGE_HOST_KEY]
-  // Match resolveSelectedModel precedence: modern selectedModelByAgent outranks legacy local host entries.
+  // The newer selectedModelByAgent outranks the legacy local host entries.
   const localByHost: Partial<Record<string, string>> = { ...modernLocal }
   for (const [agentId, modelId] of Object.entries(legacyLocal ?? {})) {
     if (

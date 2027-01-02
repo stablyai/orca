@@ -1,9 +1,9 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import type {
   TabGroup,
   WorkspaceVisibleTabType as TabCycleType
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { pinnedFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { getGroupVisibleTabOrder } from '@/lib/workspace/tabs/order/group-tab-order'
 import {
@@ -20,9 +20,9 @@ import {
 } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 type FloatingWorkspaceTabSwitchMode = 'same-type' | 'all-types' | 'terminal'
 
@@ -151,6 +151,30 @@ export function isFloatingWorkspacePanelFocused(
 ): boolean {
   const active = doc?.activeElement
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
+}
+
+// Menus, dialogs and sidebar presses can hide which workspace was used last.
+let floatingWorkspaceInUse = false
+
+export function isFloatingWorkspaceInUse(): boolean {
+  return floatingWorkspaceInUse
+}
+
+export function recordFloatingWorkspaceUse(target: EventTarget | null): void {
+  if (!(target instanceof Element)) {
+    return
+  }
+  if (target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR)) {
+    floatingWorkspaceInUse = true
+  } else if (
+    target.closest('[data-workspace-shell-content], #titlebar-tabs, [data-right-sidebar-open]')
+  ) {
+    floatingWorkspaceInUse = false
+  }
+}
+
+export function resetFloatingWorkspaceUse(): void {
+  floatingWorkspaceInUse = false
 }
 
 // Use event-target membership when blur/IME churn leaves activeElement transiently body/null.

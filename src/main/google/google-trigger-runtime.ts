@@ -1,9 +1,10 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
 import { access } from 'node:fs/promises'
-import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
+import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
 import { googleTriggerStatePath } from './google-trigger-state-path'
 
@@ -25,8 +26,8 @@ function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>)
 
 export function bindGoogleTriggersToAutomations(
   service: Pick<AutomationService, 'onTick' | 'stop'>,
-  store: Pick<Store, 'listAutomations' | 'getBots'>,
-  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent'>
+  store: Pick<Store, 'listAutomations' | 'getBots'> & StorePartsPick<{ bots: 'getOurBots' }>,
+  runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'runForEvent'> } } }
 ): void {
   let checker: GoogleTriggerChecker | null = null
   let loading: Promise<GoogleTriggerChecker> | null = null
@@ -47,22 +48,22 @@ export function bindGoogleTriggersToAutomations(
           ([
             { GoogleTriggerChecker },
             { googleApi },
-            { listGoogleAccounts, readGoogleDefaultAccount },
+            { listGoogleAccountsIfReadable, readGoogleDefaultAccount },
             { readGoogleTriggerState, writeGoogleTriggerState }
           ]) => {
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
-              bots: () => store.getBots(),
+              bots: () => store.parts.bots.getOurBots(),
               accounts: async () =>
-                (await listGoogleAccounts()).flatMap((entry) =>
+                (await listGoogleAccountsIfReadable())?.map((entry) =>
                   'record' in entry && entry.record.status === 'connected'
-                    ? [entry.record.email]
-                    : []
-                ),
+                    ? entry.record.email
+                    : { unavailable: entry.email }
+                ) ?? null,
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
-              runForEvent: (automationId, event) =>
-                runtime.runAutomationForEvent(automationId, event),
+              runForEvent: (automationId, event, skip) =>
+                runtime.parts.commands.automations.runForEvent(automationId, event, skip),
               readState: () => readGoogleTriggerState(),
               writeState: (state) => writeGoogleTriggerState(state),
               now: () => Date.now(),

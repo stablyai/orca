@@ -1,19 +1,19 @@
 import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '#shared/workspace-attachments/workspace-attachment-legacy'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import type { HostedReviewCache } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import { isCachedMergedBranchPRCurrentForWorktree } from '@/lib/workspace/references/worktree-card-pr-display'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { branchDisplayName } from '../../../sidebar/workspace-card/identity/worktree-branch-display'
 import { findRepoOfWorktree } from '../../../../store/repos/repo-host-identity'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
@@ -24,7 +24,8 @@ import { getWorkspaceSpaceBranchLabel } from '../workspace-space-format'
 import { formatHostedReviewLabel } from '../../resources/hosted-review-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
 
 export type WorkspaceSpaceGitStatus = Pick<
   GitStatusResult,
@@ -238,6 +239,51 @@ function getReviewLabel(
   return linkedPR ? `PR #${linkedPR}` : null
 }
 
+/** The linked GitHub issue as shown, and where its details are stored. */
+function describeLinkedIssue(
+  inputs: WorkspaceDecisionInputs,
+  repo: Repo | undefined,
+  ownerExecutionHostId: ExecutionHostId | null
+): Pick<WorkspaceDecisionDetails, 'issueLabel' | 'issueCacheKey'> {
+  const workspaceRecord = inputs.worktreeRecord
+  const linkedIssue = workspaceRecord?.linkedIssue ?? null
+  const issueCacheKey =
+    linkedIssue && repo && workspaceRecord
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: linkedIssue,
+          settings: inputs.settings,
+          connectionId: repo.connectionId,
+          executionHostId: ownerExecutionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(workspaceRecord)
+        })
+      : null
+  const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
+  const issueLabel = linkedIssue
+    ? issue
+      ? `#${issue.number} ${issue.state}: ${issue.title}`
+      : `#${linkedIssue}`
+    : null
+  return { issueLabel, issueCacheKey }
+}
+
+function getLinearIssueLabel(inputs: WorkspaceDecisionInputs): string | null {
+  const linkedLinearIssue = inputs.worktreeRecord?.linkedLinearIssue ?? null
+  if (!linkedLinearIssue) {
+    return null
+  }
+  const linearIssue =
+    inputs.linearIssueCache[`selected::${linkedLinearIssue}`]?.data ??
+    inputs.linearIssueCache[linkedLinearIssue]?.data
+  if (!linearIssue) {
+    return linkedLinearIssue
+  }
+  const state = linearIssue.state?.name ? ` ${linearIssue.state.name}` : ''
+  return `${linearIssue.identifier}${state}: ${linearIssue.title}`
+}
+
 export function getWorkspaceDecisionDetails(
   worktree: WorkspaceSpaceWorktree,
   inputs: WorkspaceDecisionInputs,
@@ -253,56 +299,32 @@ export function getWorkspaceDecisionDetails(
   ).length
   const repo = hostId && findRepoOfWorktree(inputs.repos, { repoId: worktree.repoId, hostId })
   const gitStatus = getWorkspaceGitStatus(worktree, repo, inputs)
-  const inspectedBranch =
-    worktree.isMainWorktree && !worktree.isFolder ? gitStatus?.branch : undefined
+  const inspectedBranch = worktree.isFolder ? undefined : gitStatus?.branch
   const ownerExecutionHostId = repo?.executionHostId ?? hostId ?? null
   const reviewLabel = getReviewLabel(
     worktree,
     inputs,
     repo,
     ownerExecutionHostId,
-    inspectedBranch,
+    worktree.isMainWorktree ? inspectedBranch : undefined,
     gitStatus?.head,
     t
   )
-  const linkedIssue = workspaceRecord?.linkedIssue ?? null
-  const issueCacheKey =
-    linkedIssue && repo && workspaceRecord
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          linkedIssue,
-          inputs.settings,
-          repo.connectionId,
-          ownerExecutionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(workspaceRecord)
-        )
-      : null
-  const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
-  const issueLabel = linkedIssue
-    ? issue
-      ? `#${issue.number} ${issue.state}: ${issue.title}`
-      : `#${linkedIssue}`
-    : null
-  const linkedLinearIssue = workspaceRecord?.linkedLinearIssue ?? null
-  const linearIssue = linkedLinearIssue
-    ? (inputs.linearIssueCache[`selected::${linkedLinearIssue}`]?.data ??
-      inputs.linearIssueCache[linkedLinearIssue]?.data)
-    : null
-  const linearIssueLabel = linkedLinearIssue
-    ? linearIssue
-      ? `${linearIssue.identifier}${
-          linearIssue.state?.name ? ` ${linearIssue.state.name}` : ''
-        }: ${linearIssue.title}`
-      : linkedLinearIssue
-    : null
+  const { issueLabel, issueCacheKey } = describeLinkedIssue(inputs, repo, ownerExecutionHostId)
+  const linearIssueLabel = getLinearIssueLabel(inputs)
 
   return {
-    isActive:
-      inputs.activeWorktreeId === worktree.worktreeId &&
-      (inputs.activeWorkspaceExecutionHostId === null ||
-        inputs.activeWorkspaceExecutionHostId === worktree.executionHostId),
+    isActive: isActiveSidebarWorkspace(
+      {
+        id: worktree.worktreeId,
+        hostId,
+        runtimeOwnerEnvironmentId: workspaceRecord?.runtimeOwnerEnvironmentId
+      },
+      {
+        worktreeId: inputs.activeWorktreeId,
+        hostId: inputs.activeWorkspaceExecutionHostId
+      }
+    ),
     canOpenWorkspace: workspaceRecord !== undefined,
     terminalTabCount: tabs.length,
     liveTerminalCount: countLiveTerminals(tabs, inputs.ptyIdsByTabId),

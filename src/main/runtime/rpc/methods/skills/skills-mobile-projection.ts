@@ -1,16 +1,16 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { nativeChatSkillsForAgent } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { boundPickerText } from '../../../../../shared/native-chat/input/composer/bound-picker-text'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { nativeChatSkillsForAgent } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { boundPickerText } from '#shared/native-chat/input/composer/bound-picker-text'
 import {
   isTokenSafe,
   skillDirectoryName
-} from '../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
+} from '#shared/native-chat/input/composer/native-chat-reported-skill'
 import type {
   CompactDiscoveredSkill,
   CompactSkillDiscoveryResult
-} from '../../../../../shared/skills/discovery/compact-skill-discovery'
-import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/compact-skill-discovery'
+import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 
 function hasRootPrefix(filePath: string, rootPath: string): boolean {
   if (!rootPath || !filePath.startsWith(rootPath) || filePath.length <= rootPath.length) {

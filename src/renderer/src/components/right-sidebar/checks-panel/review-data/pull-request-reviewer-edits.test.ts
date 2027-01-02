@@ -52,11 +52,41 @@ describe('reviewer edits', () => {
     const edits = propertyEditsFor(reviewKey, reviewers, reviewerRules, {
       save: async (changes) => void writes.push(changes),
       onSaved: () => {},
-      onFailed: () => {},
-      errorText: () => 'Refused'
+      onFailed: () => {}
     })
     return { edits, writes }
   }
+
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('keeps a saved reviewer when the row returns before a newer read', async () => {
+    const reviewKey = 'left-and-returned'
+    const older = [ann]
+    const first = editsFor(reviewKey, older)
+    const leave = first.edits.subscribe(() => {})
+    first.edits.toggle(bo)
+    await settled()
+    leave()
+
+    // The read after the save failed or is still running, so the row gets the older list again.
+    const { edits } = editsFor(reviewKey, older)
+    edits.rebase(older)
+    expect(edits.getSnapshot().items).toEqual([ann, bo])
+
+    const leaveAgain = edits.subscribe(() => {})
+    edits.rebase([ann, cy])
+    expect(edits.getSnapshot().items).toEqual([ann, cy])
+    leaveAgain()
+    expect(editsFor(reviewKey, [ann, cy]).edits).not.toBe(edits)
+  })
+
+  it('shares one writer between two views opened together', () => {
+    const sidebar = editsFor('two-views', [ann])
+    const tab = editsFor('two-views', [ann])
+    sidebar.edits.toggle(bo)
+    tab.edits.toggle(cy)
+    expect([...sidebar.writes, ...tab.writes]).toEqual([{ add: [bo], remove: [] }])
+  })
 
   it('swaps a single reviewer in one save', () => {
     const { edits, writes } = editsFor('gitlab', [ann])
@@ -74,17 +104,16 @@ describe('reviewer edits', () => {
         }
       },
       onSaved: () => {},
-      onFailed: () => {},
-      errorText: () => 'Refused'
+      onFailed: () => {}
     })
     edits.toggle(bo, true)
     edits.toggle(cy, true)
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await settled()
     expect(writes).toEqual([
       { add: [bo], remove: [ann] },
       { add: [cy], remove: [ann] }
     ])
-    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false, error: null })
+    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
   })
 
   it('asks a past reviewer again, withdraws it, then asks again', async () => {
@@ -94,7 +123,7 @@ describe('reviewer edits', () => {
     const listed = person('ann', { requested: false })
     for (const requested of [true, false, true]) {
       edits.toggle(listed)
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await settled()
       expect(edits.getSnapshot().items).toEqual([{ ...reviewed, requested }])
     }
     expect(writes).toEqual([

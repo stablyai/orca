@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -87,10 +88,22 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime: OrcaRuntimeService = Object.assign(Object.create(null), {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: {
+          departures: NO_MOVING_BOTS,
+          assertEnabled: () => {},
+          enabled: () => true,
+          list: () => BOTS
+        }
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDbForReceipts: () => db
+      },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   })
   const groups = runtimeBotGroups(runtime)
   const group: BotGroup = {

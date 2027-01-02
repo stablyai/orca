@@ -22,7 +22,8 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalMessageSendMode,
   type AgentJournalRenderItem,
-  type AgentJournalSubmission
+  type AgentJournalSubmission,
+  type AgentJournalToolCallItem
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
@@ -89,6 +90,11 @@ function messageLifecycle(
   }
 }
 
+/** A tool call's host end time anchors the pause after it, so a remounted chat keeps counting. */
+function toolCallLifecycle(body: AgentJournalToolCallItem): Pick<NativeChatMessage, 'completedAt'> {
+  return body.completedAt !== undefined ? { completedAt: body.completedAt } : {}
+}
+
 const projectedItems = new WeakMap<AgentJournalRenderItem, NativeChatMessage | null>()
 
 /** Render all producers and retain linkage for child sections; current-status readers separately scope to the root agent. */
@@ -117,7 +123,12 @@ export function projectStructuredItemToNativeChat(
   // Reducer updates replace journal items, so unchanged rows keep their render caches.
   const projected = command?.idle ? null : itemBlocks(item)
   const sentAs = item.body.kind === 'message' ? item.body.sentAs : undefined
-  const lifecycle = item.body.kind === 'message' ? messageLifecycle(item.body) : {}
+  const lifecycle =
+    item.body.kind === 'message'
+      ? messageLifecycle(item.body)
+      : item.body.kind === 'tool-call'
+        ? toolCallLifecycle(item.body)
+        : {}
   const message: NativeChatMessage | null = projected
     ? {
         ...agentJournalItemRowOrigin(item),
@@ -196,6 +207,10 @@ export type StructuredAgentSessionStatusProjection = Pick<
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
+  /** Set only by the host's journal reads. */
+  attentionTurnAt?: number
+  /** Set only by the host's journal reads. */
+  personSentAt?: number
   /** The newest async question still waiting for the person's next message; set by the host's
    *  journal reads and folded with the person's Skip into the published `awaitsAnswer`. */
   openAsyncQuestion?: AgentSessionAwaitedQuestion

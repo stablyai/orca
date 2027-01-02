@@ -15,7 +15,7 @@ function editsFor(...names: string[]) {
   }[] = []
   const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
   const saves: string[][] = []
-  const failuresShown: boolean[] = []
+  const retries: ((() => void) | null)[] = []
   const reviewKey = `review-${++reviews}`
   const openRow = () => {
     const edits = propertyEditsFor(reviewKey, names.map(label), labelRules, {
@@ -31,14 +31,13 @@ function editsFor(...names: string[]) {
           })
         }),
       onSaved: (saved) => saves.push(saved.map(({ name }) => name)),
-      onFailed: (_error, shown) => failuresShown.push(shown),
-      errorText: () => 'Refused'
+      onFailed: (_failure, retry) => retries.push(retry)
     })
     return { edits, leave: edits.subscribe(() => {}) }
   }
   const { edits, leave } = openRow()
   const shown = (): string[] => edits.getSnapshot().items.map(({ name }) => name)
-  return { edits, leave, openRow, writes, saves, failuresShown, shown }
+  return { edits, leave, openRow, writes, saves, retries, shown }
 }
 
 describe('PullRequestPropertyEdits', () => {
@@ -61,22 +60,22 @@ describe('PullRequestPropertyEdits', () => {
   })
 
   it('retries only refused picks that nothing newer replaced', async () => {
-    const { edits, writes, shown } = editsFor()
+    const { edits, writes, retries, shown } = editsFor()
     edits.toggle(label('docs'))
     edits.toggle(label('docs'))
     edits.toggle(label('ui'))
     await writes[0].refuse()
-    expect(edits.getSnapshot().error).toBeNull()
+    expect(retries).toEqual([null])
     await writes[1].refuse()
     expect(shown()).toEqual([])
-    expect(edits.getSnapshot().error).toBe('Refused')
 
-    edits.retry()
+    retries[1]?.()
     expect(writes[2].changes).toEqual({ add: ['ui'], remove: [] })
     await writes[2].refuse()
     // The refused save had landed after all.
     edits.rebase([label('ui')])
-    expect(edits.getSnapshot().error).toBeNull()
+    retries[2]?.()
+    expect(writes).toHaveLength(3)
     expect(shown()).toEqual(['ui'])
   })
 
@@ -99,25 +98,38 @@ describe('PullRequestPropertyEdits', () => {
       ['bug', 'enhancement', 'blocked']
     ])
     expect(writes).toHaveLength(2)
-    // Nothing is on screen or unsaved, so the review's edits were let go.
+    // Once a read has both labels and nothing is on screen or unsaved, the edits are let go.
+    edits.rebase(['bug', 'enhancement', 'blocked'].map(label))
     expect(openRow().edits).not.toBe(edits)
   })
 
-  it('keeps a pick refused while the row was away until it is retried', async () => {
-    const { edits, leave, openRow, writes, failuresShown } = editsFor('bug')
+  it('sends a late Retry through the edits now on screen', async () => {
+    const { edits, leave, openRow, writes, retries } = editsFor('bug')
     edits.toggle(label('docs'))
     leave()
     await writes[0].refuse()
     const returned = openRow()
-    expect(returned.edits.getSnapshot().error).toBe('Refused')
-    returned.edits.retry()
-    returned.leave()
-    const again = openRow()
-    await writes[1].refuse()
-    expect(failuresShown).toEqual([false, true])
-    again.edits.retry()
-    await writes[2].land()
-    again.leave()
-    expect(openRow().edits).not.toBe(edits)
+    expect(returned.edits).not.toBe(edits)
+    returned.edits.toggle(label('ui'))
+    retries[0]?.()
+    expect(returned.edits.getSnapshot().items.map(({ name }) => name)).toEqual([
+      'bug',
+      'ui',
+      'docs'
+    ])
+    expect(writes).toHaveLength(2)
+    await writes[1].land()
+    expect(writes[2].changes).toEqual({ add: ['docs'], remove: [] })
+  })
+
+  it('shares one writer between two views opened together', () => {
+    const rules = labelRules
+    const owner = {
+      save: () => new Promise<void>(() => {}),
+      onSaved: () => {},
+      onFailed: () => {}
+    }
+    const first = propertyEditsFor('two-views', [], rules, owner)
+    expect(propertyEditsFor('two-views', [], rules, owner)).toBe(first)
   })
 })
