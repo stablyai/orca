@@ -467,7 +467,7 @@
     "codexSubagent": "Subagente",
     "sessionAccount": "Conta",
     "sessionAccountUnknown": "Desconhecida",
-    "antigravityChatToCli": "Bate-papo → CLI",
+    "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
     },
@@ -23061,8 +23061,8 @@
                 "splitBrowser": "navegador dividido",
                 "browserSplit": "divisão do navegador"
               },
-              "newBrowserTabSplitRight": "Nova guia do navegador na divisão direita",
-              "newBrowserTabSplitRightDescription": "Abra uma guia do navegador em uma nova divisão à direita."
+              "newBrowserTabSplitRight": "Nova aba do navegador na divisão direita",
+              "newBrowserTabSplitRightDescription": "Abra uma aba do navegador em uma nova divisão à direita."
             }
           },
           "palette": {
@@ -24111,7 +24111,7 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Tente criar a worktree novamente para poder enviar",
-            "openingChat": "Abrindo bate-papo…"
+            "openingChat": "Abrindo chat…"
           },
           "WorktreeSetupSteps": {
             "prepare": "Preparar espaço de trabalho",
@@ -24790,7 +24790,7 @@
           "windowsTerminal": "Windows Terminal",
           "notifications": "Notificações",
           "integrations": "Integrações",
-          "agentSurface": "Bate-papo ou Terminal"
+          "agentSurface": "Chat ou Terminal"
         },
         "actions": {
           "addFirstProject": "Adicione seu primeiro projeto",
@@ -24867,7 +24867,7 @@
         "terminalTipHow": "Mostrar como iniciar um agente em um terminal",
         "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Checklist de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
-        "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
+        "terminalTipCaption": "Clique em <em>+</em> na barra de abas e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
         "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>.",
         "turnOnChat": "Ativar agora",
         "opensInTerminal": "Abre em um terminal",
@@ -26125,7 +26125,7 @@
         "orcaSessionIdCopied": "ID de sessão do Orca copiado",
         "orcaSessionIdCopyFailed": "Não foi possível copiar o ID de sessão do Orca",
         "orcaSessionIdTooltip": "ID deste chat no Orca, separado do ID de sessão da CLI do agente. Os agentes o usam para se referir uns aos outros pelo Orca.",
-        "noSessionContext": "Nenhum contexto de bate-papo está disponível."
+        "noSessionContext": "Nenhum contexto de chat está disponível."
       },
       "dismissDeliveryNotice": "Dispensar",
       "addSelectionToChat": "Adicionar ao chat",
@@ -26184,7 +26184,7 @@
         "waitsForLimit": "aguarda o limite",
         "pausedStopped": "parado",
         "pausedFailed": "falhou",
-        "editReturned": "Sua edição está na caixa de bate-papo.",
+        "editReturned": "Sua edição está na caixa de chat.",
         "commandsUnsupported": "Comandos não podem ser salvos em uma mensagem na fila.",
         "imageCount": "{{count}} imagens",
         "queuedCount_one": "{{count}} na fila",
@@ -26924,7 +26924,7 @@
         "waitingForApproval": "Aguardando aprovação"
       },
       "editDeliveryNotice": "Editar",
-      "explicitChatWslAddHost": "O bate-papo não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
+      "explicitChatWslAddHost": "O chat não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
       "explicitChatWslMoveToHost": "O chat não está disponível em uma pasta WSL aberta pelo Windows. Execute o projeto em um host WSL para conversar lá ou abra o agente em um terminal.",
       "explicitChatWslRunAsHost": "Executar {{distro}} como host",
       "githubPeek": {
@@ -28006,7 +28006,7 @@
         "usageLimitContinueCopy": "Se o horário de redefinição for conhecido, o Orca pede ao agente que retome o trabalho nesse horário com os mesmos modelos, inclusive para os subagentes.",
         "usageLimitContinueSearchLimit": "limite de uso",
         "usageLimitContinueSearchReset": "reiniciar",
-        "usageLimitContinueToggleLabel": "Alternar a continuação dos bate-papos quando um limite de uso for redefinido",
+        "usageLimitContinueToggleLabel": "Alternar a continuação dos chats quando um limite de uso for redefinido",
         "openedPullRequestsSearchPr": "PR",
         "promptSuggestionsTitle": "Prompts sugeridos",
         "promptSuggestionsCopy": "Pressione Tab para aceitar. Cada sugestão conta como uma solicitação extra ao Claude ou Codex.",
@@ -28936,11 +28936,11 @@
         },
         "newTab": {
           "title": "Novos agentes começam aqui",
-          "body": "Clique em + para iniciar um agente, um terminal ou uma guia do navegador."
+          "body": "Clique em + para iniciar um agente, um terminal ou uma aba do navegador."
         },
         "splitChat": {
-          "body": "Pressione {terminal.splitRight} ou clique no botão dividir na parte superior do bate-papo. Cada lado recebe suas próprias guias.",
-          "bodyWithoutShortcut": "Clique no botão dividir na parte superior do bate-papo. Cada lado recebe suas próprias guias."
+          "body": "Pressione {terminal.splitRight} ou clique no botão dividir na parte superior do chat. Cada lado recebe suas próprias abas.",
+          "bodyWithoutShortcut": "Clique no botão dividir na parte superior do chat. Cada lado recebe suas próprias abas."
         },
         "split": {
           "bodyWithoutShortcut": "Clique com o botão direito no painel para opções de divisão."

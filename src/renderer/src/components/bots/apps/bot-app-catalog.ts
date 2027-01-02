@@ -7,7 +7,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type { BotConnector } from '../connectors/bot-connectors'
 import {
@@ -142,7 +142,6 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
   )
 }
 
-const SEARCH_WORD_SEPARATOR = /\s+/
 let lastAppQuery = ''
 let lastAppQueryWords: readonly ComposedSearchQuery[] = []
 
@@ -150,9 +149,7 @@ function getAppQueryWords(trimmed: string): readonly ComposedSearchQuery[] {
   if (trimmed === lastAppQuery) {
     return lastAppQueryWords
   }
-  const words = [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
-    toComposedSearchQuery
-  )
+  const words = toSearchWords(trimmed)
   lastAppQuery = trimmed
   lastAppQueryWords = words
   return words
