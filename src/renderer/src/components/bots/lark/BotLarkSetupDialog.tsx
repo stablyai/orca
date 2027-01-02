@@ -100,7 +100,7 @@ export function BotLarkSetupDialog(p: {
   const [replaceAppId, setReplaceAppId] = useState(replaceApp?.appId)
   const calls = botLarkCalls(bot.hostId)
   const { remainingMs, attemptRef, approvalRef, dropAnswers, cancelQr, resetQr, startQr } =
-    useLarkQrSession({ bot, calls, open, startStep, step, dispatch })
+    useLarkQrSession({ bot, calls, open, startStep, step, dispatch, setDraft })
   useLarkApprovalWatch(bot.hostId, open, step, dispatch, attemptRef, approvalRef)
 
   const close = () => {
@@ -149,6 +149,7 @@ export function BotLarkSetupDialog(p: {
     }
     void refreshBotLark(bot.hostId)
     setReplaceAppId(undefined)
+    setDraft(EMPTY_LARK_MANUAL_DRAFT)
     dispatch({ type: 'not_you' })
   }
   const onManualConnect = async (appId: string, appSecret: string, serverAddress?: string) => {
@@ -182,6 +183,7 @@ export function BotLarkSetupDialog(p: {
       return dispatch({ type: 'error', error: v.error })
     }
     setReplaceAppId(undefined)
+    setDraft(EMPTY_LARK_MANUAL_DRAFT)
     void refreshBotHost(bot.hostId)
     void refreshBotLark(bot.hostId)
     if (replacing && v.status !== 'pairing_needed') {

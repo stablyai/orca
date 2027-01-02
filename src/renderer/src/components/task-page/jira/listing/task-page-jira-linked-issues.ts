@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import {
   includesComposedSearchText,
   NON_ASCII,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export async function readLinkedJiraIssues(
@@ -68,12 +68,16 @@ function foldIssueLetters(text: string): string {
     : text
 }
 
+function issueSearchFields(issue: JiraIssue): string[] {
+  return [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? '']
+}
+
 export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: string): JiraIssue[] {
   const trimmed = query.trim()
   if (!trimmed) {
     return [...issues]
   }
-  const needle = toComposedSearchQuery(foldSearchText(trimmed))
+  const searchWords = toSearchWords(trimmed)
   const link = parseJiraIssueUrl(trimmed)
   const matches = issues.filter((issue) => {
     if (link && issue.key.toUpperCase() === link.issueKey) {
@@ -82,22 +86,20 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
         return true
       }
     }
-    return [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
-      (value) => includesComposedSearchText(foldSearchText(value), needle)
+    const fields = issueSearchFields(issue).map((value) => foldSearchText(value))
+    return searchWords.every((word) =>
+      fields.some((field) => includesComposedSearchText(field, word))
     )
   })
   if (matches.length > 0 || link || isClipboardTextByteLengthOverLimit(trimmed, 2 * 1024)) {
     return matches
   }
 
-  const plainQuery = toComposedSearchQuery(foldSearchText(foldIssueLetters(trimmed)))
-  return issues.filter((issue) =>
-    [issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some((value) => {
-      const plain = foldIssueLetters(value)
-      return (
-        (plain !== value || plainQuery.lower !== needle.lower) &&
-        includesComposedSearchText(foldSearchText(plain), plainQuery)
-      )
-    })
-  )
+  const plainWords = toSearchWords(foldIssueLetters(trimmed))
+  return issues.filter((issue) => {
+    const fields = issueSearchFields(issue).map((value) => foldSearchText(foldIssueLetters(value)))
+    return plainWords.every((word) =>
+      fields.some((field) => includesComposedSearchText(field, word))
+    )
+  })
 }

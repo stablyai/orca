@@ -37,7 +37,7 @@ import {
   mobileNativeChatDividerStylesSheet
 } from '../MobileNativeChatDivider'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -82,7 +82,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  speaker
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -90,12 +91,15 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** The group bot a line is about, before its sentence. */
+  speaker?: string
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
   const toolStyles = useThemedStyles(toolStylesSheet)
   const mobileNativeChatDividerStyles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const t = useMobileTranslation()
+  const agentLabel = useMobileTuiAgentLabels()
   const [expanded, setExpanded] = useState(false)
   const detailId = useId()
   const copy = nativeChatNoticeCopy(t)
@@ -355,9 +359,7 @@ export function MobileNativeChatNoticeRow({
         return (
           <MobileNativeChatSessionDivider
             kind={session}
-            agentName={
-              writer?.provider === 'legacy' ? mobileTuiAgentLabel(writer.agent) : names.agentName
-            }
+            agentName={writer?.provider === 'legacy' ? agentLabel(writer.agent) : names.agentName}
             sentence={lineText}
             timestamp={timestamp}
             fontScale={fontScale}
@@ -383,9 +385,7 @@ export function MobileNativeChatNoticeRow({
       if (notice.orcaStop?.cause === 'move' && !continueOffered) {
         return null
       }
-      const verify = muted
-        ? null
-        : antigravityVerificationAction(notice, look.tone, names.agentName, t)
+      const verify = muted ? null : antigravityVerificationAction(notice, look.tone, names.agent, t)
       const action = continueOffered
         ? {
             label: t('common.continue', 'Continue'),
@@ -420,7 +420,7 @@ export function MobileNativeChatNoticeRow({
           }
           tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
-          text={shownText}
+          text={speaker ? `${speaker} · ${shownText}` : shownText}
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}

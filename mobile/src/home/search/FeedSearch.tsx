@@ -159,7 +159,9 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
               accessibilityHint: t('home.start.hold', 'Hold for bots')
             }
           : {}),
-        disabled: !hasBots && !props.onNewWorkspace
+        disabled: !hasBots && !props.onNewWorkspace,
+        // Keep the plus button visually paired with the search field.
+        plain: true
       }}
       onCoveredHeightChange={onBarHeightChange}
     />

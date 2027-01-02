@@ -177,7 +177,7 @@ export async function collectBotCleanupPreGitContext(args: {
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
   const readBots = () => [
-    ...store.getBots(),
+    ...store.getBotsWithHome(),
     ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
   ]
   const orchestrationSnapshot = anyRuleEnabled

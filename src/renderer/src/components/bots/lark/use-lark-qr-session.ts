@@ -1,9 +1,10 @@
 // The QR code of a Feishu/Lark setup: starts it, counts it down and polls until it was scanned.
-import { useCallback, useEffect, useRef, useState, type Dispatch } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { Bot } from '#shared/bot-types'
+import { EMPTY_LARK_MANUAL_DRAFT, type LarkManualDraft } from './BotLarkManualSteps'
 import {
   LARK_SETUP_ERR,
   larkHostSetupError,
@@ -26,7 +27,8 @@ export function useLarkQrSession({
   open,
   startStep,
   step,
-  dispatch
+  dispatch,
+  setDraft
 }: {
   bot: Bot
   calls: ReturnType<typeof botLarkCalls>
@@ -34,6 +36,7 @@ export function useLarkQrSession({
   startStep: LarkSetupStep
   step: LarkSetupStep
   dispatch: Dispatch<LarkSetupEvent>
+  setDraft: Dispatch<SetStateAction<LarkManualDraft>>
 }) {
   const initExp = startStep.kind === 'qr' && startStep.session ? startStep.session.expiresAt : 0
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, initExp - Date.now()))
@@ -139,6 +142,7 @@ export function useLarkQrSession({
         v.status === 'pending_admin' ||
         v.status === 'pending_enable'
       ) {
+        setDraft(EMPTY_LARK_MANUAL_DRAFT)
         void refreshBotLark(bot.hostId)
         return dispatch({ type: v.status, app: v.app })
       }
@@ -152,7 +156,7 @@ export function useLarkQrSession({
       alive = false
       clearTimeout(timer)
     }
-  }, [bot.hostId, dispatch, poll, qrActive, qrSessionId])
+  }, [bot.hostId, dispatch, poll, qrActive, qrSessionId, setDraft])
 
   return { remainingMs, attemptRef, approvalRef, dropAnswers, cancelQr, resetQr, startQr }
 }

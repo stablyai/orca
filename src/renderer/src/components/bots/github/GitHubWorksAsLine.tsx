@@ -3,10 +3,12 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
 import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { ConnectorWorksAsLine } from '../connectors/ConnectorWorksAsLine'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { GH_AUTH_LOGIN } from './GhSignedOutLine'
+import { gitHubPushesAs } from './bot-github-copy'
 
 export function GitHubWorksAsLine({
   bot,
@@ -86,6 +88,16 @@ export function GitHubWorksAsLine({
             : t('bots.github.worksAs.appTeam', 'Works as orca-bots.')
         }
         onAction={onConnect}
+      />
+    )
+  }
+  if (worksAs.pushesAsPerson) {
+    return (
+      <ConnectorWorksAsLine
+        text={joinSentences([
+          t('bots.github.worksAs.appTeam', 'Works as orca-bots.'),
+          gitHubPushesAs(bot, computer, HOW_TO_ASK_ESCAPED)
+        ])}
       />
     )
   }

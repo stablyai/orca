@@ -97,7 +97,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button
+    borderRadius: radii.control
   },
   pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: feedback.disabledOpacity }
