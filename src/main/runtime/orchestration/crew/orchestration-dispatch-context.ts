@@ -140,12 +140,37 @@ function nestableCreator(
   return isSelf ? undefined : creator
 }
 
+/** A chat creator is no longer the nesting parent once its tab is retired or `run-use` displaced it. */
+function chatCreatorIsStale(
+  creatorSession: string,
+  dispatch: Pick<DispatchContextRow, 'creator_dispatch_id'>,
+  task: CreatedTask,
+  owningRun: OwningRun,
+  coordinator: CrewParty,
+  scope: ProjectionScope
+): boolean {
+  if (!coordinator.handle && !coordinator.paneKey) {
+    return false
+  }
+  if (scope.records?.isSessionTabRetired?.(creatorSession) === true) {
+    return true
+  }
+  const creatorPaneKey = scope.resolve(creatorSession)
+  return Boolean(
+    coordinator.paneKey !== creatorPaneKey &&
+    !dispatch.creator_dispatch_id &&
+    owningRun?.legacy === 0 &&
+    task?.created_by_run_generation !== undefined &&
+    task.created_by_run_generation !== owningRun.consumer_generation
+  )
+}
+
 /** Who coordinates this Dispatch, and whose row it nests under. */
 export function resolveDispatchParties(
   deps: RuntimeAgentOrchestrationDependencies,
   dispatch: Pick<
     DispatchContextRow,
-    'run_id' | 'assignee_orca_session_id' | 'creator_orca_session_id'
+    'run_id' | 'assignee_orca_session_id' | 'creator_orca_session_id' | 'creator_dispatch_id'
   >,
   task: CreatedTask,
   owningRun: OwningRun,
@@ -166,13 +191,20 @@ export function resolveDispatchParties(
         coordinatorHandle,
         owningRun?.legacy === 0 ? owningRun.coordinator_pane_key : null
       )
-  const creatorSession =
+  const rawCreatorSession =
     dispatch.creator_orca_session_id && dispatch.creator_orca_session_id !== selfSession
       ? dispatch.creator_orca_session_id
       : null
+  const creatorSession =
+    rawCreatorSession &&
+    !chatCreatorIsStale(rawCreatorSession, dispatch, task, owningRun, coordinator, scope)
+      ? rawCreatorSession
+      : null
   const creator: CrewParty | undefined = creatorSession
     ? { paneKey: scope.resolve(creatorSession) }
-    : terminalCreator && scope.resolveTerminal(terminalCreator.handle, terminalCreator.paneKey)
+    : rawCreatorSession
+      ? undefined
+      : terminalCreator && scope.resolveTerminal(terminalCreator.handle, terminalCreator.paneKey)
   const coordinatorIsSelf =
     coordinator.handle === handle ||
     (coordinatorSession !== null && coordinatorSession === selfSession) ||
