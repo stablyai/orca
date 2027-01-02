@@ -79,11 +79,11 @@ async function fetchAdaptedGitLabMr(
   if (!outcome.result) {
     throw new Error('Unable to load merge request details.')
   }
-  const { details, checks, pipelineCheckStatus } = gitlabDetailsToSidebarDetails(outcome.result)
+  const { details, checks } = gitlabDetailsToSidebarDetails(outcome.result)
   return {
     details,
     checks,
-    pipelineCheckStatus,
+    pipelineCheckStatus: outcome.result.pipeline?.checkStatus,
     approvalState: outcome.result.approvalState ?? null,
     reviewers: outcome.result.reviewers ?? [],
     projectRef: outcome.result.item.projectRef ?? projectRef
