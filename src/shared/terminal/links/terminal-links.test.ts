@@ -228,6 +228,25 @@ describe('terminal path helpers', () => {
     })
   })
 
+  it('offers a name with a part in parentheses whole, but guesses nothing for a remark', () => {
+    const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
+    for (const path of [
+      'C:\\Users\\dev\\Pictures\\Screenshot (12).png',
+      '/home/dev/my report (1).pdf',
+      'docs/report (final draft).pdf',
+      'C:\\My App (old copy)\\src\\a.ts',
+      '/srv/My App (old)/a.ts'
+    ]) {
+      expect(paths(`Read(${path})`)).toContain(path)
+    }
+    for (const remark of [
+      '/tmp/app.js (12 kB) /tmp/b (see c). Then',
+      './a_test.go:12:3: (*testing.common).Errorf format'
+    ]) {
+      expect(paths(remark).filter((path) => path.includes(' '))).toEqual([])
+    }
+  })
+
   it('keeps a spaced file name before the line and optional column in grep output', () => {
     const text = 'docs/Release Notes.txt:3:Quickstart now works offline.'
     expect(readingsAt(text, text.indexOf('Notes'))).toContainEqual({
