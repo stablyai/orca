@@ -28,6 +28,7 @@ type PullRequestReviewersRowProps = {
   target: Target
   author: string | null
   reviewers: SidebarDetailState<HostedReviewReviewer[]>
+  readAt: number
   canEdit: boolean
   /** Some GitLab plans allow one reviewer, so a pick replaces the current one. */
   allowsMultiple: boolean

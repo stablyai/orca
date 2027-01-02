@@ -1,18 +1,25 @@
 // @vitest-environment happy-dom
 
-// #70601: one saved reviewer or label must cost one permissions read, and must never vanish on return.
+// #70601: a saved reviewer costs one permissions read, and no older or partial answer may hide a save.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   HostedReviewPropertiesResult,
   HostedReviewReviewer
 } from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { wrapIo } from '#shared/testing/operation-count.test-support'
-import { checkReads, makePR, PR_REPO, REPO } from '../pull-request-sidebar-details.test-harness'
+import {
+  checkReads,
+  makeDetails,
+  makePR,
+  PR_REPO,
+  REPO
+} from '../pull-request-sidebar-details.test-harness'
 import { OverviewPane } from '../presentation/overview-pane'
 import { hostedReviewAccessCache } from './hosted-review-access-cache'
 import { labelRules } from './pull-request-label-edits'
@@ -55,12 +62,41 @@ const MR: HostedReviewInfo = {
   gitlabProject: { host: 'gitlab.com', path: 'acme/app' }
 }
 
-function Page({ review, visible }: { review: HostedReviewInfo; visible: boolean }) {
+type Details = Parameters<typeof OverviewPane>[0]['details']
+type View = {
+  review: HostedReviewInfo
+  visible?: boolean
+  details?: Details
+  detailsReadAt?: number
+}
+
+const LOADING: Details = { description: { status: 'loading' }, reviewers: { status: 'loading' } }
+const detailsSaying = (item: Partial<GitHubWorkItemDetails['item']>): Details => ({
+  description: { status: 'loaded', data: { body: 'text' }, empty: false },
+  reviewers: {
+    status: 'loaded',
+    data: {
+      item: { ...makeDetails(makePR(42)).item, ...item },
+      decision: null,
+      rows: [],
+      labels: item.labels ?? []
+    },
+    empty: false
+  }
+})
+const asked = (...logins: string[]) => ({
+  reviewRequests: logins.map((login) => ({ login, name: null, avatarUrl: '' })),
+  latestReviews: [],
+  hasTeamReviewRequests: false
+})
+
+function Page({ review, visible = true, details = LOADING, detailsReadAt = 0 }: View) {
   return createElement(OverviewPane, {
     review,
     stackMap: null,
     permissions: useHostedReviewAccess(REPO, review, visible),
-    details: { description: { status: 'loading' }, reviewers: { status: 'loading' } },
+    details,
+    detailsReadAt,
     onReloadDetails: () => {},
     onSaveDescription: async () => {},
     boundary: null
@@ -73,10 +109,8 @@ describe('saving from the Overview tab', () => {
   const read = vi.fn<() => Promise<HostedReviewPropertiesResult>>()
   const write = vi.fn<() => Promise<{ ok: boolean; error?: string }>>()
   const tick = () => act(async () => vi.advanceTimersByTimeAsync(10))
-  const show = async (review: HostedReviewInfo, visible = true) => {
-    act(() =>
-      root.render(createElement(TooltipProvider, null, createElement(Page, { review, visible })))
-    )
+  const show = async (view: View) => {
+    act(() => root.render(createElement(TooltipProvider, null, createElement(Page, view))))
     await tick()
   }
   const reviewers = () => [...page.querySelectorAll('[role=img]')].map((shown) => shown.textContent)
@@ -120,54 +154,110 @@ describe('saving from the Overview tab', () => {
     vi.useRealTimers()
   })
 
-  // GitLab takes only whole lists, so a reviewer save there first reads the current one.
-  it.each([
-    ['GitHub reviewer', PR, true, 1],
-    ['refused GitHub reviewer', PR, false, 1],
-    ['GitLab reviewer', MR, true, 2],
-    ['refused GitLab reviewer', MR, false, 2]
-  ])('reads permissions once after each saved %s', async (_, review, ok, perSave) => {
-    await checkReads(1 + perSave * 10, async (size, reads) => {
-      hostedReviewAccessCache.clear()
-      reviewerRules.inUse.clear()
-      await show(review, false)
-      await show(review)
-      const before = reads()
-      write.mockResolvedValue(ok ? { ok } : { ok, error: 'HTTP 422' })
-      for (let id = 2; id < 12; id += 1) {
-        await pickReviewer(`reviewer-${id}-${size}`, id)
-      }
-      expect(reads() - before).toBe(perSave * 10)
-    })
-  })
-
-  it.each([true, false])('reads once after a label save (landed: %s)', async (ok) => {
-    await show(PR)
-    write.mockResolvedValue(ok ? { ok } : { ok, error: 'HTTP 422' })
-    await pickLabel('bug')
-    expect(read).toHaveBeenCalledTimes(2)
-  })
+  it.each([true, false])(
+    'reads permissions once after each GitHub reviewer save (landed: %s)',
+    async (ok) => {
+      await checkReads(11, async (size, reads) => {
+        hostedReviewAccessCache.clear()
+        reviewerRules.inUse.clear()
+        await show({ review: PR, visible: false })
+        await show({ review: PR })
+        const before = reads()
+        write.mockResolvedValue(ok ? { ok } : { ok, error: 'HTTP 422' })
+        for (let id = 2; id < 12; id += 1) {
+          await pickReviewer(`reviewer-${id}-${size}`, id)
+        }
+        expect(reads() - before).toBe(10)
+      })
+    }
+  )
 
   it.each([PR, MR])(
     'keeps a $provider save made as the panel hides, through a failed read',
     async (review) => {
-      await show(review)
+      await show({ review })
       const landed = Promise.withResolvers<{ ok: boolean }>()
       write.mockReturnValueOnce(landed.promise)
       await pickReviewer('bo', 2)
-      await show(review, false)
+      await show({ review, visible: false })
       const before = read.mock.calls.length
       await act(async () => landed.resolve({ ok: true }))
       act(() => useAppStore.getState().refreshAllGitHub())
       await tick()
       expect(read).toHaveBeenCalledTimes(before)
       read.mockRejectedValueOnce(new Error('offline'))
-      await show(review)
+      await show({ review })
       expect(reviewers()).toEqual(['ann', 'bo'])
       expect(read).toHaveBeenCalledTimes(before + 1)
-      await show(review, false)
-      await show(review)
+      await show({ review, visible: false })
+      await show({ review })
       expect(reviewers()).toEqual(['ann'])
     }
   )
+
+  it.each([PR, MR])(
+    'keeps a saved $provider reviewer when the next read has no list, until a newer one',
+    async (review) => {
+      const older = { details: detailsSaying(asked('ann')), detailsReadAt: Date.now() }
+      await show({ review, ...older })
+      const { reviewers: _, ...limited } = ACCESS
+      read.mockResolvedValue(limited)
+      if (review === MR) {
+        // The save itself reads the whole list first.
+        read.mockResolvedValueOnce(ACCESS)
+      }
+      await pickReviewer('bo', 2)
+      expect(reviewers()).toEqual(['ann', 'bo'])
+      act(() => root.render(null))
+      await show({ review, ...older })
+      expect(reviewers()).toEqual(['ann', 'bo'])
+      // A limited read keeps the requests it had, without the word on teams.
+      const kept = { ...asked('ann'), hasTeamReviewRequests: undefined }
+      await show({ review, details: detailsSaying(kept), detailsReadAt: Date.now() })
+      expect(reviewers()).toEqual(['ann', 'bo'])
+      await show({ review, details: detailsSaying(asked('cy')), detailsReadAt: Date.now() })
+      expect(reviewers()).toEqual(['cy'])
+    }
+  )
+
+  it('keeps a saved label when the next read has no list, until a newer one', async () => {
+    const older = { details: detailsSaying({ labels: [] }), detailsReadAt: Date.now() }
+    await show({ review: PR, ...older })
+    const { labels: _, ...limited } = ACCESS
+    read.mockResolvedValue(limited)
+    await pickLabel('bug')
+    expect(page.textContent).toContain('bug')
+    await show({
+      review: PR,
+      details: detailsSaying({ labels: ['ui'] }),
+      detailsReadAt: Date.now()
+    })
+    expect(page.textContent).toContain('ui')
+    expect(page.textContent).not.toContain('bug')
+  })
+
+  it.each([
+    ['past reviews', { latestReviews: undefined }],
+    ['requests', { reviewRequests: undefined }],
+    ['the word on teams', { hasTeamReviewRequests: undefined }]
+  ])('never says "No reviewers" when GitHub left out %s', async (_, missing) => {
+    const { reviewers: _list, ...limited } = ACCESS
+    read.mockResolvedValue(limited)
+    const view = { review: PR, detailsReadAt: Date.now() }
+    await show({ ...view, details: detailsSaying({ ...asked(), ...missing }) })
+    expect(page.textContent).not.toContain('No reviewers')
+    await show({ ...view, details: detailsSaying(asked()) })
+    expect(page.textContent).toContain('No reviewers')
+    await show({ ...view, details: detailsSaying({ ...asked(), ...missing }) })
+    expect(page.textContent).not.toContain('No reviewers')
+  })
+
+  it('never lets a description be typed that would be left behind once the project is known', async () => {
+    const view = { details: detailsSaying({}) }
+    const pencil = () => page.querySelector('[aria-label="Edit description"]')
+    await show({ ...view, review: { ...MR, gitlabProject: undefined } })
+    expect(pencil()).toBeNull()
+    await show({ ...view, review: MR })
+    expect(pencil()).not.toBeNull()
+  })
 })

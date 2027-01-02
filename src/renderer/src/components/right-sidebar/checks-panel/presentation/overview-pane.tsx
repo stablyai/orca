@@ -2,6 +2,9 @@ import type { ComponentProps } from 'react'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { overviewLabels, overviewReviewers } from '../review-data/overview-properties'
+import { labelRules } from '../review-data/pull-request-label-edits'
+import { useKnownProperty } from '../review-data/pull-request-property-edits'
+import { reviewerRules } from '../review-data/pull-request-reviewer-edits'
 import type { PullRequestSidebarDetailStates } from '../review-data/pull-request-sidebar-detail-state'
 import type {
   ExactHostedReview,
@@ -21,6 +24,8 @@ type OverviewPaneProps = {
   permissions: ReturnType<typeof useHostedReviewAccess>
   /** The description, and GitHub's own copy of the reviewers and labels. */
   details: Pick<PullRequestSidebarDetailStates, 'description' | 'reviewers'>
+  /** When the read behind `details` began. */
+  detailsReadAt: number
   onReloadDetails: () => void
   onSaveDescription: ComponentProps<typeof PullRequestDescriptionSection>['onSave']
   /** The scrolling panel, which the lists must stay inside. */
@@ -31,15 +36,19 @@ function OverviewProperties({
   exact,
   permissions,
   details,
+  detailsReadAt,
   onReloadDetails,
   boundary
-}: Pick<OverviewPaneProps, 'permissions' | 'onReloadDetails' | 'boundary'> & {
+}: Pick<OverviewPaneProps, 'permissions' | 'detailsReadAt' | 'onReloadDetails' | 'boundary'> & {
   exact: ExactHostedReview
   details: PullRequestSidebarDetailStates['reviewers']
 }): React.JSX.Element | null {
   const { access, reload, onChanged, setLabels } = permissions
-  const reviewers = overviewReviewers(permissions, details)
-  const labels = overviewLabels(permissions, details)
+  const copy = { state: details, readAt: detailsReadAt }
+  const knownReviewers = useKnownProperty(reviewerRules, exact.reviewKey)
+  const knownLabels = useKnownProperty(labelRules, exact.reviewKey)
+  const reviewers = overviewReviewers(permissions, knownReviewers, copy)
+  const labels = overviewLabels(permissions, knownLabels, copy)
   const known = access === 'legacy' ? null : access
   const shared = { ...exact, boundary, onChanged }
   if (!reviewers && !labels) {
@@ -51,6 +60,7 @@ function OverviewProperties({
         <PullRequestReviewersRow
           {...shared}
           reviewers={reviewers.state}
+          readAt={reviewers.readAt}
           canEdit={reviewers.canEdit}
           onReload={reviewers.fromDetails ? onReloadDetails : reload}
           author={known?.author ?? null}
@@ -61,6 +71,7 @@ function OverviewProperties({
         <PullRequestLabelsRow
           {...shared}
           labels={labels.state}
+          readAt={labels.readAt}
           canEdit={labels.canEdit}
           onReload={labels.fromDetails ? onReloadDetails : reload}
           setLabels={setLabels}
@@ -76,6 +87,7 @@ export function OverviewPane({
   stackMap,
   permissions,
   details,
+  detailsReadAt,
   onReloadDetails,
   onSaveDescription,
   boundary
@@ -96,8 +108,9 @@ export function OverviewPane({
           reviewKey={exact?.reviewKey ?? review.url}
           description={details.description}
           githubRepo={exact?.target.provider === 'github' ? exact.target.prRepo : null}
-          // Whoever may change the draft state may change the text. An older server can't tell.
-          canEdit={access === 'legacy' || Boolean(access?.canChangeDraft)}
+          // Whoever may change the draft state may change the text. An older server can't tell. Typed text
+          // waits under the exact review, so nobody can type before that is known.
+          canEdit={Boolean(exact && (access === 'legacy' || access?.canChangeDraft))}
           onSave={onSaveDescription}
           onRetry={onReloadDetails}
         />
@@ -107,6 +120,7 @@ export function OverviewPane({
           exact={exact}
           permissions={permissions}
           details={details.reviewers}
+          detailsReadAt={detailsReadAt}
           onReloadDetails={onReloadDetails}
           boundary={boundary}
         />
