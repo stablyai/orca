@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { GroupJournal } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
+import { botGroupRemoteAskLines } from '#shared/bots/groups/bot-group-remote-ask-lines'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
@@ -231,15 +233,30 @@ const ATLAS = {
 const ATLAS_KEY = 'remote:env-s:bot-0'
 const STORED = '/home/box/agent-session-attachments/11111111-1111-4111-8111-111111111111/plan.pdf'
 
-type PeerCall = { name: string; messageId: string; to: string; body: string }
+type PeerCall = {
+  name: string
+  messageId: string
+  to: string
+  body: string
+  uploadId?: string
+  offset?: number
+}
 
 /** The room with Atlas on a paired computer, whose calls are recorded and answered here. */
 function pairedRoom() {
   const { groups, store, groupId, bots, restart } = room()
   const delivered: PeerCall[] = []
   const uploaded: string[] = []
+  const uploadCalls: {
+    method: string
+    uploadId?: string
+    offset?: number
+    signal?: AbortSignal
+  }[] = []
   const reached = vi.fn()
   const uploading = vi.fn()
+  const appending = vi.fn<(signal?: AbortSignal) => Promise<void> | void>()
+  let uploads = 0
   Object.assign(groups.runtime.parts, {
     host: {
       readMachineName: () => 'Studio',
@@ -260,11 +277,26 @@ function pairedRoom() {
     callOrchestrationWorkerServer: async (
       _environment: string,
       method: string,
-      params: PeerCall
+      params: PeerCall,
+      _timeoutMs?: number,
+      _envelope?: unknown,
+      internal?: { signal?: AbortSignal }
     ) => {
+      if (method.startsWith('agentSessionAttachment.')) {
+        uploadCalls.push({
+          method: method.slice('agentSessionAttachment.'.length),
+          uploadId: params.uploadId,
+          offset: params.offset,
+          signal: internal?.signal
+        })
+      }
       if (method.endsWith('uploadStart')) {
         uploaded.push(params.name)
         await uploading()
+        return { uploadId: `up-${++uploads}` }
+      }
+      if (method.endsWith('uploadAppend')) {
+        await appending(internal?.signal)
       }
       if (method === 'status.get') {
         await reached()
@@ -278,11 +310,7 @@ function pairedRoom() {
       if (method === 'orchestration.peerMailDeliver') {
         delivered.push(params)
       }
-      return method.endsWith('uploadStart')
-        ? { uploadId: 'up-1' }
-        : method.endsWith('uploadCommit')
-          ? { path: STORED }
-          : {}
+      return method.endsWith('uploadCommit') ? { path: STORED } : {}
     }
   })
   store.put({ ...store.get(groupId), remoteMembers: [ATLAS] })
@@ -333,8 +361,10 @@ function pairedRoom() {
     askAtlas,
     delivered,
     uploaded,
+    uploadCalls,
     reached,
     uploading,
+    appending,
     answer,
     handOffs,
     settled
@@ -409,8 +439,13 @@ it('sends a member on another computer its own copy of a file, never a path on t
 })
 
 it('sends nothing to a member on another computer stopped while that computer is reached', async () => {
-  const { groups, store, groupId, delivered, reached } = pairedRoom()
-  reached.mockImplementation(async () => {
+  const { groups, store, groupId, delivered, uploaded, reached } = pairedRoom()
+  const directory = mkdtempSync(join(tmpdir(), 'orca-room-file-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const plan = join(directory, 'plan.pdf')
+  writeFileSync(plan, 'plan')
+  const text = `@Atlas deploy ${formatNativeChatFileReference(plan)}`
+  reached.mockImplementationOnce(async () => {
     for (let index = 0; index < 40; index += 1) {
       const author = { kind: 'owner' as const }
       store.append({ id: `newer-${index}`, groupId, author, text: 'Note', createdAt: 1, turns: [] })
@@ -418,10 +453,112 @@ it('sends nothing to a member on another computer stopped while that computer is
     // The members' own chats, which this host has no cancel for, are stopped after the asks.
     await groups.stop(groupId).catch(() => undefined)
   })
-  const { revision } = store.get(groupId)
-  await groups.send({ groupId, messageId: 'post', revision, text: '@Atlas deploy' })
+  await groups.send(
+    { groupId, messageId: 'post', revision: store.get(groupId).revision, text },
+    { local: true }
+  )
   await vi.waitFor(() => expect(store.message('post')?.remoteAsks?.[0].state).toBe('failed'))
-  expect(delivered).toEqual([])
+  const stopped = store.message('post')?.remoteAsks?.[0]
+  if (!stopped) {
+    throw new Error('expected stopped remote ask')
+  }
+  expect(stopped).toMatchObject({ state: 'failed', stopped: true })
+  expect([stopped.error, uploaded, delivered]).toEqual([undefined, [], []])
+
+  reached.mockImplementationOnce(async () => {
+    await groups.stop(groupId).catch(() => undefined)
+    throw new Error('offline')
+  })
+  await groups.send(
+    { groupId, messageId: 'refused', revision: store.get(groupId).revision, text },
+    { local: true }
+  )
+  await vi.waitFor(() => expect(store.message('refused')?.remoteAsks?.[0].state).toBe('failed'))
+  const lateRefusal = store.message('refused')?.remoteAsks?.[0]
+  expect(lateRefusal).toMatchObject({ state: 'failed', stopped: true })
+  expect([lateRefusal?.error, lateRefusal?.failure, uploaded]).toEqual([undefined, undefined, []])
+
+  const t = (key: string) => key
+  const stoppedLine = botGroupRemoteAskLines(stopped, t)
+  const failedLine = botGroupRemoteAskLines(
+    { ...ATLAS, requestId: 'q-err', state: 'failed', stopped: true, error: 'Offline' },
+    t
+  )
+  const sentStoppedLine = botGroupRemoteAskLines(
+    { ...ATLAS, requestId: 'q-sent', state: 'sent', stopped: true },
+    t
+  )
+  const unknownLine = botGroupRemoteAskLines(
+    { ...ATLAS, requestId: 'q-unk', state: 'unknown', stopped: true, error: 'Timed out' },
+    t
+  )
+  expect(stoppedLine).toMatchObject({
+    problem: false,
+    detail: null,
+    status: sentStoppedLine.status
+  })
+  expect(stoppedLine.status).not.toBe(failedLine.status)
+  expect([failedLine.problem, Boolean(failedLine.detail)]).toEqual([true, true])
+  expect([sentStoppedLine.problem, Boolean(sentStoppedLine.detail)]).toEqual([false, true])
+  expect([unknownLine.problem, Boolean(unknownLine.detail)]).toEqual([true, true])
+})
+
+it('aborts an in-flight file copy on stop without interrupting a sibling remote member', async () => {
+  const { groups, store, groupId, delivered, uploaded, uploadCalls, appending } = pairedRoom()
+  const nova = {
+    ...ATLAS,
+    botId: 'bot-1',
+    chatSessionId: '66666666-6666-4666-8666-666666666666',
+    name: 'Nova'
+  }
+  store.put({ ...store.get(groupId), remoteMembers: [ATLAS, nova] })
+  const directory = mkdtempSync(join(tmpdir(), 'orca-room-file-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const big = join(directory, 'big.bin')
+  const second = join(directory, 'second.pdf')
+  writeFileSync(big, Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES + 16, 1))
+  writeFileSync(second, 'second')
+
+  let atlasSignal: AbortSignal | undefined
+  appending.mockImplementationOnce(async (signal) => {
+    atlasSignal = signal
+    await groups.stop(groupId, ATLAS_KEY).catch(() => undefined)
+    signal?.throwIfAborted()
+  })
+
+  const text = `@Atlas @Nova check ${formatNativeChatFileReference(big)} and ${formatNativeChatFileReference(second)}`
+  await groups.send(
+    { groupId, messageId: 'post', revision: store.get(groupId).revision, text },
+    { local: true }
+  )
+  await vi.waitFor(() =>
+    expect(store.message('post')?.remoteAsks?.map((ask) => ask.state)).toEqual(['failed', 'sent'])
+  )
+
+  const [atlasAsk, novaAsk] = store.message('post')?.remoteAsks ?? []
+  if (!atlasAsk || !novaAsk) {
+    throw new Error('expected both remote asks')
+  }
+  expect(atlasSignal?.aborted).toBe(true)
+  expect(uploadCalls.filter((call) => call.method === 'uploadAbort')).toEqual([
+    { method: 'uploadAbort', uploadId: 'up-1', offset: undefined, signal: undefined }
+  ])
+  expect(
+    uploadCalls.filter((call) => call.uploadId === 'up-1' && call.method === 'uploadAppend')
+  ).toHaveLength(1)
+  expect(
+    uploadCalls.filter((call) => call.method === 'uploadCommit').map((call) => call.uploadId)
+  ).toEqual(['up-2', 'up-3'])
+  expect(uploaded).toEqual(['big.bin', 'big.bin', 'second.pdf'])
+  expect(delivered.map((mail) => mail.to)).toEqual(['bot:bot-1'])
+  expect(atlasAsk).toMatchObject({ state: 'failed', stopped: true })
+  expect(atlasAsk.error).toBeUndefined()
+  expect(botGroupRemoteAskLines(atlasAsk, (key) => key)).toMatchObject({
+    problem: false,
+    detail: null
+  })
+  expect(novaAsk).toMatchObject({ state: 'sent' })
+  expect(novaAsk.stopped).toBeUndefined()
 })
 
 it('sends the file a post names, not one whose name lacks its last mark', async () => {

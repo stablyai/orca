@@ -4,7 +4,10 @@ import { readFile, stat } from 'node:fs/promises'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { isModuleAliasReference } from '#shared/native-chat/input/composer/module-alias-reference'
-import { uploadBufferWith } from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
+import {
+  uploadBufferWith,
+  type AgentSessionAttachmentCall
+} from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import type { OrchestrationWorkerServer } from '../../runtime/orchestration/federation/environment-transport'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
@@ -51,21 +54,37 @@ export async function copyFilesToRemoteChat(
   },
   server: OrchestrationWorkerServer,
   sessionId: string,
-  files: readonly (readonly string[])[]
+  files: readonly (readonly string[])[],
+  signal?: AbortSignal
 ): Promise<RemoteFileCopies> {
   const copies = new Map<string, string | null>()
-  const call = (method: string, params: unknown) =>
-    runtime.parts.orchestration.callOrchestrationWorkerServer(
+  if (signal?.aborted) {
+    return copies
+  }
+  const call: AgentSessionAttachmentCall = async (method, params, options) => {
+    const callSignal = options?.abort ? undefined : (options?.signal ?? signal)
+    callSignal?.throwIfAborted()
+    return runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       method,
       params,
-      CALL_TIMEOUT_MS,
+      options?.timeoutMs ?? CALL_TIMEOUT_MS,
       undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
+      {
+        expectedEnvironmentPairingRevision: server.pairingRevision,
+        ...(callSignal ? { signal: callSignal } : {})
+      }
     )
+  }
   for (const candidates of files) {
+    if (signal?.aborted) {
+      break
+    }
     try {
       const found = await firstExisting(candidates)
+      if (signal?.aborted) {
+        break
+      }
       if (!found || copies.has(found.path)) {
         continue
       }
@@ -74,14 +93,19 @@ export async function copyFilesToRemoteChat(
       if (!info.isFile() || info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         continue
       }
+      const bytes = await readFile(path, signal ? { signal } : undefined)
       const stored = await uploadBufferWith(
         call,
         sessionId,
         remoteFileName(path),
-        await readFile(path)
+        bytes,
+        signal ? { signal } : undefined
       )
       copies.set(path, stored.path)
     } catch (error) {
+      if (signal?.aborted) {
+        break
+      }
       console.warn('[bot-groups] could not copy a file to a remote member', error)
     }
   }

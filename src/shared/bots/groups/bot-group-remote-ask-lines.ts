@@ -31,12 +31,13 @@ export function botGroupRemoteAskLines(
   const values = { bot: ask.name, computer: ask.computer }
   const error = ask.error ? botCodedText(ask.error, ask.failure, t) : ''
   const answer = ask.reply?.kind === 'answer' ? ask.reply.text : null
+  const stoppedBeforeSend = ask.stopped === true && ask.state === 'failed' && !ask.error
   const status =
     answer !== null
       ? t('bots.groups.remoteReplied', 'Replied on {{computer}}', values)
       : ask.reply?.kind === 'notice'
         ? t('bots.groups.remoteNotice', "Didn't answer on {{computer}}", values)
-        : ask.state === 'failed'
+        : ask.state === 'failed' && !stoppedBeforeSend
           ? t('bots.groups.remoteNotSent', 'Not sent to {{computer}}', values)
           : ask.state === 'unknown'
             ? t('bots.groups.remoteUnknown', 'Delivery unknown')
@@ -47,7 +48,7 @@ export function botGroupRemoteAskLines(
                 : t('bots.groups.remoteAsked', 'Asked on {{computer}}', values)
   const mayAnswer = t('bots.groups.remoteMayAnswer', 'May still answer on {{computer}}.', values)
   const detail =
-    answer !== null || ask.reply?.kind === 'notice'
+    answer !== null || ask.reply?.kind === 'notice' || stoppedBeforeSend
       ? null
       : ask.state === 'failed'
         ? sentence(error)
@@ -59,7 +60,8 @@ export function botGroupRemoteAskLines(
   return {
     answer,
     status,
-    problem: answer === null && (ask.state === 'failed' || ask.state === 'unknown'),
+    problem:
+      answer === null && !stoppedBeforeSend && (ask.state === 'failed' || ask.state === 'unknown'),
     detail,
     shortened:
       ask.reply?.kind === 'answer' && ask.reply.truncated
