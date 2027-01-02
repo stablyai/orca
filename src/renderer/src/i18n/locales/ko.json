@@ -36804,6 +36804,10 @@
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     },
     "move": {
+      "cancel": "이동 취소",
+      "menu": "컴퓨터로 이동",
+      "offline": "오프라인",
+      "thisComputer": "이 컴퓨터",
       "row": {
         "stopped": "이동하지 못함",
         "moving": "{{computer}}(으)로 이동하는 중…",
@@ -36847,7 +36851,19 @@
       "resume": "재개",
       "keepHere": "여기에 유지",
       "details": "세부 정보",
-      "tryAgain": "다시 시도"
+      "tryAgain": "다시 시도",
+      "ask": {
+        "tools": "도구 {{count}}개",
+        "comesAlong": "{{name}}의 채팅, 메모리, 자동화도 함께 이동합니다.",
+        "signIn": "{{apps}}에 다시 로그인해야 합니다.",
+        "agentMissing": "{{computer}}에 {{agent}}을(를) 설치해야 봇이 그곳에서 작업할 수 있습니다.",
+        "agentSignedOut": "{{computer}}에서 {{agent}}에 로그인해야 봇이 그곳에서 작업할 수 있습니다.",
+        "programs": "봇의 도구에 필요한 프로그램이 {{computer}}에 없습니다: {{list}}.",
+        "title": "{{name}}을(를) {{computer}}(으)로 이동할까요?",
+        "confirm": "이동",
+        "hostTools": "봇이 사용하는 {{computer}}의 도구는 그 컴퓨터에 그대로 남습니다.",
+        "unchecked": "Orca가 모든 항목을 확인하지 못해 {{computer}}에 빠진 것이 있을 수 있습니다."
+      }
     },
     "wish": {
       "you": "나",

@@ -36554,6 +36554,10 @@
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     },
     "move": {
+      "cancel": "Taşımayı iptal et",
+      "menu": "Bilgisayara taşı",
+      "offline": "Çevrimdışı",
+      "thisComputer": "Bu bilgisayar",
       "row": {
         "stopped": "Taşınamadı",
         "moving": "{{computer}} bilgisayarına taşınıyor…",
@@ -36597,7 +36601,19 @@
       "resume": "Devam ettir",
       "keepHere": "Burada tut",
       "details": "Ayrıntılar",
-      "tryAgain": "Yeniden dene"
+      "tryAgain": "Yeniden dene",
+      "ask": {
+        "tools": "{{count}} araç",
+        "comesAlong": "{{name}} ile birlikte sohbetleri, belleği ve otomasyonları da taşınır.",
+        "signIn": "{{apps}} için yeniden oturum açmanız gerekecek.",
+        "agentMissing": "Siz {{computer}} üzerine {{agent}} yükleyene kadar bot orada çalışamaz.",
+        "agentSignedOut": "Siz {{computer}} üzerinde {{agent}} oturumu açana kadar bot orada çalışamaz.",
+        "programs": "Botun araçları, {{computer}} üzerinde olmayan programlara ihtiyaç duyuyor: {{list}}.",
+        "title": "{{name}} botu {{computer}} bilgisayarına taşınsın mı?",
+        "confirm": "Taşı",
+        "hostTools": "Botun {{computer}} üzerinden kullandığı araçlar orada kalır.",
+        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir."
+      }
     },
     "wish": {
       "you": "siz",
