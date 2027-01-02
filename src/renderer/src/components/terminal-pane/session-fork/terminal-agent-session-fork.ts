@@ -82,6 +82,7 @@ export function prepareAgentSessionForkFromPane({
   const paneKey = makePaneKey(tabId, pane.leafId)
   const state = useAppStore.getState()
   const sourceAgent = resolveTuiAgent(state.agentStatusByPaneKey.get(paneKey)?.agentType)
+  const sourceStatus = state.agentStatusByPaneKey.get(paneKey)
   const tabAgent = resolveTuiAgent(
     state.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.launchAgent
   )
@@ -91,7 +92,10 @@ export function prepareAgentSessionForkFromPane({
     capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent,
-    parentSessionId: state.agentStatusByPaneKey.get(paneKey)?.orcaSessionId
+    parentSessionId: sourceStatus?.orcaSessionId,
+    parentProviderSession: sourceStatus?.providerSession
+      ? `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
+      : undefined
   })
 
   if (!prompt) {
