@@ -100,6 +100,7 @@ export function useNativeChatTranscriptScroll({
     syncScrollState()
   }, [reconcileReaderScroll, scrollRef, syncScrollState])
   const leaveEnd = useCallback(() => {
+    readerNavigationRef.current = Symbol()
     onLeaveEnd?.()
     holdPlace()
   }, [onLeaveEnd, holdPlace])

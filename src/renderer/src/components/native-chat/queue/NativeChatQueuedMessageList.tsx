@@ -144,7 +144,15 @@ export function NativeChatQueuedMessageList({
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
         .find((caption) => caption !== null) ?? null)
-  const onQueueScroll = useNativeChatQueueReading(listRef, cards, newest, listShown, listFocused)
+  const onQueueScroll = useNativeChatQueueReading(
+    listRef,
+    moreRef,
+    cards,
+    newest,
+    listShown,
+    listFocused,
+    setListFocused
+  )
   // A folded list has no box to observe, so its changes ask the dock to re-fit.
   useLayoutEffect(() => {
     if (regionRef.current) {
@@ -376,10 +384,12 @@ export function NativeChatQueuedMessageList({
 
 function useNativeChatQueueReading(
   listRef: React.RefObject<HTMLUListElement | null>,
+  moreRef: React.RefObject<HTMLButtonElement | null>,
   cards: StructuredAgentSessionQueuedMessagesController['cards'],
   newest: StructuredAgentSessionQueuedMessagesController['cards'][number] | undefined,
   listShown: boolean,
-  listFocused: boolean
+  listFocused: boolean,
+  setListFocused: (focused: boolean) => void
 ) {
   const hasCards = cards.length > 0
   const newestIsPersons = newest !== undefined && !newest.from
@@ -394,6 +404,14 @@ function useNativeChatQueueReading(
       !shownIds.current.has(newest.messageId)
     shownIds.current = new Set(cards.map((card) => card.messageId))
     const list = listRef.current
+    const focused =
+      listFocused &&
+      Boolean(
+        list?.contains(document.activeElement) || moreRef.current?.contains(document.activeElement)
+      )
+    if (listFocused && !focused) {
+      setListFocused(false)
+    }
     if (
       !listShown ||
       !cards.length ||
@@ -401,10 +419,10 @@ function useNativeChatQueueReading(
     ) {
       readingQueue.current = false
     }
-    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !listFocused) {
+    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !focused) {
       listRef.current.scrollTop = listRef.current.scrollHeight
     }
-  }, [cards, newest, newestIsPersons, listFocused, listShown, listRef])
+  }, [cards, newest, newestIsPersons, listFocused, listShown, listRef, moreRef, setListFocused])
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list || !listShown || typeof ResizeObserver === 'undefined') {
