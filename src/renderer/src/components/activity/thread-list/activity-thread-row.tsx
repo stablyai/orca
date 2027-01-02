@@ -1,6 +1,10 @@
 import React from 'react'
 import { Bell, ExternalLink, X } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { workspaceHomeSessionId } from '#shared/bots/work/workspace-agent-resolution'
+import { chatSessionIdOfTab } from '@/components/activity/inbox/activity-inbox-chat-item'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -98,6 +102,13 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
   const { taskTitle, statusLine, statusKind, needsAttention, workspaceLabel } =
     activityThreadRowCopy(thread, t)
   const { showProject, showWorkspace } = activityThreadRowIdentity(thread, groupBy)
+  // Only a proven bot home workspace qualifies; a repo or a folder with the same display name does not.
+  const bot = useBotForChatTab(thread.repo ? null : thread.worktree.id, thread.worktree.hostId)
+  const homeSession = workspaceHomeSessionId(bot, thread.worktree.id)
+  const rowTitle =
+    bot && homeSession && chatSessionIdOfTab(thread.tab.id) === homeSession
+      ? `${bot.name} · ${taskTitle}`
+      : taskTitle
   const showMarkdownStatus = statusKind === 'message'
   const agentLabel = formatAgentTypeLabel(thread.agentType)
 
@@ -115,7 +126,7 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
         data-worktree-card-selected={multiSelected || undefined}
         onClick={(event) => onSelect(thread, event)}
         role="listitem"
-        aria-label={taskTitle}
+        aria-label={rowTitle}
         aria-current={selected ? 'true' : undefined}
         className="group relative flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-left outline-none select-none worktree-sidebar-card-hover focus-visible:ring-1 focus-visible:ring-ring"
       >
@@ -128,7 +139,7 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
               {/* Keep the activation target separate from markdown links and row actions. */}
               <button
                 type="button"
-                aria-label={taskTitle}
+                aria-label={rowTitle}
                 aria-keyshortcuts="Enter Space"
                 onClick={(event) => {
                   event.stopPropagation()
@@ -140,7 +151,7 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
                   thread.unread ? 'font-semibold text-foreground' : 'font-medium text-foreground'
                 )}
               >
-                {taskTitle}
+                {rowTitle}
               </button>
               <EventTime
                 timestamp={thread.latestTimestamp}
@@ -185,7 +196,12 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
                     className={showWorkspace ? 'max-w-[calc(100%-3rem)]' : 'max-w-full'}
                   />
                 ) : null}
-                {showWorkspace ? (
+                {bot ? (
+                  <span className="flex min-w-0 items-center gap-1.5" title={bot.name}>
+                    <BotAvatar bot={bot} className="size-4 shrink-0 rounded-full" />
+                    <span className="min-w-0 truncate text-foreground/80">{bot.name}</span>
+                  </span>
+                ) : showWorkspace ? (
                   <span className="min-w-0 truncate" title={workspaceLabel}>
                     {workspaceLabel}
                   </span>
