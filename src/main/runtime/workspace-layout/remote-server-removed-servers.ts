@@ -8,6 +8,8 @@ export async function forgetServersExcept(
   const { partitions } = layouts
   await partitions.ready()
   const stored = [
+    // A connected server may be newer than the caller's list.
+    ...[...partitions.activePureEnvs].filter((id) => !layouts.isPureClientEnvironment(id)),
     ...partitions.listFrozenEnvironmentIds(),
     ...partitions.overlay.listEnvironmentIds()
   ]

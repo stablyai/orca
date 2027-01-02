@@ -82,7 +82,7 @@ function trackBucketReads<T extends Record<string, readonly { id: string }[]>>(
   return proxy
 }
 
-// Guards #51151 / item 287: visiting N or 10N workspaces with restored gone-PTY terminal tabs
+// Guards #51151: visiting N or 10N workspaces with restored gone-PTY terminal tabs
 // must defer mounting all hidden never-viewed tabs, make 0 owner visits on unchanged activations
 // or terminal-empty workspace switches, inspect only affected owners on localized closes, and
 // keep live-PTY tabs attached while admitting deferred tabs immediately on first view.

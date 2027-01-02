@@ -259,6 +259,8 @@ export type AgentJournalApprovalItem = {
   displayName?: string
   /** The tool being asked about, when the provider names one; readers fall back to the title. */
   toolName?: string
+  /** Explicit operation takes precedence over command-like filenames. */
+  isCommand?: boolean
   description?: string
   decisionReason?: string
   blockedPath?: string

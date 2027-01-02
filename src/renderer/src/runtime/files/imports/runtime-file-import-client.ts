@@ -39,6 +39,8 @@ export async function importExternalPathsToRuntime(
     access?: LocalFileAccess
     /** Remote `.orca/drops` uploads: name an extensionless image by its bytes. */
     nameExtensionlessImages?: boolean
+    /** Skip nested symlinks inside directory sources instead of rejecting the whole folder. */
+    skipNestedSymlinks?: boolean
     /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
      *  activation in Chromium, so the recent-gesture default would read it as automatic. */
     wake?: true
@@ -91,7 +93,8 @@ export async function importExternalPathsToRuntime(
   importSession.assertCurrent()
   const staged = await window.api.fs.stageExternalPathsForRuntimeUpload({
     sourcePaths,
-    nameExtensionlessImages: options?.nameExtensionlessImages
+    nameExtensionlessImages: options?.nameExtensionlessImages,
+    skipNestedSymlinks: options?.skipNestedSymlinks
   })
   importSession.assertCurrent()
   const results: ImportItemResult[] = []
@@ -190,7 +193,10 @@ export async function importExternalPathsToRuntime(
         status: 'imported',
         destPath,
         kind: source.kind,
-        renamed: finalName !== source.name
+        renamed: finalName !== source.name,
+        ...(source.skippedSymlinkCount && source.skippedSymlinkCount > 0
+          ? { skippedSymlinkCount: source.skippedSymlinkCount }
+          : {})
       })
     } catch (error) {
       if (createdDirectoryImportRoot) {

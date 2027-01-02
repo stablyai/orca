@@ -21,6 +21,7 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
+import { resolveCallerHeadBaseBranch } from '../../workspaces/caller-head-base-branch'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { formatWorkerStart } from './worker-output'
@@ -74,6 +75,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const item = getPresentNonBlankStringFlag(flags, 'item')
     const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
     const on = getPresentStringFlag(flags, 'on')
+    const repo = getPresentStringFlag(flags, 'repo')
+    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
     const terminal = terminalFlag
       ? await resolveRecipientReference(client, terminalFlag, {
@@ -94,8 +97,11 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getPresentNonBlankStringFlag(flags, 'name'),
-      repo: getPresentStringFlag(flags, 'repo'),
-      baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
+      repo,
+      baseBranch:
+        on || repo || client.isRemote
+          ? baseBranch
+          : await resolveCallerHeadBaseBranch(baseBranch, cwd),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getPresentNonBlankStringFlag(flags, 'setup'),

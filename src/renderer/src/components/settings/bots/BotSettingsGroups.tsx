@@ -13,6 +13,7 @@ import {
   useBotConnectorAvailable
 } from '@/components/bots/connectors/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -58,6 +59,9 @@ import { ServerUpdateLink, PairedServerAgentAccessSection } from './PairedServer
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
@@ -195,14 +199,17 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 /** The computer's bots, each opening its settings in place of this list. */
 function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(computer.hostId)
   const bots = useHostBots(computer.hostId)
+  const label = (agent: string) =>
+    recomputeOn([revision, statuses], () => botAgentLabel(agent, computer.hostId, statuses))
   if (bots.length === 0) {
     return null
   }
   const title = t('settings.bots.title', 'Bots')
   return (
     <section className={SETTINGS_GROUP_BLOCK_CLASS}>
-      <SharedBotPrimary bots={bots} />
+      <SharedBotPrimary bots={bots.filter((bot) => !isOthersBot(bot))} label={label} />
       <SettingsSubsectionHeader title={title} />
       <SettingsGroupInsetList rowCount={bots.length} label={title}>
         {bots.map((bot) => (
@@ -210,16 +217,19 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             key={bot.id}
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
-            detail={[
-              primarySummary(bot),
-              bot.beforeSharedPrimary ? t('settings.bots.sharedPrimary', 'Shared model') : null,
-              bot.paused
-                ? t('bots.settingsPage.paused', 'Paused')
-                : t('bots.settingsPage.active', 'Active')
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
+            detail={
+              othersBotText(t, bot) ??
+              [
+                primarySummary(bot, label),
+                bot.beforeSharedPrimary ? t('settings.bots.sharedPrimary', 'Shared model') : null,
+                bot.paused
+                  ? t('bots.settingsPage.paused', 'Paused')
+                  : t('bots.settingsPage.active', 'Active')
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }
+            onOpen={isOthersBot(bot) ? undefined : () => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />
         ))}

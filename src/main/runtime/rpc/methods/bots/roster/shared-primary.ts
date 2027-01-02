@@ -30,7 +30,7 @@ export const BOT_SHARED_PRIMARY_METHOD = defineMethod({
         'Select a model and at least one bot, or clear the shared model.'
       )
     }
-    const changes = primaryChanges(records.list(), edit)
+    const changes = primaryChanges(records.restingHere(), edit)
     if (!changes) {
       throw new InvalidArgumentError('Bot settings changed. Review the list again.')
     }

@@ -31,8 +31,19 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  isForwardedCoreDisconnect
+} from '#shared/backend/backend-document-ipc'
+import { toRemoteRuntimeClientErrorLike } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
+
+/** True when a local backend call failed because the backend process went away. */
+export function isLocalBackendUnavailable(error: unknown): boolean {
+  const like = toRemoteRuntimeClientErrorLike(error)
+  return like.code === BACKEND_RUNTIME_UNAVAILABLE_CODE || isForwardedCoreDisconnect(like.message)
+}
 
 const fences = new Map<string, number>()
 
@@ -78,6 +89,8 @@ type StructuredAgentSessionSendAttempt =
       cursor: AgentJournalCursor | null
       /** The refusal a thrown answer carried: what the host said, though it proves nothing. */
       thrownRefusal: AgentSessionWriteFailure | null
+      /** True when a local backend call failed because the backend went away. */
+      backendLost?: boolean
     }
   /** It failed before its request went out, so nothing was sent: why, in the composer's words. */
   | { kind: 'not-sent'; parts: AgentSessionWriteNoticePart[] }
@@ -230,6 +243,11 @@ export async function attemptStructuredAgentSessionSend(args: {
     thrownRefusal:
       answer.kind === 'thrown' && readAgentSessionErrorRefusal(answer.error)
         ? agentSessionThrownFailure(answer.error, answer.rpcCode)
-        : null
+        : null,
+    ...(answer.kind === 'thrown' &&
+    target.kind === 'local' &&
+    isLocalBackendUnavailable(answer.error)
+      ? { backendLost: true }
+      : {})
   }
 }

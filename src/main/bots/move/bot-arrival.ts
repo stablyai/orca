@@ -7,40 +7,29 @@ import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
-import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
+import { BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
+import { takerOf, type BotArrivalState, type BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
-import { BotCreate } from '#shared/rpc-contract/bots-params'
+import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
 import {
   isSameChatMove,
   type ChatMoveAnswer
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
+import { freeBotFolder, isFree, nameHere } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
-import { stepBotMove } from './bot-move-server'
+import { assertCopy, assertCopyMayChange, readMove, save } from './bot-arrival-row'
+import { restForNewOwner, toNewOwner } from './bot-new-owner'
+import { dropUnmarkedDeletion, stepBotMove, takeOfferedBot } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
 const ASK_AGAIN_MS = 3_000
-
-const ArrivingBot = lazyZodSchema(() =>
-  BotCreate.pick({
-    name: true,
-    agent: true,
-    launch: true,
-    permissionMode: true,
-    avatar: true,
-    avatarColor: true,
-    avatarOutfit: true
-  }).strict()
-)
 
 type MovedRecords = Awaited<ReturnType<NonNullable<BotControllerDependencies['writeMovedRecords']>>>
 type Home = NonNullable<BotArrivalState['home']>
@@ -63,29 +52,6 @@ function assertFree(store: BotStore, botId: string, name: string): void {
 const answerOf = (row: BotArrivalState | undefined): ChatMoveAnswer =>
   !row || row.state === 'arriving' || (row.state === 'arrived' && row.home) ? 'absent' : row.state
 
-/** A name taken only after the decision, when it is too late to refuse, gets a number. */
-function nameHere(store: BotStore, name: string): string {
-  const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.name.toLowerCase()))
-  let free = name
-  for (let n = 2; taken.has(free.toLowerCase()); n++) {
-    free = `${name.slice(0, BOT_NAME_MAX_LENGTH - 8)} ${n}`
-  }
-  return free
-}
-
-/** Nothing is there, not even a link that leads nowhere. */
-const isFree = (path: string) =>
-  lstat(path).then(
-    () => false,
-    (error: unknown) => {
-      // A folder that can't be read is no answer; a search for a free name would never end.
-      if (!isDefinitiveAbsence(error)) {
-        throw error
-      }
-      return true
-    }
-  )
-
 /** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
 async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
   const isFolder = async (at: string) => (await lstat(at)).isDirectory()
@@ -102,63 +68,6 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
     throw new Error('bot_move_folder_unusable', { cause })
   })
   await rmdir(there)
-}
-
-/** On disk, or as it was. The queue lets nobody read what is in between. */
-/** Once the cloud was asked, the copy that was checked before is the one that may have to live here. */
-function assertCopyMayChange(row: BotArrivalState | undefined): void {
-  if (row?.asked && row.state === 'arriving') {
-    throw new Error('bot_move_changed')
-  }
-}
-
-const copyOf = ({ path, home, chats }: BotArrivalState) => ({ path, home, chats })
-
-async function save(
-  store: BotStore,
-  next: BotArrivalState,
-  bot?: Bot,
-  /** Writes what may only be here with the bot; a later try writes it again. */
-  keep?: () => () => void
-): Promise<void> {
-  const { bots } = store.parts
-  const { moveId } = next.move
-  const before = bots.getBotOfferRow('botArrival', moveId)
-  if (before && next.state === 'arriving' && !isDeepStrictEqual(copyOf(before), copyOf(next))) {
-    assertCopyMayChange(before)
-  }
-  const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
-  let undo: (() => void) | undefined
-  try {
-    bots.saveBotOfferRow('botArrival', moveId, next)
-    if (bot) {
-      // It may have been here before: then what it left here is its own again, and goes for what it brings.
-      bots.saveBotOfferRow('botDeparture', bot.id)
-      store.saveBot(bot)
-    }
-    undo = keep?.()
-    await persistBotStore(store)
-  } catch (error) {
-    bots.saveBotOfferRow('botArrival', moveId, before)
-    if (bot) {
-      store.removeBot(bot)
-    }
-    undo?.()
-    if (bot) {
-      bots.saveBotOfferRow('botDeparture', bot.id, left)
-    }
-    await persistBotStore(store).catch(() => undefined)
-    throw error
-  }
-}
-
-function readMove(store: BotStore, input: BotMoveIdentity) {
-  const move = BotMoveIdentity.parse(input)
-  const row = store.parts.bots.getBotOfferRow('botArrival', move.moveId)
-  if (row && !isDeepStrictEqual(row.move, move)) {
-    throw new Error('bot_move_conflict')
-  }
-  return { move, row }
 }
 
 /** The chats that could not be installed. They stay here, and the old computer keeps them locked. */
@@ -188,6 +97,8 @@ export function botArrivals(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
+  /** The moves that came since this program started. */
+  const begun = new Set<string>()
   /** Everything one move does, one thing at a time. */
   const inLane = <T>(moveId: string, work: () => Promise<T>) =>
     runKeyedSerializedOperation(lanes, moveId, work)
@@ -211,13 +122,7 @@ export function botArrivals(
       throw new Error('bot_move_folder_missing')
     }
     const root = deps().botsRoot()
-    const slug = botFolderName(home.bot.name)
-    // Also the folder of a bot whose folder is missing: it is still that bot's.
-    const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.folder))
-    let folder = slug
-    for (let n = 2; taken.has(folder) || !(await isFree(join(root, folder))); n++) {
-      folder = `${slug}-${n}`
-    }
+    const folder = await freeBotFolder(store, root, home.bot.name)
     await save(store, { ...row, home: { ...home, folder } })
     await rename(from, join(root, folder))
     return folder
@@ -255,7 +160,8 @@ export function botArrivals(
       )
     // The name may have been taken since.
     if (made) {
-      store.updateFolderWorkspace(made.id, { name })
+      // Hidden since the bot left it.
+      store.updateFolderWorkspace(made.id, { name, isArchived: false })
     }
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
     // Before any chat names it: the chats save on their own.
@@ -275,7 +181,8 @@ export function botArrivals(
       let made: Bot | undefined
       let here: Bot | undefined
       let its: MovedRecords | undefined
-      if (state === 'arrived') {
+      // Once it went on, only this move's own files are left to clear: a bot here came with another move.
+      if (state === 'arrived' && !row.left) {
         const live = await queue(async (store) =>
           store.getBots().find(({ id }) => id === move.botId)
         )
@@ -294,33 +201,114 @@ export function botArrivals(
       }
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
-        const bot = made && { ...made, name: nameHere(store, made.name) }
+        const named = made && { ...made, name: nameHere(store, made.name) }
+        const bot = named && toNewOwner(named, move)
         if (bot) {
           // Again, with its settings and the name it gets.
           await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+          store.updateFolderWorkspace(bot.folderWorkspaceId, { name: bot.name })
         }
         await save(
           store,
           { move, state, path, ...(left.length ? { chats: left } : {}) },
           bot,
-          its?.keep
+          () => {
+            const undo = its?.keep()
+            const rested = bot && restForNewOwner(store, move)
+            return () => {
+              rested?.()
+              undo?.()
+            }
+          }
         )
         if (bot) {
           deps().notifyBotsWritten(true)
           its?.live()
         }
       })
+      if (made && move.taker) {
+        deps().newOwnerCame?.()
+      }
       if (!left.length) {
         if (here) {
           // Only now: a card whose chat isn't here is given up for good.
           await deps().openMovedCards?.(move.botId)
         }
-        await deps().filesystem.removeTree(path)
+        // Never the files of another try, whatever this row says.
+        const isOthers = await queue(async (store) => lastTry(store, move)?.path === path)
+        await (isOthers || deps().filesystem.removeTree(path))
         await queue((store) => save(store, { move, state }))
       }
     } catch (error) {
       console.warn('[bots] could not finish a move here; the next start tries again', error)
     }
+  }
+
+  /** Nothing of a bot is taken for another account than the move's. */
+  const assertSignedInFor = (move: BotMoveIdentity) => {
+    if (deps().connectorCloud?.()?.signedInAccount() !== takerOf(move)) {
+      throw new Error('bot_move_other_account')
+    }
+  }
+
+  const lastTry = (store: BotStore, { botId, moveId }: BotMoveIdentity) =>
+    store.parts.bots
+      .getBotArrivals()
+      .find(
+        ({ move, state }) => move.botId === botId && move.moveId !== moveId && state !== 'cancelled'
+      )
+
+  const makeRoom = async (
+    store: BotStore,
+    input: BotMoveIdentity,
+    settings: z.input<typeof ArrivingBot>
+  ): Promise<{ answer: ChatMoveAnswer; copy?: number }> => {
+    const { move, row } = readMove(store, input)
+    if (row && row.state !== 'arriving') {
+      return { answer: answerOf(row) }
+    }
+    const copyAt = ({ home }: BotArrivalState) => (home?.copy ? { copy: home.copy } : {})
+    if (row?.path) {
+      return { answer: 'absent', ...copyAt(row) }
+    }
+    assertSignedInFor(move)
+    const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
+    const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
+    // The next start drops a bot it can't read.
+    BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
+    assertFree(store, bot.id, bot.name)
+    const { bots } = store.parts
+    const last = lastTry(store, move)
+    if (last) {
+      if (!last.home || !last.path || last.state !== 'arriving') {
+        throw new Error('bot_move_bot_exists')
+      }
+      if (last.asked) {
+        // The cloud says that it is still open: its old computer is about to call it off.
+        throw new Error('bot_move_busy')
+      }
+      const home = { bot, ...copyAt(last) }
+      // In one write: with two rows for one folder, the end of one would take the other's files.
+      await save(store, { move, state: 'arriving', path: last.path, home }, undefined, () => {
+        bots.saveBotOfferRow('botArrival', last.move.moveId, {
+          move: last.move,
+          state: 'cancelled'
+        })
+        return () => bots.saveBotOfferRow('botArrival', last.move.moveId, last)
+      })
+      // Each try sends its chats anew.
+      await deps()
+        .filesystem.removeTree(join(last.path, 'chats'))
+        .catch(() => undefined)
+      return { answer: 'absent', ...copyAt(last) }
+    }
+    const { botsRoot, filesystem } = deps()
+    await filesystem.makeDirectory(botsRoot())
+    // Beside the real bots folder, which may be a link to another disk.
+    const beside = dirname(await realpath(botsRoot()))
+    const path = join(beside, 'arriving-bots', randomUUID())
+    await save(store, { move, state: 'arriving', path, home: { bot } })
+    return { answer: 'absent' }
   }
 
   /** Saves `next` where the bot can live here now. */
@@ -331,17 +319,28 @@ export function botArrivals(
     }
     assertFree(store, row.move.botId, row.home!.bot.name)
     await assertCanGoLive(home, deps().botsRoot())
-    await save(store, { ...row, ...next })
+    await save(store, { ...row, ...next }, undefined, () =>
+      dropUnmarkedDeletion(store, row.move.botId)
+    )
     return true
   }
 
   /** What the cloud says of a move it was asked to give to this computer. Null while nobody knows. */
   const ask = async (row: BotArrivalState, step?: 'take') => {
     const cloud = deps().connectorCloud?.()
-    if (!cloud || cloud.signedInAccount() !== row.asked) {
+    const { move } = row
+    if (!cloud || cloud.signedInAccount() !== takerOf(move)) {
       return null
     }
-    const answer = await stepBotMove(cloud, requireBotStore(deps().getStore()), row.move, step)
+    const store = requireBotStore(deps().getStore())
+    const { taker } = move
+    // The cloud gives it only to a computer that it knows, and one without bots of its own never connected.
+    const answer = taker
+      ? await cloud.withConnection(
+          () => takeOfferedBot(cloud, store, { ...move, taker }, deps().selectTeam),
+          { attended: true }
+        )
+      : await stepBotMove(cloud, store, move, step)
     if ('refused' in answer && answer.refused !== 'unknown_move') {
       return answer.refused === 'unreachable' ? null : answer
     }
@@ -406,45 +405,31 @@ export function botArrivals(
   }
 
   return {
-    /** Makes room for the bot's files and chats until the move is decided. */
-    arrive: (
+    /** Makes room for the bot's files and chats until the move is decided. A new try takes over what the last
+     *  one left here, and hears which copy of the files that is. */
+    arrive: async (
       input: BotMoveIdentity,
       settings: z.input<typeof ArrivingBot>
-    ): Promise<ChatMoveAnswer> =>
-      queue(async (store) => {
-        const { move, row } = readMove(store, input)
-        if (row && row.state !== 'arriving') {
-          return answerOf(row)
+    ): Promise<{ answer: ChatMoveAnswer; copy?: number }> => {
+      const { move } = await queue(async (store) => readMove(store, input))
+      begun.add(move.moveId)
+      const lastId = await queue(async (store) => lastTry(store, move)?.move.moveId)
+      // What the last try still does is done first: both use its folder.
+      return inLane(lastId ?? move.moveId, async () => {
+        const last = lastId === undefined ? undefined : await rowOf(lastId)
+        if (last?.asked && last.state === 'arriving' && (await ask(last)) === null) {
+          throw new Error('bot_move_unreachable')
         }
-        if (!row?.path) {
-          if (deps().accountUserId?.() === null) {
-            // Only Orca Cloud moves the bot's connections, so nothing is sent first.
-            throw new Error('bot_move_signed_out')
-          }
-          const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
-          const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
-          // The next start drops a bot it can't read.
-          BotSchema.parse({ ...bot, folder: botFolderName(bot.name), folderWorkspaceId: 'new' })
-          assertFree(store, bot.id, bot.name)
-          if (store.parts.bots.getBotArrivals().some((other) => other.move.botId === move.botId)) {
-            throw new Error('bot_move_bot_exists')
-          }
-          const { botsRoot, filesystem } = deps()
-          await filesystem.makeDirectory(botsRoot())
-          // Beside the real bots folder, which may be a link to another disk.
-          const beside = dirname(await realpath(botsRoot()))
-          const path = join(beside, 'arriving-bots', randomUUID())
-          await save(store, { move, state: 'arriving', path, home: { bot } })
-        }
-        return 'absent'
-      }),
+        await (last && settle(last.move.moveId))
+        return queue((store) => makeRoom(store, input, settings))
+      })
+    },
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     /** Takes the bot at the cloud, which both computers then go by. `refused`: not now, and nothing changed.
      *  'absent' while nobody knows, which is asked again until it is decided. */
     take: (input: BotMoveIdentity) =>
       inLane(input.moveId, async (): Promise<ChatMoveAnswer | { refused: string }> => {
-        const asked = deps().connectorCloud?.()?.signedInAccount()
         let before: BotArrivalState | undefined
         // On disk before the cloud hears of it, whose answer can get lost.
         const row = await queue(async (store) => {
@@ -453,12 +438,19 @@ export function botArrivals(
             return undefined
           }
           before = saved
-          if (!saved?.asked && !(asked && (await saveReady(store, saved, { asked })))) {
-            throw new Error('bot_move_changed')
+          if (!saved?.asked) {
+            assertSignedInFor(move)
+            assertCopy(await saveReady(store, saved, { asked: true }))
           }
           return store.parts.bots.getBotOfferRow('botArrival', move.moveId)
         })
-        const answer = row && (await ask(row, 'take'))
+        const answer =
+          row &&
+          (await ask(row, 'take').catch((error: unknown) => {
+            // The cloud may have given it the bot already.
+            keepAsking(input.moveId)
+            throw error
+          }))
         if (answer && 'refused' in answer && answer.refused !== 'unknown_move') {
           // As before this ask: free to change again, unless an earlier one can still get there.
           const earlier = before
@@ -483,9 +475,8 @@ export function botArrivals(
       inLane(input.moveId, async () => {
         const { row } = await queue(async (store) => readMove(store, input))
         const { path, state, home } = row ?? {}
-        if (!path || !home || state !== 'arriving' || copy <= (home.copy ?? 0)) {
-          throw new Error('bot_move_changed')
-        }
+        assertCopy(path && home && state === 'arriving' && copy > (home.copy ?? 0))
+        assertSignedInFor(input)
         const to = copyIn(path, copy)
         const { filesystem } = deps()
         // What an earlier, cut try left.
@@ -515,16 +506,17 @@ export function botArrivals(
         const others = chats.filter((other) => other !== kept)
         const { copy } = chat
         const newer = state === 'arriving' && (copy ?? 0) >= (kept?.copy ?? 0)
-        if (
-          !path ||
-          !(kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) ||
-          state === 'cancelled' ||
-          others.some(({ file }) => file.id === chat.file.id)
-        ) {
-          throw new Error('bot_move_changed')
-        }
+        assertCopy(
+          path &&
+            (kept ? isSameChatMove(newer ? { ...kept, copy } : kept, chat) : newer) &&
+            state !== 'cancelled' &&
+            !others.some(({ file }) => file.id === chat.file.id)
+        )
         // Here already, as the file of a kept chat is written in its place.
         assertCopyMayChange(row)
+        if (row?.state === 'arriving') {
+          assertSignedInFor(row.move)
+        }
         const at = chatIn(path, chat)
         // Sent again once the bot is here, the kept file is no good, whatever it looks like.
         const same = state === 'arriving' && isDeepStrictEqual(kept?.file, chat.file)
@@ -540,10 +532,16 @@ export function botArrivals(
         await settle(moveId)
         return answerOf(await rowOf(moveId)) === 'arrived'
       }),
-    /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. */
+    /** At start: a decided move that a stop cut, and one that only the cloud knows the end of. Any other is
+     *  over: the desktop that drove it lost this computer. Where the first chat starts late, a move may have
+     *  begun before this. */
     resume: async () => {
-      for (const { move } of requireBotStore(deps().getStore()).parts.bots.getBotArrivals()) {
-        await inLane(move.moveId, () => settle(move.moveId))
+      for (const { move, asked, state } of requireBotStore(
+        deps().getStore()
+      ).parts.bots.getBotArrivals()) {
+        await (asked || state !== 'arriving' || begun.has(move.moveId)
+          ? inLane(move.moveId, () => settle(move.moveId))
+          : decide(move, 'cancelled'))
         keepAsking(move.moveId)
       }
     }

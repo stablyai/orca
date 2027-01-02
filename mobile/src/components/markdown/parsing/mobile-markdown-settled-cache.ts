@@ -5,7 +5,11 @@ import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat
 import type { ParsedTerminalFileLink } from '#shared/terminal/links/terminal-links'
 import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
 
-type FileLinkProbe = { readonly link: ParsedTerminalFileLink; readonly exists: boolean }
+type FileLinkProbeState = 'plain' | 'confirmed' | 'fallback'
+type FileLinkProbe = {
+  readonly link: ParsedTerminalFileLink
+  readonly state: FileLinkProbeState
+}
 type BaseTreeEntry = { readonly flags: number; readonly root: Root; readonly bytes: number }
 type LinkedTreeEntry = {
   readonly variant: string
@@ -42,8 +46,13 @@ type SettledTreeResolveOptions = {
   readonly documentImages: boolean
   readonly variant: string
   readonly fileLinkExists: FileLinkExists | undefined
+  readonly fileLinkIsUnverified?: FileLinkExists
   readonly parse: () => Root
-  readonly link: (tree: Root, exists: FileLinkExists | undefined) => void
+  readonly link: (
+    tree: Root,
+    exists: FileLinkExists | undefined,
+    isUnverified?: FileLinkExists
+  ) => void
 }
 
 type SettledTreeStoreOptions = {
@@ -186,9 +195,21 @@ function estimateTreeBytes(
   return baseBytes + count * ESTIMATED_BYTES_PER_NODE
 }
 
+function probeState(
+  link: ParsedTerminalFileLink,
+  exists: FileLinkExists,
+  isUnverified?: FileLinkExists
+): FileLinkProbeState {
+  if (!exists(link)) {
+    return 'plain'
+  }
+  return isUnverified?.(link) ? 'fallback' : 'confirmed'
+}
+
 function probesMatch(
   probes: readonly FileLinkProbe[],
-  exists: FileLinkExists | undefined
+  exists: FileLinkExists | undefined,
+  isUnverified?: FileLinkExists
 ): boolean {
   if (probes.length === 0) {
     return true
@@ -198,7 +219,7 @@ function probesMatch(
   }
   for (let i = 0; i < probes.length; i += 1) {
     const probe = probes[i]
-    if (!probe || exists(probe.link) !== probe.exists) {
+    if (!probe || probeState(probe.link, exists, isUnverified) !== probe.state) {
       return false
     }
   }
@@ -207,35 +228,41 @@ function probesMatch(
 
 function recordFileLinkProbes(
   tree: Root,
-  link: (root: Root, exists: FileLinkExists | undefined) => void,
+  link: (root: Root, exists: FileLinkExists | undefined, isUnverified?: FileLinkExists) => void,
   fileLinkExists: FileLinkExists,
+  fileLinkIsUnverified: FileLinkExists | undefined,
   maxProbes: number
 ): readonly FileLinkProbe[] | null {
   const probes: FileLinkProbe[] = []
-  const seen = new Set<string>()
+  const seen = new Map<string, FileLinkProbeState>()
   let overflow = false
-  const recordExists: FileLinkExists = (candidate) => {
-    const exists = fileLinkExists(candidate)
+  const recordState = (candidate: ParsedTerminalFileLink): FileLinkProbeState => {
     if (overflow) {
-      return exists
+      return probeState(candidate, fileLinkExists, fileLinkIsUnverified)
     }
     const line = candidate.line ?? ''
     const column = candidate.column ?? ''
     const key = `${candidate.pathText}\0${line}\0${column}\0${candidate.displayText}`
-    if (seen.has(key)) {
-      return exists
+    const cached = seen.get(key)
+    if (cached !== undefined) {
+      return cached
     }
+    const state = probeState(candidate, fileLinkExists, fileLinkIsUnverified)
     if (probes.length >= maxProbes) {
       overflow = true
       probes.length = 0
       seen.clear()
-      return exists
+      return state
     }
-    seen.add(key)
-    probes.push({ link: candidate, exists })
-    return exists
+    seen.set(key, state)
+    probes.push({ link: candidate, state })
+    return state
   }
-  link(tree, recordExists)
+  const recordExists: FileLinkExists = (candidate) => recordState(candidate) !== 'plain'
+  const recordIsUnverified: FileLinkExists | undefined = fileLinkIsUnverified
+    ? (candidate) => recordState(candidate) === 'fallback'
+    : undefined
+  link(tree, recordExists, recordIsUnverified)
   if (overflow) {
     return null
   }
@@ -304,10 +331,19 @@ export function createMobileMarkdownSettledCache(
   const baseLru = createSourceLru<BaseTreeEntry>(maxBaseEntries, maxBaseBytes)
 
   const resolve = (options: SettledTreeResolveOptions): Root => {
-    const { source, chatMath, documentImages, variant, fileLinkExists, parse, link } = options
+    const {
+      source,
+      chatMath,
+      documentImages,
+      variant,
+      fileLinkExists,
+      fileLinkIsUnverified,
+      parse,
+      link
+    } = options
     if (source.length > maxEntryChars) {
       const tree = parse()
-      link(tree, fileLinkExists)
+      link(tree, fileLinkExists, fileLinkIsUnverified)
       return tree
     }
 
@@ -315,7 +351,7 @@ export function createMobileMarkdownSettledCache(
     if (
       linkedHit &&
       linkedHit.variant === variant &&
-      probesMatch(linkedHit.probes, fileLinkExists)
+      probesMatch(linkedHit.probes, fileLinkExists, fileLinkIsUnverified)
     ) {
       linkedLru.touch(source, linkedHit)
       return linkedHit.root
@@ -341,9 +377,15 @@ export function createMobileMarkdownSettledCache(
 
     let probes: readonly FileLinkProbe[] | null = EMPTY_PROBES
     if (fileLinkExists) {
-      probes = recordFileLinkProbes(tree, link, fileLinkExists, maxEntryProbes)
+      probes = recordFileLinkProbes(
+        tree,
+        link,
+        fileLinkExists,
+        fileLinkIsUnverified,
+        maxEntryProbes
+      )
     } else {
-      link(tree, undefined)
+      link(tree, undefined, undefined)
     }
     if (probes === null) {
       linkedLru.delete(source)

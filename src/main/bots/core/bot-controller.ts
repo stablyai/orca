@@ -1,6 +1,6 @@
 import { recordSeatEdits } from '../chats/bot-seat-edits'
-import { writeSharedPrimary } from './shared-primary-write'
-import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
+import { saveSharedPrimary } from './shared-primary-write'
+import type { SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
 import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
@@ -41,8 +41,10 @@ import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-m
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
+import { botMovedWith } from '../move/bot-moved-with'
 import { botDepartures } from '../move/bot-departure'
-import type { stepBotMove } from '../move/bot-move-server'
+import { botOwnerOffers } from '../move/bot-owner-offers'
+import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -53,6 +55,7 @@ import {
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
@@ -65,7 +68,12 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type {
+  BotHandOver,
+  BotMoveIdentity,
+  BotMoveLeft,
+  BotOldOwner
+} from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -97,9 +105,19 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
-  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  connectorCloud?: () => TakeOverCloud | null
+  /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
+  closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Has this computer act for the team, if it acts for another one. */
+  selectTeam?: (orgId: string) => Promise<void>
+  /** Whether bots are shared with teams at all now; absent is no. */
+  sharingOn?: () => boolean
+  /** A bot came whose old owner was somebody else: what is missing until it goes to work is done. */
+  newOwnerCame?: () => void
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** What changed in it since the copy the other computer has; null where that isn't known any more. */
+  changedInDepartingBot?: (move: BotMoveIdentity) => Promise<BotMoveLeft | null>
   /** The bot stays: its chats can be used here again. */
   unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays after all: its chats take what they held. */
@@ -114,7 +132,7 @@ export type BotControllerDependencies = {
   /** Where shares come from and their roles (bot-share-roles.ts). */
   shareRolesFile: () => string
   /** Tells a team's audit log who has its bots. */
-  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add'> | undefined
+  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add' | 'addOnce'> | undefined
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -133,6 +151,8 @@ export class BotController {
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
+  /** Each team bot's SOUL.md as its team's audit log last knew it. */
+  readonly soul: BotSoulRecord
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
 
@@ -150,6 +170,7 @@ export class BotController {
       ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
       ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
+    this.soul = new BotSoulRecord(deps.filesystem, (...call) => this.shareRoles.auditOf(...call))
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
@@ -220,7 +241,14 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.list().map((bot) => {
+        const belongsTo = this.oldOwners.nameOf(bot.id)
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
+      }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -255,15 +283,46 @@ export class BotController {
 
   /** Bots that move here from another computer. */
   readonly arrivals = botArrivals(
-    () => this.deps,
+    () => ({ ...this.deps, newOwnerCame: () => this.oldOwners.settle() }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots on this computer that are still another account's. */
+  readonly oldOwners = botOldOwners(
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
+
+  /** Bots here that their owner offers to somebody else. */
+  readonly ownerOffers = botOwnerOffers(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
+    (botId, offerId) => this.departures.stop(botId, offerId)
+  )
+
+  movedWith = (move: BotMoveIdentity): Bot | undefined =>
+    botMovedWith(
+      requireBotStore(this.deps.getStore()),
+      this.deps.connectorCloud?.()?.signedInAccount() ?? null,
+      move
+    )
+
+  /** Moves that this desktop drove, whose sign-ins may not have gone along yet. */
+  readonly handOvers = {
+    all: () => this.deps.getStore()?.parts.bots.getBotHandOvers() ?? [],
+    save: (moveId: string, row?: BotHandOver) =>
+      this.serialize(async () => {
+        const store = requireBotStore(this.deps.getStore())
+        store.parts.bots.saveBotOfferRow('botHandOver', moveId, row)
+        await persistBotStore(store)
+      })
+  }
 
   /** The bots that Orca may start something in by itself. */
   readonly restingHere = (): Bot[] => {
@@ -305,41 +364,7 @@ export class BotController {
   }
 
   saveSharedPrimary(edit: SharedPrimaryEdit) {
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const changes = primaryChanges(store.getBots(), edit)
-      if (!changes) {
-        throw new Error('Bot settings changed. Review the list again.')
-      }
-      const saved = []
-      for (const { bot, setup, follow } of changes) {
-        const updated = applyBotUpdates(bot, {
-          agent: setup.agent,
-          launch: setup.launch ?? null
-        })
-        const next = releaseFallbackHoldsOnAgentChange(bot, updated)
-        if (follow) {
-          const { agent, launch } = bot
-          next.beforeSharedPrimary = bot.beforeSharedPrimary ?? { agent, launch }
-        }
-        if (!sameBotAgentSetup(bot, next)) {
-          next.launchRevision = (bot.launchRevision ?? 0) + 1
-        }
-        next.updatedAt = Date.now()
-        saved.push({ bot, next })
-      }
-      await writeSharedPrimary(this.deps.filesystem, this.deps.botsRoot(), store, saved)
-      for (const { bot, next } of saved) {
-        recordSeatEdits(this, bot, next)
-      }
-      this.deps.notifyBotsWritten(false)
-      for (const { bot, next } of saved) {
-        if (next.agent !== bot.agent) {
-          this.deps.botAgentChanged?.(next)
-        }
-      }
-      return saved
-    })
+    return this.serialize(() => saveSharedPrimary(this, this.deps, edit))
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
@@ -399,6 +424,7 @@ export class BotController {
         this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
       recordSeatEdits(this, bot, next)
+      this.shareRoles.botSaved(bot, next, () => persistBotStore(store))
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -407,6 +433,9 @@ export class BotController {
       return next
     })
   }
+
+  /** Once what was changed of the bots is on disk. */
+  written = (): Promise<void> => persistBotStore(requireBotStore(this.deps.getStore()))
 
   /** Resolves once no changed share list still waits for the disk: a hello before that could name a
    *  share a crash takes back. */
@@ -478,6 +507,8 @@ export class BotController {
       const store = requireBotStore(this.deps.getStore())
       const { previous, next } = await saveBotHomeChange(this.deps, store, id, of, home, agent)
       recordSeatEdits(this, previous, next)
+      // Its owner may have picked another agent or model in the chat itself.
+      this.shareRoles.botSaved(previous, next, () => persistBotStore(store))
       this.shareNames.saved(previous, next)
       this.deps.notifyBotsWritten(false)
       if (next.agent !== previous.agent) {
@@ -518,7 +549,12 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  /** `moved`: the bot lives on, on another computer. */
+  delete(
+    params: BotDeleteParams,
+    includePending = false,
+    { moved = false } = {}
+  ): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -545,9 +581,12 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
-        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        const account = this.deps.connectorCloud?.()?.signedInAccount()
+        const mark =
+          store.parts.bots.getBotOfferRow('botMark', bot.id) ?? (account && { account, mark: '' })
         if (mark) {
-          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it. Without a
+          // mark it may have one that this computer hasn't heard of, and names it then.
           store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
         }
       })
@@ -556,7 +595,7 @@ export class BotController {
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]), undefined, bot)
+        .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
         .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)

@@ -1,10 +1,16 @@
+import { primaryChanges, type SharedPrimaryEdit } from '#shared/bots/settings/bot-shared-primary'
+import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
+import { recordSeatEdits } from '../chats/bot-seat-edits'
+import type { BotController, BotControllerDependencies } from './bot-controller'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Bot } from '#shared/bot-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { errorMessage } from '#shared/errors/error-message'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
-import { persistBotStore, type BotStore } from './bot-controller-store'
+import { persistBotStore, requireBotStore, type BotStore } from './bot-controller-store'
 
 type Change = { bot: Bot; next: Bot }
 type Manifest = { bot: Bot; path: string; before: string; after: string }
@@ -74,7 +80,7 @@ async function restoreHomes(
 }
 
 /** Only the agent changes in Home. A rollback must never rewrite a later edit or recreate a folder. */
-export async function writeSharedPrimary(
+async function writeSharedPrimary(
   fs: BotHomeFilesystem,
   root: string,
   store: BotStore,
@@ -122,4 +128,45 @@ export async function writeSharedPrimary(
     }
     throw error
   }
+}
+
+export async function saveSharedPrimary(
+  controller: BotController,
+  deps: BotControllerDependencies,
+  edit: SharedPrimaryEdit
+) {
+  const store = requireBotStore(deps.getStore())
+  const changes = primaryChanges(controller.restingHere(), edit)
+  if (!changes) {
+    throw new Error('Bot settings changed. Review the list again.')
+  }
+  const saved = []
+  for (const { bot, setup, follow } of changes) {
+    const updated = applyBotUpdates(bot, {
+      agent: setup.agent,
+      launch: setup.launch ?? null
+    })
+    const next = releaseFallbackHoldsOnAgentChange(bot, updated)
+    if (follow) {
+      const { agent, launch } = bot
+      next.beforeSharedPrimary = bot.beforeSharedPrimary ?? { agent, launch }
+    }
+    if (!sameBotAgentSetup(bot, next)) {
+      next.launchRevision = (bot.launchRevision ?? 0) + 1
+    }
+    next.updatedAt = Date.now()
+    saved.push({ bot, next })
+  }
+  await writeSharedPrimary(deps.filesystem, deps.botsRoot(), store, saved)
+  for (const { bot, next } of saved) {
+    recordSeatEdits(controller, bot, next)
+    controller.shareRoles.botSaved(bot, next, () => persistBotStore(store))
+  }
+  deps.notifyBotsWritten(false)
+  for (const { bot, next } of saved) {
+    if (next.agent !== bot.agent) {
+      deps.botAgentChanged?.(next)
+    }
+  }
+  return saved
 }

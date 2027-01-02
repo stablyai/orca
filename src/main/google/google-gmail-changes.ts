@@ -11,7 +11,6 @@ import { gmailSenderCheck } from './google-gmail-sender-check'
 import { htmlToText } from './google-html-text'
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
-const MAX_HISTORY_PAGES = 5
 const MESSAGE_READS_AT_ONCE = 10
 // Mail no rule should ever start on: the owner's own, unsent, junk or deleted.
 const IGNORED_LABELS = new Set(['SENT', 'DRAFT', 'SPAM', 'TRASH', 'CHAT'])
@@ -77,7 +76,8 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
   const added = new Map<string, { id: string; labelIds: string[] }>()
   let latest = historyId
   let pageToken: string | undefined
-  for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+  // Every page: `latest` is the mailbox's current point, so mail on an unread page would never be seen.
+  do {
     const url = new URL(`${GMAIL}/history`)
     url.searchParams.set('startHistoryId', historyId)
     url.searchParams.set('historyTypes', 'messageAdded')
@@ -96,10 +96,7 @@ export async function gmailChangesSince(api: GoogleApi, historyId: string): Prom
       }
     }
     pageToken = answer.nextPageToken
-    if (!pageToken) {
-      break
-    }
-  }
+  } while (pageToken)
   return {
     kind: 'changes',
     historyId: latest,

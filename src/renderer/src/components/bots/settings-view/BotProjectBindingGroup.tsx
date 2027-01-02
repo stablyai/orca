@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,6 +9,8 @@ import { getHostRepo, getReposById } from '#shared/project/catalog/project-compa
 import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { useBotWorkSaves } from '@/lib/bot-catalog'
+import { botWorkSaveKey, readBotWorkSaves } from '@/lib/bot-catalog-snapshot'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -20,7 +22,7 @@ import {
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { BotProjectMark } from '../workspaces/BotProjectPicker'
+import { botHostProject, BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsControlsOffContext, SettingsInsetRow } from './BotSettingsRows'
 import { useBotHostProjectCatalog } from './use-bot-host-project-catalog'
 import { useSharedBotProjects } from './use-shared-bot-projects'
@@ -38,6 +40,12 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const [open, setOpen] = useState(false)
+  const saveKey = botWorkSaveKey(bot, 'project')
+  const saving = useBotWorkSaves().has(saveKey)
+  if (saving && open) {
+    setOpen(false)
+  }
   const shared = useSharedBotProjects(bot)
   // Choices and binding metadata come from the bot's own host: a twin project on this computer
   // can share the id with a different name and different secret declarations.
@@ -59,9 +67,12 @@ export function BotProjectBindingGroup({
     : null
   const ready = (shared?.state ?? catalog.status) === 'ready'
   // Until the host has answered once, show the name the store already has for the binding.
+  const stored = !ready && storeProjects.find((entry) => entry.id === boundProjectId)
   const missingProjectLabel = ready
     ? t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
-    : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ?? boundProjectId)
+    : stored
+      ? botHostProject(stored, getReposById(repos), bot.hostId).displayName
+      : boundProjectId
   // Not while loading: the controls would flash dimmed each time the page opens.
   const disabled = controlsOff || (shared === null && catalog.status === 'unavailable')
   const selectableProjects = useMemo(
@@ -88,7 +99,7 @@ export function BotProjectBindingGroup({
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const handleProjectChange = (value: string): void => {
-    if (controlsOff || value === boundProjectId) {
+    if (controlsOff || readBotWorkSaves().has(saveKey) || value === boundProjectId) {
       return
     }
     if (value === STANDALONE_VALUE) {
@@ -104,13 +115,13 @@ export function BotProjectBindingGroup({
   }
 
   const handleToggleSecretGrant = (name: string): void => {
-    if (controlsOff || !ready) {
+    if (controlsOff || !ready || !boundProject || readBotWorkSaves().has(saveKey)) {
       return
     }
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
-    void update({ projectSecretGrants: next })
+    void update({ projectId: boundProject.id, projectSecretGrants: next })
   }
 
   // Never "None" for a project not read yet.
@@ -144,12 +155,20 @@ export function BotProjectBindingGroup({
         wrapEnd="select"
         end={
           <Select
+            open={open && !saving}
+            onOpenChange={(next) => setOpen(next && !saving)}
             value={boundProjectId ?? STANDALONE_VALUE}
             onValueChange={handleProjectChange}
             disabled={disabled}
           >
             <SelectTrigger
+              aria-disabled={saving}
               aria-label={t('bots.settingsView.project', 'Project')}
+              onKeyDown={(event) => {
+                if (saving && event.key.length === 1) {
+                  event.preventDefault()
+                }
+              }}
               size="xs"
               className="max-w-40"
             >
@@ -167,7 +186,7 @@ export function BotProjectBindingGroup({
               {selectableProjects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
-                    <BotProjectMark project={project} />
+                    <BotProjectMark hostId={bot.hostId} project={project} />
                     <span className="truncate">{project.displayName}</span>
                   </span>
                 </SelectItem>
@@ -195,6 +214,8 @@ export function BotProjectBindingGroup({
                   checked={grantedSet.has(decl.name)}
                   aria-label={decl.name}
                   disabled={disabled}
+                  aria-disabled={saving}
+                  pending={saving ? 'saving' : undefined}
                   onCheckedChange={() => handleToggleSecretGrant(decl.name)}
                 />
               }

@@ -36,6 +36,7 @@ import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/cli
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import {
+  closeDeletedChatEndedRelays,
   dropListedProviderRelay,
   keptProviderRelay
 } from '../../provider-relay/app-provider-relays'
@@ -284,6 +285,7 @@ function retireDeletedChat(
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
   }
+  void closeDeletedChatEndedRelays(records.map((record) => record.sessionId)).catch(() => {})
   // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
   void (async () => {
     for (const record of records) {
@@ -389,12 +391,11 @@ export async function deleteBotChats(
   }
 }
 
-/** Deletes the copies a removed bot's chats left in Claude Code and Codex, and says which agents may keep
+/** Deletes the copies a removed bot's chats left in Claude Code and Codex, and logs which agents may keep
  *  some. Tried once, as the bot goes: later somebody may have gone on in one, so with `keep` all stay. */
 export async function deleteBotCopies(
   runtime: OrcaRuntimeService,
   store: ChatHost['deps']['store'],
-  botId: string,
   chatIds: readonly string[],
   keep: boolean
 ): Promise<void> {
@@ -417,7 +418,9 @@ export async function deleteBotCopies(
   } catch (error) {
     console.warn('[chat-delete] could not delete the copies of chats', error)
   }
-  runtime.parts.bots.notifyCopiesLeft(botId, left)
+  if (left.length > 0) {
+    console.warn(`[chat-delete] copies of a deleted bot's chats may stay in ${left.join(', ')}`)
+  }
 }
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */

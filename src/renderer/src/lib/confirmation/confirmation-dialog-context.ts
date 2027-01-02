@@ -16,7 +16,7 @@ export type ConfirmationDialogOptions = {
   media?: ReactNode
   /** One muted line under the title that is not the description, e.g. who and where. */
   subtitle?: ReactNode
-  description?: string
+  description?: ReactNode
   descriptionClassName?: string
   /** Shown under the description, for facts the decision rests on. Without a `description`, it may
    *  hold the dialog's own `DialogDescription`, so the dialog is described by that line. */

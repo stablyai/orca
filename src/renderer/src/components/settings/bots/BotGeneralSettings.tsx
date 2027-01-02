@@ -17,6 +17,8 @@ import {
   botDefaultPermissionUnknownLabel
 } from '@/components/bots/settings-view/bot-default-permission-copy'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
@@ -31,7 +33,7 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostOffline } from '@/lib/bot-host-views'
+import { isBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botTarget } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import {
@@ -56,6 +58,7 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
   const owner = useBotAccess(bot) === 'owner'
+  const controlsOff = useContext(SettingsControlsOffContext)
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
@@ -65,13 +68,19 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
     { agent, launch }: BotAgentSetup,
     modelLabel?: string
   ): Promise<void> => {
+    if (controlsOff || isBotHostDown(bot.hostId)) {
+      return
+    }
     if (agent === bot.agent) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
       }
       return
     }
-    if (await confirmAgentSwitch(bot.name, agent, modelLabel)) {
+    if (
+      (await confirmAgentSwitch(bot.name, agent, modelLabel, bot.hostId)) &&
+      !isBotHostDown(bot.hostId)
+    ) {
       await update({ agent, launch: launch ?? null })
     }
   }
@@ -89,6 +98,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
             </p>
           </div>
           <BotAgentLaunchPicker
+            disabled={controlsOff}
             model={menu.model}
             choices={menu.choices}
             value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
@@ -166,6 +176,7 @@ export function BotPermissionSettings({
   update: Update
 }): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const controlsOff = useContext(SettingsControlsOffContext)
   const offline = useBotHostOffline(bot.hostId)
   const hostLabel = useBotHostLabel(bot.hostId)
@@ -193,14 +204,21 @@ export function BotPermissionSettings({
   const rowDisabled = asksNoApprovals || controlsOff
 
   const defaultShort = botDefaultPermissionBadgeLabel(t)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const defaultTooltip = (resolvedLabel: string): string =>
-    botDefaultPermissionTooltip({
-      agent: bot.agent,
-      fellBackFrom,
-      resolvedLabel,
-      hostLabel,
-      t
-    })
+    recomputeOn([revision, statuses], () =>
+      botDefaultPermissionTooltip({
+        agent: bot.agent,
+        fellBackFrom,
+        resolvedLabel,
+        hostLabel,
+        executionHostId: bot.hostId,
+        statuses,
+        t
+      })
+    )
   // The owner's own setting: a teammate has no page of it.
   const agentsPageOff = controlsOff || offline || bot.shareViewer !== undefined
   const agentsLink = agentsPageOff ? (
@@ -238,7 +256,7 @@ export function BotPermissionSettings({
             detail: t(
               'settings.bots.permissionOwnDescription',
               'Uses {{agent}}’s own permission settings',
-              { agent: botAgentLabel(bot.agent) }
+              { agent: agentLabel }
             ),
             tooltip: defaultTooltip(ownLabel),
             select: () => void update({ permissionMode: null })

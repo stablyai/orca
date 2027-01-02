@@ -373,3 +373,41 @@ it('still counts a queued switch as a pick when an earlier card moved the chat t
   const sent = await current.submission(await current.handoffId(messageId))
   expect(sent).toMatchObject({ targetSelection: { agent: 'codex' }, personPick: true })
 })
+
+it('retries a refused model after ingress vetoes eviction without holding other sends', async () => {
+  const { current } = await refusedCard()
+  const { runtimeState, sessions } = current.host.collaboratorsForTests()
+  const sink = runtimeState.currentEventSink(SESSION)!
+  const old = sessions.get(SESSION)!.child!
+  const ingress = Promise.withResolvers<{ ok: true }>()
+  const reached = Promise.withResolvers<'waiting' | 'dispatched'>()
+  const state = sink.state
+  let pending = true
+  vi.spyOn(sink, 'state').mockImplementation(() => ({
+    ...state(),
+    queuedWorkOperations: pending ? 1 : 0
+  }))
+  vi.spyOn(sink, 'landed').mockImplementation(() => {
+    reached.resolve('waiting')
+    return ingress.promise
+  })
+  const dispatched = Promise.withResolvers<number>()
+  current.dispatch.mockImplementationOnce(async () => {
+    reached.resolve('dispatched')
+    dispatched.resolve(sessions.get(SESSION)!.child!.fence)
+    return { state: 'admitted' }
+  })
+  try {
+    await current.host.restartResume.continueAfterClaudeUpdate(
+      SESSION,
+      Promise.resolve({ ok: true, version: '2.1.280' })
+    )
+    expect(await reached.promise).toBe('waiting')
+    expect((await current.send('Another question', 'queue-if-active').result).ok).toBe(true)
+    expect(current.dispatch.mock.calls).toHaveLength(2)
+  } finally {
+    pending = false
+    ingress.resolve({ ok: true })
+  }
+  expect(await dispatched.promise).toBeGreaterThan(old.fence)
+})

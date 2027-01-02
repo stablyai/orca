@@ -219,8 +219,9 @@ async function setSharedPrimary({ flags, client, json }: HandlerContext) {
     invalid('Pass --agent and --model, or --model default to restore previous choices.')
   }
   const {
-    result: { bots }
+    result: { bots: listed }
   } = await callBots(client, 'bots.list')
+  const bots = listed.filter((bot) => bot.belongsTo === undefined)
   const selected = sharedPrimaryFollowers(bots, flags.has('include-overrides'))
   if (!bots.some((bot) => !bot.deleting) || (!clear && !selected.size)) {
     invalid('No eligible bots. Use --include-overrides to include bots outside the shared group.')

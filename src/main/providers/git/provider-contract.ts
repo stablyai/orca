@@ -50,7 +50,9 @@ export type IGitProvider = {
   getSubmoduleStatus(
     worktreePath: string,
     submodulePath: string,
-    area?: GitStagingArea
+    area?: GitStagingArea,
+    /** Reads only the checkout's own changes. */
+    uncommitted?: Pick<GitProviderStatusOptions, 'admissionTier' | 'signal'>
   ): Promise<GitStatusResult>
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>

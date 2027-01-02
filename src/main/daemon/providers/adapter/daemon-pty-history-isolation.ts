@@ -23,7 +23,8 @@ export function isolatesHistory(
 /** Gives a new shell the history file of its workspace. */
 export function withHistoryIsolation(
   opts: PtySpawnOptions,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  effectiveCwd: string | undefined
 ): PtySpawnOptions {
   if (!isolatesHistory(opts, wslDistro)) {
     return opts
@@ -31,8 +32,11 @@ export function withHistoryIsolation(
   const env = { ...opts.env }
   const shellPath = wslDistro
     ? 'bash'
-    : resolveUnixShell(opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh', env.PATH)
-        .path
+    : resolveUnixShell(
+        opts.shellOverride || env.SHELL || process.env.SHELL || '/bin/zsh',
+        effectiveCwd,
+        env.PATH
+      ).path
   const result = injectHistoryEnv(
     env,
     opts.worktreeId,

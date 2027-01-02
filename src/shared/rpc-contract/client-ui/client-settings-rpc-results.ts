@@ -1,3 +1,4 @@
+import type { RemoteAgentHookInstallStatus } from '../../agent-hook-listener/configuration/agent-hook-types'
 import type { AgentLaunchSettings } from '../../agent-launch/choices/agent-launch-settings'
 import type { NativeChatDefaultSettings } from '../../agent-launch/choices/structured-native-chat-launch-route'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -87,7 +88,12 @@ export type ClientSettingsRpcResults = {
   'settings.getAgentLaunch': { settings: AgentLaunchSettings }
   'settings.getTerminalQuickCommands': { terminalQuickCommands: TerminalQuickCommand[] }
   'settings.mutateAgentLaunch': { settings: AgentLaunchSettings }
-  'settings.update': { settings: HostSettingsReply; botsBlockedByTeam?: boolean }
+  'settings.update': {
+    settings: HostSettingsReply
+    botsBlockedByTeam?: boolean
+    /** Local owner hook reconciliation results; omitted for paired/remote callers and older hosts. */
+    agentHookStatuses?: RemoteAgentHookInstallStatus[]
+  }
   'settings.updatePRBotAuthorOverride': { settings: HostSettingsReply }
   'settings.updateTerminalQuickCommands': { terminalQuickCommands: TerminalQuickCommand[] }
 }

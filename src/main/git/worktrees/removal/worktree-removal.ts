@@ -51,6 +51,7 @@ import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-spars
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import {
   UNFORCED_WORKTREE_REMOVE_ARGS,
+  assertNoUninitializedSubmoduleFile,
   recheckSubmoduleCheckoutBeforeForce
 } from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
@@ -211,6 +212,9 @@ async function performRemoveWorktree(
       }
     } else {
       const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)
+      if (!force) {
+        await assertNoUninitializedSubmoduleFile(targetPath, cleanupOptions)
+      }
       try {
         await gitExecFileAsync(args, execOptions)
       } catch (error) {

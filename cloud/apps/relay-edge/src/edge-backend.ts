@@ -1,7 +1,7 @@
 // What the edge needs from the relay database, behind one interface. Both real backends run the
 // cells' own RelayCredentialStore (cloud/apps/relay/src/credentials/credential-store.ts) unchanged:
-// - object (phase 2): on the HostRelay's own SQLite; the assignment is what the director pushed.
-// - postgres (phase 1, staging): over Hyperdrive; plus the two assignment reads the cells make.
+// - object: on the HostRelay's own SQLite; the assignment is what the director pushed.
+// - postgres (staging): over Hyperdrive; plus the two assignment reads the cells make.
 // - spike: no database (load tests on workers.dev); stub credentials from env, no epoch check.
 //
 // The store's background pieces stay off here: cleanup()/HeapWindowReaper is only called by

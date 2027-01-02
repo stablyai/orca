@@ -101,6 +101,7 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  githubReleases?: boolean
   /** Absent until the host's Orca Cloud answered, and from an older host. */
   teams?: boolean
   teamsEvents?: true
@@ -292,6 +293,7 @@ export type BotRpcResults = {
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
   'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
+  'bots.teamShares.levelsSeen': { bot: Bot }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
   'bots.teamShares.setLevel': { bot: Bot }

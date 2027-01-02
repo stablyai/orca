@@ -32,3 +32,19 @@ export function pinnedProjectsFirst<T extends { id: string }>(
   const taken = new Set(pinned)
   return [...pinned, ...projects.filter((project) => !taken.has(project))]
 }
+
+/** Pins `id` at `index` among the other shown pins. The rest, shown or not, stay in their order. */
+export function placeProjectPin(
+  pinnedIds: readonly string[],
+  otherShownPins: readonly string[],
+  id: string,
+  index: number
+): string[] {
+  const others = pinnedIds.filter((pinned) => pinned !== id)
+  // Beside the pin before it: the next shown one can be a chosen project from far down the list.
+  const at =
+    index > 0
+      ? others.indexOf(otherShownPins[index - 1]) + 1
+      : Math.max(0, others.indexOf(otherShownPins[0]))
+  return others.toSpliced(at, 0, id)
+}

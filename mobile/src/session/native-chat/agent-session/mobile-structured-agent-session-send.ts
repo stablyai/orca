@@ -8,8 +8,6 @@ import {
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '#shared/agent-session/failures/agent-session-refusal-notice'
-import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileNativeChatSendOutcome } from '../composer/delivery/mobile-native-chat-send'
 import {
@@ -17,6 +15,7 @@ import {
   timeoutForDeadline
 } from './mobile-structured-agent-session-rpc'
 import { mobileStructuredSendDelivery } from '../composer/delivery/mobile-structured-send-delivery'
+import { reportMobileMessageTooLong } from '../composer/delivery/mobile-message-too-long'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
 import { translate } from '../../../i18n/mobile-i18n'
 
@@ -59,9 +58,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
   // The host refuses it unexplained, so say why here and keep the draft.
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
-    input.onError(
-      mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
-    )
+    reportMobileMessageTooLong(input.onError)
     input.onSettledRefusal?.()
     return 'rejected'
   }

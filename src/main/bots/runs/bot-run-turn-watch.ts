@@ -5,6 +5,7 @@ import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/age
 import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { claudeUsageTurn } from '../../automations/observation/claude-automation-usage-turn'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -12,11 +13,13 @@ import type {
 import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureLine
+  structuredAgentSessionTurnFailureEvidence,
+  type TurnFailureCause
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { AutomationRunLaunchError } from '../../automations/launch/automation-launch'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -72,6 +75,8 @@ export type BotTurnEnd = {
       /** The answer with its visual directives, for a place that draws the run's pages. */
       messageWithPages?: string
       error?: string
+      /** What `error` was read from. */
+      failureCause?: TurnFailureCause
       /** The provider's redacted words behind a failed turn. */
       providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
@@ -257,7 +262,7 @@ async function readRunTurn(
       : {}),
     ...(outcome === 'failure'
       ? {
-          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+          ...structuredAgentSessionTurnFailureEvidence(items, sent.itemId),
           providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
         }
       : {})
@@ -312,7 +317,13 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   let ended = false
   let wake = (): void => {}
   let disposeJournal = (): void => {}
-  const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
+  const stopped = () =>
+    new AutomationRunLaunchError(
+      automationRunCodedError(
+        'observationStopped',
+        'Orca stopped watching this run before it reported completion.'
+      )
+    )
   const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
     emit: (event) => {

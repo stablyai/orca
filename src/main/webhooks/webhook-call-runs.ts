@@ -82,12 +82,16 @@ export class WebhookCallRuns {
   /**
    * Takes a call delivered for a hook's rule. Ours once it's in the ledger, so the delivery is
    * acknowledged then and a resend is a no-op. False refuses a call from an older hook generation.
+   * While the ledger can't be read, the cloud is asked to deliver it again.
    */
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
     const fields = delivery.event.webhook
     const hookId = hookIdOfRule(delivery.triggerId)
     if (!fields || !hookId) {
       return false
+    }
+    if (this.deps.ledger.isUnread()) {
+      throw new DeliverAgainError('webhooks_unreadable')
     }
     if (this.deps.ledger.call(fields.callId)) {
       return true
@@ -118,10 +122,11 @@ export class WebhookCallRuns {
     return taken
   }
 
-  /** Offers every call not yet run again, as after a restart. */
+  /** Offers every call that waits with no try of its own ahead, as after a restart. */
   resume(): void {
     for (const call of this.deps.ledger.calls()) {
-      if (isUnoffered(call)) {
+      const isTried = this.timers.has(call.callId) || this.processing.has(call.callId)
+      if (isUnoffered(call) && !isTried) {
         this.later(call.callId, Math.max(0, (call.retryAt ?? 0) - this.now()))
       }
     }
@@ -261,13 +266,21 @@ export class WebhookCallRuns {
     }
     // Asked only when the call would start a new run, so a fold or a miss never counts toward the caps.
     const gate: { asked: 'no' | 'started' | 'held' } = { asked: 'no' }
+    const check = () => {
+      if (!this.deps.ledger.call(call.callId)) {
+        // Another account signed in meanwhile, which may have the bot now, and nothing of this call.
+        throw new DeliverAgainError('the call is not this account’s')
+      }
+    }
     const run = await this.deps.runForEvent(call.automationId, event, {
+      check,
       reserve: async () => {
         const runId = call.reservedRunId ?? randomUUID()
         if (!call.reservedRunId) {
           this.deps.ledger.bind(call.callId, { reservedRunId: runId })
         }
         const answer = await this.deps.cloud.start(call.callId, runId)
+        check()
         if (answer?.ok && answer.value.started) {
           gate.asked = 'started'
           // Only a call whose run starts gets a file, so a held, folded or cancelled one leaves none.

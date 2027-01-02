@@ -56,6 +56,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   createdAt: 'goes',
   chatStartedAt: 'goes',
   chatAgent: 'goes',
+  pastOwners: 'goes',
   chatSessionId: 'chat',
   lastFallback: 'chat',
   fallbackHolds: 'chat',
@@ -83,6 +84,8 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   deleting: 'here',
   // Only in answers, never saved.
   workChoiceDefaults: 'here',
+  belongsTo: 'here',
+  waitsForTool: 'here',
   shareViewer: 'here'
 }
 const goes = (field: string) =>
@@ -98,16 +101,16 @@ export const MovedSettings = lazyZodSchema(() =>
 )
 
 /** The settings as they are here. `chats`: each chat's id here by its old one; `events`: what every item
- *  event's id went up by. */
+ *  event's id went up by, and `last`, the last of them: a mark may name a later one, of another bot. */
 export function settingsHere(
   sent: Partial<Bot>,
   chats: Readonly<Record<string, string>>,
-  events: number
+  { events, last }: { events: number; last: number }
 ): Partial<Bot> {
   const chatHere = (id: string | null | undefined) =>
     id && Object.hasOwn(chats, id) ? chats[id]! : undefined
   // 0 names no event.
-  const eventHere = (id: number) => (id > 0 ? id + events : id)
+  const eventHere = (id: number) => (id > 0 && last > 0 ? Math.min(id, last) + events : 0)
   const eventsIn = (value: unknown): unknown =>
     typeof value === 'number'
       ? eventHere(value)

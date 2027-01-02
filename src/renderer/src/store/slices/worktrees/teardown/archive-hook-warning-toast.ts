@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { openSetupScriptSettings } from '@/components/sidebar/setup-script-prompts/open-setup-script-settings'
+import { openSetupScriptSettings } from '@/lib/settings/open-setup-script-settings'
 import {
   ensureHooksApproved,
   reviewOrcaYamlApproval

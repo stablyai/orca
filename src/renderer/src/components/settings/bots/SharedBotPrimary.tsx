@@ -8,7 +8,6 @@ import {
   sharedPrimaryFollowers
 } from '#shared/bots/settings/bot-shared-primary'
 import { errorMessage } from '#shared/errors/error-message'
-import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -24,9 +23,11 @@ import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { FallbackEntryChoices } from '../fallback-agents/FallbackEntryChoices'
 import { botSettingsModelLabel } from './bot-settings-model-label'
 
-export function primarySummary(bot: Pick<Bot, 'agent' | 'launch'>) {
+type AgentLabel = (agent: string) => string
+
+export function primarySummary(bot: Pick<Bot, 'agent' | 'launch'>, label: AgentLabel) {
   return [
-    botAgentLabel(bot.agent),
+    label(bot.agent),
     botSettingsModelLabel(bot.agent, undefined, bot.launch?.model)?.label,
     bot.launch?.options?.effort
   ]
@@ -34,7 +35,13 @@ export function primarySummary(bot: Pick<Bot, 'agent' | 'launch'>) {
     .join(' · ')
 }
 
-export function SharedBotPrimary({ bots: all }: { bots: readonly Bot[] }) {
+export function SharedBotPrimary({
+  bots: all,
+  label
+}: {
+  bots: readonly Bot[]
+  label: AgentLabel
+}) {
   const bots = all.filter((bot) => !bot.deleting)
   const t = useTranslate()
   const [notice, setNotice] = useState('')
@@ -52,7 +59,7 @@ export function SharedBotPrimary({ bots: all }: { bots: readonly Bot[] }) {
           </h4>
           <p className="text-settings-detail text-muted-foreground">
             {shared
-              ? primarySummary(shared)
+              ? primarySummary(shared, label)
               : t('settings.bots.sharedIntro', 'Choose a model for several bots on this computer.')}
           </p>
         </div>
@@ -77,6 +84,7 @@ export function SharedBotPrimary({ bots: all }: { bots: readonly Bot[] }) {
       {snapshot && (
         <PrimaryEditor
           bots={snapshot}
+          label={label}
           close={(message) => {
             setNotice(message ?? '')
             setSnapshot(null)
@@ -89,9 +97,11 @@ export function SharedBotPrimary({ bots: all }: { bots: readonly Bot[] }) {
 
 function PrimaryEditor({
   bots,
+  label,
   close
 }: {
   bots: readonly Bot[]
+  label: AgentLabel
   close: (message?: string) => void
 }) {
   const t = useTranslate()
@@ -177,7 +187,7 @@ function PrimaryEditor({
           <SelectContent>
             {BOT_AGENTS.map((agent) => (
               <SelectItem key={agent} value={agent}>
-                {botAgentLabel(agent)}
+                {label(agent)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -187,7 +197,7 @@ function PrimaryEditor({
           list={[choice]}
           index={0}
           disabled={saving}
-          agentName={botAgentLabel(choice.agent)}
+          agentName={label(choice.agent)}
           catalogTarget={botHostTarget(first.hostId)}
           onModel={(model) => setChoice({ agent: choice.agent, model })}
           onEffort={(effort) => setChoice({ ...choice, effort })}
@@ -221,9 +231,9 @@ function PrimaryEditor({
               />
               <span className="min-w-0 break-words">{bot.name}</span>
               <span className="ml-auto text-right text-xs text-muted-foreground">
-                {primarySummary(bot)}
+                {primarySummary(bot, label)}
                 {change && (!change.follow || choice.model) && (
-                  <> → {primarySummary(change.setup)}</>
+                  <> → {primarySummary(change.setup, label)}</>
                 )}
               </span>
             </label>

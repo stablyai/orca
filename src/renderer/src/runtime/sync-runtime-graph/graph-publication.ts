@@ -180,7 +180,7 @@ export async function syncRuntimeGraph(): Promise<void> {
     commitWindowViewReport(windowViews)
     commitMobileSessionPublication(mobileSessionTabs, result?.mobileSessionResyncWorktrees)
     const currentState = graphState.getStoreState()
-    let needsSenderResync = false
+    let needsResync = false
     if (result?.agentSenderDelta) {
       const currentWhole = currentState?.agentSenderPublicationsByHost?.local?.['*']
       const applied =
@@ -193,12 +193,13 @@ export async function syncRuntimeGraph(): Promise<void> {
       if (applied) {
         currentState?.setAgentSenderPublication?.('local', applied)
       } else {
-        needsSenderResync = true
+        needsResync = true
       }
     } else if (!result?.agentSenderRevision) {
       currentState?.setAgentSenderPublication?.('local', result?.agentSenderAssociations)
     }
-    applyOrchestrationReply(currentState, state, orchestrationBase, result)
+    needsResync =
+      applyOrchestrationReply(currentState, state, orchestrationBase, result) || needsResync
     for (const resolution of result?.nativeChatLaunchDraftResolutions ?? []) {
       if (currentState) {
         applyNativeChatLaunchDraftResolved(currentState, {
@@ -207,7 +208,7 @@ export async function syncRuntimeGraph(): Promise<void> {
         })
       }
     }
-    if (needsSenderResync || result?.mobileSessionResyncWorktrees?.length) {
+    if (needsResync || result?.mobileSessionResyncWorktrees?.length) {
       scheduleTrailingGraphSync()
     }
   } catch (error) {

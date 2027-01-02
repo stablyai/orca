@@ -16,7 +16,7 @@ export type WindowOwnershipReader = {
   ownerOf(ws: WorkspaceIdentity): string
   claimsSnapshot(): WindowOwnershipSnapshot
   hasNonMainOwners?(): boolean
-  /** Stage 2: a split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
+  /** A split workspace's tabs, PTYs and browser pages may be drawn by a tab window. */
   readonly groups?: {
     ownerOfTab(ws: WorkspaceIdentity, tabId: string): string
     ownerOfPty(ptyId: string): string | undefined

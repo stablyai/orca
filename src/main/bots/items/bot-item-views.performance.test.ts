@@ -1,6 +1,6 @@
 // Incident (#81891): every automation link re-read the host's automations, and each read copies and
 // sorts them all, so viewing a long item list could hold the main process for over a second.
-// Incident (Item 2464 PR 3): caller-cancelled owner.show calls kept queueing BotsDbWorkerClient
+// Incident: caller-cancelled owner.show calls kept queueing BotsDbWorkerClient
 // and OrchestrationReaderClient follow-up joins and scanned the whole pending array per abort.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

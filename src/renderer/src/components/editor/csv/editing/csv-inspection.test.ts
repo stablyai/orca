@@ -37,6 +37,13 @@ it('sorts scientific notation with a Unicode minus in the coefficient or exponen
   ])
 })
 
+it('sorts Swedish scientific readings with a multiplication sign and power of ten', () => {
+  const rows = [['reading'], ['−2,5×10^−4'], ['1×10^−5'], ['−5×10^−3'], ['2×10^−3']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'sv-SE', ';')).toEqual([
+    3, 1, 2, 4
+  ])
+})
+
 it('sorts Swiss franc amounts with straight and curly thousands separators by value', () => {
   const rows = [['price'], ["CHF\u00a01'250.500"], ['CHF 99.000'], ['CHF 5.250'], ['CHF 1’000.250']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 4, 1])
@@ -47,6 +54,26 @@ it('sorts Brazilian real amounts by value when the currency symbol includes a le
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'pt-BR', ';')).toEqual([
     2, 3, 1
   ])
+})
+
+it('sorts dollar amounts with a country suffix in French exports', () => {
+  for (const unit of ['$US', '$\u00a0US', '$CA']) {
+    const rows = [
+      ['price'],
+      ...['1\u202f250,50', '75,00', '-900,00', '150,00'].map((n) => [`${n}\u00a0${unit}`])
+    ]
+    expect(
+      csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'fr-FR', ';')
+    ).toEqual([3, 2, 4, 1])
+  }
+})
+
+it('ignores spacing within a dollar unit but keeps different currencies separate', () => {
+  const rows = [['price'], ['1 250,50 $US'], ['75,00 $\u00a0US']]
+  const sort = { column: 0, direction: 'ascending' } as const
+  expect(csvInspectionRows(rows, '', sort, 'fr-CA', ';')).toEqual([2, 1])
+  rows[2] = ['75,00 $CA']
+  expect(csvInspectionRows(rows, '', sort, 'fr-CA', ';')).toEqual([1, 2])
 })
 
 it('sorts Danish krone amounts with a trailing period by value', () => {
