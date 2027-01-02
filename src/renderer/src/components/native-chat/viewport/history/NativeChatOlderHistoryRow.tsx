@@ -1,3 +1,5 @@
+import { useId } from 'react'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatDelayedFlag } from '../use-native-chat-delayed-flag'
@@ -16,43 +18,63 @@ export function NativeChatOlderHistoryRow({
 }: {
   olderHistory: Pick<
     NativeChatOlderHistoryAutoload,
-    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually'
+    'sentinelRef' | 'isAutoLoadEnabled' | 'loadFailed' | 'loadEarlierManually' | 'manualLoad'
   >
   loadingEarlier: boolean
   /** The newest-messages line shows; only one wait shows at a time. */
   quiet?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const showsLabel = useNativeChatDelayedFlag(loadingEarlier && !quiet, LOADING_LABEL_DELAY_MS, {
+  const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled, manualLoad } =
+    olderHistory
+  const statusId = useId()
+  const busy = loadingEarlier || manualLoad === 'loading'
+  const failed = loadFailed && !busy
+  const showButton = !isAutoLoadEnabled || !!manualLoad
+  const showsLabel = useNativeChatDelayedFlag(busy && !quiet, LOADING_LABEL_DELAY_MS, {
     lingerMs: LOADING_LABEL_LINGER_MS
   })
-  const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled } = olderHistory
+  let status: string | null = null
+  if (failed) {
+    status = t('components.native-chat.loadEarlierFailed', "Couldn't load earlier messages.")
+  } else if (!quiet && (showButton ? busy : showsLabel)) {
+    status = showButton
+      ? t('components.native-chat.loadingEarlier', 'Loading…')
+      : t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
+  }
+
   return (
     // Stay out of flow so adding or removing the history row cannot shift the transcript.
     <div
       ref={sentinelRef}
       data-native-chat-older-history=""
-      className="absolute inset-x-0 top-0 flex h-10 items-center justify-center"
+      className={cn(
+        'absolute inset-x-0 top-0 flex h-10 items-center justify-center px-3 text-xs',
+        failed ? 'gap-2' : 'flex-col'
+      )}
     >
-      {loadFailed && !loadingEarlier ? (
-        <span className="flex max-w-full min-w-0 items-center gap-2 px-3 text-xs">
-          <span role="alert" className="min-w-0 truncate text-destructive">
-            {t('components.native-chat.loadEarlierFailed', "Couldn't load earlier messages.")}
-          </span>
-          <Button variant="outline" size="xs" className="shrink-0" onClick={loadEarlierManually}>
-            {t('components.native-chat.loadEarlierRetry', 'Retry')}
-          </Button>
-        </span>
-      ) : isAutoLoadEnabled ? (
-        <span role="status" aria-live="polite" className="text-xs text-chat-foreground-faint">
-          {showsLabel && !quiet
-            ? t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
-            : null}
-        </span>
-      ) : (
-        <Button variant="ghost" size="xs" onClick={loadEarlierManually} disabled={loadingEarlier}>
-          {loadingEarlier
-            ? t('components.native-chat.loadingEarlier', 'Loading…')
+      <span
+        id={statusId}
+        role={failed ? 'alert' : 'status'}
+        aria-live={failed ? 'assertive' : 'polite'}
+        className={cn(
+          'max-w-full truncate',
+          failed ? 'min-w-0 text-destructive' : 'text-chat-foreground-faint',
+          !failed && showButton && 'h-4'
+        )}
+      >
+        {status}
+      </span>
+      {showButton && (
+        <Button
+          variant={failed ? 'outline' : 'ghost-inset'}
+          size="xs"
+          aria-describedby={statusId}
+          aria-disabled={busy || undefined}
+          onClick={busy ? undefined : loadEarlierManually}
+        >
+          {failed
+            ? t('components.native-chat.loadEarlierRetry', 'Retry')
             : t('components.native-chat.loadEarlier', 'Load earlier messages')}
         </Button>
       )}

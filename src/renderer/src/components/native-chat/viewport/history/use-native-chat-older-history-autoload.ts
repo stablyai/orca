@@ -71,6 +71,52 @@ function nextBrowseStall(
   }
 }
 
+type ManualRead = { key: string; phase: 'ready' | 'reading' | 'applied' | 'shown' }
+
+function useManualPaging(key: string, isVisible: boolean, hasMore: boolean) {
+  const [attempt, setAttempt] = useState<ManualRead | 'cancelled' | null>(null)
+  const pending = useRef(false)
+  const read = attempt === 'cancelled' ? null : attempt
+  const ready: ManualRead = { key, phase: 'ready' }
+  if (read && (read.key !== key || !hasMore)) {
+    // Drop the old control now, but don't overlap its last read with the new history.
+    setAttempt(read.phase === 'reading' ? 'cancelled' : null)
+  } else if (read && !isVisible && read.phase !== 'ready') {
+    setAttempt(ready)
+  }
+
+  function start(load: () => Promise<NativeChatOlderPageResult>) {
+    if (pending.current) {
+      return null
+    }
+    const request: ManualRead = { key, phase: 'reading' }
+    pending.current = true
+    setAttempt(request)
+    return load().then((result) => {
+      pending.current = false
+      setAttempt((current) => {
+        if (current !== request) {
+          return current === 'cancelled' ? null : current
+        }
+        return result === 'applied' ? { key, phase: 'applied' } : ready
+      })
+      return result
+    })
+  }
+
+  const loading = read?.phase === 'reading' || read?.phase === 'applied'
+  return {
+    read,
+    loading,
+    canLoad: attempt !== 'cancelled',
+    start,
+    stop: () => setAttempt(ready),
+    // Keep focus until the sentinel leaves the prefetch range, then rearm normal browsing.
+    shown: () => setAttempt({ key, phase: 'shown' }),
+    reset: () => setAttempt(null)
+  }
+}
+
 export type NativeChatOlderHistoryAutoload = {
   sentinelRef: (node: HTMLElement | null) => void
   /** Offer manual loading after failure/no progress or without IntersectionObserver. */
@@ -78,6 +124,8 @@ export type NativeChatOlderHistoryAutoload = {
   offerManualPaging: (mode?: 'fill-only') => void
   /** The last read of this history failed (not merely empty), so the row offers a retry. */
   loadFailed: boolean
+  /** Keep the manual control mounted across the reads that one press starts. */
+  manualLoad?: 'loading' | 'ready'
   /** Manual load: clears a failure so auto-load resumes if it succeeds. */
   loadEarlierManually: () => void
   /** Upward scroll intent at the top starts one fresh bounded fill batch (or loads once without an observer). Returns true when handled in short-page fill mode so the reader stays out of browsing. */
@@ -120,8 +168,7 @@ export function useNativeChatOlderHistoryAutoload({
   loadEarlier: (options?: { shouldStop?: () => boolean }) => Promise<NativeChatOlderPageResult>
 }): NativeChatOlderHistoryAutoload {
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
-  // A swapped transcript must not inherit another history’s failure.
-  const [manualHistoryKey, setManualHistoryKey] = useState<string | null>(null)
+  const manual = useManualPaging(historyKey, isVisible, hasMore)
   const [fillStoppedHistoryKey, setFillStoppedHistoryKey] = useState<string | null>(null)
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
@@ -129,12 +176,10 @@ export function useNativeChatOlderHistoryAutoload({
   const pausesFillRef = useRef(pausesFill)
   const fillRef = useRef<ShortPageFillState>({ key: '', pages: 0, counted: false })
   const browseStallRef = useRef<BrowseStallState>(EMPTY_BROWSE_STALL)
-  useEffect(() => {
-    currentKey.current = historyKey
-  })
   useLayoutEffect(() => {
+    currentKey.current = historyKey
     pausesFillRef.current = pausesFill
-  }, [pausesFill])
+  }, [historyKey, pausesFill])
   // Any page load (a retry, a history jump) starts fresh; only a failure brings the error back.
   const [wasLoading, setWasLoading] = useState(loadingEarlier)
   if (loadingEarlier !== wasLoading) {
@@ -147,21 +192,19 @@ export function useNativeChatOlderHistoryAutoload({
   const canObserve = typeof IntersectionObserver !== 'undefined'
   const isFillStopped = !autoLoad && fillStoppedHistoryKey === historyKey
   const isAutoLoadEnabled =
-    canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
+    canObserve && manual.read?.phase !== 'ready' && !isFillStopped && catchUp !== 'failed'
   const fillsWait = catchUp === 'waiting' && fillsWhileWaiting
-  const onlyFills = !autoLoad || fillsWait
+  const onlyFills = !manual.loading && (!autoLoad || fillsWait)
   useEffect(() => {
     if (!fillsWait) {
       fillRef.current.duringWait = false
     }
   }, [fillsWait])
+  const canLoad = isVisible && hasMore && !loadingEarlier && manual.canLoad
+  const shouldAutoLoad =
+    (!onlyFills || !pausesFill) && isAutoLoadEnabled && (catchUp === null || fillsWait)
   const shouldObserve =
-    (!onlyFills || !pausesFill) &&
-    isAutoLoadEnabled &&
-    (catchUp === null || fillsWait) &&
-    isVisible &&
-    hasMore &&
-    !loadingEarlier
+    canLoad && (manual.loading ? manual.read?.phase === 'applied' : shouldAutoLoad)
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
   const loadRecorded = (options?: {
@@ -180,7 +223,7 @@ export function useNativeChatOlderHistoryAutoload({
       : undefined
     // Cleared now too: a read can settle before the render that commits its loading state.
     setReadFailedHistoryKey(null)
-    return (shouldStop ? loadEarlier({ shouldStop }) : loadEarlier()).then((result) => {
+    const record = (result: NativeChatOlderPageResult) => {
       if (
         result === 'superseded' &&
         canceledForSelection &&
@@ -191,17 +234,19 @@ export function useNativeChatOlderHistoryAutoload({
       }
       // Any caller's failure stops auto-load too, so the row shows the error instead of retrying.
       if (key === currentKey.current && (result === 'failed' || result === 'unchanged')) {
-        setManualHistoryKey(key)
+        manual.stop()
         if (result === 'failed') {
           setReadFailedHistoryKey(key)
         }
       }
       return result
-    })
+    }
+    const page = shouldStop ? loadEarlier({ shouldStop }) : loadEarlier()
+    return page.then(record, () => record('failed'))
   }
-  const loadPage = (): void => {
-    void loadRecorded()
-  }
+  // A short transcript can grow without changing the scroller's height.
+  const transcriptHeight = (root: HTMLElement) =>
+    selectionRootRef?.current?.scrollHeight ?? root.scrollHeight
   // How filling a short page ended, once per fill that read anything.
   const countFill = (outcome: ChatFillOutcome): void => {
     const fill = fillRef.current
@@ -219,7 +264,7 @@ export function useNativeChatOlderHistoryAutoload({
   // Lane callbacks change identity with their state; the observer must not.
   const loadPageFromObserver = useEffectEvent(
     (root: HTMLElement): Promise<NativeChatOlderPageResult> | 'latched' | null => {
-      if (!shouldObserve) {
+      if (!shouldObserve || manual.read?.phase === 'shown') {
         return null
       }
       if (onlyFills) {
@@ -242,29 +287,37 @@ export function useNativeChatOlderHistoryAutoload({
         const { next, capped } = nextBrowseStall(
           browseStallRef.current,
           historyKey,
-          root.scrollHeight
+          manual.loading ? transcriptHeight(root) : root.scrollHeight
         )
         browseStallRef.current = next
+        if (manual.loading && next.stalledPages === 1) {
+          manual.shown()
+          return null
+        }
         if (capped) {
-          setManualHistoryKey(historyKey)
+          manual.stop()
           return 'latched'
         }
       }
-      return loadRecorded(onlyFills ? { cancelOnSelection: true } : undefined)
+      return manual.loading
+        ? manual.start(loadRecorded)
+        : loadRecorded(onlyFills ? { cancelOnSelection: true } : undefined)
     }
   )
 
   const loadEarlierManually = (): void => {
+    const root = scrollRef.current
+    if (!root || !canLoad || manual.loading || (isAutoLoadEnabled && !manual.read)) {
+      return
+    }
     onManualLoad?.()
     browseStallRef.current = {
       key: historyKey,
       stalledPages: 1,
-      lastScrollHeight: scrollRef.current?.scrollHeight ?? null
+      lastScrollHeight: transcriptHeight(root)
     }
-    setManualHistoryKey(null)
     setFillStoppedHistoryKey(null)
-    setReadFailedHistoryKey(null)
-    loadPage()
+    void manual.start(loadRecorded)
   }
 
   const onTopScrollIntent = (): boolean => {
@@ -275,11 +328,9 @@ export function useNativeChatOlderHistoryAutoload({
       root.clientHeight > 0 &&
       root.scrollHeight <= root.clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX
     if (
-      !isVisible ||
-      !hasMore ||
-      loadingEarlier ||
+      !canLoad ||
       pausesFill ||
-      manualHistoryKey === historyKey ||
+      manual.read ||
       // askForOlder clears catch-up on the next render, after this gesture renews the fill.
       (catchUp !== null && !(isShortFill && isFillStopped))
     ) {
@@ -289,22 +340,36 @@ export function useNativeChatOlderHistoryAutoload({
       fillRef.current = { key: historyKey, pages: 0, counted: fillRef.current.counted }
       setFillStoppedHistoryKey(null)
       if (!canObserve) {
-        loadPage()
+        void loadRecorded()
       }
       return isShortFill
     }
     if (!isAutoLoadEnabled) {
-      loadPage()
+      void loadRecorded()
       return isShortFill
     }
     return isShortFill
   }
 
-  // Paging resets must recheck range even if loading never toggled.
+  const onRangeExit = useEffectEvent((root: HTMLElement) => {
+    const lastHeight = browseStallRef.current.lastScrollHeight
+    if (manual.loading && lastHeight !== null && transcriptHeight(root) <= lastHeight) {
+      manual.stop()
+    } else {
+      manual.reset()
+    }
+    browseStallRef.current = EMPTY_BROWSE_STALL
+    countFill('full')
+  })
+  // Recheck each applied page even if React batched its loading states into one render.
   useEffect(() => {
     const root = scrollRef.current
     if (!shouldObserve || !sentinel || !root) {
       return
+    }
+    if (!canObserve) {
+      const frame = requestAnimationFrame(() => void loadPageFromObserver(root))
+      return () => cancelAnimationFrame(frame)
     }
     let observing = true
     let inFlight = false
@@ -314,8 +379,7 @@ export function useNativeChatOlderHistoryAutoload({
           return
         }
         if (!entries.at(-1)?.isIntersecting) {
-          browseStallRef.current = EMPTY_BROWSE_STALL
-          onFillEnd('full')
+          onRangeExit(root)
           return
         }
         const pending = loadPageFromObserver(root)
@@ -347,13 +411,14 @@ export function useNativeChatOlderHistoryAutoload({
       observing = false
       observer.disconnect()
     }
-  }, [scrollRef, sentinel, shouldObserve, historyKey, onlyFills])
+  }, [scrollRef, sentinel, shouldObserve, historyKey, onlyFills, manual.read, canObserve])
 
   return {
     sentinelRef: setSentinel,
+    manualLoad: manual.read ? (manual.loading ? 'loading' : 'ready') : undefined,
     isAutoLoadEnabled,
     offerManualPaging: (mode) =>
-      mode === 'fill-only' ? setFillStoppedHistoryKey(historyKey) : setManualHistoryKey(historyKey),
+      mode === 'fill-only' ? setFillStoppedHistoryKey(historyKey) : manual.stop(),
     loadFailed: readFailedHistoryKey === historyKey,
     loadEarlierManually,
     onTopScrollIntent,
