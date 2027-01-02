@@ -88,9 +88,10 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getPresentNonBlankStringFlag(flags, 'name'),
       repo,
-      baseBranch: on
-        ? baseBranch
-        : await resolveCallerHeadBaseBranch(baseBranch, { repo }, cwd, client),
+      baseBranch:
+        on || repo || client.isRemote
+          ? baseBranch
+          : await resolveCallerHeadBaseBranch(baseBranch, cwd),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getPresentNonBlankStringFlag(flags, 'setup'),
