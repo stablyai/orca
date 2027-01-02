@@ -118,6 +118,7 @@ export type UISliceContextual = {
     | 'chat-account-usage'
     | 'node-dist-mirror'
     | 'agent-cli-update-failed'
+    | 'claude-cloud-session'
   modalData: Record<string, unknown>
   /** An orca.yaml question shown over the New workspace dialog, so what was typed there stays. Only opening another dialog declines it. */
   hookQuestionOverComposer: Record<string, unknown> | null

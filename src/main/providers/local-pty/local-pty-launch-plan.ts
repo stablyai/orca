@@ -1,3 +1,4 @@
+import { isClaudeCloudLaunch } from '#shared/agent-launch/startup/claude-cloud-command'
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
 import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
@@ -160,7 +161,7 @@ function createWindowsLocalPtyLaunchPlan(
       defaultCwd,
       wslContext: seed.launchWslContext,
       startupCommand: args.command,
-      launchAgent: args.launchAgent
+      launchAgent: args.launchAgent ?? (isClaudeCloudLaunch(args.env) ? 'claude' : undefined)
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {

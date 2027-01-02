@@ -21,6 +21,7 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import { useClaudeCloudSessionAction } from './use-claude-cloud-session-action'
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -29,6 +30,7 @@ export function useTabBarCreateMenuController({
   terminalOnly,
   showAgentLaunchItems = true,
   includeChatOnlyInstalled = false,
+  offerClaudeCloud,
   mobileEmulatorEnabled,
   managedBrowserCreationEnabled,
   mobileEmulatorCreationEnabled,
@@ -55,6 +57,7 @@ export function useTabBarCreateMenuController({
   terminalOnly: boolean
   showAgentLaunchItems?: boolean
   includeChatOnlyInstalled?: boolean
+  offerClaudeCloud: boolean
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
@@ -101,6 +104,12 @@ export function useTabBarCreateMenuController({
     agentDetectionTarget,
     { observationGroup: { worktreeId, groupId: resolvedGroupId }, includeChatOnlyInstalled }
   )
+  const onNewClaudeCloudSession = useClaudeCloudSessionAction({
+    offered: offerClaudeCloud && showAgentLaunchItems && !terminalOnly,
+    worktreeId,
+    groupId: resolvedGroupId,
+    agentMenu
+  })
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.
   const agentPickerInventory = useAgentLaunchPickerInventorySource(
@@ -144,12 +153,14 @@ export function useTabBarCreateMenuController({
           mobileEmulatorEnabled &&
           mobileEmulatorCreationEnabled &&
           Boolean(onNewSimulatorTab),
-        simulatorIsGoTo: workspaceHasSimulatorTab
+        simulatorIsGoTo: workspaceHasSimulatorTab,
+        hasClaudeCloud: Boolean(onNewClaudeCloudSession)
       }),
     [
       mobileEmulatorEnabled,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
+      onNewClaudeCloudSession,
       onNewFileTab,
       onNewSimulatorTab,
       onOpenFileTab,
@@ -197,6 +208,9 @@ export function useTabBarCreateMenuController({
       case 'choose-simulator-device':
         onNewSimulatorTab?.({ chooseDevice: true })
         break
+      case 'new-claude-cloud-session':
+        onNewClaudeCloudSession?.()
+        break
       case 'new-plugin-file': // usePluginNewFileMenuOptions handles these first.
     }
   }
@@ -234,6 +248,7 @@ export function useTabBarCreateMenuController({
     shellLaunchTarget,
     handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption,
     launchAgentFromNewTabEntry,
-    showStaticCreateMenuItems: !createMenuHasQuery
+    showStaticCreateMenuItems: !createMenuHasQuery,
+    onNewClaudeCloudSession
   }
 }

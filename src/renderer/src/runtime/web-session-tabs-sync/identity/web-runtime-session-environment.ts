@@ -40,11 +40,11 @@ export function captureRuntimeEnvironmentCall(
     })
 }
 
-export function captureWebSessionIntentOwner(environmentId: string): WebSessionIntentOwner {
-  return {
-    environmentId,
-    pairingRevision: getRuntimeEnvironmentRevision(environmentId)
-  }
+export function captureWebSessionIntentOwner(
+  environmentId: string,
+  pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+): WebSessionIntentOwner {
+  return { environmentId, pairingRevision }
 }
 
 export function matchesWebSessionIntentOwner(owner: WebSessionIntentOwner): boolean {

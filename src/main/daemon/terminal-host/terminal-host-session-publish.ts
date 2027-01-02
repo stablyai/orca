@@ -1,3 +1,4 @@
+import { isClaudeCloudLaunch } from '#shared/agent-launch/startup/claude-cloud-command'
 import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { terminalStartError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtyCreationDisposition } from '#shared/terminal/pty/lifecycle/pty-creation-disposition'
@@ -218,7 +219,7 @@ export async function spawnAndPublishSession(
     staging.current = stageStartupCommand({
       command: subprocess.startupCommand ?? opts.command,
       shellPath: subprocess.shellPath,
-      orcaBuiltLine: opts.launchAgent !== undefined,
+      orcaBuiltLine: opts.launchAgent !== undefined || isClaudeCloudLaunch(opts.env),
       userWroteCommand: opts.userWroteCommand
     })
     const notice = startupStagingFailureNotice(staging.current)

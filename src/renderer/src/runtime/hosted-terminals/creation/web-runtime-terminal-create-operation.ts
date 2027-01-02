@@ -54,7 +54,10 @@ import {
   releaseTerminalCreateSelection,
   settleWebRuntimeTerminalPlacement
 } from '../placement/web-runtime-terminal-placement-settlement'
-import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
+import {
+  createPlainHostTerminal,
+  failedTerminalCreateOutcome
+} from './web-runtime-plain-terminal-create'
 import {
   createAgentSessionTrustWorktreeOptions,
   agentSessionCreateRequest
@@ -115,7 +118,7 @@ export async function createWebRuntimeSessionTerminalResult(
       }
     }
   }
-  const intentOwner = captureWebSessionIntentOwner(environmentId)
+  const intentOwner = captureWebSessionIntentOwner(environmentId, args.pairingRevision)
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
 
   let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
@@ -269,17 +272,10 @@ export async function createWebRuntimeSessionTerminalResult(
         })
       }
     } else {
-      const response = await callEnvironment({
-        method: 'session.tabs.createTerminal',
-        params: await buildPlainCreateTerminalParams(environmentId, args),
-        timeoutMs: 15_000
-      })
-      const created = unwrapRuntimeRpcResult(
-        response as RuntimeRpcResponse<RuntimeMobileSessionCreateTerminalResult>
-      )
+      const createdTab = await createPlainHostTerminal(callEnvironment, environmentId, args)
       hostCreated = true
-      createdTabId = created.tab.id
-      createdLeafId = created.tab.leafId
+      createdTabId = createdTab.id
+      createdLeafId = createdTab.leafId
       publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
     }
     if (
@@ -366,7 +362,7 @@ export async function createWebRuntimeSessionTerminalResult(
     return {
       outcome: hostCreated
         ? { status: 'created', ...(createdLeafId ? { leafId: createdLeafId } : {}) }
-        : { status: 'failed', message },
+        : failedTerminalCreateOutcome(error),
       ...(createdTabId ? { hostTabId: createdTabId } : {}),
       ...(hostCreated ? {} : { hostFailed: true as const })
     }

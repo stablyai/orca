@@ -23,6 +23,9 @@ const ForgetSshWorkspaceDialog = lazyWithRetry(
 const WslDriveUncConversionDialog = lazyWithRetry(
   () => import('../wsl-drive-project/WslDriveUncConversionDialog')
 )
+const ClaudeCloudSessionDialog = lazyWithRetry(
+  () => import('../claude-cloud/ClaudeCloudSessionDialog')
+)
 
 /** Sidebar modal flows, hosted at the app root: Settings opens some while no sidebar is mounted. */
 export function SidebarModalHost(): React.JSX.Element {
@@ -36,6 +39,7 @@ export function SidebarModalHost(): React.JSX.Element {
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
       {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
+      {activeModal === 'claude-cloud-session' ? <ClaudeCloudSessionDialog /> : null}
     </React.Suspense>
   )
 }
