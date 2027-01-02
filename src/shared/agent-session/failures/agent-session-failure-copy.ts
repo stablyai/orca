@@ -131,6 +131,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   botToolsGatewayOutdated:
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   ...LAUNCH_PREPARATION_COPY,
+  // What a host records: older apps translate only these words, so apps show a newer sentence instead.
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   conversationHeldByOrcaServer:
@@ -231,6 +232,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
   backgroundTaskNotStopped: "The background task wasn't stopped.",
   backgroundTasksNotStopped: "The background tasks weren't stopped.",
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
+  promptAnswerInvalidDate: '"{{field}}" needs a valid date (YYYY-MM-DD).',
+  promptAnswerInvalidDateTime:
+    '"{{field}}" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).',
+  promptAnswerInvalidValue: '"{{field}}" isn\'t a valid answer.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
   hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
@@ -301,6 +306,8 @@ export type AgentSessionFailureCopyValues = {
   seconds?: string
   /** Attachment file names, already listed for the sentence. */
   names?: string
+  /** A form field's title or key that failed validation. */
+  field?: string
 }
 
 export type AgentSessionFailureSay = (

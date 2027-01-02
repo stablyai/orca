@@ -232,7 +232,8 @@ export type HostAccountOptions = StructuredSendHostParams & {
   restartAccount?: RestartAccountCheck
   targetAccount?: TargetAccount
   continuation?: true
-  admitted?: () => void | Promise<void>
+  /** Awaited while the send holds the chat's lane, so nothing queued there is sent before it ends. */
+  admitted?: (journal?: AgentSessionJournal) => void | Promise<void>
   usageLimitContinuationOfTurnItemId?: string
 }
 
@@ -256,7 +257,7 @@ export async function finishHostSend(
       } else if ('queued' in sent.value) {
         throw new RestartContinuationSupersededError()
       }
-      await params.admitted?.()
+      await params.admitted?.(ctx.journal)
     } else {
       forget()
     }

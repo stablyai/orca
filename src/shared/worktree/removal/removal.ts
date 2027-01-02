@@ -80,8 +80,15 @@ export function isProvenLivePtyRemovalError(error: string): boolean {
   )
 }
 
+export const WORKTREE_PREFLIGHT_REFUSAL = 'worktree_preflight_refused'
+
+/** Only a refusal before any checkout removal can rule out a lost recovery result. */
+export class WorktreePreflightRefusal extends Error {
+  readonly data = { kind: WORKTREE_PREFLIGHT_REFUSAL }
+}
+
 /** A lock confirmed before teardown. A later Git failure may have already stopped processes. */
-export class PreflightWorktreeLockError extends Error {}
+export class PreflightWorktreeLockError extends WorktreePreflightRefusal {}
 
 /** Refused because an older paired server lacks host-qualified removal for a same-path twin. */
 export class PairedServerUpdateRequiredRemovalError extends Error {}

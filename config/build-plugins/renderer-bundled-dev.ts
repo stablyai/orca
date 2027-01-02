@@ -22,7 +22,8 @@ export function withBundledRendererDev(
           ...rollupOptions,
           // Why: chunks shared by the four HTML entries otherwise run before the React Refresh
           // preamble in the entry chunk, and the renderer fails with "can't detect preamble".
-          output: { ...output, strictExecutionOrder: true }
+          // Chunk groups are for shipped builds; matching modules against them slows each dev start.
+          output: { ...output, strictExecutionOrder: true, codeSplitting: undefined }
         }
       }
     }

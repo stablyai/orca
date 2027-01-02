@@ -259,7 +259,7 @@ export async function dispatchClaudeMessage(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   timeoutOrDeps?: number | ClaudeDispatchDeps,
   loggerArg?: StructuredAgentSessionLogger
-): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+): ReturnType<typeof dispatchClaudeTurn> {
   const deps = typeof timeoutOrDeps === 'object' ? timeoutOrDeps : undefined
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger

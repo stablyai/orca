@@ -4,6 +4,7 @@ import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import { isRecord } from '#shared/validation/record'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
+import { parseSavedKittyImages, type SavedKittyImage } from '../emulation/kitty-image-screens'
 import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
 import type { PendingOutputPart } from './session-pending-output'
@@ -36,6 +37,8 @@ export type OutputPlaneHandoverState = {
   pendingOutputClearSeq?: number
   /** What an overflow kept; older daemons omit it, and so does a bundle it does not fit. */
   pendingOutputParts?: PendingOutputPart[]
+  /** Older daemons omit it, and so does a bundle it does not fit. */
+  images?: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -81,6 +84,7 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputOverflowed: boolean
   pendingOutputClearSeq?: number
   pendingOutputParts?: PendingOutputPart[]
+  images: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -172,6 +176,7 @@ export function hydrateOutputPlaneHandoverState(
     ...(serialized.pendingOutputOverflowed && arePendingOutputParts(serialized.pendingOutputParts)
       ? { pendingOutputParts: serialized.pendingOutputParts }
       : {}),
+    images: parseSavedKittyImages(serialized.images),
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -228,6 +233,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputOverflowed: boolean
   pendingOutputClearSeq?: number
   pendingOutputParts?: PendingOutputPart[] | undefined
+  images?: SavedKittyImage[]
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -243,6 +249,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputOverflowed: params.pendingOutputOverflowed,
     pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.pendingOutputParts ? { pendingOutputParts: params.pendingOutputParts } : {}),
+    ...(params.images?.length ? { images: params.images } : {}),
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }

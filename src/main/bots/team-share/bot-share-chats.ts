@@ -57,13 +57,17 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
-/** A team's Member, who sees their own chats and those shared with them; undefined for anyone who
+/** Whether this person reads every chat of the bot, asked here alone: else their own and those shared
+ *  with them. */
+export const readsAllChats = (scope: Pick<BotShareCallerScope, 'member'>): boolean => !scope.member
+
+/** A Member, who sees their own chats and those shared with them; undefined for anyone who
  *  sees them all. */
 export function botShareMemberOf(
   context: Pick<RpcContext, 'callerScope'>
 ): { accountId: string } | undefined {
   const scope = botShareScopeOf(context)
-  return scope?.member ? { accountId: scope.accountId } : undefined
+  return scope && !readsAllChats(scope) ? { accountId: scope.accountId } : undefined
 }
 
 /** For ids only their handler can place, as a pairing's: a teammate's call may name only the shared
@@ -254,7 +258,7 @@ export function botShareSeesChat(
   scope: BotShareCallerScope,
   sessionId: string
 ): boolean {
-  if (!scope.member) {
+  if (readsAllChats(scope)) {
     return true
   }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === scope.botId)
@@ -272,7 +276,7 @@ export function agentsSeenBy({
   callerScope,
   runtime
 }: Pick<RpcContext, 'callerScope' | 'runtime'>): ((paneKey: string) => boolean) | undefined {
-  if (callerScope?.kind !== 'bot-share' || !callerScope.member) {
+  if (callerScope?.kind !== 'bot-share' || readsAllChats(callerScope)) {
     return undefined
   }
   return (paneKey) => {

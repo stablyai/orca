@@ -360,7 +360,7 @@ it('settles an overdue chat whose end arrives 300 ms after the first read says r
 it('still times out a chat that is still running when Orca restarts past the 6-hour limit', async () => {
   vi.useFakeTimers({
     now: NOW + 7 * 60 * 60 * 1000,
-    toFake: ['Date', 'setTimeout', 'clearTimeout']
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']
   })
   const chat: Chat = {
     snapshot: stillRunning(chatWith(derivedId, 'success')),
@@ -376,7 +376,10 @@ it('still times out a chat that is still running when Orca restarts past the 6-h
 })
 
 it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh one on continue', async () => {
-  vi.useFakeTimers({ now: NOW + 60_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({
+    now: NOW + 60_000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']
+  })
   const limited = chatWith(derivedId, 'failure')
   const chat: Chat = { snapshot: limited, working: false, disposition: 'pending' }
   const seen = watch(chat)

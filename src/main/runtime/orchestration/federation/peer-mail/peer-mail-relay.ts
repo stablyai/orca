@@ -295,6 +295,10 @@ export class PeerMailRelay {
         Math.max(through.get(item.conversationId) ?? 0, item.sequence)
       )
     }
+    if (through.size > 0) {
+      // An open card for what these answer reads them now.
+      this.runtime.parts.mail.notifyPeerMailReturned()
+    }
     const pin = remoteRunLinks.remoteServerPin(server)
     const ack = await peerMailAcknowledgment(loop.db, pin, through, workerReports)
     if (ack && this.isCurrent(environmentId, loop)) {

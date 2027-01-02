@@ -1,3 +1,4 @@
+import { bearerValueAfterEncodedSpace } from '../observability/redactor'
 import { ESCAPE, replaceSecretKeys, type SecretKeyKind } from '../observability/secret-key-shapes'
 
 // Takes keys and login tokens out of posts this computer sends to a chat app itself. Mirror of the
@@ -45,6 +46,7 @@ const BEARER_AFTER_ESCAPE = new RegExp(
   String.raw`(Bearer(?<=${ESCAPE}Bearer)[ \t]+)(?=[A-Za-z._~+/=-]{0,200}\d)[\w.~+/=-]{19,}[\w~+/=-]`,
   'gi'
 )
+const BEARER_AFTER_ENCODED_SPACE = bearerValueAfterEncodedSpace(20)
 
 const KIND_MARKERS: Partial<Record<SecretKeyKind, string>> = {
   'webhook-url': '[webhook URL removed]',
@@ -88,10 +90,12 @@ function redactKeys(text: string, mark = (marker: string, _key: string) => marke
     }
   )
   // Last, so it takes nothing from the rules above.
-  return out.replace(
-    BEARER_AFTER_ESCAPE,
-    (match, bearer: string) => bearer + mark('[login token removed]', match.slice(bearer.length))
-  )
+  return out
+    .replace(
+      BEARER_AFTER_ESCAPE,
+      (match, bearer: string) => bearer + mark('[login token removed]', match.slice(bearer.length))
+    )
+    .replace(BEARER_AFTER_ENCODED_SPACE, (value) => mark('[login token removed]', value))
 }
 
 /** Where the keys in one line are. The line holds no break, so breaks can set the marks apart. */
