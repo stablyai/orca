@@ -1,5 +1,6 @@
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import { stopOpenCodeChats } from '../../../opencode/accounts/opencode-account-removal'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type {
@@ -49,6 +50,9 @@ import type { ManagedAccountNameProvider } from '../../../../shared/agent-accoun
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 import { withCodexUsageRetry } from '../../../rate-limits/providers/codex/codex-usage-refresh-retry'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+// Why 15s: after accounts.list's 10s stale-usage wait, it still answers inside a client's 30s timeout.
+const SNAPSHOT_READ_LIMIT_MS = 15_000
 
 export type CodexRateLimitResetRpcResult = {
   scope: CodexResetCreditExpectedScope
@@ -138,8 +142,10 @@ export class RuntimeAccountController {
   }
 
   async getSnapshot(): Promise<AccountsSnapshot> {
-    const { snapshot } = await readRuntimeAccountsSnapshot(this.requireServices(), () =>
-      this.dataAccountsSnapshot()
+    const { snapshot } = await readRuntimeAccountsSnapshot(
+      this.requireServices(),
+      () => this.dataAccountsSnapshot(),
+      monotonicNow() + SNAPSHOT_READ_LIMIT_MS
     )
     return snapshot
   }

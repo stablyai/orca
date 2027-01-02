@@ -1,4 +1,5 @@
 import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { beforeDeadline, DEADLINE_PASSED } from '#shared/concurrency/deadline-settle-notifier'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
@@ -28,9 +29,19 @@ export function readStreamDataAccountsSnapshot(): Pick<
 
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
+  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>,
+  deadline?: number
 ): Promise<RuntimeAccountsStreamSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
+  const inTime = async <T>(source: string, read: Promise<T>): Promise<T> => {
+    const value = deadline === undefined ? await read : await beforeDeadline(read, deadline)
+    if (value === DEADLINE_PASSED) {
+      throw new Error(
+        `Reading ${source} took too long. Try again, or restart Orca if this keeps happening.`
+      )
+    }
+    return value
+  }
   let revision = 0
   const changed = (): void => {
     revision++
@@ -47,10 +58,13 @@ export async function readRuntimeAccountsSnapshot(
       const generations = rateLimits.getAccountRefreshGenerations()
       const accounts = {
         ...dataAccounts(),
-        claude: await claudeAccounts.listAccountsAsync(),
-        codex: await codexAccounts.listAccounts()
+        claude: await inTime('Claude accounts', claudeAccounts.listAccountsAsync()),
+        codex: await inTime('Codex accounts', codexAccounts.listAccounts())
       }
-      const { rateLimits: usage, usageRevision } = await rateLimits.getStateForAccountStream()
+      const { rateLimits: usage, usageRevision } = await inTime(
+        'account usage',
+        rateLimits.getStateForAccountStream()
+      )
       const currentGenerations = rateLimits.getAccountRefreshGenerations()
       if (
         beforeRevision === revision &&

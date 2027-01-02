@@ -1530,6 +1530,7 @@
           "signInWithChatgpt": "Sign in with ChatGPT",
           "tokenRefreshFailed": "Token refresh failed",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
+          "usageRefreshTimedOut": "Usage refresh took too long. Try again.",
           "waitingForClaudeSession": "Waiting for Claude session",
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude config unavailable for {{distro}}",

@@ -88,7 +88,7 @@ export class UsagePolling {
     this.clearDeferredStartup()
     this.deferredStartupTimer = setTimeout(() => {
       this.deferredStartupTimer = null
-      void this.refreshIfWatched({ allowVisibleBootstrap: true })
+      void this.refreshIfWatched({ allowVisibleBootstrap: true }).catch(() => {})
     }, DEFERRED_STARTUP_ACTIVE_REFRESH_MS)
   }
 

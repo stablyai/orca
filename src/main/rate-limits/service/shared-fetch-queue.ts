@@ -1,5 +1,7 @@
+import type { ActiveReadings } from './active-readings'
+import { raceDeadline } from './antigravity-target-usage-read'
 import type { FetchCycles } from './fetch-cycles'
-import type { ProviderUsageGate } from './provider-usage-gate'
+import { GATED_PROVIDER_STATE_SLOTS, type ProviderUsageGate } from './provider-usage-gate'
 import {
   matchesClaudeQueueScope,
   mergeQueuedFullFetch,
@@ -27,6 +29,10 @@ type QueuedFetches = { full: QueuedFullFetch | null } & Record<GatedProvider, Qu
 
 const FORCED_PROVIDERS = ['cursor', 'copilot', 'openCodeGo', 'zcode', 'deepSeek', 'muse'] as const
 
+// Why 8 min: two process starts may take 2 min each, before Keychain and network waits.
+const CYCLE_LIMIT_MS = 8 * 60_000
+const CYCLE_LIMIT_ERROR = 'Usage refresh took too long. Try again.'
+
 const nothingQueued = (): QueuedFetches => ({
   full: null,
   codex: false,
@@ -53,6 +59,7 @@ export class SharedFetchQueue {
   constructor(
     private readonly deps: {
       gate: ProviderUsageGate
+      readings: ActiveReadings
       cycles: FetchCycles
       runners: FetchCycleRunners
       coord: InactiveClaudeCoordinatorState
@@ -187,7 +194,8 @@ export class SharedFetchQueue {
     try {
       let cycle: FetchCycle | null = first
       while (cycle) {
-        const signal = await cycles.run(cycle)
+        const current = cycle
+        const signal = await cycles.run((stop) => this.runWithinLimit(current, stop))
         if (signal.aborted) {
           break
         }
@@ -210,6 +218,38 @@ export class SharedFetchQueue {
       this.releaseWaiters()
       onSettled()
     }
+  }
+
+  /** A read that never settles must not hold this lane until Orca restarts. */
+  private async runWithinLimit(cycle: FetchCycle, stop: AbortSignal): Promise<void> {
+    const limit = new AbortController()
+    const timer = setTimeout(() => {
+      limit.abort(new Error(CYCLE_LIMIT_ERROR))
+      this.failFetchingReadings()
+    }, CYCLE_LIMIT_MS)
+    try {
+      await raceDeadline(cycle(AbortSignal.any([stop, limit.signal])), limit.signal)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private failFetchingReadings(): void {
+    const { readings } = this.deps
+    const next = { ...readings.current }
+    for (const [provider, slot] of GATED_PROVIDER_STATE_SLOTS) {
+      const reading = next[slot]
+      // Antigravity's own lane may still be reading.
+      if (provider !== 'antigravity' && reading?.status === 'fetching') {
+        next[slot] = {
+          ...reading,
+          status: 'error',
+          error: CYCLE_LIMIT_ERROR,
+          updatedAt: Date.now()
+        }
+      }
+    }
+    readings.update(next)
   }
 
   private takeQueuedCycle(): FetchCycle | null {

@@ -78,14 +78,14 @@ export class UsageLifecycle {
     polling.start()
     if (options.fetchImmediately !== false) {
       polling.clearDeferredStartup()
-      void polling.fetchAll()
+      void polling.fetchAll().catch(() => {})
     } else {
       if (window.current || gate.viewers > 0) {
         polling.scheduleDeferredStartup()
       }
       // Passive terminal usage needs account attribution even without a usage viewer.
       if (gate.isEnabled('claude') && !claude.isOAuthEnabled()) {
-        void queue.fetchClaude({ force: true })
+        void queue.fetchClaude({ force: true }).catch(() => {})
       }
     }
     polling.sync()
@@ -118,7 +118,7 @@ export class UsageLifecycle {
       onResume: (allowVisibleBootstrap) => {
         publisher.flushDesktop()
         polling.sync()
-        void polling.refreshIfWatched({ allowVisibleBootstrap })
+        void polling.refreshIfWatched({ allowVisibleBootstrap }).catch(() => {})
       },
       onPause: () => polling.sync(),
       onClosed: () => {
