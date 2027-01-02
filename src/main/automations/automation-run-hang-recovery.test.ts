@@ -335,7 +335,7 @@ describe('a run that never launches', () => {
     )
     // What a later restart reads to deliver it.
     expect(store.listAutomationRuns(automation.id)).toMatchObject([
-      { id: held.id, botId: bot.id, resultsTo }
+      { id: held.id, bot: { botId: bot.id, resultsTo }, resultsTo }
     ])
     service.stop()
   })

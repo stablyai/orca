@@ -1,6 +1,8 @@
 // Reattaches a retained bot automation run after restart so it watches its turn and delivers its result.
 import type { Automation, AutomationBotResultsTo } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import type { Bot } from '#shared/bot-types'
 import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
 import { LINEAR_ISSUE_KEY_PATTERN } from '#shared/connector-bot-linear-contract'
@@ -16,7 +18,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
-import { eventHasNoThread } from '../launch/automation-launch'
+import { eventHasNoThread, missedItsThread } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
@@ -112,6 +114,35 @@ export async function rebuildBotRunSend(
   return fingerprint === null ? null : { sessionId, clientMessageId: messageId, fingerprint }
 }
 
+/** A finished run whose bot is gone has nobody to post its result: that stays in its conversation and
+ *  history, and the run says why. */
+export function failWithoutBot(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  automation: Pick<Automation, 'bot'>,
+  observation: AutomationRunCompletionObservation
+): AutomationRunCompletionObservation {
+  const bot = automation.bot
+  if (
+    !bot ||
+    observation.status !== 'completed' ||
+    isQuietBotResult(observation.outputSnapshot?.content ?? '') ||
+    runtime.parts.bots.records.list().some((entry) => entry.id === bot.botId)
+  ) {
+    return observation
+  }
+  const { runsIn, resultsTo } = resolveReattachedBotRunDeliveryTarget(
+    automation,
+    run,
+    { id: bot.botId },
+    run.chatSessionId ?? ''
+  )
+  const staysInChat = resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')
+  return staysInChat && !missedItsThread(automation, run, resultsTo)
+    ? observation
+    : { ...observation, status: 'dispatch_failed', ...automationRunFailure('botMissing') }
+}
+
 /** Observes a reattached bot run through the same turn watch and delivery path as launch. */
 export async function observeBotAutomationRun(
   runtime: OrcaRuntimeService,
@@ -124,8 +155,7 @@ export async function observeBotAutomationRun(
   if (!botTarget || !sessionId) {
     return null
   }
-  const botId = run.botId ?? botTarget.botId
-  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  const rawBot = runtime.parts.bots.records.list().find((entry) => entry.id === botTarget.botId)
   if (!rawBot) {
     return null
   }

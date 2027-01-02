@@ -209,7 +209,7 @@ export async function requestAutomationDispatch(
     status: 'dispatching',
     workspaceId: automation.workspaceId,
     // The prompt is read from this version too, and a later edit refuses the launch.
-    ...(automation.bot ? { botId: automation.bot.botId, resultsTo: automation.bot.resultsTo } : {}),
+    ...(automation.bot ? { bot: automation.bot } : {}),
     error: null
   })
 

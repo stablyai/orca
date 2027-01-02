@@ -165,9 +165,10 @@ async function openReusedAutomationChat(
 export async function observeRuntimeAutomationChatRun(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
-  automation: Automation | undefined,
+  current: Automation | undefined,
   signal: AbortSignal
 ): Promise<AutomationRunCompletionObservation> {
+  const automation = current && run.bot ? { ...current, bot: run.bot } : current
   const sentByRun = Boolean(automation?.bot)
   let observation: AutomationRunCompletionObservation
   try {
@@ -186,6 +187,10 @@ export async function observeRuntimeAutomationChatRun(
     observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
       automation
     })
+    if (automation?.bot) {
+      const { failWithoutBot } = await import('../observation/runtime-bot-run-observer')
+      observation = failWithoutBot(runtime, run, automation, observation)
+    }
   } catch (error) {
     if (signal.aborted) {
       throw error

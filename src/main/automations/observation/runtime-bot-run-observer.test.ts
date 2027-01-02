@@ -30,11 +30,11 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
   })
 
   it.each([
-    { name: 'its bot', now: BOT.id },
-    { name: 'its bot, though the automation moved to another meanwhile', now: OTHER_BOT.id }
-  ])(
+    { name: 'its bot', now: BOT.id, runsIn: 'new' },
+    { name: 'its bot, though moved to a Chat of another since', now: OTHER_BOT.id, runsIn: 'chat' }
+  ] as const)(
     'reattaches a dispatched bot run mid-turn, posts its result once as $name, and releases its session',
-    async ({ now }) => {
+    async ({ now, runsIn }) => {
       const run: AutomationRun = {
         id: 'run-restart-1',
         automationId: 'auto-1',
@@ -55,7 +55,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         startedAt: 1_000,
         dispatchedAt: 1_000,
         createdAt: 1_700_000_000_000,
-        botId: BOT.id,
+        bot: { botId: BOT.id, runsIn: 'new', resultsTo: { linearIssue: 'ENG-7' } },
         resultsTo: { linearIssue: 'ENG-7' }
       }
       // Edited since the run started: its result still goes where it was to go then.
@@ -65,13 +65,14 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         prompt: 'Summarize today.',
         enabled: true,
         dtstart: 1_000,
-        bot: { botId: now, runsIn: 'new', resultsTo: { linearIssue: 'ENG-8' } }
+        bot: { botId: now, runsIn, resultsTo: { linearIssue: 'ENG-8' } }
       })
       const messageId = automationRunOperationId(run, 'run-message')
       let turnState: 'running' | 'completed' = 'running'
       let emitCompletion: (() => void) | undefined
       const posted: { botId: string; body: unknown }[] = []
       const released: string[] = []
+      const bots = [BOT, OTHER_BOT]
 
       const snapshot = (): AgentJournalSnapshot =>
         testJournal({
@@ -144,6 +145,14 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         journalReads: async () => journal.reads,
         currentWork: async () => ({ actionablePrompts: () => [], scope: {} }),
         subscribe: async () => () => {},
+        observeConversationPublications: (
+          _sessionId: string,
+          listener: { next: (hint: unknown) => void }
+        ) => {
+          queueMicrotask(() => listener.next({ kind: 'snapshot', cursor: { epoch: 'e' } }))
+          return () => {}
+        },
+        reads: { automationRun: async () => snapshot(), queuedSendAnswer: async () => null },
         subscribeTurnCompletions: (listener: { emit: (event: unknown) => void }) => {
           emitCompletion = () =>
             listener.emit({ type: 'completion', completion: { sessionId: 'chat-restart-1' } })
@@ -167,7 +176,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
               }
             }),
             getExternalConversationSeam: () => null,
-            records: { list: () => [BOT, OTHER_BOT] }
+            records: { list: () => bots }
           },
           host: {
             openAgentSessionRecordStore: async () => ({
@@ -214,6 +223,18 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
         }
       ])
       expect(released).toEqual(['chat-restart-1'])
+
+      // Its bot is gone when Orca starts again: nobody can post it, and no other bot does.
+      bots.shift()
+      const alone = await observeRuntimeAutomationChatRun(
+        runtime,
+        run,
+        automation,
+        new AbortController().signal
+      )
+      expect(alone).toMatchObject({ status: 'dispatch_failed', errorCode: 'botMissing' })
+      expect(alone.outputSnapshot?.content).toBe('All systems nominal.')
+      expect(posted).toHaveLength(1)
     }
   )
 })
