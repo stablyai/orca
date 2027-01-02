@@ -24899,6 +24899,7 @@
         "thinking": "Обдумывание",
         "sessionOptions": "Параметры сессии",
         "chooseInAgentPicker": "Выбрать в меню агента…",
+        "paidFallbackModel": "{{modelLabel}} (Платный резерв)",
         "searchModels": "Найти модель…",
         "noModelsMatch": "Подходящих моделей нет.",
         "toggleOption": "Переключить {{value0}}",

@@ -22612,6 +22612,7 @@
         "thinking": "思考",
         "sessionOptions": "セッションオプション",
         "chooseInAgentPicker": "Agent の選択画面で選ぶ…",
+        "paidFallbackModel": "{{modelLabel}}（有料フォールバック）",
         "searchModels": "モデルを検索…",
         "noModelsMatch": "検索に一致するモデルはありません。",
         "noEffortLevels": "利用できる推論レベルがありません",

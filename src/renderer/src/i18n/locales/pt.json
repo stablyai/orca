@@ -25074,6 +25074,7 @@
         "thinking": "Pensando",
         "sessionOptions": "Opções da sessão",
         "chooseInAgentPicker": "Escolha no seletor de agente…",
+        "paidFallbackModel": "{{modelLabel}} (Alternativa paga)",
         "noEffortLevels": "Nenhum nível de esforço disponível",
         "notSet": "Não definido",
         "toggleOption": "Alternar {{value0}}",

@@ -22857,6 +22857,7 @@
         "thinking": "Razonamiento",
         "sessionOptions": "Opciones de sesión",
         "chooseInAgentPicker": "Elegir en el selector del agente…",
+        "paidFallbackModel": "{{modelLabel}} (Alternativa de pago)",
         "searchModels": "Buscar modelos…",
         "noModelsMatch": "Ningún modelo coincide con la búsqueda.",
         "noEffortLevels": "No hay niveles de esfuerzo disponibles",

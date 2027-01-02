@@ -378,6 +378,8 @@ export type AcpDialect = AcpDialectBase & {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
+  /** Normalizes listed model labels, descriptions, or fallback variants before menu projection. */
+  normalizeModels?(models: readonly AcpListedModelChoice[]): AcpListedModelChoice[]
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort

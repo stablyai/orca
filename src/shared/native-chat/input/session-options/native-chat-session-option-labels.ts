@@ -36,20 +36,24 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   availableAfterSessionStarts: 'Available after the session starts.',
   modelsLoading: 'Loading models…',
   signInForModels: 'Sign in to see the models you can use.',
-  sessionOptions: 'Session options'
+  sessionOptions: 'Session options',
+  paidFallbackModel: '{{modelLabel}} (Paid fallback)'
 } as const
 
 export type NativeChatSessionOptionCopyId = keyof typeof NATIVE_CHAT_SESSION_OPTION_COPY
 
 export type NativeChatSessionOptionSay = (
   id: NativeChatSessionOptionCopyId,
-  values?: { value0: string }
+  values?: Record<string, string>
 ) => string
 
 export const sayNativeChatSessionOptionEnglish: NativeChatSessionOptionSay = (id, values) =>
   values === undefined
     ? NATIVE_CHAT_SESSION_OPTION_COPY[id]
-    : NATIVE_CHAT_SESSION_OPTION_COPY[id].replaceAll('{{value0}}', () => values.value0)
+    : Object.entries(values).reduce(
+        (text, [key, value]) => text.replaceAll(`{{${key}}}`, () => value),
+        NATIVE_CHAT_SESSION_OPTION_COPY[id]
+      )
 
 const LEVEL_IDS = {
   none: 'none',
@@ -113,6 +117,8 @@ export function nativeChatSessionOptionLabel(
   }
 }
 
+const PAID_FALLBACK_SUFFIX = ' (Paid fallback)'
+
 export function nativeChatSessionChoiceLabel(
   choice: SessionOptionSelectChoice,
   say: NativeChatSessionOptionSay,
@@ -125,6 +131,12 @@ export function nativeChatSessionChoiceLabel(
   // Only an effort level is Persistent; a model may use the same value with its own name.
   if (optionId === 'effort' && choice.value === 'persistent') {
     return say('persistent')
+  }
+  // Localize the paid-fallback suffix appended by ACP dialects for paired models.
+  if (optionId === 'model' && choice.label.endsWith(PAID_FALLBACK_SUFFIX)) {
+    return say('paidFallbackModel', {
+      modelLabel: choice.label.slice(0, -PAID_FALLBACK_SUFFIX.length)
+    })
   }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label
@@ -185,12 +197,12 @@ export function nativeChatModelPillLabel(
       ? descriptor.kind.choices.find((entry) => entry.value === descriptor.fallbackModel)
       : undefined
   if (fallback) {
-    return nativeChatSessionChoiceLabel(fallback, say)
+    return nativeChatSessionChoiceLabel(fallback, say, 'model')
   }
   // The tooltip names the category; default sources still identify a model, while unknown sources do not.
   const choice = descriptor.valueSource === 'unknown' ? null : selectedNativeChatChoice(descriptor)
   if (choice) {
-    return nativeChatSessionChoiceLabel(choice, say)
+    return nativeChatSessionChoiceLabel(choice, say, 'model')
   }
   const placeholder = descriptor.kind.type === 'select' ? descriptor.kind.placeholder : null
   return placeholder ?? (descriptor.valueSource === 'unknown' ? unknownLabel : null) ?? say('model')

@@ -22616,6 +22616,7 @@
         "thinking": "사고",
         "sessionOptions": "세션 옵션",
         "chooseInAgentPicker": "에이전트 선택기에서 선택…",
+        "paidFallbackModel": "{{modelLabel}} (유료 대체)",
         "searchModels": "모델 검색…",
         "noModelsMatch": "검색어와 일치하는 모델이 없습니다.",
         "noEffortLevels": "사용 가능한 추론 수준 없음",
