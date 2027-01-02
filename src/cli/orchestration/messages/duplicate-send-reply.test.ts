@@ -154,6 +154,7 @@ describe('--report-path through a link followed by ..', () => {
       Object.defineProperty(process, 'platform', { value: 'win32' })
       vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
       const cwd = toWindowsWslUncPath(`${base}/work`, 'Ubuntu')
+      vi.stubEnv('ORCA_CLI_CWD', cwd)
 
       expect(sentPath(`${base}/work/link/../report.md`, cwd)).toBe(`${base}/store/job/report.md`)
       expect(sentPath('link/../report.md', cwd)).toBe(`${base}/store/job/report.md`)
@@ -164,6 +165,7 @@ describe('--report-path through a link followed by ..', () => {
       )
       // PowerShell standing in the distro's folder opens the path as text.
       vi.stubEnv('ORCA_CLI_WSL_DISTRO', '')
+      vi.stubEnv('ORCA_CLI_CWD', '')
       expect(sentPath(`${base}/work/link/../report.md`, cwd)).toBe(
         toWindowsWslUncPath(`${base}/work/report.md`, 'Ubuntu')
       )
