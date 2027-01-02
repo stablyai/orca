@@ -44,7 +44,7 @@ it('refuses a page that asks for a teammate’s partition as one of your own com
     browserPageId,
     pageHostGeneration: 1,
     rendererWebContentsId: 7,
-    proxyEndpoint: { host: '127.0.0.1' as const, port: 4100 },
+    proxy: { current: { host: '127.0.0.1' as const, port: 4100 } },
     ...(viewer ? { viewer } : {})
   })
   await registry.preparePage(page('page-1', 'teammate'))

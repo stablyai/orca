@@ -151,7 +151,7 @@ export function SidebarHeaderActions({
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
-  const introducing = useLauncherIntro((state) => state.open)
+  const introducing = useLauncherIntro((state) => state.open || state.outro)
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open

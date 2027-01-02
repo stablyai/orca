@@ -123,7 +123,8 @@ export function* localClaudePanes(
         const entry = state.agentStatusByPaneKey.get(paneKey)
         if (
           entry &&
-          (conversationAgentOf(entry.agentType) !== 'claude' || entry.structuredHostOwned)
+          (conversationAgentOf(entry.agentType, entry.harness) !== 'claude' ||
+            entry.structuredHostOwned)
         ) {
           continue
         }
@@ -133,7 +134,12 @@ export function* localClaudePanes(
         const launch = entry
           ? state.getAgentLaunchConfigForStatusEntry(entry)
           : (record?.launchConfig ?? state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig)
-        if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, entry?.agentType))) {
+        if (
+          customAgentKeepsOwnClaudeLogin(
+            launchConfigNamedByStatus(launch, entry?.agentType, entry?.harness),
+            entry?.harness
+          )
+        ) {
           continue
         }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined
@@ -184,7 +190,7 @@ export async function isClaudeRunning(
     const live = state.agentStatusByPaneKey.get(paneKey)
     if (
       live &&
-      conversationAgentOf(live.agentType) === 'claude' &&
+      conversationAgentOf(live.agentType, live.harness) === 'claude' &&
       live.restoredUnconfirmed !== true
     ) {
       return true

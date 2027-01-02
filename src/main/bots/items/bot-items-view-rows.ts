@@ -253,6 +253,8 @@ export function readBotItemEventsBefore(
 export type BotItemOwnerShowQuery = {
   ref: string
   botId?: string
+  /** The bot whose chat or item names it by number. */
+  saidBy?: string
   newest: boolean
   before: number
   after: number
@@ -291,7 +293,7 @@ export function readOwnerShowRows(
   try {
     const trimmed = query.ref.trim()
     const number = parseBotItemNumber(trimmed)
-    const record = number === null ? tables.get(trimmed) : tables.byNumber(number)
+    const record = number === null ? tables.get(trimmed) : tables.byNumber(number, query.saidBy)
     if (!record) {
       throw new BotItemError(
         'not_found',

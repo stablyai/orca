@@ -71,7 +71,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   fileRowSeparator: {
     position: 'absolute',
     left: FILE_ROW_TEXT_INSET,
-    right: spacing.lg,
+    right: 0,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
@@ -112,7 +112,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   iconButton: {
     width: 44,
     height: 44,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -131,7 +131,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   conflictActionButton: {
     minHeight: 30,
     paddingHorizontal: spacing.sm,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     backgroundColor: colors.bgRaised,
     alignItems: 'center',
     justifyContent: 'center'
@@ -163,7 +163,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
   commitButton: {
     height: COMPOSER_CONTROL_SIZE,
     borderRadius: radii.pill,
-    backgroundColor: colors.accentBlue,
+    backgroundColor: colors.surfaceBright,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
@@ -177,7 +177,7 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.composerControl
   },
   commitButtonText: {
-    color: colors.onAccent,
+    color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '600'
   },

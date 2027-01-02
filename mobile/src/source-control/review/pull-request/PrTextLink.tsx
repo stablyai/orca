@@ -33,6 +33,8 @@ export function PrTextLink({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ busy, disabled }}
+      // react-native-web maps aria-busy but not accessibilityState.busy.
+      aria-busy={busy || undefined}
       style={({ pressed }) => [
         styles.link,
         style,

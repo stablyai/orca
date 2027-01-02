@@ -17,11 +17,9 @@ import {
 import { RelayControlRequests } from './relay-control-requests'
 import type { DeviceCredentialInstallAuthorization } from './relay-control-requests'
 
-import { proveRelayHostChallenge } from './relay-control-challenge'
+import { answerRelayHostChallenge, type RelayHostChallenge } from './relay-host-proof'
 import { RelayControlLiveness } from './relay-control-liveness'
-import { closeRelayControlSocket } from './relay-control-socket-close'
 import { createRelayControlSocket } from './relay-control-socket-factory'
-import { controlWebSocketUrl } from './relay-control-url'
 
 type RelayControlState = 'idle' | 'opening' | 'proving' | 'active' | 'draining' | 'closed'
 
@@ -35,6 +33,76 @@ export class RelayControlClosedError extends Error {
   ) {
     super(message)
   }
+}
+
+function controlWebSocketUrl(cellUrl: string): { origin: string; url: string } {
+  const parsed = new URL(cellUrl)
+  if (parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('relay_cell_url_must_be_an_origin')
+  }
+  const origin = parsed.origin
+  if (parsed.protocol === 'https:') {
+    parsed.protocol = 'wss:'
+  } else if (parsed.protocol === 'http:') {
+    parsed.protocol = 'ws:'
+  } else {
+    throw new Error('relay_cell_url_must_use_http')
+  }
+  return { origin, url: `${parsed.origin}/v1/host/control` }
+}
+
+// The proof answering this control's host-challenge, or why the challenge is not one this control
+// can answer. A failure names the failing check, never challenge field values.
+function proveRelayHostChallenge(
+  challenge: RelayHostChallenge,
+  options: RelayControlClientOptions,
+  relayOrigin: string
+): { proofB64: string } | { failure: string | Error } {
+  const invalid: { reason: string | Error } = { reason: 'unknown' }
+  const proofB64 = answerRelayHostChallenge(challenge, {
+    relayOrigin,
+    ...options.identity,
+    relayHostId: options.relayHostId,
+    hostPublicKey: options.keypair.publicKey,
+    hostSecretKey: options.keypair.secretKey,
+    assignmentEpoch: options.assignmentEpoch,
+    previousGeneration: options.previousGeneration,
+    resumeRequested: Boolean(options.controlResumeSecret),
+    serverClock: options.serverClock,
+    onInvalid: (reason, error) => {
+      invalid.reason = error ?? reason
+    }
+  })
+  if (proofB64) {
+    return { proofB64 }
+  }
+  return {
+    failure:
+      invalid.reason instanceof Error
+        ? invalid.reason
+        : `invalid host challenge: ${invalid.reason} origin=${relayOrigin}`
+  }
+}
+
+const NORMAL_CLOSE_CODE = 1000
+const REASONED_CLOSE_FLUSH_MS = 1_000
+
+// Only auth loss sends a named close; rotation/drain/quit/sleep terminate abruptly to avoid false sign-outs.
+// Bound named-close handshakes, then terminate so fencing remains hard.
+function closeRelayControlSocket(
+  socket: WebSocket | null,
+  hostCloseReason?: RelayHostCloseReason
+): void {
+  if (!socket) {
+    return
+  }
+  if (hostCloseReason && socket.readyState === socket.OPEN) {
+    socket.close(NORMAL_CLOSE_CODE, hostCloseReason)
+    const timer = setTimeout(() => socket.terminate(), REASONED_CLOSE_FLUSH_MS)
+    timer.unref?.()
+    return
+  }
+  socket.terminate()
 }
 
 export class RelayControlClient {

@@ -10,6 +10,7 @@ import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
+import { DrainedLegacyRetirementMonitor } from './daemon-legacy-idle-retirement'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
 type FakeLegacyAdapter = DaemonPtyAdapter & {
@@ -238,5 +239,347 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()
+  })
+
+  // Regression guard for #101461 / #101463: the tests below verify drained legacy daemons retry
+  // retirement with backoff after transient refusals or inventory errors and stop when inactive/routed.
+  it('retries drained legacy daemon retirement after a transient busy refusal or inventory error', async () => {
+    vi.useFakeTimers()
+
+    // Case 1: transient inventory error after the last legacy PTY exits retries at 60s and retires.
+    const currentError = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const errorLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-last'],
+      liveRelays: 0
+    })
+    const errorRouter = new DaemonPtyRouter({ current: currentError, legacy: [errorLegacy] })
+    errorRouter.onExit(() => {})
+    try {
+      await errorRouter.discoverLegacySessions()
+      errorLegacy.setSessions([])
+      errorLegacy.setInventoryErrorOnce()
+      errorLegacy.emitExit({ id: 'pty-last', code: 0 })
+      await flushMicrotasks()
+      expect(errorLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(1)
+      expect(errorLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+
+      await vi.advanceTimersByTimeAsync(59_999)
+      await flushMicrotasks()
+      expect(errorLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(1)
+      await flushMicrotasks()
+      expect(errorLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(2)
+      expect(errorLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+      expect(errorLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+      expect(errorRouter.getLegacyAdapters()).toEqual([])
+    } finally {
+      errorRouter.dispose()
+    }
+
+    // Case 2: transient busy refusal backs off 60s -> 120s -> ... capped at 30m, then retires.
+    const busyDelays = [60_000, 120_000, 240_000, 480_000, 960_000, 1_800_000, 1_800_000]
+    let busyCalls = 0
+    const currentBusy = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const busyLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0,
+      onRequestIdleRetirement: async () => {
+        busyCalls += 1
+        return busyCalls <= busyDelays.length
+          ? { state: 'busy', liveSessions: 0, admissionReopened: true }
+          : { state: 'retiring' }
+      }
+    })
+    const busyRouter = new DaemonPtyRouter({ current: currentBusy, legacy: [busyLegacy] })
+    try {
+      await busyRouter.discoverLegacySessions()
+      await flushMicrotasks()
+      expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+
+      for (const [index, delayMs] of busyDelays.entries()) {
+        await vi.advanceTimersByTimeAsync(delayMs - 1)
+        await flushMicrotasks()
+        expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(index + 1)
+
+        await vi.advanceTimersByTimeAsync(1)
+        await flushMicrotasks()
+        expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(index + 2)
+      }
+      expect(busyLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+      expect(busyRouter.getLegacyAdapters()).toEqual([])
+    } finally {
+      busyRouter.dispose()
+    }
+
+    // Case 3: reappearing live session stops rechecking.
+    const currentSession = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const sessionLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0,
+      retirementResult: { state: 'busy', liveSessions: 0, admissionReopened: true }
+    })
+    const sessionRouter = new DaemonPtyRouter({
+      current: currentSession,
+      legacy: [sessionLegacy]
+    })
+    try {
+      await sessionRouter.discoverLegacySessions()
+      await flushMicrotasks()
+      expect(sessionLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(1)
+      expect(sessionLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+
+      sessionLegacy.setSessions(['pty-reappeared'])
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushMicrotasks()
+      expect(sessionLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(2)
+      expect(sessionLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+
+      sessionLegacy.setSessions([])
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      await flushMicrotasks()
+      expect(sessionLegacy.listSessionsAndRelays).toHaveBeenCalledTimes(2)
+      expect(sessionLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    } finally {
+      sessionRouter.dispose()
+    }
+
+    // Case 4: unsupported retirement stops rechecking.
+    let unsupportedCalls = 0
+    const currentUnsupported = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const unsupportedLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0,
+      onRequestIdleRetirement: async () => {
+        unsupportedCalls += 1
+        return unsupportedCalls === 1
+          ? { state: 'busy', liveSessions: 0, admissionReopened: true }
+          : { state: 'unsupported' }
+      }
+    })
+    const unsupportedRouter = new DaemonPtyRouter({
+      current: currentUnsupported,
+      legacy: [unsupportedLegacy]
+    })
+    try {
+      await unsupportedRouter.discoverLegacySessions()
+      await flushMicrotasks()
+      expect(unsupportedLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushMicrotasks()
+      expect(unsupportedLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(2)
+
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      await flushMicrotasks()
+      expect(unsupportedLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(2)
+    } finally {
+      unsupportedRouter.dispose()
+    }
+  })
+
+  it('stops rechecking a forgotten or disposed daemon when an in-flight probe settles', async () => {
+    vi.useFakeTimers()
+
+    const cases = ['busy', 'error', 'live-relay'] as const
+    const actions = ['forget', 'dispose'] as const
+
+    for (const outcome of cases) {
+      for (const action of actions) {
+        let active = true
+        let eligible = true
+        let eligibleCalls = 0
+        const release = Promise.withResolvers<void>()
+        const target = { id: `${outcome}-${action}` }
+        const monitor = new DrainedLegacyRetirementMonitor<typeof target>({
+          isActive: () => active,
+          isEligible: () => {
+            eligibleCalls += 1
+            return eligible
+          },
+          alwaysMonitorRecheck: true,
+          listSessionsAndRelays: async () => {
+            if (outcome === 'error') {
+              await release.promise
+              throw new Error('transient inventory error')
+            }
+            if (outcome === 'live-relay') {
+              await release.promise
+              return { sessions: [], liveRelays: 1 }
+            }
+            return { sessions: [], liveRelays: 0 }
+          },
+          requestIdleRetirement: async () => {
+            await release.promise
+            return { state: 'busy' }
+          },
+          onRetired: () => {}
+        })
+
+        const checking = monitor.check(target)
+        await flushMicrotasks()
+        if (action === 'forget') {
+          active = false
+          monitor.forget(target)
+        } else {
+          monitor.dispose()
+        }
+        release.resolve()
+        await checking
+        await flushMicrotasks()
+
+        expect(vi.getTimerCount()).toBe(0)
+        // Public-behavior check: after forget, a later ineligible check must not restart a timer
+        // loop; after dispose, check() exits without probing or arming timers.
+        active = true
+        eligible = false
+        const callsBefore = eligibleCalls
+        await monitor.check(target)
+        expect(eligibleCalls).toBe(action === 'forget' ? callsBefore + 1 : callsBefore)
+        await vi.advanceTimersByTimeAsync(30 * 60_000)
+        await flushMicrotasks()
+        expect(vi.getTimerCount()).toBe(0)
+        monitor.dispose()
+      }
+    }
+  })
+
+  it('stops rechecking a daemon that gets a routed session during an in-flight probe', async () => {
+    vi.useFakeTimers()
+
+    const outcomes = ['busy', 'unverifiable', 'error', 'live-relay'] as const
+    for (const outcome of outcomes) {
+      let canMonitor = true
+      let eligible = true
+      let eligibleCalls = 0
+      const release = Promise.withResolvers<void>()
+      const target = { id: outcome }
+      const monitor = new DrainedLegacyRetirementMonitor<typeof target>({
+        isActive: () => true,
+        canMonitorRecheck: () => canMonitor,
+        isEligible: () => {
+          eligibleCalls += 1
+          return eligible
+        },
+        listSessionsAndRelays: async () => {
+          if (outcome === 'error') {
+            await release.promise
+            throw new Error('transient inventory error')
+          }
+          if (outcome === 'live-relay') {
+            await release.promise
+            return { sessions: [], liveRelays: 1 }
+          }
+          return { sessions: [], liveRelays: 0 }
+        },
+        requestIdleRetirement: async () => {
+          await release.promise
+          return { state: outcome === 'unverifiable' ? 'unverifiable' : 'busy' }
+        },
+        onRetired: () => {}
+      })
+
+      try {
+        const checking = monitor.check(target)
+        await flushMicrotasks()
+        canMonitor = false
+        release.resolve()
+        await checking
+        await flushMicrotasks()
+
+        expect(vi.getTimerCount()).toBe(0)
+
+        // Later becoming ineligible with canMonitorRecheck true must not start a timer loop.
+        canMonitor = true
+        eligible = false
+        const callsBefore = eligibleCalls
+        await monitor.check(target)
+        expect(eligibleCalls).toBe(callsBefore + 1)
+        await vi.advanceTimersByTimeAsync(30 * 60_000)
+        await flushMicrotasks()
+        expect(eligibleCalls).toBe(callsBefore + 1)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        monitor.dispose()
+      }
+    }
+  })
+
+  it('resets retirement backoff delay after a live session reappears', async () => {
+    vi.useFakeTimers()
+
+    let sessions: { id: string }[] = []
+    let retireCalls = 0
+    const target = { id: 'legacy-backoff-reset' }
+    const monitor = new DrainedLegacyRetirementMonitor<typeof target>({
+      isActive: () => true,
+      isEligible: () => true,
+      listSessionsAndRelays: async () => ({ sessions, liveRelays: 0 }),
+      requestIdleRetirement: async () => {
+        retireCalls += 1
+        return { state: 'busy' }
+      },
+      onRetired: () => {}
+    })
+
+    try {
+      await monitor.check(target)
+      expect(retireCalls).toBe(1)
+
+      // Live session appears on the 60s recheck, stopping monitoring and resetting backoff from 120s.
+      sessions = [{ id: 's-live' }]
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushMicrotasks()
+      expect(retireCalls).toBe(1)
+      expect(vi.getTimerCount()).toBe(0)
+
+      // When drained again, a fresh busy refusal must retry at 60s rather than 120s.
+      sessions = []
+      await monitor.check(target)
+      expect(retireCalls).toBe(2)
+      await vi.advanceTimersByTimeAsync(59_999)
+      await flushMicrotasks()
+      expect(retireCalls).toBe(2)
+      await vi.advanceTimersByTimeAsync(1)
+      await flushMicrotasks()
+      expect(retireCalls).toBe(3)
+    } finally {
+      monitor.dispose()
+    }
+  })
+
+  it('retries drained legacy daemon retirement after a transient unverifiable refusal', async () => {
+    vi.useFakeTimers()
+
+    let calls = 0
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const legacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0,
+      onRequestIdleRetirement: async () => {
+        calls += 1
+        return calls === 1 ? { state: 'unverifiable' } : { state: 'retiring' }
+      }
+    })
+    const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+    try {
+      await router.discoverLegacySessions()
+      await flushMicrotasks()
+      expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+      expect(router.getLegacyAdapters()).toEqual([legacy])
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushMicrotasks()
+      expect(legacy.requestIdleRetirementMock).toHaveBeenCalledTimes(2)
+      expect(legacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+      expect(router.getLegacyAdapters()).toEqual([])
+    } finally {
+      router.dispose()
+    }
   })
 })

@@ -2,10 +2,14 @@ import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
 import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
 import type { Worktree } from '#shared/worktree/types'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
 import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
+import {
+  collectRepoConnectionIds,
+  collectRepoDisplayNames,
+  collectRepoRuntimeHostIds
+} from './workspace-attribution/resource-repo-lookups'
 import {
   resolveResourceFolderWorkspace,
   resolveResourceWorkspaceHost
@@ -31,10 +35,7 @@ import {
   sharedAgentProcessUsage,
   splitSnapshotByOwner
 } from './popover/resource-owner-split'
-import {
-  findAmbiguousWorktreeIds,
-  findDuplicateIds
-} from '../../../lib/workspace/ownership/unified-tab-host-ownership'
+import { findAmbiguousWorktreeIds } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
 import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
@@ -77,43 +78,15 @@ export function useResourceUsageDerivedModel({
   spaceScanReady: boolean
 }) {
   const t = useTranslate()
-  const repoDisplayNameById = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const repo of repos) {
-      const display = repo.displayName?.trim()
-      if (display) {
-        map.set(repo.id, display)
-      }
-    }
-    const ambiguousGroupIds = findDuplicateIds(projectGroups)
-    for (const group of projectGroups) {
-      if (!ambiguousGroupIds.has(group.id)) {
-        map.set(`folder-workspace:${group.id}`, group.name)
-      }
-    }
-    return map
-  }, [repos, projectGroups])
-
-  // Use execution-host metadata for SSH status; an absent sample cannot establish remoteness.
-  const repoConnectionIdById = useMemo(() => {
-    const map = new Map<string, string | null>()
-    for (const repo of repos) {
-      map.set(repo.id, repo.connectionId ?? null)
-    }
-    return map
-  }, [repos])
-
-  // Why: runtime-hosted repos have no local samples or killable sessions; their rows come only from that server's own samples.
-  const repoRuntimeHostIdById = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const repo of repos) {
-      const parsed = parseExecutionHostId(getRepoExecutionHostId(repo))
-      if (parsed?.kind === 'runtime') {
-        map.set(repo.id, parsed.id)
-      }
-    }
-    return map
-  }, [repos])
+  const repoDisplayNameById = useMemo(
+    () => collectRepoDisplayNames(repos, projectGroups),
+    [repos, projectGroups]
+  )
+  const repoConnectionIdById = useMemo(() => collectRepoConnectionIds(repos), [repos])
+  const repoRuntimeHostIdById = useMemo(
+    () => collectRepoRuntimeHostIds(repos, serverHostId),
+    [repos, serverHostId]
+  )
 
   const worktreeById = useMemo(
     () => new Map(allWorktrees.map((worktree) => [worktree.id, worktree])),

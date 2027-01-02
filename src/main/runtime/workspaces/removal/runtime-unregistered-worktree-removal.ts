@@ -112,17 +112,15 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }
     // The other repositories are still on disk even though this checkout is gone.
-    if (args.keepCompanionChanges) {
-      await assertStoredWorktreeCompanionsClean(
-        args.store,
-        target.id,
-        target.path,
-        args.force,
-        route.hostId,
-        args.allowUnverifiedPtyStop,
-        true
-      )
-    }
+    await assertStoredWorktreeCompanionsClean(
+      args.store,
+      target.id,
+      target.path,
+      args.force,
+      route.hostId,
+      args.allowUnverifiedPtyStop,
+      { checkForcedChanges: args.keepCompanionChanges }
+    )
     const gate = await args.acquireWatcherRemoval(target.path)
     let finalized = false
     try {

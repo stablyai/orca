@@ -29,8 +29,18 @@ import {
 } from '../../../shared/backend/backend-runtime-contract'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { canSendAgain, isPersonsAct, isRepeatableRead } from './backend-repeatable-reads'
+import {
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  coreIpcError,
+  lostAnswerReply
+} from '#shared/backend/backend-document-ipc'
+import {
+  answersLossAsValue,
+  canSendAgain,
+  isPersonsAct,
+  isRepeatableRead,
+  mayHaveBeenDone
+} from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -39,7 +49,10 @@ import {
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
 import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isFullTrustRendererSender } from '../renderer-requests/main-renderer-sender-trust'
+import {
+  isFullTrustRendererSender,
+  isRegisteredAppWindowSender
+} from '../renderer-requests/main-renderer-sender-trust'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { tagAgentStatusSnapshotForSender } from './backend-agent-status-routing'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
@@ -64,7 +77,14 @@ const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...WSL_HOST_HANDLER_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
-  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX)),
+  'fs:writeFile',
+  'fs:writeFileBytes',
+  'fs:deletePath',
+  'plugins:install',
+  'plugins:consent',
+  'plugins:setEnabled',
+  'plugins:resolveGitSource'
 ])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
@@ -132,6 +152,9 @@ export function createBackendCoreIpcForwarder(
     }
     if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
+    }
+    if (!isRegisteredAppWindowSender(event.sender)) {
+      throw new Error(`Core IPC call (${channel}) requires a registered Orca window`)
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
       return
@@ -305,8 +328,27 @@ export function createBackendCoreIpcForwarder(
           return { ok: true }
         }
       }
+      if (
+        dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        mayHaveBeenDone(channel, args[0])
+      ) {
+        if (answersLossAsValue(channel)) {
+          return lostAnswerReply
+        }
+        throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
+      }
       // Only a provision posted to the core may have allocated provider resources.
-      throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)
+      if (
+        channel === 'ephemeralVm:provision' &&
+        !dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error)
+      ) {
+        return { ok: false, error: error.message, stderr: '', stdout: '' }
+      }
+      throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)
@@ -319,7 +361,7 @@ export function createBackendCoreIpcForwarder(
     event: IpcMainEvent,
     args: unknown[]
   ): void => {
-    if (!isCurrentRenderer(event)) {
+    if (!isCurrentRenderer(event) || !isRegisteredAppWindowSender(event.sender)) {
       return
     }
     if (channel === 'agentStatus:listVerdicts' && event.sender !== mainWindowWebContents()) {

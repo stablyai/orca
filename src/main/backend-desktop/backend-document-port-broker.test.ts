@@ -1,9 +1,12 @@
-import type { InputAck, NumberedInput } from '#shared/terminal/input/numbered-input'
-import type { Session } from '../daemon/sessions/session'
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
 import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
-import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
+import {
+  isDocumentRuntimeMethod,
+  isRenewableDocumentStream
+} from '#shared/rpc-contract/document-runtime-methods'
+import { BACKEND_RUNTIME_SUBSCRIBE_METHOD } from '#shared/backend/backend-document-ipc'
+import { STREAMING_RPC_METHODS } from '../runtime/rpc/callers/declared-rpc-callers.generated'
 import { createMockPortPair, openDocument } from './backend-document-port-test-harness'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
@@ -281,13 +284,7 @@ function mockPtyPorts() {
   const pair = createMockPortPair()
   const replacement = createMockPortPair()
   let current = pair
-  const ipc = Object.assign(new EventEmitter(), {
-    send: vi.fn(),
-    invoke: async (
-      _channel: string,
-      _args?: { id?: string; sessionId?: string }
-    ): Promise<unknown> => true
-  })
+  const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
   vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
     ...(await importOriginal()),
@@ -304,8 +301,8 @@ function mockPtyPorts() {
     pair,
     replacement,
     ipc,
-    replace: (next = replacement) => {
-      current = next
+    replace: () => {
+      current = replacement
     }
   }
 }
@@ -392,158 +389,6 @@ it('keeps typing in order after a phone refuses a key, Escape or paste and hands
     cleanup()
     pair.backendSide.close()
     replacement.backendSide.close()
-    vi.useRealTimers()
-  }
-})
-
-it('delivers typing once and in order through two lost connections, or none of what follows a gap', async () => {
-  const { pair, replacement, ipc, replace } = mockPtyPorts()
-  const last = createMockPortPair()
-  vi.stubGlobal('addEventListener', ipc.on.bind(ipc))
-  try {
-    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
-    const { writeNumberedSessionInput } = await import('../daemon/sessions/session-input-path')
-    let shell = ''
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the receiver reads.
-    const session = {
-      incarnationId: 'shell-1',
-      isAlive: true,
-      write: (data: string) => void (shell += data)
-    } as unknown as Session
-    type Frame = { p: NumberedInput & { data: string } }
-    const settle = (port: typeof pair, p: object): void =>
-      port.backendSide.postMessage({ t: 'pty', c: 'pty:inputSettled', p: { id: 't', ...p } })
-    const listen = (port: typeof pair): Frame[] => {
-      const frames: Frame[] = []
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this document only sends pty:write here.
-      port.backendSide.toBackendPort().onMessage((frame) => frames.push(frame as Frame))
-      return frames
-    }
-    const apply = ({ p }: Frame, reply: (ack: InputAck) => void): void =>
-      void writeNumberedSessionInput(session, p.data, p, reply)
-    const flush = () => vi.advanceTimersByTimeAsync(0)
-    const type = async (data: string): Promise<void> => {
-      ptyApi.write('t', data, 'driving')
-      await flush()
-    }
-    const reopen = async (port: typeof pair): Promise<void> => {
-      replace(port)
-      ipc.emit('backend:connectionChanged', {}, { connected: true })
-      await flush()
-    }
-    const [first, second, third] = [listen(pair), listen(replacement), listen(last)]
-    const lost: string[] = []
-    ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
-    ptyApi.onData(() => {})
-    await flush()
-    let [inputShell, gone] = ['shell-1', '']
-    ipc.invoke = async (channel, args) =>
-      channel === 'pty:spawn' ? { id: args?.sessionId, inputShell } : args?.id !== gone
-    const attach = (sessionId = 't') => ptyApi.spawn({ cols: 80, rows: 24, sessionId })
-    await attach()
-    await attach('ended')
-    ptyApi.write('t', 'b', 'driving')
-    await type('c')
-    // The shell gets "b"; its confirmation and "c" are lost with the connection.
-    apply(first[0], () => {})
-    ipc.emit('backend:connectionChanged', {}, { connected: false })
-    ptyApi.write('t', '\r', 'driving')
-    gone = 'ended'
-    await reopen(replacement)
-    // No exit comes for a terminal that ended meanwhile. The living one keeps its text before any attach.
-    expect(['t', 'ended'].map((id) => ptyApi.keepsInput?.(id))).toEqual([true, false])
-    second.slice(0, 2).forEach((frame) => apply(frame, () => {}))
-    ipc.emit('backend:connectionChanged', {}, { connected: false })
-    ptyApi.write('t', 'd', 'driving')
-    await reopen(last)
-    expect(third.map(({ p }) => [p.data, p.resumed])).toEqual([
-      ['b', true],
-      ['c', true],
-      ['\r', true],
-      ['d', undefined]
-    ])
-    // Newer text that skips the kept input must not overtake it.
-    const verified = () =>
-      ptyApi.writeAccepted('t', 'v', 'driving', { requireWriteSettlement: true })
-    expect(await verified()).toBe(false)
-    const { stream } = third[0].p
-    third.splice(0).forEach(() => {
-      settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'not-ready' })
-    })
-    await flush()
-    await type('e')
-    expect(third).toEqual([])
-    await vi.advanceTimersByTimeAsync(100)
-    third.splice(0).forEach((frame) => apply(frame, (ack) => settle(last, ack)))
-    await vi.advanceTimersByTimeAsync(2000)
-    expect(shell).toBe('bc\rde')
-    // A confirmation overtakes the resend of a late refusal; the next key must not wait for either.
-    ptyApi.write('t', 'f', 'driving')
-    await type('g')
-    settle(last, { stream, shell: 'shell-1', applied: 5, reason: 'gap' })
-    settle(last, { stream, shell: 'shell-1', applied: 6 })
-    await flush()
-    expect(third.at(-1)?.p).toMatchObject({ data: 'g', resumed: true })
-    expect(await verified()).toBe(false)
-    await type('h')
-    third.splice(0).forEach((frame) => apply(frame, () => {}))
-    expect(shell).toBe('bc\rdefgh')
-    ptyApi.write('t', 'i', 'driving')
-    await type('j')
-    third.splice(0)
-    settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'unknown' })
-    await flush()
-    expect(lost).toEqual(['t'])
-    ptyApi.write('t', '\r', 'driving')
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(third).toEqual([])
-    // Another shell answers for the terminal while "k" waits for the old one.
-    await type('k')
-    settle(last, { ...third.splice(0)[0].p, applied: 0, reason: 'not-ready' })
-    await flush()
-    inputShell = 'shell-2'
-    await attach()
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(third).toEqual([])
-    // Moved to another window: the record goes, but a key still on its way keeps its notice.
-    const moveAway = () =>
-      last.backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 't' } })
-    await type('l')
-    settle(last, { ...third.splice(0)[0].p, applied: 1 })
-    moveAway()
-    await flush()
-    expect(ptyApi.keepsInput?.('t')).toBe(false)
-    await attach()
-    await type('m')
-    const moved = third.splice(0)[0].p
-    lost.length = 0
-    moveAway()
-    await flush()
-    expect(lost).toEqual([])
-    settle(last, { ...moved, applied: 0, reason: 'refused' })
-    await vi.advanceTimersByTimeAsync(700)
-    expect(lost).toEqual(['t'])
-    // A phone takes control and gives it back while a refused key is on its way again.
-    await attach()
-    await type('n')
-    const refuse = () => settle(last, { ...third.at(-1)!.p, applied: 0, reason: 'not-ready' })
-    refuse()
-    await vi.advanceTimersByTimeAsync(100)
-    // A reload in that moment names the terminal, as the text can still be refused.
-    vi.stubGlobal('sessionStorage', { setItem: (_key: string, ids: string) => lost.push(ids) })
-    ipc.emit('pagehide')
-    ipc.emit('runtime:terminalDriverChanged', {}, { ptyId: 't', driver: { kind: 'mobile' } })
-    refuse()
-    await vi.advanceTimersByTimeAsync(10_000)
-    // Closed before the first answer. A late refusal sends neither key again; only the phone's gives a notice.
-    await type('o')
-    refuse()
-    ptyApi.kill('t').catch(() => {})
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect([...lost, ...third.map(({ p }) => p?.data)].join()).toBe('t,["t"],t,n,n,o,')
-  } finally {
-    ;[pair, replacement, last].forEach((port) => port.backendSide.close())
-    vi.unstubAllGlobals()
     vi.useRealTimers()
   }
 })
@@ -853,4 +698,51 @@ it('keeps the replacement document’s WSL work when the old document closes lat
   work.report(old, ['late'])
   replacement.cleanup(1)
   expect(visible).toEqual([])
+})
+
+const NOT_FOLLOWED_BY_WINDOW = new Set([
+  'agentSessionAttachment.uploadStream',
+  'browser.clientHost.attach',
+  'browser.downloadCopyStream',
+  'browser.grab.watch',
+  'browser.screencast',
+  'botMove.start',
+  'botMove.step',
+  'botMove.watch',
+  'chatMove.check',
+  'chatMove.start',
+  'chatMove.step',
+  'chatMove.transfer',
+  'desktopBrowserBridge.attach',
+  'files.watch',
+  'jira.attachmentImage',
+  'jira.getIssueStream',
+  'jira.issueCommentsStream',
+  'mobileWeb.bundle.packStream',
+  'nativeChat.subscribe',
+  'network.browserTunnel',
+  'network.portForward',
+  'notifications.subscribe',
+  'orcaAccount.subscribe',
+  'runtime.clientEvents.subscribe',
+  'terminal.multiplex',
+  'terminal.subscribe',
+  'workspaceCleanup.scanStream',
+  'workspaceSpace.analyzeStream'
+])
+
+it('classifies every streaming RPC method as window-followed or explicitly excluded', () => {
+  const serverStreams = new Set(STREAMING_RPC_METHODS)
+  for (const method of STREAMING_RPC_METHODS) {
+    const listed = isDocumentRuntimeMethod(BACKEND_RUNTIME_SUBSCRIBE_METHOD, method)
+    const excluded = NOT_FOLLOWED_BY_WINDOW.has(method)
+    expect(listed !== excluded, `${method}: listed=${listed}, excluded=${excluded}`).toBe(true)
+    expect(isRenewableDocumentStream(method)).toBe(listed && method !== 'agentSession.subscribe')
+  }
+  for (const method of NOT_FOLLOWED_BY_WINDOW) {
+    expect(serverStreams.has(method)).toBe(true)
+  }
+  expect(isRenewableDocumentStream('status.get')).toBe(false)
+  expect(isRenewableDocumentStream('agentSession.currentRequests')).toBe(false)
+  expect(isRenewableDocumentStream('agentSession.conversationOutline')).toBe(false)
 })

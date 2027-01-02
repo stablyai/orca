@@ -2,11 +2,14 @@ import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { StatuslessAgentDiscoveryRetries } from './statusless-agent-mail-readiness'
 import type { PtyDeliveryHold } from './terminal-delivery-hold'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
+// Nothing announces that a full disk has room again, or that a locked database is free.
+const FAILED_WRITE_RETRY_MS = 30_000
 type Reserved = DeferredReservedTypesByMailbox
 
 type TerminalDeliveryRecheckHost = {
@@ -25,6 +28,9 @@ export class TerminalDeliveryRecheck {
   private readonly timersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly reservedByPtyId = new Map<string, Reserved | undefined>()
   private readonly textWatchesByPtyId = new Map<string, () => void>()
+  private readonly failedWritePtyIds = new Set<string>()
+  private failedWriteTimer: ReturnType<typeof setTimeout> | undefined
+  private databaseLocked = false
   readonly discoveryRetries = new StatuslessAgentDiscoveryRetries()
 
   constructor(private readonly host: TerminalDeliveryRecheckHost) {}
@@ -89,6 +95,29 @@ export class TerminalDeliveryRecheck {
     if (quietAt > Date.now()) {
       checkAfter(quietAt - Date.now() + 50)
     }
+  }
+
+  /** Offers this terminal its mail again after the database could not record an offer. */
+  retryFailedWrite(ptyId: string, error: unknown): void {
+    console.warn('[orchestration] could not record mail for a terminal', ptyId, error)
+    this.failedWritePtyIds.add(ptyId)
+    this.databaseLocked ||= isTransientSqliteContention(error)
+    this.failedWriteTimer ??= setTimeout(() => {
+      this.failedWriteTimer = undefined
+      this.databaseLocked = false
+      const ptyIds = [...this.failedWritePtyIds]
+      this.failedWritePtyIds.clear()
+      ptyIds.forEach((ptyId) => this.host.deliver(ptyId))
+    }, FAILED_WRITE_RETRY_MS)
+    this.failedWriteTimer.unref?.()
+  }
+
+  /** Each write to a locked database blocks for seconds, so one failure puts off every terminal's. */
+  waitsForLock(ptyId: string): boolean {
+    if (this.databaseLocked) {
+      this.failedWritePtyIds.add(ptyId)
+    }
+    return this.databaseLocked
   }
 
   arm(ptyId: string, reserved?: Reserved): void {
