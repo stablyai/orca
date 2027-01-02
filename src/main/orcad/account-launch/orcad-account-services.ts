@@ -90,6 +90,7 @@ export function createOrcadAccountServices(args: {
     statusBarVisibility: args.statusBarVisibility
   })
   args.registerCleanup(() => {
+    services.claudeRuntimeAuth.dispose()
     services.rateLimits.stop()
     args.setClaudeStatusLineListener(null)
   })

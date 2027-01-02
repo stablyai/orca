@@ -18,6 +18,10 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import {
+  watchClaudeProfileSettings,
+  type ClaudeProfileSettingsWatch
+} from './profiles/setup/claude-profile-settings-watch'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -31,6 +35,7 @@ export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
   private readonly wslRouter?: ClaudeWslProfileRouter
   private readonly dataRoot = getAppEnvironment().getPath('userData')
+  private readonly profileSettingsWatch: ClaudeProfileSettingsWatch
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -41,6 +46,12 @@ export class ClaudeRuntimeAuthService {
     this.router = new ClaudeProfileRouter({
       ...args,
       saveAccounts: (accounts) => store.updateSettings({ claudeManagedAccounts: accounts })
+    })
+    this.profileSettingsWatch = watchClaudeProfileSettings({
+      ready: this.router.envReady,
+      source: () => join(this.router.systemDefaultHome(), 'settings.json'),
+      accountHomes: () => this.router.accountHomes(),
+      getManagedAccounts: () => store.getSettings().claudeManagedAccounts
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -53,6 +64,10 @@ export class ClaudeRuntimeAuthService {
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })
+  }
+
+  dispose(): void {
+    this.profileSettingsWatch.dispose()
   }
 
   prepareForClaudeLaunch(
@@ -177,7 +192,9 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.profileSettingsWatch.removeAccount(accountId, () =>
+        this.router.removeAccount(accountId)
+      )
       return
     }
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
