@@ -154,6 +154,14 @@ export function publishBots(
   listeners.notify()
 }
 
+/** Keeps a bot its host just made, until a list read has it. */
+export function confirmNewBot(hostId: ExecutionHostId, bot: Bot): void {
+  const entry = entryOf(hostId)
+  if (entry && !entry.confirmed.some(({ id }) => id === bot.id)) {
+    entry.confirmed = [...entry.confirmed, bot]
+  }
+}
+
 /** Keeps what a call just changed on the host. Only its own `fields`: answers can land out of order. */
 export function confirmBotFields(
   { hostId, id }: BotRef,

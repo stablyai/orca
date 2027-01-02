@@ -27,6 +27,7 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
   confirmBotFields,
+  confirmNewBot,
   publishBots as publish,
   readBots,
   readBotThreadReplies,
@@ -349,6 +350,7 @@ export async function createBot(
   if (!listed.some((entry) => entry.id === bot.id)) {
     publish([...listed, bot], undefined, listedHostId)
   }
+  confirmNewBot(listedHostId, bot)
   await endUpdate()
   return stampBotHost(listedHostId, bot)
 }

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { removeBotTeamShare } from '@/components/bots/team-share/bot-team-share-rpc'
-import { readHostBots, updateBot } from './bot-catalog'
+import { createBot, readHostBots, updateBot } from './bot-catalog'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 
 const replies = vi.hoisted((): PromiseWithResolvers<{ bot: Bot }>[] => [])
@@ -80,4 +80,15 @@ it('keeps both saved changes when their answers land in reverse and the list can
   replies[2]!.reject(new Error('refused'))
   await expect(paused).rejects.toThrow('refused')
   expect(shown()).toMatchObject({ name: 'Renamed', github: null, members: [], paused: false })
+})
+
+it('resumes a bot made a moment ago when its pause is refused before any list read has it', async () => {
+  const made = createBot(hostId, { name: 'Fresh', agent: 'claude' })
+  await vi.waitFor(() => expect(replies).toHaveLength(1))
+  replies[0]!.resolve({ bot: { ...bot, id: 'bot-fresh', name: 'Fresh' } })
+  await made
+  const paused = updateBot({ hostId, id: 'bot-fresh' }, { paused: true })
+  replies[1]!.reject(new Error('refused'))
+  await expect(paused).rejects.toThrow('refused')
+  expect(readHostBots(hostId).find(({ id }) => id === 'bot-fresh')?.paused).toBe(false)
 })
