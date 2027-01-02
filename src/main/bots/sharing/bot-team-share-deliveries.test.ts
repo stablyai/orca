@@ -195,7 +195,7 @@ describe('a share its teammate declined', () => {
         undefined,
         undefined,
         undefined,
-        () => of ?? undefined
+        { everyoneOf: () => of ?? undefined }
       )
       return [bot?.sharedWithEveryoneOf, bot?.agentCard?.membersSeeOwnChats]
     }
