@@ -72,7 +72,7 @@ export function readPosixProcessRow(
 }
 
 /** Parses /proc/<pid>/stat; the comm field can hold spaces and parentheses, so cut past ") ". */
-export function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRow | null {
+function parseLinuxProcStat(pid: number, stat: string): ProviderProcessRow | null {
   const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ')
   const ppid = Number(fields[1])
   const pgid = Number(fields[2])

@@ -12,7 +12,11 @@ import {
 export const PROMPT_CARD_FOCUS_TARGET_SELECTOR =
   '[data-native-chat-prompt-card-focus-target]:not(:disabled)'
 
-export function focusPromptCard(card: HTMLElement): void {
+/** The card's field while it holds words typed as the answer. */
+const PROMPT_CARD_TYPED_WORDS_SELECTOR = '[data-native-chat-prompt-card-words]:not(:disabled)'
+
+/** For a new step: typed words leave the keys to the card, so the next arrow steps on. */
+export function focusPromptCardStep(card: HTMLElement): void {
   const target = card.querySelector<HTMLElement>(PROMPT_CARD_FOCUS_TARGET_SELECTOR)
   // Keys typed into a draft the card replaced must not press an answer.
   if (target && !(target instanceof HTMLButtonElement && replacesComposerMidDraft(card))) {
@@ -22,6 +26,17 @@ export function focusPromptCard(card: HTMLElement): void {
   }
   // A question card takes focus itself, so no option opens looking picked; it is the key sink.
   card.focus()
+}
+
+/** More keys belong to an answer that is being typed: a Space must not press a button, nor a digit pick an option. */
+export function focusPromptCard(card: HTMLElement): void {
+  const words = card.querySelector<HTMLElement>(PROMPT_CARD_TYPED_WORDS_SELECTOR)
+  // Keys meant for a draft the card replaced must not join the answer.
+  if (words && !replacesComposerMidDraft(card)) {
+    focusAtEnd(words, { preventScroll: true })
+  } else {
+    focusPromptCardStep(card)
+  }
 }
 
 /** Focus the shown card requesting it unless keep already names a control inside it; return false when ineligible. */
@@ -110,7 +125,8 @@ export function useNativeChatPromptCardFocus(
         : !shouldPreserveEditableFocus(active)) &&
       !active?.closest('[data-native-chat-find-bar], [data-queued-message-editor]')
     ) {
-      focusPromptCard(card)
+      const focus = stepChanged ? focusPromptCardStep : focusPromptCard
+      focus(card)
     }
   }, [cardRef, shouldFocus, step])
 }

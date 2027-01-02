@@ -12,6 +12,7 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 const ConnectorRefusal = lazyZodSchema(() =>
   ConnectorErrorResponse.extend({
     reason: z.string().max(64).optional().catch(undefined),
+    moveId: z.uuid().optional().catch(undefined),
     message: z
       .string()
       .max(500)
@@ -32,6 +33,8 @@ export type ConnectorFailure = {
   message?: string
   /** The cloud's tag for its refusal, e.g. `features` on a hello_required for a feature change. */
   reason?: string
+  /** A bot's move that has to end before this one. */
+  moveId?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
   /** Why a fetch got no answer: its net::ERR, TLS, DNS or socket code, or the name of a timeout or abort. */
@@ -170,14 +173,17 @@ export async function requestConnector<TSchema extends z.ZodType>(
     return unreachedAnswer(error)
   }
   if (!response.ok) {
-    const error = ConnectorRefusal.safeParse(await readJson(response))
-    return failure(
-      response.status,
-      error.success ? error.data.error : null,
-      parseRetryAfterHeaderMs(response.headers.get('retry-after'), CONNECTOR_MAX_RETRY_AFTER_MS),
-      error.success ? error.data.message : undefined,
-      error.success ? error.data.reason : undefined
-    )
+    const { data } = ConnectorRefusal.safeParse(await readJson(response))
+    return {
+      ...failure(
+        response.status,
+        data?.error ?? null,
+        parseRetryAfterHeaderMs(response.headers.get('retry-after'), CONNECTOR_MAX_RETRY_AFTER_MS),
+        data?.message,
+        data?.reason
+      ),
+      ...(data?.moveId ? { moveId: data.moveId } : {})
+    }
   }
   // Only the contract's success counts: 204 with no body for a no-content reader, else its JSON (a
   // 202 Accepted carries one too).

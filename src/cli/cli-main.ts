@@ -4,6 +4,10 @@ import {
   BOT_GH_COMMAND,
   BOT_GIT_CREDENTIAL_COMMAND
 } from '#shared/bots/connectors/bot-github-stand-in-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { AskSignIn } from './bot-github/bot-gh'
 import {
   findCommandSpec,
@@ -151,7 +155,25 @@ export async function runCliMain(
     // A local client only: the token names a session on this host.
     await adoptSessionToolCaller(process.env, async (token) =>
       tradeSessionToolToken(await loadLocalRuntimeClient(), token)
-    )
+    ).catch(async (error: unknown) => {
+      const command = parsed.commandPath.join(' ')
+      const code = cliErrorCode(error)
+      if (
+        (command === 'profile state exports' || command === 'profile state rollback') &&
+        code === 'session_tool_caller_unavailable'
+      ) {
+        const status = await loadLocalRuntimeClient()
+          .then(async (client) => (await client.getCliStatus()).result)
+          .catch(() => undefined)
+        if (status && !status.app.running && !status.runtime.reachable && !status.app.restarting) {
+          const message =
+            'This terminal belongs to an Orca chat, and Orca is closed, so it ran nothing.'
+          const nextStep = `Run 'orca ${command}' with the same options in your system's terminal app. If you use a custom Orca data folder, first set the ORCA_USER_DATA_PATH environment variable to it, or this acts on the default profile.`
+          throw new RuntimeClientError(code, message, { nextSteps: [nextStep] })
+        }
+      }
+      throw error
+    })
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
@@ -319,12 +341,15 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
-/** `gh` and git's credential helper in a bot's chat; their arguments are gh's and git's own. */
+/** `gh` and git's credential helper in the chats of a bot and its workers; their arguments are gh's and git's own. */
 async function runBotGitHub(argv: string[]): Promise<void> {
   try {
     const client = await loadLocalRuntimeClient()
-    const ask: AskSignIn = async (botToken, repository) =>
-      (await client.call('bots.github.signIn', { botToken, repository })).result
+    const botToken = readInjectedBotToken()
+    const ask: AskSignIn = async (repository) =>
+      botToken || readInjectedAgentSessionId()
+        ? (await client.call('bots.github.signIn', { botToken, repository })).result
+        : { as: 'computer' }
     if (argv[0] === BOT_GH_COMMAND) {
       const { runBotGh } = await import('./bot-github/bot-gh.js')
       process.exitCode = await runBotGh(argv.slice(1), ask)

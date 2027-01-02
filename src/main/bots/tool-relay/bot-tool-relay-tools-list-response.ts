@@ -147,6 +147,28 @@ async function streamNormalizedJsonResponse(
   res.end()
 }
 
+/** Keeps both ends of an event too big to parse: enough to tell which request it answers. */
+function createOversizedEventSample(remainingIds: Set<string | number>) {
+  let head: Buffer = Buffer.alloc(0)
+  let tail: Buffer = Buffer.alloc(0)
+  return {
+    start(buffered: Buffer[], next: Buffer): void {
+      head = Buffer.from(
+        (buffered.length > 0 ? Buffer.concat(buffered) : next).subarray(0, OVERSIZED_SAMPLE_BYTES)
+      )
+      tail = appendSampleTail(Buffer.alloc(0), next)
+    },
+    add(next: Buffer): void {
+      tail = appendSampleTail(tail, next)
+    },
+    finish(): void {
+      retireSampledRpcIds([head.toString('utf8'), tail.toString('utf8')], remainingIds)
+      head = Buffer.alloc(0)
+      tail = Buffer.alloc(0)
+    }
+  }
+}
+
 async function streamNormalizedSseResponse(
   res: ServerResponse,
   upstream: Response,
@@ -159,11 +181,12 @@ async function streamNormalizedSseResponse(
   const eventChunks: Buffer[] = []
   let eventSize = 0
   let skippingOversized = false
-  let oversizedHead: Buffer = Buffer.alloc(0)
-  let oversizedTail: Buffer = Buffer.alloc(0)
+  const oversized = createOversizedEventSample(remainingIds)
   let isFirstEvent = true
   const scanState: SseScanState = { afterCr: false, lineEnded: false, pendingTrailingLf: false }
 
+  const reserve = (): Promise<boolean> =>
+    withIoDeadline(signal, (s) => budget.reserveInitial(INITIAL_CHUNKED_RESERVE_BYTES, s))
   const flushEvent = async (raw: Buffer): Promise<void> => {
     const normalized = await normalizeSseEventAsync(raw, remainingIds, signal, isFirstEvent)
     isFirstEvent = false
@@ -173,31 +196,20 @@ async function streamNormalizedSseResponse(
   const flushOversizedStart = async (tail: Buffer): Promise<void> => {
     const parts = eventChunks.splice(0)
     eventSize = 0
-    oversizedHead = Buffer.from(
-      (parts.length > 0 ? Buffer.concat(parts) : tail).subarray(0, OVERSIZED_SAMPLE_BYTES)
-    )
-    oversizedTail = appendSampleTail(Buffer.alloc(0), tail)
+    oversized.start(parts, tail)
     for (const part of parts) {
       await writeChunk(res, part, signal, true)
     }
     budget.release()
     await writeChunk(res, tail, signal)
   }
-  const finishOversized = (): void => {
-    retireSampledRpcIds(
-      [oversizedHead.toString('utf8'), oversizedTail.toString('utf8')],
-      remainingIds
-    )
-    oversizedHead = Buffer.alloc(0)
-    oversizedTail = Buffer.alloc(0)
-  }
 
   try {
-    await withIoDeadline(signal, (s) => budget.reserveInitial(INITIAL_CHUNKED_RESERVE_BYTES, s))
+    await reserve()
     writeUpstreamHeaders(res, upstream)
     for (;;) {
       if (remainingIds.size > 0 && !skippingOversized && budget.held === 0) {
-        await withIoDeadline(signal, (s) => budget.reserveInitial(INITIAL_CHUNKED_RESERVE_BYTES, s))
+        await reserve()
       }
       const { done, value } = await readNextChunk(reader, signal, budget.held > 0)
       if (done) {
@@ -212,15 +224,13 @@ async function streamNormalizedSseResponse(
           break
         }
         if (!skippingOversized && budget.held === 0) {
-          await withIoDeadline(signal, (s) =>
-            budget.reserveInitial(INITIAL_CHUNKED_RESERVE_BYTES, s)
-          )
+          await reserve()
         }
         const boundaryEnd = findNextSseEventEnd(chunk, cursor, scanState)
         if (boundaryEnd === -1) {
           const tail = chunk.subarray(cursor)
           if (skippingOversized) {
-            oversizedTail = appendSampleTail(oversizedTail, tail)
+            oversized.add(tail)
             await writeChunk(res, tail, signal)
           } else if (budget.tryGrowForInput(eventSize + tail.length)) {
             eventChunks.push(Buffer.from(tail))
@@ -236,13 +246,13 @@ async function streamNormalizedSseResponse(
         cursor = boundaryEnd
         if (skippingOversized) {
           skippingOversized = false
-          oversizedTail = appendSampleTail(oversizedTail, segment)
-          finishOversized()
+          oversized.add(segment)
+          oversized.finish()
           await writeChunk(res, segment, signal)
         } else if (!budget.tryGrowForInput(eventSize + segment.length)) {
           isFirstEvent = false
           await flushOversizedStart(segment)
-          finishOversized()
+          oversized.finish()
         } else {
           const assembled =
             eventChunks.length === 0

@@ -44,16 +44,15 @@ export function useTextStarts(
   return [next, setStarts] as const
 }
 
-/** Whether `text`, edited from `first`, would replace a saved text other than the one it started from. */
+/** Whether an edited `text` would replace a saved text other than the one it started from. */
 export const replacesOtherText = (
   field: AutomationTextField,
   text: AutomationText,
-  first: AutomationText,
   saved: AutomationText,
   starts: TextStarts
 ): boolean =>
   starts[field] !== undefined &&
-  asSaved(text, field) !== asSaved(first, field) &&
+  asSaved(text, field) !== asSaved(saved, field) &&
   starts[field] !== draftTextHash(asSaved(saved, field))
 
 // Per draft row a mark `<field>:<hash of its typed text>:<start>` for each field, in the store's cache: a full
@@ -108,7 +107,7 @@ export function markTextStarts(
       ? [`${field}:${draftTextHash(kept[field])}:${start}`]
       : []
   })
-  marks.set(key, unread ? [...next, ...(marks.get(key) ?? [])] : next)
+  marks.set(key, unread ? [...next, ...(stored.get(key)?.split(' ') ?? [])] : next)
 }
 
 /** For once the draft row has landed, so its marks never go first. `unchanged`: it already held this text, whose

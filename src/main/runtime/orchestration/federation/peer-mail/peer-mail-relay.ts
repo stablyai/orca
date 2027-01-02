@@ -173,6 +173,12 @@ export class PeerMailRelay {
         if (unreachable) {
           break
         }
+        if (failures === 0) {
+          console.warn(
+            `[orchestration] Peer mail pull failed for ${environmentId}. Retrying.`,
+            error instanceof Error ? error.message : error
+          )
+        }
         failures += 1
         await new Promise<void>((resolve) => {
           setTimeout(resolve, federationRelayRetryDelayMs(failures)).unref?.()
@@ -288,6 +294,10 @@ export class PeerMailRelay {
         item.conversationId,
         Math.max(through.get(item.conversationId) ?? 0, item.sequence)
       )
+    }
+    if (through.size > 0) {
+      // An open card for what these answer reads them now.
+      this.runtime.parts.mail.notifyPeerMailReturned()
     }
     const pin = remoteRunLinks.remoteServerPin(server)
     const ack = await peerMailAcknowledgment(loop.db, pin, through, workerReports)

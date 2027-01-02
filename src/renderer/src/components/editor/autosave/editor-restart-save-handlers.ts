@@ -2,7 +2,8 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { canAutoSaveOpenFile, requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   flushPendingEditorBuffer,
@@ -28,6 +29,7 @@ export function createEditorRestartSaveHandlers({
 }: EditorRestartSaveHandlerOptions): {
   handleSaveDirtyFiles: (event: Event) => Promise<void>
   handlePrepareHotExit: (event: Event) => Promise<void>
+  handleCheckRestartLoss: (event: Event) => void
 } {
   const getLatestWritableContent = (file: OpenFile): string | null => {
     return store.getState().editorDrafts[file.id] ?? null
@@ -145,5 +147,16 @@ export function createEditorRestartSaveHandlers({
     }
   }
 
-  return { handleSaveDirtyFiles, handlePrepareHotExit }
+  const handleCheckRestartLoss = (event: Event): void => {
+    const state = store.getState()
+    // The saved session holds the text of edit tabs only. Without a draft, a paired host has the text.
+    for (const file of filesWithUnsavedEdits(state)) {
+      if (file.mode !== 'edit' && state.editorDrafts[file.id] !== undefined) {
+        event.preventDefault()
+        requestEditorFileClose(file.id)
+      }
+    }
+  }
+
+  return { handleSaveDirtyFiles, handlePrepareHotExit, handleCheckRestartLoss }
 }

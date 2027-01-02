@@ -143,7 +143,7 @@ export type WslMoveOrchestratorPorts = {
    * terminals, so it starts only then, and not while it would take projects from a relayed phone.
    * Cheap, no subprocess: it is asked on every automatic step.
    */
-  presence: () => WslMovePresence
+  presence: () => WslMovePresence | Promise<WslMovePresence>
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */
   preview: (
     distro: string,
@@ -160,7 +160,7 @@ export type WslMoveOrchestratorPorts = {
    */
   start: (
     distro: string,
-    stillWanted: () => boolean,
+    stillWanted: () => Promise<boolean>,
     /** The preview's mapped drives (refused if they map elsewhere by now) and what it showed moving. */
     fromPreview: Pick<WslMoveRequest, 'mappedDrives' | 'previewMoving'>,
     /** `user` for the user's own step (Move, Retry); any wake is `auto`. A failed `user` step holds the bridge online. */

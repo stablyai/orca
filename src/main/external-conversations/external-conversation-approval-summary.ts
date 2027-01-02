@@ -44,6 +44,32 @@ export function fenced(inner: string): string {
   return `${fence}\n${inner}\n${fence}`
 }
 
+const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
+
+/** The command stands before the words in a block, after them in plain text. */
+const inOrder = (words: string, detail: string, inBlock: boolean) =>
+  join(inBlock ? [detail, words] : [words, detail], '\n\n')
+
+/** Gives the words up to a third of the room and the command the rest; the last line says some are missing. */
+function cutSummary(
+  words: string,
+  { command, others }: { command: string; others: string },
+  inBlock: boolean
+): string {
+  // The line's room comes first, and the detail always stands on its own.
+  const room = CONNECTOR_PROMPT_LIMITS.maxTextBytes - Buffer.byteLength(PROMPT_CUT_LINE)
+  const detail = join([command, others], '\n')
+  const shape = inBlock ? fenced : closeBlock
+  const third = Math.floor(room / 3)
+  // Below -2, not even the text alone fits.
+  const beside = [detail, command]
+    .map((text) => Math.min(third, room - Buffer.byteLength(`\n\n${shape(text)}`)))
+    .find((budget) => budget >= -2)
+  const kept = fitPromptWords(words, detail ? (beside ?? third) : room)
+  const left = room - (kept ? Buffer.byteLength(`${kept}\n\n`) : 0)
+  return `${inOrder(kept, detail && fitPromptWords(detail, left, shape), inBlock)}${PROMPT_CUT_LINE}`
+}
+
 /** Builds a bounded approval summary. On markdown connectors a command stands in a block, exactly as it
  *  runs, and before the description: nothing open there can let it out. Plain on Telegram and iMessage. */
 export function formatConnectorApprovalSummary(
@@ -61,7 +87,6 @@ export function formatConnectorApprovalSummary(
   const inBlock = options.markdown && isCommand
   const command = shell?.rawCommand ?? (isCommand ? stored : stored.trim())
   const others = shell?.otherArguments ?? ''
-  const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
   // In a block the command stands anyway; elsewhere the description must have every sign of it.
   const sought = inBlock ? command.trim() : command
   const description = inBlock && written === sought ? '' : written
@@ -69,8 +94,6 @@ export function formatConnectorApprovalSummary(
   const has = at !== -1 && !inBlock
   const parts = [has ? '' : command, has && description.includes(others) ? '' : others]
   const under = join(parts, '\n')
-  const inOrder = (words: string, detail: string) =>
-    join(inBlock ? [detail, words] : [words, detail], '\n\n')
   // The command once more is the first thing to go when there is no room.
   const once =
     inBlock && at !== -1
@@ -79,22 +102,12 @@ export function formatConnectorApprovalSummary(
   for (const words of [description, once]) {
     const whole = inOrder(
       inBlock ? closeBlock(words) : words,
-      under && inBlock ? fenced(under) : under
+      under && inBlock ? fenced(under) : under,
+      inBlock
     )
     if (Buffer.byteLength(whole) <= CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
       return whole || undefined
     }
   }
-  // Words are missing from here on: the line's room comes first, and the detail always stands on its own.
-  const room = CONNECTOR_PROMPT_LIMITS.maxTextBytes - Buffer.byteLength(PROMPT_CUT_LINE)
-  const detail = join([command, others], '\n')
-  const shape = inBlock ? fenced : closeBlock
-  const third = Math.floor(room / 3)
-  // Below -2, not even the text alone fits.
-  const beside = [detail, command]
-    .map((text) => Math.min(third, room - Buffer.byteLength(`\n\n${shape(text)}`)))
-    .find((budget) => budget >= -2)
-  const words = fitPromptWords(once, detail ? (beside ?? third) : room)
-  const left = room - (words ? Buffer.byteLength(`${words}\n\n`) : 0)
-  return `${inOrder(words, detail && fitPromptWords(detail, left, shape))}${PROMPT_CUT_LINE}`
+  return cutSummary(once, { command, others }, inBlock)
 }

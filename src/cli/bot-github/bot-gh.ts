@@ -1,9 +1,8 @@
-// `gh` in a bot's chat whose computer has no gh sign-in: the real gh, with the Orca app's sign-in for
-// the one repository the command is about. Orca is asked at each command, so none is ever too old.
+// `gh` in a bot's chat that doesn't work with the computer's own sign-in: the real gh, with the account
+// connected to the bot, or the Orca app's sign-in for the one repository the command is about. Orca is asked at each command, so none is ever too old.
 import { runProcess, spawnProcess } from '@orca/process-host'
 import { fstatSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { BOT_GITHUB_DIR_ENV } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -17,7 +16,7 @@ import {
   printsSignIn
 } from './gh-command'
 
-export type AskSignIn = (botToken: string, repository: string | null) => Promise<BotGitHubSignIn>
+export type AskSignIn = (repository: string | null) => Promise<BotGitHubSignIn>
 
 // gh's own exit code for a command that needs a sign-in.
 const NEEDS_SIGN_IN = 4
@@ -25,16 +24,15 @@ const NEEDS_SIGN_IN = 4
 export async function runBotGh(given: readonly string[], ask: AskSignIn): Promise<number> {
   const args = commandFirst(given)
   const env = withoutStandIn(process.env)
-  const botToken = readInjectedBotToken()
   // A project's own token is what this bot was given for GitHub.
-  if (!botToken || env.GH_TOKEN || env.GITHUB_TOKEN || needsNoSignIn(args)) {
+  if (env.GH_TOKEN || env.GITHUB_TOKEN || needsNoSignIn(args)) {
     return await runGh(given, env)
   }
   const target = ghTarget(args, env, await folderRemote())
   if (target.kind === 'elsewhere') {
     return await runGh(given, env)
   }
-  const signIn = await ask(botToken, target.kind === 'repository' ? target.repository : null)
+  const signIn = await ask(target.kind === 'repository' ? target.repository : null)
   if (signIn.as === 'computer') {
     return await runGh(given, env)
   }
@@ -45,11 +43,12 @@ export async function runBotGh(given: readonly string[], ask: AskSignIn): Promis
     return refuse('gh and git are signed in for this bot; the sign-in itself is not shown.')
   }
   const inputs = new ReadInputs()
-  if (onlyAPersonMay(args, (file) => inputs.read(file))) {
+  // A connected account is a person's own, or one the team chose.
+  if (signIn.as === 'app' && onlyAPersonMay(args, (file) => inputs.read(file))) {
     return refuse(PERSON_ONLY)
   }
   return await inputs.handOn(given, (again, input) =>
-    runGh(again, { ...env, ...appEnv(signIn.token) }, input)
+    runGh(again, { ...env, ...signedInEnv(signIn.token) }, input)
   )
 }
 
@@ -59,7 +58,7 @@ function refuse(message: string): number {
 }
 
 /** gh's own folder for these, so that no setting or alias of the person's changes the command. */
-function appEnv(token: string): NodeJS.ProcessEnv {
+function signedInEnv(token: string): NodeJS.ProcessEnv {
   const root = process.env[BOT_GITHUB_DIR_ENV]
   return {
     GH_TOKEN: token,

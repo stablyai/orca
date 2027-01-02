@@ -5,10 +5,11 @@ import { errorMessage } from '#shared/errors/error-message'
 export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: string }
 
 /** A frame the active subscription received for its selected workspace: the host's tab ids in it. */
-export type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
+type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
 
 const refusalListeners = new Set<(refused: SessionTabsStreamWorkspace) => void>()
-const failedStreams = new Set<string>()
+/** A workspace whose last read failed, and whether a new read has started since; a frame clears it. */
+const failedStreams = new Map<string, 'failed' | 'retrying'>()
 const failureListeners = createListenerSet()
 const frameListeners = new Set<(frame: SessionTabsStreamFrame) => void>()
 
@@ -38,16 +39,27 @@ export function noteSessionTabsStreamRefused(refused: SessionTabsStreamWorkspace
   }
 }
 
-/** Whether this workspace's last read failed; its next frame clears it. */
-export function hasSessionTabsStreamFailed(environmentId: string, worktreeId: string): boolean {
-  return failedStreams.has(streamKey(environmentId, worktreeId))
+/** After a failed read, until the next frame: 'retrying' once a new read has started. */
+export function sessionTabsStreamFailure(
+  environmentId: string,
+  worktreeId: string
+): 'failed' | 'retrying' | undefined {
+  return failedStreams.get(streamKey(environmentId, worktreeId))
 }
 
 export const subscribeSessionTabsStreamFailures = failureListeners.subscribe
 
 export function noteSessionTabsStreamFailed(failed: SessionTabsStreamWorkspace): void {
-  failedStreams.add(streamKey(failed.environmentId, failed.worktreeId))
+  failedStreams.set(streamKey(failed.environmentId, failed.worktreeId), 'failed')
   failureListeners.notify()
+}
+
+export function noteSessionTabsStreamStarted(started: SessionTabsStreamWorkspace): void {
+  const key = streamKey(started.environmentId, started.worktreeId)
+  if (failedStreams.has(key)) {
+    failedStreams.set(key, 'retrying')
+    failureListeners.notify()
+  }
 }
 
 export function onSessionTabsStreamFrame(

@@ -10,6 +10,22 @@ import { splitPathHeadForElision } from '@/lib/path-display/path-head-elision'
 import { COMBOBOX_MENU_ROW } from '../type-ahead/type-ahead-combobox-styles'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
 
+/** Every row keeps the check's place, so shortcuts line up whichever project is current. */
+export function ProjectRowTrailing({
+  current,
+  children
+}: {
+  current: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span className="flex h-4 shrink-0 items-center gap-1.5">
+      {children}
+      <Check className={cn('size-3.5', !current && 'invisible')} />
+    </span>
+  )
+}
+
 /** Identity mark shared by the field and every row, so a project reads the same in both. */
 export function ProjectOptionMark({
   option
@@ -205,8 +221,7 @@ export function ChatOption({
         <MessageCircle className="size-3.5" />
       </span>
       <span className="flex-1">{t('agentPicker.surfaceChat', 'Chat')}</span>
-      {shortcut}
-      {current ? <Check className="size-3.5" /> : null}
+      <ProjectRowTrailing current={current}>{shortcut}</ProjectRowTrailing>
     </div>
   )
 }

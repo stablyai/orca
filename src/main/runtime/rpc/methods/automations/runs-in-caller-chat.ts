@@ -124,7 +124,10 @@ export async function whoAsks(
   if (teammate && botId) {
     return whomByAccess(context.runtime, botId, [teammate])
   }
-  if (isPersonRpcCaller(context) || context.pairedDeviceId !== undefined) {
+  if (
+    isPersonRpcCaller(context) ||
+    (context.pairedDeviceId !== undefined && !isAgentRpcCaller(context.caller))
+  ) {
     return undefined
   }
   const { runtime, orchestrationCompatibilityEvidence: terminal } = context
@@ -164,7 +167,7 @@ export async function withWhomItIsFor(
 }
 
 const isOnTeam = ({ runtime }: RpcContext, { botId }: AutomationBotTarget): boolean =>
-  runtime.parts.bots.records.shareRoles.teamOf(botId) !== undefined
+  runtime.parts.bots.records.shareRoles.hasMembers(botId)
 
 /** Who asks to change what an automation does, or to delete it: refused for someone who may only ask,
  *  unless it is theirs. */

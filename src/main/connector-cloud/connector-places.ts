@@ -32,7 +32,10 @@ import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
 import type { ExternalConversationBot } from '#shared/connectors/external-conversation-link'
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
-import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
+import {
+  ConnectorBotShareSchema,
+  type ConnectorBotShare
+} from '#shared/connectors/connector-share-contract'
 import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
 import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -103,9 +106,12 @@ function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
 }
 
 // Only an agent the hello lists as shared: nobody else is shown it.
-function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
-  const agentCard = sharedWith(bot.shares).sharedWith ? agentCardOf(bot, google) : undefined
-  return agentCard ? { agentCard } : {}
+function cardField(bot: Bot, google: boolean, hasMembers: boolean): { agentCard?: AgentCard } {
+  const agentCard: AgentCard = {
+    ...agentCardOf(bot, google),
+    ...(hasMembers ? { membersSeeOwnChats: true } : {})
+  }
+  return sharedWith(bot.shares).sharedWith && Object.keys(agentCard).length > 0 ? { agentCard } : {}
 }
 
 const DROPPABLE_SOURCES: ReadonlySet<string | undefined> = new Set(['teams', 'discord', 'github'])
@@ -123,6 +129,13 @@ function withinBotBudget(bot: ConnectorBot): ConnectorBot {
   return { ...bot, sharedAppWorkspaces: workspaces }
 }
 
+type ConnectorBotPeople = {
+  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
+  everyoneOf?: (botId: string) => string | undefined
+  /** Whether somebody is a Member of a shared bot, with or without a team. */
+  someMember?: (botId: string) => boolean
+}
+
 /**
  * The bots on this machine as a hello lists them, cut to the contract's caps so one never voids the hello.
  * A bot on GitHub is there in each of the account's installations but those its owner removed.
@@ -138,8 +151,7 @@ export function connectorBots(
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false,
-  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
-  everyoneOf: (botId: string) => string | undefined = () => undefined
+  { everyoneOf, someMember }: ConnectorBotPeople = {}
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -302,9 +314,13 @@ export function connectorBots(
         ...teamsCompanies(bot)
       ],
       ...sharedWith(bot.shares),
-      ...everyoneField(bot, everyoneOf(bot.id)),
+      ...everyoneField(bot, everyoneOf?.(bot.id)),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id))
+      ...cardField(
+        bot,
+        googleWorks(bot.id),
+        everyoneOf?.(bot.id) !== undefined || someMember?.(bot.id) === true
+      )
     }))
     .map(withinBotBudget)
 }

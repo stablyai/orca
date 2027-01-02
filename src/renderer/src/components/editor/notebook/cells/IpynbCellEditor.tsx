@@ -68,6 +68,8 @@ type IpynbCellSourceProps = {
   source: string
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
+  /** The open editor's caret and scroll just before its cell last changed. */
+  viewStateRef: RefObject<editor.ICodeEditorViewState | null>
   onActivate: () => void
   onDeactivate: () => void
   onChange: (source: string) => void
@@ -123,7 +125,8 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
       {editing ? (
         <IpynbSourceEditor
           {...props}
-          press={press}
+          // Why: with a caret to restore, this press is an old one, from another cell at this position.
+          press={editing.viewState ? null : press}
           onEscape={() => {
             leftByEscapeRef.current = true
             onDeactivate()
@@ -220,6 +223,7 @@ function IpynbSourceEditor({
   source,
   editing,
   editorRef,
+  viewStateRef,
   press,
   onDeactivate,
   onEscape,
@@ -251,6 +255,14 @@ function IpynbSourceEditor({
   useLayoutEffect(() => {
     monaco.editor.setTheme(monacoTheme)
   }, [monacoTheme])
+
+  // Why: declared first, so its cleanup runs before the editor is disposed or takes another cell's text.
+  useLayoutEffect(
+    () => () => {
+      viewStateRef.current = editorRef.current?.saveViewState() ?? null
+    },
+    [cell, editorRef, viewStateRef]
+  )
 
   // Create before paint to avoid placeholders and guessed caret geometry; retain the model and undo history across external reloads.
   useLayoutEffect(() => {
