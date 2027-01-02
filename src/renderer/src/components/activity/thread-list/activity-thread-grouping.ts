@@ -23,6 +23,10 @@ import {
 import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
 import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getProjectGroupHeaderKey } from '#shared/sidebar-list/sections/group-keys'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 
 function activityStatusRank(thread: AgentPaneThread): number {
   return AGENT_LIST_STATUS_RANK[activityThreadStatusId(thread)]
@@ -79,6 +83,76 @@ export function buildActivityThreadGroups(
     return groups
   }
   return groups.sort((a, b) => activityStatusRank(a.threads[0]) - activityStatusRank(b.threads[0]))
+}
+
+type ActivitySection = { group: ActivityThreadGroup; children: ActivitySection[] }
+
+/** Project headings under the project groups the Projects list has, each heading placed at its newest row. */
+export function buildActivityProjectGroups(
+  threads: readonly AgentPaneThread[],
+  projectGroups: readonly ProjectGroup[],
+  t?: Translate
+): ActivityThreadGroup[] {
+  const projectGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
+  const roots: ActivitySection[] = []
+  const sections = new Map<string, ActivitySection>()
+  const sectionOf = (
+    heading: { key: string; label: string },
+    parent: ActivitySection | null
+  ): ActivitySection => {
+    const known = sections.get(heading.key)
+    if (known) {
+      return known
+    }
+    const ancestorKeys = parent && [...(parent.group.ancestorKeys ?? []), parent.group.key]
+    const section: ActivitySection = {
+      group: { ...heading, threads: [], ...(ancestorKeys ? { ancestorKeys } : {}) },
+      children: []
+    }
+    sections.set(heading.key, section)
+    ;(parent?.children ?? roots).push(section)
+    return section
+  }
+  const projectGroupSection = (
+    id: string | null | undefined,
+    below: readonly string[] = []
+  ): ActivitySection | null => {
+    const group = id ? projectGroupsById.get(id) : undefined
+    // `below` stops a malformed parent cycle.
+    if (!group || isThreadHomeRequestOrGroup(group.id) || below.includes(group.id)) {
+      return null
+    }
+    const key = getProjectGroupHeaderKey(group.id)
+    return (
+      sections.get(key) ??
+      sectionOf(
+        { key, label: group.name },
+        projectGroupSection(group.parentGroupId, [...below, group.id])
+      )
+    )
+  }
+  for (const thread of threads) {
+    // A folder workspace has no project of its own, so it sits in the project group itself.
+    const section =
+      (thread.repo
+        ? null
+        : projectGroupSection(projectGroupIdFromRepoId(thread.worktree.repoId))) ??
+      sectionOf(
+        getActivityThreadGroup(thread, 'project', t),
+        projectGroupSection(thread.repo?.projectGroupId)
+      )
+    section.group.threads.push(thread)
+  }
+  return roots.flatMap(flattenActivitySection)
+}
+
+function flattenActivitySection({ group, children }: ActivitySection): ActivityThreadGroup[] {
+  const nested = children.flatMap(flattenActivitySection)
+  if (nested.length === 0) {
+    return [group]
+  }
+  const nestedThreadCount = nested.reduce((sum, { threads }) => sum + threads.length, 0)
+  return [{ ...group, nestedThreadCount }, ...nested]
 }
 
 function buildThreadSearchText(thread: AgentPaneThread): string {

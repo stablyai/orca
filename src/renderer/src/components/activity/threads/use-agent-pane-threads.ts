@@ -29,6 +29,7 @@ import {
 import {
   createActivityThreadSearchMatcher,
   buildActivityThreadGroups,
+  buildActivityProjectGroups,
   isActivitySearchQueryTooLarge
 } from '../thread-list/activity-thread-grouping'
 import type {
@@ -279,10 +280,15 @@ export function useAgentPaneThreads(args: {
     [allThreads, showChildAgents, hiddenChildAgentPaneKeys, effectiveSelectedPaneKey, badgeOnly]
   )
 
-  const visibleThreadGroups = useMemo(
-    () => (badgeOnly ? EMPTY_GROUPS : buildActivityThreadGroups(visibleThreads, groupBy)),
-    [visibleThreads, groupBy, badgeOnly]
-  )
+  const { projectGroups } = storeData
+  const visibleThreadGroups = useMemo(() => {
+    if (badgeOnly) {
+      return EMPTY_GROUPS
+    }
+    return groupBy === 'project'
+      ? buildActivityProjectGroups(visibleThreads, projectGroups)
+      : buildActivityThreadGroups(visibleThreads, groupBy)
+  }, [visibleThreads, groupBy, badgeOnly, projectGroups])
 
   return {
     storeData,

@@ -4,6 +4,10 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
+import {
+  MAX_PROJECT_GROUP_HEADER_DEPTH,
+  PROJECT_GROUP_HEADER_INDENT
+} from '@/components/sidebar/worktree-list/rows/indentation'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import {
   formatAbsoluteDate,
@@ -107,6 +111,11 @@ export function ActivityStatusGroupHeader({
         isInteractive && 'cursor-pointer hover:bg-accent/60 hover:text-foreground',
         className
       )}
+      style={{
+        marginLeft:
+          Math.min(group.ancestorKeys?.length ?? 0, MAX_PROJECT_GROUP_HEADER_DEPTH) *
+          PROJECT_GROUP_HEADER_INDENT
+      }}
     >
       {group.state ? (
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
@@ -117,7 +126,7 @@ export function ActivityStatusGroupHeader({
         {group.label}
       </span>
       <span className="rounded-full border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-foreground/80 shadow-xs">
-        {group.threads.length}
+        {group.threads.length + (group.nestedThreadCount ?? 0)}
       </span>
       <ChevronDown
         className={cn(

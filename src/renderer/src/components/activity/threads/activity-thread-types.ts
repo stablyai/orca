@@ -68,6 +68,10 @@ export type ActivityThreadGroup = {
   label: string
   state?: AgentDotState
   threads: AgentPaneThread[]
+  /** Project groups this heading sits under, outermost first; folding any of them hides it. */
+  ancestorKeys?: readonly string[]
+  /** Rows under the headings nested in this one. */
+  nestedThreadCount?: number
 }
 
 export type ActivityTerminalPortalReadiness = {

@@ -21,6 +21,9 @@ export function buildActivityVirtualItems(args: {
 }): ActivityVirtualItemDescriptor[] {
   const items: ActivityVirtualItemDescriptor[] = []
   for (const group of args.groups) {
+    if (group.ancestorKeys?.some((key) => args.collapsedGroupKeys.has(key))) {
+      continue
+    }
     if (args.groupBy !== 'none') {
       items.push({ type: 'header', group })
       if (args.collapsedGroupKeys.has(group.key)) {
