@@ -8,16 +8,21 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
+import { BotWishPage } from '../wishes/BotWishPage'
 import { BotItemView } from './BotItemView'
 import { BotItemOfflineContext } from './bot-item-offline-context'
-import { BotItemSnoozeScope } from './BotItemSnooze'
-import { BotItemStatusNoteScope } from './BotItemStatusNoteDialog'
-import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
-import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
+import { BotItemSnoozeScope } from './status/BotItemSnooze'
+import { BotItemStatusNoteScope } from './status/BotItemStatusNoteDialog'
+import type { BotItemCommentBoxHandle } from './comments/use-bot-item-comment-box-handle'
+import {
+  canBotItemPaneTakeFocus,
+  handleBotItemPaneKeyDown
+} from './comments/bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
-import { BotItemsReadFailed } from './BotItemsReadFailed'
+import { BotItemsReadFailed } from './list/BotItemsReadFailed'
 import { BotAvatar } from '../avatars/BotAvatar'
 import type { BotItemRestoreResult, BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
@@ -55,6 +60,7 @@ export function BotItemPane({
   named?: boolean
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 }): React.JSX.Element {
+  const wishId = botWishIdOf(uid)
   // Suppress auto-focus throughout a cold restore so reopening after restart never steals focus from chat.
   const takeFocus = useLatestHandler(() => !walk.coldPhase && canBotItemPaneTakeFocus())
   return (
@@ -62,18 +68,22 @@ export function BotItemPane({
       {(slots) => (
         <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
           <BotItemSnoozeScope>
-            <BotItemView
-              bot={bot}
-              uid={uid}
-              listed={listed}
-              takeFocus={takeFocus}
-              commentRef={slots.comment}
-              nav={slots.nav}
-              onShown={slots.onShown}
-              onLoading={slots.onLoading}
-              onGone={walk.markGone}
-              onColdRestoreOutcome={onColdRestoreOutcome}
-            />
+            {wishId ? (
+              <BotWishPage bot={bot} id={wishId} onRestored={onColdRestoreOutcome} />
+            ) : (
+              <BotItemView
+                bot={bot}
+                uid={uid}
+                listed={listed}
+                takeFocus={takeFocus}
+                commentRef={slots.comment}
+                nav={slots.nav}
+                onShown={slots.onShown}
+                onLoading={slots.onLoading}
+                onGone={walk.markGone}
+                onColdRestoreOutcome={onColdRestoreOutcome}
+              />
+            )}
           </BotItemSnoozeScope>
         </BotItemStatusNoteScope>
       )}

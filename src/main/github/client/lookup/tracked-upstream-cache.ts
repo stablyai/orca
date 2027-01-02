@@ -1,10 +1,10 @@
-import type { GitReviewBranchSourceResolver } from '../../../../shared/git/remotes/git-review-branch-source'
-import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitReviewBranchSourceResolver } from '#shared/git/remotes/git-review-branch-source'
+import { splitRemoteBranchName } from '#shared/git/remotes/git-remote-branch-name'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { readLocalGitConfigSignature } from '../../repositories/local-git-config-signature'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { predictLocalGitRunsIn } from '../../../git/command-runner/host-routing/git-runs-in'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 export type TrackedUpstreamBranch = {
   remoteName: string
   branchName: string
@@ -13,7 +13,7 @@ export type TrackedUpstreamBranch = {
 export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS = 30_000
 
 // Keyed per worktree route: linked worktrees can differ in effective config (config.worktree, onbranch includes).
-export const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
+const TRACKED_UPSTREAM_SNAPSHOT_CACHE_MAX_ENTRIES = 512
 
 export type TrackedUpstreamSnapshot = {
   expiresAt: number
@@ -87,7 +87,7 @@ export function finishTrackedUpstreamSnapshotProbe(cacheKey: string, generation:
   }
 }
 
-export function pruneTrackedUpstreamSnapshotCache(now: number): void {
+function pruneTrackedUpstreamSnapshotCache(now: number): void {
   for (const [cacheKey, cached] of trackedUpstreamSnapshotCache) {
     if (cached.expiresAt <= now) {
       trackedUpstreamSnapshotCache.delete(cacheKey)

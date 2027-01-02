@@ -55,7 +55,7 @@ function validateReviews(rows: unknown[], branch: string): GitLabBranchReview[] 
   return rows
 }
 
-export function isActiveGitLabReview(review: GitLabBranchReview): boolean {
+function isActiveGitLabReview(review: GitLabBranchReview): boolean {
   return review.state === 'opened' || review.state === 'locked'
 }
 
@@ -94,7 +94,7 @@ export function createGitLabBranchDiscovery(args: {
       ;({ stdout } = await glabExecFileAsync(
         [
           'api',
-          ...glabHostnameArgs(args.project, args.connectionId),
+          ...glabHostnameArgs(args.project, args.repoPath, args.connectionId, args.localGitOptions),
           `${endpoint}?${ordered(branch)}&source_project_id=${args.sourceProjectId}&state=${state}&per_page=${limit}`
         ],
         glabProjectExecOptions(args.repoPath, args.project, args.connectionId, args.localGitOptions)

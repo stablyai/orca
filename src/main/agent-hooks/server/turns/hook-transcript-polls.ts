@@ -21,7 +21,7 @@ import type { LocalHookAdmission } from '../ingest/local-hook-admission'
 import { retainTmuxHookWriterTopology } from '../rows/cli-writer-observation'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
-export const CODEX_SUBAGENT_POLL_MS = 1_000
+const CODEX_SUBAGENT_POLL_MS = 1_000
 
 type TranscriptPoll = {
   source: AgentHookSource
@@ -191,9 +191,17 @@ export class HookTranscriptPolls {
   ): void {
     const { source, body, original } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.state, paneKey) : undefined
+    const agentTypeOverride =
+      original.payload.agentType !== source ? original.payload.agentType : undefined
     const normalized = codexReads
       ? pollCodexTranscriptStatus(this.state, original, body, this.host.env(), codexReads)
-      : normalizeHookPayload(this.state, source, body, this.host.env())
+      : normalizeHookPayload(
+          this.state,
+          source,
+          body,
+          this.host.env(),
+          agentTypeOverride ? { agentTypeOverride } : undefined
+        )
     if (!normalized) {
       return
     }

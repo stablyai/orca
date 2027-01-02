@@ -1,7 +1,12 @@
+import { realpath } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { resolveSelectedCheckoutCanonicalPath } from './project-realpath-identity'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
+
+vi.mock('node:fs/promises', { spy: true })
 
 const { fromRecords, gitCommands } = vi.hoisted(() => {
   const gitCommands: string[] = []
@@ -43,4 +48,24 @@ it('lists a Windows project from its records instead of asking Git to look into 
   fromRecords.mockResolvedValue(rows)
   expect(await listRegisteredWorktreeCatalog('C:\\repo')).toEqual(rows)
   expect(gitCommands).not.toContain('worktree')
+})
+
+it('skips realpath on WSL UNC and mapped-drive repos for canonical checkout path', async () => {
+  vi.mocked(realpath).mockClear()
+  const rows: Pick<GitWorktreeInfo, 'path'>[] = [{ path: 'C:\\other-worktree' }]
+  lastKnownWslMappedDrives.set('Z', { share: '\\\\wsl.localhost\\Ubuntu\\home', at: 0 })
+  try {
+    expect(
+      await resolveSelectedCheckoutCanonicalPath(
+        { path: '//wsl.localhost/Ubuntu/home/me/repo' },
+        rows
+      )
+    ).toBeUndefined()
+    expect(
+      await resolveSelectedCheckoutCanonicalPath({ path: 'Z:\\home\\me\\repo' }, rows)
+    ).toBeUndefined()
+    expect(realpath).not.toHaveBeenCalled()
+  } finally {
+    lastKnownWslMappedDrives.delete('Z')
+  }
 })

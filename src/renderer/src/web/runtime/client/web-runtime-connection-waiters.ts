@@ -1,4 +1,4 @@
-import { withRemoteRuntimeConnectionHint } from '../../../../../shared/remote-runtime/remote-runtime-connection-hint'
+import { withRemoteRuntimeConnectionHint } from '#shared/remote-runtime/remote-runtime-connection-hint'
 import { createWebRuntimeTransportError } from './web-runtime-client-error'
 import type { WebRuntimeConnectionState } from './web-runtime-connection-frame-router'
 
@@ -48,7 +48,8 @@ export class WebRuntimeConnectionWaiters {
             withRemoteRuntimeConnectionHint(
               'Timed out while connecting to the remote Orca runtime.',
               this.options.endpoint
-            )
+            ),
+            { requestSent: false }
           )
         )
       }, timeoutMs)

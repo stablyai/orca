@@ -3,7 +3,7 @@ import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { FOLDER_WORKSPACE_PATH_STATUS_TTL_MS } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import { FOLDER_WORKSPACE_PATH_STATUS_TTL_MS } from '#shared/folder-workspaces/folder-workspace-path-status'
 import type { AppState } from '@/store/types'
 import { readFolderWorkspacePathStatus } from '@/store/folder-workspaces/folder-workspace-path-status-read'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -12,7 +12,7 @@ import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { canUseChangesModeForFile } from './editor-panel-file-mode'
 
 type FolderGitMarker = { key: string; path: string; runtimeEnvironmentId: string | null }
@@ -22,7 +22,7 @@ type FolderGitMarker = { key: string; path: string; runtimeEnvironmentId: string
 const folderGitMarkerStore = createStore<Readonly<Record<string, boolean>>>(() => ({}))
 
 /** The tab's Changes root, with its trailing separator, when it belongs to a folder workspace. */
-export function folderGitRoot(file: OpenFile): string | null {
+function folderGitRoot(file: OpenFile): string | null {
   if (parseWorkspaceKey(file.worktreeId)?.type !== 'folder' || !canUseChangesModeForFile(file)) {
     return null
   }

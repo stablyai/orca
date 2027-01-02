@@ -1,9 +1,9 @@
-import { buildProcessBoundaryGround } from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildProcessBoundaryGround } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import {
   closesAppOsc133Zone,
   withOsc133Output
-} from '../../../shared/terminal/output/terminal-osc133-command-finished'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+} from '#shared/terminal/output/terminal-osc133-command-finished'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import { TerminalArmedInputModes } from './terminal-armed-input-modes'
 import { TerminalShellPromptPhase } from './terminal-shell-prompt-phase'
 
@@ -25,13 +25,20 @@ const FULL_RESET = /\x1bc/
 // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
 const MODIFY_OTHER_KEYS = /\x1b\[>4(?:;([0-9]*))?m|\x9b>4(?:;([0-9]*))?m/
 
-// Groups: 1 OSC payload; 2–5 private mode; 6–9 kitty prefix/params; 10–11 XTMODKEYS level.
-const SEQUENCE_RE = new RegExp(
-  [LIFECYCLE_OSC, PRIVATE_MODE, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS]
-    .map((re) => re.source)
-    .join('|'),
-  'g'
-)
+function lifecyclePattern(privateModes: RegExp, flags = ''): RegExp {
+  return new RegExp(
+    [LIFECYCLE_OSC, privateModes, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS]
+      .map((re) => re.source)
+      .join('|'),
+    flags
+  )
+}
+
+// Groups: 1 OSC payload, 2–5 private mode, 6–9 kitty prefix/params, 10–11 XTMODKEYS level.
+const SEQUENCE_RE = lifecyclePattern(PRIVATE_MODE, 'g')
+// Sync frames and cursor visibility cannot change shell ownership or arm an input mode.
+// oxlint-disable-next-line no-control-regex -- VT control prefixes
+const MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/)
 
 export type ShellLifecycleScanEvents = {
   /** Chunk index after a suspected-death OSC 133;D; the caller must refeed the unconsumed remainder. */
@@ -129,6 +136,10 @@ export class TerminalShellLifecycleScanner {
     const previousTailLength = this.scanTail.length
     const input = previousTailLength === 0 ? chunk : this.scanTail + chunk
     this.scanTail = this.extractScanTail(input)
+    // A private mode can still break adjacent OSC 133 markers.
+    if (!this.adjacentMarkers && !MAY_CHANGE_STATE.test(input)) {
+      return events
+    }
     // The shared regex is safe because scan() is synchronous and never re-enters.
     SEQUENCE_RE.lastIndex = 0
     let match: RegExpExecArray | null
@@ -245,7 +256,8 @@ export class TerminalShellLifecycleScanner {
     this.ownerState = undefined
   }
 
-  private extractScanTail(input: string): string {
+  private extractScanTail(chunk: string): string {
+    const input = retainableTailWindow(chunk)
     const oscStart = input.lastIndexOf('\x1b]')
     if (oscStart !== -1 && isIncompleteLifecycleOsc(input.slice(oscStart))) {
       return boundTail(input.slice(oscStart))
@@ -265,6 +277,16 @@ export class TerminalShellLifecycleScanner {
         : undefined
     return params !== undefined && /^[?<>=][0-9;]*$/.test(params) ? tail : ''
   }
+}
+
+/** Only the last bytes can be carried. An escape inside them also rules out an OSC left open before them. */
+function retainableTailWindow(chunk: string): string {
+  if (chunk.length <= SCAN_TAIL_LIMIT) {
+    return chunk
+  }
+  const window = chunk.slice(-SCAN_TAIL_LIMIT)
+  const escape = window.indexOf('\x1b')
+  return escape === -1 || escape === window.length - 1 ? chunk : window
 }
 
 function boundTail(tail: string): string {

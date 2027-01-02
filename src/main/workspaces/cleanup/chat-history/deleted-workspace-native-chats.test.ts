@@ -2,12 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { seedRecordedWslMove } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
 import {
@@ -64,7 +65,7 @@ function selectedChatsFixture() {
   mkdirSync(join(parent, 'live'), { recursive: true })
   let listed: { folderPath: string }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real folder proof uses this subset of the catalog.
-  const store = {
+  const store = withCatalogReads({
     getRepos: () => [repo],
     getFolderWorkspaces: () => listed,
     getAllWorktreeMeta: () => ({}),
@@ -75,7 +76,7 @@ function selectedChatsFixture() {
       deleteOrcaChatsWithWorkspace: true,
       deleteAgentTranscriptsWithWorkspace: true
     })
-  } as unknown as RuntimeStore
+  }) as unknown as RuntimeStore
   const now = Date.parse('2026-06-01T12:00:00.000Z')
   vi.spyOn(Date, 'now').mockReturnValue(now)
   const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000

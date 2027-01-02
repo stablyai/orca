@@ -1,12 +1,15 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../../shared/bot-types'
-import { botItemDescriptionSnippet } from '../../../shared/bots/items/bot-item-description-snippet'
 import {
   botItemEventId,
   type BotItem,
+  type BotItemCommentMail,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { readBotItemCommentMail } from './bot-item-comment-mail'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemOwnerShowQuery } from './bot-items-reads'
@@ -19,18 +22,26 @@ export type BotItemViewDeps = {
   owningChat: (item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>) => BotItem['chat']
 }
 
+export type OwnerShowBotItemOptions = {
+  orchestrationDb: () => string | OrchestrationDb | null
+  commentMailDeadlineMs?: number
+  orchestrationReader?: Pick<OrchestrationReaderClient, 'readFile'>
+  signal?: AbortSignal
+}
+
 export async function botItemViewsFromRows(
   deps: BotItemViewDeps,
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
-  includeDescriptionSnippet = false,
-  workerOptions?: { ownerDetail: true }
+  workerOptions?: { ownerDetail: true; signal?: AbortSignal; onDeadlineExpired?: () => void }
 ): Promise<BotItem[]> {
+  workerOptions?.signal?.throwIfAborted()
   const links = Object.values(rows.links).flat()
   const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
   const workers =
     refs.length > 0 ? await deps.join.readLinkedWorkers(refs, workerOptions) : new Map()
+  workerOptions?.signal?.throwIfAborted()
   const automationsById = deps.join.automationsById(links)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
@@ -39,17 +50,14 @@ export async function botItemViewsFromRows(
     names.has(id)
       ? (names.get(id) ?? null)
       : (names.set(id, bots.find((b) => b.id === id)?.name ?? null).get(id) ?? null)
-  return items.map((given): BotItem => {
+  return items.map((given): BotItem & Required<Pick<BotItem, 'wait'>> => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
-    const descriptionSnippet =
-      summary && includeDescriptionSnippet && item.description
-        ? botItemDescriptionSnippet(item.description)
-        : ''
+    const descriptionSnippet = rows.descriptionSnippets?.[item.uid]
     return {
       uid: item.uid,
       number: item.number,
@@ -71,7 +79,8 @@ export async function botItemViewsFromRows(
         ? botItemQuestionView(
             botItemEventId(question.id),
             question.data,
-            Boolean(rows.partiallyAnsweredQuestions?.[item.uid])
+            Boolean(rows.partiallyAnsweredQuestions?.[item.uid]),
+            { actor: question.actor, at: question.createdAt }
           )
         : null,
       ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
@@ -95,19 +104,48 @@ export async function botItemViewsFromRows(
 export async function ownerShowBotItem(
   deps: BotItemViewDeps,
   store: BotItemsRemote,
-  query: BotItemOwnerShowQuery
+  query: BotItemOwnerShowQuery,
+  options?: OwnerShowBotItemOptions
 ): Promise<{
   record: BotItemRecord
   item: BotItem | null
   events: BotItemEvent[]
   recent: BotItemEvent[]
+  commentMail?: BotItemCommentMail
+  workersTimedOut?: true
 }> {
-  const { record, rows, events, recent } = await store.ownerShowRows(query)
+  const signal = options?.signal
+  signal?.throwIfAborted()
+  const { record, rows, events, recent } = await store.ownerShowRows(query, signal)
+  signal?.throwIfAborted()
   if (!rows) {
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
-  const [view] = await botItemViewsFromRows(deps, [record], rows, false, false, {
-    ownerDetail: true
-  })
-  return { record, item: view!, events: events.map(eventViewOf), recent: recent.map(eventViewOf) }
+  const recentViews = recent.map(eventViewOf)
+  let workersTimedOut = false
+  const [[view], commentMail] = await Promise.all([
+    botItemViewsFromRows(deps, [record], rows, false, {
+      ownerDetail: true,
+      ...(signal ? { signal } : {}),
+      onDeadlineExpired: () => {
+        workersTimedOut = true
+      }
+    }),
+    readBotItemCommentMail(
+      recentViews,
+      options?.orchestrationDb,
+      options?.commentMailDeadlineMs,
+      options?.orchestrationReader,
+      signal
+    )
+  ])
+  signal?.throwIfAborted()
+  return {
+    record,
+    item: view!,
+    events: events.map(eventViewOf),
+    recent: recentViews,
+    ...(commentMail ? { commentMail } : {}),
+    ...(workersTimedOut ? { workersTimedOut: true as const } : {})
+  }
 }

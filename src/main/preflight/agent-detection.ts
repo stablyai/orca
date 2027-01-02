@@ -1,13 +1,9 @@
 // Runtime preflight must stay independent of ipcMain registration.
-import type {
-  PathSource,
-  ShellHydrationFailureReason
-} from '../../shared/shell/launch/shell-path-hydration-types'
 import {
   hydrateShellPath,
   mergePathSegments,
   type ShellPathForce
-} from '../startup/shell-environment/hydrate-shell-path'
+} from '../shell-environment/hydrate-shell-path'
 import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
 import { getGiteaAuthStatus } from '../gitea/client'
@@ -25,7 +21,7 @@ import {
   probeGhAuthentication
 } from './hosted-cli-auth-probe'
 
-import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
+import { refreshAgentCommandSearchPath } from './agent-detection-shell-path'
 import { isCliSelectionStale } from '../command-path/command-path-resolver'
 import { findRunnableLocalCommand, isCommandAvailable } from './preflight-command-exec'
 import {
@@ -46,8 +42,11 @@ export {
 } from './installed-agent-detection'
 
 import { rereadGitea, type LocalPreflightCache } from './local-preflight-cache'
-import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
-export type { PreflightStatus }
+import type {
+  PreflightStatus,
+  ProviderCliStatus,
+  RefreshAgentsResult
+} from '#shared/rpc-contract/preflight/preflight-rpc-results'
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
@@ -102,18 +101,6 @@ async function detectCommandRuntime(
   return probe.status === 'available'
     ? { installed: true, binary: probe.binary }
     : { installed: false, absent: probe.status === 'absent' }
-}
-
-export type RefreshAgentsResult = {
-  agents: string[]
-  addedPathSegments: string[]
-  /** False means detection used existing PATH after shell failure. */
-  shellHydrationOk: boolean
-  /** Distinguish shell-hydrated PATH from the packaged seed for missing-agent triage. */
-  pathSource: PathSource
-  pathFailureReason: ShellHydrationFailureReason
-  /** Present on user-initiated refreshes: true when host-native model catalogs were expired. */
-  modelCatalogsExpired?: boolean
 }
 
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */

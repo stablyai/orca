@@ -1,10 +1,15 @@
 import { shell } from 'electron'
 import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { spawnProcess } from '@orca/process-host'
-import { withTimeout } from '../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 // Electron's Linux shell.openPath drops its completion callback.
 export const LINUX_OPEN_PATH_SETTLE_BOUND_MS = 1_500
+
+/** Answer when the Linux opener outlives the bound: not a failure, the file may still open. */
+export const SYSTEM_OPEN_UNCONFIRMED =
+  'The system opener has not confirmed the file was opened. It may still open.'
 
 /** Linux opens must reply without treating an unknown launcher outcome as success. */
 export function openPathWithSystemDefault(
@@ -22,11 +27,15 @@ export function openPathWithSystemDefault(
         })
       : opened
   }
+  return openWithXdg(targetPath, onOpened)
+}
+
+export function openWithXdg(target: string | URL, onOpened?: () => void): Promise<string> {
   const opened = new Promise<string>((resolve, reject) => {
     const child = spawnProcess({
       program: 'xdg-open',
-      args: [targetPath],
-      cwd: dirname(targetPath),
+      args: [target.toString()],
+      cwd: dirname(typeof target === 'string' ? target : fileURLToPath(target)),
       env: { ...process.env, MM_NOTTTY: '1' },
       detached: true,
       stdio: 'ignore'
@@ -53,7 +62,7 @@ export function openPathWithSystemDefault(
     null
   ).then((result) => {
     if (result === null) {
-      return 'The system opener has not confirmed the file was opened. It may still open.'
+      return SYSTEM_OPEN_UNCONFIRMED
     }
     if ('error' in result) {
       throw result.error

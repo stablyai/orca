@@ -2,16 +2,21 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../../../shared/git/status/git-status-types'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHistoryResult } from '#shared/git/history/git-history-types'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
 import { useSourceControlCommitAction } from '../commit/use-commit-action'
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { recordFailedRemoteAction } from '../sync/settle-worktree-notices'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
+import { keepCreateReviewFields, readCreateReviewDraft } from './worktree-operation-store'
 
 const STAGED: GitStatusEntry = {
   path: 'a.ts',
@@ -223,4 +228,92 @@ it.each([
 
   await landStatus(worktreeId, 'local', 'c3', [], 0)
   expect(notices(panel.result)).toEqual([null, undefined])
+})
+
+it('brings typed commit and pull request texts back on the next run, also when they load late', async () => {
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  await hydrateNativeChatComposerDrafts()
+  selectHost('restart', SERVER)
+  const { result } = mountPanel('restart')
+  act(() => result.current.updateCommitDraft('fix: half typed'))
+  const { operationStore } = result.current
+  act(() => keepCreateReviewFields(operationStore, 'add-vat', { body: 'half typed' }, { body: 1 }))
+  window.dispatchEvent(new Event('beforeunload'))
+  await nativeChatComposerDraftWritesSettled()
+
+  // A new run starts with empty memory and the same disk.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  act(() => operationStore.setState({ draft: '', createReviewDraft: null }))
+  await act(() => hydrateNativeChatComposerDrafts())
+  expect(operationStore.getState().draft).toBe('fix: half typed')
+  expect(readCreateReviewDraft(operationStore, 'add-vat')).toEqual({
+    branch: 'add-vat',
+    fields: { body: 'half typed' },
+    revisions: { body: 1 }
+  })
+  expect(readCreateReviewDraft(operationStore, 'other')).toBeNull()
+  clearNativeChatComposerDraftsForTests()
+})
+
+it('forgets the message on the next run once the commit it was sent with is made', async () => {
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  await hydrateNativeChatComposerDrafts()
+  const history = vi.fn(async () => HISTORY).mockRejectedValueOnce(new Error('host is away'))
+  vi.stubGlobal('api', {
+    git: { commit: () => new Promise(() => {}), history, status: gitStatus }
+  })
+  selectHost('quit', SERVER)
+  const before = mountPanel('quit')
+  await landStatus('quit', SERVER, 'c1', [STAGED], 0)
+  act(() => before.result.current.updateCommitDraft('Add a'))
+  act(() => void before.result.current.handleCommit())
+  before.unmount()
+  window.dispatchEvent(new Event('beforeunload'))
+  await nativeChatComposerDraftWritesSettled()
+
+  // A new run starts with empty memory and the same disk.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  act(() =>
+    before.result.current.operationStore.setState({
+      draft: '',
+      sentCommit: null,
+      isCommitting: false
+    })
+  )
+  await act(() => hydrateNativeChatComposerDrafts())
+  const { result } = mountPanel('quit')
+  await landStatus('quit', SERVER, 'c1', [STAGED], 0)
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
+
+  await landStatus('quit', SERVER, 'c3', [], 1)
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
+  await landStatus('quit', SERVER, 'c3', [], 1)
+  await waitFor(() => expect(result.current.operationStore.getState().draft).toBe(''))
+  await nativeChatComposerDraftWritesSettled()
+  expect((await disk.loadAll()).size).toBe(0)
+  clearNativeChatComposerDraftsForTests()
+})
+
+it('keeps a message typed again after another commit went out during the history read', async () => {
+  let answer: (history: GitHistoryResult) => void = () => {}
+  const commit = vi
+    .fn(async () => ({ success: true, error: '' }))
+    .mockResolvedValueOnce({ success: false, error: 'lint failed' })
+  const history = () => new Promise<GitHistoryResult>((resolve) => (answer = resolve))
+  vi.stubGlobal('api', { git: { commit, history, status: gitStatus } })
+  selectHost('again', 'local')
+  const { result } = mountPanel('again')
+  await landStatus('again', 'local', 'c1', [STAGED], 0)
+  await failCommitAndPush('again', result)
+  await landStatus('again', 'local', 'c3', [], 1)
+
+  act(() => result.current.updateCommitDraft('Add b'))
+  await act(async () => expect(await result.current.handleCommit()).toBe(true))
+  act(() => result.current.updateCommitDraft('Add a'))
+  await act(async () => answer(HISTORY))
+  expect(result.current.operationStore.getState().draft).toBe('Add a')
 })

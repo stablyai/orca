@@ -1,4 +1,4 @@
-import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
+import type { RendererTerminalSplitRequest } from '#shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalTabCloseIntent } from '@/components/terminal/tab-lifecycle/terminal-tab-close-intent'
 
 export const TOGGLE_TERMINAL_PANE_EXPAND_EVENT = 'orca-toggle-terminal-pane-expand'
@@ -23,7 +23,7 @@ export type FocusTerminalPaneDetail = {
   /** Optional paneKey to ack only after the target leaf resolves and focuses. */
   ackPaneKeyOnSuccess?: string
   /** Briefly lights the resolved pane rim after focus for click-to-locate flows. */
-  flashFocusedPane?: boolean
+  flashFocusedPane?: boolean | 'preview'
   /** Follow live agent output when activation is explicitly about that agent. */
   scrollToBottomIfOutputSinceLastView?: boolean
   /** Collapse another expanded pane first, so the target is not hidden behind it. */
@@ -53,6 +53,7 @@ export type RequestActiveTerminalPaneCloseDetail = {
 
 export type CloseTerminalPaneDetail = {
   tabId: string
+  equalize?: boolean
   /** Who asked, for when the pane is its tab's last and the whole tab closes. */
   lastPaneCloseReason: TerminalTabCloseIntent
   paneRuntimeId?: number

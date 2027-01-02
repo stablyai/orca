@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import {
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -10,7 +11,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 
 // Tests bind Unix sockets below the temp root; on macOS (104-byte sun_path) some fail about four chars
 // past its 50-char default root, so a run root never grows past that and macOS's default falls back to /tmp.
@@ -89,6 +90,31 @@ export function resolveRunTempBase(base, name, platform = process.platform) {
     : base
 }
 
+// Each parent must protect its child's name, including sticky directories like /tmp.
+function canShareBundles(path) {
+  // macOS and Windows ACLs can grant rights beyond the mode bits.
+  if (process.platform !== 'linux' || !isAbsolute(path)) {
+    return false
+  }
+  try {
+    const user = process.geteuid()
+    let current = '/'
+    for (const part of path.split('/')) {
+      current = join(current, part)
+      const entry = lstatSync(current)
+      if (!entry.isDirectory() || (entry.uid !== user && entry.uid !== 0)) {
+        return false
+      }
+      if ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** A per-run temp root, so files tests leave in os.tmpdir() go when the run ends; null keeps the inherited one. */
 export function createRunTempDirectory({ base: requested = tmpdir(), pid = process.pid } = {}) {
   // Sandboxed launchers often share a PID, so the PID alone is not unique.
@@ -97,13 +123,14 @@ export function createRunTempDirectory({ base: requested = tmpdir(), pid = proce
   sweepStaleRunDirectories(base, { ownPid: pid })
   const path = join(base, name)
   try {
-    mkdirSync(path)
+    mkdirSync(path, { mode: 0o700 })
     writeFileSync(join(path, MARKER), readPidNamespace())
   } catch {
     return null
   }
   return {
     path,
+    canShareBundles: canShareBundles(path),
     // os.tmpdir() reads TMPDIR on POSIX and TEMP, then TMP, on Windows.
     env: { TMPDIR: path, TEMP: path, TMP: path },
     remove: () => {

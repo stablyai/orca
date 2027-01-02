@@ -10,9 +10,9 @@ import {
   type ProtectedCookieSlot
 } from './browser-cookie-coordinate'
 import type { CdpCookieSlot, CookieImportWriteStore } from './storage/cookie-store-contracts'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type ShadowRemovalStore = Required<
+type ShadowRemovalStore = Required<
   Pick<CookieImportWriteStore, 'readAllCdpCookies' | 'deleteCdpCookie'>
 >
 
@@ -62,7 +62,7 @@ function addLandedToIndex(index: GroupLandedIndex, imported: CookieCoordinate): 
 const anyPathMatches = (livePath: string, list: readonly CookieCoordinate[] | undefined): boolean =>
   list !== undefined && list.some((imported) => pathMatches(livePath, imported.path))
 
-// Equivalent to domainsOverlap(live, imported) && pathMatches(live.path, imported.path):
+// True when an imported cookie shares a host with `live` and its path matches too.
 // Chromium sends longer paths first, so only an equal or deeper live path can shadow the import.
 function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): boolean {
   if (anyPathMatches(live.path, index.byExactDomain.get(live.domain))) {
@@ -84,6 +84,92 @@ export type ConfirmedImportWrite = { coordinate: CookieCoordinate; key: string; 
 
 const MAX_LOGGED_FAILURES = 5
 
+type RemovalCandidate = { cookie: CdpCookie; coordinate: CookieCoordinate }
+
+/** The jar's value at each slot, and the cookies in it that this import did not write. */
+function readLiveJar(
+  rawLive: readonly CdpCookie[],
+  importedKeys: ReadonlySet<string>,
+  caches: CoordinateKeyCaches
+): { liveValueByKey: Map<string, string>; candidates: RemovalCandidate[] } {
+  const liveValueByKey = new Map<string, string>()
+  const candidates: RemovalCandidate[] = []
+  for (const cookie of rawLive) {
+    const coordinate = cdpCookieCoordinate(cookie, caches)
+    const key = coordinateKey(coordinate)
+    if (!coordinate || !key) {
+      continue
+    }
+    liveValueByKey.set(key, cookie.value)
+    if (!importedKeys.has(key) && cookie.domain && cookie.path) {
+      candidates.push({ cookie, coordinate })
+    }
+  }
+  return { liveValueByKey, candidates }
+}
+
+const landedGroup = (coordinate: CookieCoordinate): string =>
+  `${coordinate.name}\0${coordinate.partition}`
+
+type LandedWrites = {
+  byGroup: Map<string, GroupLandedIndex>
+  // Chromium may store a write at another slot (a dotted IP or single-label host becomes host-only,
+  // a path gets percent-encoded); a live cookie holding such a write's value is that write.
+  relocatedValues: Set<string>
+}
+
+/** Splits the writes into those the jar holds at their own slot and those it does not. */
+function indexLandedWrites(
+  written: readonly ConfirmedImportWrite[],
+  liveValueByKey: ReadonlyMap<string, string>
+): LandedWrites {
+  const byGroup = new Map<string, GroupLandedIndex>()
+  const relocatedValues = new Set<string>()
+  for (const { coordinate, key, value } of written) {
+    const group = landedGroup(coordinate)
+    if (liveValueByKey.get(key) !== value) {
+      relocatedValues.add(`${group}\0${value}`)
+      continue
+    }
+    let index = byGroup.get(group)
+    if (!index) {
+      index = {
+        byExactDomain: new Map(),
+        domainCookiesByDomain: new Map(),
+        byParentSuffix: new Map()
+      }
+      byGroup.set(group, index)
+    }
+    addLandedToIndex(index, coordinate)
+  }
+  return { byGroup, relocatedValues }
+}
+
+function findShadowingSlots(
+  candidates: readonly RemovalCandidate[],
+  { byGroup, relocatedValues }: LandedWrites
+): CdpCookieSlot[] {
+  const shadowing: CdpCookieSlot[] = []
+  const hasRelocated = relocatedValues.size > 0
+  for (const { cookie, coordinate } of candidates) {
+    const group = landedGroup(coordinate)
+    if (hasRelocated && relocatedValues.has(`${group}\0${cookie.value}`)) {
+      continue
+    }
+    const index = byGroup.get(group)
+    if (index && shadowsAnyLanded(coordinate, index)) {
+      // CDP deletes by exact domain spelling, so a host-only cookie never matches a domain one.
+      shadowing.push({
+        name: cookie.name,
+        domain: cookie.domain!,
+        path: cookie.path!,
+        ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {})
+      })
+    }
+  }
+  return shadowing
+}
+
 /**
  * Deletes older same-name cookies that would be sent before an imported one. Chromium sends the
  * longer path, then the older cookie first, and most servers read only the first, so a leftover
@@ -91,7 +177,7 @@ const MAX_LOGGED_FAILURES = 5
  * imported cookies the jar holds at their own slot justify a deletion, so a rejected or relocated
  * write never costs the user their old login or the cookie it just wrote.
  */
-export async function removeCookiesShadowingImport(
+async function removeCookiesShadowingImport(
   store: ShadowRemovalStore,
   written: readonly ConfirmedImportWrite[],
   importedKeys: ReadonlySet<string>,
@@ -106,66 +192,12 @@ export async function removeCookiesShadowingImport(
   }
   const caches = options?.caches ?? newCoordinateKeyCaches()
   const rawLive = options?.liveCookies ?? (await store.readAllCdpCookies())
-  const liveValueByKey = new Map<string, string>()
-  const candidates: { cookie: CdpCookie; coordinate: CookieCoordinate }[] = []
-  for (const cookie of rawLive) {
-    const coordinate = cdpCookieCoordinate(cookie, caches)
-    const key = coordinateKey(coordinate)
-    if (!coordinate || !key) {
-      continue
-    }
-    liveValueByKey.set(key, cookie.value)
-    if (!importedKeys.has(key) && cookie.domain && cookie.path) {
-      candidates.push({ cookie, coordinate })
-    }
-  }
+  const { liveValueByKey, candidates } = readLiveJar(rawLive, importedKeys, caches)
   // Common fresh-profile fast path: every live cookie is already owned by this import.
   if (candidates.length === 0) {
     return 0
   }
-
-  const group = (coordinate: CookieCoordinate): string =>
-    `${coordinate.name}\0${coordinate.partition}`
-  const landedByGroup = new Map<string, GroupLandedIndex>()
-  // Chromium may store a write at another slot (a dotted IP or single-label host becomes host-only,
-  // a path gets percent-encoded); a live cookie holding such a write's value is that write.
-  const relocatedValues = new Set<string>()
-  for (const { coordinate, key, value } of written) {
-    const g = group(coordinate)
-    if (liveValueByKey.get(key) === value) {
-      let index = landedByGroup.get(g)
-      if (!index) {
-        index = {
-          byExactDomain: new Map(),
-          domainCookiesByDomain: new Map(),
-          byParentSuffix: new Map()
-        }
-        landedByGroup.set(g, index)
-      }
-      addLandedToIndex(index, coordinate)
-    } else {
-      relocatedValues.add(`${g}\0${value}`)
-    }
-  }
-
-  const shadowing: CdpCookieSlot[] = []
-  const hasRelocated = relocatedValues.size > 0
-  for (const { cookie, coordinate } of candidates) {
-    const g = group(coordinate)
-    if (hasRelocated && relocatedValues.has(`${g}\0${cookie.value}`)) {
-      continue
-    }
-    const index = landedByGroup.get(g)
-    if (index && shadowsAnyLanded(coordinate, index)) {
-      // CDP deletes by exact domain spelling, so a host-only cookie never matches a domain one.
-      shadowing.push({
-        name: cookie.name,
-        domain: cookie.domain!,
-        path: cookie.path!,
-        ...(cookie.partitionKey ? { partitionKey: cookie.partitionKey } : {})
-      })
-    }
-  }
+  const shadowing = findShadowingSlots(candidates, indexLandedWrites(written, liveValueByKey))
 
   let removed = 0
   let failed = 0

@@ -1,3 +1,5 @@
+import { parseDispatchBriefContext } from '../../../../orchestration/db/dispatch-context/dispatch-brief'
+import { confirmUnknownWorkerStart } from '../../../../orchestration/workers/turn-stops/worker-working-observation'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -10,11 +12,12 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   name: 'orchestration.brief',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: (params, ctx) => {
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(
@@ -34,9 +37,15 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       task,
       devMode: params.devMode
     })
-    const fetchedAt = stampFetched
-      ? db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id)
-      : dispatch.brief_fetched_at
+    let fetchedAt = dispatch.brief_fetched_at
+    if (stampFetched) {
+      const firstResumedRead =
+        !fetchedAt && parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume === true
+      fetchedAt = db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id, firstResumedRead)
+      if (firstResumedRead) {
+        confirmUnknownWorkerStart(db, dispatch.id)
+      }
+    }
     return {
       dispatchId: dispatch.id,
       taskId: task.id,

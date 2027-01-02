@@ -1,16 +1,16 @@
 // A server's main running the real layout commands. It publishes the frame before it answers.
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { applyLayoutCommand } from '../../../../../../shared/workspace-layout/workspace-layout-commands'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
 import type {
   LayoutApplyReply,
   LayoutCommand
-} from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import { workspaceLayoutModelFromPublished } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { workspaceLayoutModelFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
 import {
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
-} from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { mainLayoutFrameSender } from '../../testing/main-loaded-layout-frames.test-fixture'
 import type { FakeLayoutStream, createFakeLayoutStreams } from './server-layout-frames.test-fixture'
 import { senderSnapshot } from './server-layout-frames.test-fixture'

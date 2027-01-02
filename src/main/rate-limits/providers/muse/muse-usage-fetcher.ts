@@ -1,16 +1,18 @@
 import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
+import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import {
   MUSE_ACCOUNT_ARGS,
@@ -37,7 +39,7 @@ const MUSE_PROBE_ENV = {
   MUSE_LAUNCHER_INSTALL: '0'
 } as const
 
-export type FetchMuseRateLimitsOptions = {
+type FetchMuseRateLimitsOptions = {
   /** The reading on screen, whose weekly figure a reading without one may keep. */
   previous?: ProviderRateLimits | null
   signal?: AbortSignal
@@ -73,7 +75,7 @@ function failure(
 }
 
 // Older Muse builds treat an unknown subcommand as a prompt, so only call `usage` once help lists it.
-export function museHelpListsUsageCommand(help: string): boolean {
+function museHelpListsUsageCommand(help: string): boolean {
   const commands = stripAnsiEscapeSequences(help)
     .split(/^Commands:\s*$/m)[1]
     ?.split(/^\S/m)[0]
@@ -135,7 +137,10 @@ export async function fetchMuseRateLimits(
   try {
     // Muse lives on the login-shell PATH, not Electron's.
     const baseEnv = await resolveEnvironment()
-    const env = { ...baseEnv, ...MUSE_PROBE_ENV }
+    const managedMuseEnv = hasAppEnvironment()
+      ? getManagedDataAccountService().launchEnvironment('muse')
+      : {}
+    const env = { ...baseEnv, ...managedMuseEnv, ...MUSE_PROBE_ENV }
     inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
     const program = await resolve(TUI_AGENT_CONFIG.muse.detectCmd, {
       platform: options.platform ?? process.platform,

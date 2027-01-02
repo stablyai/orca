@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { PetWindowHost, PetWindowPresentation } from '../shared/pets/pet-window-types'
+import type { PetWindowHost, PetWindowPresentation } from '#shared/pets/pet-window-types'
 
 const petWindowHost: PetWindowHost = {
   getPresentation: () => ipcRenderer.invoke('petWindow:getPresentation'),

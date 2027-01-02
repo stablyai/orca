@@ -1,11 +1,11 @@
 // @protected-copy: which Git commit an install pins.
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { PluginGitInstallInputError } from '../../../../../shared/plugins/installation/plugin-git-install-input'
+import type { PluginGitInstallInputError } from '#shared/plugins/installation/plugin-git-install-input'
 import type {
   PluginGitResolution,
   PluginGitSourceResolution
-} from '../../../../../shared/plugins/installation/plugin-git-resolution'
+} from '#shared/plugins/installation/plugin-git-resolution'
 import { isGitConnectionFailure } from '#shared/git/remotes/git-access-failure'
 
 export function pluginGitInputErrorMessage(reason: PluginGitInstallInputError): string {

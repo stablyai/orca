@@ -4,7 +4,7 @@ import { useAppStore } from '@/store'
 import {
   resolveWaitingSignInPrompt,
   validateBotHostApprovalUrl
-} from './bot-host-orca-account-browser'
+} from './bots/hosts/bot-host-orca-account-browser'
 
 afterEach(() => {
   vi.unstubAllGlobals()

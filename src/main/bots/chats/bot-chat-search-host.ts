@@ -20,6 +20,7 @@ import {
   type BotChatSearchResult,
   type BotChatSearchWorker
 } from '../../../shared/bots/chats/bot-chat-search'
+import type { BotSearchFolds } from '#shared/bots/sidebar/bot-sidebar-search'
 import type { Bot } from '../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
@@ -29,9 +30,11 @@ import { searchSessionService } from '../../ai-vault-search/session-search-servi
 import { sessionSearchPolicy } from '../../ai-vault-search/session-search-policy'
 import { searchWithStructuredOwners } from '../../ai-vault/structured-sessions/structured-session-ownership'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { SESSION_SEARCH_LIMIT_MAX } from '../../../shared/ai-vault/search/ai-vault-search-limit'
 import {
   readBotChatTreeParts,
+  readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeHost,
   type BotChatTreeParts
@@ -82,6 +85,7 @@ type BotChatSearchIndex = {
   workers: BotChatSearchWorker[]
   placedByKey: ReadonlyMap<string, BotChatTreePlaced>
   rootOf: (sessionId: string) => string
+  folds: BotSearchFolds
 }
 
 const indexes = new WeakMap<BotChatTreeParts, Map<string, BotChatSearchIndex>>()
@@ -155,13 +159,14 @@ function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotC
         .map((worker) => ({ key: worker.key, chatId: chat.chatId, title: worker.title }))
     )
   ]
-  const index = {
+  const index: BotChatSearchIndex = {
     chats,
     byId,
     shown,
     workers,
     placedByKey: new Map(placed.map((entry) => [`worker:${entry.dispatch.id}`, entry])),
-    rootOf
+    rootOf,
+    folds: new Map()
   }
   byViewer.set(viewerKey, index)
   return index
@@ -182,13 +187,14 @@ export async function searchBotChats(
     host.treeParts(bot.id),
     host.contentMatches(bot, params.query).catch(() => [])
   ])
-  const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts, {
+  const { chats, byId, shown, workers, placedByKey, rootOf, folds } = searchIndexOf(parts, {
     ...viewer,
     bot
   })
-  const { matches, more } = matchBotChats(keep(chats), workers, params.query, {
+  const { matches, more } = await matchBotChats(keep(chats), workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,
-    contentChatIds: new Set(content.map(rootOf))
+    contentChatIds: new Set(content.map(rootOf)),
+    folds
   })
 
   // Matching workers the tree didn't draw (older finished ones) are read here, and only those.
@@ -235,9 +241,8 @@ export async function searchBotChats(
 
 /** The bot home's native chats whose text matches, searched in the home's folder; none while the index is off. */
 export async function indexedChatMatches(
-  runtime: {
+  runtime: ChatHostRuntime & {
     listFolderWorkspaces: () => readonly Pick<FolderWorkspace, 'id' | 'folderPath'>[]
-    ensureStructuredAgentSessionHost: () => Promise<unknown>
   },
   bot: Bot,
   query: string
@@ -263,7 +268,10 @@ export async function indexedChatMatches(
         },
         'ipc'
       ),
-    { ensureHost: () => runtime.ensureStructuredAgentSessionHost(), opensChat: () => true }
+    {
+      ensureHost: () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
+      opensChat: () => true
+    }
   )
   return response.kind === 'results'
     ? response.hits.flatMap((hit) =>
@@ -277,7 +285,11 @@ const treePartsByRuntime = new WeakMap<
   (botId: string) => Promise<BotChatTreeParts>
 >()
 
-export function runtimeBotChatSearchHost(runtime: OrcaRuntimeService): BotChatSearchHost {
+export function runtimeBotChatSearchHost(
+  runtime: OrcaRuntimeService,
+  /** A team Member, who searches their own tree. */
+  member?: { accountId: string }
+): BotChatSearchHost {
   let treeParts = treePartsByRuntime.get(runtime)
   if (!treeParts) {
     treeParts = recentBotChatTreeParts((botId) =>
@@ -285,9 +297,12 @@ export function runtimeBotChatSearchHost(runtime: OrcaRuntimeService): BotChatSe
     )
     treePartsByRuntime.set(runtime, treeParts)
   }
+  let own: Promise<BotChatTreeParts> | undefined
   return {
     ...runtimeBotChatTreeHost(runtime),
-    treeParts,
+    treeParts: member
+      ? (botId) => (own ??= readSharedBotChatTreeParts(runtime, { botId }, member))
+      : treeParts,
     contentMatches: (bot, query) => indexedChatMatches(runtime, bot, query)
   }
 }

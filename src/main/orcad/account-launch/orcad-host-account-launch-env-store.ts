@@ -5,14 +5,14 @@ import { join } from 'node:path'
 import {
   HostAccountLaunchEnvParams,
   type HostAccountLaunchEnv
-} from '../../../shared/agent-launch/startup/host-account-launch-env'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+} from '#shared/agent-launch/startup/host-account-launch-env'
+import type { RuntimeAccountController } from '../../runtime/agent-session/environment/runtime-account-controller'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { createWslHostClaudeProfileRefresh } from './orcad-wsl-host-claude-profile-refresh'
 
 const FILE_NAME = 'host-account-launch-env.json'
 
-export function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccountLaunchEnv | null {
+function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccountLaunchEnv | null {
   let raw: string
   try {
     raw = readFileSync(join(userDataPath, FILE_NAME), 'utf8')
@@ -27,7 +27,7 @@ export function readOrcadHostAccountLaunchEnv(userDataPath: string): HostAccount
   }
 }
 
-export function writeOrcadHostAccountLaunchEnv(
+function writeOrcadHostAccountLaunchEnv(
   userDataPath: string,
   launchEnv: HostAccountLaunchEnv
 ): void {
@@ -43,13 +43,13 @@ export function writeOrcadHostAccountLaunchEnv(
 }
 
 export function restoreOrcadHostAccountLaunchEnv(
-  runtime: Pick<OrcaRuntimeService, 'restoreHostAccountLaunchEnv'>,
+  accounts: Pick<RuntimeAccountController, 'restoreHostLaunchEnv'>,
   userDataPath: string,
   isWslHost: () => boolean = isWslHostOrcadProcess
 ): void {
   // Why only a WSL host: only there does a desktop push accounts into account folders in this distro.
   const wslHost = isWslHost()
-  runtime.restoreHostAccountLaunchEnv(
+  accounts.restoreHostLaunchEnv(
     readOrcadHostAccountLaunchEnv(userDataPath),
     (launchEnv) => writeOrcadHostAccountLaunchEnv(userDataPath, launchEnv),
     wslHost

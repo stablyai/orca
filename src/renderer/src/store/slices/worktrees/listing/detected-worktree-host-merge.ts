@@ -1,11 +1,9 @@
-import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { sanitizeHostedReviewLinksForBranchClears } from '../metadata/hosted-review-link-mutation'
+import { replaceKeptWorktreeIdsOfHost } from './kept-worktree-ids-by-host'
 import {
   mergeWorktreesForHost,
   withRepoHostOwnership,
@@ -49,6 +47,12 @@ export function mergeDetectedWorktreesForHost(
     current?.worktrees,
     matchesHost
   )
+  // A failed listing says nothing about them.
+  const kept = replaceKeptWorktreeIdsOfHost(
+    current,
+    hostId,
+    refreshed.authoritative ? refreshed.keptWorktreeIds : current?.keptWorktreeIdsByHost?.[hostId]
+  )
   if (
     current &&
     current.repoId === refreshed.repoId &&
@@ -59,12 +63,14 @@ export function mergeDetectedWorktreesForHost(
     current.wslDistroStopped?.distro === refreshed.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === refreshed.wslDistroStopped?.state &&
     structuralValuesEqual(current.archivedInOrca, refreshed.archivedInOrca) &&
+    structuralValuesEqual(current.keptWorktreeIdsByHost, kept.keptWorktreeIdsByHost) &&
     current.worktrees === worktrees
   ) {
     return current
   }
   return {
     ...refreshed,
+    ...kept,
     worktrees
   }
 }

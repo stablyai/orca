@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from 'node:fs'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileStateDatabaseFile,
@@ -9,7 +9,7 @@ import {
 import { readProfileIndex } from '../profile-index-store'
 import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { assertNoRetainedProfileStateExports } from '../../persistence/profile-state/recovery/profile-state-recovery-required'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Histories lack profile segments, so include inactive profiles before GC.
  * Read persisted IDs without Store migrations; unreadable profiles must prevent pruning. */
@@ -173,8 +173,22 @@ function readProfileWorktreeIdsFromJson(dataFile: string): ProfileWorkspaceIds |
   }
   const state = parsed
   const ids = new Set<string>()
+  if (
+    state.worktreeMeta !== undefined &&
+    state.worktreeMeta !== null &&
+    !isPlainRecord(state.worktreeMeta)
+  ) {
+    return null
+  }
   if (isPlainRecord(state.worktreeMeta)) {
     addWorktreeMetaIds(state.worktreeMeta, ids)
+  }
+  if (
+    state.folderWorkspaces !== undefined &&
+    state.folderWorkspaces !== null &&
+    !Array.isArray(state.folderWorkspaces)
+  ) {
+    return null
   }
   if (Array.isArray(state.folderWorkspaces)) {
     for (const workspace of state.folderWorkspaces) {

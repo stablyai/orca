@@ -1,5 +1,5 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { CapabilityProbeCache } from '../../../../shared/concurrency/capability-probe-cache'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { CapabilityProbeCache } from '#shared/concurrency/capability-probe-cache'
 
 /** Cache SFTP/PowerShell 7 absence per execution host to avoid per-file probes. */
 type WindowsRemoteWriteCapability = 'sftp-subsystem' | 'pwsh'
@@ -30,7 +30,7 @@ function rememberCapabilityCache(
 }
 
 /** Duplicate/recreated targets share endpoint facts; config aliases remain separate because ssh_config resolves them. */
-export function getWindowsRemoteWriteExecutionHostKey(target: SshTarget): string {
+function getWindowsRemoteWriteExecutionHostKey(target: SshTarget): string {
   if (target.configHost) {
     return `config:${target.configHost}`
   }

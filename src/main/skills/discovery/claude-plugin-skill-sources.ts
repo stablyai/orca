@@ -2,10 +2,11 @@ import { basename, dirname, isAbsolute, join, relative, sep, type posix } from '
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
-import { parseJsonObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { parseJsonObject } from '#shared/workspace-setup/setup-script-import-parsers'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
 
-export type SkillDiscoveryPathApi = Pick<
+type SkillDiscoveryPathApi = Pick<
   typeof posix,
   'basename' | 'isAbsolute' | 'join' | 'relative' | 'sep'
 >
@@ -37,11 +38,12 @@ export function resolveClaudeConfigDir(
 export function getClaudePluginMetadataPaths(
   claudeConfigDir: string,
   cwd?: string,
-  pathApi: SkillDiscoveryPathApi = defaultPathApi
+  pathApi: SkillDiscoveryPathApi = defaultPathApi,
+  mainRepoPath?: string
 ): { installedPlugins: string; settings: string[] } {
   return {
     installedPlugins: pathApi.join(claudeConfigDir, 'plugins', 'installed_plugins.json'),
-    // Claude merges user, project, then project-local settings in this order.
+    // Claude merges user, project, then local settings; a linked worktree's main repo local settings win last.
     settings: [
       pathApi.join(claudeConfigDir, 'settings.json'),
       ...(cwd
@@ -49,9 +51,31 @@ export function getClaudePluginMetadataPaths(
             pathApi.join(cwd, '.claude', 'settings.json'),
             pathApi.join(cwd, '.claude', 'settings.local.json')
           ]
+        : []),
+      ...(mainRepoPath && mainRepoPath !== cwd
+        ? [pathApi.join(mainRepoPath, '.claude', 'settings.local.json')]
         : [])
     ]
   }
+}
+
+/** Claude anchors a linked worktree's project and local plugin installs at its main repository. */
+async function resolveWorktreeMainRepoPath(
+  cwd: string | undefined,
+  signal?: AbortSignal
+): Promise<string | undefined> {
+  if (!cwd) {
+    return undefined
+  }
+  const commonDir = await resolveGitCommonDirectory(cwd, { signal }).catch(() => {
+    signal?.throwIfAborted()
+    return null
+  })
+  if (!commonDir || basename(commonDir) !== '.git') {
+    return undefined
+  }
+  const mainRepoPath = dirname(commonDir)
+  return mainRepoPath === cwd ? undefined : mainRepoPath
 }
 
 function readEnabledPlugins(settingsContents: readonly (string | null)[]): Map<string, boolean> {
@@ -143,11 +167,26 @@ function selectActiveInstall(
   )
 }
 
+/** Claude finds a linked worktree's plugins at its main repository, but not in folders above it. */
+function selectMainRepoInstall(
+  values: unknown[],
+  mainRepoPath: string,
+  pathApi: SkillDiscoveryPathApi
+): ClaudePluginInstall | null {
+  const mainRepoInstalls = values.filter((value) => {
+    const projectPath = parseInstall(value)?.projectPath
+    return projectPath !== undefined && pathApi.relative(projectPath, mainRepoPath) === ''
+  })
+  return selectActiveInstall(mainRepoInstalls, mainRepoPath, pathApi)
+}
+
 type ClaudePluginSkillInstall = { root: SkillScanRoot; installPath: string }
 
 type ClaudePluginResolveArgs = {
   metadata: ClaudePluginMetadata
   cwd?: string
+  /** Main repository of a linked git worktree `cwd`, whose project and local installs Claude shares. */
+  mainRepoPath?: string
   pathApi?: SkillDiscoveryPathApi
 }
 
@@ -165,7 +204,9 @@ export function resolveClaudePluginSkillInstalls(
     if (enabled.get(pluginId) !== true || !Array.isArray(rawInstalls)) {
       continue
     }
-    const install = selectActiveInstall(rawInstalls, args.cwd, pathApi)
+    const install =
+      selectActiveInstall(rawInstalls, args.cwd, pathApi) ??
+      (args.mainRepoPath ? selectMainRepoInstall(rawInstalls, args.mainRepoPath, pathApi) : null)
     if (!install) {
       continue
     }
@@ -197,7 +238,13 @@ type ClaudePluginDiscoveryArgs = { claudeConfigDir: string; cwd?: string; signal
 export async function discoverClaudePluginSkillInstalls(
   args: ClaudePluginDiscoveryArgs
 ): Promise<ClaudePluginSkillInstall[]> {
-  const paths = getClaudePluginMetadataPaths(args.claudeConfigDir, args.cwd)
+  const mainRepoPath = await resolveWorktreeMainRepoPath(args.cwd, args.signal)
+  const paths = getClaudePluginMetadataPaths(
+    args.claudeConfigDir,
+    args.cwd,
+    defaultPathApi,
+    mainRepoPath
+  )
   const [installedPlugins, ...settings] = await Promise.all(
     [paths.installedPlugins, ...paths.settings].map((path) =>
       readPluginMetadataFile(path, args.signal)
@@ -205,7 +252,8 @@ export async function discoverClaudePluginSkillInstalls(
   )
   return resolveClaudePluginSkillInstalls({
     metadata: { installedPlugins, settings },
-    cwd: args.cwd
+    cwd: args.cwd,
+    ...(mainRepoPath ? { mainRepoPath } : {})
   })
 }
 

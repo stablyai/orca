@@ -1,8 +1,8 @@
-import type { AgentLaunchPreferences } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
-import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationParty } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { CHAT_WORKER_AUTHORITY } from '../../chat-assignee-admission'
 import type { WorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -12,12 +12,16 @@ import {
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
-import { publishChatTabInBackground } from '../../../../../session-tabs/chat/background-chat-tab-publication'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../../../../session-tabs/chat/background-chat-tab-publication'
 import type {
   RetainedWorkerAuthority,
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
 export type WorkerFollowUp = {
@@ -37,10 +41,15 @@ export type WorkerFollowUp = {
   /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
   reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
+  /** Asked once more when the chat is claimed: its person may have gone on in it meanwhile. `isAway`: this
+   *  work may not use the computer's GitHub sign-in, whatever the earlier one could. */
+  assertReusable?: (isAway: boolean) => void
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
 }
@@ -50,6 +59,7 @@ export type ReopenedWorker = {
   handle: string
   chat: boolean
   userOpened: boolean
+  startupPromptCarried?: true
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
   /** A reopened chat's saved model and effort, which its next turn runs on. */
@@ -58,13 +68,13 @@ export type ReopenedWorker = {
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
 export async function reopenWorkerTerminal(
-  runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
+  mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
-  session: WorkerResumeSession,
+  session: WorkerResumeSession & { workerDispatchId?: string },
   dispatchId: string,
   launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
-  const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
+  const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
@@ -73,7 +83,12 @@ export async function reopenWorkerTerminal(
     mutationId: dispatchId
   })
   if (resumed.ok) {
-    return { handle: resumed.handle, chat: false, userOpened: false }
+    return {
+      handle: resumed.handle,
+      chat: false,
+      userOpened: false,
+      startupPromptCarried: resumed.startupPromptCarried
+    }
   }
   switch (resumed.reason) {
     case 'window_owns_wake':
@@ -95,7 +110,8 @@ export async function reopenWorkerTerminal(
     case 'create_failed':
       throw new OrchestrationError(
         'worker_reopen_failed',
-        `Orca could not reopen the worker's ${session.agent} conversation (${resumed.reason}).`
+        resumed.message ??
+          `Orca could not reopen the worker's ${session.agent} conversation (${resumed.reason}).`
       )
   }
 }
@@ -128,16 +144,13 @@ export function placedWorkerParty(
 /** Bring a closed worker's chat back as a background tab in its own conversation; its next turn starts the agent at rest.
  *  Its custody identity comes from the worker when its row was released or stays external. */
 export async function reopenWorkerChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
-  >,
+  runtime: ChatHostRuntime & { parts: { chats: ChatTabPublishing } },
   db: OrchestrationDb,
   handle: string,
   externalCustody = false
 ): Promise<ReopenedWorker> {
   const identity = resolveStructuredWorkerIdentity(handle, db)
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!identity || !host) {
     throw new OrchestrationError(
@@ -153,7 +166,7 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime, host, sessionId)
+  await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
   return {
     handle,
     chat: true,
@@ -169,7 +182,7 @@ export async function reopenWorkerChat(
 
 /** Recheck the exact chat and its placement just before claiming the follow-up. */
 export function prepareRetainedWorkerChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   db: OrchestrationDb,
   selected: RetainedWorkerTerminal,
   worktreeId: string | undefined,
@@ -209,7 +222,7 @@ export function prepareRetainedWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     },
     publish: async () => {
-      await publishChatTabInBackground(runtime, host, running.sessionId)
+      await publishChatTabInBackground(chats, host, running.sessionId)
       return {
         handle: selected.handle,
         chat: true,

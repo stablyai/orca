@@ -1,13 +1,12 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { AppState } from '../types'
 
 const repoMapCache = new WeakMap<
-  AppState['repos'],
+  readonly Repo[],
   { byId: Map<string, Repo>; rowsById: Map<string, Repo[]> }
 >()
-const rowsByIdOfMap = new WeakMap<Map<string, Repo>, Map<string, Repo[]>>()
+const rowsByIdOfMap = new WeakMap<ReadonlyMap<string, Repo>, Map<string, Repo[]>>()
 
-function getRepoSnapshot(repos: AppState['repos']) {
+function getRepoSnapshot(repos: readonly Repo[]) {
   const cached = repoMapCache.get(repos)
   if (cached) {
     return cached
@@ -30,17 +29,20 @@ function getRepoSnapshot(repos: AppState['repos']) {
   return snapshot
 }
 
-export function getIndexedRepoMap(repos: AppState['repos']): Map<string, Repo> {
+export function getIndexedRepoMap(repos: readonly Repo[]): Map<string, Repo> {
   return getRepoSnapshot(repos).byId
 }
 
 /** Preserve every physical row so callers can reject same-host duplicates too. */
-export function getIndexedReposById(repos: AppState['repos'], repoId: string): readonly Repo[] {
+export function getIndexedReposById(repos: readonly Repo[], repoId: string): readonly Repo[] {
   return getRepoSnapshot(repos).rowsById.get(repoId) ?? []
 }
 
 /** Every row behind a map from getIndexedRepoMap (which keeps one per id), so a same-id pair stays whole. */
-export function getRepoRowsBehindMap(map: Map<string, Repo>, repoId: string): readonly Repo[] {
+export function getRepoRowsBehindMap(
+  map: ReadonlyMap<string, Repo>,
+  repoId: string
+): readonly Repo[] {
   const rows = rowsByIdOfMap.get(map)?.get(repoId)
   if (rows) {
     return rows

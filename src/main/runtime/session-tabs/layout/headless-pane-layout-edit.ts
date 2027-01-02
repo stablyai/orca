@@ -1,11 +1,11 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import {
   sameStringRecord,
   terminalLayoutNodeEqual
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 
 export type HeadlessPaneLayoutEdit = {
   tabId: string

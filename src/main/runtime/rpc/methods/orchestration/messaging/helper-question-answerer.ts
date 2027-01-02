@@ -1,5 +1,8 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
-import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { assertCallerHandleMatchesEvidence, orchestrationCallerIdentity } from '../runs/run-scope'
@@ -27,12 +30,22 @@ export function helperQuestionAnswerer(
   const caller = orchestrationCallerIdentity(runtime, {
     handle,
     session: args.session,
-    paneKey: args.session ? undefined : runtime.getTerminalPaneKey(handle)
+    paneKey: args.session ? undefined : runtime.parts.records.getTerminalPaneKey(handle)
   })
-  const own = runtime
+  const own = runtime.parts.orchestration
     .getOrchestrationDb()
     .dispatchLookup.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
   return own?.id === askedOf
     ? { dispatchId: own.id, consumerGeneration: own.consumer_generation }
     : undefined
+}
+
+/** The chat's address when the question was sent to it by name, outside the asker's Run. Only its own
+ *  session proves the caller: anyone can declare a worker's handle in `--from`. */
+export function questionAddressee(
+  question: MessageRow,
+  session: OrchestrationEntryCaller | undefined
+): string | undefined {
+  const address = sessionCallerOf(session)?.address
+  return address === question.to_handle ? address : undefined
 }

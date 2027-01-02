@@ -8,13 +8,13 @@ import {
   parseTree,
   type ParseError
 } from 'jsonc-parser'
-import type { SettingsFileMistake } from '../../shared/settings/settings-file/settings-file-types'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import type { SettingsFileMistake } from '#shared/settings/settings-file/settings-file-types'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type { SettingsFileEntries, SettingsFileRename } from './settings-file-names'
 
 const BYTE_ORDER_MARK = '\uFEFF'
 
-export type ParsedSettingsFile =
+type ParsedSettingsFile =
   | { ok: true; entries: SettingsFileEntries }
   | { ok: false; mistake: SettingsFileMistake }
 

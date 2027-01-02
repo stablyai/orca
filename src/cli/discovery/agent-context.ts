@@ -4,7 +4,7 @@ import { withInvokedCliCommand } from '../orchestration/recovery/runtime-compati
 
 const SCHEMA_VERSION = 1
 
-export type AgentContextCommand = {
+type AgentContextCommand = {
   command: string
   path: string[]
   aliases: string[][]
@@ -19,7 +19,7 @@ export type AgentContextCommand = {
   notes: string[]
 }
 
-export type AgentContextSchema = {
+type AgentContextSchema = {
   schemaVersion: number
   commandCount: number
   commands: AgentContextCommand[]

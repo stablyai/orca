@@ -1,25 +1,28 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { applyJournalSqlEditLeaseCommand } from '../queued-messages/journal-sql-edit-lease-command'
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
 import { journalDomainQueueAwaitsReopen } from '../queued-messages/journal-domain-queue-reads'
+import { markJournalDomainDraftsPersonal } from '../queued-messages/journal-domain-queue-pauses'
+import { queuedByPersonInOrca } from '../queued-messages/queued-message-table'
 import { finishJournalSqlCommand } from '../journal-sql-command-result'
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { staleSubagentRosterRevisions } from '../item-lifecycle/journal-subagent-liveness'
 import { applyJournalDomainLifecycle } from '../item-lifecycle/journal-domain-lifecycle'
 import { withdrawOpeningDerivedQueue } from '../queued-messages/journal-open-queue-withdrawal'
+import { recoverImportedDshTasks } from '../history-import/journal-dsh-task-recovery'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
 
 export type JournalOpenRecoveryResult = {
   failures: {
-    step: 'pending-unknown' | 'hold-unsent' | 'withdraw-derived' | 'queue-reopen'
+    step: 'pending-unknown' | 'hold-unsent' | 'withdraw-derived' | 'queue-reopen' | 'dsh-tasks'
     failure: JournalSqlFailure
   }[]
   reopenFloor: AgentJournalCursor | null
@@ -69,6 +72,10 @@ export function applyJournalSqlOpenCommand(
       return undefined
     }
   }
+  if (command.operation.agent === 'dsh' && openedThrough.sequence > 1) {
+    attempt('dsh-tasks', () => recoverImportedDshTasks(db, target, savedAt))
+  }
+  let returnedDraft = false
   for (const kind of recover
     ? (['pending-unknown', 'hold-unsent'] as const)
     : (['hold-unsent'] as const)) {
@@ -83,6 +90,7 @@ export function applyJournalSqlOpenCommand(
         savedAt
       )
     )
+    returnedDraft ||= kind === 'hold-unsent' && !!result?.cards.some(queuedByPersonInOrca)
     if (result && 'failure' in result.value) {
       recovery.failures.push({ step: kind, failure: result.value.failure })
     }
@@ -90,9 +98,14 @@ export function applyJournalSqlOpenCommand(
   attempt('withdraw-derived', () =>
     withdrawOpeningDerivedQueue(db, stateDirectory, target, openedThrough, savedAt)
   )
-  if (recover) {
+  // A person's Stop or close while Orca was gone may not have reached it, so their returned message
+  // waits for them; other agents' mail, which nobody resumes, runs past it.
+  if (recover || returnedDraft) {
     attempt('queue-reopen', () => {
       if (journalDomainQueueAwaitsReopen(db, target)) {
+        if (!recover) {
+          markJournalDomainDraftsPersonal(db, target)
+        }
         const head = db
           .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
           .get(target.sessionId, target.epoch)!
@@ -100,7 +113,7 @@ export function applyJournalSqlOpenCommand(
         applyJournalDomainControlCommand(
           db,
           target,
-          { kind: 'queue-reopen-mark', fence, cause: 'restart' },
+          { kind: 'queue-reopen-mark', fence, cause: recover ? 'restart' : 'mail' },
           {},
           savedAt
         )

@@ -17,7 +17,7 @@ export class SleptWorkspaces {
   /** The wake records this host keeps for one of its workspaces. */
   recordsFor(worktreeId: string): SleepingAgentSessionRecord[] {
     const { host, sessions } = this.deps
-    const session = host.store?.getWorkspaceSession?.(sessions.sessionHostIdOf(worktreeId))
+    const session = host.store?.getWorkspaceSession(sessions.sessionHostIdOf(worktreeId))
     return Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).filter(
       (record) => record.worktreeId === worktreeId
     )
@@ -48,7 +48,7 @@ export class SleptWorkspaces {
         !restoredPanes.mainHoldsSleptPane(worktreeId, record.paneKey)
     )
     if (windowHoldsSome) {
-      window.notifier?.resumeSleepingAgents?.(worktreeId)
+      window.notifier?.resumeSleepingAgents(worktreeId)
     }
   }
 

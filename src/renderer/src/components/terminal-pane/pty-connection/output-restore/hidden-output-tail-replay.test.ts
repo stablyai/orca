@@ -1,6 +1,6 @@
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyHiddenOutputTail } from '#shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
@@ -83,7 +83,7 @@ function createRevealedPane({ painted = true } = {}) {
         data
       ),
     writePtyOutputToXterm: (data: string) => terminal.write(data),
-    recordRendererOrderedSeq: () => {},
+    rendererSequence: { record: () => {} },
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
   })

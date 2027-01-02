@@ -1,6 +1,6 @@
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { nodeModeEnv } from '../../../../../shared/runtime/install-sibling-require'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
 import { spawnProcess } from '@orca/process-host'
 import type Database from '../../../../sqlite/sync-database'
 import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable-file-write'
@@ -11,7 +11,7 @@ const MIB = 1024 * 1024
 // slower disks still abort atomically at the 2 s kill budget.
 const MAX_LIVE_BYTES = 128 * MIB
 // The whole conversion, spawn to exit; a slower disk is killed here and SQLite rolls the VACUUM back.
-export const CONVERSION_BUDGET_MS = 2_000
+const CONVERSION_BUDGET_MS = 2_000
 // Quit's own wait: the budget plus admission's file checks and the runtime's close.
 const QUIT_SLACK_MS = 500
 
@@ -231,7 +231,7 @@ export async function removeConversionLeftovers(filename: string): Promise<void>
   ])
 }
 
-export type OrchestrationDbQuitOwner = {
+type OrchestrationDbQuitOwner = {
   maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion>
 }
 

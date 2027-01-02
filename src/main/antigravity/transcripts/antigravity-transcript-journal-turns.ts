@@ -1,7 +1,7 @@
 // Groups compact root journal items into digest-backed turns bounded past prior-provider history.
 
 import { setImmediate } from 'node:timers/promises'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import {
   finalizeAntigravityJournalTurn,
   type JournalTurnBuilder
@@ -84,7 +84,7 @@ function attachTurnToBuilder(
   }
 }
 
-export async function buildAntigravityJournalTurns(input: {
+type AntigravityJournalTurnsInput = {
   rootItems: readonly CompactRootJournalItem[]
   turnById: ReadonlyMap<string, CompactTurnItem>
   turnByUserItemId: ReadonlyMap<string, CompactTurnItem>
@@ -97,46 +97,144 @@ export async function buildAntigravityJournalTurns(input: {
   hasForeignHistory: boolean
   priorBoundaryPosition: PositionedJournalItem | null
   signal: AbortSignal
-}): Promise<{
+}
+
+type CompactMessageItem = Extract<CompactRootJournalItem, { kind: 'message' }>
+
+type TurnGrouping = {
+  input: AntigravityJournalTurnsInput
+  floor: PositionedJournalItem | null
+  builders: JournalTurnBuilder[]
+  turnForTurnItemId: Map<string, JournalTurnBuilder>
+  userScopedTurnIds: Set<string>
+}
+
+/** Where a turn or reply of this conversation starts; null for anything another provider may own. */
+function startOfOwnItem(
+  item: CompactRootJournalItem,
+  itemsById: ReadonlyMap<string, CompactRootJournalItem>
+): PositionedJournalItem | null {
+  if (item.kind === 'turn' && !item.commandTurn && item.ownership === 'own') {
+    const opener = item.userItemId ? itemsById.get(item.userItemId) : undefined
+    return opener ? minJournalPosition(opener, item) : positionOfJournalItem(item)
+  }
+  return item.kind === 'message' && item.ownLegacyStep ? positionOfJournalItem(item) : null
+}
+
+/** The position just before this conversation's first own item; null when it has none. */
+function floorBelowOwnItems(
+  rootItems: readonly CompactRootJournalItem[],
+  priorBoundary: PositionedJournalItem | null
+): PositionedJournalItem | null {
+  let firstOwn: PositionedJournalItem | null = null
+  const itemsById = new Map(rootItems.map((item) => [item.itemId, item]))
+  for (const item of rootItems) {
+    if (priorBoundary && compareAgentJournalItems(item, priorBoundary) <= 0) {
+      continue
+    }
+    const start = startOfOwnItem(item, itemsById)
+    if (start) {
+      firstOwn = firstOwn ? minJournalPosition(firstOwn, start) : start
+    }
+  }
+  if (!firstOwn) {
+    return null
+  }
+  const floor = { sequence: firstOwn.sequence, sequenceIndex: (firstOwn.sequenceIndex ?? 0) - 1 }
+  return priorBoundary ? maxJournalPosition(priorBoundary, floor) : floor
+}
+
+function openTurnForPrompt(item: CompactMessageItem, grouping: TurnGrouping): void {
+  const { input, builders, turnForTurnItemId } = grouping
+  const scopedCandidate = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
+  // A prompt submitted while a self-opened wakeup turn is open must not claim that wakeup turn.
+  const associated =
+    input.turnByUserItemId.get(item.itemId) ??
+    (scopedCandidate &&
+    !turnForTurnItemId.has(scopedCandidate.itemId) &&
+    scopedCandidate.userItemId !== scopedCandidate.itemId
+      ? scopedCandidate
+      : undefined)
+  const nativeTurn = associated !== undefined && !associated.importedTurn
+  const ignoredCompact =
+    item.ownLegacyStep && !nativeTurn && normalizeAntigravityText(item.text) === '/compact'
+  const entry: JournalTurnBuilder = {
+    userItemId: item.itemId,
+    userText: item.text,
+    hasNonText: item.hasNonText,
+    importedOnly: item.ownLegacyStep && !nativeTurn,
+    ignoredCompact,
+    assistantTexts: [],
+    startPosition: associated ? minJournalPosition(item, associated) : positionOfJournalItem(item),
+    endPosition: associated ? maxJournalPosition(item, associated) : positionOfJournalItem(item),
+    turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
+    sentMidTurn:
+      scopedCandidate?.userItemId !== undefined &&
+      scopedCandidate.userItemId !== scopedCandidate.itemId &&
+      scopedCandidate.userItemId !== item.itemId,
+    answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
+    notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true,
+    hasProviderOutput:
+      associated !== undefined && input.turnsWithProviderOutput?.has(associated.itemId) === true,
+    hasFailedTurn: associated ? associated.failed === true : undefined,
+    hasErrorStatus: false
+  }
+  builders.push(entry)
+  if (associated) {
+    turnForTurnItemId.set(associated.itemId, entry)
+  }
+}
+
+function addReply(item: CompactMessageItem, grouping: TurnGrouping): void {
+  const { input, floor, builders, turnForTurnItemId, userScopedTurnIds } = grouping
+  let target = item.scopedTurnId ? turnForTurnItemId.get(item.scopedTurnId) : undefined
+  const scopedTurn = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
+  // Fold unprompted / background-wakeup replies into the preceding turn, keeping different user-opened turns isolated.
+  if (!target && !item.scopedTurnId) {
+    target = builders.at(-1)
+  } else if (!target && isFoldableSelfOpenedTurn(scopedTurn, floor, userScopedTurnIds)) {
+    target = builders.findLast((builder) => !builder.ignoredCompact)
+  }
+  if (!target) {
+    target = {
+      userItemId: null,
+      userText: '',
+      hasNonText: false,
+      importedOnly: true,
+      ignoredCompact: false,
+      assistantTexts: [],
+      startPosition: positionOfJournalItem(item),
+      endPosition: positionOfJournalItem(item),
+      turnItemIds: new Set<string>(),
+      hasProviderOutput: true,
+      hasFailedTurn: false,
+      hasErrorStatus: false
+    }
+    builders.push(target)
+  }
+  if (item.scopedTurnId) {
+    attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
+  }
+  target.importedOnly &&= item.ownLegacyStep
+  target.hasProviderOutput = true
+  if (item.text.length > 0) {
+    target.assistantTexts.push(item.text)
+  }
+  target.startPosition = minJournalPosition(target.startPosition, item)
+  target.endPosition = maxJournalPosition(target.endPosition, item)
+}
+
+export async function buildAntigravityJournalTurns(input: AntigravityJournalTurnsInput): Promise<{
   conversationFloorPosition: PositionedJournalItem | null
   journalTurns: AntigravityJournalTurn[]
 }> {
   let conversationFloorPosition = input.priorBoundaryPosition
   if (input.hasForeignHistory) {
-    let firstOwnAfterBoundary: PositionedJournalItem | null = null
-    const itemsById = new Map(input.rootItems.map((item) => [item.itemId, item]))
-    for (const item of input.rootItems) {
-      if (
-        input.priorBoundaryPosition &&
-        compareAgentJournalItems(item, input.priorBoundaryPosition) <= 0
-      ) {
-        continue
-      }
-      const start =
-        item.kind === 'turn' && !item.commandTurn && item.ownership === 'own'
-          ? (() => {
-              const opener = item.userItemId ? itemsById.get(item.userItemId) : undefined
-              return opener ? minJournalPosition(opener, item) : positionOfJournalItem(item)
-            })()
-          : item.kind === 'message' && item.ownLegacyStep
-            ? positionOfJournalItem(item)
-            : null
-      if (start) {
-        firstOwnAfterBoundary = firstOwnAfterBoundary
-          ? minJournalPosition(firstOwnAfterBoundary, start)
-          : start
-      }
-    }
-    if (!firstOwnAfterBoundary) {
+    const floor = floorBelowOwnItems(input.rootItems, input.priorBoundaryPosition)
+    if (!floor) {
       return { conversationFloorPosition, journalTurns: [] }
     }
-    const candidateFloor = {
-      sequence: firstOwnAfterBoundary.sequence,
-      sequenceIndex: (firstOwnAfterBoundary.sequenceIndex ?? 0) - 1
-    }
-    conversationFloorPosition = input.priorBoundaryPosition
-      ? maxJournalPosition(input.priorBoundaryPosition, candidateFloor)
-      : candidateFloor
+    conversationFloorPosition = floor
   }
 
   const builders: JournalTurnBuilder[] = []
@@ -155,6 +253,13 @@ export async function buildAntigravityJournalTurns(input: {
     ) {
       userScopedTurnIds.add(item.scopedTurnId)
     }
+  }
+  const grouping: TurnGrouping = {
+    input,
+    floor: conversationFloorPosition,
+    builders,
+    turnForTurnItemId,
+    userScopedTurnIds
   }
 
   for (let index = 0; index < input.rootItems.length; index++) {
@@ -205,87 +310,9 @@ export async function buildAntigravityJournalTurns(input: {
         continue
       }
       lastUserWasExcluded = false
-      const scopedCandidate = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
-      // A prompt submitted while a self-opened wakeup turn is open must not claim that wakeup turn.
-      const associated =
-        input.turnByUserItemId.get(item.itemId) ??
-        (scopedCandidate &&
-        !turnForTurnItemId.has(scopedCandidate.itemId) &&
-        scopedCandidate.userItemId !== scopedCandidate.itemId
-          ? scopedCandidate
-          : undefined)
-      const nativeTurn = associated !== undefined && !associated.importedTurn
-      const ignoredCompact =
-        item.ownLegacyStep && !nativeTurn && normalizeAntigravityText(item.text) === '/compact'
-      const entry: JournalTurnBuilder = {
-        userItemId: item.itemId,
-        userText: item.text,
-        hasNonText: item.hasNonText,
-        importedOnly: item.ownLegacyStep && !nativeTurn,
-        ignoredCompact,
-        assistantTexts: [],
-        startPosition: associated
-          ? minJournalPosition(item, associated)
-          : positionOfJournalItem(item),
-        endPosition: associated
-          ? maxJournalPosition(item, associated)
-          : positionOfJournalItem(item),
-        turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
-        sentMidTurn:
-          scopedCandidate?.userItemId !== undefined &&
-          scopedCandidate.userItemId !== scopedCandidate.itemId &&
-          scopedCandidate.userItemId !== item.itemId,
-        answeredSteer: input.answeredSteerSubmissionIds?.has(item.itemId) === true,
-        notAnswered: input.notAnsweredSubmissionIds?.has(item.itemId) === true,
-        hasProviderOutput:
-          associated !== undefined &&
-          input.turnsWithProviderOutput?.has(associated.itemId) === true,
-        hasFailedTurn: associated ? associated.failed === true : undefined,
-        hasErrorStatus: false
-      }
-      builders.push(entry)
-      if (associated) {
-        turnForTurnItemId.set(associated.itemId, entry)
-      }
+      openTurnForPrompt(item, grouping)
     } else {
-      let target = item.scopedTurnId ? turnForTurnItemId.get(item.scopedTurnId) : undefined
-      const scopedTurn = item.scopedTurnId ? input.turnById.get(item.scopedTurnId) : undefined
-      // Fold unprompted / background-wakeup replies into the preceding turn, keeping different user-opened turns isolated.
-      if (!target && !item.scopedTurnId) {
-        target = builders.at(-1)
-      } else if (
-        !target &&
-        isFoldableSelfOpenedTurn(scopedTurn, conversationFloorPosition, userScopedTurnIds)
-      ) {
-        target = builders.findLast((builder) => !builder.ignoredCompact)
-      }
-      if (!target) {
-        target = {
-          userItemId: null,
-          userText: '',
-          hasNonText: false,
-          importedOnly: true,
-          ignoredCompact: false,
-          assistantTexts: [],
-          startPosition: positionOfJournalItem(item),
-          endPosition: positionOfJournalItem(item),
-          turnItemIds: new Set<string>(),
-          hasProviderOutput: true,
-          hasFailedTurn: false,
-          hasErrorStatus: false
-        }
-        builders.push(target)
-      }
-      if (item.scopedTurnId) {
-        attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
-      }
-      target.importedOnly &&= item.ownLegacyStep
-      target.hasProviderOutput = true
-      if (item.text.length > 0) {
-        target.assistantTexts.push(item.text)
-      }
-      target.startPosition = minJournalPosition(target.startPosition, item)
-      target.endPosition = maxJournalPosition(target.endPosition, item)
+      addReply(item, grouping)
     }
     if ((index + 1) % ITEMS_PER_YIELD === 0) {
       await setImmediate()

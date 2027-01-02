@@ -1,24 +1,20 @@
-import { groupWaitOver } from './structured-agent-session-usage-limit-published'
+import type { wakeStructuredMailQueue } from '../../../runtime/orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
 import {
-  attemptIdentity,
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
+import { createUsageLimitMailHold } from './structured-agent-session-usage-limit-mail-hold'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
-  usageLimitCutDisposition,
-  type UsageLimitContinueAttempt,
   isUsageLimitChatOpen,
-  usageLimitAsleep,
-  waitingForManualContinue
+  type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -62,10 +58,10 @@ export type UsageLimitDeliveryHooks = {
 
 export function start(
   context: StructuredAgentSessionMutationContext,
-  host: Parameters<typeof usageLimitContinueHostCalls>[0] & {
-    reconcileRestartLeases?: () => Promise<void>
-    queued: { refresh: (id: string) => void }
-  },
+  host: Parameters<typeof usageLimitContinueHostCalls>[0] &
+    NonNullable<Parameters<typeof wakeStructuredMailQueue>[0]> & {
+      reconcileRestartLeases?: () => Promise<void>
+    },
   {
     conversationDelivery,
     clientDelivery: delivery,
@@ -82,7 +78,10 @@ export function start(
         promoteOnReaderSuccess(): void
       }
     }
-    runtimeState: { hasDeliveryWork(id: string): boolean }
+    runtimeState: {
+      hasDeliveryWork(id: string, scope?: 'execution'): boolean
+      hasDirectActivity(id: string): boolean
+    }
   }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
@@ -105,7 +104,6 @@ export function start(
     onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
-  const emptyCuts = new WeakSet<HostUsageLimitCut>()
   limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
@@ -115,7 +113,7 @@ export function start(
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
-    agentHasOpenWork: async (id, fence) => {
+    agentHasOpenWork: async (id, fence, quota) => {
       const child = context.sessions.get(id)?.child
       if (
         !child ||
@@ -125,145 +123,33 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      // Only non-agent background work holds auto-continue when moving away from a spent account.
-      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)(quota)
       return structuredAgentSessionChildHasOpenWork(
         { ...work, childWorkOpen: openNonAgent },
         await work.currentWork()
       )
     },
-    ...usageLimitContinueHostCalls(host, context.now),
+    ...usageLimitContinueHostCalls(host, context.now, context.deps),
     publish: delivery.publishStatus,
-    accountSwitch: createAccountSwitchController(
-      context,
-      host,
-      readLoaded,
-      delivery.reobserveTurnEnd
-    ),
-    agentBusy: (id) => {
+    accountSwitch: createAccountSwitchController(context, host, readLoaded, (id) => {
+      limit?.switchSettled(id)
+      return delivery.reobserveTurnEnd(id)
+    }),
+    agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (
         conversationDelivery.hasPendingWake(id) ||
-        runtimeState.hasDeliveryWork(id) ||
+        runtimeState.hasDeliveryWork(id, filter && 'execution') ||
         (child != null &&
           (child.phase === 'starting' ||
-            context.childWorkOpen(id) ||
-            context.deps.journalDatabase.isSessionActive(id)))
+            context.childWorkOpen(id, filter) ||
+            // Journal activity includes the child work that a filter lets go.
+            (filter ? runtimeState.hasDirectActivity(id) : db.isSessionActive(id))))
       )
     },
+    hasRunningCommands: (id) => context.childWorkOpen(id, 'commands'),
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
-    updateMailHold(id, saved, cut, holds, attempts) {
-      const { store, usageLimitAutoContinue: auto } = context.deps
-      // Settings and cancellation can change after a sweep, even before the next card is claimed.
-      const binding = holds.attributionBinding(id)
-      const key = attemptIdentity(cut)
-      const manualDeps = { host: context.deps, now: context.now }
-      const current = (sweep = false) => {
-        if (cut.resetsAt === undefined) {
-          return false
-        }
-        // Queued mail never spends the one early try: its turn would start a new chain.
-        const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
-        if (groupWaitOver(id, wait, holds, context.now())) {
-          return true
-        }
-        const record = store.getRecord(id)
-        const live = attempts.get(id)
-        const attempt = live?.identity === key ? live : undefined
-        // An unconfirmed final send may already have started the continuation.
-        const eligible =
-          !attempt?.unconfirmed &&
-          (usageLimitCutDisposition({
-            cut,
-            turnItemId: cut.turnItemId,
-            continuable: auto?.isEnabled() !== false,
-            cancel: record?.usageLimitContinueCancel,
-            attempt
-          }) === 'ended' ||
-            (auto?.isAutomaticAccountSwitchingOn?.() !== true &&
-              waitingForManualContinue(manualDeps, holds, id, cut))) &&
-          record?.location.executionHostId === store.hostId &&
-          isUsageLimitChatOpen(store, id) &&
-          !usageLimitAsleep(auto, record) &&
-          usageLimitAttributionBindingHolds(id, context.deps, binding)
-        if (!eligible) {
-          return false
-        }
-        const now = context.now()
-        if (sweep) {
-          holds.askForRelaunchRoom(id, cut, now)
-        }
-        return holds.ready(id, wait, now)
-      }
-      const wake = async (): Promise<boolean> => {
-        try {
-          let liveSession = context.sessions.get(id)
-          if (!liveSession) {
-            if (emptyCuts.has(saved) || !current(true)) {
-              return false
-            }
-            const head = await db.readers.point({
-              sessionId: id,
-              operation: { kind: 'metadata' }
-            })
-            if (head.kind !== 'metadata' || head.queueWaitingCount === 0) {
-              emptyCuts.add(saved)
-              return false
-            }
-            if (!current(true)) {
-              return false
-            }
-            liveSession = await host.conversation(id)
-          }
-          const queue = liveSession.journal.queuedMessages
-          const previous = queue.releasedMailTurn
-          queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
-          if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
-            host.queued.refresh(id)
-            return Boolean(queue.mailRelease)
-          }
-          return false
-        } catch (error) {
-          context.deps.logger.warn('updating usage-limit mail hold failed', {
-            scope: 'usage-limit-continue',
-            sessionId: id,
-            error
-          })
-          return false
-        }
-      }
-      try {
-        const resetsAt = cut.resetsAt
-        const session = context.sessions.get(id)
-        if (!session) {
-          if (resetsAt === undefined || emptyCuts.has(saved) || !current(true)) {
-            return undefined
-          }
-          return { resetsAt, wake }
-        }
-        const queue = session.journal.queuedMessages
-        const previous = queue.releasedMailTurn
-        if (resetsAt === undefined || !current(true)) {
-          queue.mailRelease = undefined
-          if (previous !== undefined && queue.waitingCount() !== 0) {
-            host.queued.refresh(id)
-          }
-          return undefined
-        }
-        if (previous === cut.turnItemId || queue.waitingCount() === 0) {
-          queue.mailRelease = { turnItemId: cut.turnItemId, current }
-          return undefined
-        }
-        return { resetsAt, wake }
-      } catch (error) {
-        context.deps.logger.warn('updating usage-limit mail hold failed', {
-          scope: 'usage-limit-continue',
-          sessionId: id,
-          error
-        })
-        return undefined
-      }
-    },
+    updateMailHold: createUsageLimitMailHold(context, host),
     unopenedRoots,
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now

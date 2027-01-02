@@ -1,6 +1,5 @@
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
-  AGENT_PROMPT_SUBMIT,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '#shared/agent-launch/startup/agent-prompt-injection'
@@ -58,7 +57,7 @@ function armsDshBriefRetry(options: RuntimeAgentPromptWriteOptions): boolean {
   return options.inputKind === 'orchestration' && options.onHeldPromptRetry !== undefined
 }
 
-export type HeldAgentPromptRetriesHost = {
+type HeldAgentPromptRetriesHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   getActivity(handle: string, ptyId: string): AgentPromptActivity
   isEarlierPromptTurn(
@@ -71,6 +70,7 @@ export type HeldAgentPromptRetriesHost = {
   /** Aborts when the PTY's process ends or is replaced. */
   getLifecycleSignal(ptyId: string): AbortSignal
   assertForegroundBeforeEnter(ptyId: string): Promise<void>
+  readSubmitInput(ptyId: string): Promise<string>
   getController(): RuntimePtyController | null
 }
 
@@ -260,6 +260,7 @@ export class HeldAgentPromptRetries {
           continue
         }
         consecutiveGoneReads = 0
+        const submitInput = await this.host.readSubmitInput(ptyId)
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
@@ -281,7 +282,7 @@ export class HeldAgentPromptRetries {
           return resubmits
         }
         held.assertWritable?.()
-        if (!this.host.getController()?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+        if (!this.host.getController()?.write(ptyId, submitInput, options.inputKind)) {
           return resubmits
         }
         resubmits += 1

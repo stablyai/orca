@@ -17,7 +17,7 @@ import {
   type RemoteDropdownCopy
 } from './source-control-dropdown-remote-copy'
 
-export type RemoteDropdownItems = {
+type RemoteDropdownItems = {
   push: DropdownItem
   forcePush: DropdownItem
   pull: DropdownItem
@@ -108,7 +108,8 @@ function buildPublishItem(ctx: DropdownActionContext, copy: RemoteDropdownCopy):
       ctx.publishBlockedByPRLoading ||
       ctx.publishBlockedByMergedPR ||
       ctx.publishBlockedByOpenHostedReview ||
-      ctx.publishBlockedByDetachedHead
+      ctx.publishBlockedByDetachedHead ||
+      ctx.publishBlockedByNoCommits
   }
 }
 

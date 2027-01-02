@@ -20,8 +20,9 @@ import { useProjectViewTable } from './view/useProjectViewTable'
 import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
-} from '../../../../shared/github/projects/project-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/github/projects/project-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
@@ -41,8 +42,10 @@ export default function ProjectViewWrapper({
     [sourceHostId]
   )
   const tableState = useProjectViewTable(selectedRepoIds, sourceTarget)
+  const activeViewId = tableState.viewId ?? tableState.table?.selectedView.id ?? null
   const rowActions = useProjectRowActions({
     table: tableState.table,
+    viewId: activeViewId,
     currentCacheKey: tableState.currentCacheKey,
     selectedRepoIds
   })
@@ -94,7 +97,7 @@ function ProjectViewBody({
   selectedRepoIds: ReadonlySet<string>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { activeProject, error, loading, table, visibleTable } = tableState
+  const { activeProject, error, loading, table, viewId, views, visibleTable } = tableState
   // Keep the board's document drop subscription stable across wrapper renders.
   const { editField } = rowActions
   const onEditField = useCallback(
@@ -122,9 +125,16 @@ function ProjectViewBody({
         totalCount={error.totalCount}
         host={activeProject.host}
         onOpenInGitHub={() => {
-          if (table) {
-            openAppHttpLink(`${table.project.url}/views/${table.selectedView.number ?? ''}`)
-          }
+          // A failed first load has no table to take the address from.
+          const ownerPath = `${activeProject.ownerType === 'organization' ? 'orgs' : 'users'}/${activeProject.owner}`
+          const projectUrl =
+            table?.project.url ??
+            `https://${githubProjectHost(activeProject.host)}/${ownerPath}/projects/${activeProject.number}`
+          const viewNumber =
+            table?.selectedView.number ?? views.find((view) => view.id === viewId)?.number
+          openAppHttpLink(
+            viewNumber === undefined ? projectUrl : `${projectUrl}/views/${viewNumber}`
+          )
         }}
       />
     )

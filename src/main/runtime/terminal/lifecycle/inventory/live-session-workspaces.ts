@@ -1,6 +1,7 @@
 import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { PtyProcessInfo } from '../../../../providers/pty/process-info'
@@ -73,6 +74,10 @@ export class LiveSessionWorkspaces {
     session: PtyProcessInfo,
     persistedWorktreeId: string | undefined
   ): string | undefined {
+    const movedTo = movedPtyWorkspace(session.id)
+    if (movedTo) {
+      return movedTo
+    }
     const providerWorktree = this.findNamed(session.worktreeId)
     if (providerWorktree) {
       return providerWorktree.id
@@ -119,7 +124,7 @@ export class LiveSessionWorkspaces {
     if (known) {
       return known
     }
-    const session = this.deps.host.store?.getWorkspaceSession?.(hostId)
+    const session = this.deps.host.store?.getWorkspaceSession(hostId)
     const bindings = {
       worktreeIdByPtyId: indexPersistedPtyWorktreeBindings(session),
       surfaceByPtyId: indexPersistedPtySurfaceBindings(session)

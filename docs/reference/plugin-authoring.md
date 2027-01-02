@@ -247,6 +247,11 @@ unchanged unless `hostId` is `local` or null (this machine) and `path` does not 
 unchanged when `workspaceId` is null or the lookup finds no workspace. A Windows-drive project
 running in WSL still reports `local` with a `C:\` path, so a hook cannot tell it apart yet.
 
+To act on agent prompts and tool calls, a worker (also one in a repository subdirectory, `source.path`)
+lists [hooks](plugin-host-api.md#hooks) such as `agent.prompt.before` in `contributes.hooks`. The
+agent's own hooks, such as those in Claude Code's `settings.json`, still run, so add each piece of
+context in only one of them or the agent can get it twice.
+
 ### Panels, workers and data
 
 A plugin's panels, custom editors and worker are one program. A panel asks its own worker, the
@@ -619,19 +624,24 @@ guest can come out blank in a `--window` shot; shoot the panel itself for it.
 When no workspace is showing, a panel shot selects one of this machine's workspaces in the hidden
 window first; it fails only when Orca has none.
 
-`orca plugin dev watch . --shot ./.orca/shots` opens one panel (the first, or
+`orca plugin dev watch . --shot ./.orca/shots` opens one panel (the first sidebar panel, or
 `--shot-panel <id>`) in the right sidebar once, then after the load and after each reload that
 leaves the plugin running saves a fresh `<plugin-key>-<panel>.png` of it; with `--check`, the
 check runs first. It never switches the sidebar again: while you show another tab or close the
 sidebar it skips the shot and says so once (`shot_skipped`), and resumes when the panel is back.
 
-`orca plugin open <plugin-key> [--panel <id>]` shows a panel to you in the right sidebar, and
-`--editor <file>` opens a file in the plugin's custom editor. It never brings the window forward.
+`orca plugin open <plugin-key> [--panel <id>]` shows a panel to you in the right sidebar, or opens
+it as a full page when it sets `"placement": "page"`. `--editor <file>` opens a file in the
+plugin's custom editor. It never brings the window forward.
 
-Both need the Orca desktop app with a workspace showing; `orca serve` has no window and refuses
-them. A shot never changes the view, so while Orca shows Settings or another full page it fails
-with `no_workspace`. With `--environment`, the PNG (at most 5 MiB) comes back to the machine
-that ran the command.
+Orca cannot capture a full page yet: a panel shot of one fails with `page_capture_unsupported`, and
+`dev watch --shot` turns itself off. To see one, open it and use
+`orca plugin shot <plugin-key> --window`.
+
+These need the Orca desktop app, and all but a full page need a workspace showing; `orca serve`
+has no window and refuses them. A shot never changes the view, so while Orca shows Settings or
+another full page it fails with `no_workspace`. With `--environment`, the PNG (at most 5 MiB)
+comes back to the machine that ran the command.
 
 To keep a folder loaded without a terminal, use Settings instead:
 
@@ -811,9 +821,8 @@ arbitrary plugin UI:
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.
 - `skills`: agent skills shipped as files.
-- `hooks`: agent lifecycle hooks for the agents Orca launches.
 
-`skills` and `hooks` will mean what they mean in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
+`skills` will mean what it means in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
 
 See [the manifest reference](plugin-manifest.md#planned-contribution-points) for details.
 

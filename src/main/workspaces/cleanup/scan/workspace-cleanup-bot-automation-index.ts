@@ -2,9 +2,9 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { RuntimeEvents } from '../../../runtime/events/runtime-events-contract'
 
-export type BotAutomationRunLookup =
+type BotAutomationRunLookup =
   | { status: 'ok'; run: AutomationRun | undefined }
   | { status: 'unverified' }
 
@@ -19,7 +19,7 @@ export type BotAutomationIndex = {
   recurringBotTargetWorktreeIds?: ReadonlySet<string>
 }
 
-export type PassBotAutomationIndex = {
+type PassBotAutomationIndex = {
   read: () => BotAutomationIndex
   dispose: () => void
 }
@@ -29,38 +29,33 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
   const automationsById = new Map<string, Automation>()
   const recurringTargetWorktreeIds = new Set<string>()
   const recurringBotTargetWorktreeIds = new Set<string>()
-  let status: 'ok' | 'unverified' = store.isAutomationStorageUnverified?.() ? 'unverified' : 'ok'
-  if (typeof store.listAutomations === 'function') {
-    try {
-      const automations = store.listAutomations()
-      if (!Array.isArray(automations)) {
-        status = 'unverified'
-      } else {
-        for (const automation of automations) {
-          automationsById.set(automation.id, automation)
-          if (
-            automation.enabled &&
-            automation.workspaceMode === 'existing' &&
-            automation.workspaceId
-          ) {
-            recurringTargetWorktreeIds.add(automation.workspaceId)
-            if (automation.bot) {
-              recurringBotTargetWorktreeIds.add(automation.workspaceId)
-            }
+  let status: 'ok' | 'unverified' = store.isAutomationStorageUnverified() ? 'unverified' : 'ok'
+  try {
+    const automations = store.listAutomations()
+    if (!Array.isArray(automations)) {
+      status = 'unverified'
+    } else {
+      for (const automation of automations) {
+        automationsById.set(automation.id, automation)
+        if (
+          automation.enabled &&
+          automation.workspaceMode === 'existing' &&
+          automation.workspaceId
+        ) {
+          recurringTargetWorktreeIds.add(automation.workspaceId)
+          if (automation.bot) {
+            recurringBotTargetWorktreeIds.add(automation.workspaceId)
           }
         }
       }
-    } catch {
-      status = 'unverified'
     }
+  } catch {
+    status = 'unverified'
   }
   let runsById: Map<string, AutomationRun> | null = null
-  const loadRunsOrThrow = (): Map<string, AutomationRun> | null => {
+  const loadRunsOrThrow = (): Map<string, AutomationRun> => {
     if (runsById !== null) {
       return runsById
-    }
-    if (typeof store.listAutomationRuns !== 'function') {
-      return null
     }
     const runs = store.listAutomationRuns()
     if (!Array.isArray(runs)) {
@@ -76,14 +71,13 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
   return {
     status,
     automationsById,
-    getRun: (runId) => loadRunsOrThrow()?.get(runId),
+    getRun: (runId) => loadRunsOrThrow().get(runId),
     readRun: (runId) => {
-      if (store.isAutomationStorageUnverified?.()) {
+      if (store.isAutomationStorageUnverified()) {
         return { status: 'unverified' }
       }
       try {
-        const loaded = loadRunsOrThrow()
-        return loaded ? { status: 'ok', run: loaded.get(runId) } : { status: 'unverified' }
+        return { status: 'ok', run: loadRunsOrThrow().get(runId) }
       } catch {
         return { status: 'unverified' }
       }
@@ -99,20 +93,19 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
  */
 export function createPassBotAutomationIndex(
   store: RuntimeStore,
-  runtime?: Pick<OrcaRuntimeService, 'onClientEvent'>
+  runtime?: { parts: { events: Pick<RuntimeEvents, 'clientEvents'> } }
 ): PassBotAutomationIndex {
   let cached: BotAutomationIndex | null = null
-  const unsubscribe =
-    typeof runtime?.onClientEvent === 'function'
-      ? runtime.onClientEvent(
-          (event) => {
-            if (event.type === 'automationsChanged') {
-              cached = null
-            }
-          },
-          { consumesTerminalSideEffects: false }
-        )
-      : null
+  const unsubscribe = runtime
+    ? runtime.parts.events.clientEvents.on(
+        (event) => {
+          if (event.type === 'automationsChanged') {
+            cached = null
+          }
+        },
+        { consumesTerminalSideEffects: false }
+      )
+    : null
   return {
     read: () => {
       cached ??= buildBotAutomationIndex(store)

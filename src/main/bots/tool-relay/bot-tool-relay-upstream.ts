@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   isAbortSignalReason,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { defaultProxySession } from '../../network/electron-default-proxy-session'
 import { getMainHttpClient } from '../../network/http-client'
 import {
@@ -17,7 +17,7 @@ import { fetchOverNodeHttp } from './bot-tool-relay-loopback-fetch'
 import { header, RelayRefusal } from './bot-tool-relay-requests'
 
 export type RelayFetch = (url: string, init: RequestInit) => Promise<Response>
-export type ReadyAnswer = Extract<BotToolCredentialAnswer, { kind: 'ready' }>
+type ReadyAnswer = Extract<BotToolCredentialAnswer, { kind: 'ready' }>
 
 /** A tool call may think for minutes before its first byte; anything else answers or streams soon. */
 const POST_HEADERS_DEADLINE_MS = 5 * 60_000

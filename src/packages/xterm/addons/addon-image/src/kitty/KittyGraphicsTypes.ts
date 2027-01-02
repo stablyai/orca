@@ -79,6 +79,9 @@ export const enum KittyKey {
   DELETE_SELECTOR = 'd',
   // Placement ID for targeting specific placements
   PLACEMENT_ID = 'p',
+  // Orca: one-based screen cell to draw at instead of the cursor, for a host that rebuilds a screen.
+  SCREEN_ROW = 'R',
+  SCREEN_COLUMN = 'L',
   // U=1 creates a prototype for placeholder cells without placing cursor tiles.
   UNICODE_PLACEHOLDER = 'U',
   FILE_OFFSET = 'O',
@@ -119,6 +122,8 @@ export interface IKittyCommand {
   placementId?: number;
   compression?: string;
   unicodePlaceholder?: number;
+  screenRow?: number;
+  screenColumn?: number;
   payload?: string;
 }
 
@@ -144,13 +149,24 @@ export interface IKittyImageData {
   height: number;
   format: 24 | 32 | 100;
   compression?: string;
+  // Decoded pixels, kept once a client places the image again.
+  bitmap?: ImageBitmap;
 }
 
 export interface IVirtualPlacement {
   placementId: number;
-  storageId: number;
+  // Orca: undefined once the pixels were evicted; the encoded image brings them back when they show again.
+  storageId: number | undefined;
   cols: number;
   rows: number;
+  cmd: IKittyCommand;
+  // Shown source pixels, and the share of them the stored bitmap holds.
+  sourceWidth: number;
+  sourceHeight: number;
+  scale: number;
+  loading?: boolean;
+  // What was off screen when there was no room for it; tried again once that changes.
+  refusedAt?: string;
 }
 
 // Parses Kitty graphics control data into a command object.
@@ -204,6 +220,8 @@ export function parseKittyCommand(data: string): IKittyCommand {
       case KittyKey.CURSOR_MOVEMENT: cmd.cursorMovement = numValue; break;
       case KittyKey.Z_INDEX: cmd.zIndex = numValue; break;
       case KittyKey.PLACEMENT_ID: cmd.placementId = numValue; break;
+      case KittyKey.SCREEN_ROW: cmd.screenRow = numValue; break;
+      case KittyKey.SCREEN_COLUMN: cmd.screenColumn = numValue; break;
       case KittyKey.UNICODE_PLACEHOLDER: cmd.unicodePlaceholder = numValue; break;
     }
   }

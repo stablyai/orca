@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RuntimeClientError, RuntimeConnectionLostError } from '../../runtime/connection/types'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
 import type { RuntimeClient } from '../../runtime/client'
-import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeRequestSelection } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const { printOrchestrationResultMock } = vi.hoisted(() => ({
   printOrchestrationResultMock: vi.fn()
@@ -254,12 +254,13 @@ it('resends a worker_done as an ordinary send when the connection was lost befor
   const runtime = scriptedRuntime([
     ({ requestId }) =>
       keyed(new RuntimeClientError('remote_runtime_unavailable', 'lost'), requestId, true),
+    unsentPreflightTimeout,
     ({ requestId }) => completedReceipt(requestId, false)
   ])
 
-  await expectSettles(send(runtime.call), 1_000)
+  await expectSettles(send(runtime.call), 3_000)
 
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false])
+  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, false])
 })
 
 it('makes exactly one replay, and reports the original timeout when that replay fails', async () => {

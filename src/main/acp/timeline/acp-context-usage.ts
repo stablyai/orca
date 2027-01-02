@@ -3,7 +3,7 @@ import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextUsed
-} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -20,6 +20,9 @@ export class AcpContextTimeline {
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
   private reportsUsed = false
+  private handoffPending = false
+
+  constructor(private readonly workingWindow?: (reported: number) => number) {}
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -44,6 +47,10 @@ export class AcpContextTimeline {
     this.lastEmitted = undefined
   }
 
+  awaitHandoffUsage(): void {
+    this.handoffPending = !this.lastEmitted?.usage.used
+  }
+
   models(
     models: unknown,
     at: number,
@@ -63,6 +70,10 @@ export class AcpContextTimeline {
   ): ProviderTimelineEvent[] {
     const usage = dialect.promptUsage?.(meta, at)
     this.reportsUsed ||= usage?.used !== undefined
+    // A handoff carries text, not the previous agent's occupancy. Write on the new turn only.
+    if (this.handoffPending && !usage?.used) {
+      return this.update({ ...usage, used: { kind: 'unknown', capturedAt: at } }, { thread })
+    }
     return this.live(usage, dialect, { thread })
   }
 
@@ -102,11 +113,18 @@ export class AcpContextTimeline {
     if (!usage) {
       return []
     }
+    if (usage.used) {
+      this.handoffPending = false
+    }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window
+    const window = this.window && {
+      ...this.window,
+      tokens: this.workingWindow?.(this.window.tokens) ?? this.window.tokens
+    }
     const merged: AgentSessionContextUsage = {
       ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(window ? { window } : {})
     }
     if (!merged.used && !merged.window) {
       return []

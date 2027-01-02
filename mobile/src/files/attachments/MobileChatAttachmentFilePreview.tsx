@@ -21,10 +21,10 @@ import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
   useMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
-import { AttachmentOverSizeLimitError } from '../../../../src/shared/agent-session/agent-session-attachment-paged-read'
-import { filePreviewForPath } from '../../../../src/shared/file-preview/file-preview-kind'
-import type { NativeChatAttachmentPreviewKind } from '../../../../src/shared/native-chat/attachments/native-chat-attachment-preview-kind'
-import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { AttachmentOverSizeLimitError } from '#shared/agent-session/agent-session-attachment-paged-read'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import type { NativeChatAttachmentPreviewKind } from '#shared/native-chat/attachments/native-chat-attachment-preview-kind'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileMediaDownloadProgress } from '../media/MobileMediaDownloadProgress'
 import {
   isPhoneViewableAttachment,
@@ -127,7 +127,9 @@ export function MobileChatAttachmentFilePreview({
   } else if (!ready) {
     body = (
       <View style={styles.state}>
-        <Text style={styles.stateText}>{t('common.waitingForHost', 'Waiting for host…')}</Text>
+        <Text style={styles.stateText}>
+          {t('common.waitingForHost', 'Waiting for your computer…')}
+        </Text>
       </View>
     )
   } else {

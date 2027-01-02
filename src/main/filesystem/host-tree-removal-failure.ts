@@ -1,10 +1,10 @@
 import { dirname, join } from 'node:path'
 import { lstat } from './asar-transparent-fs'
-import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError
-} from '../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
 import { parseWslPath } from '../wsl/filesystem/unc-path-access'
 import {

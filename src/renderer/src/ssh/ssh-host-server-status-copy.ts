@@ -1,9 +1,11 @@
 // Translate managed SSH server status through the catalog.
 import type {
   SshConnectionState,
+  SshHostWriteBlock,
   SshManagedServerLinkedProject,
+  SshManagedServerServingNote,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -18,7 +20,7 @@ import { blockedNodeDownload, nodeDownloadBlockedText } from './ssh-host-node-do
 import { settingUpLabel, sshHostServerReassurance } from './ssh-host-server-setup-copy'
 import { hostFixableUnavailableText } from './ssh-host-fixable-unavailable-copy'
 import { leaveBehindLine, REFUSAL_INLINE_CHARS, refusedLine } from './ssh-host-refused-move-copy'
-import { sshHostServerSetupRemedy } from '../../../shared/remote-runtime/ssh/ssh-host-server-setup-remedy'
+import { sshHostServerSetupRemedy } from '#shared/remote-runtime/ssh/ssh-host-server-setup-remedy'
 import { sshHostSetupRemedyText } from './ssh-host-setup-remedy-copy'
 
 export type SshHostServerStatusLine = {
@@ -49,15 +51,7 @@ function serverStatusLine(
     return sourceChangedLine(t)
   }
   if (status?.kind === 'managed' && status.serving) {
-    return {
-      tone: 'warning',
-      text: t(
-        'auto.components.settings.sshHostServer.notServing',
-        'Orca couldn’t confirm that its server on {{host}} is answering.',
-        { host: target.label }
-      ),
-      detail: status.serving.detail
-    }
+    return notServingLine(status.serving, target.label, t)
   }
   if (status?.kind === 'managed' && status.launchSessionEnded) {
     return launchSessionEndedLine(t)
@@ -95,6 +89,58 @@ function serverStatusLine(
     return unavailableLine(target.managedServerUnavailable.reason, t)
   }
   return null
+}
+
+function notServingLine(
+  serving: SshManagedServerServingNote,
+  host: string,
+  t: Translate
+): SshHostServerStatusLine {
+  if (serving.hostWrites) {
+    return { ...hostWritesLine(serving.hostWrites, host, t), detail: serving.detail }
+  }
+  if (serving.programMissing) {
+    return {
+      tone: 'destructive',
+      text: t(
+        'auto.components.settings.sshHostServer.programMissing',
+        'Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.',
+        { host }
+      ),
+      detail: serving.detail
+    }
+  }
+  return {
+    tone: 'warning',
+    text: t(
+      'auto.components.settings.sshHostServer.notServing',
+      'Orca couldn’t confirm that its server on {{host}} is answering.',
+      { host }
+    ),
+    detail: serving.detail
+  }
+}
+
+function hostWritesLine(
+  block: SshHostWriteBlock,
+  host: string,
+  t: Translate
+): SshHostServerStatusLine {
+  return {
+    tone: 'destructive',
+    text:
+      block === 'disk-full'
+        ? t(
+            'auto.components.settings.sshHostServer.hostDiskFull',
+            'Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.',
+            { host }
+          )
+        : t(
+            'auto.components.settings.sshHostServer.hostNoWrite',
+            'Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.',
+            { host }
+          )
+  }
 }
 
 export function sshConnectFailureText(

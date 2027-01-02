@@ -1,4 +1,4 @@
-import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '#shared/browser/element-grab/browser-dom-navigation'
 
 const MAX_DESCENT_HISTORY = 64
 
@@ -34,7 +34,8 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
         lists.push(shadow.children);
       }
     } catch (e) {}
-    if (el.children) lists.push(el.children);
+    var children = pickerFrameDom.children(el);
+    if (children) lists.push(children);
     var fallback = null;
     for (var l = 0; l < lists.length; l++) {
       var list = lists[l];

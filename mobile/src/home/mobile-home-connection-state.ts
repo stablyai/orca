@@ -2,7 +2,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 
-export type MobileHomeClientEntry = {
+type MobileHomeClientEntry = {
   hostId: string
   client: RpcClient
   state: ConnectionState
@@ -16,7 +16,13 @@ export function readMobileHomeReconnectAttempts(
   let changed = false
   for (const entry of clients) {
     const attempts = entry.client.getReconnectAttempt()
-    if (next[entry.hostId] !== attempts) {
+    // A healthy release leaves no retry record. Even zero can be a failed Relay connection.
+    if (entry.state === 'connected' && attempts === 0) {
+      if (Object.hasOwn(next, entry.hostId)) {
+        delete next[entry.hostId]
+        changed = true
+      }
+    } else if (next[entry.hostId] !== attempts) {
       next[entry.hostId] = attempts
       changed = true
     }
@@ -62,6 +68,7 @@ export function reconcileMobileHomeHostStates(
     const previousState = next[host.id]
     const shouldTrack =
       host.credentialStatus !== 'ready' ||
+      host.userDisconnected ||
       (previousState != null && previousState !== 'disconnected' && previousState !== 'auth-failed')
     if (shouldTrack && previousState !== fallback) {
       next[host.id] = fallback

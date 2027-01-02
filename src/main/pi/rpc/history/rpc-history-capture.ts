@@ -1,5 +1,5 @@
-import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
+import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { drainSerializedPromiseQueue } from '#shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { readPiEntries } from './rpc-history-catch-up'
@@ -7,7 +7,7 @@ import { piBranchInTree, piBranchSince } from './rpc-history-import'
 import { encodePiHistoryClaim } from './rpc-history-journal-view'
 import type { PiRpcConnection, PiRpcSession } from '../rpc-session'
 
-export type PiHistoryResumePointWrite = {
+type PiHistoryResumePointWrite = {
   sessionId: string
   fence: number
   handle: AgentSessionProviderHandle
@@ -21,7 +21,7 @@ export type PiHistoryCaptureDeps = {
   persistResumePoint?: (write: PiHistoryResumePointWrite) => Promise<void>
 }
 
-export type PiHistoryCaptureParts = {
+type PiHistoryCaptureParts = {
   sessionId: string
   fence: number
   connection: Pick<PiRpcConnection, 'request'>

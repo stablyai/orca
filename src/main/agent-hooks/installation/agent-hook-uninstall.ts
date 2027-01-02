@@ -1,5 +1,5 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { agentHookMasterPatch } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { Store } from '../../persistence/loading-store/store'
 import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 

@@ -17,9 +17,10 @@ import {
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { ptyWorkspaceOf } from '../../terminal/records/pty-audience'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
+import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import { toWireTabList } from './person-workspace-target'
 
-export type TeammateWorkspaceFramesHost = {
+type TeammateWorkspaceFramesHost = {
   getStore(): RuntimeStore | null
   hydrate(list: string): void
   getRows(list: string): RuntimeMobileSessionTabsSnapshot | undefined
@@ -47,21 +48,27 @@ export class TeammateWorkspaceFrames {
     includeAgentSenders = true,
     projectFor?: { clientNavigationId: string | undefined }
   ): RuntimeMobileSessionTabsResult {
-    const framed = this.snapshot(list, includeAgentSenders)
+    const viewed = isTeammateViewDevice(projectFor?.clientNavigationId ?? '')
+    const framed = this.snapshot(list, includeAgentSenders, viewed)
     // Its devices' picks are kept by their own workspace, so they apply before it goes out as the Home.
     return toWireTabList(
       projectFor ? this.host.projectForClient(framed, projectFor.clientNavigationId) : framed
     ).frame
   }
 
-  /** A teammate's own workspace as the host keeps it, under its own key. */
-  snapshot(list: string, includeAgentSenders = true): RuntimeMobileSessionTabsResult {
+  /** A teammate's own workspace as the host keeps it, under its own key. `viewed`: someone else looks. */
+  snapshot(
+    list: string,
+    includeAgentSenders = true,
+    viewed = false
+  ): RuntimeMobileSessionTabsResult {
     this.host.hydrate(list)
     const existing = this.host.getRows(list)
     if (!existing && !this.hasHeldTabs(list) && teammateStillShared(this.host.getStore(), list)) {
       // Home has not opened yet (still opening or failed to open): answer unpublished so the
-      // teammate's desktop never seeds an unwanted first terminal into an empty frame.
-      return this.host.emptyResult(list, null, includeAgentSenders)
+      // teammate's desktop never seeds an unwanted first terminal into an empty frame. A view opens
+      // no Home and seeds nothing, so to it the list is empty.
+      return this.host.emptyResult(list, viewed ? 0 : null, includeAgentSenders)
     }
     // Read empty, it is published empty, so its first tab moves it to a new version, not a new list.
     const snapshot =
@@ -82,12 +89,12 @@ export class TeammateWorkspaceFrames {
     if (live && (live.tabs.length > 0 || live.snapshotVersion > 0)) {
       return true
     }
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     return saved?.unifiedTabs?.[list] !== undefined || saved?.tabsByWorktree?.[list] !== undefined
   }
 }
 
-export type TeammateWorkspaceEndingHost = {
+type TeammateWorkspaceEndingHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
@@ -113,7 +120,7 @@ export class TeammateWorkspaceEnding {
       ...(listed ?? []).map((info) => info.id)
     ])
     const filed = (ptyId: string) => ptyWorkspaceOf(ptyId, this.host.getPtys().get(ptyId))
-    const saved = this.host.getStore()?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    const saved = this.host.getStore()?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     const keys = new Set(
       [
         ...this.host.getListedWorkspaces(),
@@ -151,7 +158,7 @@ export class TeammateWorkspaceEnding {
 /** Whether a teammate's own workspace's person still has a usable share of its agent, now. */
 function teammateStillShared(store: RuntimeStore | null, key: string): boolean {
   const ref = parsePersonWorkspaceKey(key)
-  return (store?.getBots?.() ?? []).some(
+  return (store?.getBots() ?? []).some(
     (bot) =>
       bot.id === ref?.botId &&
       bot.shares?.some(

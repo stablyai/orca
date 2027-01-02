@@ -139,7 +139,7 @@ export const KO_VALUE_OVERRIDES = {
   'Orca CLI skill': 'Orca CLI 스킬',
   'No checks reported yet': '아직 보고된 체크가 없습니다.',
   'This pull request has no reported checks yet': '이 PR에는 아직 보고된 체크가 없습니다.',
-  'Keyboard shortcuts for common actions.': '일반 작업에 대한 키보드 단축키입니다.',
+  'Keyboard shortcuts for common actions.': '자주 쓰는 작업의 키보드 단축키입니다.',
   'Common emulator commands': '일반 에뮬레이터 명령',
   'GitHub Integration': 'GitHub 연동',
   'GitLab Integration': 'GitLab 연동',

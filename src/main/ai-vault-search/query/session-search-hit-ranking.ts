@@ -1,9 +1,9 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_TITLE_FIT,
   closerAiVaultTitleFit,
   type AiVaultTitleFit
-} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+} from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { isCollapsibleContentHash } from '../storage/session-search-content-hash'
 import type { SessionSearchSort } from './session-search-engine-types'
 
@@ -18,7 +18,9 @@ export type SessionRow = {
   title: string
   cwd: string | null
   branch: string | null
+  created_at: string | null
   updated_at: string | null
+  subagent_source?: 'codex' | 'orca' | null
   message_count: number
   resume_command: string
   content_hash: string | null
@@ -97,7 +99,9 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
   const groups = new Map<string, Candidate[]>()
   for (const entry of scored) {
     const { content_hash: hash, content_hash_count: count, id } = entry.session
-    const key = isCollapsibleContentHash(hash, count) ? `hash:${hash}` : `session:${id}`
+    const key = isCollapsibleContentHash(hash, count)
+      ? `hash:${entry.session.subagent_source ?? 'main'}:${hash}`
+      : `session:${id}`
     const group = groups.get(key)
     if (group) {
       group.push(entry)

@@ -1,49 +1,22 @@
-import { realpath } from 'node:fs/promises'
 import { validateHeaderName, validateHeaderValue } from 'node:http'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { isLoopbackAddress } from '../../../shared/network/loopback-address'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import {
-  openLocalRegularFile,
-  readLocalFileBounded
-} from '../../filesystem/local-file-io/local-regular-file-read'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
 import {
   checkClaudeLogin,
   claudeMcpLoginRenewalDue,
   type ClaudeLoginCheck
 } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { hasClaudeSecureStorageOverride } from '../../claude-accounts/runtime-auth/environment'
-import { record, stringRecord } from '../../mcp-skills/mcp-skill-entries'
-import { toClaudeTrustKey } from '../configuration/claude-folder-trust-file'
-import { resolveClaudeGitTrustRoot } from '../configuration/claude-git-trust-root'
-import { resolveClaudeGlobalConfigFileAsync } from '../configuration/claude-folder-trust-file-async'
+import { stringRecord } from '../../mcp-skills/mcp-skill-entries'
+import {
+  claudeFolderMcpConfig,
+  readClaudeProjectMcpConfig,
+  readClaudeUserMcpConfig
+} from '../configuration/claude-mcp-config-files'
 import { hasExplicitAuthHeader } from '../structured/mcp-skills/claude-mcp-skills'
-
-// Parsing blocks the main process, and a workspace controls its own file.
-const MAX_PROJECT_CONFIG_BYTES = 256 * 1024
-const MAX_USER_CONFIG_BYTES = 2 * 1024 * 1024
-
-async function readConfig(path: string, maxBytes: number) {
-  try {
-    const { handle, stats } = await openLocalRegularFile(path)
-    try {
-      const bytes = await readLocalFileBounded(handle, maxBytes, stats.size)
-      return record(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
-    } finally {
-      await handle.close()
-    }
-  } catch (error) {
-    if (record(error)?.code === 'ENOENT') {
-      return {}
-    }
-    return null
-  }
-}
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 function staticHeaders(value: unknown, url: URL): boolean {
-  const headers = record(value)
+  const headers = asPlainRecord(value)
   if (!headers || (url.protocol === 'http:' && !isLoopbackAddress(url.hostname))) {
     return false
   }
@@ -62,7 +35,7 @@ function staticHeaders(value: unknown, url: URL): boolean {
 }
 
 function promptTarget(value: unknown) {
-  const server = record(value)
+  const server = asPlainRecord(value)
   if (server?.type !== 'http' || server.disabled || 'headersHelper' in server) {
     return null
   }
@@ -72,7 +45,7 @@ function promptTarget(value: unknown) {
     !/^https?:\/\//i.test(url) ||
     !URL.canParse(url) ||
     (headers !== undefined && !staticHeaders(headers, new URL(url))) ||
-    (oauth !== undefined && !record(oauth))
+    (oauth !== undefined && !asPlainRecord(oauth))
   ) {
     return null
   }
@@ -92,27 +65,19 @@ export async function claudeUserPromptServers(
   env: NodeJS.ProcessEnv,
   login?: ClaudeLoginCheck
 ) {
-  const style = process.platform === 'win32' ? 'win32' : 'posix'
-  const homeDir =
-    readEnvironmentVariable(env, style === 'win32' ? 'USERPROFILE' : 'HOME', process.platform) ||
-    homedir()
-  const path = await resolveClaudeGlobalConfigFileAsync({ env, homeDir, style, cwd })
-  const config = await readConfig(path, MAX_USER_CONFIG_BYTES)
-  const servers = record(config?.mcpServers)
+  const config = await readClaudeUserMcpConfig(cwd, env)
+  const servers = asPlainRecord(config?.mcpServers)
   if (!servers) {
     return {}
   }
-  const project = await readConfig(join(cwd, '.mcp.json'), MAX_PROJECT_CONFIG_BYTES)
+  const project = await readClaudeProjectMcpConfig(cwd)
   if (!project) {
     return {}
   }
-  // Claude keys disabled and local servers to the main checkout, also for linked worktrees.
-  const projectRoot =
-    (await resolveClaudeGitTrustRoot(cwd)) ?? (await realpath(cwd).catch(() => cwd))
-  const folder = record(record(config?.projects)?.[toClaudeTrustKey(projectRoot, style)])
+  const folder = await claudeFolderMcpConfig(config, cwd)
   const excluded = new Set([
-    ...Object.keys(record(project.mcpServers) ?? {}),
-    ...Object.keys(record(folder?.mcpServers) ?? {}),
+    ...Object.keys(asPlainRecord(project.mcpServers) ?? {}),
+    ...Object.keys(asPlainRecord(folder?.mcpServers) ?? {}),
     ...(Array.isArray(folder?.disabledMcpServers) ? folder.disabledMcpServers : [])
   ])
   const targets = Object.entries(servers).flatMap(([name, value]) => {

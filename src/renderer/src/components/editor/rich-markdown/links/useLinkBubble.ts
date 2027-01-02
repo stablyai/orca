@@ -2,10 +2,13 @@ import type React from 'react'
 import { useCallback, useEffect } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorEvents } from '@tiptap/core'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
   createEditableMarkdownLinkBubble,
-  getRichMarkdownSelectionLinkBubble
+  getRichMarkdownSelectionLinkBubble,
+  removeRichMarkdownSelectedLink
 } from './rich-markdown-selected-link-actions'
 import {
   findRichMarkdownHoveredLinkElement,
@@ -29,47 +32,49 @@ export function applyRichMarkdownLinkSave(
   editor: Editor,
   href: string,
   targetRange?: { from: number; to: number }
-): void {
+): boolean {
   if (!editor.isEditable) {
-    return
+    return false
   }
-  if (isValidTargetRange(editor, targetRange)) {
-    if (href) {
-      editor.chain().focus().setTextSelection(targetRange).setLink({ href }).run()
+  const isExplicitFileLink =
+    (/^file:/i.test(href) || isWindowsAbsolutePathLike(href)) &&
+    resolveMarkdownLinkTarget(href, '', null)?.kind === 'file'
+  const hasRange = isValidTargetRange(editor, targetRange)
+  const active = !hasRange && editor.isActive('link')
+  if (!href && !hasRange && !active) {
+    return editor.commands.focus()
+  }
+  return editor.commands.command(({ chain, commands, tr }) => {
+    const edit = chain()
+    if (hasRange) {
+      edit.setTextSelection(targetRange)
+    } else if (active) {
+      edit.extendMarkRange('link')
+    }
+
+    if (!href) {
+      edit.unsetLink()
+    } else if (!hasRange && !active && tr.selection.empty) {
+      edit.insertContent({
+        type: 'text',
+        text: href,
+        marks: [{ type: 'link', attrs: { href } }]
+      })
+    } else if (isExplicitFileLink) {
+      edit.setMark('link', { href }).setMeta('preventAutolink', true)
     } else {
-      editor.chain().focus().setTextSelection(targetRange).unsetLink().run()
+      edit.setLink({ href })
     }
-    return
-  }
-  if (href) {
-    if (editor.isActive('link')) {
-      editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
-      return
+    if (!edit.run()) {
+      // Dispatching the selection alone would dismiss the bubble on a rejected edit.
+      tr.setMeta('preventDispatch', true)
+      return false
     }
-    const { from, to } = editor.state.selection
-    if (from === to) {
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: 'text',
-          text: href,
-          marks: [{ type: 'link', attrs: { href } }]
-        })
-        .run()
-      return
-    }
-    editor.chain().focus().setLink({ href }).run()
-    return
-  }
-  if (editor.isActive('link')) {
-    editor.chain().focus().extendMarkRange('link').unsetLink().run()
-    return
-  }
-  editor.commands.focus()
+    return commands.focus()
+  })
 }
 
-export function applyRichMarkdownLinkRemove(
+function applyRichMarkdownLinkRemove(
   editor: Editor,
   targetRange?: { from: number; to: number }
 ): void {
@@ -150,10 +155,9 @@ export function useLinkBubble(
 
   const handleLinkSave = useCallback(
     (href: string) => {
-      if (!editor) {
+      if (!editor || !applyRichMarkdownLinkSave(editor, href, linkBubble?.targetRange)) {
         return
       }
-      applyRichMarkdownLinkSave(editor, href, linkBubble?.targetRange)
       cancelHoverBubble()
       setIsEditingLink(false)
       setLinkBubble(null)
@@ -182,8 +186,7 @@ export function useLinkBubble(
     if (!editor) {
       return
     }
-    if (editor.isActive('link')) {
-      editor.chain().focus().extendMarkRange('link').unsetLink().run()
+    if (removeRichMarkdownSelectedLink(editor)) {
       cancelHoverBubble()
       setLinkBubble(null)
     } else {

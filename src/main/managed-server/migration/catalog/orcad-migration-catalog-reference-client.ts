@@ -1,11 +1,11 @@
-import { parseOrcadMigrationCatalogReferenceAbortResult } from '../../../../shared/orcad-migration/orcad-migration-catalog-state'
+import { parseOrcadMigrationCatalogReferenceAbortResult } from '#shared/orcad-migration/orcad-migration-catalog-state'
 import type {
   OrcadMigrationCatalogReference,
   OrcadMigrationCatalogReferenceAbortResult
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   ORCAD_MIGRATION_DESTINATION_UNSUPPORTED,
   sendSupportedMigrationRequest,
@@ -13,7 +13,7 @@ import {
 } from './orcad-migration-request'
 
 /** Unlike migration-unsupported, this refusal cannot prove no earlier stage exists. */
-export const ORCAD_MIGRATION_DESTINATION_ABORT_BY_REFERENCE_UNSUPPORTED =
+const ORCAD_MIGRATION_DESTINATION_ABORT_BY_REFERENCE_UNSUPPORTED =
   'orcad_migration_destination_abort_by_reference_unsupported:Update Orca on this host to cancel this move.'
 
 /** Abort by manifest identity when the full request cannot fit the sealed frame. */

@@ -5,8 +5,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
-import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import type { BotGroup, BotGroupRemoteMember, BotGroupTurn } from './bot-group-schema'
+import type { BotGroupRoomRow } from './bot-group-room-order'
 import { botHostKey } from '../hosts/bot-host-key'
+import { structuralValuesEqual } from '../../collections/structural-value-equality'
 
 type ListedBotRef = { id: string; hostId?: string }
 
@@ -72,6 +74,33 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
 }
 
+/** The listed bot a saved remote member names. `environmentId` is the group's computer's own pairing, so
+ *  any other viewer matches by bot id alone, its own bot first; the saved Home Chat id goes stale. */
+export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
+  group: { hostId?: string },
+  member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>,
+  bots: readonly B[]
+): B | undefined {
+  const groupHostId = group.hostId ?? LOCAL_EXECUTION_HOST_ID
+  if (groupHostId === LOCAL_EXECUTION_HOST_ID) {
+    return listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
+  }
+  let match: B | undefined
+  for (const bot of bots) {
+    if (bot.id !== member.botId) {
+      continue
+    }
+    const botHostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
+    if (botHostId === LOCAL_EXECUTION_HOST_ID) {
+      return bot
+    }
+    if (botHostId !== groupHostId) {
+      match ??= bot
+    }
+  }
+  return match
+}
+
 /** Every member's bot: the group's own host's first, then paired computers' ones, each matched by host
  *  and id; a paired computer's member its listing lacks (offline, unpaired) is drawn as the room saved it. */
 export function botGroupMemberBots<B extends ListedBotRef>(
@@ -82,15 +111,80 @@ export function botGroupMemberBots<B extends ListedBotRef>(
   if (remote.length === 0) {
     return botGroupHostMemberBots(group, bots)
   }
-  // Environment ids are the room's computer's own; only a room here names this computer's pairings.
   const here = (group.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
   return [
     ...botGroupHostMemberBots(group, bots),
     ...remote.map((member) => {
-      const listed = here
-        ? listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
-        : undefined
+      const listed = resolveRemoteMemberInCatalog(group, member, bots)
       return listed ?? savedRemoteMemberBot(member, here)
     })
   ]
+}
+
+type LookedBot = ListedBotRef & Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'>
+
+// An unrelated room or bot update must not redraw every row of a renamed bot.
+const drawnRows = new WeakMap<BotGroupRoomRow, BotGroupRoomRow>()
+const drawnTurns = new WeakMap<BotGroupTurn, BotGroupTurn>()
+const drawnLists = new WeakMap<readonly BotGroupRoomRow[], BotGroupRoomRow[]>()
+
+function reuseDrawn<T extends object>(drawn: WeakMap<T, T>, saved: T, next: T): T {
+  const last = drawn.get(saved)
+  if (last && structuralValuesEqual(last, next)) {
+    return last
+  }
+  drawn.set(saved, next)
+  return next
+}
+
+/** A room's rows under each bot's current name and picture. A bot its host no longer lists keeps the
+ *  ones saved with the row, and a row with nothing to change stays the same object, as does the list. */
+export function withCurrentBotGroupLooks(
+  rows: BotGroupRoomRow[],
+  hostId: string | undefined,
+  bots: readonly LookedBot[]
+): BotGroupRoomRow[] {
+  const listed = (id: string) => listedBotOnHost(bots, hostId ?? LOCAL_EXECUTION_HOST_ID, id)
+  const named = <T extends { id: string; name: string }>(who: T): T => {
+    const name = listed(who.id)?.name ?? who.name
+    return name === who.name ? who : { ...who, name }
+  }
+  const next = rows.map((row) => {
+    let changed = false
+    const kept = <T>(before: T, after: T): T => {
+      changed ||= before !== after
+      return after
+    }
+    const current: BotGroupRoomRow = {
+      ...row,
+      author: row.author.kind === 'bot' ? kept(row.author, named(row.author)) : row.author,
+      ...(row.requester ? { requester: kept(row.requester, named(row.requester)) } : {}),
+      ...(row.answeredBy ? { answeredBy: kept(row.answeredBy, named(row.answeredBy)) } : {}),
+      ...(row.question?.from
+        ? { question: { ...row.question, from: kept(row.question.from, named(row.question.from)) } }
+        : {}),
+      turns: row.turns.map((turn) => kept(turn, withCurrentLook(turn, listed(turn.botId))))
+    }
+    return changed ? reuseDrawn(drawnRows, row, current) : row
+  })
+  const last = drawnLists.get(rows) ?? rows
+  if (next.every((row, index) => row === last[index])) {
+    return last
+  }
+  drawnLists.set(rows, next)
+  return next
+}
+
+function withCurrentLook(turn: BotGroupTurn, bot: LookedBot | undefined): BotGroupTurn {
+  if (
+    !bot ||
+    (turn.botName === bot.name &&
+      turn.avatar === bot.avatar &&
+      (turn.avatarColor ?? null) === (bot.avatarColor ?? null) &&
+      (turn.avatarOutfit ?? null) === (bot.avatarOutfit ?? null))
+  ) {
+    return turn
+  }
+  const { name: botName, avatar, avatarColor, avatarOutfit } = bot
+  return reuseDrawn(drawnTurns, turn, { ...turn, botName, avatar, avatarColor, avatarOutfit })
 }

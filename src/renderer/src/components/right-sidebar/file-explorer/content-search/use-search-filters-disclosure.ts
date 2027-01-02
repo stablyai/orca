@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Labels the include and exclude lists separately, e.g. "Include: src/** · Exclude: dist/**"; empty when none. */
-export function useSearchFilterSummary(includePattern: string, excludePattern: string): string {
+function useSearchFilterSummary(includePattern: string, excludePattern: string): string {
   const t = useTranslate()
   const include = includePattern.trim()
   const exclude = excludePattern.trim()
@@ -20,7 +20,8 @@ export function useSearchFilterSummary(includePattern: string, excludePattern: s
 export function useSearchFiltersDisclosure(
   worktreeId: string | null,
   includePattern: string,
-  excludePattern: string
+  excludePattern: string,
+  filtersSeedRevision?: number
 ): {
   queryRow: {
     filtersOpen: boolean
@@ -33,18 +34,33 @@ export function useSearchFiltersDisclosure(
   const regionId = useId()
   const filterSummary = useSearchFilterSummary(includePattern, excludePattern)
   const hasFilters = filterSummary.length > 0
-  const [state, setState] = useState({ worktreeId, open: hasFilters })
-  // Why: each visit to a worktree starts open only if it has filters, as the old remount did.
-  if (state.worktreeId !== worktreeId) {
-    setState({ worktreeId, open: hasFilters })
+  const [state, setState] = useState({
+    worktreeId,
+    open: hasFilters,
+    revealedSeedRevision: filtersSeedRevision
+  })
+  const switchedWorktree = state.worktreeId !== worktreeId
+  const seededFilters =
+    !switchedWorktree &&
+    filtersSeedRevision !== undefined &&
+    filtersSeedRevision !== state.revealedSeedRevision &&
+    hasFilters
+  const open = switchedWorktree ? hasFilters : seededFilters ? true : state.open
+  // Why: each visit to a worktree starts open only if it has filters, and a Find in Folder seed reveals them while open.
+  if (switchedWorktree || seededFilters) {
+    setState({ worktreeId, open, revealedSeedRevision: filtersSeedRevision })
   }
-  const open = state.worktreeId === worktreeId ? state.open : hasFilters
   return {
     queryRow: {
       filtersOpen: open,
       filterSummary,
       filtersRegionId: regionId,
-      onToggleFilters: () => setState({ worktreeId, open: !open })
+      onToggleFilters: () =>
+        setState({
+          worktreeId,
+          open: !open,
+          revealedSeedRevision: filtersSeedRevision ?? state.revealedSeedRevision
+        })
     },
     filters: { open, regionId }
   }
