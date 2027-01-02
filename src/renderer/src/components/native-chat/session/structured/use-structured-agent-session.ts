@@ -200,7 +200,7 @@ export function useStructuredAgentSession(
     blocked:
       conversationBusy ||
       commandPending.current ||
-      queuedMessagesBlockRewind(transportState.queuedMessages, transportState.queuePause),
+      queuedMessagesBlockRewind(transportState.queuedMessages),
     write,
     capturePresentation
   })

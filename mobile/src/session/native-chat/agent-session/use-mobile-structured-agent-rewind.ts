@@ -88,7 +88,6 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     sendsOut: MobileStructuredSendsOut
     commandPendingRef: { readonly current: boolean }
     queuedMessages: Parameters<typeof queuedMessagesBlockRewind>[0]
-    queuePause: Parameters<typeof queuedMessagesBlockRewind>[1]
     send: (...input: A) => Promise<MobileNativeChatSendOutcome>
   }
 ) {
@@ -109,7 +108,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     actionableStructuredPrompts(state).length > 0 ||
     args.sendsOut.sending() ||
     args.commandPendingRef.current ||
-    queuedMessagesBlockRewind(args.queuedMessages, args.queuePause)
+    queuedMessagesBlockRewind(args.queuedMessages)
   const checkCheckpoint = useCallback(
     async (
       itemId: string,
