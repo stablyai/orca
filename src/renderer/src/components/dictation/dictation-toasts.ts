@@ -180,3 +180,13 @@ export function showDictationStartErrorToast(message: string): void {
     )
   }
 }
+
+export function showRecordingNotSavedToast(): void {
+  toast.error(
+    translate(
+      'components.dictation.recordingNotSaved',
+      "The dictation recording couldn't be saved."
+    ),
+    { id: 'dictation-recording-not-saved' }
+  )
+}

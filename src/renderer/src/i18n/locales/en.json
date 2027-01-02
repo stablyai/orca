@@ -26919,7 +26919,14 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "keepRecordings": {
+          "label": "Keep recordings",
+          "description": "Saves each dictation's audio and text on this computer until you delete them.",
+          "searchKeyword": "audio",
+          "openFailed": "The recordings folder couldn't be opened.",
+          "openFolder": "Open folder"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."
@@ -27685,7 +27692,8 @@
       "DictationIndicator": {
         "cleaningUp": "Cleaning up…",
         "skipCleanup": "Skip cleanup"
-      }
+      },
+      "recordingNotSaved": "The dictation recording couldn't be saved."
     },
     "link": {
       "routing": {

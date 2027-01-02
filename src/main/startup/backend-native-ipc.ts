@@ -74,6 +74,7 @@ import {
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerDictationScreenAwakeHandler } from '../ipc/dictation-screen-awake'
+import { registerDictationRecordingHandlers } from '../ipc/dictation-recordings'
 import { registerNativeUIHandlers } from '../ipc/ui'
 import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
@@ -369,6 +370,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   ipcMain.handle('orcaProfiles:list', () => readOrcaProfileListResult(options.profileUserDataPath))
   const disposeNativeUI = registerNativeUIHandlers()
   const disposeDictationScreenAwake = registerDictationScreenAwakeHandler()
+  const disposeDictationRecordings = registerDictationRecordingHandlers()
   ipcMain.handle('settings:listFonts', async () =>
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
@@ -440,6 +442,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     unsubscribeBrowserKeybindings()
     agentAwakeService.dispose()
     disposeDictationScreenAwake()
+    disposeDictationRecordings()
     if (state.agentAwakeService === agentAwakeService) {
       state.agentAwakeService = null
     }
