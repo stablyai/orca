@@ -50,7 +50,10 @@ const RULES = {
   }
 }
 
-/** Folders that may not know some other folders of their own area. Paths are prefixes. */
+/** Not `isTestOnlySourcePath`: that also matches shipped code such as push-test-result.ts. */
+const TEST_SUPPORT =
+  /[.-](?:fixtures?|test-harness|test-support)\.tsx?$|\/(?:testing|__fixtures__)\//
+/** Folders that may not know some other folders of their own area. Paths are prefixes. Test support is exempt. */
 const FOLDER_RULES = [
   {
     name: 'A helper for input, lists, focus or the clipboard',
@@ -183,7 +186,10 @@ function forbiddenTarget(file, specifier) {
   }
   const folder = FOLDER_RULES.find(
     ({ folders, forbidden }) =>
-      area && startsWithAny(file, folders) && startsWithAny(`${to}/`, forbidden)
+      area &&
+      startsWithAny(file, folders) &&
+      startsWithAny(`${to}/`, forbidden) &&
+      !TEST_SUPPORT.test(file)
   )
   return folder
     ? { to, area, rule: `${folder.name} may not import this`, advice: folder.advice }
