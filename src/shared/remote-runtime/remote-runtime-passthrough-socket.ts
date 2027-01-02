@@ -1,5 +1,6 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './pairing/paired-runtime-connection'
+import { throwIfSignalAborted } from '../concurrency/abort-signal-reason'
 import type { RuntimeCapability } from './protocol/protocol-version'
 import {
   formatRemoteRuntimeCloseMessage,
@@ -38,9 +39,10 @@ export function openRemoteRuntimePassthroughSocket(
   connection: PairedRuntimeConnection,
   clientCapabilities: readonly RuntimeCapability[],
   callbacks: RemoteRuntimePassthroughCallbacks,
-  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number }
+  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number; signal?: AbortSignal }
 ): Promise<RemoteRuntimePassthroughSocket> {
   return new Promise((resolve, reject) => {
+    throwIfSignalAborted(options.signal)
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
     const opened = openRemoteRuntimeWebSocket(connection, {
       onFrame: (_ws, frame) =>
@@ -90,6 +92,9 @@ export function openRemoteRuntimePassthroughSocket(
       options
     })
 
+    const cancel = (): void => end(null)
+    options.signal?.addEventListener('abort', cancel, { once: true })
+
     function end(error: RemoteRuntimeClientError | null): void {
       if (state === 'ended') {
         return
@@ -97,6 +102,7 @@ export function openRemoteRuntimePassthroughSocket(
       const wasReady = state === 'ready'
       state = 'ended'
       clearTimeout(timeout)
+      options.signal?.removeEventListener('abort', cancel)
       liveness.stop()
       outbound.releaseQueues()
       outbound.retainSocketMemoryUntilClose(socket.ws)
@@ -179,6 +185,7 @@ export function openRemoteRuntimePassthroughSocket(
       }
       state = 'ready'
       clearTimeout(timeout)
+      options.signal?.removeEventListener('abort', cancel)
       resolve({
         send: (plaintext) =>
           state === 'ready' && socket.ws.readyState === WebSocket.OPEN

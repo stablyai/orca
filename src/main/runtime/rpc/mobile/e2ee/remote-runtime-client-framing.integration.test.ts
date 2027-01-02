@@ -10,12 +10,14 @@ import { subscribeRemoteRuntimeTransport } from '../../../../../shared/remote-ru
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
 import { RemoteRuntimeRequestConnection } from '#shared/remote-runtime/requests/remote-runtime-request-connection'
 import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   configureRemoteRuntimeE2EEV2HostLatch,
   remoteRuntimeE2EEV2HostLatchStore
 } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { RelayLink } from '../../../mobile-desktop-relay/mobile-desktop-relay-link'
+import { openRelayedPhoneSocket } from '../../../mobile-desktop-relay/relayed-phone-socket'
 import type * as AuthValidation from './mobile-e2ee-auth-validation'
 import {
   E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
@@ -178,6 +180,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await Promise.all(openHosts.splice(0).map((host) => host.close()))
   configureRemoteRuntimeE2EEV2HostLatch(null)
   rmSync(userDataPath, { recursive: true, force: true })
@@ -215,17 +218,65 @@ describe('remote runtime client E2EE framing', () => {
         .request('test.call', undefined, timeoutMs, undefined, signal)
         .finally(() => control.close())
     },
-    'relayed phone': (host, timeoutMs) =>
+    'one-off': (host, timeoutMs, signal) => {
+      // An unproven host refused v2 before, so this dial picks legacy first.
+      createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64, {
+        probeV2: true
+      }).v2Refusal(
+        new RemoteRuntimeClientError('remote_runtime_unavailable', 'refused', { closeCode: 4001 })
+      )
+      return sendRemoteRuntimeRequestOnSocket(
+        host.connection,
+        'test.call',
+        undefined,
+        timeoutMs,
+        undefined,
+        undefined,
+        signal
+      )
+    },
+    'relayed phone': (host, timeoutMs, signal) =>
       new Promise((resolve, reject) => {
-        openRemoteRuntimePassthroughSocket(
-          host.connection,
-          [],
-          { onText: resolve, onBinary: () => {}, onClose: reject },
-          { timeoutMs }
-        ).then(
-          (socket) => socket.send(JSON.stringify({ id: 'phone-1', method: 'test.call' })),
-          reject
+        const link = new RelayLink(
+          'env-1',
+          {
+            connectionId: 'phone-connection',
+            deviceId: 'phone',
+            deviceToken: 'phone-token',
+            clientCapabilities: () => [],
+            reply: resolve,
+            sendBinary: () => true
+          },
+          () => 1,
+          (opening) =>
+            openRelayedPhoneSocket(
+              opening,
+              {
+                environmentId: 'env-1',
+                fence: 'fence',
+                pairing: {
+                  v: 2,
+                  endpoint: host.connection.endpoint,
+                  deviceToken: 'device-token',
+                  publicKeyB64: host.connection.hostPublicKeyB64
+                }
+              },
+              { token: 'device-token', deviceId: 'phone' },
+              { refused: new Set() },
+              () => !signal?.aborted,
+              reject
+            ),
+          timeoutMs
         )
+        const disconnect = () => link.abortController.abort()
+        signal?.addEventListener('abort', disconnect)
+        if (signal?.aborted) {
+          disconnect()
+        }
+        link.opened.then(({ socket }) => {
+          link.replies.noteForwarded('phone-1', { method: 'test.call' })
+          socket.send(JSON.stringify({ id: 'phone-1', method: 'test.call' }))
+        }, reject)
       })
   }
 
@@ -245,42 +296,92 @@ describe('remote runtime client E2EE framing', () => {
     expect(host.requests).toEqual(['test.call over v2'])
   })
 
-  it.each(Object.keys(openers))(
-    'ends a cancelled or overdue %s restart inside its first limit and sends nothing',
+  // A one-off gets a fresh limit per dial, as its other redials do.
+  it.each(Object.keys(openers).filter((opener) => opener !== 'one-off'))(
+    'ends an overdue %s restart at its first limit and sends nothing',
     async (opener) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] })
       const host = await startHost('current')
+      const waiting = Promise.withResolvers<void>()
+      const answer = Promise.withResolvers<void>()
+      const restarted = Promise.withResolvers<void>()
       host.on.hello = async () => {
         if (host.hellos.at(-1) === 'v2') {
+          restarted.resolve()
           return 'drop'
         }
-        await new Promise((resolve) => setTimeout(resolve, 1_200))
+        waiting.resolve()
+        await answer.promise
         return prove(host)()
       }
-      const startedAt = performance.now()
-      await expect(openers[opener](host, 2_000)).rejects.toThrow(/timed out/i)
-      // The first opening used 1.2 s, so a fresh limit for the second would end after 3.2 s.
-      expect(performance.now() - startedAt).toBeLessThan(3_000)
-      expect(host.hellos).toEqual(['legacy', 'v2'])
+      const failure = vi.fn()
+      const ended = openers[opener](host, 5_000).catch(failure)
+      await waiting.promise
+      await vi.advanceTimersByTimeAsync(3_000)
+      answer.resolve()
+      await Promise.race([restarted.promise, ended])
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(failure).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(String(failure.mock.calls[0]?.[0])).toMatch(/timed out/i)
 
-      if (opener !== 'relayed phone') {
-        remoteRuntimeE2EEV2HostLatchStore().unlatch(host.connection.hostPublicKeyB64)
-        const cancel = new AbortController()
-        host.on.hello = async () => {
-          if (host.hellos.at(-1) === 'legacy') {
-            return prove(host)()
-          }
-          cancel.abort(new Error('cancelled'))
-          return 'drop'
-        }
-        await expect(openers[opener](host, 8_000, cancel.signal)).rejects.toThrow('cancelled')
-        expect(host.hellos).toEqual(['legacy', 'v2', 'legacy', 'v2'])
-      }
+      vi.useRealTimers()
       await vi.waitFor(() => expect(host.sockets.live()).toBe(0), { timeout: 5_000 })
-      expect(host.requests).toEqual([])
+      expect(host.hellos).toEqual(['legacy', 'v2'])
       expect(host.authFramings).toEqual([])
-    },
-    20_000
+    }
   )
+
+  // A shared control belongs to all its callers; the next test covers one of them leaving.
+  it.each([
+    ['relayed phone', 'before it dials', 0],
+    ['relayed phone', 'before its restart', 1],
+    ['relayed phone', 'during its restart', 2],
+    ['subscription', 'during its restart', 2],
+    ['pooled', 'during its restart', 2],
+    ['one-off', 'during its restart', 2]
+  ] as const)('sends nothing for a %s cancelled %s', async (opener, _when, dials) => {
+    const host = await startHost('current')
+    const cancel = new AbortController()
+    host.on.hello = () => {
+      if (host.hellos.length === dials) {
+        cancel.abort(new Error('cancelled'))
+      }
+      prove(host)()
+    }
+    if (dials === 0) {
+      cancel.abort(new Error('cancelled'))
+    }
+
+    await expect(openers[opener](host, 8_000, cancel.signal)).rejects.toThrow()
+
+    await vi.waitFor(() => expect(host.sockets.live()).toBe(0), { timeout: 5_000 })
+    expect(host.hellos).toEqual(['legacy', 'v2'].slice(0, dials))
+    expect(host.sockets.opened).toBe(dials)
+    expect(host.authFramings).toEqual([])
+    expect(host.requests).toEqual([])
+  })
+
+  it('keeps a shared control restarting for the caller that stays', async () => {
+    const host = await startHost('current')
+    const cancel = new AbortController()
+    host.on.hello = () => {
+      if (host.hellos.at(-1) === 'v2') {
+        cancel.abort(new Error('cancelled'))
+      }
+      prove(host)()
+    }
+    const control = new RemoteRuntimeSharedControlConnection(host.connection)
+    try {
+      const leaving = control.request('test.left', undefined, 8_000, undefined, cancel.signal)
+      const staying = control.request('test.stayed', undefined, 8_000)
+      await expect(leaving).rejects.toThrow('cancelled')
+      await expect(staying).resolves.toMatchObject({ result: 'pong' })
+      expect(host.requests).toEqual(['test.stayed over v2'])
+    } finally {
+      control.close()
+    }
+  })
 
   it.each(['subscription', 'pooled'])(
     'restarts a %s once: no legacy after a faked refusal, no loop on a second change',

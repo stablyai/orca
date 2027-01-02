@@ -68,6 +68,8 @@ function framingPolicyFor(
 }
 
 export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
+  /** This legacy dial would refuse itself: this profile has proven the host on v2 since. */
+  supersededByV2: () => boolean
   /**
    * How this dial's failure relates to v2: `older-host` (an unproven host refused v2 the way older
    * hosts do; the redial uses legacy), `latched-host` (a host that took v2 before refused it),
@@ -130,6 +132,7 @@ export function createRemoteRuntimeClientHandshake(
   let authShapeRefused = false
   return {
     ...handshake,
+    supersededByV2: () => framing === 'legacy' && !policy.mayUseLegacy(),
     observeStatusResult: (result) =>
       observeRemoteRuntimeHostStatusCapabilities(hostPublicKeyB64, result),
     acceptReadyText: (frame) => {
@@ -183,7 +186,8 @@ type FramingDial<TResult> = {
 
 /**
  * Run a dial that sends nothing but the handshake before auth. An unproven host that refuses v2
- * gets one legacy redial; a legacy dial whose host proved v2 meanwhile gets one v2 redial. A latched host that refuses v2 is asked, over legacy framing keyed to its
+ * gets one legacy redial; a legacy dial whose host proved v2 meanwhile gets one v2 redial.
+ * A latched host that refuses v2 is asked, over legacy framing keyed to its
  * pinned key (only the real host can answer), whether it predates v2 token auth; only that answer
  * releases the latch, so a refusal faked on the path cannot force legacy.
  */

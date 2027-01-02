@@ -44,7 +44,7 @@ export async function openRelayedPhoneSocket(
         },
         onClose: (error) => endLink(error)
       },
-      { timeoutMs: link.setup.remaining() }
+      { timeoutMs: link.setup.remaining(), signal: link.abortController.signal }
     )
     if (!isCurrent()) {
       socket.close()

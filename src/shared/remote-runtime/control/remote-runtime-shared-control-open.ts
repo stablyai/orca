@@ -141,21 +141,12 @@ export function openSharedControlSocket(
   noteLiveness = monitor.noteActivity
   notePong = monitor.notePong
 
-  return {
-    ok: true,
-    socket: {
-      get ws() {
-        return socket.ws
-      },
-      get handshake() {
-        return socket.handshake
-      },
-      cleanup: () => {
-        monitor.stop()
-        socket.cleanup()
-      }
-    }
+  const cleanupSocket = socket.cleanup
+  socket.cleanup = () => {
+    monitor.stop()
+    cleanupSocket()
   }
+  return opened
 }
 
 async function prepareSharedControlTransport(
