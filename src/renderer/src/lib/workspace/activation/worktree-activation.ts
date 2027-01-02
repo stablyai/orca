@@ -142,8 +142,9 @@ function revealInWorkspaceList(
   if (opts.revealInSidebar === false) {
     return
   }
-  if (opts.sidebarRevealBehavior || opts.executionHostId) {
+  if (opts.sidebarRevealBehavior || opts.executionHostId || opts.clearSidebarFilters === false) {
     state.revealWorktreeInSidebar(worktreeId, {
+      ...(opts.clearSidebarFilters === false ? { clearSidebarFilters: false } : {}),
       ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
       ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {}),
       ...(opts.keepFolds ? { keepFolds: true } : {})

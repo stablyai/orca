@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import type { SidebarProjectStatusFilter } from '#shared/sidebar-list/sidebar-feed-extras'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -21,6 +22,7 @@ import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import type { useSidebarSectionRows } from './use-section-rows'
 
 export type SidebarListModelArgs = {
+  projectStatusFilter?: SidebarProjectStatusFilter
   filterState: SidebarWorktreeFilters['filterState']
   sortBy: SortBy
   groupBy: WorktreeGroupBy
@@ -52,6 +54,9 @@ export type SidebarListModel = {
 }
 
 export type SectionRowsArgs = {
+  statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy

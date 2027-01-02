@@ -16,6 +16,9 @@ export function getEmptyProjectPlaceholderRepos(args: {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
   /** The checkout's own registration; two hosts can share a repo id. */
@@ -26,7 +29,7 @@ export function getEmptyProjectPlaceholderRepos(args: {
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
   pendingVmRepoIds?: ReadonlySet<string>
 }): Map<string, Repo> {
-  if (args.groupBy !== 'repo') {
+  if (args.groupBy !== 'repo' || (args.statusOnly && !args.statusFilteredRepoIds?.size)) {
     return new Map()
   }
 
@@ -53,7 +56,9 @@ export function getEmptyProjectPlaceholderRepos(args: {
   const placeholderRepos = new Map<string, Repo>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
+    const statusFiltered = args.statusFilteredRepoIds?.has(repo.id)
     if (
+      (args.statusOnly && !statusFiltered) ||
       (filterSet && !filterSet.has(repo.id)) ||
       args.pendingVmRepoIds?.has(repo.id) ||
       isRepoHiddenFromProjects(repo)
@@ -61,7 +66,8 @@ export function getEmptyProjectPlaceholderRepos(args: {
       continue
     }
     const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
-    if (repoWorktrees.length === 0) {
+    // Pinned rows can leave the project after filtering. Keep its filter menu reachable.
+    if (statusFiltered || repoWorktrees.length === 0) {
       placeholderRepos.set(repo.id, repo)
       continue
     }

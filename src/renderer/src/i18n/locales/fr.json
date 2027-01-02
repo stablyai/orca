@@ -28359,6 +28359,11 @@
       "hostOnlyTitle": "Exécutez {{distro}} en tant qu’hôte pour ajouter ce dossier",
       "hostOnlyWhy": "Orca n’ouvre plus les dossiers WSL depuis Windows. Sur un hôte, Git, les fichiers et les terminaux s’exécutent sous Linux."
     },
+    "projectStatuses": {
+      "title": "Afficher par statut",
+      "reset": "Afficher tous les statuts",
+      "hidden": "{{number}} masqué(s)"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} masqué",
       "hiddenDescription": "Ses terminaux et agents continuent de fonctionner. Vous pouvez le réafficher en bas de la liste des projets.",

@@ -348,6 +348,11 @@
       "hostOnlyTitle": "{{distro}} als Host ausführen, um diesen Ordner hinzuzufügen",
       "hostOnlyWhy": "Orca öffnet WSL-Ordner nicht mehr unter Windows. Auf einem Host laufen Git, Dateien und Terminals unter Linux."
     },
+    "projectStatuses": {
+      "title": "Nach Status anzeigen",
+      "reset": "Alle Status anzeigen",
+      "hidden": "{{number}} ausgeblendet"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} ausgeblendet",
       "hiddenDescription": "Die zugehörigen Terminals und Agenten laufen weiter. Am Ende der Projektliste lässt es sich wieder anzeigen.",

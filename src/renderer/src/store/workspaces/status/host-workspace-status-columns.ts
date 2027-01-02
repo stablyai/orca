@@ -69,6 +69,23 @@ export function selectWorkspaceStatusesForHost(
   return extra.length > 0 ? [...state.workspaceStatuses, ...extra] : state.workspaceStatuses
 }
 
+/** Keep every name for a filterable id, including host aliases of local columns. */
+export function selectProjectStatusDefinitions(
+  state: HostStatusColumnInputs,
+  hostIds: ReadonlySet<string>
+): readonly WorkspaceStatusDefinition[] {
+  const columns = [...state.workspaceStatuses]
+  const hasDefault = columns.some((status) => status.id === DEFAULT_WORKSPACE_STATUS_ID)
+  for (const hostId of [...hostIds].sort()) {
+    for (const status of liveHostStatuses(state, { hostId }) ?? []) {
+      if (hasDefault || status.id !== DEFAULT_WORKSPACE_STATUS_ID) {
+        columns.push(status)
+      }
+    }
+  }
+  return columns
+}
+
 /** Every column a card can be offered: local ones plus each paired host's own, as menus offer them. */
 export function selectAllOfferedWorkspaceStatuses(
   state: HostStatusColumnInputs

@@ -20,6 +20,9 @@ export function useEmptyProjectPlaceholderRepos(args: {
   visibleRepos: readonly Repo[]
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  statusFilteredRepoIds?: ReadonlySet<string>
+  /** Scoped planners only keep a header to let the user undo a status filter. */
+  statusOnly?: boolean
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
   repoOf: (worktree: Worktree) => Repo | undefined
@@ -46,6 +49,8 @@ export function useEmptyProjectPlaceholderRepos(args: {
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds,
+        statusFilteredRepoIds: args.statusFilteredRepoIds,
+        statusOnly: args.statusOnly,
         sweepsSleepingMainWorktrees,
         hideDefaultBranchWorkspace,
         repoOf,
@@ -59,6 +64,8 @@ export function useEmptyProjectPlaceholderRepos(args: {
       worktreesByRepo,
       visibleWorktrees,
       filterRepoIds,
+      args.statusFilteredRepoIds,
+      args.statusOnly,
       sweepsSleepingMainWorktrees,
       hideDefaultBranchWorkspace,
       repoOf,

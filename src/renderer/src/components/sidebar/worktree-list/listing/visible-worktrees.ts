@@ -39,7 +39,7 @@ import {
   shouldSkipBotHiddenFilter,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import { createAgentSendTargetSelector } from './use-agent-send-target'
 import {
   canHidePoppedOut,
   currentWindowBotClaims,
@@ -72,6 +72,7 @@ export type VisibleWorktreeShortcutTarget = {
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
 let _worktreeViewportKeyboardHandlerCount = 0
+const selectAgentSendTarget = createAgentSendTargetSelector()
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -173,8 +174,10 @@ function computeUnmountedWorkspaceRows(
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
   const hasFilters =
     !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
+  const agentTarget = selectAgentSendTarget(state, statuses)
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
+    forcedVisibleWorktreeIds: agentTarget ? [agentTarget] : undefined,
     ...filters,
     hasFilters,
     windowOwnership: ownership,
@@ -197,20 +200,7 @@ function computeUnmountedWorkspaceRows(
     options,
     collapsedGroups
   )
-  const rows = projectScope
-    ? filterRowsForProjectWindow(rawRows, projectScope)
-    : applySidebarWindowMarkers({
-        rows: rawRows,
-        visibleWorktrees,
-        groupBy: state.groupBy,
-        thisWindowKey,
-        ownership,
-        repoMap,
-        repos: state.repos,
-        collapsedGroups: collapsedGroups ?? state.collapsedGroups,
-        hasFilters,
-        hidePoppedOut
-      })
+  const rows = projectScope ? filterRowsForProjectWindow(rawRows, projectScope) : rawRows
   const homes = listsThreadHomes(state.settings, projectScope)
     ? selectListedThreadHomes(state, {
         hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,

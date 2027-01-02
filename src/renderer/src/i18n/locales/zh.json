@@ -27649,6 +27649,11 @@
       "hostOnlyTitle": "将 {{distro}} 作为主机运行以添加此文件夹",
       "hostOnlyWhy": "Orca 不再从 Windows 打开 WSL 文件夹。在主机上，Git、文件和终端都在 Linux 中运行"
     },
+    "projectStatuses": {
+      "title": "按状态显示",
+      "reset": "显示全部状态",
+      "hidden": "已隐藏 {{number}} 项"
+    },
     "hiddenProjects": {
       "hidden": "已隐藏 {{name}}",
       "hiddenDescription": "其终端和智能体会继续运行，可在项目列表底部重新显示",

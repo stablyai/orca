@@ -345,6 +345,11 @@
       "hostOnlyTitle": "將 {{distro}} 作為主機執行以新增此資料夾",
       "hostOnlyWhy": "Orca 不再從 Windows 開啟 WSL 資料夾。在主機上，Git、檔案與終端機會在 Linux 中執行。"
     },
+    "projectStatuses": {
+      "title": "依狀態顯示",
+      "reset": "顯示所有狀態",
+      "hidden": "已隱藏 {{number}} 項"
+    },
     "hiddenProjects": {
       "hidden": "已隱藏 {{name}}",
       "hiddenDescription": "其終端機和代理程式會繼續執行。可從專案清單底部重新顯示。",

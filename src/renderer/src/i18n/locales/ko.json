@@ -27642,6 +27642,11 @@
       "hostOnlyTitle": "이 폴더를 추가하려면 {{distro}}을(를) 호스트로 실행하세요",
       "hostOnlyWhy": "Orca는 더 이상 Windows에서 WSL 폴더를 열지 않습니다. 호스트에서는 Git, 파일, 터미널이 Linux에서 실행됩니다."
     },
+    "projectStatuses": {
+      "title": "상태별 표시",
+      "reset": "모든 상태 표시",
+      "hidden": "{{number}}개 숨김"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} 숨김",
       "hiddenDescription": "터미널과 에이전트는 계속 실행됩니다. 프로젝트 목록 맨 아래에서 다시 표시할 수 있습니다.",

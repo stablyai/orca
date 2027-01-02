@@ -1,5 +1,4 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { isWorkspaceItemRow, workspaceRowIdentity } from '../listing/renderable-rows'
 import {
   getRevealBoundsVisibility,
   getRevealTargetBounds,
@@ -37,22 +36,6 @@ function pickOnScreenWorktreeOption(
   return fullyVisible ?? partlyVisible
 }
 
-// Pinned duplicates render twice; an on-screen copy beats jumping to its off-screen twin (#24852).
-export function findOnScreenWorktreeOption(
-  container: HTMLElement,
-  worktreeId: string,
-  executionHostId: ExecutionHostId | undefined,
-  preferredOptionId: string | undefined
-): HTMLElement | undefined {
-  const identity = executionHostId && composeWorktreeHostIdentity(executionHostId, worktreeId)
-  return pickOnScreenWorktreeOption(
-    container,
-    worktreeId,
-    preferredOptionId,
-    (option) => !identity || option.dataset.worktreeHostIdentity === identity
-  )
-}
-
 // Why: aria-current follows isActiveSidebarWorkspace, which also matches SSH rows a runtime host owns.
 export function findOnScreenActiveWorktreeOption(
   container: HTMLElement,
@@ -74,11 +57,16 @@ export function getPreferredMountedWorktreeOptionId(
   if (request.rowKey) {
     return getWorktreeOptionId(request.rowKey)
   }
-  const { worktreeId, executionHostId } = request
-  const targetOptionId = getRenderRowOptionId(targetRow, worktreeId, executionHostId)
+  const targetOptionId = getRenderRowOptionId(targetRow)
+  // Prefer an on-screen pinned copy of the resolved row, even for a logical runtime request.
+  const identity = isWorkspaceItemRow(targetRow) ? workspaceRowIdentity(targetRow) : undefined
   return (
-    findOnScreenWorktreeOption(container, worktreeId, executionHostId, targetOptionId)?.id ??
-    targetOptionId
+    pickOnScreenWorktreeOption(
+      container,
+      request.worktreeId,
+      targetOptionId,
+      (option) => option.dataset.worktreeHostIdentity === identity
+    )?.id ?? targetOptionId
   )
 }
 

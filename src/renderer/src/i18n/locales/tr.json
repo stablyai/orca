@@ -341,6 +341,11 @@
       "hostOnlyTitle": "Bu klasörü eklemek için {{distro}} dağıtımını ana makine olarak çalıştır",
       "hostOnlyWhy": "Orca artık WSL klasörlerini Windows'tan açmıyor. Ana makinede Git, dosyalar ve terminaller Linux içinde çalışır."
     },
+    "projectStatuses": {
+      "title": "Duruma göre göster",
+      "reset": "Tüm durumları göster",
+      "hidden": "{{number}} gizli"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} gizlendi",
       "hiddenDescription": "Terminalleri ve ajanları çalışmaya devam eder. Proje listesinin en altından projeyi yeniden gösterebilirsiniz.",

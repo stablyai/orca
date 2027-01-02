@@ -29014,6 +29014,11 @@
       "hostOnlyTitle": "Ejecuta {{distro}} como host para añadir esta carpeta",
       "hostOnlyWhy": "Orca ya no abre carpetas de WSL desde Windows. En un host, Git, los archivos y los terminales se ejecutan en Linux."
     },
+    "projectStatuses": {
+      "title": "Mostrar por estado",
+      "reset": "Mostrar todos los estados",
+      "hidden": "Ocultos: {{number}}"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} oculto",
       "hiddenDescription": "Sus terminales y agentes siguen ejecutándose. Puedes volver a mostrarlo al final de la lista de proyectos.",

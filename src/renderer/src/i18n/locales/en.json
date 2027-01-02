@@ -362,6 +362,11 @@
       "hostOnlyTitle": "Run {{distro}} as a host to add this folder",
       "hostOnlyWhy": "Orca no longer opens WSL folders from Windows. On a host, Git, files and terminals run in Linux."
     },
+    "projectStatuses": {
+      "title": "Show by status",
+      "reset": "Show all statuses",
+      "hidden": "{{number}} hidden"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",
       "hiddenDescription": "Its terminals and agents keep running. Show it again at the bottom of the project list.",

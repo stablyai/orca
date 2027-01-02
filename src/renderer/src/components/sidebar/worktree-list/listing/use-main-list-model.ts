@@ -186,6 +186,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         projectWindowScope: args.projectWindowScope,
+        projectStatusFilter: args.projectStatusFilter,
         windowOwnership: windowOwnershipForPlan,
         thisWindowKey: thisWindowKeyForPlan,
         hidePoppedOutWorkspaces
@@ -203,6 +204,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       importedWorktreesByRepo,
       newExternalWorktreesInboxByRepo,
       args.projectWindowScope,
+      args.projectStatusFilter,
       windowOwnershipForPlan,
       thisWindowKeyForPlan,
       hidePoppedOutWorkspaces

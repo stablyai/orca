@@ -958,6 +958,11 @@
       "hostOnlyTitle": "Execute {{distro}} como host para adicionar esta pasta",
       "hostOnlyWhy": "O Orca não abre mais pastas do WSL a partir do Windows. Em um host, o Git, os arquivos e os terminais rodam no Linux."
     },
+    "projectStatuses": {
+      "title": "Mostrar por status",
+      "reset": "Mostrar todos os status",
+      "hidden": "Ocultos: {{number}}"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} oculto",
       "hiddenDescription": "Os terminais e agentes dele continuam em execução. Você pode exibi-lo novamente no fim da lista de projetos.",

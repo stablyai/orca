@@ -12,7 +12,10 @@ import {
 } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
@@ -223,6 +226,8 @@ export function useThreadListReveal({
   useSidebarRevealRequests({
     // Any other value would make it change the workspace cards' grouping.
     groupBy: 'repo',
+    defaultHostId: LOCAL_EXECUTION_HOST_ID,
+    repos: list.repos,
     sectionRows: NO_ROWS,
     visibleWorktrees: list.visibleWorktrees,
     visibleFolderWorkspaces: NO_ROWS,

@@ -5,7 +5,7 @@ import type { AppState } from '@/store/types'
 import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 
-function createAgentSendTargetSelector() {
+export function createAgentSendTargetSelector() {
   let prevMode: AppState['agentSendPopoverTargetMode']
   let prevEpoch = -1
   let prevStatus: AppState['agentStatusByPaneKey'] | undefined

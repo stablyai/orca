@@ -5,11 +5,15 @@ import type {
 import type { WindowOwnershipLookup } from '../window-ownership/window-ownership-lookup'
 import type { RelayedWslCopies } from '../remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectWindowScope } from './project-window-scope'
+import type { Worktree } from '../worktree/types'
+
+export type SidebarProjectStatusFilter = (worktree: Worktree) => boolean
 
 /** What a reader adds over the inputs: the desktop window's transient reveals and cards, and either side's Bots listing. */
 export type SidebarFeedWindowExtras = {
   /** From rankSidebarFeedDoneLane, held like the rank it is planned with. */
   doneLaneOrder?: readonly string[]
+  projectStatusFilter?: SidebarProjectStatusFilter
   forcedVisibleWorktreeIds?: readonly string[]
   /** Host identities a Bots section lists instead of their project; see withoutBotListedWorktrees. */
   botListedWorktreeIdentities?: ReadonlySet<string>

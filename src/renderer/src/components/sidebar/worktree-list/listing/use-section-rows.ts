@@ -102,6 +102,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   // Same-id registrations on two hosts: each row and project header needs its own host's.
   const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const placeholderRepos = useEmptyProjectPlaceholderRepos({
+    statusFilteredRepoIds: args.statusFilteredRepoIds,
+    statusOnly: args.statusOnly,
     groupBy: args.groupBy,
     repos,
     visibleRepos: args.visibleReposForRows,
