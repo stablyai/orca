@@ -12,6 +12,9 @@ import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isNativeChatLongPaste } from '#shared/native-chat/input/composer/native-chat-long-paste'
+import { shouldCollapseNativeChatPasteToCard } from '#shared/native-chat/input/composer/native-chat-pasted-text-card'
+import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
+import { linkedSelectionText } from './native-chat-pasted-links'
 import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { imageReferencesToPromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -64,6 +67,7 @@ export function useNativeChatPastedTextFile(args: {
   scopeKey: string
   /** Null: not a structured chat. Else the editor while it shows this scope. */
   scopeEditor: (() => NativeChatComposerInput | null) | null
+  composerInput?: () => NativeChatComposerInput | null
   resolveAttachmentOwner: () => NativeChatAttachmentOwner
   insertTypedText: (text: string) => boolean
   setNotice: (notice: string | null, errorText?: string) => void
@@ -72,6 +76,7 @@ export function useNativeChatPastedTextFile(args: {
   const {
     scopeKey,
     scopeEditor,
+    composerInput,
     resolveAttachmentOwner,
     insertTypedText,
     setNotice,
@@ -80,11 +85,16 @@ export function useNativeChatPastedTextFile(args: {
   return useCallback(
     (pasted: string): boolean => {
       const input = scopeEditor?.()
+      const activeInput = input ?? composerInput?.() ?? null
       const { text, removed } = stripHiddenPromptCharacters(
         pasted,
         // The draft is read for context only when the paste has something to judge.
-        input && mayHideCharacters(pasted)
-          ? textAround(input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0)
+        activeInput && mayHideCharacters(pasted)
+          ? textAround(
+              activeInput.value,
+              activeInput.selectionStart ?? 0,
+              activeInput.selectionEnd ?? 0
+            )
           : undefined
       )
       // Said only once the text is in, so a refused paste that falls back elsewhere never counts twice.
@@ -94,13 +104,40 @@ export function useNativeChatPastedTextFile(args: {
         }
         return inserted
       }
+      const tryCollapseToCard = (): boolean => {
+        if (
+          !activeInput ||
+          activeInput.disabled ||
+          !activeInput.insertCollapsedPaste ||
+          !shouldCollapseNativeChatPasteToCard(text)
+        ) {
+          return false
+        }
+        const normalized = toLfPastedText(text)
+        const { selectionStart, selectionEnd } = activeInput
+        if (
+          selectionStart !== null &&
+          selectionEnd !== null &&
+          selectionStart < selectionEnd &&
+          linkedSelectionText(activeInput.value.slice(selectionStart, selectionEnd), normalized)
+        ) {
+          return false
+        }
+        activeInput.focus()
+        activeInput.insertCollapsedPaste(normalized)
+        return landed(true)
+      }
       if (!scopeEditor || !input?.stagePastedText || input.disabled) {
+        if (tryCollapseToCard()) {
+          return true
+        }
         return landed(insertTypedText(text))
       }
       const { value, selectionStart, selectionEnd } = input
+      const normalized = toLfPastedText(text)
       const tooLarge = nativeChatDraftTooLarge(
         scopeKey,
-        `${value.slice(0, selectionStart ?? 0)}${text}${value.slice(selectionEnd ?? 0)}`
+        `${value.slice(0, selectionStart ?? 0)}${normalized}${value.slice(selectionEnd ?? 0)}`
       )
       const long = isNativeChatLongPaste(text, longPasteThreshold)
       const owner = resolveAttachmentOwner()
@@ -108,6 +145,9 @@ export function useNativeChatPastedTextFile(args: {
         owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
       const canAttach = owner.kind === 'local' || target !== null
       if (!tooLarge && (!long || !canAttach)) {
+        if (tryCollapseToCard()) {
+          return true
+        }
         return landed(insertTypedText(text))
       }
       if (!canAttach) {
@@ -170,6 +210,14 @@ export function useNativeChatPastedTextFile(args: {
       )
       return true
     },
-    [insertTypedText, longPasteThreshold, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
+    [
+      composerInput,
+      insertTypedText,
+      longPasteThreshold,
+      resolveAttachmentOwner,
+      scopeEditor,
+      scopeKey,
+      setNotice
+    ]
   )
 }

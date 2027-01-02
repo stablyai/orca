@@ -1,5 +1,11 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { COLLAPSED_PASTE_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { promptLeafText } from '../native-chat-prompt-document'
+
+function indexLeafText(node: ProseMirrorNode): string {
+  // Collapsed paste cards render as opaque tiles; keep them single-line so surrounding Markdown stays styled.
+  return node.type.name === COLLAPSED_PASTE_NODE ? '\uFFFC' : (node.text ?? promptLeafText(node))
+}
 
 /** Prompt-text offsets and document positions for a document of one paragraph per line, both ways
  *  in O(log lines + pills on the line). */
@@ -42,7 +48,7 @@ export function promptTextIndex(doc: ProseMirrorNode): PromptTextIndex | null {
     paragraphStarts.push(position)
     let line = ''
     paragraph.forEach((node) => {
-      line += node.text ?? promptLeafText(node)
+      line += indexLeafText(node)
     })
     // A pill whose text holds a newline would break the line count; leave such drafts plain.
     if (line.includes('\n')) {
@@ -66,7 +72,7 @@ export function promptTextIndex(doc: ProseMirrorNode): PromptTextIndex | null {
       const paragraph = doc.child(index)
       for (let child = 0; child < paragraph.childCount && column > 0; child++) {
         const node = paragraph.child(child)
-        const length = (node.text ?? promptLeafText(node)).length
+        const length = indexLeafText(node).length
         if (node.isText && column <= length) {
           return at + column
         }
@@ -84,7 +90,7 @@ export function promptTextIndex(doc: ProseMirrorNode): PromptTextIndex | null {
         if (at >= target) {
           return
         }
-        const length = (node.text ?? promptLeafText(node)).length
+        const length = indexLeafText(node).length
         offset += node.isText ? Math.min(length, target - at) : length
         at += node.nodeSize
       })

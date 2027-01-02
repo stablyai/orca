@@ -27,6 +27,11 @@ import {
   updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import {
+  COLLAPSED_PASTE_NODE,
+  promptLeafString,
+  slicePromptDocument
+} from './native-chat-prompt-document-text'
+import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from './native-chat-composer-draft-storage'
@@ -212,4 +217,32 @@ it('does not revive a saved draft already moved and cleared by another window', 
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts]).toEqual([])
   expect(readNativeChatComposerDraft(to).text).toBe('')
+})
+
+it('preserves collapsed paste node text across promptLeafString and partial slicePromptDocument', () => {
+  const pasted = 'alpha\nbeta\ngamma'
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'before ' },
+          { type: COLLAPSED_PASTE_NODE, attrs: { text: pasted } },
+          { type: 'text', text: ' after' }
+        ]
+      }
+    ]
+  }
+  expect(promptLeafString(COLLAPSED_PASTE_NODE, { text: pasted })).toBe(pasted)
+  expect(slicePromptDocument(doc, 7, 7 + pasted.length)).toEqual({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: COLLAPSED_PASTE_NODE, attrs: { text: pasted } }] }
+    ]
+  })
+  expect(slicePromptDocument(doc, 13, 17)).toEqual({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'beta' }] }]
+  })
 })

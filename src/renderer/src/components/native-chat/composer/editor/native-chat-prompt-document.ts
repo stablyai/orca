@@ -3,6 +3,7 @@ import { botMentionSpec } from '#shared/native-chat/input/composer/dom/bot-menti
 import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
 import type { OrchestrationAgentReference } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
+import { NativeChatPastedTextCardPill } from './NativeChatPastedTextCard'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
 import { attachmentGaps } from './native-chat-attachment-removal'
@@ -14,6 +15,7 @@ import {
 } from '#shared/native-chat/input/composer/agent-image-paste'
 import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
 import {
+  COLLAPSED_PASTE_NODE,
   FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE,
   SKILL_NODE,
@@ -91,12 +93,44 @@ export const NativeChatBotMention = Node.create({
   addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill)
 })
 
+function collapsedPasteHtmlChildren(text: string): (string | ['br'])[] {
+  const lines = text.split('\n')
+  const children: (string | ['br'])[] = []
+  lines.forEach((line, index) => {
+    if (index > 0) {
+      children.push(['br'])
+    }
+    if (line !== '') {
+      children.push(line)
+    }
+  })
+  return children
+}
+
+/** A medium-length paste collapsed visually into an editable card while serializing as plain text. */
+export const NativeChatCollapsedPaste = Node.create({
+  name: COLLAPSED_PASTE_NODE,
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addNodeView: () => ReactNodeViewRenderer(NativeChatPastedTextCardPill),
+  addAttributes: () => ({ text: { default: '' } }),
+  renderText: ({ node }) => String(node.attrs.text ?? ''),
+  renderHTML: ({ node }) => [
+    'span',
+    { 'data-native-chat-collapsed-paste': '', style: 'white-space: pre-wrap' },
+    ...collapsedPasteHtmlChildren(String(node.attrs.text ?? ''))
+  ]
+})
+
 /** The composer's pill nodes, with the keys that delete and step over them in one press. */
 export const nativeChatPromptPills = [
   NativeChatSkill,
   NativeChatFileReference,
   NativeChatImageReference,
   NativeChatBotMention,
+  NativeChatCollapsedPaste,
   NativeChatPromptPillKeys
 ]
 
