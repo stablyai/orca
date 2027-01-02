@@ -33,7 +33,8 @@ type PluginConsentInput = PluginConsentRequest & {
 
 /** Approval records current reviewed identity; declining disables future consent prompts. */
 export async function applyPluginConsent(input: PluginConsentInput): Promise<void> {
-  const { pluginService, pluginKey } = input
+  const { store, pluginService, pluginKey } = input
+  const revision = pluginConsentRevision(store, pluginKey)
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
     throw new Error(`cannot record consent for unknown plugin ${pluginKey}`)
@@ -72,6 +73,10 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
       return
     }
   } else {
+    // A source move with the same files revokes approval without changing the fingerprint.
+    if (input.decision === 'approve' && pluginConsentRevision(store, pluginKey) !== revision) {
+      throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+    }
     writePluginConsent(input, plugin.consentFingerprint)
   }
   await pluginService.reconcileActivationState()
