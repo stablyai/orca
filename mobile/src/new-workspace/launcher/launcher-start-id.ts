@@ -45,9 +45,26 @@ export const launcherStartKey = (key: string): string => launcherStartRow(key).s
 
 /** Ids whose answer is still on its way: the same text sent meanwhile is another task. */
 const waiting = new Set<string>()
-const reserving = new Set<string>()
+const reserving = new Map<string, number>()
 const lastSaved = new Map<string, SavedStart>()
 const pendingFlushes = new Map<string, Promise<void>>()
+const startRowQueues = new Map<string, Promise<void>>()
+
+function serializeStartRow<T>(startKey: string, task: () => Promise<T>): Promise<T> {
+  const previous = startRowQueues.get(startKey) ?? Promise.resolve()
+  const next = previous.then(task, task)
+  const settled = next.then(
+    () => {},
+    () => {}
+  )
+  startRowQueues.set(startKey, settled)
+  void settled.finally(() => {
+    if (startRowQueues.get(startKey) === settled) {
+      startRowQueues.delete(startKey)
+    }
+  })
+  return next
+}
 
 /** The computer refuses an id this old. */
 const isExpired = (id: string) =>
@@ -105,64 +122,76 @@ export async function reserveLauncherStartId(
   text: string
 ): Promise<LauncherStartId> {
   const { startKey, hostId } = launcherStartRow(key)
-  reserving.add(startKey)
+  reserving.set(startKey, (reserving.get(startKey) ?? 0) + 1)
   try {
-    const fromStartRow = await readStartRow(startKey, hostId)
-    const saved = fromStartRow ?? readSavedStart(readDurableDraftFields(key).start)
-    const textHash = draftTextHash(text)
-    if (
-      saved?.target === target &&
-      saved.textHash === textHash &&
-      !waiting.has(saved.id) &&
-      !isExpired(saved.id)
-    ) {
-      waiting.add(saved.id)
-      // Migrate a legacy prompt-row start into the sibling row so editing the prompt can't push it over cap.
-      if (!fromStartRow && readDurableDraftFields(key).start) {
-        lastSaved.set(startKey, saved)
-        updateDurableDraftField(startKey, 'start', JSON.stringify(saved), hostId)
-        if (await persistDurableDraftFields(startKey)) {
-          updateDurableDraftField(key, 'start', '', hostId)
+    return await serializeStartRow(startKey, async () => {
+      const fromStartRow = await readStartRow(startKey, hostId)
+      const saved = fromStartRow ?? readSavedStart(readDurableDraftFields(key).start)
+      const textHash = draftTextHash(text)
+      if (
+        saved?.target === target &&
+        saved.textHash === textHash &&
+        !waiting.has(saved.id) &&
+        !isExpired(saved.id)
+      ) {
+        waiting.add(saved.id)
+        // Migrate a legacy prompt-row start into the sibling row so editing the prompt can't push it over cap.
+        if (!fromStartRow && readDurableDraftFields(key).start) {
+          lastSaved.set(startKey, saved)
+          updateDurableDraftField(startKey, 'start', JSON.stringify(saved), hostId)
+          if (await persistDurableDraftFields(startKey)) {
+            updateDurableDraftField(key, 'start', '', hostId)
+            await flushDurableDraftFields(key)
+          }
+        } else if (isDurableDraftLoaded(key)) {
           await flushDurableDraftFields(key)
         }
+        return { id: saved.id, again: true }
       }
-      return { id: saved.id, again: true }
-    }
-    const id = structuredSessionOperationId()
-    waiting.add(id)
-    const hadLegacy = Boolean(readDurableDraftFields(key).start)
-    if (hadLegacy) {
-      updateDurableDraftField(key, 'start', '', hostId)
-    }
-    const next: SavedStart = { id, target, textHash }
-    lastSaved.set(startKey, next)
-    updateDurableDraftField(startKey, 'start', JSON.stringify(next), hostId)
-    await Promise.all([
-      flushDurableDraftFields(startKey),
-      hadLegacy ? flushDurableDraftFields(key) : undefined
-    ])
-    return { id, again: false }
+      const id = structuredSessionOperationId()
+      waiting.add(id)
+      const hadLegacy = Boolean(readDurableDraftFields(key).start)
+      if (hadLegacy) {
+        updateDurableDraftField(key, 'start', '', hostId)
+      }
+      const next: SavedStart = { id, target, textHash }
+      lastSaved.set(startKey, next)
+      updateDurableDraftField(startKey, 'start', JSON.stringify(next), hostId)
+      await Promise.all([
+        flushDurableDraftFields(startKey),
+        hadLegacy || isDurableDraftLoaded(key) ? flushDurableDraftFields(key) : undefined
+      ])
+      return { id, again: false }
+    })
   } finally {
-    reserving.delete(startKey)
+    const remaining = (reserving.get(startKey) ?? 1) - 1
+    if (remaining > 0) {
+      reserving.set(startKey, remaining)
+    } else {
+      reserving.delete(startKey)
+    }
   }
 }
 
 /** A start that outlived its launcher must not drop the id of the next one. */
 export async function releaseLauncherStartId(key: string, id: string): Promise<void> {
   const { startKey, hostId } = launcherStartRow(key)
-  const hadLegacy = !waiting.has(id) && readSavedStart(readDurableDraftFields(key).start)?.id === id
-  if (hadLegacy) {
-    updateDurableDraftField(key, 'start', '', hostId)
-  }
-  const saved = await readStartRow(startKey, hostId)
-  const clearsStart = saved?.id === id && !waiting.has(id)
-  if (clearsStart) {
-    clearStartRow(startKey, hostId)
-  }
-  await Promise.all([
-    clearsStart ? flushLauncherStart(key) : undefined,
-    hadLegacy ? flushDurableDraftFields(key) : undefined
-  ])
+  return serializeStartRow(startKey, async () => {
+    const hadLegacy =
+      !waiting.has(id) && readSavedStart(readDurableDraftFields(key).start)?.id === id
+    if (hadLegacy) {
+      updateDurableDraftField(key, 'start', '', hostId)
+    }
+    const saved = await readStartRow(startKey, hostId)
+    const clearsStart = saved?.id === id && !waiting.has(id)
+    if (clearsStart) {
+      clearStartRow(startKey, hostId)
+    }
+    await Promise.all([
+      clearsStart ? flushLauncherStart(key) : undefined,
+      hadLegacy ? flushDurableDraftFields(key) : undefined
+    ])
+  })
 }
 
 /** The start ended, with an answer or without one. */

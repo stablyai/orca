@@ -312,6 +312,18 @@ it('keeps a near-limit prompt and reuses its start id across app restart', async
   migratedStart.forgetClearedLauncherStart(row.key)
   await migratedStart.flushLauncherStart(row.key)
   expect(store.get(startKey)).toBeNull()
+
+  // Reserving flushes pending debounced typing and stays intact across a concurrent release of an earlier id.
+  draftsNow.updateDurableDraftField(row.key, 'prompt', 'debounced edit', row.hostId)
+  const fifth = await migratedStart.reserveLauncherStartId(row.key, 'workspace', 'debounced edit')
+  expect(saved()).toEqual({ prompt: 'debounced edit' })
+  migratedStart.stopAwaitingLauncherStart(fifth.id)
+  const [, sixth] = await Promise.all([
+    migratedStart.releaseLauncherStartId(row.key, fifth.id),
+    migratedStart.reserveLauncherStartId(row.key, 'workspace', 'concurrent next')
+  ])
+  expect(sixth.again).toBe(false)
+  expect(JSON.parse(String(Object(store.get(startKey)).start))).toMatchObject({ id: sixth.id })
 })
 
 it('merges a failed send with newer saved text after an unreadable row recovers', async () => {
