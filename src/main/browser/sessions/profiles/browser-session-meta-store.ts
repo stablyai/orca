@@ -104,12 +104,14 @@ function parseBrowserSessionMeta(
   revision?: string
 ): BrowserSessionSnapshot {
   const data = JSON.parse(raw)
-  const isObject = typeof data === 'object' && data !== null && !Array.isArray(data)
-  // A missing or malformed profile list is not proof that its profiles were deleted.
-  const profilesRead = isObject && Array.isArray(data.profiles)
+  // A malformed profile list is not proof that its profiles were deleted.
+  const profilesRead =
+    typeof data === 'object' &&
+    data !== null &&
+    !Array.isArray(data) &&
+    (data.profiles === undefined || Array.isArray(data.profiles))
   let valid =
-    isObject &&
-    (data.profiles === undefined || Array.isArray(data.profiles)) &&
+    profilesRead &&
     (data.pendingCookieImports === undefined ||
       (data.pendingCookieImports !== null &&
         typeof data.pendingCookieImports === 'object' &&

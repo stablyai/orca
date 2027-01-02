@@ -254,8 +254,8 @@ describe('route partition storage retirement ownership', () => {
       }
     }
 
-    // A profile file without a profiles list counts as not read and clears nothing.
-    expect(await runSweep('{}')).toEqual({
+    // A malformed profile list counts as not read and clears nothing.
+    expect(await runSweep('{"profiles":{}}')).toEqual({
       profilesRead: false,
       keptDefault: true,
       keptIsolated: true,
