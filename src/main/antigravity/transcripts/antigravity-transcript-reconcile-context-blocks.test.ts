@@ -459,3 +459,37 @@ it('keeps native turns of a chat saved without its image when another prompt doe
   const reopened = await harness.openAtRest()
   expect(reopened.journal.cursor()).toEqual(cursorBefore)
 })
+
+it('keeps native turns of a chat that starts with an image and missed a turn made outside', async () => {
+  const sessionId = 'session-102922-leading-image-and-outside-turn'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const imagePath = join(harness.root, 'shot.jpg')
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'op-1',
+    prompt: attachmentPrompt(imagePath),
+    reply: 'Reviewed screenshot.',
+    turnIndex: 1
+  })
+  await seedTurn(live, sessionId, 2, 'Inspect the layout', 'Layout looks clean.', 'read_file')
+  await seedTurn(live, sessionId, 3, 'Apply the patch', 'Patch applied.', 'edit_file')
+  await seedTurn(live, sessionId, 4, 'Verify the patch', 'Patch looks good.', 'read_file')
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    imageOnlyUserLine(0, imagePath),
+    replyLine(1, 'Reviewed screenshot.'),
+    userLine(2, 'Inspect the layout'),
+    replyLine(3, 'Layout looks clean.'),
+    userLine(4, 'Made outside'),
+    replyLine(5, 'Outside reply.'),
+    userLine(6, 'Apply the patch'),
+    replyLine(7, 'Patch applied.'),
+    userLine(8, 'Verify the patch'),
+    replyLine(9, 'Patch looks good.')
+  ])
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+})

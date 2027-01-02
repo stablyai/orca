@@ -219,11 +219,9 @@ async function runReconcile(
           const folded = matchAntigravityTranscript(baseline.journalTurns, foldedTurns)
           const unmatched = (match: typeof matched) =>
             match.journalTurns.length - match.matchedPrefix
-          const gain = unmatched(matched) - unmatched(folded)
           if (
-            gain > 0 ||
-            (gain === 0 &&
-              !antigravityRewindIsConfirmed(folded.journalTurns, foldedTurns, folded.matchedPrefix))
+            unmatched(folded) < unmatched(matched) ||
+            !antigravityRewindIsConfirmed(folded.journalTurns, foldedTurns, folded.matchedPrefix)
           ) {
             transcriptTurns = foldedTurns
             matched = folded
