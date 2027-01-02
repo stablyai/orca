@@ -14,7 +14,7 @@ export function useMobileNativeChatPinchGesture(): {
   fontScale: number
   pinchGesture: LegacyComposedGesture
 } {
-  const { size } = useNativeChatTextSettingsFollowingShell()
+  const { size, followAppSize } = useNativeChatTextSettingsFollowingShell()
   const [pinched, setPinched] = useState<number | null>(null)
   const saved = useRef(size)
   useEffect(() => {
@@ -28,6 +28,7 @@ export function useMobileNativeChatPinchGesture(): {
       Gesture.Simultaneous(
         Gesture.Native(),
         Gesture.Pinch()
+          .enabled(!followAppSize)
           .runOnJS(true)
           .onStart(() => {
             pinchBase.current = live.current ?? saved.current
@@ -39,16 +40,16 @@ export function useMobileNativeChatPinchGesture(): {
           .onFinalize(() => {
             const next = live.current
             live.current = null
-            if (next !== null && next !== saved.current) {
+            if (!followAppSize && next !== null && next !== saved.current) {
               void updateNativeChatTextSettings({ size: next })
             }
             setPinched(null)
           })
       ),
-    []
+    [followAppSize]
   )
 
-  return { fontScale: nativeChatFontScale(pinched ?? size), pinchGesture }
+  return { fontScale: nativeChatFontScale(followAppSize ? size : (pinched ?? size)), pinchGesture }
 }
 
 // Web: gesture handler 3 defaults to touch-action: none (froze touch scrolling); auto would let a pinch zoom the page instead of the text.

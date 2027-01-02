@@ -5461,6 +5461,8 @@
     "nativeChatText": {
       "heading": "文字",
       "footer": "在聊天中用雙指縮放文字。",
+      "matchAppSize": "與應用程式字級一致",
+      "matchAppSizeDescription": "聊天字級跟隨應用程式。關閉此選項可單獨調整聊天字級。",
       "size": "文字大小",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",

@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { Presence } from '../components/motion/AutoHeight'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -11,6 +12,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostOs } from '../platform/host-os'
 import {
+  effectiveNativeChatTextSize,
   nativeChatFontFamily,
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
@@ -58,7 +60,10 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
-  const size = draggedSize ?? settings.size
+  const size = settings.followAppSize
+    ? effectiveNativeChatTextSize(settings)
+    : (draggedSize ?? settings.size)
+  const matchAppSizeLabel = t('settings.nativeChatText.matchAppSize', 'Match app text size')
   const fonts = fontOptions(t)
   const insets = useSafeAreaInsets()
   const { message, action, showActionToast } = useTransientToast()
@@ -95,24 +100,49 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         <NativeChatTextPreview size={size} />
         <SettingsSection
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
+          footer={
+            settings.followAppSize
+              ? t(
+                  'settings.nativeChatText.matchAppSizeDescription',
+                  'Chat follows the app’s text size. Turn this off to resize chats independently.'
+                )
+              : t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')
+          }
         >
-          <StackedRow
-            key="size"
-            title={t('settings.nativeChatText.size', 'Text size')}
-            value={nativeChatTextSizeLabel(size, t)}
-          >
-            <NativeChatTextSizeSlider
-              size={size}
-              onValueChange={setDraggedSize}
-              onSlidingComplete={(next) => {
-                setDraggedSize(null)
-                if (next !== settings.size) {
-                  void updateNativeChatTextSettings({ size: next })
-                }
-              }}
+          {hostOs() === 'ios' ? (
+            <ListRow
+              title={matchAppSizeLabel}
+              accessory={
+                <MobileSwitch
+                  accessibilityLabel={matchAppSizeLabel}
+                  value={settings.followAppSize}
+                  onValueChange={(followAppSize) => {
+                    setDraggedSize(null)
+                    void updateNativeChatTextSettings({ followAppSize })
+                  }}
+                  testID="chat-text-match-app-size"
+                />
+              }
             />
-          </StackedRow>
+          ) : null}
+          {!settings.followAppSize ? (
+            <StackedRow
+              key="size"
+              title={t('settings.nativeChatText.size', 'Text size')}
+              value={nativeChatTextSizeLabel(size, t)}
+            >
+              <NativeChatTextSizeSlider
+                size={size}
+                onValueChange={setDraggedSize}
+                onSlidingComplete={(next) => {
+                  setDraggedSize(null)
+                  if (next !== settings.size) {
+                    void updateNativeChatTextSettings({ size: next })
+                  }
+                }}
+              />
+            </StackedRow>
+          ) : null}
           <ListRow
             key="font"
             title={t('settings.nativeChatText.font', 'Font')}

@@ -6,14 +6,15 @@ import {
 import { type } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
-/** An item's comments at the body role, 15/22 at the default chat text size, both scaled by it. */
+/** An item's comments already use the app's body role, so do not shrink them twice. */
 export function useBotItemProse(): { textScale: number; lineSpacing: number; fontScale: number } {
   const { paragraph } = useThemedStyles(markdownStylesSheet)
+  const settings = useNativeChatTextSettings()
   const bodyScale = type.body.fontSize / paragraph.fontSize
-  const fontScale = nativeChatFontScale(useNativeChatTextSettings().size)
+  const fontScale = settings.followAppSize ? 1 : nativeChatFontScale(settings.size)
   return {
     textScale: bodyScale * fontScale,
-    // Markdown multiplies its leading by textScale too, so this keeps 22 at 15 for any size.
+    // Markdown multiplies its leading by textScale too, so preserve the body role's leading.
     lineSpacing: type.body.lineHeight / (paragraph.lineHeight * bodyScale),
     fontScale
   }
