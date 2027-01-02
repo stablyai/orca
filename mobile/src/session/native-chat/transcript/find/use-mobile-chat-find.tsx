@@ -56,10 +56,14 @@ export function useMobileChatFind(args: {
   // Back can arrive from the native bridge outside a React input event. Wait for the search
   // field to unmount before moving the caret, and never carry focus across chats.
   useLayoutEffect(() => {
-    if (visible) return
+    if (visible) {
+      return
+    }
     const origin = returnFocus.current
     returnFocus.current = null
-    if (active && origin?.scope === scope) origin.restore?.()
+    if (active && origin?.scope === scope) {
+      origin.restore?.()
+    }
   }, [visible, active, scope])
   const close = () => {
     setOpened(null)
