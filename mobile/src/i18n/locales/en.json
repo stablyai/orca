@@ -11011,9 +11011,8 @@
     "signedInAs": "Signed in as",
     "start": {
       "scan": "Scan QR code",
-      "or": "or",
-      "title": "Your agents,\non your phone",
-      "message": "Scan the code in Orca on your computer, or sign in."
+      "moving": "Keep your agents moving from anywhere",
+      "connect": "Sign in to connect all your computers, or scan a QR code."
     },
     "workEmail": {
       "placeholder": "Email",

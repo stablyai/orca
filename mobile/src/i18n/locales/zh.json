@@ -11011,9 +11011,8 @@
     "signedInAs": "登录身份",
     "start": {
       "scan": "扫描二维码",
-      "or": "或",
-      "title": "你的智能体，\n就在手机上",
-      "message": "扫描电脑上 Orca 中的二维码，或直接登录"
+      "moving": "无论身在何处，\n让智能体持续运行",
+      "connect": "登录以连接你的所有电脑，\n或扫描二维码"
     },
     "workEmail": {
       "placeholder": "邮箱",

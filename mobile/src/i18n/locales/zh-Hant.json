@@ -11011,9 +11011,8 @@
     "signedInAs": "目前登入帳戶",
     "start": {
       "scan": "掃描 QR Code",
-      "or": "或",
-      "title": "你的代理程式，\n就在你的手機上",
-      "message": "掃描電腦上 Orca 顯示的 QR Code，或直接登入。"
+      "moving": "無論身在何處，\n讓代理程式持續運作",
+      "connect": "登入以連接你的所有電腦，\n或掃描 QR Code。"
     },
     "workEmail": {
       "placeholder": "電子郵件",

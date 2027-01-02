@@ -46,9 +46,8 @@
     "signedInAs": "로그인한 계정",
     "start": {
       "scan": "QR 코드 스캔",
-      "or": "또는",
-      "title": "내 에이전트를\n휴대폰에서",
-      "message": "컴퓨터의 Orca에 표시된 코드를 스캔하거나 로그인하세요."
+      "moving": "어디서든 에이전트가\n계속 일하게 하세요",
+      "connect": "로그인해 모든 컴퓨터를 연결하거나\nQR 코드를 스캔하세요."
     },
     "workEmail": {
       "placeholder": "이메일",

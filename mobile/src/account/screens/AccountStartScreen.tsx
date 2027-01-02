@@ -1,13 +1,14 @@
-import { ScanQrCode, Settings, UserRound } from 'lucide-react-native'
-import { Text, useWindowDimensions, View } from 'react-native'
+import { ScanQrCode, Settings } from 'lucide-react-native'
+import { useRef, useState } from 'react'
+import { Text, useWindowDimensions, View, type HostInstance } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { OrcaLogo } from '../../components/icons/OrcaLogo'
 import { MotionView } from '../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
-import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { GetOrcaLine } from '../../home/GetOrcaLine'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from '../../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
@@ -18,6 +19,8 @@ import { accountOn, usePhoneAccountState } from '../phone-account'
 import { AccountButton } from './AccountButton'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
+import { LogoLines, type MoveLines } from './logo-lines/LogoLines'
+import { placeLogoLines } from './logo-lines/place-logo-lines'
 
 const SIGN_IN_FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT }
 
@@ -29,15 +32,21 @@ export function AccountStartScreen() {
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const tabTitle = useMobileHomeTabTitle()
-  const largeText = useWindowDimensions().fontScale > 1.3
+  const { width } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
+  const words = useRef<HostInstance>(null)
+  const [wordsTop, setWordsTop] = useState<number | null>(null)
+  const moveLines = useRef<MoveLines>(null)
   const state = usePhoneAccountState()
   // Scanning works before the service has said whether this phone can sign in.
   const known = state !== 'unknown'
   const signIn = useMotionState({ opacity: known ? 1 : 0 }, SIGN_IN_FADE)
   const signedOut = accountOn(state)?.signedOutByService
+  const place = wordsTop === null ? null : placeLogoLines(wordsTop, width, insets.top)
   return (
     <AccountPageFrame
-      centred
+      onTouchStart={() => moveLines.current?.()}
+      backdrop={place === null ? null : <LogoLines place={place} moveRef={moveLines} />}
       header={
         <MobileHomeTabHeader
           tabTitle={tabTitle}
@@ -65,13 +74,7 @@ export function AccountStartScreen() {
             />
           </View>
         ) : (
-          <>
-            <AccountButton
-              tone="primary"
-              icon={<ScanQrCode size={18} color={colors.onAccent} strokeWidth={2.2} />}
-              label={t('account.start.scan', 'Scan QR code')}
-              onPress={() => router.push('/pair-scan')}
-            />
+          <View style={styles.start}>
             <MotionView
               ref={signIn.ref}
               style={signIn.style}
@@ -79,48 +82,53 @@ export function AccountStartScreen() {
               accessibilityElementsHidden={!known}
               importantForAccessibility={known ? 'auto' : 'no-hide-descendants'}
             >
-              <Text style={styles.or}>{t('account.start.or', 'or')}</Text>
               <AccountButton
+                tone="primary"
+                disabled={!known}
                 label={t('account.signIn.title', 'Sign in to Orca')}
                 onPress={() => router.push('/sign-in')}
               />
             </MotionView>
-          </>
+            <AccountButton
+              icon={<ScanQrCode size={18} color={colors.textPrimary} strokeWidth={2.2} />}
+              label={t('account.start.scan', 'Scan QR code')}
+              onPress={() => router.push('/pair-scan')}
+            />
+            <GetOrcaLine />
+          </View>
         )
       }
     >
-      {signedOut ? (
-        <UserRound size={40} color={colors.textPrimary} strokeWidth={1.75} />
-      ) : (
-        <OrcaLogo size={46} />
-      )}
-      <Text style={[text.largeTitle, text.centred, styles.title]} accessibilityRole="header">
-        {signedOut
-          ? t('account.signedOut.title', 'You are signed out')
-          : t('account.start.title', 'Your agents,\non your phone')}
-      </Text>
-      <Text style={[text.message, text.centred, styles.message]}>
-        {signedOut
-          ? t('account.signedOut.message', 'Sign in again to see your computers.')
-          : t('account.start.message', 'Scan the code in Orca on your computer, or sign in.')}
-      </Text>
-      {/* Large text needs the room more than a centred logo. */}
-      {largeText ? null : <View style={styles.headerBalance} />}
+      <View
+        ref={words}
+        style={styles.words}
+        onLayout={() => words.current?.measureInWindow((_x, y) => setWordsTop(y))}
+      >
+        <Text
+          style={[text.largeTitle, text.centred]}
+          textBreakStrategy="balanced"
+          accessibilityRole="header"
+        >
+          {signedOut
+            ? t('account.signedOut.title', 'You are signed out')
+            : t('account.start.moving', 'Keep your agents moving from\u00a0anywhere')}
+        </Text>
+        <Text style={[text.message, text.centred, styles.message]} textBreakStrategy="balanced">
+          {signedOut
+            ? t('account.signedOut.message', 'Sign in again to see your computers.')
+            : t(
+                'account.start.connect',
+                'Sign in to connect all your computers, or scan a QR code.'
+              )}
+        </Text>
+      </View>
     </AccountPageFrame>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  title: { marginTop: spacing.xl },
-  // As tall as the header, so the logo sits in the middle of the screen.
-  headerBalance: { height: NAV_BAR_HEIGHT + spacing.xs + spacing.xsm },
-  message: { maxWidth: 260 },
+const stylesSheet = themedStyleSheet(() => ({
+  words: { marginTop: 'auto', paddingBottom: 28, alignItems: 'center' },
+  message: { maxWidth: 320 },
   foot: { gap: spacing.sm },
-  or: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginVertical: 6,
-    color: colors.textMuted,
-    textAlign: 'center'
-  }
+  start: { gap: spacing.md }
 }))

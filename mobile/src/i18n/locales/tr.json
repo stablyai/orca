@@ -11015,9 +11015,8 @@
     "signedInAs": "Oturum açan:",
     "start": {
       "scan": "QR kodunu tara",
-      "or": "veya",
-      "title": "Ajanlarınız,\ntelefonunuzda",
-      "message": "Bilgisayarınızdaki Orca'da görünen kodu tarayın veya oturum açın."
+      "moving": "Ajanlarınız her yerden çalışmaya devam etsin",
+      "connect": "Tüm bilgisayarlarınızı bağlamak için oturum açın veya bir QR kodu tarayın."
     },
     "workEmail": {
       "placeholder": "E-posta",

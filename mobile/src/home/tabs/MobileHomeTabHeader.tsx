@@ -48,7 +48,7 @@ export function MobileHomeTabHeader(props: {
   const inColumn = isWideLayout && props.title !== undefined
   return (
     <NavBarButtonOnSheetContext value>
-      <View style={styles.chrome}>
+      <View style={[styles.chrome, props.title === undefined && styles.chromeOverPicture]}>
         {inRail ? (
           <>
             <NavRailGround color={colors.groupedPage} />
@@ -107,6 +107,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.xs,
     paddingBottom: spacing.xsm
   },
+  chromeOverPicture: { backgroundColor: 'transparent' },
   column: { width: '100%', alignSelf: 'center', paddingHorizontal: layout.screenInset },
   row: {
     // Taller only for a title at the largest text sizes.

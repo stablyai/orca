@@ -46,9 +46,8 @@
     },
     "start": {
       "scan": "Ler código QR",
-      "or": "ou",
-      "title": "Seus agentes,\nno seu telefone",
-      "message": "Leia o código no Orca do seu computador ou entre."
+      "moving": "Mantenha seus agentes ativos de qualquer lugar",
+      "connect": "Entre para conectar todos os seus computadores ou leia um código QR."
     },
     "workEmail": {
       "placeholder": "E-mail",

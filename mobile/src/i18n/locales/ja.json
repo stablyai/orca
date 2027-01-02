@@ -46,9 +46,8 @@
     "signedInAs": "サインイン中のアカウント",
     "start": {
       "scan": "QR コードをスキャン",
-      "or": "または",
-      "title": "Agent を\nスマートフォンで",
-      "message": "コンピュータの Orca に表示されたコードをスキャンするか、サインインしてください。"
+      "moving": "どこにいても\nAgent を止めない",
+      "connect": "サインインして全コンピュータを接続、\nまたは QR コードをスキャン"
     },
     "workEmail": {
       "placeholder": "メールアドレス",
