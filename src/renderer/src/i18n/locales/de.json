@@ -38385,5 +38385,41 @@
     "back": "Zurück",
     "next": "Weiter",
     "gotIt": "Verstanden"
+  },
+  "websites": {
+    "edit": "Website bearbeiten…",
+    "address": {
+      "invalid": "Gib eine Website-Adresse ein, zum Beispiel linear.app.",
+      "blockedScheme": "Nur Webadressen können angeheftet werden. Diese beginnt mit „{{scheme}}:“.",
+      "credentials": "Entferne den Benutzernamen und das Passwort aus dieser Adresse.",
+      "insecure": "Diese Adresse ist nicht sicher.",
+      "useHttps": "Stattdessen https verwenden",
+      "duplicate": "{{name}} ist bereits angeheftet.",
+      "openIt": "Öffnen",
+      "label": "Adresse",
+      "placeholder": "Link einfügen oder Adresse eingeben"
+    },
+    "fromHistory": "Websites, die du besuchst",
+    "icon": "Symbol",
+    "iconFromSite": "Eigenes Symbol der Website",
+    "iconLetter": "Buchstabe auf {{color}}",
+    "note": {
+      "local": "Wird auf diesem Computer geöffnet. Das Symbol erscheint nach deinem ersten Besuch.",
+      "unreached": "Orca konnte diese Website nicht abrufen. Du kannst sie trotzdem anheften: Möglicherweise braucht sie eine Anmeldung oder dein VPN.",
+      "signIn": "Melde dich als Nächstes auf der Seite an oder importiere deine Anmeldung aus einem anderen Browser."
+    },
+    "editTitle": "Website bearbeiten",
+    "name": "Name",
+    "defaultLogins": "Deine Browser-Tabs",
+    "openLinksIn": "Links für neue Tabs öffnen in",
+    "linksInOrca": "Orca-Browser-Tab",
+    "linksInSystem": "Dein Standardbrowser",
+    "backToPinned": "Zurück zur angehefteten Seite",
+    "linkCopied": "Link kopiert",
+    "copyLink": "Link kopieren",
+    "limit": "Du kannst bis zu {{count}} Websites anheften. Löse zuerst eine davon.",
+    "iconUpload": "Bild hochladen…",
+    "iconCustom": "Dein Bild",
+    "iconFailed": "Dieses Bild konnte nicht verwendet werden. Versuche es mit einer PNG-, JPEG-, WebP-, SVG- oder ICO-Datei bis 10 MB."
   }
 }

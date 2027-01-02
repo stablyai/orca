@@ -38342,5 +38342,41 @@
     "back": "戻る",
     "next": "次へ",
     "gotIt": "了解"
+  },
+  "websites": {
+    "edit": "Web サイトを編集…",
+    "address": {
+      "invalid": "linear.app のような Web サイトのアドレスを入力してください。",
+      "blockedScheme": "ピン留めできるのは Web アドレスだけです。このアドレスは「{{scheme}}:」で始まっています。",
+      "credentials": "このアドレスからユーザー名とパスワードを削除してください。",
+      "insecure": "このアドレスは安全ではありません。",
+      "useHttps": "代わりに https を使用",
+      "duplicate": "{{name}} はすでにピン留めされています。",
+      "openIt": "開く",
+      "label": "アドレス",
+      "placeholder": "リンクを貼り付けるか、アドレスを入力"
+    },
+    "fromHistory": "アクセスしたサイト",
+    "icon": "アイコン",
+    "iconFromSite": "サイト独自のアイコン",
+    "iconLetter": "{{color}} の背景に文字",
+    "note": {
+      "local": "このコンピュータで開きます。アイコンは初回アクセス後に表示されます。",
+      "unreached": "Orca はこのサイトの情報を取得できませんでした。それでもピン留めできます。ログインや VPN が必要なサイトかもしれません。",
+      "signIn": "次に、ページでサインインするか、別のブラウザからログイン情報をインポートしてください。"
+    },
+    "editTitle": "Web サイトを編集",
+    "name": "名前",
+    "defaultLogins": "ブラウザのタブ",
+    "openLinksIn": "新しいタブで開くリンクの開き先",
+    "linksInOrca": "Orca のブラウザタブ",
+    "linksInSystem": "デフォルトのブラウザ",
+    "backToPinned": "ピン留めしたページに戻る",
+    "linkCopied": "リンクをコピーしました",
+    "copyLink": "リンクをコピー",
+    "limit": "ピン留めできる Web サイトは {{count}} 件までです。先に 1 件のピン留めを解除してください。",
+    "iconUpload": "画像をアップロード…",
+    "iconCustom": "自分の画像",
+    "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。"
   }
 }

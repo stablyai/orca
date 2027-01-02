@@ -39089,5 +39089,41 @@
     "back": "Atrás",
     "next": "Siguiente",
     "gotIt": "Entendido"
+  },
+  "websites": {
+    "edit": "Editar sitio web…",
+    "address": {
+      "invalid": "Escribe la dirección de un sitio web, como linear.app.",
+      "blockedScheme": "Solo se pueden fijar direcciones web. Esta empieza por «{{scheme}}:».",
+      "credentials": "Quita el nombre de usuario y la contraseña de esta dirección.",
+      "insecure": "Esta dirección no es segura.",
+      "useHttps": "Usar https en su lugar",
+      "duplicate": "{{name}} ya está fijado.",
+      "openIt": "Abrir",
+      "label": "Dirección",
+      "placeholder": "Pega un enlace o escribe una dirección"
+    },
+    "fromHistory": "Sitios que visitas",
+    "icon": "Icono",
+    "iconFromSite": "Icono propio del sitio",
+    "iconLetter": "Letra sobre {{color}}",
+    "note": {
+      "local": "Se abre en este equipo. Su icono aparece después de tu primera visita.",
+      "unreached": "Orca no pudo consultar este sitio. Aun así, puedes fijarlo: quizá requiera iniciar sesión o usar tu VPN.",
+      "signIn": "A continuación, inicia sesión en la página o importa tu inicio de sesión desde otro navegador."
+    },
+    "editTitle": "Editar sitio web",
+    "name": "Nombre",
+    "defaultLogins": "Tus pestañas del navegador",
+    "openLinksIn": "Abrir enlaces de pestaña nueva en",
+    "linksInOrca": "Una pestaña del navegador de Orca",
+    "linksInSystem": "Tu navegador predeterminado",
+    "backToPinned": "Volver a la página fijada",
+    "linkCopied": "Enlace copiado",
+    "copyLink": "Copiar enlace",
+    "limit": "Puedes fijar hasta {{count}} sitios web. Desancla uno primero.",
+    "iconUpload": "Subir imagen…",
+    "iconCustom": "Tu imagen",
+    "iconFailed": "No se pudo usar esa imagen. Prueba con un archivo PNG, JPEG, WebP, SVG o ICO de hasta 10 MB."
   }
 }

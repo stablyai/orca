@@ -38362,5 +38362,41 @@
     "back": "뒤로",
     "next": "다음",
     "gotIt": "확인"
+  },
+  "websites": {
+    "edit": "웹사이트 편집…",
+    "address": {
+      "invalid": "linear.app 같은 웹사이트 주소를 입력하세요.",
+      "blockedScheme": "웹 주소만 고정할 수 있습니다. 이 주소의 앞부분은 “{{scheme}}:”입니다.",
+      "credentials": "이 주소에서 사용자 이름과 비밀번호를 제거하세요.",
+      "insecure": "이 주소는 안전하지 않습니다.",
+      "useHttps": "대신 https 사용",
+      "duplicate": "{{name}}은(는) 이미 고정되어 있습니다.",
+      "openIt": "열기",
+      "label": "주소",
+      "placeholder": "링크를 붙여넣거나 주소를 입력하세요"
+    },
+    "fromHistory": "방문한 사이트",
+    "icon": "아이콘",
+    "iconFromSite": "사이트 자체 아이콘",
+    "iconLetter": "{{color}} 배경의 글자",
+    "note": {
+      "local": "이 컴퓨터에서 열립니다. 아이콘은 처음 방문한 후에 표시됩니다.",
+      "unreached": "Orca가 이 사이트를 조회하지 못했습니다. 그래도 고정할 수 있습니다. 로그인이나 VPN이 필요한 사이트일 수 있습니다.",
+      "signIn": "다음으로 페이지에서 로그인하거나 다른 브라우저에서 로그인 정보를 가져오세요."
+    },
+    "editTitle": "웹사이트 편집",
+    "name": "이름",
+    "defaultLogins": "내 브라우저 탭",
+    "openLinksIn": "새 탭 링크를 열 위치",
+    "linksInOrca": "Orca 브라우저 탭",
+    "linksInSystem": "기본 브라우저",
+    "backToPinned": "고정한 페이지로 돌아가기",
+    "linkCopied": "링크를 복사했습니다",
+    "copyLink": "링크 복사",
+    "limit": "웹사이트는 {{count}}개까지 고정할 수 있습니다. 먼저 하나를 고정 해제하세요.",
+    "iconUpload": "이미지 업로드…",
+    "iconCustom": "내 이미지",
+    "iconFailed": "해당 이미지를 사용하지 못했습니다. 10MB 이하의 PNG, JPEG, WebP, SVG 또는 ICO 파일을 사용해 보세요."
   }
 }

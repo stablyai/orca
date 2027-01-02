@@ -39086,5 +39086,41 @@
     "back": "Retour",
     "next": "Suivant",
     "gotIt": "Compris"
+  },
+  "websites": {
+    "edit": "Modifier le site web…",
+    "address": {
+      "invalid": "Saisissez l’adresse d’un site web, par exemple linear.app.",
+      "blockedScheme": "Seules les adresses web peuvent être épinglées. Celle-ci commence par « {{scheme}}: ».",
+      "credentials": "Retirez le nom d’utilisateur et le mot de passe de cette adresse.",
+      "insecure": "Cette adresse n’est pas sécurisée.",
+      "useHttps": "Utiliser https à la place",
+      "duplicate": "{{name}} est déjà épinglé.",
+      "openIt": "Ouvrir",
+      "label": "Adresse",
+      "placeholder": "Collez un lien ou saisissez une adresse"
+    },
+    "fromHistory": "Sites que vous visitez",
+    "icon": "Icône",
+    "iconFromSite": "Icône propre au site",
+    "iconLetter": "Lettre sur {{color}}",
+    "note": {
+      "local": "S’ouvre sur cet ordinateur. Son icône apparaît après votre première visite.",
+      "unreached": "Orca n’a pas pu consulter ce site. Vous pouvez quand même l’épingler : il faut peut-être vous y connecter ou utiliser votre VPN.",
+      "signIn": "Ensuite, connectez-vous sur la page ou importez votre connexion depuis un autre navigateur."
+    },
+    "editTitle": "Modifier le site web",
+    "name": "Nom",
+    "defaultLogins": "Vos onglets de navigateur",
+    "openLinksIn": "Ouvrir les liens de nouvel onglet dans",
+    "linksInOrca": "Un onglet du navigateur d’Orca",
+    "linksInSystem": "Votre navigateur par défaut",
+    "backToPinned": "Revenir à la page épinglée",
+    "linkCopied": "Lien copié",
+    "copyLink": "Copier le lien",
+    "limit": "Vous pouvez épingler jusqu’à {{count}} sites web. Désépinglez-en d’abord un.",
+    "iconUpload": "Importer une image…",
+    "iconCustom": "Votre image",
+    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum."
   }
 }
