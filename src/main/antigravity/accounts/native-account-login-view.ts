@@ -118,7 +118,7 @@ export class AntigravityLoginReader {
   async savedAs(
     vault: AntigravityAccountVault,
     accountId: string | undefined,
-    replacing: string | undefined,
+    replacing: string | null | undefined,
     identified?: AntigravityNativeCredential
   ): Promise<boolean> {
     const took = takeOverReplacedSelection(vault, accountId, replacing)
@@ -274,18 +274,32 @@ export class AntigravityLoginReader {
    *  read's error when it failed under this fingerprint, so the launch doesn't raise it again. */
   async settlesLaunch(
     quiet: AntigravityQuietRead | undefined,
-    persist: boolean
+    persist: boolean,
+    adoptUnselected?: (accountId: string) => Promise<string>
   ): Promise<string | null> {
     if (!quiet || !('fingerprint' in quiet)) {
       return null
     }
     const vault = await this.store.read()
-    const login = await this.known(vault, quiet.fingerprint, persist)
-    if (
-      !vault.selectedAccountId ||
-      (!vault.pendingManualSelection && login?.accountId === vault.selectedAccountId)
-    ) {
-      return vault.selectedAccountId ?? ''
+    const login = await this.known(vault, quiet.fingerprint, persist, quiet.createdAt)
+    if (!vault.selectedAccountId) {
+      const matchedId =
+        login?.accountId && vault.accounts.some((account) => account.id === login.accountId)
+          ? login.accountId
+          : null
+      if (
+        !matchedId ||
+        !adoptUnselected ||
+        vault.pendingManualSelection ||
+        vault.pendingAutomaticSelection ||
+        this.signInHoldsLogin()
+      ) {
+        return ''
+      }
+      return persist ? adoptUnselected(matchedId) : null
+    }
+    if (!vault.pendingManualSelection && login?.accountId === vault.selectedAccountId) {
+      return vault.selectedAccountId
     }
     if (this.refused?.fingerprint === quiet.fingerprint) {
       throw this.refused.error

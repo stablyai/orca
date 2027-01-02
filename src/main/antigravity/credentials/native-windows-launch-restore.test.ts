@@ -259,3 +259,30 @@ it('reports no switch when Credential Manager refuses an automatic write', async
   fakeSecurity.compareAndWriteGenericCredential = cas
   expect((await service.selectAccount(accountB, switched, guard)).activeAccountId).toBe(accountB)
 })
+
+it('adopts the matched saved account on launch when selectedAccountId is null and stays unselected on unmatched logins', async () => {
+  const {
+    writeNative,
+    getAntigravityAccountService,
+    restoreSelectedAntigravityAccount,
+    AGY_HOST_SELECTION
+  } = await setupWindowsRestoreHarness()
+  const service = await getAntigravityAccountService({ runtime: 'host' })
+  writeNative(credential('a', 1))
+  const accountA = (await service.addCurrentAccount()).activeAccountId!
+  writeNative(credential('b', 2))
+  const accountB = (await service.addCurrentAccount()).activeAccountId!
+  expect((await service.readSelection()).selectedAccountId).toBeNull()
+
+  // Unmatched external login stays fail-closed without guessing A or B.
+  writeNative(credential('c', 3))
+  expect(await restoreSelectedAntigravityAccount({})).toEqual({ key: '', target: '' })
+  expect((await service.readSelection()).selectedAccountId).toBeNull()
+
+  // Matched saved login B is resolved and adopted cleanly into selection at launch.
+  writeNative(credential('b', 2))
+  expect(await restoreSelectedAntigravityAccount({})).toEqual({ key: accountB, target: accountB })
+  expect((await service.readSelection()).selectedAccountId).toBe(accountB)
+  expect(AGY_HOST_SELECTION.current()).toBe(accountB)
+  expect(accountA).not.toBe(accountB)
+})

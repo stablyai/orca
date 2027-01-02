@@ -321,6 +321,21 @@ export class AntigravityAccountService {
         reconcile: async (id, quiet) =>
           commit.requireVerifiedLogin(await this.reconcile(id, quiet)),
         persistVerifiedLogin: () => this.logins.persistLastRead(),
+        adoptUnselectedAccount: (accountId) =>
+          this.withVaultWrite(async () => {
+            const latest = await this.store.read()
+            if (
+              latest.selectedAccountId !== null ||
+              latest.pendingManualSelection ||
+              latest.pendingAutomaticSelection ||
+              !latest.accounts.some((entry) => entry.id === accountId)
+            ) {
+              return latest.selectedAccountId ?? ''
+            }
+            latest.selectedAccountId = accountId
+            await this.store.write(latest)
+            return accountId
+          }).catch(() => ''),
         saveCurrentLogin: (vault, current, replacing) =>
           this.saveCurrentLogin(vault, current, { replacing }),
         switchNative: this.switchNative,

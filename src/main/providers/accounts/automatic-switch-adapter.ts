@@ -10,6 +10,7 @@ import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-
 import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isDirectPersonalAgyAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type {
@@ -45,20 +46,22 @@ export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccoun
   }
 }
 
-export const agyCutAccount = ({
-  record,
-  cut,
-  launchedAccountId,
-  sourceProof
-}: AutomaticAccountSwitchCut) => {
-  if (sourceProof?.kind === 'unknown') {
-    return undefined
-  }
+export const agyCutAccount = (
+  { record, cut, launchedAccountId, sourceProof }: AutomaticAccountSwitchCut,
+  unselectedAccountId?: string | null
+) => {
   if (!record) {
-    return launchedAccountId
+    return sourceProof?.kind === 'unknown' ? undefined : launchedAccountId
   }
   const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
-  return launch.route === 'unknown' ? undefined : launch.accountId
+  if (sourceProof?.kind === 'unknown' || launch.route === 'unknown') {
+    return unselectedAccountId &&
+      !launch.relaunched &&
+      isDirectPersonalAgyAccountId(launch.accountId)
+      ? unselectedAccountId
+      : undefined
+  }
+  return launch.accountId
 }
 
 export const isProvenChargeCut = (cut: Pick<AutomaticAccountSwitchCut, 'sourceProof'>): boolean =>

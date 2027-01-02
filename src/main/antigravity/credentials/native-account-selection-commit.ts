@@ -334,7 +334,9 @@ export function reconcilePendingAntigravitySelection(
     pending && current
       ? vault.accounts.filter(
           (a) =>
-            (a.id === pending || a.id === vault.selectedAccountId) &&
+            (a.id === pending ||
+              a.id === vault.selectedAccountId ||
+              vault.selectedAccountId === null) &&
             matchesGuardedAntigravityHolder(a, current, vault.accounts, deps)
         )
       : []

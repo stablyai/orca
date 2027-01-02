@@ -45,13 +45,16 @@ import {
 import { agyQuotaCut } from './automatic-switch-source-recording'
 export { agyCutAccount }
 
+export const UNSELECTED_AGY_SOURCE = '\0unselected-agy-source'
+
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
   automaticSwitchCutIdentity(id, cut)
 
 export function readAgySwitchCuts(
   input: HostAutomaticAccountSwitchRequest,
   settings: AccountSwitchSettings,
-  now: number
+  now: number,
+  unselectedAccountId?: string | null
 ) {
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
@@ -69,7 +72,7 @@ export function readAgySwitchCuts(
     const parsed = parseEligibleAgySwitchCut(trigger, after, now, handled, {
       cutId: agyCutId(trigger),
       isCurrent: input.isCurrent,
-      source: trigger.onward?.accountId ?? agyCutAccount(trigger),
+      source: trigger.onward?.accountId ?? agyCutAccount(trigger, unselectedAccountId),
       sameHome: !trigger.record || sameAccountHome(trigger.home, trigger.record.accountHome)
     })
     return parsed ? [parsed] : []
@@ -113,7 +116,8 @@ export function queuedAgyChanges(
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
-  scanned: Set<QueuedCuts>
+  scanned: Set<QueuedCuts>,
+  matchUnselected = false
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
@@ -127,8 +131,10 @@ export function queuedAgyChanges(
     scanned.add(request)
     const { cuts, isCurrent } = request
     for (const { trigger, source: account, group, cutId } of cuts) {
+      const sameSource =
+        account === source || (matchUnselected && account === UNSELECTED_AGY_SOURCE)
       if (
-        account !== source ||
+        !sameSource ||
         !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||
         !sameAccountHome(home, trigger.home) ||
         !isCurrent(trigger) ||

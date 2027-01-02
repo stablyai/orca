@@ -2,7 +2,10 @@ import {
   captureLoginShellEnvironment,
   loginShellEnvironmentRevision
 } from '../../shell-environment/login-shell-environment'
-import type { AutomaticSwitchStop } from './automatic-switch-adapter'
+import type {
+  AutomaticAccountSwitchSourceProof,
+  AutomaticSwitchStop
+} from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'vitest'
@@ -67,7 +70,8 @@ export async function createAgyHarness(
   root: string,
   options: {
     accounts?: ReturnType<typeof storedAccount>[]
-    selectedAccountId?: string
+    selectedAccountId?: string | null
+    nativeCredentials?: string | null
     failWrite?: boolean
     conflictAfterBeforeWrite?: boolean
     keychainReadbackTimeout?: boolean
@@ -87,7 +91,7 @@ export async function createAgyHarness(
   const path = join(directory, 'antigravity-oauth-token')
   await mkdir(directory, { recursive: true })
   let vault: AntigravityAccountVault = {
-    selectedAccountId: options.selectedAccountId ?? 'a',
+    selectedAccountId: options.selectedAccountId !== undefined ? options.selectedAccountId : 'a',
     accounts: options.accounts ?? [
       storedAccount('a', SOURCE),
       storedAccount('b', DESTINATION),
@@ -95,8 +99,12 @@ export async function createAgyHarness(
     ]
   }
   const activeCred =
-    vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE
-  await writeFile(path, activeCred, { mode: 0o600 })
+    options.nativeCredentials !== undefined
+      ? options.nativeCredentials
+      : (vault.accounts.find((a) => a.id === vault.selectedAccountId)?.credentials ?? SOURCE)
+  if (activeCred !== null) {
+    await writeFile(path, activeCred, { mode: 0o600 })
+  }
   let settings = getDefaultSettings(root)
   settings.automaticAccountSwitching = true
   const store: AntigravityAccountStore = {
@@ -152,9 +160,13 @@ export async function createAgyHarness(
   }
   const makeCut = async (
     id: string,
-    accountId: string,
+    accountId: string | undefined,
     model: string | undefined,
-    resetsAt: number | null = RESET
+    resetsAt: number | null = RESET,
+    cutOptions?: {
+      route?: 'managed' | 'unknown'
+      sourceProof?: AutomaticAccountSwitchSourceProof
+    }
   ) => {
     const transcriptDir = join(directory, 'brain', id, '.system_generated', 'logs')
     await mkdir(transcriptDir, { recursive: true })
@@ -163,7 +175,12 @@ export async function createAgyHarness(
       sessionId: id,
       provider: 'antigravity',
       accountHome: home,
-      launchedAccount: { accountHome: home, accountId, fence: FENCE },
+      launchedAccount: {
+        accountHome: home,
+        ...(accountId !== undefined ? { accountId } : {}),
+        ...(cutOptions?.route ? { route: cutOptions.route } : {}),
+        fence: FENCE
+      },
       providerHandleChain: [
         {
           linkId: id,
@@ -187,6 +204,7 @@ export async function createAgyHarness(
       id,
       record,
       home,
+      ...(cutOptions?.sourceProof ? { sourceProof: cutOptions.sourceProof } : {}),
       cut: {
         chain: 0,
         turnItemId: id,

@@ -52,6 +52,7 @@ export type AntigravityLaunchPrepareDeps = {
     fingerprint: string | null
   }>
   persistVerifiedLogin: () => Promise<void>
+  adoptUnselectedAccount?: (accountId: string) => Promise<string>
   saveCurrentLogin: (
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential,
@@ -136,14 +137,40 @@ export async function prepareAntigravityLoginForLaunch(
   }
 }
 
+async function adoptMatchedUnselected(
+  deps: Pick<AntigravityLaunchPrepareDeps, 'launchRestore' | 'adoptUnselectedAccount'>,
+  resolved: ReturnType<AntigravityLoginResolver>,
+  quiet: boolean,
+  readAt: number | undefined
+): Promise<string> {
+  if (
+    quiet ||
+    !deps.adoptUnselectedAccount ||
+    deps.launchRestore?.signInHoldsLogin() ||
+    resolved.status !== 'match'
+  ) {
+    return ''
+  }
+  const adopted = await deps.adoptUnselectedAccount(resolved.account.id)
+  if (adopted) {
+    deps.launchRestore?.onLoginObserved?.(adopted, readAt)
+  }
+  return adopted
+}
+
 async function prepareLogin(
   deps: AntigravityLaunchPrepareDeps,
   { mayPrompt = true, quiet = false }: { mayPrompt?: boolean; quiet?: boolean },
   seen: AntigravityLoginEvidence
 ): Promise<string | null> {
+  const adopt = quiet ? undefined : deps.adoptUnselectedAccount
   const earlyAt = deps.launchRestore?.driftGeneration?.()
   const early = mayPrompt ? undefined : await deps.readWithoutPrompt?.()
-  const settled = await deps.logins.settlesLaunch(early, false)
+  const settled = await deps.logins.settlesLaunch(
+    early,
+    false,
+    deps.isPrompting() ? undefined : adopt
+  )
   if (settled !== null) {
     if (settled) {
       deps.launchRestore?.onLoginObserved?.(settled, earlyAt)
@@ -155,6 +182,9 @@ async function prepareLogin(
     return null
   }
   if (early && 'fingerprint' in early && (deps.logins.briefAccessFailed || deps.isPrompting())) {
+    if ((await deps.store.read()).selectedAccountId === null) {
+      return ''
+    }
     throw new Error(
       "Checking agy's login for the selected account could ask for keychain access, so it was left as it is."
     )
@@ -162,7 +192,7 @@ async function prepareLogin(
   const restore = async (outerSwitch?: SwitchHandle): Promise<string | null> => {
     const observedAt = deps.launchRestore?.driftGeneration?.()
     const quietNow = await deps.readWithoutPrompt?.()
-    const settledNow = await deps.logins.settlesLaunch(quietNow, true)
+    const settledNow = await deps.logins.settlesLaunch(quietNow, true, adopt)
     if (settledNow !== null) {
       if (settledNow) {
         deps.launchRestore?.onLoginObserved?.(settledNow, observedAt)
@@ -184,14 +214,12 @@ async function prepareLogin(
         : resolved.status === 'ambiguous'
           ? resolved.matches.length
           : 0
-    if (
-      !vault.selectedAccountId ||
-      (selected && resolved.status === 'match' && resolved.account.id === selected.id)
-    ) {
-      if (vault.selectedAccountId) {
-        deps.launchRestore?.onLoginObserved?.(vault.selectedAccountId, readAt)
-      }
-      return vault.selectedAccountId ?? ''
+    if (!vault.selectedAccountId) {
+      return adoptMatchedUnselected(deps, resolved, quiet, readAt)
+    }
+    if (selected && resolved.status === 'match' && resolved.account.id === selected.id) {
+      deps.launchRestore?.onLoginObserved?.(vault.selectedAccountId, readAt)
+      return vault.selectedAccountId
     }
     const warn = (outcome: string, login = current) =>
       logNativeAccountMismatch(vault.selectedAccountId, selected, login, savedMatches, outcome)

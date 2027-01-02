@@ -150,6 +150,7 @@ export function commitAgySwitchSelection(args: {
   onwardMeta: { label?: string; hop?: number } | undefined
   scanned: Set<quotaCuts.QueuedCuts>
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
+  matchUnselected?: boolean
   homePath: string
   entryDeadlineAt: number
   current: () => boolean
@@ -219,7 +220,8 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
-              args.scanned
+              args.scanned,
+              args.matchUnselected
             )
             recorded = nextManagedSwitchState(
               beforeState,

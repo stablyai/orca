@@ -84,6 +84,14 @@ export function normalizeAntigravityHitAccountId(
   return parsed.bootId === currentBootId ? accountId : parsed.base
 }
 
+/** True for an unselected personal Google login identity (`auth:oauth-personal` or per-boot form). */
+export function isDirectPersonalAgyAccountId(accountId: string | undefined): boolean {
+  return (
+    accountId !== undefined &&
+    parseDirectLoginAccountId(accountId)?.base === ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
+  )
+}
+
 /** Billing/auth identity for an Antigravity launch: distinguishes saved Google accounts, direct
  *  host `agy` logins, and sign-in methods (`gemini-api-key`, `agent-platform`, `oauth-business`,
  *  `oauth-personal`) within the same account home. `savedAccountId === null` means the Google

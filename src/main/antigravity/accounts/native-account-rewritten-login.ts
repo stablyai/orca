@@ -14,16 +14,21 @@ import type { AntigravityAccountStore, AntigravityAccountVault } from './native-
 export type AntigravityLoginSaveOptions = {
   keepUnidentified?: boolean
   skipRemoved?: boolean
-  replacing?: string
+  replacing?: string | null
 }
 
-/** Moves the selection from the account a sign-in replaced to the login it saved. */
+/** Moves the selection from the account a sign-in replaced (or none when `replacing` is null) to the saved login. */
 export function takeOverReplacedSelection(
   vault: AntigravityAccountVault,
   savedId: string | undefined,
-  replacing: string | undefined
+  replacing: string | null | undefined
 ): boolean {
-  if (!savedId || !replacing || vault.selectedAccountId !== replacing || savedId === replacing) {
+  if (
+    !savedId ||
+    replacing === undefined ||
+    vault.selectedAccountId !== replacing ||
+    savedId === replacing
+  ) {
     return false
   }
   vault.selectedAccountId = savedId
@@ -44,7 +49,7 @@ export async function saveAntigravityLogin(
       savedAs: (
         vault: AntigravityAccountVault,
         accountId: string | undefined,
-        replacing: string | undefined,
+        replacing: string | null | undefined,
         identified?: AntigravityNativeCredential
       ) => Promise<boolean>
       applyVerified: (

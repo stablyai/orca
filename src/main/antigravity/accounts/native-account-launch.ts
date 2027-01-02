@@ -106,7 +106,8 @@ export async function prepareAntigravityAccountForLaunch(args: {
     return ''
   }
   const service = await getAntigravityAccountService({ runtime: 'host' })
-  if (!(await service.readSelection()).selectedAccountId) {
+  const selection = await service.readSelection()
+  if (!selection.selectedAccountId && (args.quiet === true || selection.accountIds.length === 0)) {
     notePane()
     return ''
   }

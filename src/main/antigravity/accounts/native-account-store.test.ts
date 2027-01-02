@@ -452,4 +452,26 @@ describe('protected Antigravity account snapshots', () => {
     await expect(store.read()).rejects.toThrow('failed stage: decryption')
     expect(readFileSync(path).equals(corrupted)).toBe(true)
   })
+
+  it('adopts selectedAccountId when saving a sign-in over an unselected vault without overriding an existing selection', async () => {
+    const h = harness(credential('a', 1))
+    const savedA = await h.service.addCurrentAccount()
+    expect(savedA.selectedAccountId).toBeNull()
+
+    // Direct addCurrentAccount for a second login keeps selectedAccountId null rather than pinning A against native B.
+    h.setNative(credential('b', 2))
+    const savedB = await h.service.addCurrentAccount()
+    expect(savedB.activeAccountId).not.toBe(savedA.activeAccountId)
+    expect(savedB.selectedAccountId).toBeNull()
+
+    // Completing an in-app sign-in with replacing: null adopts the new login when nothing was selected.
+    h.setNative(credential('c', 3))
+    const adoptedC = await h.service.addCurrentAccount({ replacing: null })
+    expect(adoptedC.selectedAccountId).toBe(adoptedC.activeAccountId)
+
+    // Once a selection exists, replacing: null never overrides it.
+    h.setNative(credential('d', 4))
+    const savedD = await h.service.addCurrentAccount({ replacing: null })
+    expect(savedD.selectedAccountId).toBe(adoptedC.activeAccountId)
+  })
 })

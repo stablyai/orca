@@ -326,4 +326,47 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(launchedC).not.toBe(b)
     expect(h.getVault().accounts).toHaveLength(2)
   })
+
+  it('adopts a matched saved account at launch when selectedAccountId is null, while failing closed on unmatched, unread-keychain, or quiet launches', async () => {
+    // 1. File-backed host with two saved accounts and selectedAccountId: null adopts live match B.
+    const fileH = harness(credential('a', 1))
+    const a = (await fileH.service.addCurrentAccount()).activeAccountId!
+    fileH.setNative(credential('b', 2))
+    const b = (await fileH.service.addCurrentAccount()).activeAccountId!
+    expect(fileH.getVault().selectedAccountId).toBeNull()
+    expect(await fileH.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBe('')
+    expect(fileH.getVault().selectedAccountId).toBeNull()
+    expect(await fileH.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(fileH.getVault().selectedAccountId).toBe(b)
+    expect(fileH.backend.write).not.toHaveBeenCalled()
+    expect(a).not.toBe(b)
+
+    // 2. Unmatched external native login with selectedAccountId: null stays unselected without saving.
+    const unmatchedH = harness(credential('a', 1))
+    await unmatchedH.service.addCurrentAccount()
+    const externalC = credential('c', 3)
+    unmatchedH.setNative(externalC)
+    expect(await unmatchedH.service.prepareForLaunch({ mayPrompt: false })).toBe('')
+    expect(unmatchedH.getVault().selectedAccountId).toBeNull()
+    expect(unmatchedH.getVault().accounts).toHaveLength(1)
+    expect(unmatchedH.getNative()).toBe(externalC)
+
+    // 3. Keychain host adopts cached verifiedLogin match without prompting, and fails closed when unread.
+    const kcH = harness(credential('a', 1), { keychain: true })
+    await kcH.service.addCurrentAccount()
+    kcH.setNative(credential('b', 2))
+    const kcB = (await kcH.service.addCurrentAccount()).activeAccountId!
+    vi.mocked(kcH.backend.read).mockClear()
+    expect(await kcH.service.prepareForLaunch({ mayPrompt: false })).toBe(kcB)
+    expect(kcH.getVault().selectedAccountId).toBe(kcB)
+    expect(kcH.backend.read).not.toHaveBeenCalled()
+
+    const unreadKc = harness(credential('a', 1), { keychain: true })
+    await unreadKc.service.addCurrentAccount()
+    unreadKc.setNative(credential('b', 2))
+    vi.mocked(unreadKc.backend.read).mockClear()
+    expect(await unreadKc.service.prepareForLaunch({ mayPrompt: false })).toBe('')
+    expect(unreadKc.getVault().selectedAccountId).toBeNull()
+    expect(unreadKc.backend.read).not.toHaveBeenCalled()
+  })
 })

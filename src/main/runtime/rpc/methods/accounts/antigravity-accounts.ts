@@ -70,12 +70,12 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
 
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
 // so launches don't restore the one signed in over.
-let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
+let selectionSignedInOver: { flowId: string; replacing: string | null | undefined } | null = null
 
 /** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
  *  signed out has nothing to save. */
 async function saveCurrentAgyLogin(): Promise<boolean> {
-  const replacing = selectionSignedInOver?.replacing ?? undefined
+  const replacing = selectionSignedInOver ? selectionSignedInOver.replacing : undefined
   selectionSignedInOver = null
   try {
     await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
@@ -238,7 +238,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const replacing =
         cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
           ? held.activeAccountId
-          : null
+          : held.selectedAccountId === null
+            ? null
+            : undefined
       const repeat = Boolean(signInAgain || expired)
       const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
       // A refused request throws above, and one that rejoins the running flow keeps its record.

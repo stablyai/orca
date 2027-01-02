@@ -284,6 +284,23 @@ describe('guarded Antigravity GCP leave and pending reconciliation', () => {
     const afterLeaveState = await afterLeaveGcp.service.readCurrentAccount()
     expect(afterLeaveState.selectedAccountId).toBe('c')
     expect(afterLeaveGcp.getVault().pendingAutomaticSelection).toBeUndefined()
+
+    // Crash before native write while switching off an unselected active account (selectedAccountId: null).
+    const oauthA = credential('oauth-a', 1)
+    const beforeUnselectedWrite = createServiceHarness(
+      {
+        accounts: [
+          savedAccount('a', 'oauth-a', 'consumer', oauthA),
+          savedAccount('c', 'oauth-c', 'consumer', oauthC)
+        ],
+        selectedAccountId: null,
+        pendingAutomaticSelection: 'c'
+      },
+      oauthA
+    )
+    const recoveredState = await beforeUnselectedWrite.service.readCurrentAccount()
+    expect(recoveredState.selectedAccountId).toBe('a')
+    expect(beforeUnselectedWrite.getVault().pendingAutomaticSelection).toBeUndefined()
   })
 })
 

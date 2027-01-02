@@ -103,12 +103,14 @@ export function readAgySwitchBackups(
   vault: AntigravityAccountVault,
   parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
   paused: ReadonlySet<string>,
-  now: number
+  now: number,
+  activeAccountId?: string | null
 ) {
+  const effectiveSelectedId = vault.selectedAccountId ?? activeAccountId ?? null
   const source = !vault.pendingAutomaticSelection
-    ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
+    ? vault.accounts.find((account) => account.id === effectiveSelectedId)
     : undefined
-  if (!source || !vault.selectedAccountId) {
+  if (!source || !effectiveSelectedId) {
     return undefined
   }
   let sourceGrant: string | undefined
@@ -120,7 +122,7 @@ export function readAgySwitchBackups(
   const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
   const flags = { paused: false, notSignedIn: false }
   const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
-  for (const account of order.accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+  for (const account of order.accountsAfterInOrder(ordered, effectiveSelectedId)) {
     if (source.subject && source.subject === account.subject) {
       continue
     }
@@ -144,7 +146,8 @@ export function readAgySwitchBackups(
     }
   }
   return {
-    selectedAccountId: vault.selectedAccountId,
+    selectedAccountId: effectiveSelectedId,
+    explicitSelection: vault.selectedAccountId !== null,
     selected: source,
     accountCount: vault.accounts.length,
     accountIds: new Set(vault.accounts.map((account) => account.id)),
