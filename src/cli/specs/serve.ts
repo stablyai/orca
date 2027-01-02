@@ -11,7 +11,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Start an Orca runtime server without opening a desktop window',
     rootHelp: { section: 'Startup', summary: 'Start a headless Orca runtime server' },
     usage:
-      'orca serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
+      'orca serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--no-browser | --browser-sidecar <on-demand|eager|off>] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'port',
@@ -22,6 +22,8 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'mobile-pairing',
       'no-pairing',
       'grant-desktop-control',
+      'no-browser',
+      'browser-sidecar',
       'project-root',
       'recipe-json',
       'supervise',
@@ -32,9 +34,10 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       ...SERVE_CHROMIUM_SWITCHES,
       ...SERVE_CHROMIUM_VALUE_SWITCHES
     ],
-    booleanFlags: SERVE_CHROMIUM_SWITCHES,
+    booleanFlags: ['no-browser', ...SERVE_CHROMIUM_SWITCHES],
     notes: [
       'Runs in the foreground and prints the bound endpoint, advertised endpoint, and pairing status. Stop it with Ctrl+C.',
+      'By default on orcad, the browser sidecar starts on demand on the first browser command that needs it and shuts down after 5 minutes with no open pages or active browser commands. Pass --no-browser (or --browser-sidecar off / ORCA_BROWSER_SIDECAR=off) to disable it completely, or --browser-sidecar eager (or ORCA_BROWSER_SIDECAR=eager) to keep it started from boot without idle shutdown. Set ORCA_BROWSER_IDLE_TIMEOUT_MS to change the idle timeout in milliseconds (0 disables idle shutdown).',
       'Set ORCA_USER_DATA_PATH to a private, persistent directory on local disk if your home filesystem cannot host Unix sockets or SQLite shared memory. This selects a separate profile. --data-root only applies to --reclaim-stale-lock.',
       'On Linux, --user-data-dir <dir> does the same as ORCA_USER_DATA_PATH. Other Chromium switches, such as --no-sandbox and --proxy-server, apply only with ORCA_SERVE_RUNTIME=electron. To use a proxy, set HTTPS_PROXY and HTTP_PROXY, and NO_PROXY=localhost,127.0.0.1.',
       'With --port, serve exits with an error when that port is already in use. Without it, serve uses 6768 and moves to another port when 6768 is taken.',
@@ -93,7 +96,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'service', 'install'],
     summary: 'Run orca serve as a per-user background service that restarts itself',
     usage:
-      'orca serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--command <path>] [--force] [--dry-run] [--json]',
+      'orca serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--no-browser | --browser-sidecar <on-demand|eager|off>] [--command <path>] [--force] [--dry-run] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'port',
@@ -101,10 +104,13 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'pairing-address',
       'allow-public',
       'refuse-public',
+      'no-browser',
+      'browser-sidecar',
       'command',
       'force',
       'dry-run'
     ],
+    booleanFlags: ['no-browser'],
     notes: [
       'macOS writes a LaunchAgent; Linux writes a systemd user unit. Both run `orca serve --supervise --no-pairing` for this profile, so the server restarts with growing delays and gives up after repeated failures instead of looping.',
       'The service never prints a pairing link to its log. Pair clients with `orca pair` while it runs, or from the desktop app.',

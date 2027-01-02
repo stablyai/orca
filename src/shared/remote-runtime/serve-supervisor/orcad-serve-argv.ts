@@ -1,3 +1,5 @@
+import type { OrcadBrowserSidecarMode } from './orcad-browser-sidecar-config'
+
 /** Share the CLI’s exact Electron --serve-* and plain orcad argv with runtime tests; flags previously vanished at this boundary (#30120). */
 export type ServeOrcaAppArgs = {
   json?: boolean
@@ -9,6 +11,7 @@ export type ServeOrcaAppArgs = {
   grantDesktopControl?: boolean
   allowPublic?: boolean
   refusePublic?: boolean
+  browserSidecar?: OrcadBrowserSidecarMode | null
   recipeJson?: boolean
   projectRoot?: string | null
   /** For an Electron server only; orcad ignores them. */
@@ -33,6 +36,7 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
     ...(args.grantDesktopControl ? [`${prefix}grant-desktop-control`] : []),
     ...(args.allowPublic ? [`${prefix}allow-public`] : []),
     ...(args.refusePublic ? [`${prefix}refuse-public`] : []),
+    ...(args.browserSidecar ? [`${prefix}browser-sidecar`, args.browserSidecar] : []),
     ...(args.recipeJson && args.projectRoot
       ? [`${prefix}recipe-json`, `${prefix}project-root`, args.projectRoot]
       : [])

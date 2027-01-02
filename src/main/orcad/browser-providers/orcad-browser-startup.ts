@@ -1,18 +1,26 @@
 import { BrowserError } from '../../browser/browser-error'
 import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  parseOrcadBrowserIdleTimeoutMs,
+  resolveOrcadBrowserSidecarMode,
+  type OrcadBrowserSidecarMode
+} from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
+import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import { opensOnPairedDesktop } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import {
   browserUnavailableError,
-  setRuntimeBrowserCommandsFactory
+  setRuntimeBrowserCommandsFactory,
+  setRuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
-  OrcadBrowserCleanupError,
+  probeOrcadBrowserProvider,
   resolveOrcadBrowserProvider,
   type OrcadBrowserProvider,
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
+import { OrcadBrowserSidecarController } from './orcad-browser-sidecar-controller'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
 import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -22,218 +30,208 @@ const RETRY_MAX_DELAY_MS = 5 * 60_000
 const COMMAND_WAIT_TIMEOUT_MS = 10_000
 
 const SKIP_ENGINE_RECOVERY_COMMANDS = new Set(['browserCloseServerPagesOfMissingProfiles'])
+const DORMANT_READ_OR_CLOSE_COMMANDS = new Set([
+  'browserTabList',
+  'browserTabCurrent',
+  'browserTabShow',
+  'browserTabSwitch',
+  'browserTabClose',
+  'browserTabAnnotations',
+  'browserCloseServerPagesOfMissingProfiles'
+])
 
-/** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
-export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
+type OrcadBrowserStartupOptions = OrcadBrowserProviderOptions & {
+  mode?: OrcadBrowserSidecarMode
+  idleTimeoutMs?: number | null
+  retryMinDelayMs?: number
+}
+
+/**
+ * Configure orcad's browser sidecar lifecycle (on-demand by default, eager, or off).
+ * On-demand probes executable availability without launching Electron/Xvfb until first use.
+ */
+export function startOrcadBrowserProvider(options: OrcadBrowserStartupOptions): {
   ready: Promise<void>
   stop(): Promise<void>
 } {
-  const controller = new AbortController()
-  let provider: OrcadBrowserProvider | null = null
-  let startupError: unknown
-  let retryDisabled = false
-  let stopping: Promise<void> | undefined
-  let inFlight: Promise<void> | null = null
-  let activeResolution: Promise<void> = Promise.resolve()
-  let nextRetryAt = 0
-  let retryDelayMs = RETRY_MIN_DELAY_MS
-  const resolutionWaiters = new Set<() => void>()
-
-  const notifyWaiters = (): void => {
-    for (const notify of resolutionWaiters) {
-      notify()
-    }
+  const environment = options.environment ?? process.env
+  const mode = resolveOrcadBrowserSidecarMode({ flagMode: options.mode, env: environment })
+  const idleTimeout =
+    options.idleTimeoutMs !== undefined
+      ? { idleTimeoutMs: options.idleTimeoutMs, warning: null }
+      : parseOrcadBrowserIdleTimeoutMs(environment)
+  if (idleTimeout.warning) {
+    console.warn(`[orcad] ${idleTimeout.warning}`)
   }
 
-  const startResolution = (): Promise<void> => {
-    const run = Promise.resolve()
-      .then(() => resolveOrcadBrowserProvider({ ...options, signal: controller.signal }))
-      .then(
-        // The factory still serves desktop-hosted pages when no engine provider resolves.
-        (resolved) => {
-          provider = resolved
-          startupError = undefined
-          if (resolved) {
-            retryDelayMs = RETRY_MIN_DELAY_MS
-            nextRetryAt = 0
-          } else if (!controller.signal.aborted) {
-            nextRetryAt = performance.now() + retryDelayMs
-            retryDelayMs = Math.min(retryDelayMs * 2, RETRY_MAX_DELAY_MS)
-          }
-        },
-        (error: unknown) => {
-          startupError = error
-          if (error instanceof OrcadBrowserCleanupError) {
-            // A partly started child may still hold the profile; do not spawn another on top of it.
-            retryDisabled = true
-          } else if (!controller.signal.aborted) {
-            nextRetryAt = performance.now() + retryDelayMs
-            retryDelayMs = Math.min(retryDelayMs * 2, RETRY_MAX_DELAY_MS)
-          }
-          if (!controller.signal.aborted) {
-            console.warn('[orcad] Browser startup failed:', error)
-          }
-        }
-      )
-      .finally(() => {
-        if (inFlight === run) {
-          inFlight = null
-        }
-        notifyWaiters()
-      })
-    inFlight = run
-    activeResolution = run
-    return run
-  }
+  const controller = new OrcadBrowserSidecarController({
+    mode,
+    idleTimeoutMs: mode === 'on-demand' ? idleTimeout.idleTimeoutMs : null,
+    retryMinDelayMs: options.retryMinDelayMs ?? RETRY_MIN_DELAY_MS,
+    retryMaxDelayMs: RETRY_MAX_DELAY_MS,
+    commandWaitTimeoutMs: COMMAND_WAIT_TIMEOUT_MS,
+    probeProvider: (signal) => probeOrcadBrowserProvider({ ...options, signal }),
+    startProvider: (signal) => resolveOrcadBrowserProvider({ ...options, signal }),
+    onUnavailableCause: setRuntimeBrowserUnavailableCause
+  })
 
-  const ensureEngineReady = async (callerSignal?: AbortSignal): Promise<void> => {
-    if (controller.signal.aborted || provider || retryDisabled || callerSignal?.aborted) {
-      return
-    }
-    if (!inFlight) {
-      if (performance.now() < nextRetryAt) {
-        return
+  setRuntimeBrowserCommandsFactory((host) => createOrcadBrowserCommandProxy(host, controller), {
+    supportsEngineCapability: (capability) => controller.supportsEngineCapability(capability),
+    listEngineSessionTabs: (worktreeId) =>
+      controller.getProvider()?.listEngineSessionTabs?.(worktreeId) ?? [],
+    createEngineSessionTabsReader: () => {
+      const activeProvider = controller.getProvider()
+      if (!activeProvider) {
+        return () => []
       }
-      startResolution()
-    }
-    await waitForResolution(
-      resolutionWaiters,
-      () => inFlight === null || controller.signal.aborted,
-      COMMAND_WAIT_TIMEOUT_MS,
-      callerSignal
-    )
-  }
-
-  const engineAvailable = (): boolean => !controller.signal.aborted && !!provider?.isAvailable()
-  const engineCanStream = (): boolean =>
-    engineAvailable() &&
-    provider?.supportsEngineCapability?.(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY) ===
-      true
-  setRuntimeBrowserCommandsFactory(
-    (host) => {
-      let commands: RuntimeBrowserCommands | undefined
-      const target: RuntimeBrowserCommands = Object.create(null)
-      return new Proxy(target, {
-        get: (_target, property) => {
-          if (property === 'then' || typeof property !== 'string') {
-            return undefined
-          }
-          const invokeEngine = (args: unknown[], name: string = property): unknown => {
-            if (!engineAvailable() || !provider) {
-              throw browserUnavailableError()
-            }
-            const engine = (commands ??= provider.factory(host))
-            return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
-          }
-          const forward = (args: unknown[], name: string = property): unknown => {
-            if (
-              !provider &&
-              !controller.signal.aborted &&
-              !retryDisabled &&
-              !SKIP_ENGINE_RECOVERY_COMMANDS.has(name)
-            ) {
-              const callerSignal = extractCallerSignal(args)
-              return ensureEngineReady(callerSignal).then(() => {
-                callerSignal?.throwIfAborted()
-                return invokeEngine(args, name)
-              })
-            }
-            return invokeEngine(args, name)
-          }
-          const getDefaultProfile = () =>
-            engineAvailable() && provider?.getEngineDefaultProfileId
-              ? provider.getEngineDefaultProfileId()
-              : Promise.resolve(null)
-          const isTabCreate = property === 'browserTabCreate'
-          if (isTabCreate) {
-            const createTab = orcadClientPageCommand(
-              host,
-              'browserTabCreate',
-              invokeEngine,
-              engineAvailable,
-              engineCanStream,
-              getDefaultProfile
-            )
-            if (createTab) {
-              return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) => {
-                if (provider || controller.signal.aborted || retryDisabled) {
-                  return createTab(...args)
-                }
-                // Wait before createOrcadClientTab only when the request would reach the local engine, never for paired-desktop placement.
-                if (
-                  args[0]?.placement?.kind !== 'client' &&
-                  !opensOnPairedDesktop(host, args[0], args[1], false)
-                ) {
-                  const callerSignal = args[1]?.signal
-                  return ensureEngineReady(callerSignal).then(() => {
-                    callerSignal?.throwIfAborted()
-                    return createTab(...args)
-                  })
-                }
-                return createTab(...args)
-              }
-            }
-          }
-          return (
-            orcadClientPageCommand(
-              host,
-              property,
-              forward,
-              engineAvailable,
-              engineCanStream,
-              getDefaultProfile
-            ) ?? ((...args: unknown[]) => forward(args))
-          )
-        }
-      })
+      if (activeProvider.createEngineSessionTabsReader) {
+        return activeProvider.createEngineSessionTabsReader()
+      }
+      return activeProvider.listEngineSessionTabs && activeProvider.isAvailable()
+        ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
+        : () => []
     },
-    {
-      supportsEngineCapability: (capability) =>
-        provider?.supportsEngineCapability?.(capability) === true,
-      listEngineSessionTabs: (worktreeId) =>
-        !controller.signal.aborted && provider?.listEngineSessionTabs
-          ? provider.listEngineSessionTabs(worktreeId)
-          : [],
-      createEngineSessionTabsReader: () => {
-        const activeProvider = provider
-        if (controller.signal.aborted || !activeProvider) {
-          return () => []
-        }
-        if (activeProvider.createEngineSessionTabsReader) {
-          return activeProvider.createEngineSessionTabsReader()
-        }
-        return activeProvider.listEngineSessionTabs && activeProvider.isAvailable()
-          ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
-          : () => []
-      },
-      getWorktreeIdForTab: (browserPageId) =>
-        !controller.signal.aborted && provider?.isAvailable()
-          ? provider.getWorktreeIdForTab?.(browserPageId)
-          : undefined,
-      identity: () => provider?.identity?.() ?? null,
-      headless: true,
-      clientHostingWithoutEngine: true,
-      // orcad lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
-      limitsClientPagesToDefaultProfile: true,
-      isAvailable: engineAvailable
-    }
-  )
-  const ready = startResolution()
+    getWorktreeIdForTab: (browserPageId) =>
+      controller.getProvider()?.getWorktreeIdForTab?.(browserPageId),
+    identity: () => controller.getIdentity(),
+    headless: true,
+    clientHostingWithoutEngine: true,
+    // orcad lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
+    limitsClientPagesToDefaultProfile: true,
+    isAvailable: () => controller.isAvailable()
+  })
+
+  const ready = controller.startInitial()
   return {
     ready,
-    stop: () => {
-      controller.abort()
-      notifyWaiters()
-      stopping ??= activeResolution.then(async () => {
-        await provider?.stop()
-        // Resolver errors may include failed cleanup of partially started providers.
-        if (startupError) {
-          throw startupError
-        }
-      })
-      return stopping
-    }
+    stop: () => controller.dispose()
   }
+}
+
+function createOrcadBrowserCommandProxy(
+  host: RuntimeBrowserCommandHost,
+  controller: OrcadBrowserSidecarController
+): RuntimeBrowserCommands {
+  let cachedCommands:
+    | { provider: OrcadBrowserProvider; commands: RuntimeBrowserCommands }
+    | undefined
+  const getEngineCommands = (activeProvider: OrcadBrowserProvider): RuntimeBrowserCommands => {
+    if (cachedCommands?.provider !== activeProvider) {
+      cachedCommands = { provider: activeProvider, commands: activeProvider.factory(host) }
+    }
+    return cachedCommands.commands
+  }
+  const engineRunning = (): boolean => controller.isRunning()
+  const engineDormant = (): boolean => controller.isDormant()
+  const engineAvailable = (): boolean => controller.isAvailable()
+  const engineCanStream = (): boolean =>
+    controller.supportsEngineCapability(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY)
+
+  const target: RuntimeBrowserCommands = Object.create(null)
+  return new Proxy(target, {
+    get: (_target, property) => {
+      if (property === 'then' || typeof property !== 'string') {
+        return undefined
+      }
+      const invokeEngine = (args: unknown[], name: string = property): unknown => {
+        const activeProvider = controller.getProvider()
+        if (!activeProvider) {
+          throw browserUnavailableError()
+        }
+        const engine = getEngineCommands(activeProvider)
+        return controller.runWithActivity(activeProvider, () =>
+          explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
+        )
+      }
+      const forward = (args: unknown[], name: string = property): unknown => {
+        if (SKIP_ENGINE_RECOVERY_COMMANDS.has(name) && !engineRunning()) {
+          return engineDormant() ? Promise.resolve() : invokeEngine(args, name)
+        }
+        if (
+          !engineRunning() &&
+          !controller.isOff() &&
+          !controller.isDisposed() &&
+          !controller.isRetryDisabled()
+        ) {
+          const callerSignal = extractCallerSignal(args)
+          return controller.ensureStarted(callerSignal).then(() => {
+            callerSignal?.throwIfAborted()
+            return invokeEngine(args, name)
+          })
+        }
+        return invokeEngine(args, name)
+      }
+      const getDefaultProfile = () => {
+        const activeProvider = controller.getProvider()
+        return activeProvider?.getEngineDefaultProfileId
+          ? activeProvider.getEngineDefaultProfileId()
+          : Promise.resolve(null)
+      }
+      if (property === 'browserTabCreate') {
+        const createTab = orcadClientPageCommand(
+          host,
+          'browserTabCreate',
+          forward,
+          engineAvailable,
+          engineCanStream,
+          getDefaultProfile,
+          engineDormant
+        )
+        if (createTab) {
+          return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) => {
+            if (
+              engineRunning() ||
+              controller.isOff() ||
+              controller.isDisposed() ||
+              controller.isRetryDisabled() ||
+              args[0]?.placement?.kind === 'client'
+            ) {
+              return createTab(...args)
+            }
+            const nonDefaultProfile =
+              typeof args[0]?.profileId === 'string' &&
+              args[0].profileId.length > 0 &&
+              args[0].profileId !== 'default'
+            // Avoid waking the local sidecar when a paired desktop can host the tab directly.
+            if (
+              !nonDefaultProfile &&
+              opensOnPairedDesktop(host, args[0], args[1], engineAvailable())
+            ) {
+              return createTab(...args)
+            }
+            const callerSignal = args[1]?.signal
+            return controller.ensureStarted(callerSignal).then(() => {
+              callerSignal?.throwIfAborted()
+              return createTab(...args)
+            })
+          }
+        }
+      }
+      const clientCommand = orcadClientPageCommand(
+        host,
+        property,
+        forward,
+        engineRunning,
+        engineCanStream,
+        getDefaultProfile,
+        engineDormant
+      )
+      const handler = clientCommand ?? ((...args: unknown[]) => forward(args))
+      if (DORMANT_READ_OR_CLOSE_COMMANDS.has(property)) {
+        return (...args: unknown[]) => {
+          if (controller.isProbePending()) {
+            const callerSignal = extractCallerSignal(args)
+            return controller.awaitInitialProbe(callerSignal).then(() => {
+              callerSignal?.throwIfAborted()
+              return Reflect.apply(handler, undefined, args)
+            })
+          }
+          return Reflect.apply(handler, undefined, args)
+        }
+      }
+      return handler
+    }
+  })
 }
 
 function extractCallerSignal(args: unknown[]): AbortSignal | undefined {
@@ -246,34 +244,6 @@ function extractCallerSignal(args: unknown[]): AbortSignal | undefined {
     }
   }
   return undefined
-}
-
-function waitForResolution(
-  waiters: Set<() => void>,
-  isSettled: () => boolean,
-  timeoutMs: number,
-  callerSignal?: AbortSignal
-): Promise<void> {
-  if (isSettled() || callerSignal?.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    let done = false
-    const finish = (): void => {
-      if (done) {
-        return
-      }
-      done = true
-      clearTimeout(timer)
-      waiters.delete(finish)
-      callerSignal?.removeEventListener('abort', finish)
-      resolve()
-    }
-    const timer = setTimeout(finish, timeoutMs)
-    timer.unref?.()
-    waiters.add(finish)
-    callerSignal?.addEventListener('abort', finish, { once: true })
-  })
 }
 
 type BrowserCommandMember = (this: RuntimeBrowserCommands, ...args: unknown[]) => unknown

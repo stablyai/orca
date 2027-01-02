@@ -1,5 +1,6 @@
 import { levenshtein } from '../../text/edit-distance'
 import { isLoopbackBindHost } from '../orcad-lifecycle/orcad-bind-address'
+import { parseOrcadBrowserSidecarMode } from './orcad-browser-sidecar-config'
 
 type ServeOptionValidationInput = {
   /** Explicit --bind value; undefined/null means the host's default listener. */
@@ -9,6 +10,8 @@ type ServeOptionValidationInput = {
   grantDesktopControl?: boolean
   allowPublic?: boolean
   refusePublic?: boolean
+  noBrowser?: boolean
+  browserSidecar?: string | null
   recipeJson: boolean
   projectRoot: string | null | undefined
 }
@@ -26,6 +29,20 @@ export function getServeOptionValidationError(options: ServeOptionValidationInpu
   }
   if (options.allowPublic && options.refusePublic) {
     return 'Use either --allow-public or --refuse-public, not both.'
+  }
+  if (
+    options.noBrowser &&
+    options.browserSidecar !== undefined &&
+    options.browserSidecar !== null
+  ) {
+    return 'Use either --no-browser or --browser-sidecar, not both.'
+  }
+  if (options.browserSidecar !== undefined && options.browserSidecar !== null) {
+    try {
+      parseOrcadBrowserSidecarMode(options.browserSidecar, '--browser-sidecar')
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Invalid --browser-sidecar value.'
+    }
   }
   if (options.recipeJson && options.noPairing) {
     return 'Recipe JSON output requires runtime pairing; remove --no-pairing.'
@@ -55,7 +72,11 @@ const SERVE_SECURITY_FLAG_NAMES = [
   '--allow-public',
   '--serve-allow-public',
   '--refuse-public',
-  '--serve-refuse-public'
+  '--serve-refuse-public',
+  '--no-browser',
+  '--serve-no-browser',
+  '--browser-sidecar',
+  '--serve-browser-sidecar'
 ] as const
 
 const SERVE_VALUE_FLAG_NAMES = new Set([
@@ -67,6 +88,8 @@ const SERVE_VALUE_FLAG_NAMES = new Set([
   '--serve-pairing-address',
   '--project-root',
   '--serve-project-root',
+  '--browser-sidecar',
+  '--serve-browser-sidecar',
   '--pairing-code',
   '--environment'
 ])

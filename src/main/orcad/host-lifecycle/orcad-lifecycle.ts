@@ -8,6 +8,7 @@ import {
   isManagedDesktopBrowserBridgeHostEnv,
   setDesktopBrowserBridgeHostEnabled
 } from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
+import type { OrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
 import { BackendServiceLifetime } from '../../backend/service-composition'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -261,7 +262,8 @@ export async function startOrcadWithHost<T extends object>(
   userDataPath: string,
   start: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>,
   runQuitHandlers: () => void | Promise<void>,
-  checkpoint: () => Promise<void> = async () => {}
+  checkpoint: () => Promise<void> = async () => {},
+  hostOptions?: { browserSidecar?: OrcadBrowserSidecarMode }
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
   const endedNonce = await endedContainerLockNonce(userDataPath)
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
@@ -291,7 +293,10 @@ export async function startOrcadWithHost<T extends object>(
     async (registerCleanup) => {
       admission = await admitOrcadToProfile(() => acquireProfileStateRuntimeAdmission(userDataPath))
       // Browser authorization UI must not block RPC readiness.
-      browserProvider = startOrcadBrowserProvider({ userDataPath })
+      browserProvider = startOrcadBrowserProvider({
+        userDataPath,
+        ...(hostOptions?.browserSidecar ? { mode: hostOptions.browserSidecar } : {})
+      })
       // Only managed SSH hosts have opted-in desktop bridges; WSL and user-started hosts route to paired page hosts.
       setDesktopBrowserBridgeHostEnabled(isManagedDesktopBrowserBridgeHostEnv())
       return { ...(await start(registerCleanup)), instance }

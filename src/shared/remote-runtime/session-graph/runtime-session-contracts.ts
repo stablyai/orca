@@ -43,6 +43,7 @@ export const BROWSER_UNAVAILABLE_ERROR_CODE = 'browser_unavailable' as const
 
 // Render actionable per-cause messages host-side so older clients can display reasons they cannot decode.
 const BROWSER_UNAVAILABLE_MESSAGES: Record<RuntimeBrowserUnavailableReason, string> = {
+  disabled: 'Browser sidecar is disabled on this server (--no-browser / ORCA_BROWSER_SIDECAR=off).',
   unconfigured:
     'Browser automation has no backend on this host. Install the Orca desktop app, or set ORCA_BROWSER_EXECUTABLE to a Chromium executable.',
   driver_missing:

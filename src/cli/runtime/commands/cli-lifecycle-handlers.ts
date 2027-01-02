@@ -7,6 +7,7 @@ import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
 import { readServeChromiumSwitches } from '../serve/startup/serve-chromium-switches'
 import { getOptionalServeBind } from './serve-bind-flag'
+import { getOptionalServeBrowserSidecar } from './serve-browser-sidecar-flag'
 import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
@@ -179,6 +180,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', superviseError)
     }
     const bind = getOptionalServeBind(flags) ?? null
+    const browserSidecar = getOptionalServeBrowserSidecar(flags)
     const validationError = getServeOptionValidationError({
       bind,
       noPairing,
@@ -186,6 +188,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       grantDesktopControl,
       allowPublic,
       refusePublic,
+      ...(browserSidecar ? { browserSidecar } : {}),
       recipeJson,
       projectRoot
     })
@@ -204,6 +207,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       noPairing,
       mobilePairing,
       grantDesktopControl,
+      ...(browserSidecar ? { browserSidecar } : {}),
       recipeJson,
       projectRoot,
       chromiumSwitches,

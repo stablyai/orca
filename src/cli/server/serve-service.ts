@@ -6,6 +6,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalServePort } from '../runtime/commands/serve-port-flag'
 import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands/serve-bind-flag'
+import { getOptionalServeBrowserSidecar } from '../runtime/commands/serve-browser-sidecar-flag'
+import type { OrcadBrowserSidecarMode } from '#shared/remote-runtime/serve-supervisor/orcad-browser-sidecar-config'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
@@ -76,6 +78,7 @@ async function serviceSpec(
     pairingAddress?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
+    browserSidecar?: OrcadBrowserSidecarMode | null
   }
 ): Promise<ServeServiceSpec> {
   const systemdUnitDir =
@@ -94,7 +97,8 @@ async function serviceSpec(
     bind: resolveServeServiceBind(options.bind),
     pairingAddress: options.pairingAddress,
     allowPublic: options.allowPublic,
-    refusePublic: options.refusePublic
+    refusePublic: options.refusePublic,
+    browserSidecar: options.browserSidecar
   })
 }
 
@@ -128,6 +132,7 @@ export async function installServeService(
     pairingAddress?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
+    browserSidecar?: OrcadBrowserSidecarMode | null
     force?: boolean
     dryRun: boolean
   },
@@ -313,6 +318,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       pairingAddress: optionalString(flags.get('pairing-address')),
       allowPublic: flags.get('allow-public') === true,
       refusePublic: flags.get('refuse-public') === true,
+      browserSidecar: getOptionalServeBrowserSidecar(flags),
       force: flags.get('force') === true,
       dryRun: flags.has('dry-run')
     }

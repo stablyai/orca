@@ -12,7 +12,10 @@ import type {
 } from '../../../../shared/browser/identity/browser-user-agent-mode'
 import { BrowserError } from '../../../browser/browser-error'
 
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  BROWSER_UNAVAILABLE_ERROR_CODE,
+  browserUnavailableMessage
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
@@ -227,10 +230,12 @@ export async function tryCloseRuntimeBrowserEngineTab(
   await runtime
     .browserTabClose({ worktree: `id:${worktreeId}`, page: browserPageId })
     .catch((error: unknown) => {
-      if (!(
-        error instanceof BrowserError &&
-        (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
-      )) {
+      if (
+        !(
+          error instanceof BrowserError &&
+          (error.code === 'browser_tab_not_found' || error.code === 'browser_tab_closed')
+        )
+      ) {
         throw error
       }
     })
@@ -292,6 +297,11 @@ export function createRuntimeBrowserCommands(
 
 export function browserUnavailableError(): BrowserError {
   const { reason } = runtimeBrowserUnavailableCause()
+  if (reason === 'disabled') {
+    return new BrowserError(BROWSER_UNAVAILABLE_ERROR_CODE, browserUnavailableMessage('disabled'), {
+      reason: 'disabled'
+    })
+  }
   return new BrowserError(
     BROWSER_UNAVAILABLE_ERROR_CODE,
     'Browser automation is unavailable on this host.',

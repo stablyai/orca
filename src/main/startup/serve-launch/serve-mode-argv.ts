@@ -10,6 +10,7 @@ const CLI_TO_SERVE_FLAG = new Map([
   ['--grant-desktop-control', '--serve-grant-desktop-control'],
   ['--allow-public', '--serve-allow-public'],
   ['--refuse-public', '--serve-refuse-public'],
+  ['--no-browser', '--serve-no-browser'],
   ['--recipe-json', '--serve-recipe-json']
 ])
 
@@ -17,6 +18,7 @@ const CLI_TO_SERVE_VALUE_FLAG = new Map([
   ['--port', '--serve-port'],
   ['--bind', '--serve-bind'],
   ['--pairing-address', '--serve-pairing-address'],
+  ['--browser-sidecar', '--serve-browser-sidecar'],
   ['--project-root', '--serve-project-root']
 ])
 
@@ -26,6 +28,7 @@ export const VALUE_TAKING_FLAGS = new Set([
   '--serve-port',
   '--serve-bind',
   '--serve-pairing-address',
+  '--serve-browser-sidecar',
   '--serve-project-root',
   '--disable-features',
   '--user-data-dir',

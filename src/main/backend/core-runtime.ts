@@ -120,7 +120,8 @@ export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHand
         await closing
       }
     },
-    profileShutdown.checkpoint
+    profileShutdown.checkpoint,
+    { browserSidecar: host.options.browserSidecar }
   )
   const version = getAppEnvironment().getVersion()
   return {

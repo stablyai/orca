@@ -125,6 +125,10 @@ export class ElectronSidecarTabRegistry {
     return this.pagesByPublicId.size > 0
   }
 
+  openPageCount(): number {
+    return this.pagesByPublicId.size
+  }
+
   /** Returns cached projected rows for one workspace, building only from that workspace's indexed pages. */
   sessionTabsForWorktree(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[] {
     const cached = this.projectedTabsByWorktree.get(worktreeId)
