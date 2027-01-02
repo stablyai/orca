@@ -4,8 +4,10 @@
 // unnamed.
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
+import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -25,9 +27,19 @@ const Index = lazyZodSchema(() => {
   const mode = z.number().int().min(0).max(0o777)
   return z.strictObject({
     folders: z.array(z.strictObject({ path: z.string(), mode })),
-    files: z.array(z.strictObject({ path: z.string(), mode, size, mtime: size })),
+    files: z.array(
+      z.strictObject({
+        path: z.string(),
+        mode,
+        size,
+        mtime: size,
+        /** As in the copy `base`, so its bytes are not here, only their sum. */
+        same: z.string().optional()
+      })
+    ),
     links: z.array(z.strictObject({ path: z.string(), to: z.string() })),
-    records: z.unknown()
+    records: z.unknown(),
+    base: z.number().int().positive().optional()
   })
 })
 type Index = z.infer<typeof Index>
@@ -35,8 +47,8 @@ type Index = z.infer<typeof Index>
 /** Why a home can't come along: known before anything is sent. */
 export class BotFolderRefused extends Error {
   constructor(
-    /** changed: it can be tried again. */
-    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update',
+    /** changed: it can be tried again. absent: without this file the bot would be another one. */
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -90,11 +102,27 @@ async function isOwnSkillsLink(home: string, path: string): Promise<boolean> {
   return (await Promise.all(links)).includes(true)
 }
 
+const modeOf = (stat: Stats): number => stat.mode & 0o777
 const isSameFile = (a: Stats, b: Stats): boolean =>
   a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
 
+/** What a copy of the home held, for the next one. */
+export type PackedHome = {
+  copy: number
+  files: ReadonlyMap<string, { stat: Stats; sha256: string }>
+  at: number
+  /** Its folders and links by path, and the bot's records. */
+  rest: Pick<Index, 'folders' | 'links' | 'records'>
+}
+/** An earlier copy, unpacked at `home`. */
+export type UnpackedHome = { copy: number; home: string }
+
+// A file changed this shortly before it was listed can change again and keep the same times.
+const UNSURE_MS = 2_000
+const SAVED_MS = 1_000
+
 async function listHome(home: string, leave: (path: string) => void) {
-  const index: Omit<Index, 'records'> = { folders: [], files: [], links: [] }
+  const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
   const walk = async (folder: string): Promise<void> => {
     const names = await readdir(join(home, folder)).catch(unreadable)
@@ -106,12 +134,12 @@ async function listHome(home: string, leave: (path: string) => void) {
       const at = join(home, path)
       const stat = await lstat(at).catch(unreadable)
       if (stat?.isDirectory()) {
-        index.folders.push({ path, mode: stat.mode & 0o777 })
+        index.folders.push({ path, mode: modeOf(stat) })
         await walk(path)
       } else if (stat?.isFile()) {
         listed.set(path, stat)
         const mtime = Math.max(0, Math.trunc(stat.mtimeMs))
-        index.files.push({ path, mode: stat.mode & 0o777, size: stat.size, mtime })
+        index.files.push({ path, mode: modeOf(stat), size: stat.size, mtime })
       } else {
         const to = stat?.isSymbolicLink() ? await readlink(at).catch(unreadable) : null
         if (to !== null && (await isOwnSkillsLink(home, path))) {
@@ -132,7 +160,10 @@ async function listHome(home: string, leave: (path: string) => void) {
   const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
   const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
   if (missing) {
-    throw new BotFolderRefused('changed', missing)
+    // Some programs take a file away for a moment while they save it.
+    await delay(SAVED_MS)
+    const isBack = await lstat(join(home, missing)).catch(unreadable)
+    throw new BotFolderRefused(isBack ? 'changed' : 'absent', missing)
   }
   return { index, listed }
 }
@@ -151,16 +182,20 @@ function refuseTooLarge({ files }: Pick<Index, 'files'>): void {
   }
 }
 
-/** Packs the home into the new file `to`, with the bot's records (bot-move-records.ts). */
+/** Packs the home into the new file `to`, with the bot's records (bot-move-records.ts). Files that are
+ *  surely as in `base` are only named. */
 export async function packBotFolder(
   home: string,
   to: string,
-  records: unknown
-): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[] }> {
+  records: unknown,
+  base?: PackedHome
+): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[]; packed: Omit<PackedHome, 'copy'> }> {
+  const at = Date.now()
   const { paths: leftOut, leave } = leftOutOf()
   const { index, listed } = await listHome(home, leave)
   refuseTooLarge(index)
   const files: Index['files'] = []
+  const packed = new Map<string, { stat: Stats; sha256: string }>()
   const hash = createHash('sha256')
   let byteLength = 0
   const output = await open(to, 'wx', 0o600)
@@ -174,6 +209,13 @@ export async function packBotFolder(
   }
   try {
     for (const file of index.files) {
+      const before = listed.get(file.path)!
+      const earlier = base?.files.get(file.path)
+      if (base && earlier && isSurelySame(base, earlier, before)) {
+        files.push({ ...file, same: earlier.sha256 })
+        packed.set(file.path, earlier)
+        continue
+      }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
         unreadable
       )
@@ -181,11 +223,12 @@ export async function packBotFolder(
         leave(file.path)
         continue
       }
+      const sum = createHash('sha256')
       try {
-        const before = listed.get(file.path)!
         const isAsListed = async () => isSameFile(before, await input.stat())
         let isSame = await isAsListed()
         for await (const bytes of isSame ? input.createReadStream({ autoClose: false }) : []) {
+          sum.update(bytes)
           await append(bytes)
         }
         isSame &&= await isAsListed()
@@ -196,8 +239,9 @@ export async function packBotFolder(
         await input.close()
       }
       files.push(file)
+      packed.set(file.path, { stat: before, sha256: sum.digest('hex') })
     }
-    const text = Buffer.from(JSON.stringify({ ...index, files, records }))
+    const text = Buffer.from(JSON.stringify({ ...index, files, records, base: base?.copy }))
     const length = Buffer.alloc(4)
     length.writeUInt32LE(text.length)
     await append(text)
@@ -206,7 +250,63 @@ export async function packBotFolder(
   } finally {
     await output.close()
   }
-  return { byteLength, sha256: hash.digest('hex'), leftOut }
+  return {
+    byteLength,
+    sha256: hash.digest('hex'),
+    leftOut,
+    packed: { files: packed, at, rest: { ...index, records } }
+  }
+}
+
+const isSurelySame = (
+  base: Pick<PackedHome, 'at'>,
+  earlier: { stat: Stats } | undefined,
+  now: Stats
+): boolean =>
+  earlier !== undefined &&
+  isSameFile(earlier.stat, now) &&
+  earlier.stat.ctimeMs < base.at - UNSURE_MS
+
+/** What of the home and the records is no longer as in `base`: their paths, and the records' names. */
+export async function changedSinceCopy(
+  home: string,
+  records: object,
+  base: Omit<PackedHome, 'copy'>
+): Promise<{ files: string[]; records: string[] }> {
+  const { index, listed } = await listHome(home, () => {})
+  const changed = new Set([...base.files.keys()].filter((path) => !listed.has(path)))
+  for (const [path, stat] of listed) {
+    const earlier = base.files.get(path)
+    if (!isSurelySame(base, earlier, stat)) {
+      const input = await open(join(home, path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(unreadable)
+      const sum = createHash('sha256')
+      try {
+        for await (const bytes of input?.createReadStream({ autoClose: false }) ?? []) {
+          sum.update(bytes)
+        }
+      } finally {
+        await input?.close()
+      }
+      if (sum.digest('hex') !== earlier?.sha256 || modeOf(earlier.stat) !== modeOf(stat)) {
+        changed.add(path)
+      }
+    }
+  }
+  const named = ({ folders, links }: Pick<Index, 'folders' | 'links'>) =>
+    new Map([...folders, ...links].map((entry) => [entry.path, JSON.stringify(entry)]))
+  const [before, now] = [named(base.rest), named(index)]
+  for (const path of new Set([...before.keys(), ...now.keys()])) {
+    if (before.get(path) !== now.get(path)) {
+      changed.add(path)
+    }
+  }
+  const then = new Map(Object.entries(base.rest.records ?? {}))
+  return {
+    files: [...changed].toSorted(),
+    records: Object.entries(records).flatMap(([name, value]) =>
+      JSON.stringify(value) === JSON.stringify(then.get(name)) ? [] : [name]
+    )
+  }
 }
 
 function check(value: unknown): asserts value {
@@ -215,6 +315,30 @@ function check(value: unknown): asserts value {
   }
 }
 
+/** A file of the earlier copy. */
+async function keptFile(
+  earlier: UnpackedHome | undefined,
+  path: string,
+  size: number
+): Promise<FileHandle> {
+  const file =
+    earlier &&
+    (await open(join(earlier.home, path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(unreadable))
+  if (!file || (await file.stat()).size !== size) {
+    await file?.close()
+    throw new BotFolderRefused('changed', path)
+  }
+  return file
+}
+
+/** Gives a file of the earlier copy its place in this one. Written again, each would take milliseconds to get
+ *  to the disk, and the bot rests meanwhile. Null where its name is taken, false where nothing can be linked. */
+const linkKept = (from: string, at: string): Promise<boolean | null> =>
+  link(from, at).then(
+    () => true,
+    (error: unknown) => (errnoCodeOrUnknown(error) === 'EEXIST' ? null : false)
+  )
+
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
  *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
  *  the same here, and links on Windows. */
@@ -222,12 +346,15 @@ export async function unpackBotFolder(
   from: string,
   { byteLength }: ChatMoveFile,
   to: string,
-  records: string
+  records: string,
+  earlier?: UnpackedHome,
+  /** Refuses what there is no room for: also the files that only the earlier copy has are written again. */
+  assertRoom?: (needs: { path: string; bytes: number }[]) => Promise<void>
 ): Promise<string[]> {
   const { paths: leftOut, leave } = leftOutOf()
   const input = await open(from, 'r')
-  const read = async (at: number, size: number) => {
-    const bytes = await readFileHandleBytes(input, at, size)
+  const read = async (at: number, size: number, from: FileHandle = input) => {
+    const bytes = await readFileHandleBytes(from, at, size)
     check(bytes.length === size)
     return bytes
   }
@@ -254,6 +381,11 @@ export async function unpackBotFolder(
     const indexAt = end - (await read(end, 4)).readUInt32LE()
     check(indexAt >= 0)
     const index = Index.parse(JSON.parse((await read(indexAt, end - indexAt)).toString()))
+    if (index.base !== undefined && index.base !== earlier?.copy) {
+      throw new BotFolderRefused('changed', '.')
+    }
+    const bytes = index.files.reduce((sum, { size }) => sum + size, end - indexAt)
+    await assertRoom?.([{ path: to, bytes }])
     await mkdir(to, { mode: 0o700 })
     for (const { path, mode } of index.folders) {
       const at = placeOf(path)
@@ -265,20 +397,32 @@ export async function unpackBotFolder(
       folders.set(path, made === true)
     }
     let offset = 0
-    for (const { path, mode, size, mtime } of index.files) {
-      const start = offset
-      offset += size
+    for (const { path, mode, size, mtime, same } of index.files) {
+      const start = same === undefined ? offset : 0
+      offset += same === undefined ? size : 0
       const at = placeOf(path)
-      const output = at && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
-      if (output) {
+      const linked = at && same !== undefined && (await linkKept(join(earlier!.home, path), at))
+      const output =
+        at && linked === false && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
+      if (at && (linked || output)) {
+        let kept: FileHandle | undefined
         try {
-          for (let done = start; done < offset; done += PIECE) {
-            await output.writeFile(await read(done, Math.min(PIECE, offset - done)))
+          kept = same === undefined ? same : await keptFile(earlier, path, size)
+          const sum = createHash('sha256')
+          for (let done = 0; done < size; done += PIECE) {
+            const bytes = await read(start + done, Math.min(PIECE, size - done), kept)
+            sum.update(bytes)
+            await (output && output.writeFile(bytes))
           }
-          await output.utimes(new Date(mtime), new Date(mtime))
-          await output.sync()
+          // Another file may have taken its name there, or it was changed: a whole copy is needed.
+          if (same !== undefined && sum.digest('hex') !== same) {
+            throw new BotFolderRefused('changed', path)
+          }
+          await (output && output.utimes(new Date(mtime), new Date(mtime)))
+          await (output && output.sync())
         } finally {
-          await output.close()
+          await (output && output.close())
+          await kept?.close()
         }
       } else if (at) {
         leave(path)

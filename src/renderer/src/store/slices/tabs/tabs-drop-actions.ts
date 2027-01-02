@@ -10,6 +10,7 @@ import {
   removeGroupLayoutLeaf,
   replaceLeaf
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { balanceChangedGroupRuns } from '#shared/workspace-layout/tab-groups/tab-group-balance'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import {
@@ -164,6 +165,12 @@ export function createTabsDropActions(
           }
         }
 
+        if (state.settings?.terminalEqualizeSplits !== false) {
+          nextLayout = balanceChangedGroupRuns(
+            state.layoutByWorktree[worktreeId] ?? { type: 'leaf', groupId: target.groupId },
+            nextLayout
+          )
+        }
         const nextLayoutByWorktree =
           nextLayout === undefined
             ? state.layoutByWorktree

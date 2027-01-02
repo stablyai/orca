@@ -62,7 +62,7 @@ export function MobileHostAccountSignInSheet(props: {
             : t('accounts.hostSignIn.titleCodex', 'Sign in to Codex')
         }
         subtitle={t('accounts.hostSignIn.savedOn', 'Saved on {{host}}', { host: props.hostName })}
-        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: props.onCancel }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
       />
       {view.kind === 'failed' ? (
         <MobileStateView

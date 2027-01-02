@@ -7,7 +7,7 @@ import type { ThreadsSyncResult } from '#shared/threads/thread-sync-wire'
 import { syncWithDesktop } from './desktop-thread-reports'
 import { closeThreadPane } from './close-thread-pane'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
-import { threadsAskedByWorker, workerQuestions } from './worker-questions'
+import { isThreadWorker, threadsAskedByWorker, workerQuestions } from './worker-questions'
 import { ThreadChanges, type LocatedThread } from './thread-changes'
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -409,7 +409,7 @@ export class ThreadsPart implements Threads {
         continue
       }
       if (
-        orchestration?.[row.paneKey] ||
+        isThreadWorker(orchestration?.[row.paneKey]) ||
         !isOwnerFiled(thread.workspace) ||
         bots.botOfWorkspace(thread.workspace)
       ) {
@@ -485,9 +485,9 @@ export class ThreadsPart implements Threads {
     return { ...thread, ...(choice ? { choice } : {}), last: { title: prompt ?? '', at } }
   }
 
-  /** As worktree.ps nests its rows. */
+  /** As worktree.ps decides which rows get a thread. */
   private isWorker(paneKey: string): boolean {
-    return this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey] !== undefined
+    return isThreadWorker(this.deps.bots.agentOrchestrationByPaneKey()?.[paneKey])
   }
 
   private captureChat(sessionId: string, row: LastRow): void {

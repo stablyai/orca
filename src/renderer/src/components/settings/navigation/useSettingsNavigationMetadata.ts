@@ -43,9 +43,11 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useBotsToChange } from '@/lib/bots/use-bot-member-limit'
 import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { botIdFromSettingsSectionId } from '../bots/bot-settings-section-ids'
+import { needsPromptHistory } from '@/components/native-chat/prompt-history/prompt-history-offer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
@@ -115,6 +117,7 @@ export function useSettingsNavigationMetadata(
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
+  const showPromptHistory = needsPromptHistory(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
   const isMac = isMacUserAgent()
@@ -213,59 +216,65 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  const agentsVersion = useHostStructuredAgentsVersion()
+
   return useMemo(
     () =>
       enabled
-        ? buildSettingsNavigationMetadata(
-            {
-              isMac,
-              isWindows,
-              isLocalWindowsHost,
-              isWindowsTerminalHost,
-              isWebClient,
-              botsEnabled,
-              hostQueuesMessages,
-              typedChatPermissions,
-              managedBrowserCreationEnabled,
-              mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
-              showPluginIconTheme,
-              worktreeCardStyleInSettings,
-              sidebarAppearanceInSettings,
-              floatingWorkspaceInSettings,
-              floatingWorkspaceShortcutsActive,
-              workspaceBoardAvailable,
-              skillsPageAvailable,
-              isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              isLinearConnected,
-              accountSelfDeleteAvailable,
-              mcpServersAvailable,
-              defaultWorktreeHostAvailable,
-              promptCacheTimerEnabled,
-              showZcodeCliSetup,
-              showAutomaticAccountSwitching,
-              showLocalNotifications,
-              showLocalBrowserSettings,
-              showUpdateDelay,
-              showSettingsFile,
-              showRemoteServerUpdates,
-              showUpdatesHeading,
-              selfUpdatingServerLabel,
-              repos,
-              bots,
-              projectGroups,
-              projectGrouping: {
-                projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups,
-                groupingSettings
-              }
-            },
-            t
+        ? recomputeOn([agentsVersion], () =>
+            buildSettingsNavigationMetadata(
+              {
+                isMac,
+                isWindows,
+                isLocalWindowsHost,
+                isWindowsTerminalHost,
+                isWebClient,
+                botsEnabled,
+                hostQueuesMessages,
+                typedChatPermissions,
+                showPromptHistory,
+                managedBrowserCreationEnabled,
+                mobileEmulatorCreationEnabled,
+                showWorkspaceCardLayout,
+                showPluginIconTheme,
+                worktreeCardStyleInSettings,
+                sidebarAppearanceInSettings,
+                floatingWorkspaceInSettings,
+                floatingWorkspaceShortcutsActive,
+                workspaceBoardAvailable,
+                skillsPageAvailable,
+                isDev: import.meta.env.DEV,
+                showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+                isLinearConnected,
+                accountSelfDeleteAvailable,
+                mcpServersAvailable,
+                defaultWorktreeHostAvailable,
+                promptCacheTimerEnabled,
+                showZcodeCliSetup,
+                showAutomaticAccountSwitching,
+                showLocalNotifications,
+                showLocalBrowserSettings,
+                showUpdateDelay,
+                showSettingsFile,
+                showRemoteServerUpdates,
+                showUpdatesHeading,
+                selfUpdatingServerLabel,
+                repos,
+                bots,
+                projectGroups,
+                projectGrouping: {
+                  projects: projectHostSetupProjection.projects,
+                  projectHostSetups: projectHostSetupProjection.setups,
+                  groupingSettings
+                }
+              },
+              t
+            )
           )
         : NO_SETTINGS_NAV_SECTIONS,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
     [
+      agentsVersion,
       isMac,
       isWindows,
       isLocalWindowsHost,
@@ -274,6 +283,7 @@ export function useSettingsNavigationMetadata(
       botsEnabled,
       hostQueuesMessages,
       typedChatPermissions,
+      showPromptHistory,
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,

@@ -1,4 +1,5 @@
 // Local bot Slack app record writes, guarded against concurrent account switches and replacements.
+import { outsideActiveRpcCall } from '../../../callers/active-call'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   slackTeamState,
@@ -172,6 +173,9 @@ export async function recordAddedSlack(
         : []
     )
   if (added.length > 0) {
-    await recordSlack(runtime, before.id, { added, before, accountChanged })
+    // Whoever reads this now is not who connected it.
+    await outsideActiveRpcCall(() =>
+      recordSlack(runtime, before.id, { added, before, accountChanged })
+    )
   }
 }

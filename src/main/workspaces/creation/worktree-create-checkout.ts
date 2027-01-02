@@ -11,7 +11,10 @@ import type {
 } from '../../git/worktrees/worktree-operation-options'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import { resolveCreatedWorktree } from './created-worktree-reconciliation'
-import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
+import {
+  runOrcaWorktreeMutation,
+  WORKTREE_CREATE_MUTATION_MAX_HOLD_MS
+} from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -27,6 +30,7 @@ import {
 } from './preparation/worktree-create-preparation'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 import { exactNameLateCollision } from './worktree-create-exact-name'
+import { resolveWorktreeCreateTargetPaths } from './worktree-create-in-flight'
 
 export type LocalWorktreeCheckoutArgs = {
   repo: Repo
@@ -75,11 +79,14 @@ export async function addLocalWorktreeCheckout(
       await retireGeneratedWorktreeName(args.store, repo, args.settings, generatedNameToRetire)
     }
   }
+  const targetPaths = await resolveWorktreeCreateTargetPaths(worktreePath, gitOptions)
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation drops scans started before the new worktree appeared.
-    addResult = await runOrcaWorktreeMutation(repo.id, () =>
-      timing.time('git_worktree_add', () => runWorktreeAdd(args))
+    addResult = await runOrcaWorktreeMutation(
+      repo.id,
+      () => timing.time('git_worktree_add', () => runWorktreeAdd(args)),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths }
     )
   } catch (error) {
     if (failedWorktreeCreationNeedsRetirement(error)) {

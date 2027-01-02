@@ -43,6 +43,7 @@ import { KeepScreenOnSetting } from './behavior/KeepScreenOnSetting'
 import { AgentCacheTimerSection } from './behavior/AgentCacheTimerSection'
 import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
+import { CodexAppVisibilitySetting } from './behavior/CodexAppVisibilitySetting'
 import { CodexHistorySharingSetting } from './behavior/CodexHistorySharingSetting'
 import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
 import {
@@ -217,6 +218,11 @@ export function AgentsPane({
           hostScope={hostScope}
         />
         <CodexHistorySharingSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
+        <CodexAppVisibilitySetting
           settings={settings}
           updateSettings={updateSettings}
           hostScope={hostScope}

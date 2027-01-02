@@ -14,6 +14,7 @@ import {
 import { RailPageFilterButton } from '@/components/rail-page/RailPageToolbar'
 import { RailPageFilterPill } from '@/components/rail-page/RailPageFilterPill'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { artifactContentTypeLabel } from './artifact-display-labels'
 import {
   countArtifactListFilters,
   EMPTY_ARTIFACT_LIST_FILTER,
@@ -86,7 +87,7 @@ export function ArtifactListFilterMenu({
     ...typeOptions,
     ...filter.types
       .filter((type) => !typeOptions.some((option) => option.type === type))
-      .map((type) => ({ type, label: type, count: 0 }))
+      .map((type) => ({ type, label: artifactContentTypeLabel(type, t), count: 0 }))
   ]
   const toggleType = (type: string): void => {
     const types = filter.types.includes(type)
@@ -173,21 +174,17 @@ export function ArtifactListFilterMenu({
 export function ArtifactListFilterPills({
   ref,
   filter,
-  typeOptions,
   onChange
 }: {
   ref?: React.Ref<HTMLDivElement>
   filter: ArtifactListFilter
-  typeOptions: readonly ArtifactTypeOption[]
   onChange: (next: ArtifactListFilter) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (countArtifactListFilters(filter) === 0) {
     return null
   }
-  const typeValue = filter.types
-    .map((type) => typeOptions.find((option) => option.type === type)?.label ?? type)
-    .join(', ')
+  const typeValue = filter.types.map((type) => artifactContentTypeLabel(type, t)).join(', ')
   const updatedValue = updatedOptions(t).find((option) => option.value === filter.updated)?.label
   const expiresValue = expiresOptions(t).find((option) => option.value === filter.expires)?.label
   return (
