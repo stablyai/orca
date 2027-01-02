@@ -1,4 +1,5 @@
 import React from 'react'
+import { workspaceChatSplitOwner } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { TabFace } from '../../threads/unified/TabFace'
@@ -15,6 +16,7 @@ import {
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -389,6 +391,12 @@ export const CARD_IDENTITY_PARTS = {
       repo={card.repo}
       worktree={card.worktree}
       markInHeader={card.offlineMarkInHeader === true}
+    />
+  )),
+  ChatSplit: part([], (_props, _children, { worktree, repo }) => (
+    <WorkspaceChatSplitBadge
+      worktreeId={worktree.id}
+      owner={workspaceChatSplitOwner(worktree, repo)}
     />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
