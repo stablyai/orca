@@ -65,7 +65,7 @@ it('autosaves an unstaged diff after it blocks a recovery reload', async () => {
   }
 })
 
-it('asks about an unstaged diff a restart would lose, and restarts once it is discarded', async () => {
+it('asks about an unstaged diff a restart would lose, and restarts when its text is not here', async () => {
   const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/file.ts': 'before' }))
   const store = createEditorStore()
   store.setState({
@@ -98,9 +98,10 @@ it('asks about an unstaged diff a restart would lose, and restarts once it is di
     expect(restarted).not.toHaveBeenCalled()
     expect(store.getState().editorDrafts[file.id]).toBe('edited')
 
+    // Still marked unsaved, as a tab mirrored from a paired host whose text is there.
     store.getState().clearEditorDraft(file.id)
-    store.getState().markFileDirty(file.id, false)
     await restart()
+    expect(asked).toEqual([file.id])
     expect(restarted).toHaveBeenCalledOnce()
   } finally {
     detach()

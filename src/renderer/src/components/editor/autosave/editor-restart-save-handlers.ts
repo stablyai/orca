@@ -148,9 +148,10 @@ export function createEditorRestartSaveHandlers({
   }
 
   const handleCheckRestartLoss = (event: Event): void => {
-    // The saved session holds the text of edit tabs only, so ask about the others as closing them does.
-    for (const file of filesWithUnsavedEdits(store.getState())) {
-      if (file.mode !== 'edit') {
+    const state = store.getState()
+    // The saved session holds the text of edit tabs only. Without a draft, a paired host has the text.
+    for (const file of filesWithUnsavedEdits(state)) {
+      if (file.mode !== 'edit' && state.editorDrafts[file.id] !== undefined) {
         event.preventDefault()
         requestEditorFileClose(file.id)
       }
