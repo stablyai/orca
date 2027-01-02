@@ -2,7 +2,7 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -10,6 +10,8 @@ import {
   BOT_ITEM_NO_FILTER,
   botItemStaleDays,
   isBotItemUnseen,
+  NO_BOT_ITEM_READ_MARKS,
+  withBotItemRead,
   type BotItemFilter
 } from '../../../../src/shared/bots/bot-item-groups'
 import { usePhonePanelNeedsYouAsks } from '../items/phone-needs-you-asks'
@@ -217,6 +219,8 @@ export function MobileBotPanel(props: {
   )
 
   const seenEventId = seenAtOpen ?? items.read?.seenEventId ?? 'e0'
+  const [readMarks, noteRead] = useReducer(withBotItemRead, NO_BOT_ITEM_READ_MARKS)
+  const isUnseen = (item: BotItem) => isBotItemUnseen(item, seenEventId, readMarks)
 
   const upNext = useBotUpNext({
     client: props.client,
@@ -302,6 +306,7 @@ export function MobileBotPanel(props: {
           onClearFilter={() => changeFilter(BOT_ITEM_NO_FILTER)}
           staleDays={staleDays}
           seenEventId={seenEventId}
+          isUnseen={isUnseen}
           now={now}
           online={props.online}
           hostName={props.hostName}
@@ -443,7 +448,8 @@ export function MobileBotPanel(props: {
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
         rowOf={(uid) => (direct ? null : (listed.find((item) => item.uid === uid) ?? null))}
-        isNew={(row) => isBotItemUnseen(row, seenEventId)}
+        isNew={isUnseen}
+        onRead={noteRead}
         roomBelow={insets.bottom}
       />
     ) : null
