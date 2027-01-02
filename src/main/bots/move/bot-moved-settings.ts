@@ -24,6 +24,10 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   permissionMode: 'goes',
   launch: 'goes',
   launchRevision: 'goes',
+  beforeSharedPrimary: 'goes',
+  fallbackMode: 'goes',
+  fallbackAgents: 'goes',
+  fallbackEntries: 'goes',
   notifications: 'goes',
   members: 'goes',
   // Their apps and links are kept by the cloud, by account and bot.
@@ -53,6 +57,8 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   chatStartedAt: 'goes',
   chatAgent: 'goes',
   chatSessionId: 'chat',
+  lastFallback: 'chat',
+  fallbackHolds: 'chat',
   homePermissionFollowed: 'chat',
   shares: 'chat',
   itemsSeen: 'event',
@@ -115,10 +121,16 @@ export function settingsHere(
       FIELDS[field as keyof Bot] === 'event' ? eventsIn(value) : value
     ])
   )
-  const { chatSessionId, homePermissionFollowed, shares } = sent
+  const { chatSessionId, homePermissionFollowed, shares, lastFallback, fallbackHolds } = sent
+  const lastChat = chatHere(lastFallback?.sessionId)
   return BotSchema.partial().parse({
     ...moved,
     chatSessionId: chatHere(chatSessionId) ?? null,
+    lastFallback: lastFallback && lastChat ? { ...lastFallback, sessionId: lastChat } : undefined,
+    fallbackHolds: fallbackHolds?.flatMap((hold) => {
+      const sessionId = chatHere(hold.sessionId)
+      return sessionId ? [{ ...hold, sessionId }] : []
+    }),
     homePermissionFollowed:
       homePermissionFollowed &&
       Object.fromEntries(
