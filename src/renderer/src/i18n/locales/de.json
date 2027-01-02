@@ -3836,7 +3836,6 @@
         "descriptionShort": "Wird auf jedem Host aufgelöst, wenn ein Terminal oder Agent startet.",
         "readySummary": "{{ready}} von {{total}} bereit",
         "docsLink": "Doku",
-        "targetHost": "Bindungen auf Host",
         "checkShort": "Prüfen",
         "emptyState": "Noch keine Secrets",
         "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten.",
@@ -3851,7 +3850,13 @@
         "saveUnsureOnHost": "{{name}} ist auf {{host}} vielleicht nicht gespeichert.",
         "clearUnsureHere": "{{name}} ist auf diesem Gerät vielleicht noch gespeichert.",
         "clearUnsureOnHost": "{{name}} ist auf {{host}} vielleicht noch gespeichert.",
-        "updateToRetry": "Orca dort aktualisieren, dann erneut versuchen."
+        "updateToRetry": "Orca dort aktualisieren, dann erneut versuchen.",
+        "savedHost": "Gespeichert {{host}}",
+        "removeTitle": "{{name}} entfernen?",
+        "removeDeletes": "Löscht gespeicherte Werte auf {{computers}}",
+        "removeOffline": "Offline: {{computers}}",
+        "removeHere": "diesem Computer",
+        "removeMore": "{{count}} weiteren"
       },
       "hub": {
         "general": "Allgemein",

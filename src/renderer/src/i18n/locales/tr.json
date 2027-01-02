@@ -3836,7 +3836,6 @@
         "descriptionShort": "Bir terminal veya ajan başlatıldığında her ana makinede çözümlenir.",
         "readySummary": "{{total}} öğeden {{ready}} tanesi hazır",
         "docsLink": "Belgeler",
-        "targetHost": "Ana makinedeki bağlamalar",
         "checkShort": "Kontrol et",
         "emptyState": "Henüz gizli bilgi yok",
         "hostUnsupported": "Gizli bilgileri orada yönetmek için {{host}} üzerinde Orca’yı güncelleyin.",
@@ -3851,7 +3850,13 @@
         "saveUnsureOnHost": "{{name}}, {{host}} üzerinde kaydedilmemiş olabilir.",
         "clearUnsureHere": "{{name}} bu cihazda hâlâ kayıtlı olabilir.",
         "clearUnsureOnHost": "{{name}}, {{host}} üzerinde hâlâ kayıtlı olabilir.",
-        "updateToRetry": "Oradaki Orca’yı güncelleyip tekrar deneyin."
+        "updateToRetry": "Oradaki Orca’yı güncelleyip tekrar deneyin.",
+        "savedHost": "Kayıtlı {{host}}",
+        "removeTitle": "{{name}} kaldırılsın mı?",
+        "removeDeletes": "Kayıtlı değerlerin silineceği yerler: {{computers}}",
+        "removeOffline": "Çevrimdışı: {{computers}}",
+        "removeHere": "bu bilgisayar",
+        "removeMore": "{{count}} tane daha"
       },
       "hub": {
         "general": "Genel",

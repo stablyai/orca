@@ -13,8 +13,10 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
+import { HostNamesInText, hostNameSlot } from '../../host-scope/HostNamesInText'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import type { SecretValuesState } from './use-project-secrets-state'
 
 type ProjectSecretRowProps = {
   name: string
@@ -22,8 +24,9 @@ type ProjectSecretRowProps = {
   readiness?: ProjectSecretCheckEntry
   hasChecked: boolean
   isYamlDeclared: boolean
-  isRemoteHost: boolean
-  activeHostLabel: string
+  /** Null for this device. */
+  hostName: string | null
+  valuesState: SecretValuesState
   hostUnsupported?: boolean
   connectors?: ProjectSecretConnectorsConfig
   onEdit: () => void
@@ -37,8 +40,8 @@ export function ProjectSecretRow({
   readiness,
   hasChecked,
   isYamlDeclared,
-  isRemoteHost,
-  activeHostLabel,
+  hostName,
+  valuesState,
   hostUnsupported = false,
   connectors,
   onEdit,
@@ -51,7 +54,13 @@ export function ProjectSecretRow({
     if (!summary) {
       return (
         <span className="text-xs text-muted-foreground">
-          {t('settings.project.secrets.notSet', 'Not set')}
+          {valuesState === 'loading'
+            ? t('common.loading', 'Loading…')
+            : valuesState === 'offline'
+              ? t('sessionHistory.settings.serverOffline', 'Offline')
+              : valuesState === 'unavailable'
+                ? t('components.integrations.statusUnavailable', 'Unavailable')
+                : t('settings.project.secrets.notSet', 'Not set')}
         </span>
       )
     }
@@ -60,11 +69,16 @@ export function ProjectSecretRow({
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           <Lock className="size-3.5 shrink-0 opacity-70" />
           <span className="truncate">
-            {isRemoteHost
-              ? t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', {
-                  host: activeHostLabel
-                })
-              : t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')}
+            {hostName !== null ? (
+              <HostNamesInText
+                text={t('settings.project.secrets.savedHost', 'Saved {{host}}', {
+                  host: hostNameSlot(0)
+                })}
+                names={[hostName]}
+              />
+            ) : (
+              t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')
+            )}
           </span>
         </span>
       )
@@ -159,17 +173,19 @@ export function ProjectSecretRow({
               ) : null}
             </span>
           ) : null}
-          <Button
-            type="button"
-            size="xs"
-            variant={summary ? 'ghost' : 'outline'}
-            disabled={hostUnsupported}
-            onClick={onEdit}
-          >
-            {summary
-              ? t('settings.project.env.edit', 'Edit')
-              : t('settings.project.secrets.setValue', 'Set value')}
-          </Button>
+          {valuesState === 'known' ? (
+            <Button
+              type="button"
+              size="xs"
+              variant={summary ? 'ghost' : 'outline'}
+              disabled={hostUnsupported}
+              onClick={onEdit}
+            >
+              {summary
+                ? t('settings.project.env.edit', 'Edit')
+                : t('settings.project.secrets.setValue', 'Set value')}
+            </Button>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

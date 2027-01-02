@@ -2557,7 +2557,6 @@
         "descriptionShort": "Se resuelven en cada host cuando se inicia una terminal o un agente.",
         "readySummary": "{{ready}} de {{total}} listos",
         "docsLink": "Documentación",
-        "targetHost": "Vínculos en el host",
         "checkShort": "Comprobar",
         "emptyState": "Aún no hay secretos",
         "hostUnsupported": "Actualiza Orca en {{host}} para gestionar secretos allí.",
@@ -2572,7 +2571,13 @@
         "saveUnsureOnHost": "Es posible que {{name}} no se haya guardado en {{host}}.",
         "clearUnsureHere": "Es posible que {{name}} siga guardado en este dispositivo.",
         "clearUnsureOnHost": "Es posible que {{name}} siga guardado en {{host}}.",
-        "updateToRetry": "Actualiza Orca allí e inténtalo de nuevo."
+        "updateToRetry": "Actualiza Orca allí e inténtalo de nuevo.",
+        "savedHost": "Guardado {{host}}",
+        "removeTitle": "¿Quitar {{name}}?",
+        "removeDeletes": "Se elimina cualquier valor guardado en {{computers}}",
+        "removeOffline": "Sin conexión: {{computers}}",
+        "removeHere": "este equipo",
+        "removeMore": "{{count}} más"
       },
       "hub": {
         "general": "General",

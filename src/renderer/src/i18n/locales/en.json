@@ -3824,7 +3824,6 @@
         "descriptionShort": "Resolved on each host when a terminal or agent starts.",
         "readySummary": "{{ready}} of {{total}} ready",
         "docsLink": "Docs",
-        "targetHost": "Bindings on host",
         "checkShort": "Check",
         "emptyState": "No secrets yet",
         "hostUnsupported": "Update Orca on {{host}} to manage secrets there.",
@@ -3839,7 +3838,13 @@
         "saveUnsureOnHost": "{{name}} may not be saved on {{host}}.",
         "clearUnsureHere": "{{name}} may still be saved on this device.",
         "clearUnsureOnHost": "{{name}} may still be saved on {{host}}.",
-        "updateToRetry": "Update Orca there, then try again."
+        "updateToRetry": "Update Orca there, then try again.",
+        "savedHost": "Saved {{host}}",
+        "removeTitle": "Remove {{name}}?",
+        "removeDeletes": "Any saved value is deleted on {{computers}}",
+        "removeOffline": "Offline: {{computers}}",
+        "removeHere": "this computer",
+        "removeMore": "{{count}} more"
       },
       "hub": {
         "general": "General",

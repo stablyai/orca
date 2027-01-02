@@ -1,5 +1,6 @@
 import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
@@ -48,6 +49,7 @@ export function ProjectConfigurationSections({
       <ProjectSecretsSection
         project={project}
         yamlHooks={yamlHooks}
+        hostId={getRepoExecutionHostId(repo)}
         updateProject={updateProject}
         forceVisible={forceVisible}
       />

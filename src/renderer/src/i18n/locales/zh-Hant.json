@@ -3833,7 +3833,6 @@
         "descriptionShort": "在終端機或代理程式啟動時於各主機解析。",
         "readySummary": "{{ready}} / {{total}} 已就緒",
         "docsLink": "文件",
-        "targetHost": "主機上的繫結",
         "checkShort": "檢查",
         "emptyState": "尚無機密",
         "hostUnsupported": "請更新 {{host}} 上的 Orca，以便管理該處的機密。",
@@ -3848,7 +3847,13 @@
         "saveUnsureOnHost": "{{name}} 可能未儲存在 {{host}} 上。",
         "clearUnsureHere": "{{name}} 可能仍儲存在此裝置上。",
         "clearUnsureOnHost": "{{name}} 可能仍儲存在 {{host}} 上。",
-        "updateToRetry": "請更新該處的 Orca，然後再試一次。"
+        "updateToRetry": "請更新該處的 Orca，然後再試一次。",
+        "savedHost": "已儲存 {{host}}",
+        "removeTitle": "移除 {{name}}？",
+        "removeDeletes": "將刪除下列位置儲存的值: {{computers}}",
+        "removeOffline": "離線: {{computers}}",
+        "removeHere": "這台電腦",
+        "removeMore": "另外 {{count}} 台"
       },
       "hub": {
         "general": "一般",
