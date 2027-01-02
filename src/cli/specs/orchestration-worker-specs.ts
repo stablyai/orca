@@ -107,8 +107,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Fence one Dispatch; stop its supervised worker and its helpers'
     },
     usage:
-      'orca orchestration worker-stop --dispatch <dispatch_id> [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
+      'orca orchestration worker-stop --dispatch <dispatch_id> [--expect-run <run_id>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'expect-run', 'retry-request'],
     notes: [
       'A Dispatch created by orchestration dispatch is fenced without closing its unsupervised terminal process.',
       'A worker attached with worker-start --terminal to a terminal that start did not create is fenced and its terminal stays open; to stop it, run terminal close --terminal <handle> with the handle from worker-show.',
@@ -155,8 +155,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Fence an uncertain worker without claiming it stopped'
     },
     usage:
-      'orca orchestration worker-abandon --dispatch <dispatch_id> [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
+      'orca orchestration worker-abandon --dispatch <dispatch_id> [--expect-run <run_id>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'expect-run', 'retry-request'],
     notes: [
       'Retains all possibly-live resources and performs no process or filesystem action: a live agent keeps running and can keep changing files.',
       'To cancel a live worker, run worker-stop instead; it cannot stop a worker already abandoned. The warning names how to check that agent and stop it by hand.'
@@ -168,8 +168,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Release the terminal of one settled supervised worker',
     rootHelp: { section: 'Orchestration' },
     usage:
-      'orca orchestration worker-release --dispatch <dispatch_id> [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
+      'orca orchestration worker-release --dispatch <dispatch_id> [--expect-run <run_id>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'expect-run', 'retry-request'],
     notes: [
       'Post-completion cleanup for a settled (succeeded or failed) worker; closes only the exact coordinator-owned agent terminal of that worker.',
       'A settled Dispatch created by orchestration dispatch has no owned terminal resource and is reported retained without process action.',

@@ -20,6 +20,7 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
   {
     group: 'orchestration',
     flags: {
+      'expect-run': '--expect-run <run_id>  Refuse unless the Dispatch belongs to this Run',
       full: '--full                 Print the full record Orca returned instead of the concise view',
       from: '--from <handle>        Caller handle (optional; defaults to the current chat session or ORCA_TERMINAL_HANDLE)'
     }

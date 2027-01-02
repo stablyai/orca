@@ -1,4 +1,4 @@
-import type { CommandHandler } from '../../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
   printFullOrchestrationResult,
@@ -13,6 +13,7 @@ import {
 } from './worker-release-agent-view'
 import {
   getOptionalStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
@@ -32,6 +33,33 @@ const WORKER_TERMINAL_LIST_STATES = [
   'release_unknown',
   'released'
 ] as const
+
+async function checkedWorkerDispatch(
+  flags: HandlerContext['flags'],
+  client: HandlerContext['client']
+): Promise<string> {
+  const dispatch = getRequiredStringFlag(flags, 'dispatch')
+  const expected = getPresentNonBlankStringFlag(flags, 'expect-run')
+  if (expected === undefined) {
+    return dispatch
+  }
+
+  const { result } = await client.call('orchestration.workerShow', { dispatch })
+  const owner = result.dispatch
+  if (owner?.id !== dispatch || typeof owner.runId !== 'string' || !owner.runId.trim()) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Cannot verify --expect-run for Dispatch ${dispatch} on this host.`
+    )
+  }
+  if (owner.runId !== expected) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Dispatch ${dispatch} belongs to Run ${owner.runId}, but --expect-run specified ${expected}.`
+    )
+  }
+  return dispatch
+}
 
 const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
   const result = await callOrchestrationMutation(client, flags, 'orchestration.workerRetain', {
@@ -79,7 +107,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration deny': approvalAnswerHandler('deny'),
   'orchestration worker-stop': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.workerStop', {
-      dispatch: getRequiredStringFlag(flags, 'dispatch')
+      dispatch: await checkedWorkerDispatch(flags, client)
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
@@ -99,7 +127,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
 
   'orchestration worker-abandon': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.workerAbandon', {
-      dispatch: getRequiredStringFlag(flags, 'dispatch')
+      dispatch: await checkedWorkerDispatch(flags, client)
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, { fields: (value) => value })
@@ -114,7 +142,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
 
   'orchestration worker-release': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.workerRelease', {
-      dispatch: getRequiredStringFlag(flags, 'dispatch')
+      dispatch: await checkedWorkerDispatch(flags, client)
     })
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, WORKER_RELEASE_VIEW)
