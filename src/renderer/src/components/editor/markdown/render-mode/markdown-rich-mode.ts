@@ -18,12 +18,6 @@ import {
 } from './markdown-rich-size-limit'
 import { translate } from '@/i18n/i18n'
 import { encodeLoadedMarkdownForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
-import { createListContentColumnReader } from '../../rich-markdown/raw-source/markdown-list-content-column'
-import {
-  cutColumns,
-  LIST_ITEM_MARKERS
-} from '../../rich-markdown/lists/rich-markdown-ordered-item-dedent'
-import { expandColumns } from '../../rich-markdown/lists/rich-markdown-ordered-list-lines'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
 
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
@@ -221,55 +215,39 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
-/** Reads lines in order; whether each is a fence or fenced code, also inside a list item. */
-function createFencedLineReader(content: string): (line: string) => boolean {
-  const mayHaveListFence = /^[^\n`~]*[ \t](?:`{3}|~{3})/m.test(content)
-  let tracker = createMarkdownFenceTracker()
-  let readListColumn = createListContentColumnReader()
-  let listColumn = 0
-  let inHtmlBlock = false
-
-  return (line) => {
-    if (tracker.insideFence) {
-      const { width, rest } = cutColumns(line)
-      if ((width - listColumn < 4 && tracker.consume(rest)) || !rest || width >= listColumn) {
-        return true
-      }
-      // Leaving the list item ends its unclosed fence.
-      tracker = createMarkdownFenceTracker()
-    }
-    if (!mayHaveListFence) {
-      return tracker.consume(line)
-    }
-    listColumn = readListColumn(line)
-    const text = line.replace(LIST_ITEM_MARKERS, (markers) => ' '.repeat(expandColumns(markers)))
-    const { width, rest } = cutColumns(text)
-    inHtmlBlock = rest !== '' && (inHtmlBlock || rest.startsWith('<'))
-    if (inHtmlBlock || width < listColumn) {
-      // No list here, or this line may end it: real HTML below must never count as its code.
-      readListColumn = createListContentColumnReader()
-      listColumn = 0
-    }
-    return tracker.consume(listColumn > 0 ? cutColumns(text, listColumn).rest : line)
-  }
-}
+const INDENTED_FENCE_START = /^(?: {4}|\t)[ \t]*```/m
+// After a blank line this text is code at any list depth; in a paragraph it can hold real HTML.
+const INDENTED_FENCE =
+  /(?<=\n[ \t]*\r?\n)((?: {4}|\t)[ \t]*)(`{3,})[^`\r\n]*(?:\r?\n(?![^\r\n]*\2)(?:\1[^\r\n]*|(?!\1)[ \t]*(?![^\r\n])))*\r?\n\1\2[ \t]*(?=\r?\n|$)/y
+const TAG_OR_FENCE = /<(?!https?:)[!/?a-z]|`{3}|~{3}/i
 
 export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }
-  const isFencedLine = createFencedLineReader(content)
+  const tracker = createMarkdownFenceTracker()
   let sanitized = ''
   let lineStart = 0
+  let mayHideIndentedFence = INDENTED_FENCE_START.test(content)
+  let indentedFenceEnd = 0
 
   while (lineStart <= content.length) {
     const newlineIndex = content.indexOf('\n', lineStart)
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    const line = content.slice(lineStart, lineEnd)
-    if (!isFencedLine(line)) {
+    const wasInside = tracker.insideFence
+    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
+    if (mayHideIndentedFence && !wasInside && lineStart >= indentedFenceEnd) {
+      INDENTED_FENCE.lastIndex = lineStart
+      INDENTED_FENCE.test(content)
+      indentedFenceEnd = INDENTED_FENCE.lastIndex
+    }
+    if (!wasInside && !isFenceLine && lineStart >= indentedFenceEnd) {
+      const line = stripInlineCode(content.slice(lineStart, lineEnd))
+      // After a visible tag or fence, a later indented fence may be raw HTML or a closer.
+      mayHideIndentedFence &&= !TAG_OR_FENCE.test(line)
       // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
-      sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)
+      sanitized += line + content.slice(lineEnd, index + 1)
     } else if (index < content.length) {
       sanitized += '\n'
     }
