@@ -278,7 +278,6 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         bot,
         {
           agent: botSessionAgent(bot.agent, conversation?.provider),
-          onServer: runtime.parts.host.servesWithoutWindow(),
           sessionId: callerSessionId
         },
         ghSignIn
@@ -329,7 +328,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: hasUsableLinearAccess(await runtime.linearStatus()),
+          linear: await runtime.linearStatus().then(hasUsableLinearAccess, () => false),
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },

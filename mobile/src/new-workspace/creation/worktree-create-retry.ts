@@ -79,6 +79,8 @@ export type CreateWorktreeWithNameRetryArgs = {
   approvedSetupHash?: string
   mintMutationId?: () => string
   mintLaunchOperationId?: () => string
+  /** Saved by the caller for the first attempt, so the same create sent again can't make a second one. */
+  startId?: string
 }
 
 export async function createWorktreeWithNameRetry(
@@ -114,11 +116,15 @@ export async function createWorktreeWithNameRetry(
         error: BRANCH_CHOICE_NEEDS_NEWER_HOST
       }
     }
+    const startId = attempt === 0 ? args.startId : undefined
     // Only advertised idempotency permits replay; use one key per candidate and a new key for each collision suffix.
     const params = worktreeCreateIdempotency
-      ? { ...candidateParams, clientMutationId: mintMutationId() }
+      ? {
+          ...candidateParams,
+          clientMutationId: startId ? `worktree-create:${startId}` : mintMutationId()
+        }
       : candidateParams
-    const launchOperationId = launch?.replay ? mintLaunchOperationId() : null
+    const launchOperationId = launch?.replay ? (startId ?? mintLaunchOperationId()) : null
     const sent = await sendWorktreeCreateResilient(
       client,
       launch,

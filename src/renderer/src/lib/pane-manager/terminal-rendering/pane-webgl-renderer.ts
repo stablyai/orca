@@ -249,7 +249,7 @@ export function paneCellMeasurement(pane: ManagedPaneInternal): PaneCellMeasurem
   return canAttachPaneWebgl(pane) && !isTerminalWebglAddonLoadExhausted() ? 'pending-webgl' : 'dom'
 }
 
-export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
+function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
   // Successful fits let measurable DOM-stuck panes heal after missed reveal or transient fallback; honor actual attach-failure latches until recovery boundaries.
   if (
     !pane.webglAddon &&

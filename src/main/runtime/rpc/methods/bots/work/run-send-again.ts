@@ -66,7 +66,7 @@ type RunSendAgainDependencies = {
 // One Send again per run at a time, so two clicks or two clients read and claim in turn.
 const sending = new Map<string, Promise<void>>()
 
-export function sendRunAgain(
+function sendRunAgain(
   deps: RunSendAgainDependencies,
   input: { botId: string; sessionId: string; runId: string }
 ): Promise<{ sessionId: string }> {

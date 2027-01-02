@@ -36,11 +36,8 @@ export type TabAgentLaunchOption = {
   botChat?: { bot: Bot; agent: BotAgent }
 }
 
-/** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */
+/** Ids of a bot home's chat results. */
 export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
-
-/** Ids of model setup results; a pinned one that drops out on catalog refresh keeps Enter from moving on. */
-export const SETUP_OPTION_ID_PREFIX = 'setup:'
 
 function normalizeAgentAlias(value: string): string {
   return normalizeMatchQuery(value)
@@ -224,7 +221,7 @@ export function matchingAgentPickerLaunchOptions(
       agent: setup.entry.agent,
       label: setup.label,
       aliases: [],
-      id: `${SETUP_OPTION_ID_PREFIX}${setup.entry.agent}:${setup.model.id}:${setup.choices.options?.effort ?? ''}:${surface}`,
+      id: `setup:${setup.entry.agent}:${setup.model.id}:${setup.choices.options?.effort ?? ''}:${surface}`,
       row:
         surface === 'chat'
           ? {

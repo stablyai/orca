@@ -76,13 +76,13 @@ export function TerminalTabPaneList({
                 appStoreActions.setTabLayout(tabId, {
                   ...saved,
                   activeLeafId: leafId,
-                  expandedLeafId: saved.expandedLeafId ? leafId : null
+                  expandedLeafId: null
                 })
               }
               onActivate(tabId, leafId)
               focusPaneAfterActivation(tabId, leafId, {
-                followExpansion: true,
-                flashFocusedPane: true
+                collapseExpandedPane: true,
+                flashFocusedPane: 'preview'
               })
             }}
           />

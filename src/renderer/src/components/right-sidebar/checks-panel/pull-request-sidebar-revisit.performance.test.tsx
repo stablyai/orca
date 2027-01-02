@@ -104,6 +104,16 @@ function setupIpcHarness(opts?: { checks?: PRCheckDetail[]; comments?: PRComment
   let heldC: PromiseWithResolvers<PRComment[]> | null = null
   const [ck, cm] = [opts?.checks ?? CHECK_SAMPLE, opts?.comments ?? COMMENT_SAMPLE]
   const ok = async () => ({ ok: true as const })
+  let nextPostedId = 300
+  const nextPostedComment = (body: string, extra?: Partial<PRComment>): PRComment => {
+    nextPostedId += 1
+    const seconds = String(nextPostedId - 300).padStart(2, '0')
+    return {
+      ...makeComment(nextPostedId, 'alex', body),
+      createdAt: `2026-12-16T09:01:${seconds}Z`,
+      ...extra
+    }
+  }
   const ghApi = {
     prForBranch: vi.fn(async () => ((counts.prForBranch += 1), makePR(42))),
     enqueuePRRefresh: vi.fn(
@@ -112,6 +122,16 @@ function setupIpcHarness(opts?: { checks?: PRCheckDetail[]; comments?: PRComment
     prChecks: vi.fn(async () => ((counts.prChecks += 1), heldK?.promise ?? ck)),
     prComments: vi.fn(async () => ((counts.prComments += 1), heldC?.promise ?? cm)),
     onWorkItemMutated: vi.fn(() => () => {}),
+    addIssueComment: vi.fn(async ({ body }: { body: string }) => ({
+      ok: true as const,
+      comment: nextPostedComment(body)
+    })),
+    addPRReviewCommentReply: vi.fn(
+      async ({ body, threadId, path, line }: Partial<PRComment> & { body: string }) => ({
+        ok: true as const,
+        comment: nextPostedComment(body, { threadId, path, line })
+      })
+    ),
     updateIssueCommentBySlug: vi.fn(ok),
     deleteIssueCommentBySlug: vi.fn(ok)
   }
@@ -626,6 +646,94 @@ describe('pull request sidebar revisit panel policy', () => {
       expect([editCalls, counts.prComments]).toEqual([edits, 1])
     }
   )
+
+  it('keeps earlier comments when posting after refreshAllGitHub clears cache', async () => {
+    const threadComment: PRComment = {
+      ...COMMENT_SAMPLE[1],
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 12
+    }
+    setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
+    const obs = await mountWarm(seedOne('wt-post-after-clear'))
+    expect(commentIds(obs)).toEqual([101, 102])
+
+    act(() => useAppStore.getState().refreshAllGitHub())
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(() => obs.groups!.commentActions.handleAddPRComment('Follow-up'))
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+  })
+
+  it('merges comments posted after cache clear into an in-flight comments read', async () => {
+    const threadComment: PRComment = {
+      ...COMMENT_SAMPLE[1],
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 12
+    }
+    const initialComments = [COMMENT_SAMPLE[0], threadComment]
+    const { holdComments } = setupIpcHarness({ comments: initialComments })
+    const obs = await mountWarm(seedOne('wt-post-inflight'))
+
+    const pending = holdComments()
+    const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    act(() => useAppStore.getState().refreshAllGitHub())
+
+    await act(() => obs.groups!.commentActions.handleAddPRComment('During read'))
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    await act(async () => (pending.resolve(initialComments), await read))
+    await tick()
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    const cached = useAppStore.getState().commentsCache[cKey]
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(cached?.data?.map((c) => c.id)).toEqual([101, 102, 301, 302])
+  })
+
+  it('updates loaded empty and populated commentsCache without extending fetchedAt', async () => {
+    const { counts } = setupIpcHarness({ comments: [] })
+    const wt = seedOne('wt-post-cached')
+    const obs = await mountWarm(wt)
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    const initialEntry = useAppStore.getState().commentsCache[cKey]
+    expect(initialEntry?.data).toEqual([])
+    const initialFetchedAt = initialEntry?.fetchedAt
+
+    const baseline = { ...counts }
+    await tick(5_000)
+    await act(() => obs.groups!.commentActions.handleAddPRComment('First comment'))
+    const afterPost = useAppStore.getState().commentsCache[cKey]
+    expect(afterPost?.fetchedAt).toBe(initialFetchedAt)
+    expect(afterPost?.data?.map((c) => [c.id, c.body])).toEqual([[301, 'First comment']])
+
+    const threadComment: PRComment = {
+      ...makeComment(301, 'alex', 'First comment'),
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 4
+    }
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'First reply'))
+    const afterReply = useAppStore.getState().commentsCache[cKey]
+    expect(afterReply?.fetchedAt).toBe(initialFetchedAt)
+    expect(afterReply?.data?.map((c) => [c.id, c.body, c.threadId])).toEqual([
+      [301, 'First comment', undefined],
+      [302, 'First reply', 'thread-1']
+    ])
+
+    await leaveAndReturn(wt, obs, 50, true)
+    expectZero(counts, baseline)
+    expect(commentIds(obs)).toEqual([301, 302])
+  })
 })
 describe('pull request sidebar details revisit scale contract', () => {
   const budget = (rpc: number, run: Parameters<typeof checkReads>[1]) => () =>

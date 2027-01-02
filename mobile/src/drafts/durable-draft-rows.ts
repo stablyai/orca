@@ -38,6 +38,7 @@ export type DurableDraftRowOwner = {
 export type DurableDraftRow = {
   readonly key: string
   readonly state: () => 'pending' | 'loaded'
+  readonly readable: () => boolean
   /** Reads the row once per page; later calls wait for every earlier read and write. */
   load: (mode?: 'retry') => Promise<void>
   save: (timing: 'immediate' | 'deferred', edited?: boolean) => void
@@ -80,6 +81,7 @@ type Row = {
   steps: number
   // The one read queued or running, which every load joins.
   loading: Promise<void> | null
+  loadingIsRetry: boolean
   // Set when the row's owner closed it; runs when the row is dropped.
   onReleased: (() => void) | null
   handle: DurableDraftRow
@@ -454,20 +456,34 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     hidingQueued: false,
     steps: 0,
     loading: null,
+    loadingIsRetry: false,
     onReleased: null,
     handle: {
       key,
       state: () => row.state,
+      readable: () => row.state === 'loaded' && !row.behind,
       // Why join: an editor asks again on every keystroke while a read is stalled. A joining call
       // waits for the queue's tail, so it still settles after writes queued since that read.
       load: (mode) => {
-        if (row.loading) {
+        const retry = mode === 'retry'
+        if (
+          row.loading &&
+          (!retry || row.loadingIsRetry || row.state !== 'pending' || Date.now() >= row.retryReadAt)
+        ) {
           return row.chain
         }
-        row.loading = enqueue(row, () => load(row, mode === 'retry')).finally(() => {
-          row.loading = null
+        const joined = row.loading !== null
+        row.loadingIsRetry = retry
+        const loading = enqueue(row, () =>
+          joined && row.state !== 'pending' ? Promise.resolve() : load(row, retry)
+        ).finally(() => {
+          if (row.loading === loading) {
+            row.loading = null
+            row.loadingIsRetry = false
+          }
         })
-        return row.loading
+        row.loading = loading
+        return loading
       },
       persisted: (value, allowMemoryOnly = false) =>
         row.state === 'loaded' &&

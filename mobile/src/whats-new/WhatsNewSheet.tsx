@@ -39,7 +39,7 @@ export function WhatsNewSheet(props: {
       >
         <SheetHeader
           title={t('whatsNew.title', 'What’s new')}
-          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
         />
         <ListGroup style={{ marginTop: spacing.lg }} separatorInset={THUMB + spacing.lg * 2}>
           {LISTED.map(({ entry, announcement: { art, pages } }) => (

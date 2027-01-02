@@ -150,8 +150,9 @@ function ProjectWindowAggregateStatus({
       >
         <AgentQuestionIcon className="size-3 shrink-0" />
         <span>
-          {t('sidebar.windowMarker.aggregateNeedsYou', '{{count}} needs you', {
-            count: counts.needsYou
+          {t('sidebar.windowMarker.aggregateNeedsYou', '{{count}} need you', {
+            count: counts.needsYou,
+            defaultValue_one: '{{count}} needs you'
           })}
         </span>
       </span>

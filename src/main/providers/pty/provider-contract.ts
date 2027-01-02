@@ -1,5 +1,6 @@
 import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { SavedKittyImage } from '../../daemon/emulation/kitty-image-screens'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -79,6 +80,8 @@ export type PtySpawnOptions = {
   startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
+  /** A person wrote `command`, so the shell may keep it in its history; never set for lines Orca builds, which can hold a prompt. */
+  userWroteCommand?: true
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
   launchAgent?: TuiAgent
   /** Workspace identity also scopes local shell history. */
@@ -194,6 +197,8 @@ export type IPtyProvider = {
     id: string,
     opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  /** Images the text of the snapshot at `paintedSeq` cannot carry. */
+  getImages?: (id: string, paintedSeq?: number) => Promise<SavedKittyImage[]>
   supportsVisibleProjectionSnapshot?(id: string): boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean

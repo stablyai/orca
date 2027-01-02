@@ -346,22 +346,12 @@ export const withSessionError520 = defineFixture({
 const PROVIDER_DIAGNOSTIC =
   'Authentication required: the stored token was rejected (401). Run the agent once to refresh it.'
 
-/** Opens every Details disclosure inside, to show what it holds. */
-function openDetails(element: HTMLDivElement | null): void {
-  for (const details of element?.querySelectorAll('details') ?? []) {
-    details.open = true
-  }
-}
-
 /** A provider's own diagnostic stays under the one-line sign-in row, behind Details. */
-function WithDiagnostic({ expanded }: { expanded: boolean }) {
+function WithDiagnostic() {
   const agent = 'codex'
   const { label, account } = AGENTS[agent]
   return (
-    <div
-      ref={expanded ? openDetails : undefined}
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-5 p-3`}
-    >
+    <div className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} space-y-5 p-3`}>
       <section className="space-y-2">
         <h3 className="text-2xs font-semibold tracking-wide text-muted-foreground uppercase">
           Above composer · with a provider diagnostic
@@ -398,9 +388,14 @@ function WithDiagnostic({ expanded }: { expanded: boolean }) {
 
 export const withDiagnostic360 = defineFixture({
   width: 360,
-  render: () => <WithDiagnostic expanded={false} />
+  render: () => <WithDiagnostic />
 })
 export const withDiagnosticExpanded360 = defineFixture({
   width: 360,
-  render: () => <WithDiagnostic expanded />
+  render: () => <WithDiagnostic />,
+  interact: async (frame) => {
+    frame
+      .querySelectorAll<HTMLElement>('button[aria-expanded]')
+      .forEach((details) => details.click())
+  }
 })

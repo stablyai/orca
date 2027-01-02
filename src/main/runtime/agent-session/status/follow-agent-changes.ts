@@ -6,6 +6,7 @@ import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
+import { OutageMailRepoint } from '../../orchestration/mailbox/notifications/outage-mail-repoint'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import {
   isStatuslessClaude,
@@ -20,7 +21,14 @@ export function followAgentChanges(parts: RuntimeParts): void {
   const { agentTransitions } = agents
   const { inputs, service } = host
 
+  const outageMail = new OutageMailRepoint({
+    getDb: () => orchestration.openedDb,
+    getTerminal: (paneKey) => parts.mail.mailboxTerminals.forPaneKey(paneKey),
+    deliver: (ptyId) => parts.mail.deliverPendingMessagesForPty(ptyId)
+  })
   // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
+  agentTransitions.withLimitSwitch = (row) =>
+    outageMail.withToldFailure(parts.usageLimits.terminalUsageLimit.withLimitSwitch(row))
   agentTransitions.subscribe((change, row) =>
     parts.usageLimits.terminalUsageLimit.observe(change, row)
   )
@@ -37,6 +45,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribe((change) => workers.terminalWorkerTurnStops.observe(change))
   agentTransitions.subscribe((change) => workers.workerAutoReleaseActivity.observePane(change))
   offerMailAtStatuslessTurnEnd(parts)
+  agentTransitions.subscribe((change, row) => outageMail.observe(change, row))
 
   const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
     workers,

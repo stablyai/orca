@@ -214,10 +214,10 @@ function gitHubService(
   const isStopped = as === 'stopped' || connected?.stopped === true
   const signedIn =
     as === 'bot'
-      ? gh === 'signed-out'
+      ? gh !== 'missing'
       : connected
         ? !isStopped && gh !== 'missing'
-        : !isStopped && gh === 'signed-in'
+        : !isStopped && as !== 'none' && gh === 'signed-in'
   const signedOutGap = gh === 'signed-out' ? ghSignedOutGap(server ?? null) : GH_UNREAD
   const missingGap = shownAs ? GH_MISSING_OWN_NAME : GH_MISSING
   return {
@@ -235,11 +235,14 @@ function gitHubService(
     ...(signedIn
       ? {}
       : {
-          gap: isStopped
-            ? gitHubStopped(connected?.account)
-            : gh === 'missing'
-              ? missingGap
-              : signedOutGap
+          gap:
+            as === 'none'
+              ? "This bot can't work on GitHub on this computer yet."
+              : isStopped
+                ? gitHubStopped(connected?.account)
+                : gh === 'missing'
+                  ? missingGap
+                  : signedOutGap
         }),
     wakes: bot.github !== null
   }

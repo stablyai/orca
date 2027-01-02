@@ -16,7 +16,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import type { RelayAntigravityCapabilityCache } from './relay-antigravity-generation'
 import { PendingRelayedGenerationRegistry } from './relay-generation-cancellation'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
-import { phoneWakeFor } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
+import { phoneWakeFor } from '../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
 import { relayRefusalCode } from './relayed-access-refusal'
 

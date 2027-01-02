@@ -8,7 +8,7 @@ import { useWorktreeJumpPaletteRecentTabs } from './tabs/use-worktree-jump-palet
 import { useWorktreeJumpPaletteProjectTargets } from './workspaces/use-worktree-jump-palette-project-targets'
 import { useWorktreeJumpPaletteQuickActions } from './workspaces/use-worktree-jump-palette-quick-actions'
 import { useWorktreeJumpPaletteExtraResults } from './results/use-worktree-jump-palette-extra-results'
-import { NO_CHAT_HISTORY } from './results/palette-chat-history-placement'
+import { useWorktreeJumpPaletteChatHistory } from './results/use-worktree-jump-palette-chat-history'
 import { usePaintedChatHistory } from './results/use-painted-chat-history'
 import { useWorktreeJumpPaletteSections } from './results/use-worktree-jump-palette-sections'
 import { useWorktreeJumpPaletteListEntries } from './results/use-worktree-jump-palette-list-entries'
@@ -139,6 +139,15 @@ export function useWorktreeJumpPaletteController({
     ...openTabs,
     ...projectTargets
   })
+  const chatHistory = useWorktreeJumpPaletteChatHistory({
+    ...storeState,
+    ...localState,
+    ...filter,
+    ...worktrees,
+    ...extraResults,
+    ...openTabs,
+    scoped
+  })
   const sections = useWorktreeJumpPaletteSections({
     ...localState,
     ...filter,
@@ -148,8 +157,8 @@ export function useWorktreeJumpPaletteController({
     ...projectTargets,
     ...quickActions,
     ...extraResults,
+    ...chatHistory,
     ...taskUrl,
-    chatHistory: NO_CHAT_HISTORY,
     scoped
   })
   const botScopeEntries = useWorktreeJumpPaletteBotScopeEntries({
@@ -183,11 +192,12 @@ export function useWorktreeJumpPaletteController({
     ...taskUrl
   })
   usePaintedChatHistory(
-    NO_CHAT_HISTORY,
+    chatHistory.chatHistory,
     sections.chatPlacement,
     visible && worktrees.hasQuery && storeState.resultsReady,
-    listEntries.listEntryRenderKeys.indexOf(selectionLifecycle.commandSelectedItemId) <
-      listEntries.chatSlotEnd
+    !sections.chatPlacement.isAboveSections &&
+      listEntries.listEntryRenderKeys.indexOf(selectionLifecycle.commandSelectedItemId) <
+        listEntries.chatSlotEnd
   )
   const botScope = useWorktreeJumpPaletteBotScope({
     ...localState,
@@ -250,7 +260,7 @@ export function useWorktreeJumpPaletteController({
       recentTabs,
       projectTargets,
       quickActions,
-      extraResults,
+      chatHistory,
       sections,
       listEntries,
       selectionLifecycle

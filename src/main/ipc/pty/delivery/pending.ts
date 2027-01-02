@@ -26,7 +26,7 @@ export function pendingDataCapChars(session: PtyIpcSession): number {
   return terminalOutputBacklogCapChars(session.getSettings?.().terminalScrollbackRows)
 }
 
-export function scanDroppedMode2031Data(
+function scanDroppedMode2031Data(
   data: string,
   previous: Mode2031ReplyScanState
 ): { data: string; state: Mode2031ReplyScanState } {
@@ -40,7 +40,7 @@ export function scanDroppedMode2031Data(
   return { data: decisionData, state: result.state }
 }
 
-export function getDroppedMode2031RendererData(pending: PendingPtyData): string {
+function getDroppedMode2031RendererData(pending: PendingPtyData): string {
   const state = pending.droppedMode2031ScanState
   if (!state) {
     return pending.droppedMode2031Data ?? ''
@@ -65,7 +65,7 @@ export function makeDroppedOutputPayload(
 }
 
 /** Release DEC 2026 left open by dropped bytes so xterm need not wait for its forced-flush timeout. */
-export function getDroppedSynchronizedOutputRendererData(pending: PendingPtyData): string {
+function getDroppedSynchronizedOutputRendererData(pending: PendingPtyData): string {
   return pending.droppedSynchronizedOutputState?.active === true ? '\x1b[?2026l' : ''
 }
 
