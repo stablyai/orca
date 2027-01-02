@@ -5,6 +5,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { OrcaProfileCloudSummary } from '#shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  OrcaAccountAvatar,
+  useOrcaAccountAvatar
+} from '@/components/orca-profiles/OrcaAccountAvatar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { SettingsTooltipLabel } from '@/components/sidebar/chrome/SidebarSettingsHelpMenu'
@@ -78,6 +82,7 @@ export function AppRailAccountMenu({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud
   )
   const fallbackName = t('auto.components.settings.orcaAccount.account', 'Orca account')
+  const avatar = useOrcaAccountAvatar()
   const account = useMemo(
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),
     [signedIn, cloud, fallbackName]
@@ -122,7 +127,7 @@ export function AppRailAccountMenu({
         'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight] forced-colors:group-aria-[current=page]:border-2 forced-colors:group-aria-[current=page]:border-[Highlight]'
       )}
     >
-      {account.initial}
+      <OrcaAccountAvatar src={avatar.src}>{account.initial}</OrcaAccountAvatar>
     </span>
   ) : (
     <Settings size={APP_RAIL_ICON_SIZE} strokeWidth={APP_RAIL_ICON_STROKE_WIDTH} aria-hidden />
@@ -172,6 +177,7 @@ export function AppRailAccountMenu({
           <React.Suspense fallback={null}>
             <LazyAppRailAccountMenuContent
               account={account}
+              avatarSrc={avatar.src}
               help={help}
               milestones={milestones}
               settingsActive={settingsActive}

@@ -21,6 +21,7 @@ export function registerBackendOrcaProfilesIpcHandlers(
     (event) => resolveBackendSenderWindow(event.sender) !== null,
     {
       store: options.store,
+      canDecodeAvatar: 'checked-by-forwarder',
       beforeProfileSwitch: () => withinProfilePersistenceDeadline(settleCloudSessions),
       onRelaunchCommitted: options.services.fenceCloudForRelaunch,
       onBeforeRelaunch: async () => {

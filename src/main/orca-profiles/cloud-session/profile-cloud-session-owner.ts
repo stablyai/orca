@@ -24,6 +24,7 @@ import {
 type SessionOwnerState = {
   // Sign-in/out fences older in-flight changes.
   generation: number
+  avatar: { generation: number; pendingSignOuts: number }
   // Org changes invalidate old metadata replies, but their rotated tokens must still land.
   linkVersion: number
   issued: number
@@ -46,7 +47,14 @@ function ownerOf(profileId: string, userDataPath: string): SessionOwnerState {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   let owner = owners.get(key)
   if (!owner) {
-    owner = { generation: 0, linkVersion: 0, issued: 0, committed: 0, signedOut: false }
+    owner = {
+      generation: 0,
+      avatar: { generation: 0, pendingSignOuts: 0 },
+      linkVersion: 0,
+      issued: 0,
+      committed: 0,
+      signedOut: false
+    }
     owners.set(key, owner)
   }
   return owner
@@ -95,6 +103,27 @@ export function readCloudSession(
     return { status: 'missing', persistence: 'none' }
   }
   return readOrcaCloudSession(profileId, userDataPath)
+}
+
+// A token refresh or a failed profile switch does not replace the signed-in account.
+export function avatarSessionGeneration(profileId: string, userDataPath: string): number | null {
+  const { avatar } = ownerOf(profileId, userDataPath)
+  return avatar.pendingSignOuts ? null : avatar.generation
+}
+
+export function startAvatarSession(profileId: string, userDataPath: string): void {
+  const owner = ownerOf(profileId, userDataPath)
+  // Pending sign-outs still reference the previous login.
+  owner.avatar = { generation: owner.avatar.generation + 1, pendingSignOuts: 0 }
+}
+
+export function suspendAvatarAccess(profileId: string, userDataPath: string): () => void {
+  const { avatar } = ownerOf(profileId, userDataPath)
+  avatar.generation++
+  avatar.pendingSignOuts++
+  return () => {
+    avatar.pendingSignOuts--
+  }
 }
 
 /** Take before requests whose replies mutate the session. */
@@ -169,7 +198,9 @@ export function invalidateCloudSessionChanges(profileId: string, userDataPath: s
 
 export function signOutCloudSession(profileId: string, userDataPath: string): void {
   invalidateCloudSessionChanges(profileId, userDataPath)
-  ownerOf(profileId, userDataPath).signedOut = true
+  const owner = ownerOf(profileId, userDataPath)
+  owner.avatar.generation++
+  owner.signedOut = true
   try {
     clearOrcaCloudSession(profileId, userDataPath)
   } catch {

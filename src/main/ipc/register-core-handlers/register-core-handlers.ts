@@ -1,6 +1,6 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeImage, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
@@ -239,6 +239,7 @@ export async function registerCoreHandlers({
     }
     registerDesktopOrcaProfileHandlers(ipcMain, orcaAccount, isFullTrustUIRendererMainFrame, {
       store,
+      canDecodeAvatar: (bytes) => !nativeImage.createFromBuffer(bytes).isEmpty(),
       scheduleProfileRelaunch,
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted

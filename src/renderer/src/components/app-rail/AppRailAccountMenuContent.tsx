@@ -32,6 +32,7 @@ import {
   MilestonesMenuItemContent
 } from '@/components/sidebar/chrome/HelpMenuItems'
 import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
+import { OrcaAccountAvatar } from '@/components/orca-profiles/OrcaAccountAvatar'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
@@ -39,6 +40,7 @@ const ACCOUNT_ACTION_ROW_CLASS = 'min-h-8'
 
 export type AppRailAccountMenuContentProps = {
   account: AppRailAccount | null
+  avatarSrc: string | null
   help: HelpMenuController
   milestones: SetupMilestones | null
   settingsActive: boolean
@@ -51,6 +53,7 @@ export type AppRailAccountMenuContentProps = {
 
 export function AppRailAccountMenuContent({
   account,
+  avatarSrc,
   help,
   milestones,
   settingsActive,
@@ -88,7 +91,7 @@ export function AppRailAccountMenuContent({
     <>
       <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
         <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground">
-          {account.initial}
+          <OrcaAccountAvatar src={avatarSrc}>{account.initial}</OrcaAccountAvatar>
         </span>
       </span>
       <div className="min-w-0 py-0.5">

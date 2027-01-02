@@ -7,6 +7,7 @@ import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
+  nativeImage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents
@@ -17,6 +18,8 @@ import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
+import { ORCA_ACCOUNT_AVATAR_CHANNELS } from '#shared/backend/backend-orca-profiles-ipc-channels'
+import { accountAvatarBytes } from '../../orca-profiles/orca-account-avatar'
 import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
 import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
@@ -92,6 +95,27 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
     windowKey: entry.windowKey,
     ...(windowId !== undefined ? { windowId } : {})
   }
+}
+
+// A sender can outlive its window registration. Recheck before forwarding account data.
+function avatarRequestRefusal(
+  channel: BackendCoreIpcInvokeChannel,
+  event: IpcMainInvokeEvent,
+  hasSenderWindow: boolean,
+  args: unknown[]
+): null | false | undefined {
+  if (!hasSenderWindow || !event.senderFrame || event.sender.getType() !== 'window') {
+    return channel === 'orcaProfiles:readAvatar' || channel === 'orcaProfiles:beginAvatar'
+      ? null
+      : false
+  }
+  if (channel === 'orcaProfiles:saveAvatar') {
+    const bytes = accountAvatarBytes(args[1])
+    if (!bytes || nativeImage.createFromBuffer(bytes).isEmpty()) {
+      return false
+    }
+  }
+  return undefined
 }
 
 function sessionSaveResult(
@@ -229,6 +253,12 @@ export function createBackendCoreIpcForwarder(
     const resourceView =
       channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
+    if (ORCA_ACCOUNT_AVATAR_CHANNELS.some((name) => name === channel)) {
+      const refusal = avatarRequestRefusal(channel, event, !!senderWindow, args)
+      if (refusal !== undefined) {
+        return refusal
+      }
+    }
     if (
       channel === 'mobile:repairWindowsFirewall' &&
       (!senderWindow || !event.senderFrame || event.sender.getType() !== 'window')

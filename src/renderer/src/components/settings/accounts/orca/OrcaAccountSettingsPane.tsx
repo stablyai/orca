@@ -3,6 +3,11 @@ import { BookOpen, CircleUserRound, Files, Info, Smartphone } from 'lucide-react
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
+import {
+  OrcaAccountAvatar,
+  useOrcaAccountAvatar
+} from '@/components/orca-profiles/OrcaAccountAvatar'
+import { OrcaAccountAvatarSetting } from './OrcaAccountAvatarSetting'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -52,11 +57,13 @@ export function accountStatusCopy(
 
 /** An Orca account's row: who it is, its status line, then the row's actions. */
 export function OrcaAccountHeader({
+  avatarSrc = null,
   name,
   email,
   line,
   children
 }: {
+  avatarSrc?: string | null
   name: string | undefined
   email: string | undefined
   line: string
@@ -70,7 +77,9 @@ export function OrcaAccountHeader({
         aria-hidden
         className="flex size-11 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground"
       >
-        {initials || <CircleUserRound className="size-5" />}
+        <OrcaAccountAvatar src={avatarSrc}>
+          {initials || <CircleUserRound className="size-5" />}
+        </OrcaAccountAvatar>
       </div>
       <div className="min-w-0 grow basis-48 space-y-1">
         <p className="text-sm font-medium wrap-anywhere">
@@ -87,6 +96,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const avatar = useOrcaAccountAvatar()
   const skillsAvailable = useAppStoreKey(
     'settings',
     (settings) => settings?.skillsPageAvailable === true
@@ -128,6 +138,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
       <SettingsGroup>
         <div className="space-y-3 py-4">
           <OrcaAccountHeader
+            avatarSrc={avatar.src}
             name={authStatus?.cloud?.displayName}
             email={connected ? authStatus.cloud?.email : undefined}
             line={accountStatusCopy(authStatus?.state, authStatus?.cloud?.email, t)}
@@ -212,6 +223,14 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             </div>
           )}
         </div>
+        {avatar.version && (
+          <OrcaAccountAvatarSetting
+            key={avatar.key}
+            version={avatar.version}
+            hasAvatar={Boolean(avatar.src)}
+            disabled={signingOut}
+          />
+        )}
         {isOrcaCloudConsoleAvailable(authStatus) ? <OrcaConsoleRow /> : null}
       </SettingsGroup>
 

@@ -1,3 +1,4 @@
+import { connectedAvatarKey } from '#shared/orca-profiles/account-avatar'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { defineFixture } from '@/component-fixtures/component-fixture'
@@ -53,7 +54,30 @@ function pane(status: OrcaProfileAuthStatus, width = 720): ReturnType<typeof def
       settings: { ...getDefaultSettings('/home/mara'), skillsPageAvailable: true }
     },
     setup: () => {
-      Reflect.set(window.api, 'orcaProfiles', { authStatus: async () => status })
+      let src: string | null = null
+      let changed: (() => void) | undefined
+      const key = connectedAvatarKey(status)
+      Reflect.set(window.api, 'orcaProfiles', {
+        authStatus: async () => status,
+        readAvatar: async () => (key ? { key, version: 'fixture', src } : null),
+        beginAvatar: async () => 'selection',
+        saveAvatar: async (_id: string, value: string) => {
+          src = value
+          changed?.()
+          return true
+        },
+        resetAvatar: async () => {
+          src = null
+          changed?.()
+          return true
+        },
+        onAvatarChanged: (callback: () => void) => {
+          changed = callback
+          return () => {
+            changed = undefined
+          }
+        }
+      })
       Reflect.set(window.api, 'sharedBotHosts', {
         list: async () => ({ sharing: true, hosts: [], requests: [] }),
         onChanged: () => () => {}

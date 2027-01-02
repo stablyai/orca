@@ -32,6 +32,7 @@ import {
 } from './profile-cloud-session-store'
 import {
   loadCloudSessionOnMiss,
+  startAvatarSession,
   readCloudSession,
   restoreCloudSession,
   sessionFromExchange,
@@ -226,6 +227,7 @@ async function installExchangedSession(
     }
     committed = true
     markCloudConnectAttemptLinked(attempt)
+    startAvatarSession(profileId, userDataPath)
     if (save && persistence === 'memory-only') {
       await save
     }

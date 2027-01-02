@@ -10,6 +10,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import {
+  suspendAvatarAccess,
   invalidateCloudSessionChanges,
   loadCloudSessionOnMiss,
   readCloudSession,
@@ -169,18 +170,23 @@ export async function signOutCurrentOrcaProfile(
   const signOutEpoch = invalidateOutstandingCloudConnectAttempts()
   const active = ensureActiveOrcaProfile(userDataPath)
   const configState = getOrcaCloudAuthConfig()
-  // A superseded account change restores the old session before we revoke it.
-  const pending = pendingAccountCommit(active.profile.id, userDataPath)
-  if (pending) {
-    await pending
-  }
-  const load = loadCloudSessionOnMiss(active.profile.id, userDataPath)
-  const session = load ? await load : readCloudSession(active.profile.id, userDataPath)
-  // Fence before network I/O so in-flight refreshes cannot save after sign-out.
-  invalidateCloudSessionChanges(active.profile.id, userDataPath)
-  if (!isOrcaCloudDevAuthEnabled() && configState.configured && session?.status === 'found') {
-    await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
-    await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
+  const resumeAvatarAccess = suspendAvatarAccess(active.profile.id, userDataPath)
+  try {
+    // A superseded account change restores the old session before we revoke it.
+    const pending = pendingAccountCommit(active.profile.id, userDataPath)
+    if (pending) {
+      await pending
+    }
+    const load = loadCloudSessionOnMiss(active.profile.id, userDataPath)
+    const session = load ? await load : readCloudSession(active.profile.id, userDataPath)
+    // Fence before network I/O so in-flight refreshes cannot save after sign-out.
+    invalidateCloudSessionChanges(active.profile.id, userDataPath)
+    if (!isOrcaCloudDevAuthEnabled() && configState.configured && session?.status === 'found') {
+      await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
+      await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
+    }
+  } finally {
+    resumeAvatarAccess()
   }
   if (connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
     const current = ensureActiveOrcaProfile(userDataPath)
