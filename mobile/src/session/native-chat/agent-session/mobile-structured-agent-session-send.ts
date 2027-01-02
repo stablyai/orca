@@ -47,6 +47,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+  onSettledRefusal?: () => void
   /** The chat's computer's shared update line, for a refusal only an update fixes. */
   hostUpdate?: string
 }): Promise<MobileNativeChatSendOutcome> {
@@ -61,6 +62,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     input.onError(
       mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
     )
+    input.onSettledRefusal?.()
     return 'rejected'
   }
   // Use one operation id per Send action so separate taps cannot replay each other.
@@ -92,6 +94,9 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   }
   if (outcome.outcome === 'accepted' && result.status === 'accepted') {
     input.onAccepted?.(result.cursor)
+  }
+  if (outcome.settledRefusal) {
+    input.onSettledRefusal?.()
   }
   return outcome.outcome
 }

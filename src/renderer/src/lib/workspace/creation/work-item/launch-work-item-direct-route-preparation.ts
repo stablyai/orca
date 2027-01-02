@@ -21,6 +21,7 @@ import {
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent-routing'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RepoHostFields } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type {
@@ -89,6 +90,7 @@ function resolveDirectWorkItemTabShell(args: DirectLaunchHostArgs): string | und
 
 export async function prepareDirectWorkItemAgentLaunch(args: {
   worktreeId: string
+  executionHostId: ExecutionHostId
   worktreePath: string
   repoId: string
   agentLaunchPreferences?: LaunchWorkItemDirectArgs['agentLaunchPreferences']
@@ -145,7 +147,11 @@ export async function prepareDirectWorkItemAgentLaunch(args: {
   if (effectiveAgent) {
     // Persist the choice so ownership and removal safety see the selected agent.
     void latestStore
-      .updateWorktreeMeta(args.worktreeId, { createdWithAgent: effectiveAgent })
+      .updateWorktreeMeta(
+        args.worktreeId,
+        { createdWithAgent: effectiveAgent },
+        { executionHostId: args.executionHostId }
+      )
       .catch(() => {
         // Non-critical: activation still has the explicit startup below.
       })

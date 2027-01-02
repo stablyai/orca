@@ -2,7 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
@@ -91,6 +94,7 @@ type Chat = {
   disposition?: 'pending' | 'ended'
   continuation?: AgentJournalSnapshot['submissions'][number] | null
   wake?: () => void
+  window?: AgentJournalSnapshot
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
@@ -122,6 +126,8 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
     },
 
     journalReads: async () => ({
+      queue: async () => ({ kind: 'get', card: null }),
+      operationWindow: async () => ({ snapshot: chat.window }),
       turnContinuation: async () =>
         chat.continuation ?? (chat.refusedContinue ? chat.snapshot.submissions[1] : null),
       usageLimitSweepCut: async () => null,
@@ -213,6 +219,32 @@ it('settles a run from its own turn after a restart, by how that turn ended', as
     true
   )
   expect(failed.status).toBe('dispatch_failed')
+})
+
+it('gives a run its turn’s usage only when no other message was steered into that turn', async () => {
+  const key = (uuid: string) => agentJournalItemKey({ provider: 'claude', sessionId: 's', uuid })
+  const snapshot = chatWith(derivedId, 'success')
+  const [sent] = snapshot.submissions
+  const [turn, reply] = snapshot.items
+  sent!.providerItemId = key('prompt')
+  Object.assign(turn!.body, { startedAt: NOW, completedAt: NOW + 1_000 })
+  reply!.itemId = key('reply')
+  const steer = {
+    ...sent!,
+    clientMessageId: 'steer',
+    providerItemId: key('steer'),
+    answeredInTurn: { turnItemId: 'turn-1', via: 'steer' as const }
+  }
+  const observe = (submissions: AgentJournalSnapshot['submissions']) =>
+    observeAfterRestart({ snapshot, window: { ...snapshot, submissions }, working: false }, true)
+
+  expect((await observe([sent!])).claudeChatTurn).toMatchObject({
+    promptUuid: 'prompt',
+    replyUuid: 'reply'
+  })
+  const steered = await observe([sent!, steer])
+  expect(steered.status).toBe('completed')
+  expect(steered.claudeChatTurn).toBeUndefined()
 })
 
 // Every fake read is a microtask, so one macrotask lets the observer finish all it can do.
@@ -328,7 +360,7 @@ it('settles an overdue chat whose end arrives 300 ms after the first read says r
 it('still times out a chat that is still running when Orca restarts past the 6-hour limit', async () => {
   vi.useFakeTimers({
     now: NOW + 7 * 60 * 60 * 1000,
-    toFake: ['Date', 'setTimeout', 'clearTimeout']
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']
   })
   const chat: Chat = {
     snapshot: stillRunning(chatWith(derivedId, 'success')),
@@ -344,7 +376,10 @@ it('still times out a chat that is still running when Orca restarts past the 6-h
 })
 
 it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh one on continue', async () => {
-  vi.useFakeTimers({ now: NOW + 60_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.useFakeTimers({
+    now: NOW + 60_000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance']
+  })
   const limited = chatWith(derivedId, 'failure')
   const chat: Chat = { snapshot: limited, working: false, disposition: 'pending' }
   const seen = watch(chat)
