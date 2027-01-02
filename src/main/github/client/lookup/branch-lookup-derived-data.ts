@@ -29,7 +29,8 @@ export async function derivePRRefreshData(args: {
   if (args.includeDerivedData === false) {
     return {
       mergeable,
-      stack: undefined,
+      // Watches skip hydration, but the number lookup may already have verified the stack base.
+      stack: data.stackMetadataChecked ? data.stack : undefined,
       stackMergeMetadata: undefined,
       conflictSummary: undefined
     }

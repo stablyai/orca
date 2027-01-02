@@ -12,6 +12,7 @@ import type {
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
   GitHubPRReviewSummary,
+  GitHubPRStack,
   PRMergeableState,
   PRReviewDecision,
   ProviderCheckSummary
@@ -54,6 +55,8 @@ export type GitHubWorkItem = {
   authorAvatarUrl?: string
   branchName?: string
   baseRefName?: string
+  /** Null clears a previous stack. An omitted field means the lookup was inconclusive. */
+  stack?: GitHubPRStack | null
   // Head SHA enables cached check-run requests instead of per-row gh pr checks.
   headSha?: string
   prRepo?: GitHubRepositoryIdentity

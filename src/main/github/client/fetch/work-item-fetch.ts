@@ -16,6 +16,7 @@ import {
   type GhExecOptions
 } from './../github-exec-scope'
 import { resolvePullRequestLookupCandidates } from './../pull-request-lookup-candidates'
+import { mergeMethodsForStackLookup } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { getCachedGitHubPRStackSummary } from './../lookup/pr-stack-summary-cache'
 import {
@@ -188,7 +189,8 @@ export async function fetchPullRequestWorkItem(
         const [mergeMetadata, stack] = await Promise.all([
           detectRepositoryMergeMetadata(ownerRepo, baseRefName, ghOptions, executionScope),
           mapped.state === 'open'
-            ? getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).catch(
+            ? getCachedGitHubPRStackSummary(ownerRepo, number, ghOptions, executionScope).then(
+                (summary) => summary ?? null,
                 () => undefined
               )
             : undefined
@@ -206,6 +208,7 @@ export async function fetchPullRequestWorkItem(
             : mergeMetadata
         return {
           ...mapped,
+          ...(stack !== undefined ? { stack } : {}),
           mergeQueueRequired: mergeMetadata.mergeQueueRequired,
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
@@ -213,7 +216,14 @@ export async function fetchPullRequestWorkItem(
           ...(mergeMetadata.viewerCanMerge !== null
             ? { viewerCanMerge: mergeMetadata.viewerCanMerge }
             : {}),
-          ...(mergeMethodSettings ? { mergeMethodSettings } : {})
+          ...(mergeMethodSettings
+            ? {
+                mergeMethodSettings: mergeMethodsForStackLookup(
+                  mergeMethodSettings,
+                  stack !== undefined
+                )
+              }
+            : {})
         }
       } catch {
         return mapped

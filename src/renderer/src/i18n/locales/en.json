@@ -4020,6 +4020,14 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "git": {
+      "followGitHub": "Follow GitHub",
+      "githubMergeMethod": "Default GitHub merge method",
+      "githubMergeMethodDescription": "Use this method when the repository and target branch allow it. You can still choose another method for each pull request.",
+      "mergeSquash": "squash",
+      "mergeRebase": "rebase",
+      "mergeCommit": "merge commit"
     }
   },
   "menu": {
