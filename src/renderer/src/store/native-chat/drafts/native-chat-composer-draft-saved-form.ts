@@ -3,9 +3,14 @@ import { isNativeChatKeptPastePath } from './native-chat-image-paste'
 import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
 import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import type { DraftRecord } from './native-chat-composer-draft-memory'
-import type {
-  NativeChatComposerDraftImage,
-  StoredNativeChatComposerDraft
+import {
+  sameNativeChatComposerDraftContent,
+  sameNativeChatComposerTargetSelection
+} from './native-chat-composer-draft-comparison'
+import {
+  parseStoredNativeChatComposerDraft,
+  type NativeChatComposerDraftImage,
+  type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
 /** An image the draft names but can no longer send, so the user can attach it again. */
@@ -44,4 +49,16 @@ export function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | 
     text,
     images
   }
+}
+
+/** Each window has its own clock, so two edits can carry the same time. */
+export function stillHolds(stored: unknown, moved?: DraftRecord): boolean {
+  const [held, was] = [parseStoredNativeChatComposerDraft(stored), moved && savedForm(moved)]
+  return (
+    !!held &&
+    !!was &&
+    held.savedAt === was.savedAt &&
+    sameNativeChatComposerDraftContent(held, was) &&
+    sameNativeChatComposerTargetSelection(held.targetSelection, was.targetSelection)
+  )
 }

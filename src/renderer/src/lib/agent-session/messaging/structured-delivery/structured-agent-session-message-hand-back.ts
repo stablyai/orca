@@ -163,14 +163,14 @@ export function returnMessageToComposer(
   return appendToNativeChatComposerDraft(
     composerScopeKey,
     {
-      returnId: attachmentIdPrefix,
       text,
       images,
       ...(document ? { document } : {})
     },
     owner,
     undefined,
-    send?.independent
+    send?.independent,
+    true
   )
 }
 

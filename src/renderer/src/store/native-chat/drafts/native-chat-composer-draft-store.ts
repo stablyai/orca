@@ -1,5 +1,4 @@
 import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
-import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -40,9 +39,8 @@ import {
   samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import {
-  flushNativeChatComposerDrafts,
   persistNativeChatComposerDraft,
-  type ReturnedDraftPersist
+  setReturnedDraftAdder
 } from './native-chat-composer-draft-persistence'
 import {
   type DraftAppend,
@@ -52,6 +50,7 @@ import {
 import {
   additionMetadata,
   type NativeChatComposerDraftAddition,
+  type ReturnedDraftAddition,
   placeNativeChatComposerDraftAddition,
   withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition
@@ -113,9 +112,10 @@ export function finishNativeChatComposerSubmission(
   if (recover && draft) {
     appendToNativeChatComposerDraft(
       scopeKey,
-      { ...draft, returnId: `submission-${createNonSecureContextUuid()}` },
+      draft,
       resolveNativeChatComposerDraftOwner(scopeKey) ?? draft.owner,
       undefined,
+      true,
       true
     )
   }
@@ -128,7 +128,7 @@ export function updateNativeChatComposerDraft(
   persist: 'immediate' | 'deferred',
   append?: DraftAppend,
   position?: NativeChatDraftPosition,
-  returned?: ReturnedDraftPersist
+  returned?: ReturnedDraftAddition
 ): void {
   const scopeKey = currentDraftScope(reference)
   if (isNativeChatEditDraft(scopeKey) && !ephemeralDrafts.has(scopeKey)) {
@@ -212,7 +212,8 @@ export function updateNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return
   }
-  persistNativeChatComposerDraft(scopeKey, persist, append, returned)
+  const before = current === EMPTY_DRAFT ? undefined : current
+  persistNativeChatComposerDraft(scopeKey, persist, append, returned && { ...returned, before })
   if (!load.hydrated) {
     // Why: a window whose startup never started the load still gets its saved drafts.
     void hydrateNativeChatComposerDrafts()
@@ -225,40 +226,14 @@ export function appendToNativeChatComposerDraft(
   addition: NativeChatComposerDraftAddition,
   owner?: NativeChatComposerDraftOwner,
   position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition,
-  independent = false
+  independent = false,
+  /** A message that could not be sent: other windows with this chat open add it too. */
+  returned = false
 ): boolean {
   scopeKey = currentDraftScope(scopeKey)
-  if (
-    addition.returnId &&
-    load.hydrated &&
-    dirtyScopes.has(scopeKey) &&
-    !isNativeChatMemoryOnlyDraft(scopeKey)
-  ) {
-    flushNativeChatComposerDrafts()
-  }
   const before = records.get(scopeKey)
   const current = readNativeChatComposerDraft(scopeKey)
   const placed = placeNativeChatComposerDraftAddition(current, addition)
-  const returned: ReturnedDraftPersist | undefined = placed.returnId
-    ? {
-        before,
-        returned: {
-          id: placed.returnId,
-          addition: {
-            ...(placed.text !== undefined ? { text: placed.text } : {}),
-            ...(placed.images?.length ? { images: placed.images } : {}),
-            ...(placed.document ? { document: placed.document } : {}),
-            ...(placed.skillOrigin ? { skillOrigin: placed.skillOrigin } : {}),
-            ...(placed.pastedTextFiles ? { pastedTextFiles: placed.pastedTextFiles } : {}),
-            ...(placed.fromUser ? { fromUser: true } : {}),
-            ...(placed.before ? { before: placed.before } : {}),
-            ...(placed.fills?.length ? { fills: placed.fills } : {})
-          },
-          independent,
-          ...(owner ? { owner } : {})
-        }
-      }
-    : undefined
   const add = independent
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
@@ -287,7 +262,7 @@ export function appendToNativeChatComposerDraft(
       return merged
     },
     position?.({ text, images, document, pastedTextFiles }),
-    returned
+    returned ? { addition: placed, owner, independent } : undefined
   )
   if (text !== current.text) {
     notifyDraftAppend(scopeKey, independent ? { ...placed, independent } : placed, current)
@@ -311,6 +286,10 @@ export function appendToNativeChatComposerDraft(
     placed.launchSource ? undefined : after.owner
   )
 }
+
+setReturnedDraftAdder((scopeKey, { addition, owner, independent }) =>
+  appendToNativeChatComposerDraft(scopeKey, addition, owner, undefined, independent)
+)
 
 /** Clear only the sent draft’s unchanged portion so late acceptance cannot erase newer typing or attachments. */
 export function clearNativeChatComposerDraftIfUnchanged(

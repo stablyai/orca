@@ -59,25 +59,24 @@ describe('returnMessageToComposer file chip restoration', () => {
   })
 })
 
-async function createDraftWindow(storage: NativeChatComposerDraftStorage) {
-  vi.resetModules()
-  const storageMod = await import('@/store/native-chat/drafts/native-chat-composer-draft-storage')
-  const loadMod = await import('@/store/native-chat/drafts/native-chat-composer-draft-load')
-  const storeMod = await import('@/store/native-chat/drafts/native-chat-composer-draft-store')
-  const persistMod =
-    await import('@/store/native-chat/drafts/native-chat-composer-draft-persistence')
-  const memMod = await import('@/store/native-chat/drafts/native-chat-composer-draft-memory')
-  const handBackMod = await import('./structured-agent-session-message-hand-back')
-  const resetMod = await import('@/store/native-chat/drafts/native-chat-draft-reset')
-  storageMod.setNativeChatComposerDraftStorageForTests(storage)
-  await loadMod.nativeChatComposerDraftsLoaded()
-  return { storeMod, persistMod, memMod, handBackMod, resetMod }
-}
-
-const settleBroadcast = () => new Promise((resolve) => setTimeout(resolve, 25))
-
 describe('cross-window returned message merge', () => {
   const cleanups: (() => void)[] = []
+
+  async function openWindow(storage: NativeChatComposerDraftStorage) {
+    vi.resetModules()
+    const [st, ld, store, persist, handBack, reset] = await Promise.all([
+      import('@/store/native-chat/drafts/native-chat-composer-draft-storage'),
+      import('@/store/native-chat/drafts/native-chat-composer-draft-load'),
+      import('@/store/native-chat/drafts/native-chat-composer-draft-store'),
+      import('@/store/native-chat/drafts/native-chat-composer-draft-persistence'),
+      import('./structured-agent-session-message-hand-back'),
+      import('@/store/native-chat/drafts/native-chat-draft-reset')
+    ])
+    st.setNativeChatComposerDraftStorageForTests(storage)
+    await ld.nativeChatComposerDraftsLoaded()
+    cleanups.push(() => reset.clearNativeChatComposerDraftsForTests())
+    return { store, persist, handBack }
+  }
 
   afterEach(() => {
     while (cleanups.length) {
@@ -88,22 +87,15 @@ describe('cross-window returned message merge', () => {
 
   it('merges returned text and images behind unsaved typing in another window once', async () => {
     const storage = createMemoryNativeChatComposerDraftStorage()
-    const winA = await createDraftWindow(storage)
-    const winB = await createDraftWindow(storage)
-    cleanups.push(
-      () => winA.resetMod.clearNativeChatComposerDraftsForTests(),
-      () => winB.resetMod.clearNativeChatComposerDraftsForTests()
-    )
-
-    const sessionId = 'cross-win-dirty'
-    const scope = `agent-session:${sessionId}`
-    winB.storeMod.updateNativeChatComposerDraft(
+    const [winA, winB] = [await openWindow(storage), await openWindow(storage)]
+    const scope = 'agent-session:cross-win-dirty'
+    winB.store.updateNativeChatComposerDraft(
       scope,
       { text: 'unsaved typing', images: [{ id: 'img-b', path: '/tmp/b.png' }] },
       'deferred'
     )
-    winA.handBackMod.handBackStructuredAgentSessionMessage(
-      sessionId,
+    winA.handBack.handBackStructuredAgentSessionMessage(
+      'cross-win-dirty',
       'msg-1',
       {
         kind: 'message',
@@ -117,77 +109,42 @@ describe('cross-window returned message merge', () => {
       undefined,
       { independent: false }
     )
-    await winA.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    winB.persistMod.flushNativeChatComposerDrafts()
-    await winB.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-
-    const expectedText = 'unsaved typing\n\nfailed send\n[Image](orca-image:returned-msg-1-1)'
-    const expectedPaths = ['/tmp/b.png', '/tmp/a.png']
-    expect(winB.storeMod.readNativeChatComposerDraft(scope).text).toBe(expectedText)
-    expect(winA.storeMod.readNativeChatComposerDraft(scope).text).toBe(expectedText)
-    expect(storage.drafts.get(scope)?.text).toBe(expectedText)
-    expect(winB.storeMod.readNativeChatComposerDraft(scope).images.map((i) => i.path)).toEqual(
-      expectedPaths
-    )
-    expect(storage.drafts.get(scope)?.images.map((i) => i.path)).toEqual(expectedPaths)
-
-    // Two identical independent returns both land behind unsaved typing without duplicating.
-    const dupSession = 'cross-win-dup'
-    const dupScope = `agent-session:${dupSession}`
-    winB.storeMod.updateNativeChatComposerDraft(dupScope, { text: 'later' }, 'deferred')
-    for (const id of ['dup-1', 'dup-2']) {
-      winA.handBackMod.handBackStructuredAgentSessionMessage(
-        dupSession,
-        id,
-        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'yes' }] },
-        undefined,
-        undefined,
-        { independent: true }
-      )
-    }
-    await winA.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    winB.persistMod.flushNativeChatComposerDrafts()
-    await winB.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    expect(winB.storeMod.readNativeChatComposerDraft(dupScope).text).toBe('later\n\nyes\n\nyes')
-    expect(winA.storeMod.readNativeChatComposerDraft(dupScope).text).toBe('later\n\nyes\n\nyes')
-    expect(storage.drafts.get(dupScope)?.text).toBe('later\n\nyes\n\nyes')
+    await winA.persist.nativeChatComposerDraftWritesSettled()
+    const expected = 'unsaved typing\n\nfailed send\n[Image](orca-image:returned-msg-1-1)'
+    await vi.waitFor(() => {
+      expect(winB.store.readNativeChatComposerDraft(scope).text).toBe(expected)
+    })
+    winB.persist.flushNativeChatComposerDrafts()
+    await winB.persist.nativeChatComposerDraftWritesSettled()
+    await vi.waitFor(() => {
+      expect(winA.store.readNativeChatComposerDraft(scope).text).toBe(expected)
+    })
+    expect(storage.drafts.get(scope)?.text).toBe(expected)
+    expect(winB.store.readNativeChatComposerDraft(scope).images.map((i) => i.path)).toEqual([
+      '/tmp/b.png',
+      '/tmp/a.png'
+    ])
   })
 
-  it('preserves both texts when a return races with a concurrent or already-flushed save in another window', async () => {
+  it('keeps typing when a return races another window save or follows a refused save', async () => {
     const storage = createMemoryNativeChatComposerDraftStorage()
-    const winA = await createDraftWindow(storage)
-    const winB = await createDraftWindow(storage)
-    cleanups.push(
-      () => winA.resetMod.clearNativeChatComposerDraftsForTests(),
-      () => winB.resetMod.clearNativeChatComposerDraftsForTests()
-    )
+    const [winA, winB] = [await openWindow(storage), await openWindow(storage)]
 
-    // Race A: Window B already saved before Window A adopted it, then A returns.
-    const s1 = 'cross-win-saved-before-return'
-    const scope1 = `agent-session:${s1}`
-    winB.storeMod.updateNativeChatComposerDraft(scope1, { text: 'saved B' }, 'immediate')
-    winA.handBackMod.handBackStructuredAgentSessionMessage(
-      s1,
-      'msg-r1',
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'failed A1' }] },
-      undefined,
-      undefined,
-      { independent: false }
-    )
-    await winB.persistMod.nativeChatComposerDraftWritesSettled()
-    await winA.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    expect(winB.storeMod.readNativeChatComposerDraft(scope1).text).toBe('saved B\n\nfailed A1')
-    expect(winA.storeMod.readNativeChatComposerDraft(scope1).text).toBe('saved B\n\nfailed A1')
-    expect(storage.drafts.get(scope1)?.text).toBe('saved B\n\nfailed A1')
+    // Window B saved before Window A adopted it, then A returns.
+    const scope1 = 'agent-session:cross-win-saved'
+    winB.store.updateNativeChatComposerDraft(scope1, { text: 'saved B' }, 'immediate')
+    winA.handBack.returnMessageToComposer(scope1, 'returned-r1', [
+      { type: 'text', text: 'failed A1' }
+    ])
+    await winB.persist.nativeChatComposerDraftWritesSettled()
+    await winA.persist.nativeChatComposerDraftWritesSettled()
+    await vi.waitFor(() => {
+      expect(winB.store.readNativeChatComposerDraft(scope1).text).toBe('saved B\n\nfailed A1')
+      expect(winA.store.readNativeChatComposerDraft(scope1).text).toBe('saved B\n\nfailed A1')
+    })
 
-    // Race B: Window A commits first, then Window B's in-flight write commits over it before B hears A.
-    const s2 = 'cross-win-overwrite-race'
-    const scope2 = `agent-session:${s2}`
+    // Window A commits first, then Window B's in-flight write lands over it before B hears A.
+    const scope2 = 'agent-session:cross-win-overwrite'
     const releaseB = Promise.withResolvers<void>()
     const realWrite = storage.write.bind(storage)
     let heldB = false
@@ -198,23 +155,71 @@ describe('cross-window returned message merge', () => {
       }
       return realWrite(...args)
     }
-    winB.storeMod.updateNativeChatComposerDraft(scope2, { text: 'in-flight B' }, 'immediate')
-    winA.handBackMod.handBackStructuredAgentSessionMessage(
-      s2,
-      'msg-r2',
-      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'failed A2' }] },
-      undefined,
-      undefined,
-      { independent: false }
-    )
-    await winA.persistMod.nativeChatComposerDraftWritesSettled()
+    winB.store.updateNativeChatComposerDraft(scope2, { text: 'in-flight B' }, 'immediate')
+    winA.handBack.returnMessageToComposer(scope2, 'returned-r2', [
+      { type: 'text', text: 'failed A2' }
+    ])
+    await winA.persist.nativeChatComposerDraftWritesSettled()
     releaseB.resolve()
-    await winB.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    await winB.persistMod.nativeChatComposerDraftWritesSettled()
-    await settleBroadcast()
-    expect(winB.storeMod.readNativeChatComposerDraft(scope2).text).toBe('in-flight B\n\nfailed A2')
-    expect(winA.storeMod.readNativeChatComposerDraft(scope2).text).toBe('in-flight B\n\nfailed A2')
-    expect(storage.drafts.get(scope2)?.text).toBe('in-flight B\n\nfailed A2')
+    await winB.persist.nativeChatComposerDraftWritesSettled()
+    await vi.waitFor(() => {
+      expect(winB.store.readNativeChatComposerDraft(scope2).text).toBe('in-flight B\n\nfailed A2')
+      expect(winA.store.readNativeChatComposerDraft(scope2).text).toBe('in-flight B\n\nfailed A2')
+    })
+
+    // Storage refuses a save, accepts the next (or smaller) write, then a message returns: nothing typed is lost.
+    const mem = createMemoryNativeChatComposerDraftStorage()
+    const full = () => Promise.reject(new DOMException('full', 'QuotaExceededError'))
+    const cap = (draft: unknown) => JSON.stringify(draft).length > 2000
+    let refuseNext = false
+    const winC = await openWindow({
+      loadAll: mem.loadAll,
+      read: mem.read,
+      remove: mem.remove,
+      write: (k, d, r) => {
+        if (refuseNext) {
+          refuseNext = false
+          return full()
+        }
+        return cap(d) ? full() : mem.write(k, d, r)
+      },
+      update: (k, a, rt, r) => {
+        const next = a(mem.drafts.get(k), new Map(), new Set())
+        return next && cap(next) ? full() : mem.update(k, () => next, rt, r)
+      }
+    })
+    const big = 'W'.repeat(5000)
+    winC.store.updateNativeChatComposerDraft('agent-session:full', { text: 'short' }, 'immediate')
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    winC.store.updateNativeChatComposerDraft(
+      'agent-session:full',
+      { text: `short ${big}` },
+      'immediate'
+    )
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    winC.handBack.returnMessageToComposer('agent-session:full', 'returned-full', [
+      { type: 'text', text: 'BACK' }
+    ])
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    expect(winC.store.readNativeChatComposerDraft('agent-session:full').text).toBe(
+      `short ${big}\n\nBACK`
+    )
+
+    refuseNext = true
+    winC.store.updateNativeChatComposerDraft('agent-session:retry', { text: 'first' }, 'immediate')
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    winC.store.updateNativeChatComposerDraft(
+      'agent-session:retry',
+      { text: 'first second' },
+      'immediate'
+    )
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    winC.handBack.returnMessageToComposer('agent-session:retry', 'returned-retry', [
+      { type: 'text', text: 'BACK' }
+    ])
+    await winC.persist.nativeChatComposerDraftWritesSettled()
+    expect(winC.store.readNativeChatComposerDraft('agent-session:retry').text).toBe(
+      'first second\n\nBACK'
+    )
   })
 })

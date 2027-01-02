@@ -4,6 +4,7 @@ import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, appendPromptDocumentText } from './native-chat-prompt-document-text'
 import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
 import { isLoneStructuredAgentSessionConversationCommand } from '#shared/agent-session/view/structured-agent-session-composer'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
@@ -45,8 +46,20 @@ export type NativeChatComposerDraftAddition = {
   readonly before?: string
   /** Placeholders the images with their ids fill; see `placeNativeChatComposerDraftAddition`. */
   readonly fills?: readonly string[]
-  /** Unique to one returned message, so another window with unsaved typing merges it once. */
-  readonly returnId?: string
+}
+
+/** A returned message, so a window with unsaved typing adds it instead of saving over it. */
+export type ReturnedDraftAddition = {
+  readonly addition: NativeChatComposerDraftAddition
+  readonly owner?: NativeChatComposerDraftOwner
+  readonly independent: boolean
+  readonly savedAt?: number
+}
+
+export function isReturnedDraftAddition(value: unknown): value is ReturnedDraftAddition {
+  return (
+    isPlainRecord(value) && isPlainRecord(value.addition) && typeof value.independent === 'boolean'
+  )
 }
 
 export function additionMetadata(

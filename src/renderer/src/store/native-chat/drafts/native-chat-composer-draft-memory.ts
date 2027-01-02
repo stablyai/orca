@@ -33,6 +33,8 @@ export type UnconfirmedDraftChange = {
   readonly at: number
   readonly retire?: ReadonlyMap<string, CopiedPaneDraft>
   readonly transfer?: { id: string; previous?: UnconfirmedDraftChange }
+  /** Adds a returned message behind whatever is saved. */
+  readonly adds?: boolean
 }
 
 export const records = new Map<string, DraftRecord>()
