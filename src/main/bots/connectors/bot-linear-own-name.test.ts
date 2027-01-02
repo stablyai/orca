@@ -1,5 +1,6 @@
 // A bot no Linear account is connected for must never work through its owner's Linear unnoticed.
 import { mkdtempSync, rmSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,7 +46,11 @@ vi.mock('../../runtime/rpc/orchestration/callers/orchestration-session-caller', 
 const { clearWorkspaceLogin, keepConnectedLinearLogin } =
   await import('../../linear/accounts/linear-login-store')
 const { saveLoginEnd } = await import('../../linear/accounts/linear-workspace-registry')
-const { clearToken } = await import('../../linear/accounts/linear-token-store')
+const { clearToken, saveWorkspaceToken } = await import('../../linear/accounts/linear-token-store')
+const { getLegacyViewerPath, LEGACY_WORKSPACE_ID } =
+  await import('../../linear/accounts/linear-credential-paths')
+const { forgetLegacyViewer } = await import('../../linear/accounts/linear-legacy-viewer-store')
+const { getStatus } = await import('../../linear/accounts/linear-account-client')
 const { insertStartingDispatchContextRow } =
   await import('../../runtime/orchestration/db/dispatch-row-writer')
 const { structuredWorkerProcessIncarnation } =
@@ -523,6 +528,19 @@ it('reads where the bot was woken, not in the workspace its owner has selected',
   expect(await readsIn()).toBeUndefined()
   await signInTo(ACME.workspaceId)
   expect(await readsIn()).toBe('org-1')
+  // An old key of the same organization may be somebody else's: it never comes before her own sign-in.
+  await writeFile(
+    getLegacyViewerPath(),
+    JSON.stringify({ displayName: 'Old', organizationName: 'Acme', organizationId: 'org-1' })
+  )
+  await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'old-key')
+  forgetLegacyViewer()
+  expect((await getStatus()).workspaces?.[0]).toMatchObject({ id: LEGACY_WORKSPACE_ID })
+  expect(await readsIn()).toBe('org-1')
+  await saveLoginEnd(ACME.workspaceId, true)
+  await clearWorkspaceLogin(ACME.workspaceId)
+  expect(await readsIn()).toBeUndefined()
+  await signInTo(ACME.workspaceId)
   expect(await readsIn('org-3')).toBe('org-3')
   expect(await readsIn('all')).toBe('all')
   expect(await readsIn(undefined, WORKER)).toBeUndefined()

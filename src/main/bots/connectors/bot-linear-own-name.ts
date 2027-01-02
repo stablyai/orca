@@ -125,15 +125,8 @@ export async function inBotsLinearWorkspace<T extends { workspaceId?: string }>(
   const link =
     links.find(({ workspaceId }) => workspaceId === caller?.wokenIn) ??
     (links.length === 1 ? links[0] : undefined)
-  if (!link) {
-    return params
-  }
-  const { workspaces = [] } = await getStatus()
-  // An older sign-in has an id of its own.
-  const signedIn = workspaces.find(
-    (one) => !one.credentialError && [one.id, one.organizationId].includes(link.workspaceId)
-  )
-  return signedIn ? { ...params, workspaceId: signedIn.id } : params
+  const signIn = link ? await readLinearSignIn(link.workspaceId) : null
+  return signIn && !signIn.stopped ? { ...params, workspaceId: signIn.id } : params
 }
 
 /** The bot a command works for, where the cloud has its own name on; null for anybody else. */
