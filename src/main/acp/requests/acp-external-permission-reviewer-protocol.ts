@@ -9,6 +9,7 @@ import {
   type ExternalPermissionReviewerSettings
 } from '#shared/settings/external-permission-reviewer-settings'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import { isDegradedAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import * as workerApproval from './acp-antigravity-worker-orchestration-approval'
@@ -17,7 +18,7 @@ import type { ExternalPermissionReviewScriptPreview } from './acp-external-permi
 
 export const MAX_CONSECUTIVE_REVIEWER_DENIALS = 3
 export const MAX_SESSION_REVIEWER_DENIALS = 20
-export const EXTERNAL_PERMISSION_REVIEW_TIMEOUT_MS = 30_000
+export const EXTERNAL_PERMISSION_REVIEW_TIMEOUT_MS = 45_000
 export const MAX_RAW_INPUT_CHARS = 64_000
 export const MAX_TITLE_CHARS = 500
 
@@ -67,8 +68,7 @@ const reviewResponseSchema = lazyZodSchema(() =>
   })
 )
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+export { isPlainRecord as isRecord }
 
 export function readConsistentBooleanField(
   rawInput: Record<string, unknown>,
@@ -89,7 +89,9 @@ export function readConsistentBooleanField(
 }
 
 export const hasSecurityWarningMetadata = (request: RequestPermissionRequest): boolean =>
-  request.options.some((option) => isRecord(option._meta) && 'agy.security.warning' in option._meta)
+  request.options.some(
+    (option) => isPlainRecord(option._meta) && 'agy.security.warning' in option._meta
+  )
 
 function canonicalizeJsonValue(
   value: unknown,
@@ -168,6 +170,98 @@ export function serializeExactInput(rawInput: unknown): string | null {
   }
 }
 
+const BOUNDED_EDIT_CONTENT_KEYS: ReadonlySet<string> = new Set([
+  'content',
+  'Content',
+  'CodeContent',
+  'ReplacementContent',
+  'TargetContent',
+  'new_string',
+  'old_string',
+  'newText',
+  'oldText',
+  'patch',
+  'diff'
+])
+const MAX_BOUNDED_EDIT_CONTENT_CHARS = 8_000
+const BOUNDED_EDIT_HEAD_CHARS = 4_000
+const BOUNDED_EDIT_TAIL_CHARS = 2_000
+
+function sliceTail(text: string, limit: number): string {
+  if (text.length <= limit) {
+    return text
+  }
+  let start = text.length - limit
+  const code = text.charCodeAt(start)
+  // Advance past a trailing low surrogate so slicing never produces an unpaired code unit.
+  if (code >= 0xdc00 && code <= 0xdfff && start + 1 < text.length) {
+    start += 1
+  }
+  return text.slice(start)
+}
+
+function boundEditContentFields(value: unknown, depth: number): unknown {
+  if (depth > 3 || !isPlainRecord(value)) {
+    return value
+  }
+  const copy: Record<string, unknown> = Object.create(null)
+  for (const [key, entry] of Object.entries(value)) {
+    if (
+      BOUNDED_EDIT_CONTENT_KEYS.has(key) &&
+      typeof entry === 'string' &&
+      entry.length > MAX_BOUNDED_EDIT_CONTENT_CHARS
+    ) {
+      copy[key] = {
+        truncated: true,
+        totalChars: entry.length,
+        head: sliceAtCodeUnitLimit(entry, BOUNDED_EDIT_HEAD_CHARS),
+        tail: sliceTail(entry, BOUNDED_EDIT_TAIL_CHARS)
+      }
+    } else if (isPlainRecord(entry)) {
+      copy[key] = boundEditContentFields(entry, depth + 1)
+    } else {
+      copy[key] = entry
+    }
+  }
+  return copy
+}
+
+/** True for Antigravity Auto-mode `default_fallback` and built-in `default_grant` escalations (never `effective_grant`, `policy`, `hook`, or unannotated triggers). */
+export function isAntigravityExternalReviewableEscalation(
+  request: RequestPermissionRequest
+): boolean {
+  if (workerApproval.isAntigravityAutoReviewEscalation(request)) {
+    return true
+  }
+  const meta = request._meta
+  if (
+    !isPlainRecord(meta) ||
+    !isPlainRecord(meta.antigravity) ||
+    !isPlainRecord(meta.antigravity.autoReview)
+  ) {
+    return false
+  }
+  const { autoReview } = meta.antigravity
+  if (autoReview.mode !== 'auto' || autoReview.decision !== 'escalated') {
+    return false
+  }
+  return isPlainRecord(autoReview.trigger) && autoReview.trigger.type === 'default_grant'
+}
+
+/** Exact JSON for all tools; for oversized `edit` requests only, keeps metadata/paths exact while previewing large content fields. */
+export function serializeReviewToolInput(
+  toolCall: RequestPermissionRequest['toolCall']
+): string | null {
+  const exact = serializeExactInput(toolCall.rawInput)
+  if (exact !== null) {
+    return exact
+  }
+  if (toolCall.kind !== 'edit' || !isPlainRecord(toolCall.rawInput)) {
+    return null
+  }
+  return serializeExactInput(boundEditContentFields(toolCall.rawInput, 0))
+}
+
 /** Fail-closed gate deciding whether an ACP permission request may be evaluated by the external reviewer. */
 export function isExternalPermissionReviewEligible(input: {
   settings: ExternalPermissionReviewerSettings | undefined
@@ -200,7 +294,7 @@ export function isExternalPermissionReviewEligible(input: {
     (!title && !name) ||
     toolCall.rawInput === undefined ||
     toolCall.rawInput === null ||
-    serializeExactInput(toolCall.rawInput) === null
+    serializeReviewToolInput(toolCall) === null
   ) {
     return null
   }
@@ -229,14 +323,11 @@ export function isExternalPermissionReviewEligible(input: {
   ) {
     return null
   }
-  // For agents with native Auto (e.g. Antigravity), only review confirmed Auto default_fallback escalations.
+  // For agents with native Auto (e.g. Antigravity), review confirmed Auto default_fallback and default_grant escalations.
   if (input.permission !== 'auto' || input.runningPermission !== 'auto') {
     return null
   }
-  if (
-    input.agent === 'antigravity' &&
-    !workerApproval.isAntigravityAutoReviewEscalation(input.request)
-  ) {
+  if (input.agent === 'antigravity' && !isAntigravityExternalReviewableEscalation(input.request)) {
     return null
   }
   return normalized

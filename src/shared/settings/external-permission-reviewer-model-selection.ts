@@ -16,6 +16,12 @@ const DYNAMIC_DEFAULT_FALLBACK_AGENTS: ReadonlySet<TuiAgent> = new Set([
   'jcode'
 ])
 
+const DEFAULT_LOW_THINKING_AGENTS: ReadonlySet<TuiAgent> = new Set([
+  'codex',
+  'claude',
+  'antigravity'
+])
+
 const STATIC_FAST_FALLBACK_MODEL_BY_AGENT: Partial<Record<TuiAgent, string>> = {
   claude: 'haiku',
   amp: 'rush',
@@ -123,7 +129,9 @@ export function resolveExternalPermissionReviewerSelection(input: {
 
   const explicitThinking = input.explicitThinkingLevel?.trim()
   const thinkingLevel =
-    explicitThinking || pickDefaultExternalPermissionReviewerThinkingLevel(modelMeta)
+    explicitThinking ||
+    pickDefaultExternalPermissionReviewerThinkingLevel(modelMeta) ||
+    (DEFAULT_LOW_THINKING_AGENTS.has(input.agentId) ? 'low' : undefined)
 
   return { model, modelMeta, thinkingLevel }
 }

@@ -91,6 +91,7 @@ describe('acpStructuredPermissionHandler external permission reviewer boundary',
           _context: unknown,
           _options?: {
             decoratePresentation?: (presentation: AcpRequestPresentation) => AcpRequestPresentation
+            onCommitted?: (response: { kind: string; optionId?: string }) => void
           }
         ) => PROMPTED
       )
@@ -515,8 +516,60 @@ describe('acpStructuredPermissionHandler external permission reviewer boundary',
     }
     expect(await handler(makeRequest({ toolCallId: 'call_d_trip' }), context)).toEqual(PROMPTED)
     expect(promptsStub.handle).toHaveBeenCalledTimes(1)
+    const tripOptions = promptsStub.handle.mock.calls[0]?.[3]
+    expect(tripOptions?.decoratePresentation).toBeDefined()
+    const tripPresentation = tripOptions!.decoratePresentation!({
+      body: {
+        kind: 'approval',
+        title: 'Run command',
+        detail: null,
+        options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+        resolution: {
+          state: 'pending',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
+      },
+      reply: () => ({ outcome: { outcome: 'cancelled' } })
+    })
+    expect(
+      tripPresentation.body.kind === 'approval' && tripPresentation.body.decisionReason
+    ).toContain('External reviewer (Codex) blocked: Blocked')
 
-    // New user prompt resets consecutiveDenials so the next turn is reviewed autonomously again.
+    // After the circuit breaker is already tripped, subsequent escalations carry an explicit pause note.
+    expect(await handler(makeRequest({ toolCallId: 'call_d_paused' }), context)).toEqual(PROMPTED)
+    const pausedOptions = promptsStub.handle.mock.calls[1]?.[3]
+    const pausedPresentation = pausedOptions!.decoratePresentation!({
+      body: {
+        kind: 'approval',
+        title: 'Run command',
+        detail: null,
+        options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+        resolution: {
+          state: 'pending',
+          selectedOptionId: null,
+          resolvedBy: null,
+          resolvedAt: null
+        }
+      },
+      reply: () => ({ outcome: { outcome: 'cancelled' } })
+    })
+    expect(
+      pausedPresentation.body.kind === 'approval' && pausedPresentation.body.decisionReason
+    ).toContain('paused after repeated denials')
+
+    // Manual approval commits a trusted approval entry and resets consecutiveDenials for subsequent calls.
+    pausedOptions?.onCommitted?.({ kind: 'option', optionId: 'allow' })
+    expect(child.reviewContext.snapshot().recentUserMessages.at(-1)).toContain(
+      '[User manually approved]'
+    )
+    review.mockResolvedValueOnce({ decision: 'approve', reason: 'Authorized after manual allow' })
+    expect(await handler(makeRequest({ toolCallId: 'call_after_manual_allow' }), context)).toEqual(
+      ALLOW
+    )
+
+    // Re-trip? Also verify direct user prompt reset still works cleanly.
     child.reviewContext.recordUserMessage({
       kind: 'message',
       role: 'user',

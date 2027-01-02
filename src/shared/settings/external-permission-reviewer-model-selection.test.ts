@@ -83,14 +83,14 @@ describe('external permission reviewer default model selection', () => {
       }).model
     ).toBe('haiku')
 
-    expect(
-      resolveExternalPermissionReviewerSelection({
-        agentId: 'codex',
-        listing: null,
-        availableModels: [],
-        fallbackDefaultModelId: 'gpt-5.6-terra'
-      }).model
-    ).toBe('default')
+    const defaultCodex = resolveExternalPermissionReviewerSelection({
+      agentId: 'codex',
+      listing: null,
+      availableModels: [],
+      fallbackDefaultModelId: 'gpt-5.6-terra'
+    })
+    expect(defaultCodex.model).toBe('default')
+    expect(defaultCodex.thinkingLevel).toBe('low')
 
     expect(
       resolveExternalPermissionReviewerSelection({

@@ -138,6 +138,34 @@ export function createAcpExternalPermissionReviewGate(
     if (!reviewerSettings) {
       if (!initialSettings?.enabled) {
         state = null
+      } else if (
+        state.consecutiveDenials >= MAX_CONSECUTIVE_REVIEWER_DENIALS ||
+        state.sessionDenials >= MAX_SESSION_REVIEWER_DENIALS
+      ) {
+        const cappedSettings = isExternalPermissionReviewEligible({
+          settings: initialSettings,
+          agent: activeChild.spec.agent,
+          permission: activeChild.permission,
+          runningPermission: activeRunning,
+          latestPick: acpLatestPermissionPick(activeChild),
+          inPlanMode: activeInPlanMode,
+          request: input.request,
+          isDialectRequest: input.isDialectRequest(),
+          isSubagent,
+          consecutiveDenials: 0,
+          sessionDenials: 0
+        })
+        if (cappedSettings) {
+          return {
+            kind: 'escalated',
+            decision: 'escalate',
+            reviewerAgent: cappedSettings.agentId,
+            reason:
+              state.sessionDenials >= MAX_SESSION_REVIEWER_DENIALS
+                ? 'External reviewer paused after reaching the session denial limit; review manually.'
+                : 'External reviewer paused after repeated denials; approve or reply to resume.'
+          }
+        }
       }
       return null
     }

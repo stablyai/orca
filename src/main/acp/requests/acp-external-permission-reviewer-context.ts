@@ -1,11 +1,16 @@
 // Tracks trusted direct human prompts and compact, output-free recent tool metadata for external permission review.
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalQuestionItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import {
   extractDirectUserMessageText,
+  formatAnsweredQuestionForReview,
   MAX_RECENT_USER_MESSAGES,
   mergeSavedAndLiveUserMessages,
   normalizeReviewUserText,
@@ -19,7 +24,8 @@ const MAX_ACTION_TITLE_CHARS = 160
 const MAX_TARGET_PATH_CHARS = 260
 const MAX_PATHS_PER_ACTION = 4
 const MAX_RECENT_WRITTEN_PATHS = 16
-const MAX_ASSISTANT_MESSAGE_CHARS = 1_200
+const MAX_ASSISTANT_MESSAGE_CHARS = 4_000
+const SHORT_CONFIRMATION_MAX_CHARS = 60
 
 const PATH_INPUT_KEYS = [
   'Path',
@@ -63,6 +69,7 @@ export type ExternalPermissionReviewContext = {
   recentUserMessages: readonly string[]
   recentActions: readonly ExternalPermissionReviewRecentAction[]
   recentWrittenPaths: readonly string[]
+  approvedPlanMessage?: string
   lastAssistantMessage?: string
   scratchFolder?: string
 }
@@ -127,6 +134,7 @@ export class AcpExternalPermissionReviewContextTracker {
   private readonly deniedToolCallIds = new Set<string>()
   private readonly writtenPaths: string[] = []
   private savedLastAssistantMessage: string | undefined
+  private pinnedPlanAssistantText: string | undefined
   private previousLiveAssistantText = ''
   private liveAssistantText = ''
   private liveAssistantStreaming = false
@@ -214,6 +222,45 @@ export class AcpExternalPermissionReviewContextTracker {
     )
   }
 
+  private currentAssistantProposal(): string | undefined {
+    const text =
+      this.liveAssistantText.replace(/\r\n/gu, '\n').trim() ||
+      this.previousLiveAssistantText ||
+      this.savedLastAssistantMessage
+    return text || undefined
+  }
+
+  private pushLiveUserMessage(text: string): void {
+    this.firstLiveUserMessage ??= text
+    this.liveUserMessages.push(text)
+    if (this.liveUserMessages.length > MAX_RECENT_USER_MESSAGES) {
+      this.liveUserMessages.shift()
+    }
+  }
+
+  recordQuestionAnswer(body: AgentJournalQuestionItem, response: AgentSessionPromptResponse): void {
+    const text = formatAnsweredQuestionForReview(body, response)
+    if (!text) {
+      return
+    }
+    const proposal = this.currentAssistantProposal()
+    if (proposal) {
+      this.pinnedPlanAssistantText = proposal
+    }
+    this._userMessageEpoch += 1
+    this.liveAssistantStreaming = false
+    this.pushLiveUserMessage(text)
+  }
+
+  recordManualApproval(toolLabel: string): void {
+    const text = normalizeReviewUserText(`[User manually approved] ${toolLabel}`)
+    if (!text) {
+      return
+    }
+    this._userMessageEpoch += 1
+    this.pushLiveUserMessage(text)
+  }
+
   recordUserMessage(
     body: AgentJournalMessageItem,
     prependedContext?: AgentSessionPrependedContext
@@ -222,14 +269,18 @@ export class AcpExternalPermissionReviewContextTracker {
     if (!text) {
       return
     }
+    if (text.length >= SHORT_CONFIRMATION_MAX_CHARS) {
+      this.pinnedPlanAssistantText = undefined
+    } else {
+      const proposal = this.currentAssistantProposal()
+      if (proposal) {
+        this.pinnedPlanAssistantText = proposal
+      }
+    }
     this._userMessageEpoch += 1
     // Keep the previous assistant message visible to short confirmations until the next assistant reply streams.
     this.liveAssistantStreaming = false
-    this.firstLiveUserMessage ??= text
-    this.liveUserMessages.push(text)
-    if (this.liveUserMessages.length > MAX_RECENT_USER_MESSAGES) {
-      this.liveUserMessages.shift()
-    }
+    this.pushLiveUserMessage(text)
   }
 
   observeToolUpdate(
@@ -335,6 +386,9 @@ export class AcpExternalPermissionReviewContextTracker {
       recentUserMessages,
       recentActions: recentActions.slice(-MAX_SNAPSHOT_ACTIONS),
       recentWrittenPaths: [...this.writtenPaths],
+      ...(this.pinnedPlanAssistantText && this.pinnedPlanAssistantText !== lastAssistantMessage
+        ? { approvedPlanMessage: this.pinnedPlanAssistantText }
+        : {}),
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
       ...(scratchFolder ? { scratchFolder } : {})
     }

@@ -12,6 +12,7 @@ import {
 import { resolveExternalPermissionReviewerSelection } from '#shared/settings/external-permission-reviewer-model-selection'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 import {
+  getDiscoveredModels,
   getFreshAccountModelListing,
   getTextGenerationModels
 } from '#shared/source-control/ai/settings/source-control-ai-model-selection'
@@ -68,12 +69,16 @@ function resolveReviewerModelAndThinking(
     settings?.sourceControlAi,
     settings?.commitMessageAi
   )
-  const listing = getFreshAccountModelListing(
+  const freshListing = getFreshAccountModelListing(
     source,
     settings?.commitMessageAi,
     LOCAL_COMMIT_MESSAGE_HOST_KEY,
     agentId
   )
+  const discovered = freshListing
+    ? null
+    : getDiscoveredModels(source, settings?.commitMessageAi, LOCAL_COMMIT_MESSAGE_HOST_KEY, agentId)
+  const listing = freshListing ?? (discovered && discovered.length > 0 ? discovered : null)
   const availableModels =
     listing ??
     getTextGenerationModels(

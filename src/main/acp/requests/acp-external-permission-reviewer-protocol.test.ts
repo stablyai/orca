@@ -7,6 +7,7 @@ import { externalPermissionReviewCacheKey } from './acp-external-permission-revi
 import { AcpExternalPermissionReviewContextTracker } from './acp-external-permission-reviewer-context'
 import {
   extractDirectUserMessageText,
+  formatAnsweredQuestionForReview,
   readSavedUserMessagesFromJournal
 } from './acp-external-permission-reviewer-journal'
 import { buildExternalPermissionReviewPrompt } from './acp-external-permission-reviewer-prompt'
@@ -720,5 +721,86 @@ describe('external permission reviewer protocol', () => {
         consecutiveDenials: 0
       })
     ).toBeNull()
+  })
+
+  it('formats answered questions and pins approvedPlanMessage across assistant streaming chunks', async () => {
+    const questionBody = {
+      kind: 'question' as const,
+      question: 'Which cleanup groups should run on home.server?',
+      options: [
+        { id: 'g1', label: '(Recommended) Group 1: dead DR containers' },
+        { id: 'g2', label: 'Group 2: idle Ekotrah volumes' }
+      ],
+      questions: [
+        {
+          id: 'cleanup',
+          question: 'Which cleanup groups should run on home.server?',
+          multiSelect: true,
+          options: [
+            { id: 'g1', label: '(Recommended) Group 1: dead DR containers' },
+            { id: 'g2', label: 'Group 2: idle Ekotrah volumes' }
+          ],
+          freeTextQuestionId: 'cleanup'
+        }
+      ],
+      resolution: {
+        state: 'resolved' as const,
+        selectedOptionId: null,
+        answers: [
+          { questionId: 'cleanup', optionIds: ['g1', 'g2'], other: 'trim journal to 500M' }
+        ],
+        resolvedBy: 'desktop',
+        resolvedAt: 100
+      }
+    }
+    const formatted = formatAnsweredQuestionForReview(questionBody)
+    expect(formatted).toBe(
+      '[Answered question] Which cleanup groups should run on home.server?: (Recommended) Group 1: dead DR containers, Group 2: idle Ekotrah volumes, trim journal to 500M'
+    )
+
+    const saved = await readSavedUserMessagesFromJournal(
+      {
+        visitItems: async (filter, visit) => {
+          expect(filter.kinds).toEqual(['message', 'question'])
+          visit('m1', 1, {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'Inspect home.server disk usage.' }]
+          })
+          visit('q1', 2, questionBody)
+        }
+      },
+      new AbortController().signal
+    )
+    expect(saved).toEqual(['Inspect home.server disk usage.', formatted])
+
+    const tracker = new AcpExternalPermissionReviewContextTracker()
+    tracker.observeAssistantChunk(
+      'Plan: Group 1 removes dr-monolith-* containers and dr-elk-logstash; Group 2 deletes idle Ekotrah volumes.'
+    )
+    tracker.recordQuestionAnswer(questionBody, {
+      kind: 'answers',
+      answers: [{ questionId: 'cleanup', optionIds: ['g1'] }]
+    })
+    tracker.observeAssistantChunk(
+      'Running step 2/7 on home.server now and verifying remaining containers before completing cleanup.'
+    )
+    const snap = tracker.snapshot()
+    expect(snap.recentUserMessages[0]).toContain('[Answered question]')
+    expect(snap.approvedPlanMessage).toContain('dr-monolith-*')
+
+    const prompt = buildExternalPermissionReviewPrompt({
+      agent: 'antigravity',
+      cwd: '/workspace/vps',
+      request: makeRequest({
+        kind: 'execute',
+        title: "ssh home.server 'sudo docker rm -f dr-monolith-ws-1'",
+        rawInput: { CommandLine: "ssh home.server 'sudo docker rm -f dr-monolith-ws-1'" }
+      }),
+      context: snap
+    })
+    expect(prompt).toContain('approvedPlanMessage')
+    expect(prompt).toContain('[Answered question]')
+    expect(prompt).toContain('dr-monolith-*')
   })
 })
