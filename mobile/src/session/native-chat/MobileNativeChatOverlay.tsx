@@ -241,6 +241,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       hostName,
       view: 'chat' as const,
+      ...(agent ? { agent } : {}),
       ...(agentName ? { agentName } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -266,6 +267,7 @@ export function MobileNativeChatOverlayContent({
     }),
     [
       hostName,
+      agent,
       agentName,
       continuation,
       onClearSendError,
