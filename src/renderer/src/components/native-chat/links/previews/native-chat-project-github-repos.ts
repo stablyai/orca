@@ -72,7 +72,7 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
     let chatSource: GitHubRepoReference | undefined
     const answers = new Map<Repo, string | null | undefined>()
     const earlyChecks = new Map<Repo, Promise<boolean>>()
-    let publication = 0
+    let latest: GitHubProjectReferences | undefined
     let remaining = visible.length + 1
     let complete = true
     const candidates: GitHubRepoReference[] = []
@@ -100,13 +100,13 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
       }
       const settled = remaining === 0
       const projects = { repos: candidates.slice(), owner, complete: settled && complete }
-      const current = ++publication
+      latest = projects
       // Either the chat owner or a target can change while another host answers.
       if (answers.size > 1 && candidates.some((r) => !r.host)) {
         const same = await Promise.all(
           Array.from(answers, ([project, key]) => {
             if (key === undefined) {
-              return true
+              return Promise.resolve(true)
             }
             const prior = !settled && project !== chat && earlyChecks.get(project)
             if (prior) {
@@ -117,7 +117,7 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
             return check
           })
         )
-        if (cancelled || current !== publication) {
+        if (cancelled || latest !== projects) {
           return
         }
         if (same.includes(false)) {
