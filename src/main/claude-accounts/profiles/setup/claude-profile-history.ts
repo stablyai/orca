@@ -33,7 +33,8 @@ const HISTORY_ENTRY_RE = new RegExp(
 
 export function claudeProfileHistoryKind(
   name: string,
-  entry: { isSymbolicLink: () => boolean; isFile: () => boolean; nlink: number }
+  entry: { isSymbolicLink: () => boolean },
+  isSharedHistoryLink = false
 ): 'private' | 'link' | null {
   if (!HISTORY_ENTRY_RE.test(name)) {
     return null
@@ -41,7 +42,7 @@ export function claudeProfileHistoryKind(
   const link =
     entry.isSymbolicLink() ||
     name === 'history.jsonl.orca-profile-link' ||
-    (name === 'history.jsonl' && entry.isFile() && entry.nlink > 1)
+    (name === 'history.jsonl' && isSharedHistoryLink)
   return link ? 'link' : 'private'
 }
 

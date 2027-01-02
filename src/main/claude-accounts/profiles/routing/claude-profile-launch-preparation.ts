@@ -12,6 +12,7 @@ import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
 import type { ClaudeProfileRouter, ClaudeProfileRouterSettings } from './claude-profile-router'
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
@@ -55,6 +56,7 @@ function createAccountRemovalLock() {
       dataRoot: string,
       accountId: string,
       keepHistory: boolean,
+      sharedHistory: string,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ) {
@@ -63,7 +65,7 @@ function createAccountRemovalLock() {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          return await removeClaudeAccountFolder(dataRoot, accountId, keepHistory)
+          return await removeClaudeAccountFolder(dataRoot, accountId, keepHistory, sharedHistory)
         } finally {
           homesCache.invalidateAccountHomes()
         }
@@ -106,6 +108,7 @@ export class ClaudeProfileSetup {
       this.args.dataRoot,
       accountId,
       Boolean(this.router.savedAccount(accountId)),
+      join(this.router.systemDefaultHome(), 'history.jsonl'),
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
       this.homesCache
     )

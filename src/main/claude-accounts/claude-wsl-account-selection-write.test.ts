@@ -517,6 +517,73 @@ ${spec.script}`
     })
   })
 
+  it('reports WSL deletion failures, treats history link records as links, and cleans up late temporary credentials', async () => {
+    await select('b')
+    const unsaved = homeOf('unsaved-link-record')
+    mkdirSync(unsaved, { recursive: true })
+    writeFileSync(join(unsaved, 'history.jsonl.orca-profile-link'), '1:2\n')
+    await service.removeAccountFolder('unsaved-link-record', target())
+    expect(existsSync(join(profilesDir(), 'unsaved-link-record'))).toBe(false)
+
+    const savedHome = homeOf('a')
+    mkdirSync(savedHome, { recursive: true })
+    writeFileSync(join(savedHome, 'history.jsonl.orca-profile-link'), '1:2\n')
+    writeFileSync(join(savedHome, 'trigger.tmp'), 'x')
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'a')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() { command rm "$@"; case "$*" in *trigger.tmp*) printf 'late-tok' > "$writer_home/.credentials.json.tmp.1234" ;; esac; }
+${spec.script}`
+      })
+    })
+    await removalService().removeAccount('a')
+    expect(existsSync(join(savedHome, '.credentials.json.tmp.1234'))).toBe(false)
+    expect(existsSync(join(savedHome, 'history.jsonl.orca-profile-link'))).toBe(true)
+    expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+      result: 'no_private_history'
+    })
+
+    if (process.getuid?.() !== 0) {
+      wsl.track.mockClear()
+      wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+      const lockedHome = homeOf('b')
+      mkdirSync(lockedHome, { recursive: true })
+      writeFileSync(join(lockedHome, 'settings.json'), '{}')
+      const accounts = removalService()
+      chmodSync(lockedHome, 0o500)
+      try {
+        const result = await accounts.removeAccount('b')
+        expect(result.accounts.map(({ id }) => id)).toEqual(['a'])
+        expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+          result: 'cleanup_failed'
+        })
+      } finally {
+        chmodSync(lockedHome, 0o700)
+      }
+
+      wsl.track.mockClear()
+      const lockedReauth = join(profilesDir(), 'a', '.reauth-locked')
+      mkdirSync(lockedReauth, { recursive: true })
+      writeFileSync(join(lockedReauth, '.credentials.json.tmp.5678'), 'locked-tok')
+      chmodSync(lockedReauth, 0o500)
+      try {
+        await expect(accounts.removeAccount('a')).rejects.toThrow('delete')
+        expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a'])
+        expect(wsl.track).toHaveBeenCalledWith('claude_account_removed', {
+          result: 'cleanup_failed'
+        })
+      } finally {
+        chmodSync(lockedReauth, 0o700)
+      }
+      await accounts.removeAccount('a')
+      expect(existsSync(join(lockedReauth, '.credentials.json.tmp.5678'))).toBe(false)
+    }
+  })
+
   it('reaches the distro although its host is given the account at the same moment', async () => {
     const hostWrote = Promise.withResolvers<void>()
     wsl.run.mockImplementationOnce((spec: WslSpec) => runInGuest(spec, hostWrote.promise))

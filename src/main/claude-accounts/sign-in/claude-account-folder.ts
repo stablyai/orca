@@ -1,6 +1,6 @@
 import { removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, statSync, type BigIntStats } from 'node:fs'
 import { lstat, readdir, rm, rmdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -264,7 +264,8 @@ async function readObservedLogin(
 export async function removeClaudeAccountFolder(
   dataRoot: string,
   accountId: string,
-  keepHistory: boolean
+  keepHistory: boolean,
+  sharedHistory?: string
 ): Promise<'no_private_history' | 'private_history_kept'> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
@@ -274,6 +275,13 @@ export async function removeClaudeAccountFolder(
   let failure: unknown
   const failed = (error: unknown) => {
     failure ??= error
+  }
+  const historyKind = async (name: string, entry: BigIntStats) => {
+    const s =
+      name === 'history.jsonl' && sharedHistory && entry.isFile() && entry.nlink > 1n
+        ? await stat(sharedHistory, { bigint: true }).catch(() => null)
+        : null
+    return claudeProfileHistoryKind(name, entry, s?.dev === entry.dev && s?.ino === entry.ino)
   }
   await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
 
@@ -296,8 +304,8 @@ export async function removeClaudeAccountFolder(
   // A running Claude reopens its transcript by path. Never descend into links, including junctions.
   async function remove(path: string, inHome = false): Promise<boolean> {
     try {
-      const entry = await lstat(path)
-      const kind = inHome ? claudeProfileHistoryKind(basename(path), entry) : null
+      const entry = await lstat(path, { bigint: true })
+      const kind = inHome ? await historyKind(basename(path), entry) : null
       if (kind === 'private' || (kind === 'link' && keepHistory)) {
         return true
       }
@@ -362,18 +370,23 @@ export async function removeClaudeAccountFolder(
     ) {
       continue
     }
-    await lstat(join(dir, '.credentials.json')).then(
-      () => failed(new Error('The Claude login remains in the account folder.')),
-      (e: unknown) => !isDefinitiveAbsence(e) && failed(e)
-    )
-    for (const item of dir === home ? await readdir(home).catch((): string[] => []) : []) {
-      const info = await lstat(join(home, item)).catch(() => null)
-      if (info && claudeProfileHistoryKind(item, info) === 'private') {
-        privateHistoryKept = true
-        break
+    for (const item of await readdir(dir).catch((e: unknown): string[] => {
+      if (!isDefinitiveAbsence(e)) {
+        failed(e)
+      }
+      return []
+    })) {
+      const cred = item === '.credentials.json' || item.startsWith('.credentials.json.')
+      if (cred && (item === '.credentials.json' || (await remove(join(dir, item))))) {
+        failed(new Error('The Claude login remains in the account folder.'))
+      } else if (!cred && dir === home && !privateHistoryKept) {
+        const info = await lstat(join(home, item), { bigint: true }).catch(() => null)
+        privateHistoryKept = Boolean(info && (await historyKind(item, info)) === 'private')
       }
     }
+    await rmdir(dir).catch(() => {})
   }
+  await rmdir(folder).catch(() => {})
   if (failure) {
     throw failure
   }

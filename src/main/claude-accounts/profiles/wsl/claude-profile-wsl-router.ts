@@ -44,9 +44,10 @@ import {
 
 const LOGIN_REMAINS = 'login'
 const PRIVATE_HISTORY_KEPT = 'private_history_kept'
+const CLEANUP_FAILED = 'cleanup_failed'
 const REMOVE_SAVED_PROFILE = `
-home="$1/home"
-if [ -L "$1" ] || [ ! -d "$1" ]; then [ ! -L "$1" ] && [ ! -e "$1" ] || rm -f -- "$1"; exit 0; fi
+home="$1/home"; failed=0; login=0
+if [ -L "$1" ] || [ ! -d "$1" ]; then [ ! -L "$1" ] && [ ! -e "$1" ] || rm -f -- "$1" || echo ${CLEANUP_FAILED}; exit 0; fi
 kept() {
   case "$1" in
     ${[...CLAUDE_PROFILE_HISTORY_DIRS, 'history.jsonl', 'history.jsonl.orca-profile-*', ...CLAUDE_PROFILE_HISTORY_DIRS.map((d) => `${d}${MERGE_PENDING_SUFFIX}`)].join('|')}) return 0 ;;
@@ -54,33 +55,33 @@ kept() {
     *) return 1 ;;
   esac
 }
+del() { if [ -L "$1" ]; then rm -f -- "$1"; else rm -rf -- "$1"; fi || failed=1; }
 for dir in "$home" "$1"/.reauth-*; do
   [ ! -L "$dir" ] && [ -d "$dir" ] || continue
-  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json"
+  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json" || failed=1
 done
-if [ -L "$home" ] || { [ -e "$home" ] && [ ! -d "$home" ]; }; then rm -f -- "$home"
+if [ -L "$home" ] || { [ -e "$home" ] && [ ! -d "$home" ]; }; then rm -f -- "$home" || failed=1
 elif [ -d "$home" ]; then
   for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do
-    [ -e "$e" ] || [ -L "$e" ] || continue
-    if kept "\${e##*/}"; then [ -L "$e" ] && [ "$2" != 1 ] && rm -f -- "$e"
-    elif [ -L "$e" ]; then rm -f -- "$e"; else rm -rf -- "$e"; fi
+    [ -e "$e" ] || [ -L "$e" ] || continue; n=\${e##*/}
+    if kept "$n"; then [ "$2" != 1 ] && { [ -L "$e" ] || [ "$n" = history.jsonl.orca-profile-link ]; } && del "$e"
+    else del "$e"; fi
   done
   rmdir -- "$home" 2>/dev/null || true
 fi
-for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-  [ -e "$e" ] || [ -L "$e" ] || continue
-  [ "$e" = "$home" ] && continue
-  if [ -L "$e" ]; then rm -f -- "$e"; else rm -rf -- "$e"; fi
-done
+for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$e" ] || [ -L "$e" ] || continue; [ "$e" != "$home" ] && del "$e"; done
 rmdir -- "$1" 2>/dev/null || true
 for dir in "$home" "$1"/.reauth-*; do
   [ ! -L "$dir" ] && [ -d "$dir" ] || continue
-  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
+  [ -r "$dir" ] || { failed=1; login=1; continue; }
+  { [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; } && login=1
+  for tmp in "$dir"/.credentials.json.*; do [ -e "$tmp" ] || [ -L "$tmp" ] || continue; del "$tmp"; { [ -e "$tmp" ] || [ -L "$tmp" ]; } && login=1; done
+  rmdir -- "$dir" 2>/dev/null || true
 done
+rmdir -- "$1" 2>/dev/null || true
+[ "$login" = 1 ] && echo ${LOGIN_REMAINS}; [ "$failed" = 1 ] && echo ${CLEANUP_FAILED}
 if [ ! -L "$home" ] && [ -d "$home" ]; then
-  for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do
-    [ -e "$e" ] && [ ! -L "$e" ] && kept "\${e##*/}" && { echo ${PRIVATE_HISTORY_KEPT}; break; }
-  done
+  for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "\${e##*/}" != history.jsonl.orca-profile-link ] && kept "\${e##*/}" && { echo ${PRIVATE_HISTORY_KEPT}; break; }; done
 fi
 exit 0`
 
@@ -336,7 +337,11 @@ export class ClaudeWslProfileRouter {
     if (saved && markers.has(LOGIN_REMAINS)) {
       throw new Error('The Claude login remains in the WSL account folder.')
     }
-    return markers.has(PRIVATE_HISTORY_KEPT) ? 'private_history_kept' : 'no_private_history'
+    return markers.has(CLEANUP_FAILED)
+      ? 'cleanup_failed'
+      : markers.has(PRIVATE_HISTORY_KEPT)
+        ? 'private_history_kept'
+        : 'no_private_history'
   }
 
   /** Falling back would run the wrong account. */

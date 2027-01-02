@@ -2,6 +2,7 @@ import {
   appendFileSync,
   chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -422,6 +423,82 @@ it('keeps a folder created late during cleanup and keeps the row when a login co
   expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
     result: 'cleanup_failed'
   })
+})
+
+it('deletes late temporary credential files in home and reauth folders and keeps the row if deletion fails', async () => {
+  const { service, home, settings } = savedAccounts([{}, { email: 'b@example.test' }])
+  const trigger = join(home('0'), 'cache-link')
+  writeLogin(home('0'), 'a@example.test')
+  symlinkSync(join(dirname(home('0')), 'nowhere'), trigger)
+  const reauthDir = join(dirname(home('0')), '.reauth-late')
+  hooks.afterUnlink = (path) => {
+    if (path === trigger) {
+      writeFileSync(join(home('0'), '.credentials.json.tmp.12345678'), 'late-token')
+      mkdirSync(reauthDir, { recursive: true })
+      writeFileSync(join(reauthDir, '.credentials.json.tmp.87654321'), 'late-reauth-token')
+    }
+  }
+  await service.removeAccount('0')
+  expect(existsSync(join(home('0'), '.credentials.json.tmp.12345678'))).toBe(false)
+  expect(existsSync(join(reauthDir, '.credentials.json.tmp.87654321'))).toBe(false)
+  expect(existsSync(dirname(home('0')))).toBe(false)
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'no_private_history'
+  })
+
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    hooks.track.mockClear()
+    const trigger2 = join(home('1'), 'cache-link')
+    writeLogin(home('1'), 'b@example.test')
+    symlinkSync(join(dirname(home('1')), 'nowhere'), trigger2)
+    const lockedReauth = join(dirname(home('1')), '.reauth-locked')
+    hooks.afterUnlink = (path) => {
+      if (path === trigger2) {
+        mkdirSync(lockedReauth, { recursive: true })
+        writeFileSync(join(lockedReauth, '.credentials.json.tmp.99999999'), 'locked-token')
+        chmodSync(lockedReauth, 0o500)
+      }
+    }
+    try {
+      await expect(service.removeAccount('1')).rejects.toThrow('delete')
+      expect(settings().claudeManagedAccounts.map(({ id }) => id)).toEqual(['1'])
+      expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+        result: 'cleanup_failed'
+      })
+    } finally {
+      if (existsSync(lockedReauth)) {
+        chmodSync(lockedReauth, 0o700)
+      }
+    }
+    hooks.afterUnlink = undefined
+    await service.removeAccount('1')
+    expect(existsSync(join(lockedReauth, '.credentials.json.tmp.99999999'))).toBe(false)
+    expect(settings().claudeManagedAccounts).toEqual([])
+  }
+})
+
+it('removes a cancelled-add history.jsonl hard link only when it is still the shared file', async () => {
+  const { service, home, router } = savedAccounts([])
+  const sharedDir = router.systemDefaultHome()
+  mkdirSync(sharedDir, { recursive: true })
+  const sharedHistory = join(sharedDir, 'history.jsonl')
+  writeFileSync(sharedHistory, 'shared-prompt\n')
+
+  const sharedLinked = home('cancelled-hardlink-shared')
+  mkdirSync(sharedLinked, { recursive: true })
+  linkSync(sharedHistory, join(sharedLinked, 'history.jsonl'))
+  writeFileSync(join(sharedLinked, 'history.jsonl.orca-profile-link'), 'link-record\n')
+  await service.cancelSignIn({ accountId: 'cancelled-hardlink-shared', runtime: 'host' })
+  expect(existsSync(dirname(sharedLinked))).toBe(false)
+  expect(readFileSync(sharedHistory, 'utf8')).toBe('shared-prompt\n')
+
+  const localHardlink = home('cancelled-hardlink-private')
+  mkdirSync(localHardlink, { recursive: true })
+  const unrelatedBackup = join(sharedDir, 'other-history.jsonl')
+  writeFileSync(unrelatedBackup, 'private-prompt\n')
+  linkSync(unrelatedBackup, join(localHardlink, 'history.jsonl'))
+  await service.cancelSignIn({ accountId: 'cancelled-hardlink-private', runtime: 'host' })
+  expect(readFileSync(join(localHardlink, 'history.jsonl'), 'utf8')).toBe('private-prompt\n')
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
