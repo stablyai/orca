@@ -127,3 +127,28 @@ it('checks hourly for regular stable, keeps 6h when delayed or offering, and sti
     u.schedule.clear()
   }
 })
+it.each([1, 6])(
+  'wakes for a held release exactly %ih away, whatever was checked since',
+  (hours) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100 * HOUR)
+    const { u } = makeHarness({ state: 'idle' }, Date.now(), 7)
+    const runSpy = vi.spyOn(u.checks, 'runInBackground').mockReturnValue(true)
+    const attemptId = u.check.beginInBackground()
+    const availableAt = new Date(Date.now() + hours * HOUR - 5 * 60_000).toISOString()
+    u.check.recordDelayedUpdate({
+      version: '1.6.0',
+      releasedAt: availableAt,
+      availableAt,
+      delayDays: 7
+    })
+    u.results.settleHeld(attemptId)
+    expect(u.schedule.isRetryBackoffActive()).toBe(false)
+    vi.advanceTimersByTime((hours * HOUR) / 2)
+    u.schedule.recordCompletedCheck()
+    vi.advanceTimersByTime((hours * HOUR) / 2 - 1)
+    expect(runSpy).toHaveBeenCalledTimes(0)
+    vi.advanceTimersByTime(1)
+    expect(runSpy).toHaveBeenCalledTimes(1)
+  }
+)

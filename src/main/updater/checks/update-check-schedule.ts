@@ -87,7 +87,7 @@ export class UpdateCheckSchedule {
     this.teamPolicyCheckPending = false
   }
 
-  scheduleIn(delayMs: number, options?: { isRetry?: boolean }): void {
+  scheduleIn(delayMs: number, options?: { isRetry?: boolean; isRoutine?: boolean }): void {
     if (!this.updater.settings.areBackgroundChecksEnabled()) {
       this.clear()
       return
@@ -101,11 +101,12 @@ export class UpdateCheckSchedule {
         MAX_AUTO_UPDATE_RETRY_INTERVAL_MS
       )
       this.consecutiveRetries += 1
-    } else if (delayMs === AUTO_UPDATE_CHECK_INTERVAL_MS) {
+    } else if (delayMs === AUTO_UPDATE_CHECK_INTERVAL_MS && options?.isRoutine !== false) {
       effectiveDelayMs = this.routineCheckIntervalMs()
     }
     const isRoutine =
       !this.teamPolicyCheckPending &&
+      options?.isRoutine !== false &&
       (options?.isRetry === false || delayMs === AUTO_UPDATE_CHECK_INTERVAL_MS)
     if (this.teamPolicyCheckPending) {
       effectiveDelayMs = Math.min(effectiveDelayMs, TEAM_POLICY_CHECK_RETRY_MS)
