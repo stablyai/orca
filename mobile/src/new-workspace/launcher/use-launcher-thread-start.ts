@@ -162,7 +162,7 @@ export function useLauncherThreadStart(args: {
         return
       }
       if (spentStartId) {
-        releaseLauncherStartId(args.draftKey, spentStartId)
+        await releaseLauncherStartId(args.draftKey, spentStartId)
       }
       if (result.kind === 'failed') {
         // Uncertain is not a failure to retry: sending again could start a second one.
