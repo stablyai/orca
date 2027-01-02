@@ -4,21 +4,22 @@ import type React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Worktree } from '#shared/worktree/types'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
-  const shown: { description?: React.ReactNode } = {}
+  const shown: { card?: React.ReactNode } = {}
   return {
     shown,
     dismiss: vi.fn(),
-    show: (_title: string, options: { description?: React.ReactNode }) => {
-      shown.description = options.description
+    show: (renderCard: () => React.ReactNode) => {
+      shown.card = renderCard()
     }
   }
 })
 vi.mock('sonner', () => ({
-  toast: { error: sonner.show, info: sonner.show, dismiss: sonner.dismiss }
+  toast: { custom: sonner.show, info: vi.fn(), dismiss: sonner.dismiss }
 }))
 
 afterEach(() => {
@@ -46,7 +47,7 @@ it('never force deletes a replacement that took the refused workspace path', asy
     }
   })
   await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local', checkoutId: null }, 'w3')
-  render(<>{sonner.shown.description}</>)
+  render(<TooltipProvider>{sonner.shown.card}</TooltipProvider>)
   expect(sonner.dismiss).not.toHaveBeenCalled()
 
   act(() =>
