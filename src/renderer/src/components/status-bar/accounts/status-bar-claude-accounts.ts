@@ -107,7 +107,7 @@ export function getClaudeStatusActiveId(
   return result.kind === 'selected' ? result.accountId : undefined
 }
 
-function getClaudeStatusAccountsForTarget(
+export function getClaudeStatusAccountsForTarget(
   state: ClaudeRateLimitAccountsState,
   target: CodexStatusRuntimeTarget
 ): ClaudeStatusAccount[] {

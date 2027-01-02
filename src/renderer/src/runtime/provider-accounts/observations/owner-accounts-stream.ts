@@ -51,6 +51,7 @@ export type OwnerAccountsState = {
 
 type Stream = {
   state: OwnerAccountsState | null
+  observationRevision: number
   live: boolean
   listeners: Set<() => void>
   close: () => void
@@ -125,6 +126,7 @@ function notifyPauseChange(environmentId: string, previous: PausedAccountLookup 
 
 function publish(environmentId: string, stream: Stream, state: OwnerAccountsState): void {
   const previous = readObservedOwnerPausedAccounts(environmentId)
+  stream.observationRevision += 1
   stream.state = state
   stream.live = state.failure === null && state.snapshot !== null
   rememberCachedState(environmentId, state)
@@ -250,6 +252,7 @@ export function subscribeOwnerAccounts(environmentId: string, listener: () => vo
   if (!stream) {
     stream = {
       state: readCachedState(environmentId),
+      observationRevision: 0,
       live: false,
       listeners: new Set(),
       close: () => {}
@@ -280,11 +283,21 @@ export function readOwnerAccounts(environmentId: string): OwnerAccountsState | n
   return streams.get(environmentId)?.state ?? readCachedState(environmentId)
 }
 
-/** One host's live stream; a forced refresh compares it to tell whether it outlived that stream. */
-export type OwnerAccountsStreamToken = Stream
+/** Each connection installs a new close function. Pause changes leave the observation current. */
+export type OwnerAccountsStreamToken = Pick<Stream, 'close' | 'observationRevision'>
 
 export function currentOwnerAccountsStream(environmentId: string): OwnerAccountsStreamToken | null {
-  return streams.get(environmentId) ?? null
+  const stream = streams.get(environmentId)
+  return stream ? { close: stream.close, observationRevision: stream.observationRevision } : null
+}
+
+/** Follow-up work must use the latest live observation from the connection that started the read. */
+export function currentOwnerRefreshSnapshot(
+  environmentId: string,
+  startedOn: OwnerAccountsStreamToken | null
+): ProviderAccountsSnapshot | null {
+  const stream = streams.get(environmentId)
+  return stream?.live && stream.close === startedOn?.close ? (stream.state?.snapshot ?? null) : null
 }
 
 /**
@@ -297,7 +310,12 @@ export function applyOwnerAccountsSnapshot(
   startedOn: OwnerAccountsStreamToken | null
 ): void {
   const stream = streams.get(environmentId)
-  if (stream && stream === startedOn) {
+  if (
+    stream &&
+    startedOn &&
+    stream.close === startedOn.close &&
+    stream.observationRevision === startedOn.observationRevision
+  ) {
     publish(
       environmentId,
       stream,

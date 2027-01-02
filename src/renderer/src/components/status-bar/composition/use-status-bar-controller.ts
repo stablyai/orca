@@ -8,16 +8,12 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
-  isAntigravityStatusBarItemAvailable,
-  isStatusBarItemAvailable,
-  isZcodeStatusBarItemAvailable
-} from './status-bar-agent-gating'
-import {
   buildStatusBarUsageSettings,
-  getVisibleUsageProvider,
   isAnyUsageProviderFetching,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
+import { isStatusBarItemAvailable } from './status-bar-agent-gating'
+import { selectRosterProviders } from './status-bar-roster-providers'
 import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
@@ -31,7 +27,6 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
-import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -113,58 +108,21 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isWslOwner: remoteOwner?.wslDistro !== undefined,
     detectedAgentIds
   })
-  const visibleUsage = (
-    id: ProviderRateLimits['provider'],
-    limits: ProviderRateLimits | null | undefined
-  ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
   // Why: like detection, the switches describe this viewer, not a remote usage owner.
   const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
-  const cliUsage = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
-    limits: ProviderRateLimits | null | undefined
-  ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
-      ? visibleUsage(id, limits)
-      : null
-  const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
-  const antigravityAvailable = isAntigravityStatusBarItemAvailable(
+  const { availableUsageProviders, rosterProviders } = selectRosterProviders(
+    rateLimits,
+    usageSettings,
+    statusBarItems,
     detectedAgentIds,
-    visibleAntigravity,
-    rateLimits.antigravityTarget,
-    usageSettings.antigravityConfigured
+    disabledTuiAgents
   )
-  const zcodeAvailable = isZcodeStatusBarItemAvailable(
-    detectedAgentIds,
-    rateLimits.zcodePlanApiKeyConfigured
-  )
-  // Every meter the bar can show, including the ones the user unchecked.
-  const availableUsageProviders = [
-    cliUsage('claude', rateLimits.claude),
-    cliUsage('codex', rateLimits.codex),
-    cliUsage('gemini', rateLimits.gemini),
-    antigravityAvailable ? visibleAntigravity : null,
-    // Credentials establish usage for providers without a CLI check, even when the CLI is absent from PATH.
-    visibleUsage('opencode-go', rateLimits.opencodeGo),
-    cliUsage('kimi', rateLimits.kimi),
-    visibleUsage('minimax', rateLimits.minimax),
-    cliUsage('grok', rateLimits.grok),
-    visibleUsage('cursor', rateLimits.cursor),
-    visibleUsage('copilot', rateLimits.copilot),
-    zcodeAvailable ? visibleUsage('zcode', rateLimits.zcode) : null,
-    cliUsage('muse', rateLimits.muse),
-    visibleUsage('deepseek', rateLimits.deepseek),
-    visibleUsage('mistral-vibe', rateLimits.mistralVibe)
-  ].filter((p): p is ProviderRateLimits => p !== null)
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
-  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
-  )
   const hasVisibleUsageMeters = rosterProviders.length > 0
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
@@ -183,15 +141,18 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
         isStatusBarItemAvailable(id, detectedAgentIds, null, disabledTuiAgents))
   )
   const usageLoading = pendingUsageProviders.length > 0
+  const empty = isUsageEmptyState(rateLimits, usageSettings)
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty,
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
   })
   const anyVisible = hasVisibleUsageMeters || showResourceUsage || usageMenuOpen || usageLoading
-  const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
+  // An open menu keeps its trigger even when the focused host needs setup.
+  const showEmptyUsageCta =
+    empty && !usageLoading && usageMachine.pickedHostId === null && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
   const floatingTerminalActionLabel = floatingTerminalOpen

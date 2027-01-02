@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { RefreshCw } from 'lucide-react'
+import { BarChart3, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -8,6 +8,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import type { UsageHostView } from './usage/UsagePopoverHeader'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isRuntimeHostContactRevoked } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
@@ -135,6 +139,18 @@ export function StatusBarUsageArea(props: UsageAreaProps): React.JSX.Element {
 
 function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const t = useTranslate()
+  const usageLabel = t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')
+  const [hostView, setHostView] = useState<UsageHostView>('focused')
+  const webClient = isWebClientLocation()
+  const hasPairedHosts = useAppStoreFields(
+    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId'],
+    (state) =>
+      !webClient &&
+      state.runtimeEnvironments.some(
+        (environment) =>
+          !isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId?.get(environment.id))
+      )
+  )
   const intlLocale = useIntlLocale()
   const [usageAreaRef, measuredWidths] = useUsageRowWidths()
   const {
@@ -150,6 +166,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     usageSurface,
     usagePercentageDisplay
   } = view
+  const showUsageMenu = usageSurface === 'menu' || hasPairedHosts
   const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
   // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
   const rosterProviders = useMemo(
@@ -209,7 +226,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        usageSurface === 'menu' ? 'min-w-16' : 'min-w-0'
+        showUsageMenu ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div
@@ -218,11 +235,11 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
         inert={!menu}
         className="flex shrink-0 items-center gap-3"
       >
-        {isEmptyUsageState ? (
+        {isEmptyUsageState && !hasPairedHosts ? (
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
-        ) : usageSurface === 'menu' ? (
+        ) : showUsageMenu ? (
           <DropdownMenu
             open={menu ? menu.usageMenuOpen : false}
             onOpenChange={menu?.handleUsageMenuOpenChange}
@@ -243,7 +260,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                   'inline-flex items-center rounded px-1 py-0.5',
                   compactBar ? 'gap-3.5' : 'gap-3'
                 )}
-                aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                aria-label={usageLabel}
                 aria-describedby={`${alertDescription ? `${alertDescriptionId} ` : ''}${readingsId}`}
               >
                 {alertDescription ? (
@@ -261,10 +278,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     <UsageUnitLabel display={usagePercentageDisplay} />
                   </span>
                 ) : null}
-                {/* A picked machine with no usage still needs something to click. */}
                 {allChips.length === 0 ? (
-                  <span className="text-muted-foreground" title={remoteOwner?.label}>
-                    {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
+                  <span className="inline-flex items-center gap-3" title={remoteOwner?.label}>
+                    <BarChart3 className="size-3.5" />
+                    {usageLabel}
                   </span>
                 ) : null}
                 {shownProviders.map((p) => (
@@ -351,6 +368,8 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                       />
                     }
                     controller={menu}
+                    hostView={hasPairedHosts ? hostView : undefined}
+                    onHostViewChange={setHostView}
                     loading={{ isLoading: usageLoading, waiting }}
                   />
                 ) : null}
@@ -384,7 +403,11 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
         )}
       </div>
       {!menu ? (
-        <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
+        hasPairedHosts && allChips.length === 0 ? (
+          <span className="sr-only">{usageLabel}</span>
+        ) : (
+          <UsagePreviewDescription view={view} items={rosterProviders} mode={usageMode} now={now} />
+        )
       ) : null}
       {allChips.length > 0 ? (
         // Why: every chip in every form, never shown and never changed by the layout choice.
