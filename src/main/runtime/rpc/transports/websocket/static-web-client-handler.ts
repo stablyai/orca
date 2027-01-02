@@ -5,7 +5,7 @@ import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'no
 import { createGzip } from 'node:zlib'
 import { readBundledWebClientFiles } from '#shared/web-client/bundled-web-client-manifest'
 
-const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
+const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html', '/robots.txt', '/sitemap.xml'])
 const STATIC_WEB_ALLOWED_PREFIXES = ['/assets/', '/cmaps/', '/standard_fonts/', '/wasm/']
 const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -15,9 +15,11 @@ const STATIC_WEB_CONTENT_TYPES = new Map([
   ['.mjs', 'text/javascript; charset=utf-8'],
   ['.png', 'image/png'],
   ['.svg', 'image/svg+xml; charset=utf-8'],
+  ['.txt', 'text/plain; charset=utf-8'],
   ['.wasm', 'application/wasm'],
   ['.webp', 'image/webp'],
-  ['.woff2', 'font/woff2']
+  ['.woff2', 'font/woff2'],
+  ['.xml', 'application/xml; charset=utf-8']
 ])
 const STATIC_WEB_COMPRESSIBLE = new Set(['.css', '.html', '.js', '.json', '.mjs', '.svg', '.wasm'])
 const STATIC_WEB_COMPRESS_MIN_BYTES = 1024
