@@ -107,11 +107,13 @@ function askCallQuestions(block: NativeChatBlock): string[] {
     : []
 }
 
-/** The quotes a card's message reply to these questions can open with. */
-export function asyncAskReplyQuotes(blocks: readonly NativeChatBlock[]): string[] {
+/** Each part a card's message reply can hold when the person picks one of these questions' options. */
+export function asyncAskOptionReplies(blocks: readonly NativeChatBlock[]): string[] {
   return blocks.flatMap((block) =>
     isToolCallBlock(block) && block.name === CODEX_ASYNC_QUESTION_TOOL
-      ? (parseAskFromToolInput(block.name, block.input)?.questions.map(askAnswerQuote) ?? [])
+      ? (parseAskFromToolInput(block.name, block.input)?.questions.flatMap((question) =>
+          question.options.map(({ label }) => `${askAnswerQuote(question)}${label}\n\n`)
+        ) ?? [])
       : []
   )
 }

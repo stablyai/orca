@@ -36,7 +36,7 @@ import {
   normalizeBackgroundTaskState
 } from '../../input/task-lists/native-chat-background-task-row'
 import {
-  asyncAskReplyQuotes,
+  asyncAskOptionReplies,
   hasNativeChatAskCall
 } from '../../input/questions/native-chat-ask-row'
 import type { NativeChatResolvedPrompt } from '../../input/questions/native-chat-resolution-receipt'
@@ -81,8 +81,8 @@ export type NativeChatTurnFoldRow = {
   endsWordsReply: boolean
   /** The row puts a question to the person, who answers from the words that led up to it. */
   asks: boolean
-  /** The quotes a card's reply to this row's async questions can open with. */
-  replyQuotes?: readonly string[]
+  /** The parts a card's reply can hold when it picks options of this row's async questions. */
+  optionReplies?: readonly string[]
   userText?: string
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
@@ -273,7 +273,7 @@ function deriveTurnFoldRow(
     lastCallFailed: lastCallFailed(content.tools),
     interruptsTurn: isInterruptedStatusMessage(message),
     asks: hasNativeChatAskCall(message.blocks),
-    replyQuotes: asyncAskReplyQuotes(message.blocks),
+    optionReplies: asyncAskOptionReplies(message.blocks),
     userText: message.role === 'user' ? message.blocks.find(isTextBlock)?.text : undefined
   }
   const speaks =

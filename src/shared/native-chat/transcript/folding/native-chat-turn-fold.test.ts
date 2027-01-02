@@ -83,7 +83,7 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
   ])
 })
 
-it('folds the work on both sides of an answered question card, but not around another quote', () => {
+it('folds the work on both sides of an option picked on a question card, but not around other replies', () => {
   const visible = (reply: string) => {
     const messages: NativeChatMessage[] = [
       row('opener', 'user', 'Review the changes.'),
@@ -116,6 +116,14 @@ it('folds the work on both sides of an answered question card, but not around an
     'opener',
     'question',
     'reply',
+    'final'
+  ])
+  expect(visible('> Which area first?\n\nWhat is the difference?')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'progress-after',
     'final'
   ])
   expect(visible('> I will inspect the files.\n\nWhy?')).toEqual([
