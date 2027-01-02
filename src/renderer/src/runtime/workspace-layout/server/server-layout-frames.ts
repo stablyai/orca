@@ -111,6 +111,11 @@ function createSeparateLayoutForStream(options: {
   })
 }
 
+const bindMoveLocalTabToGroup =
+  (store: FramesStore, worktreeId: string) =>
+  (tabId: string, groupId: string, index?: number, activate?: boolean) =>
+    movePairedLocalFrameTabToGroup(store.getState(), worktreeId, tabId, groupId, index, activate)
+
 function openServerFrames(
   store: FramesStore,
   environmentId: string,
@@ -388,8 +393,7 @@ function openServerFrames(
           translator,
           redraw: () => sync.redraw([worktreeId]),
           capabilities: serverCapabilities(),
-          moveLocalTabToGroup: (tabId, groupId, index) =>
-            movePairedLocalFrameTabToGroup(store.getState(), worktreeId, tabId, groupId, index)
+          moveLocalTabToGroup: bindMoveLocalTabToGroup(store, worktreeId)
         })
       : null
   )

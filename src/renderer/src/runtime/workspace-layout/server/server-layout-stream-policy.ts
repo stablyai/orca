@@ -160,7 +160,12 @@ export function createServerLayoutApplyRoute(options: {
   >
   readonly redraw: () => void
   readonly capabilities: readonly string[]
-  readonly moveLocalTabToGroup?: (tabId: string, groupId: string, index?: number) => boolean
+  readonly moveLocalTabToGroup?: (
+    tabId: string,
+    groupId: string,
+    index?: number,
+    activate?: boolean
+  ) => boolean
 }): ServerLayoutApplyRoute {
   const { environmentId, worktreeId, translator, redraw, capabilities, moveLocalTabToGroup } =
     options

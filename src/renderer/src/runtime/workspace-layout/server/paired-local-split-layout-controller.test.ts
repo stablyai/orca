@@ -20,6 +20,7 @@ import {
   type ServerMoveDrawnTabs
 } from './server-layout-apply'
 import {
+  applyPairedLocalTabTargetAfterReply,
   capturePairedLocalSplitLayoutFromState,
   movePairedLocalFrameTabToGroup,
   pairedLocalSplitLayoutStore,
@@ -702,5 +703,57 @@ describe('held tabs and detach relocation', () => {
     expect(reorderCalls).toEqual([{ groupId: 'g', order: ['new', 'b'], worktreeId: 'ws-b' }])
     expect(groupsByWorktree['ws-a']![0]!.tabOrder).toEqual(['a'])
     expect(groupsByWorktree['ws-b']![0]!.tabOrder).toEqual(['new', 'b'])
+  })
+
+  it('supports activate: false in applyPairedLocalTabTargetAfterReply for already-drawn and pending tabs', () => {
+    const splitTree = makeSplit('g-a', 'g-b', 0.5)
+    pairedLocalSplitLayoutStore.set(HOST, WS, {
+      groups: [
+        { id: 'g-a', tabIds: ['t1', 't-new'], activeTabId: 't1', recentTabIds: ['t1'] },
+        { id: 'g-b', tabIds: ['t-other'], activeTabId: 't-other', recentTabIds: ['t-other'] }
+      ],
+      groupLayout: splitTree,
+      activeGroupId: 'g-a',
+      updatedAt: 100
+    })
+
+    const moveCalls: { tabId: string; groupId: string; index?: number; activate?: boolean }[] = []
+    let redrawCount = 0
+    const relocated = applyPairedLocalTabTargetAfterReply({
+      environmentId: ENV,
+      worktreeId: WS,
+      tabId: 't-new',
+      targetGroupId: 'g-b',
+      activate: false,
+      moveLocalTabToGroup: (tabId, groupId, index, activate) => {
+        moveCalls.push({ tabId, groupId, index, activate })
+        return false
+      },
+      redraw: () => {
+        redrawCount += 1
+      }
+    })
+    expect(relocated).toBe(true)
+    expect(moveCalls).toEqual([
+      { tabId: 't-new', groupId: 'g-b', index: undefined, activate: false }
+    ])
+    expect(redrawCount).toBe(1)
+    const saved = pairedLocalSplitLayoutStore.get(HOST, WS)
+    expect(saved?.activeGroupId).toBe('g-a')
+    expect(saved?.groups).toEqual([
+      { id: 'g-a', tabIds: ['t1'], activeTabId: 't1', recentTabIds: ['t1'] },
+      { id: 'g-b', tabIds: ['t-other', 't-new'], activeTabId: 't-other', recentTabIds: ['t-other'] }
+    ])
+
+    // When tab is not yet projected, returns false and records pending preference for next frame.
+    const pending = applyPairedLocalTabTargetAfterReply({
+      environmentId: ENV,
+      worktreeId: WS,
+      tabId: 't-not-yet-drawn',
+      targetGroupId: 'g-b',
+      activate: false
+    })
+    expect(pending).toBe(false)
+    expect(peekPairedLocalPendingTabGroups(ENV, WS)?.get('t-not-yet-drawn')).toBe('g-b')
   })
 })

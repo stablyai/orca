@@ -5,7 +5,8 @@ import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-
 import {
   isSeparatePairedSplitLayoutWorkspace,
   reconcilePublishedLayoutWithLocalSplitLayout,
-  reconcileRemoteTabsIntoLocalSplitLayout
+  reconcileRemoteTabsIntoLocalSplitLayout,
+  relocateTabInLocalSplitLayout
 } from './paired-local-split-layout'
 import {
   parsePairedLocalSplitLayout,
@@ -439,5 +440,80 @@ describe('createPairedLocalSplitLayoutStore', () => {
     store.removeHost(host)
     expect(store.get(host, 'ws-3')).toBeNull()
     expect(store.get(host, 'ws-4')).toBeNull()
+  })
+})
+
+describe('relocateTabInLocalSplitLayout', () => {
+  it('supports activate: false without stealing workspace or target-group focus, and falls back on source collapse', () => {
+    const splitTree: TabGroupLayoutNode = {
+      type: 'split',
+      direction: 'horizontal',
+      ratio: 0.5,
+      first: { type: 'leaf', groupId: 'A' },
+      second: { type: 'leaf', groupId: 'B' }
+    }
+    const base: PairedLocalSplitLayout = {
+      groups: [
+        { id: 'A', tabIds: ['t1', 'newTab'], activeTabId: 't1', recentTabIds: ['t1'] },
+        { id: 'B', tabIds: ['t2'], activeTabId: 't2', recentTabIds: ['t2'] }
+      ],
+      groupLayout: splitTree,
+      activeGroupId: 'A',
+      updatedAt: 100
+    }
+
+    // activate: false preserves active group A and group B's activeTabId/recentTabIds.
+    const quiet = relocateTabInLocalSplitLayout(base, 'newTab', 'B', undefined, 500, {
+      activate: false
+    })
+    expect(quiet?.groups).toEqual([
+      { id: 'A', tabIds: ['t1'], activeTabId: 't1', recentTabIds: ['t1'] },
+      { id: 'B', tabIds: ['t2', 'newTab'], activeTabId: 't2', recentTabIds: ['t2'] }
+    ])
+    expect(quiet?.activeGroupId).toBe('A')
+
+    // Default (activate omitted) still activates B and newTab (pane detach behavior).
+    const focused = relocateTabInLocalSplitLayout(base, 'newTab', 'B', undefined, 500)
+    expect(focused?.activeGroupId).toBe('B')
+    expect(focused?.groups[1]?.activeTabId).toBe('newTab')
+
+    // Empty target group still picks newTab as activeTabId while keeping A active.
+    const emptyTarget: PairedLocalSplitLayout = {
+      groups: [
+        { id: 'A', tabIds: ['t1', 'newTab'], activeTabId: 't1', recentTabIds: ['t1'] },
+        { id: 'B', tabIds: [], activeTabId: null, recentTabIds: [] }
+      ],
+      groupLayout: splitTree,
+      activeGroupId: 'A',
+      updatedAt: 100
+    }
+    const intoEmpty = relocateTabInLocalSplitLayout(emptyTarget, 'newTab', 'B', undefined, 500, {
+      activate: false
+    })
+    expect(intoEmpty?.activeGroupId).toBe('A')
+    expect(intoEmpty?.groups[1]).toEqual({
+      id: 'B',
+      tabIds: ['newTab'],
+      activeTabId: 'newTab',
+      recentTabIds: ['newTab']
+    })
+
+    // Collapsing active source group falls back cleanly to a surviving group (never dangling A).
+    const soleSource: PairedLocalSplitLayout = {
+      groups: [
+        { id: 'A', tabIds: ['newTab'], activeTabId: 'newTab', recentTabIds: ['newTab'] },
+        { id: 'B', tabIds: ['t2'], activeTabId: 't2', recentTabIds: ['t2'] }
+      ],
+      groupLayout: splitTree,
+      activeGroupId: 'A',
+      updatedAt: 100
+    }
+    const collapsed = relocateTabInLocalSplitLayout(soleSource, 'newTab', 'B', undefined, 500, {
+      activate: false
+    })
+    expect(collapsed?.groups).toEqual([
+      { id: 'B', tabIds: ['t2', 'newTab'], activeTabId: 't2', recentTabIds: ['t2'] }
+    ])
+    expect(collapsed?.activeGroupId).toBe('B')
   })
 })

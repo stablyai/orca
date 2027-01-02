@@ -391,6 +391,7 @@ export function mergeLocalSplitViewSelection(
 /**
  * Relocate an already-placed tab in a local split layout into `targetGroupId` (optionally at
  * `targetIndex`), collapsing an emptied non-sole source group and updating active selections.
+ * Pass `{ activate: false }` to preserve the current active group and target group's active tab.
  * Returns null if `targetGroupId` or `tabId` is absent from `localLayout`.
  */
 export function relocateTabInLocalSplitLayout(
@@ -398,11 +399,13 @@ export function relocateTabInLocalSplitLayout(
   tabId: string,
   targetGroupId: string,
   targetIndex?: number,
-  now = Date.now()
+  now = Date.now(),
+  options?: { activate?: boolean }
 ): PairedLocalSplitLayout | null {
   if (!localLayout || !tabId || !targetGroupId) {
     return null
   }
+  const activate = options?.activate ?? true
   const hasTarget = localLayout.groups.some((group) => group.id === targetGroupId)
   const sourceIndex = localLayout.groups.findIndex((group) => group.tabIds.includes(tabId))
   if (!hasTarget || sourceIndex === -1) {
@@ -421,11 +424,14 @@ export function relocateTabInLocalSplitLayout(
       const recent = (group.recentTabIds ?? []).filter(
         (id) => id !== tabId && nextTabIds.includes(id)
       )
+      const keepExistingActive =
+        !activate && group.activeTabId && nextTabIds.includes(group.activeTabId)
+      const activeTabId = keepExistingActive ? group.activeTabId : tabId
       nextGroups.push({
         id: group.id,
         tabIds: nextTabIds,
-        activeTabId: tabId,
-        recentTabIds: [...recent, tabId]
+        activeTabId,
+        recentTabIds: activeTabId === tabId ? [...recent, tabId] : recent
       })
       continue
     }
@@ -456,10 +462,23 @@ export function relocateTabInLocalSplitLayout(
     })
   }
   const groupLayout = repairTreeForGroups(localLayout.groupLayout, nextGroups)
+  const survivingIds = new Set(nextGroups.map((group) => group.id))
+  const previousActive = localLayout.activeGroupId
+  const successor =
+    !activate && previousActive && !survivingIds.has(previousActive) && localLayout.groupLayout
+      ? findClosedGroupSuccessorId(localLayout.groupLayout, previousActive)
+      : null
+  const activeGroupId = activate
+    ? targetGroupId
+    : previousActive && survivingIds.has(previousActive)
+      ? previousActive
+      : successor && survivingIds.has(successor)
+        ? successor
+        : targetGroupId
   return {
     groups: nextGroups,
     ...(groupLayout ? { groupLayout } : {}),
-    activeGroupId: targetGroupId,
+    activeGroupId,
     updatedAt: now
   }
 }

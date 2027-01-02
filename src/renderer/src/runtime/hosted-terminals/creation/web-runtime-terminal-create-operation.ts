@@ -1,6 +1,11 @@
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
-import { recordPairedLocalPendingTabGroup } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { applyPairedLocalTabTargetAfterReply } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
+import {
+  runWithBatchPlacementRepair,
+  type TerminalCreateSelection
+} from '../placement/web-runtime-terminal-create-selection'
 import { useAppStore } from '../../../store/index'
 import { buildLegacyAgentCreateTerminalParams } from './web-runtime-legacy-agent-create-params'
 import { buildDefaultTerminalOptions } from '@/lib/pane-manager/pane-terminal-options'
@@ -102,6 +107,27 @@ async function moveCreatedAgentTabToTargetGroup(args: {
     timeoutMs: 15_000
   })
   return false
+}
+
+function placeSeparateCreatedTerminalInLocalGroup(options: {
+  environmentId: string
+  worktreeId: string
+  parentTabId: string
+  targetGroupId: string
+  selection: TerminalCreateSelection | undefined
+}): void {
+  const route = serverLayoutApplyRoute(options.environmentId, options.worktreeId)
+  runWithBatchPlacementRepair(options.selection, () => {
+    applyPairedLocalTabTargetAfterReply({
+      environmentId: options.environmentId,
+      worktreeId: options.worktreeId,
+      tabId: toWebTerminalSurfaceTabId(options.parentTabId),
+      targetGroupId: options.targetGroupId,
+      activate: false,
+      moveLocalTabToGroup: route?.moveLocalTabToGroup,
+      redraw: route?.redraw
+    })
+  })
 }
 
 export async function createWebRuntimeSessionTerminalResult(
@@ -303,12 +329,13 @@ export async function createWebRuntimeSessionTerminalResult(
     ) {
       const parentTabId = webTerminalPlacementParentTabId(createdTabId)
       if (separateSplitLayout) {
-        recordPairedLocalPendingTabGroup(
+        placeSeparateCreatedTerminalInLocalGroup({
           environmentId,
-          args.worktreeId,
-          toWebTerminalSurfaceTabId(parentTabId),
-          args.targetGroupId
-        )
+          worktreeId: args.worktreeId,
+          parentTabId,
+          targetGroupId: args.targetGroupId,
+          selection
+        })
       }
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
       recordWebSessionTerminalPlacement({

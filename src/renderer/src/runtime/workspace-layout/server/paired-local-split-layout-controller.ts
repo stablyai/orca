@@ -359,7 +359,13 @@ export function applyPairedLocalTabTargetAfterReply(options: {
   tabId: string
   targetGroupId: string
   targetIndex?: number
-  moveLocalTabToGroup?: (tabId: string, groupId: string, index?: number) => boolean
+  activate?: boolean
+  moveLocalTabToGroup?: (
+    tabId: string,
+    groupId: string,
+    index?: number,
+    activate?: boolean
+  ) => boolean
   redraw?: () => void
 }): boolean {
   const {
@@ -368,12 +374,20 @@ export function applyPairedLocalTabTargetAfterReply(options: {
     tabId,
     targetGroupId,
     targetIndex,
+    activate = true,
     moveLocalTabToGroup,
     redraw
   } = options
   const hostId = toRuntimeExecutionHostId(environmentId)
   const existing = pairedLocalSplitLayoutStore.get(hostId, worktreeId)
-  const relocated = relocateTabInLocalSplitLayout(existing, tabId, targetGroupId, targetIndex)
+  const relocated = relocateTabInLocalSplitLayout(
+    existing,
+    tabId,
+    targetGroupId,
+    targetIndex,
+    undefined,
+    { activate }
+  )
   if (!relocated) {
     recordPairedLocalPendingTabGroup(environmentId, worktreeId, tabId, targetGroupId)
     return false
@@ -381,7 +395,7 @@ export function applyPairedLocalTabTargetAfterReply(options: {
   if (!sameLocalSplitStructure(existing, relocated)) {
     pairedLocalSplitLayoutStore.set(hostId, worktreeId, relocated)
   }
-  const movedLocally = moveLocalTabToGroup?.(tabId, targetGroupId, targetIndex) === true
+  const movedLocally = moveLocalTabToGroup?.(tabId, targetGroupId, targetIndex, activate) === true
   if (!movedLocally) {
     redraw?.()
   }
@@ -406,23 +420,24 @@ export function movePairedLocalFrameTabToGroup(
   worktreeId: string,
   tabId: string,
   groupId: string,
-  index?: number
+  index?: number,
+  activate = true
 ): boolean {
   if (
     state.moveUnifiedTabToGroup(tabId, groupId, {
       ...(index !== undefined ? { index } : {}),
-      activate: true,
+      activate,
       recordInteraction: false
     })
   ) {
     return true
   }
-  if (index === undefined) {
-    return false
-  }
   const group = state.groupsByWorktree[worktreeId]?.find((candidate) => candidate.id === groupId)
   if (!group || !group.tabOrder.includes(tabId)) {
     return false
+  }
+  if (index === undefined) {
+    return !activate
   }
   const withoutTab = group.tabOrder.filter((id) => id !== tabId)
   const insertAt = Math.min(Math.max(index, 0), withoutTab.length)
