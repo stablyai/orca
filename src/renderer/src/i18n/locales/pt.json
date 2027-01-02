@@ -39082,6 +39082,8 @@
     "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
     "couldNotLoadDescription": "Não foi possível carregar a descrição",
+    "couldNotLoadLabels": "Não foi possível carregar os rótulos",
+    "couldNotUpdateLabels": "Não foi possível atualizar os rótulos",
     "hiddenLines_one": "{{lines}} linha oculta",
     "hiddenLines_other": "{{lines}} linhas ocultas",
     "hiddenLines_many": "{{lines}} linhas ocultas",
@@ -39115,7 +39117,8 @@
     "linkCopied": "Link copiado",
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
-    "refreshing": "Atualizando…"
+    "refreshing": "Atualizando…",
+    "searchLabels": "Buscar rótulos"
   },
   "announcements": {
     "dismiss": "Dispensar",

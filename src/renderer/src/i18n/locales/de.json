@@ -38363,6 +38363,8 @@
     "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
     "couldNotLoadDescription": "Beschreibung konnte nicht geladen werden",
+    "couldNotLoadLabels": "Labels konnten nicht geladen werden",
+    "couldNotUpdateLabels": "Labels konnten nicht aktualisiert werden",
     "hiddenLines_one": "{{lines}} ausgeblendete Zeile",
     "hiddenLines_other": "{{lines}} ausgeblendete Zeilen",
     "loadingChangedFiles": "Geänderte Dateien werden geladen",
@@ -38395,7 +38397,8 @@
     "linkCopied": "Link kopiert",
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
-    "refreshing": "Wird aktualisiert…"
+    "refreshing": "Wird aktualisiert…",
+    "searchLabels": "Labels suchen"
   },
   "announcements": {
     "dismiss": "Ausblenden",

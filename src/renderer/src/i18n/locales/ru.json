@@ -39771,6 +39771,8 @@
     "couldNotLoadChanges": "Не удалось загрузить изменённые файлы",
     "couldNotLoadChecks": "Не удалось загрузить проверки",
     "couldNotLoadDescription": "Не удалось загрузить описание",
+    "couldNotLoadLabels": "Не удалось загрузить метки",
+    "couldNotUpdateLabels": "Не удалось обновить метки",
     "hiddenLines_one": "Скрыто строк: {{lines}}",
     "hiddenLines_other": "Скрыто строк: {{lines}}",
     "hiddenLines_few": "Скрыто строк: {{lines}}",
@@ -39805,7 +39807,8 @@
     "linkCopied": "Ссылка скопирована",
     "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
     "openedAt": "Открыт: {{date}}",
-    "refreshing": "Обновление…"
+    "refreshing": "Обновление…",
+    "searchLabels": "Поиск меток"
   },
   "announcements": {
     "dismiss": "Скрыть",

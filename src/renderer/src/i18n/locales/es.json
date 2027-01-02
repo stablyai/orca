@@ -39066,6 +39066,8 @@
     "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
     "couldNotLoadDescription": "No se pudo cargar la descripción",
+    "couldNotLoadLabels": "No se pudieron cargar las etiquetas",
+    "couldNotUpdateLabels": "No se pudieron actualizar las etiquetas",
     "hiddenLines_one": "{{lines}} línea oculta",
     "hiddenLines_other": "{{lines}} líneas ocultas",
     "hiddenLines_many": "{{lines}} líneas ocultas",
@@ -39099,7 +39101,8 @@
     "linkCopied": "Enlace copiado",
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
-    "refreshing": "Actualizando…"
+    "refreshing": "Actualizando…",
+    "searchLabels": "Buscar etiquetas"
   },
   "announcements": {
     "dismiss": "Descartar",

@@ -38363,6 +38363,8 @@
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
     "couldNotLoadDescription": "Açıklama yüklenemedi",
+    "couldNotLoadLabels": "Etiketler yüklenemedi",
+    "couldNotUpdateLabels": "Etiketler güncellenemedi",
     "hiddenLines_one": "{{lines}} gizli satır",
     "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
@@ -38395,7 +38397,8 @@
     "linkCopied": "Bağlantı kopyalandı",
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
-    "refreshing": "Yenileniyor…"
+    "refreshing": "Yenileniyor…",
+    "searchLabels": "Etiketleri ara"
   },
   "announcements": {
     "dismiss": "Kapat",

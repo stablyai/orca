@@ -38321,6 +38321,8 @@
     "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
     "couldNotLoadDescription": "説明を読み込めませんでした",
+    "couldNotLoadLabels": "ラベルを読み込めませんでした",
+    "couldNotUpdateLabels": "ラベルを更新できませんでした",
     "hiddenLines_other": "非表示の行 {{lines}} 行",
     "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
@@ -38352,7 +38354,8 @@
     "linkCopied": "リンクをコピーしました",
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
-    "refreshing": "更新中…"
+    "refreshing": "更新中…",
+    "searchLabels": "ラベルを検索"
   },
   "announcements": {
     "dismiss": "閉じる",

@@ -38349,6 +38349,8 @@
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
     "couldNotLoadDescription": "無法載入描述",
+    "couldNotLoadLabels": "無法載入標籤",
+    "couldNotUpdateLabels": "無法更新標籤",
     "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
@@ -38380,7 +38382,8 @@
     "linkCopied": "已複製連結",
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
-    "refreshing": "重新整理中…"
+    "refreshing": "重新整理中…",
+    "searchLabels": "搜尋標籤"
   },
   "announcements": {
     "dismiss": "關閉",
