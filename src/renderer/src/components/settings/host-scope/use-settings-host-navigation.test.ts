@@ -2,6 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getChatBehaviorEntriesByKey } from '../chat/chat-behavior-search'
+import { needsThisComputer, showsPickedHostRow } from './picked-host-rows'
 import { useSettingsHostNavigation } from './use-settings-host-navigation'
 
 const HOST = { kind: 'environment', environmentId: 'build-box' }
@@ -45,4 +47,11 @@ it('keeps every row and the serving host on the web page', () => {
     isWebClient: true
   })
   expect(result.current.settingsHostScope).toEqual({ target: HOST, available: true })
+})
+
+it('sends the Suggested prompts result to this computer while the server keeps its own row', () => {
+  const rowId = getChatBehaviorEntriesByKey().promptSuggestions.targetSectionId!
+  expect(needsThisComputer('chat', rowId, 'server')).toBe(true)
+  expect(needsThisComputer('chat', rowId, undefined)).toBe(false)
+  expect(showsPickedHostRow(rowId, 'server')).toBe(true)
 })

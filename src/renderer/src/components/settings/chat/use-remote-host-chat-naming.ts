@@ -104,7 +104,8 @@ export function useRemoteHostChatNaming(args: {
   const ownerKey =
     isRemoteHost && environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
   const remoteChatNaming = useServerSettingValue({
-    environmentId: isRemoteHost && available ? environmentId : null,
+    environmentId: isRemoteHost ? environmentId : null,
+    available,
     read: readRemoteChatNamingSnapshot,
     updateFailedMessage
   })

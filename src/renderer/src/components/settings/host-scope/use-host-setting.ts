@@ -39,6 +39,8 @@ export type HostSetting<V> =
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
   environmentId: string | null
+  /** False forgets what was read, so nothing shows or can be edited before a fresh answer. */
+  available?: boolean
   connectionEpoch?: string
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
@@ -48,7 +50,8 @@ export function useServerSettingValue<T>(args: {
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
-  const { environmentId, connectionEpoch, read, updateFailedMessage } = args
+  const { connectionEpoch, read, updateFailedMessage } = args
+  const environmentId = args.available === false ? null : args.environmentId
   const pairingRevision = useSyncExternalStore(
     onRuntimeEnvironmentRevisionsPublished,
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
@@ -62,6 +65,9 @@ export function useServerSettingValue<T>(args: {
     confirmed: HostSetting<T>
     optimistic?: T
   } | null>(null)
+  if (args.available === false && remote) {
+    setRemote(null)
+  }
   const [attempt, setAttempt] = useState(0)
   // Not `attempt`: a re-read after a failed write is no retry, so later reads still share one request.
   const [rereads, setRereads] = useState(0)
@@ -262,7 +268,8 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     [settingKey]
   )
   const remote = useServerSettingValue({
-    environmentId: gone ? null : environmentId,
+    environmentId,
+    available: args.available,
     read,
     updateFailedMessage
   })

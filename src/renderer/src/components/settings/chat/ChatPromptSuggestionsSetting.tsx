@@ -92,10 +92,8 @@ export function ChatPromptSuggestionsSetting({
     updateFailedMessage
   })
   const remotePredictor = useServerSettingValue({
-    environmentId:
-      hostScope.target.kind === 'environment' && hostScope.available
-        ? hostScope.target.environmentId
-        : null,
+    environmentId: hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null,
+    available: hostScope.available,
     read: readRemotePromptSuggestionPredictor,
     updateFailedMessage
   })

@@ -39,5 +39,8 @@ export function needsThisComputer(
 ): boolean {
   return sectionId === 'voice'
     ? Boolean(rows)
-    : sectionId === 'chat' && rowId !== undefined && !showsPickedHostRow(rowId, rows)
+    : sectionId === 'chat' &&
+        rowId !== undefined &&
+        // The title names this computer's switch; a server's page keeps only the row under it.
+        ((Boolean(rows) && rowId === 'chat-prompt-suggestions') || !showsPickedHostRow(rowId, rows))
 }

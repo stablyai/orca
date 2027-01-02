@@ -10,6 +10,7 @@ import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { isChatNameRow, needsThisComputer } from './picked-host-rows'
 
 function linkedHost(
@@ -37,38 +38,30 @@ export function useSettingsHostNavigation(args: {
     choice: RuntimeClientTarget | null
     nativeAccounts: boolean
   }>({ choice: null, nativeAccounts: false })
-  // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
-  const savedIdsKey = environments.map(({ id }) => id).join('\n')
-  const wslIdsKey = environments
-    .filter(isWslHostRuntimeEnvironment)
-    .map(({ id }) => id)
-    .join('\n')
-  const scopeFor = useCallback(
-    (choice: RuntimeClientTarget | null): SettingsHostScope => {
-      const savedEnvironmentIds = savedIdsKey.split('\n')
-      const scope = resolveSettingsHostScope({
-        choice: isWebClient ? null : choice,
-        defaultEnvironmentId,
-        savedEnvironmentIds,
-        catalogHydrated
-      })
-      if (isWebClient || scope.target.kind === 'local') {
-        return scope
-      }
-      const { environmentId } = scope.target
-      const known = catalogHydrated || savedEnvironmentIds.includes(environmentId)
-      const wsl = wslIdsKey.split('\n').includes(environmentId)
-      return { ...scope, rows: wsl ? 'wsl' : known ? 'server' : 'unknown' }
-    },
-    [catalogHydrated, defaultEnvironmentId, isWebClient, savedIdsKey, wslIdsKey]
-  )
-  const { rows } = scopeFor(visit.choice)
+  const scopeFor = (choice: RuntimeClientTarget | null): SettingsHostScope => {
+    const scope = resolveSettingsHostScope({
+      choice: isWebClient ? null : choice,
+      defaultEnvironmentId,
+      savedEnvironmentIds: environments.map(({ id }) => id),
+      catalogHydrated
+    })
+    if (isWebClient || scope.target.kind === 'local') {
+      return scope
+    }
+    const saved = runtimeEnvironmentById(environments, scope.target.environmentId)
+    const known = saved || catalogHydrated ? 'server' : 'unknown'
+    return { ...scope, rows: saved && isWslHostRuntimeEnvironment(saved) ? 'wsl' : known }
+  }
+  const visited = scopeFor(visit.choice)
+  const { rows } = visited
   // Only the catalog says whether the host has chat names of its own, so that link waits for it.
   const target =
     link && !link.hostScope && rows === 'unknown' && isChatNameRow(link.sectionId) ? null : link
   // Pending navigation owns the first frame, before its effect clears the target.
-  const choice = (target && linkedHost(target, rows)) ?? visit.choice
-  const settingsHostScope = useMemo(() => scopeFor(choice), [choice, scopeFor])
+  const linked = target && linkedHost(target, rows)
+  // Key by content so status-only catalog changes cannot restart host-scoped loads.
+  const scopeKey = JSON.stringify(linked ? scopeFor(linked) : visited)
+  const settingsHostScope = useMemo<SettingsHostScope>(() => JSON.parse(scopeKey), [scopeKey])
   const consumeSettingsNavigation = useCallback(
     (next: SettingsNavigationTarget) => {
       setVisit((previous) => ({

@@ -12,9 +12,10 @@ const reply = (agentDefaultSurface: 'chat' | 'terminal') => ({
   settings: { agentDefaultSurface, hostSettingWrites: ['agentDefaultSurface'] }
 })
 
-const useAgentSurface = (owner: RuntimeClientTarget) =>
+const useAgentSurface = (owner: RuntimeClientTarget, available = true) =>
   useHostSetting({
     owner,
+    available,
     settingKey: 'agentDefaultSurface',
     localSettings: {},
     updateLocalSettings: () => {},
@@ -29,7 +30,7 @@ it('ends on the saved value when the server answers a read with the old one befo
     method === 'settings.update' ? save.promise : Promise.resolve(reply('chat'))
   )
   const { result, rerender } = renderHook<ReturnType<typeof useAgentSurface>, RuntimeClientTarget>(
-    useAgentSurface,
+    (owner) => useAgentSurface(owner),
     { initialProps: SERVER }
   )
   await act(async () => {})
@@ -41,4 +42,32 @@ it('ends on the saved value when the server answers a read with the old one befo
   await act(async () => {})
   await act(async () => save.resolve(reply('terminal')))
   expect(result.current.setting).toEqual({ state: 'ready', value: 'terminal' })
+})
+
+it('shows only a fresh answer after the server went offline and refused a save', async () => {
+  const save = Promise.withResolvers<unknown>()
+  const reread = Promise.withResolvers<unknown>()
+  let reads = 0
+  vi.mocked(callRuntimeRpc).mockImplementation((_target, method) => {
+    if (method === 'settings.update') {
+      return save.promise
+    }
+    reads += 1
+    return reads === 1 ? Promise.resolve(reply('chat')) : reread.promise
+  })
+  const { result, rerender } = renderHook(
+    (available: boolean) => useAgentSurface(SERVER, available),
+    {
+      initialProps: true
+    }
+  )
+  await act(async () => {})
+  act(() => void result.current.update('terminal'))
+  rerender(false)
+  await act(async () => save.reject(new Error('offline')))
+
+  rerender(true)
+  expect(result.current.setting).toEqual({ state: 'loading' })
+  await act(async () => reread.resolve(reply('chat')))
+  expect(result.current.setting).toEqual({ state: 'ready', value: 'chat' })
 })
