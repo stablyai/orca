@@ -1,20 +1,8 @@
 import { createHash } from 'node:crypto'
-import { isJiraCloudHostname } from '../../shared/jira/jira-issue-url'
+import { isJiraCloudHostname, normalizeJiraSiteUrl } from '../../shared/jira/jira-issue-url'
 import type { JiraAuthType, JiraSite, JiraViewer } from '../../shared/jira/jira-types'
 
-export function normalizeJiraSiteUrl(siteUrl: string): string {
-  const trimmed = siteUrl.trim()
-  const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-  const url = new URL(withProtocol)
-  if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
-    throw new Error('Enter an HTTP or HTTPS Jira site URL without credentials.')
-  }
-  // A Cloud site has no context path, so a path here comes from a pasted page address.
-  url.pathname = isJiraCloudHostname(url.hostname) ? '' : url.pathname.replace(/\/+$/, '')
-  url.search = ''
-  url.hash = ''
-  return url.toString().replace(/\/$/, '')
-}
+export { normalizeJiraSiteUrl }
 
 // Atlassian-hosted sites are always Cloud; Server-only REST paths such as /rest/api/2/search return 410 there.
 export function resolveJiraAuthType(siteUrl: string, requested: unknown): JiraAuthType {

@@ -47,6 +47,7 @@ import type {
 import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
 import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
+import type { JiraAccountBinding } from '../providers/jira/jira-mobile-connection'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
 
@@ -131,13 +132,16 @@ export function useMobileTasksRouteAndItemState() {
   }, [client, hostCapabilities, hostId])
   const jiraConnectSupported = hostCapabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
   const [showJiraConnect, setShowJiraConnect] = useState(false)
-  const jiraAccountBindingRef = useRef<TrackerAccountBinding | null>(null)
+  const jiraAccountBindingRef = useRef<JiraAccountBinding | null>(null)
   // Called as Jira setup opens; its connect and the status read after it share one host.
   const bindJiraAccountHost = useCallback(() => {
     jiraAccountBindingRef.current = client
-      ? bindTrackerAccount(client, hostCapabilities, hostId)
+      ? {
+          ...bindTrackerAccount(client, hostCapabilities, hostId),
+          openingSelection: jiraConnection.selection
+        }
       : null
-  }, [client, hostCapabilities, hostId])
+  }, [client, hostCapabilities, hostId, jiraConnection.selection])
   const [linearApiKeyDraft, setLinearApiKeyDraft] = useState('')
   const [linearConnectState, setLinearConnectState] = useState<'idle' | 'connecting' | 'error'>(
     'idle'

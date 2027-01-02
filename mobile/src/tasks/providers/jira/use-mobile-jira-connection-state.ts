@@ -6,7 +6,8 @@ const EMPTY_MOBILE_JIRA_CONNECTION: MobileJiraConnection = {
   sites: [],
   selection: null,
   credentialError: null,
-  unavailableReason: null
+  unavailableReason: null,
+  unread: true
 }
 
 export function useMobileJiraConnectionState(client: unknown, connState: string | undefined) {

@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { TextInputInstance } from 'react-native'
-import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { MobileDictationStatusAnnouncement } from '../../../dictation/MobileDictationStatusAnnouncement'
@@ -17,15 +16,12 @@ import { openExternalLink } from '../../../platform/external-links/external-link
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useJiraConnectForm, type JiraConnectFormModel } from './use-jira-connect-form'
 
-type JiraConnectDrawerModel = JiraConnectFormModel &
-  Pick<ConnectionPresentationModel, 'refreshJiraConnection'>
-
-export function renderMobileTasksJiraConnectDrawer(model: JiraConnectDrawerModel) {
+export function renderMobileTasksJiraConnectDrawer(model: JiraConnectFormModel) {
   return <MobileTasksJiraConnectDrawer model={model} />
 }
 
 // Jira Cloud setup, drawn like Connect Linear: Cancel · Connect Jira · Connect over site, email and token.
-function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel }) {
+function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectFormModel }) {
   const { refreshJiraConnection, showJiraConnect: visible } = model
   const t = useMobileTranslation()
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
@@ -46,7 +42,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   if (savedTarget && !visible) {
     return (
       <JiraSavedNotice
-        check={() => refreshJiraConnection(savedTarget, 'retry')}
+        check={() => refreshJiraConnection(savedTarget.target, 'retry')}
         dismiss={dismissSaved}
       />
     )

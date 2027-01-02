@@ -1,5 +1,8 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
-import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connection'
+import {
+  reconcileJiraConnection,
+  withJiraOpeningSelection
+} from '../providers/jira/jira-mobile-connection'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
@@ -19,7 +22,6 @@ import {
 } from './task-queries'
 import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
@@ -142,8 +144,9 @@ export function useMobileTasksRuntimeHydration(
   // Until Tasks is ready the screen keeps the view it last had, from this document or an earlier launch.
   function applyKeptView(kept: ReturnType<typeof readKeptTaskHydration>): void {
     if (kept.hydration && !viewShownRef.current) {
-      if (kept.jira) {
-        setJiraConnection(kept.jira)
+      // An open Connect Jira form takes only live answers: a kept one can predate a refusal.
+      if (kept.jira && !jiraAccountBindingRef.current) {
+        setJiraConnection({ ...kept.jira, unread: true })
       }
       applyView(kept.hydration)
     }
@@ -239,8 +242,8 @@ export function useMobileTasksRuntimeHydration(
       taskRuntimeStatusRead.interpret(landed.reply).capabilities?.includes(MOBILE_TASKS_CAPABILITY)
     ) {
       setTasksSupportState({ kind: 'supported', client })
-      if (kept.jira) {
-        setJiraConnection(kept.jira)
+      if (kept.jira && !jiraAccountBindingRef.current) {
+        setJiraConnection({ ...kept.jira, unread: true })
       }
       applyHydration(kept.hydration)
       applied = kept.hydration
@@ -282,22 +285,21 @@ export function useMobileTasksRuntimeHydration(
       const jiraRequestId = ++jiraStatusRequestIdRef.current
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
-          if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
-            // A refused login leaves the form open, so a token being typed to replace it stays.
-            if (
-              connection.connected &&
-              !isJiraAccessRefused(connection.sites, connection.selection)
-            ) {
-              setShowJiraConnect(false)
-            }
-            // Unchanged keeps its identity, so the list read it feeds is not restarted.
-            setJiraConnection((current) =>
-              replaceEqualDeep(
-                current,
-                current.sitePicked ? reconcileJiraConnection(current, connection) : connection
-              )
-            )
+          if (stale || jiraStatusRequestIdRef.current !== jiraRequestId) {
+            return
           }
+          const binding = jiraAccountBindingRef.current
+          // Unchanged keeps its identity, so the list read it feeds is not restarted.
+          setJiraConnection((current) =>
+            replaceEqualDeep(
+              current,
+              binding
+                ? withJiraOpeningSelection(connection, binding.openingSelection)
+                : current.sitePicked
+                  ? reconcileJiraConnection(current, connection)
+                  : connection
+            )
+          )
         })
         .catch(() => {})
       const writes = taskHydrationWrites(queryClient, hostId)

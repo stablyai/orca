@@ -1,10 +1,13 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { normalizeJiraSiteUrl } from '#shared/jira/jira-issue-url'
 import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
+import type { TrackerAccountBinding } from '../../task-list/tracker-account-host'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { recoverRememberedWrite } from '../../../transport/rpc/remembered-write'
 import {
   JiraConnectRefusedError,
   jiraAccountConnect,
@@ -20,6 +23,14 @@ export type MobileJiraConnection = {
   unavailableReason: string | null
   /** The phone chose this site, so a status read already out must not put the old one back. */
   sitePicked?: true
+  /** No live status has arrived on this connection yet; what shows is empty or kept from before. */
+  unread?: true
+}
+
+export type JiraLogin = Pick<JiraSite, 'siteUrl' | 'email'>
+
+export type JiraAccountBinding = TrackerAccountBinding & {
+  openingSelection: JiraSiteSelection | null
 }
 
 const DISCONNECTED: MobileJiraConnection = {
@@ -83,6 +94,38 @@ export function reconcileJiraConnection(
     : next
 }
 
+export function withJiraOpeningSelection(
+  connection: MobileJiraConnection,
+  selection: JiraSiteSelection | null
+): MobileJiraConnection {
+  return connection.connected &&
+    selection !== null &&
+    (selection === 'all' || connection.sites.some((site) => site.id === selection))
+    ? { ...connection, selection }
+    : connection
+}
+
+function jiraLoginKey(login: JiraLogin): string | null {
+  try {
+    const email = login.email.trim().toLowerCase()
+    return email && `${normalizeJiraSiteUrl(login.siteUrl)} ${email}`
+  } catch {
+    // A site kept from an earlier launch can lack its email.
+    return null
+  }
+}
+
+/** The site this login opens, unless the phone cannot tell that it works. */
+export function usableJiraSite(
+  connection: MobileJiraConnection,
+  login: JiraLogin
+): JiraSite | undefined {
+  const key = jiraLoginKey(login)
+  return key && connection.connected && !connection.credentialError
+    ? connection.sites.find((site) => site.accessRefused !== true && jiraLoginKey(site) === key)
+    : undefined
+}
+
 function resolveJiraSiteSelection(
   status: { selectedSiteId?: string | null; activeSiteId?: string | null },
   sites: readonly JiraSite[]
@@ -124,12 +167,36 @@ export function jiraSiteLabel(site: JiraSite): string {
 /** `moved`: Tasks now uses another computer. `unavailable`: nothing was updated. */
 export type JiraRefreshOutcome = 'refreshed' | 'moved' | 'unavailable'
 
+export type JiraAccountArgs = JiraLogin & { apiToken: string; clientWriteId?: string }
+
+type JiraSaveOutcome = void | { kind: 'saved-refresh-failed'; target: RpcClient }
+
 export async function saveJiraAccount(
   target: RpcClient,
-  args: { siteUrl: string; email: string; apiToken: string },
+  args: JiraAccountArgs,
   refresh: () => Promise<void>
-): Promise<void | { kind: 'saved-refresh-failed'; target: RpcClient }> {
+): Promise<JiraSaveOutcome> {
   const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
+  return finishJiraSave(target, reply, refresh)
+}
+
+/** How a sign-in whose answer was lost ended; null when the computer cannot say. */
+export async function recoverJiraAccount(
+  client: RpcClient,
+  clientWriteId: string,
+  signal: AbortSignal,
+  refresh: () => Promise<unknown>
+): Promise<JiraSaveOutcome | null> {
+  const write = { method: jiraAccountConnect.operation.method, options: { signal } }
+  const answer = await recoverRememberedWrite(client, write, clientWriteId)
+  return answer && !signal.aborted ? finishJiraSave(client, answer.reply, refresh) : null
+}
+
+async function finishJiraSave(
+  target: RpcClient,
+  reply: RpcResponse,
+  refresh: () => Promise<unknown>
+): Promise<JiraSaveOutcome> {
   if (!reply.ok && reply.error.code === 'forbidden') {
     throw new JiraConnectRefusedError()
   }
