@@ -110,9 +110,10 @@ export function pendingSyncRecord(
     }
     if ((alreadyPending || becomesPending) && isEntrySetting(key)) {
       const prevMap = isPlainRecord(existingAll?.[key]) ? existingAll[key] : undefined
+      const known = prevMap !== undefined || !Object.hasOwn(last, key)
       const incMap = isPlainRecord(incomingAll?.[key]) ? incomingAll[key] : undefined
-      const merged = unionEntryDigests(key, prevMap, incMap)
-      if (merged && JSON.stringify(merged) !== JSON.stringify(prevMap)) {
+      const merged = known ? unionEntryDigests(key, prevMap, incMap) : undefined
+      if (known && merged && JSON.stringify(merged) !== JSON.stringify(prevMap)) {
         nextEntryDigests[key] = merged
         entryDigestsChanged = true
         changed = true

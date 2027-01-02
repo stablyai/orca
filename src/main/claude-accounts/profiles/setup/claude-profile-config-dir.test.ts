@@ -694,6 +694,55 @@ describe('Claude account config folder', () => {
     })
   })
 
+  it('drops removed allow rules and plugins after a crash before settings write on a record without entryDigests', async () => {
+    const { work, home } = fixture()
+    mkdirSync(home, { recursive: true })
+    const target = join(home, 'settings.json')
+    const record = join(dirname(home), 'settings-sync.json')
+    const sha = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+    writeFileSync(
+      record,
+      JSON.stringify({
+        permissions: sha({ allow: ['Bash(*)'] }),
+        enabledPlugins: sha({ 'b@m': true })
+      })
+    )
+    writeFileSync(
+      target,
+      JSON.stringify({
+        permissions: { allow: ['Bash(*)'], deny: ['Read(secretOwn)'] },
+        enabledPlugins: { 'b@m': true }
+      })
+    )
+    writeFileSync(
+      join(work, 'settings.json'),
+      JSON.stringify({
+        permissions: { allow: ['Read(a)'] },
+        enabledPlugins: { 'a@m': true }
+      })
+    )
+    await expect(
+      syncClaudeProfileSettings(
+        join(work, 'settings.json'),
+        target,
+        record,
+        'normal',
+        undefined,
+        (write) => {
+          if (write.wroteSync && !write.after) {
+            throw new Error('interrupted-before-settings')
+          }
+        }
+      )
+    ).rejects.toThrow('interrupted-before-settings')
+
+    await syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+      permissions: { allow: ['Read(a)'], deny: ['Read(secretOwn)'] },
+      enabledPlugins: { 'a@m': true }
+    })
+  })
+
   it('retires MCP servers and project trust only the old folder gave after a switch', async () => {
     const { userHome, personal, home, setUp } = fixture()
     const server = { command: 'old-mcp' }
