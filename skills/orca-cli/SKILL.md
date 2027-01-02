@@ -1,21 +1,37 @@
 ---
 name: orca-cli
 description: >-
-  Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
-  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
-  "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
-  "read/wait/send Orca terminal", "handoff" / "handover" / "give this to another agent",
-  "ask/tell/message another agent" (including an agent on a paired Orca server), or
-  "Orca browser". Also use for opening, testing, screenshotting, or checking how a local or
-  external web page renders while working in Orca, unless the user or project names another
-  browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git
-  worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only
-  when a visible window needs GUI control that a CLI, filesystem, or API cannot do.
+  Load automatically only in an Orca-managed session. Check the agent's own launch
+  for TERM_PROGRAM=Orca and ORCA_TERMINAL_HANDLE in a terminal,
+  ORCA_AGENT_TEAMS_LEADER_PANE in a team pane, or ORCA_STRUCTURED_SESSION=1
+  in a structured chat.
+  If the session context is unknown or standalone, load it
+  only when the user invokes it directly or explicitly asks to use Orca.
+  Inside Orca, use the CLI for worktrees, folder contexts, terminals, repos,
+  agent handoffs and messages, automations, worktree comments, and the embedded
+  browser. In that context, requests such as "create a child worktree",
+  "hand this over to another agent", or "spawn Claude in a worktree" can use this skill.
+  In Orca, use its embedded browser to open, test, or capture web pages unless the user or
+  project names another browser tool. Plain HTTP and API calls can use curl or fetch.
+  Prefer the Orca CLI when Orca manages the resource. Use Computer Use only when a visible
+  window needs GUI control that a CLI, filesystem, or API cannot provide.
 ---
 
 # Orca CLI
 
 This discovery stub loads the version-matched guide from the Orca executable used for this session.
+
+For implicit use, confirm the current session runs in Orca before resolving the CLI.
+An ordinary Orca terminal sets `TERM_PROGRAM=Orca` and a nonempty
+`ORCA_TERMINAL_HANDLE`. Agent Teams removes `TERM_PROGRAM` and sets
+`ORCA_AGENT_TEAMS_LEADER_PANE` for both the leader and each teammate.
+Use these signals only in the pane's own launch environment. Values copied
+from another terminal do not establish where this agent runs.
+If their origin is unclear, check which terminal host owns the agent's interactive
+shell. If you cannot establish that, treat the terminal context as unknown.
+A chat can have `ORCA_STRUCTURED_SESSION` instead. Tool shells can drop launch
+variables. If the context is unknown or standalone, use the current agent's tools
+unless the user invokes this skill directly or explicitly asks to use Orca.
 
 ## Resolve the CLI for this session
 
