@@ -83,7 +83,7 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
   ])
 })
 
-it('folds the work on both sides of an option picked on a question card, but not around other replies', () => {
+it('folds the first progress after an option picked on a question card, but keeps the reply to any other message', () => {
   const visible = (reply: string) => {
     const messages: NativeChatMessage[] = [
       row('opener', 'user', 'Review the changes.'),
@@ -115,6 +115,7 @@ it('folds the work on both sides of an option picked on a question card, but not
   expect(visible('> Which area first?\n\nUpgrades')).toEqual([
     'opener',
     'question',
+    'progress-before',
     'reply',
     'final'
   ])

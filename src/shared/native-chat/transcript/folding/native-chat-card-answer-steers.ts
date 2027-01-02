@@ -1,6 +1,6 @@
 import type { NativeChatTurnFoldRow } from './native-chat-turn-fold'
 
-/** The agent asked for an option picked on its question card, so it steers nothing and the work around it folds. */
+/** An option picked on a question card was asked for, so the next words are work; words before it may be a report and stay. */
 export function withoutCardAnswerSteers(
   rows: readonly NativeChatTurnFoldRow[]
 ): readonly NativeChatTurnFoldRow[] {
@@ -14,7 +14,7 @@ export function withoutCardAnswerSteers(
       repliesByTurn.set(turnKey, [...optionReplies])
     }
     return userText && replies && picksOnlyOptions(userText, replies)
-      ? { ...row, endsAnswer: false, steersTurn: false }
+      ? { ...row, steersTurn: false }
       : row
   })
 }
