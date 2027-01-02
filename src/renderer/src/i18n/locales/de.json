@@ -33382,7 +33382,8 @@
         "discord": "Kanäle, Threads und Direktnachrichten",
         "telegram": "Gruppen, Themen und Direktnachrichten",
         "lark": "Gruppen, Threads und Direktnachrichten",
-        "teams": "Kanäle, Threads und Direktnachrichten"
+        "teams": "Kanäle, Threads und Direktnachrichten",
+        "quire": "Projekte, Aufgaben und Docs verwalten"
       },
       "composioLine": {
         "outlook": "E-Mail, Kalender und Kontakte",
