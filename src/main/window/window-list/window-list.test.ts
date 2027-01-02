@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -459,6 +459,31 @@ describe('window list persistence and sequenced restore', () => {
     expect(openSpy).not.toHaveBeenCalled()
     expect(readFileSync(file, 'utf-8')).toBe(`${initialDocument}\n`)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the saved windows when the list cannot be read at launch',
+    async () => {
+      const file = windowListFilePath(profileDir)
+      const window = { bounds: null, display: null }
+      const saved = JSON.stringify({
+        version: PERSISTED_WINDOW_LIST_VERSION,
+        windows: [
+          { ...window, windowKey: 'main', kind: 'main' },
+          { ...window, windowKey: 'proj-1', kind: 'project' }
+        ]
+      })
+      writeFileSync(file, saved, 'utf-8')
+      chmodSync(file, 0o000)
+      coordinator = new AppWindowListCoordinator({ saveDebounceMs: 0, firstPaintFallbackMs: 0 })
+      await coordinator.initialize(profileDir)
+      chmodSync(file, 0o600)
+
+      const primaryWin = registerFakeWindow({ kind: 'main', restore: 'window-list' })
+      await coordinator.restoreSecondaryWindowsAfterPrimary(asBrowserWindow(primaryWin))
+      coordinator.freezeAndFlushForQuit()
+      expect(readFileSync(file, 'utf-8')).toBe(saved)
+    }
+  )
 
   it('preserves the window list across macOS update restarts where windows close before before-quit, and resumes after an abort', async () => {
     const file = windowListFilePath(profileDir)

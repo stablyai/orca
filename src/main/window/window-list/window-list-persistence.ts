@@ -11,6 +11,7 @@ import {
   type PersistedWindowListFile,
   type PersistedWindowRecord
 } from './window-list-types'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const WINDOW_LIST_FILE_NAME = 'window-list.json'
@@ -130,6 +131,8 @@ function serializePersistedWindowList(windows: readonly PersistedWindowRecord[])
 export class WindowListPersistence {
   private readonly writer: AtomicSnapshotWriter
   private saveTimer: ReturnType<typeof setTimeout> | null = null
+  // The file exists but could not be read: saving now would drop every window it lists.
+  private unread = false
 
   constructor(private readonly filePath: string) {
     this.writer = new AtomicSnapshotWriter(() => this.filePath, {
@@ -142,8 +145,15 @@ export class WindowListPersistence {
     let rawText: string
     try {
       rawText = await readFile(this.filePath, 'utf-8')
-    } catch {
+    } catch (error) {
       this.writer.primeCommittedContent(null)
+      if (!isFileMissing(error)) {
+        this.unread = true
+        console.warn(
+          '[window-list] Could not read the saved windows; leaving them as they are:',
+          error
+        )
+      }
       return []
     }
     this.writer.primeCommittedContent(rawText)
@@ -159,6 +169,9 @@ export class WindowListPersistence {
     debounceMs: number = DEFAULT_SAVE_DEBOUNCE_MS
   ): void {
     this.cancelScheduledWrite()
+    if (this.unread) {
+      return
+    }
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
       void this.writer
@@ -172,6 +185,9 @@ export class WindowListPersistence {
 
   writeNow(windows: readonly PersistedWindowRecord[]): Promise<void> {
     this.cancelScheduledWrite()
+    if (this.unread) {
+      return Promise.resolve()
+    }
     return this.writer
       .write(() => serializePersistedWindowList(windows))
       .catch((error) => {
@@ -181,6 +197,9 @@ export class WindowListPersistence {
 
   writeNowSync(windows: readonly PersistedWindowRecord[]): void {
     this.cancelScheduledWrite()
+    if (this.unread) {
+      return
+    }
     try {
       this.writer.writeSync(() => serializePersistedWindowList(windows))
     } catch (error) {
