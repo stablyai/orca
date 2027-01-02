@@ -230,7 +230,10 @@ it('serves image, PDF, and video grants over backend control calls and refuses f
   const pdfChunk = await f.invoke('fs:readPreviewRange', 21, [
     { url: pdfUrl, offset: 0, length: pdfBytes.byteLength }
   ])
-  expect(pdfChunk instanceof Uint8Array && Buffer.from(pdfChunk).equals(pdfBytes)).toBe(true)
+  const pdfBytesRead = asRecord(pdfChunk).bytes
+  expect(pdfBytesRead instanceof Uint8Array && Buffer.from(pdfBytesRead).equals(pdfBytes)).toBe(
+    true
+  )
   await expect(
     f.invoke('fs:readPreviewRange', 22, [{ url: pdfUrl, offset: 0, length: 8 }])
   ).rejects.toThrow('Preview is no longer available')

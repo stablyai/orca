@@ -35,6 +35,7 @@ import {
 } from '../../external-editors/default-app-location-open'
 import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { downloadUrlThroughElectron, httpUrl } from './shell-url-download'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -193,20 +194,13 @@ export function registerShellHandlers(
   registerForwardedUrlOpenHandler(ipc)
 
   ipc.handle('shell:openUrl', (_event, rawUrl: string) => {
-    let parsed: URL
-    try {
-      parsed = new URL(rawUrl)
-    } catch {
-      return
-    }
-
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      return
-    }
-
-    return shell.openExternal(redactKagiSessionToken(parsed.toString()))
+    const url = httpUrl(rawUrl)
+    return url ? shell.openExternal(redactKagiSessionToken(url)) : undefined
   })
 
+  ipc.handle('shell:downloadUrl', (event, rawUrl: string, suggestedName?: unknown) =>
+    downloadUrlThroughElectron(event.sender, rawUrl, suggestedName)
+  )
   ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
     const url = safeMailtoUrl(rawUrl)
     return url ? shell.openExternal(url) : undefined

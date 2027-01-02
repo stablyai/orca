@@ -1,7 +1,17 @@
 import React, { useRef, useState } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { useCopyConfirmation } from '@/hooks/clipboard/use-copy-confirmation'
-import { Check, ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Maximize,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -16,6 +26,7 @@ import {
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import { imageClipboardPngDataUrl } from './image-png-export'
+import { downloadImage } from './pan-zoom-image-download'
 import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
@@ -58,6 +69,8 @@ type PanZoomImageDialogProps = Omit<
   /** Steps across a chat's images: keeps room for the title and wraps toolbar controls on narrow windows. */
   gallery?: boolean
   canCopy?: boolean
+  /** False for a caller whose toolbar actions bring their own Download. */
+  canDownload?: boolean
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
@@ -120,6 +133,7 @@ export function PanZoomImageDialog({
   liveContent,
   gallery = false,
   canCopy = true,
+  canDownload = true,
   onImageError,
   onImageLoad,
   onCloseAutoFocus,
@@ -200,6 +214,7 @@ export function PanZoomImageDialog({
             stepStatus={stepStatus}
             gallery={gallery}
             canCopy={canCopy}
+            canDownload={canDownload}
             onImageError={onImageError}
             onImageLoad={onImageLoad}
             onClose={close}
@@ -227,6 +242,7 @@ function PanZoomImageCanvas({
   stepStatus,
   gallery,
   canCopy,
+  canDownload,
   onImageError,
   onImageLoad,
   onClose,
@@ -247,6 +263,7 @@ function PanZoomImageCanvas({
   | 'stepStatus'
   | 'gallery'
   | 'canCopy'
+  | 'canDownload'
   | 'onImageError'
   | 'onImageLoad'
 > & { onClose: () => void; closeOnBackdrop: boolean }): React.JSX.Element {
@@ -389,6 +406,20 @@ function PanZoomImageCanvas({
               {message ? <Check className="text-status-success" /> : <Copy />}
             </ToolbarButton>
             {canCopy && imageSrc && content ? statusRegion : null}
+            {canDownload ? (
+              <ToolbarButton
+                label={t('auto.components.editor.PanZoomImageDialog.download', 'Download')}
+                disabled={!canCopy || !imageSrc || !content}
+                onClick={() =>
+                  canCopy &&
+                  imageSrc &&
+                  content &&
+                  void downloadImage(imageSrc, title, content, background)
+                }
+              >
+                <Download />
+              </ToolbarButton>
+            ) : null}
             {toolbarActions}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.close', 'Close')}

@@ -1,3 +1,4 @@
+import type { ReadPreviewRange } from '#shared/file-preview/preview-range-read-types'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
@@ -72,7 +73,7 @@ export const fsApi = {
     decodeUtf16Bom?: boolean
     notebookLimit?: boolean
   }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
-  readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
+  readPreviewRange: (args: Parameters<ReadPreviewRange>[0]): ReturnType<ReadPreviewRange> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
   forgetPreviewRevision: (args: { url: string }): Promise<void> =>
     ipcRenderer.invoke('fs:forgetPreviewRevision', args),

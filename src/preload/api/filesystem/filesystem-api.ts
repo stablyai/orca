@@ -1,3 +1,4 @@
+import type { ReadPreviewRange } from '#shared/file-preview/preview-range-read-types'
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
@@ -93,8 +94,8 @@ export type FilesystemApi = {
       /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
       notebookLimit?: boolean
     }) => Promise<LocalFileContent>
-    /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
-    readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
+    /** A PDF or image preview's bytes, for the renderer that minted its orca-media URL only. */
+    readPreviewRange: ReadPreviewRange
     /** The next read of this preview's file gets a new URL, even when the file looks unchanged. */
     forgetPreviewRevision: (args: { url: string }) => Promise<void>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
