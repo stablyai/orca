@@ -13,6 +13,7 @@ import type {
 } from './native-account-store'
 import * as loginView from './native-account-login-view'
 import * as stateHelpers from './native-account-state'
+import { forgetStrandedAgyLogin } from '../login/agy-stranded-login'
 import { isRemovedLogin } from './native-account-removed-logins'
 import * as launch from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
@@ -287,6 +288,15 @@ export class AntigravityAccountService {
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
+      if (process.platform === 'darwin') {
+        try {
+          await forgetStrandedAgyLogin(
+            (this.backend.parse ?? parseAntigravityNativeCredential)(account.credentials)
+          )
+        } catch {
+          console.warn('[antigravity] could not clear login recovery markers for a removed account')
+        }
+      }
       return this.state({ vault, current })
     })
   }
