@@ -9,7 +9,7 @@ import {
 } from '../../../terminal/images/terminal-image-protocol'
 
 // Embed launch-prep/--no-daemon wrappers on all hosts. Codex 0.156+ otherwise shares CODEX_HOME servers with the first tab’s Orca hooks/env and lifetime (#22873). agents/queue/--remote require sharing; any -c opts out.
-const CODEX_SHARED_SERVER_ARGS = ['agents', 'queue', '--remote'] as const
+export const CODEX_SHARED_SERVER_ARGS = ['agents', 'queue', '--remote'] as const
 export const CODEX_NO_DAEMON_SKIP_ARGS = [...CODEX_SHARED_SERVER_ARGS, '--no-daemon'] as const
 const argPattern = (args: readonly string[]): string => `^(${args.join('|')}|--remote=.*)$`
 const CODEX_SHARED_SERVER_ARG_PATTERN = argPattern(CODEX_SHARED_SERVER_ARGS)
@@ -26,7 +26,7 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 
 // Blank Orca's clipboard marker for commands Codex runs: agy reads SSH_CONNECTION as a remote host and ignores its local login (#37723).
 // Why set, not exclude: -c exclude would replace the user's own exclude list. Real SSH never reports port 0.
-const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
+export const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
 // Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
 const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
 // The marker names an Orca account home at any path; Orca also pins homes that use the user's own login, maybe from the system keychain.

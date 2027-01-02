@@ -12,6 +12,7 @@ import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-st
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -225,11 +226,23 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     cwd: input.cwd
   })
   const command = noDaemonLaunch ? await noDaemonLaunch : launchCommand
+  const includeImageHint = inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
   if (command !== undefined) {
-    spawnOptions.command =
-      !connectionId && inlineImagesEnabled && !input.envToDelete.includes('KITTY_WINDOW_ID')
-        ? withCodexStartupImageCommand(command, shell)
-        : command
+    spawnOptions.command = !connectionId
+      ? withCodexStartupImageCommand(command, shell, { includeImageHint })
+      : command
+  }
+  if (!connectionId) {
+    const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    if (sequenced) {
+      // Windows setup gates evaluate the sequenced command in PowerShell even for cmd panes.
+      const gateShell = shell === 'cmd' ? 'powershell' : shell
+      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = withCodexStartupImageCommand(
+        sequenced,
+        gateShell,
+        { includeImageHint }
+      )
+    }
   }
   if (args.startupCommandDelivery !== undefined) {
     spawnOptions.startupCommandDelivery = args.startupCommandDelivery
