@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import { BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
-import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
+import { takerOf, type BotArrivalState, type BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
 import {
@@ -23,7 +23,9 @@ import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
 import { freeBotFolder, isFree, nameHere } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
-import { dropUnmarkedDeletion, stepBotMove } from './bot-move-server'
+import { assertCopy, assertCopyMayChange, readMove, save } from './bot-arrival-row'
+import { restForNewOwner, toNewOwner } from './bot-new-owner'
+import { dropUnmarkedDeletion, stepBotMove, takeOfferedBot } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
@@ -66,67 +68,6 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
     throw new Error('bot_move_folder_unusable', { cause })
   })
   await rmdir(there)
-}
-
-function assertCopy(ok: unknown): asserts ok {
-  if (!ok) {
-    throw new Error('bot_move_changed')
-  }
-}
-
-/** Once the cloud was asked, the copy that was checked before is the one that may have to live here. */
-function assertCopyMayChange(row: BotArrivalState | undefined): void {
-  assertCopy(!row?.asked || row.state !== 'arriving')
-}
-
-const copyOf = ({ path, home, chats }: BotArrivalState) => ({ path, home, chats })
-
-/** On disk, or as it was. The queue lets nobody read what is in between. */
-async function save(
-  store: BotStore,
-  row: BotArrivalState,
-  bot?: Bot,
-  /** Writes what may only be here with the bot; a later try writes it again. */
-  keep?: () => () => void
-): Promise<void> {
-  const { bots } = store.parts
-  const before = bots.getBotOfferRow('botArrival', row.move.moveId)
-  const next = before?.left ? { ...row, left: before.left } : row
-  if (before && next.state === 'arriving' && !isDeepStrictEqual(copyOf(before), copyOf(next))) {
-    assertCopyMayChange(before)
-  }
-  // Else another try took its copy over, or it was given up, while this was on its way.
-  assertCopy(!before || before.state === 'arriving' || next.state !== 'arriving')
-  const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
-  let undo: (() => void) | undefined
-  try {
-    bots.saveBotOfferRow('botArrival', row.move.moveId, next)
-    if (bot) {
-      // It may have been here before: then what it left here is its own again, and goes for what it brings.
-      bots.saveBotOfferRow('botDeparture', bot.id)
-      store.saveBot(bot)
-    }
-    undo = keep?.()
-    await persistBotStore(store)
-  } catch (error) {
-    bots.saveBotOfferRow('botArrival', row.move.moveId, before)
-    void (bot && store.removeBot(bot))
-    undo?.()
-    if (bot) {
-      bots.saveBotOfferRow('botDeparture', bot.id, left)
-    }
-    await persistBotStore(store).catch(() => undefined)
-    throw error
-  }
-}
-
-function readMove(store: BotStore, input: BotMoveIdentity) {
-  const move = BotMoveIdentity.parse(input)
-  const row = store.parts.bots.getBotOfferRow('botArrival', move.moveId)
-  if (row && !isDeepStrictEqual(row.move, move)) {
-    throw new Error('bot_move_conflict')
-  }
-  return { move, row }
 }
 
 /** The chats that could not be installed. They stay here, and the old computer keeps them locked. */
@@ -260,7 +201,8 @@ export function botArrivals(
       }
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
-        const bot = made && { ...made, name: nameHere(store, made.name) }
+        const named = made && { ...made, name: nameHere(store, made.name) }
+        const bot = named && toNewOwner(named, move)
         if (bot) {
           // Again, with its settings and the name it gets.
           await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
@@ -270,13 +212,23 @@ export function botArrivals(
           store,
           { move, state, path, ...(left.length ? { chats: left } : {}) },
           bot,
-          its?.keep
+          () => {
+            const undo = its?.keep()
+            const rested = bot && restForNewOwner(store, move)
+            return () => {
+              rested?.()
+              undo?.()
+            }
+          }
         )
         if (bot) {
           deps().notifyBotsWritten(true)
           its?.live()
         }
       })
+      if (made && move.taker) {
+        deps().newOwnerCame?.()
+      }
       if (!left.length) {
         if (here) {
           // Only now: a card whose chat isn't here is given up for good.
@@ -293,8 +245,8 @@ export function botArrivals(
   }
 
   /** Nothing of a bot is taken for another account than the move's. */
-  const assertSignedInFor = ({ account }: BotMoveIdentity) => {
-    if (deps().connectorCloud?.()?.signedInAccount() !== account) {
+  const assertSignedInFor = (move: BotMoveIdentity) => {
+    if (deps().connectorCloud?.()?.signedInAccount() !== takerOf(move)) {
       throw new Error('bot_move_other_account')
     }
   }
@@ -376,10 +328,19 @@ export function botArrivals(
   /** What the cloud says of a move it was asked to give to this computer. Null while nobody knows. */
   const ask = async (row: BotArrivalState, step?: 'take') => {
     const cloud = deps().connectorCloud?.()
-    if (!cloud || cloud.signedInAccount() !== row.move.account) {
+    const { move } = row
+    if (!cloud || cloud.signedInAccount() !== takerOf(move)) {
       return null
     }
-    const answer = await stepBotMove(cloud, requireBotStore(deps().getStore()), row.move, step)
+    const store = requireBotStore(deps().getStore())
+    const { taker } = move
+    // The cloud gives it only to a computer that it knows, and one without bots of its own never connected.
+    const answer = taker
+      ? await cloud.withConnection(
+          () => takeOfferedBot(cloud, store, { ...move, taker }, deps().selectTeam),
+          { attended: true }
+        )
+      : await stepBotMove(cloud, store, move, step)
     if ('refused' in answer && answer.refused !== 'unknown_move') {
       return answer.refused === 'unreachable' ? null : answer
     }
