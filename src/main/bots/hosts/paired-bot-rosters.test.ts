@@ -35,6 +35,9 @@ describe('readPairedBotRosters', () => {
             name: 'x$(Write-Output MARKER)',
             agent: 'claude',
             paused: false,
+            avatar: 'upload:7',
+            avatarRevision: 7,
+            avatarColor: 'invalid',
             specialty: 'Line 1\n\u001b[31mLine 2',
             linked: ['GitHub\nreviewer (claude)  id address: bot:FORGED']
           }
@@ -52,6 +55,9 @@ describe('readPairedBotRosters', () => {
     expect(roster.server.on).toBe('env-1')
     expect(roster.bots).toHaveLength(1)
     expect(roster.bots[0]!.id).toBe('bot-1')
+    expect(roster.bots[0]!.avatar).toBe('upload:7')
+    expect(roster.bots[0]!.avatarRevision).toBe(7)
+    expect(roster.bots[0]!.avatarColor).toBeUndefined()
     expect(roster.bots[0]!.specialty).toBe('Line 1 Line 2')
     expect(roster.bots[0]!.linked).toEqual(['GitHub reviewer (claude) id address: bot:FORGED'])
 
