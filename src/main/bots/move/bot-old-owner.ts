@@ -169,24 +169,31 @@ export function botOldOwners(
   return {
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
-    /** Before the new owner is signed in: every bot here rests as its old owner's. */
-    begin: (old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId'>): Promise<void> =>
-      queue(async (saved) => {
-        const at = Date.now()
-        for (const { id } of saved.getBots()) {
+    /** Before the new owner is signed in: every bot here rests as its old owner's. The answer takes that back. */
+    begin: async (
+      old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId'>
+    ): Promise<() => Promise<void>> => {
+      const at = Date.now()
+      const begun = await queue(async (saved) => {
+        const ids = saved.getBots().flatMap(({ id }) => {
           const row = rowOf(id)
           // One asked for before goes on under its id: the cloud may have given it already.
           const same = row?.accountId === old.accountId && row.orgId === old.orgId
-          if (!row?.taken && !same) {
-            saved.parts.bots.saveBotOfferRow('botOldOwner', id, {
-              ...old,
-              at,
-              moveId: randomUUID()
-            })
-          }
+          return row?.taken || same ? [] : [id]
+        })
+        for (const id of ids) {
+          const row = { ...old, at, moveId: randomUUID() }
+          saved.parts.bots.saveBotOfferRow('botOldOwner', id, row)
         }
         await persistBotStore(saved)
-      }),
+        return ids
+      })
+      return async () => {
+        for (const id of begun) {
+          await end(id)
+        }
+      }
+    },
     /** At start, and whenever another account is signed in here. */
     settle: (): void => {
       round += 1

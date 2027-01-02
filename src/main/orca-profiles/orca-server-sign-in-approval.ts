@@ -26,7 +26,7 @@ export async function awaitServerSignInApproval(args: {
   /** True once something else (a profile switch, another sign-in) made this one moot. */
   isSuperseded: () => boolean
   deps?: ServerSignInApprovalDeps
-}): Promise<{ code: string; redirectUri: string }> {
+}): Promise<{ code: string; redirectUri: string; takeOverFor?: string }> {
   const { config, request, signal, isSuperseded, deps = {} } = args
   const poll = deps.poll ?? pollServerSignInRequest
   const sleep = deps.sleep ?? ((ms, abort) => delay(ms, undefined, { signal: abort }))
@@ -63,7 +63,11 @@ export async function awaitServerSignInApproval(args: {
     failures = 0
     switch (result.status) {
       case 'approved':
-        return { code: result.code, redirectUri: result.redirectUri }
+        return {
+          code: result.code,
+          redirectUri: result.redirectUri,
+          ...(result.takeOverFor ? { takeOverFor: result.takeOverFor } : {})
+        }
       case 'denied':
         throw new Error('The sign-in was declined in the browser.')
       case 'expired':

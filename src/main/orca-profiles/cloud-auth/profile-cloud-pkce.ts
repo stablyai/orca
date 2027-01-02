@@ -1,8 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { hostname } from 'node:os'
 import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
+import {
+  machinePlatform,
+  startDesktopMoveRequest,
+  type ServerSignInMoveContext
+} from '../orca-cloud-server-sign-in-requests'
 import { serveHeldLoopbackCallback } from './loopback-callback'
 import {
   orcaCallbackReceivedPage,
@@ -16,6 +22,8 @@ export type OrcaCloudAuthorizationCode = {
   nonce: string
   redirectUri: string
   state: string
+  /** They also take over the bots here that were this team's. */
+  takeOverFor?: string
 }
 
 export type OrcaCloudBrowserReturn = OrcaCloudAuthorizationCode & {
@@ -62,6 +70,8 @@ export function beginOrcaCloudPkceFlow(
     openBrowser: (url: string) => Promise<void>
     onAuthorizeUrl?: (url: string) => void
     signal?: AbortSignal
+    /** Of a computer whose bots are an account's: the page then speaks of them. */
+    move?: ServerSignInMoveContext | undefined
   }
 ): Promise<OrcaCloudBrowserReturn> {
   const { codeVerifier, codeChallenge, nonce, state } = createOrcaCloudPkceSecrets()
@@ -110,8 +120,10 @@ export function beginOrcaCloudPkceFlow(
         }
       }
       const code = url.searchParams.get('code')
+      const takeOverFor = url.searchParams.get('take_over_for')
+      const taking = takeOverFor && options.move?.takeOver ? { takeOverFor } : {}
       return code
-        ? { kind: 'accept', value: { code, codeVerifier, nonce, redirectUri, state } }
+        ? { kind: 'accept', value: { code, codeVerifier, nonce, redirectUri, state, ...taking } }
         : invalid
     },
     onListening: async (port) => {
@@ -130,9 +142,30 @@ export function beginOrcaCloudPkceFlow(
       if (managedPolicy?.ssoDomainHint) {
         authorizeUrl.searchParams.set('domain_hint', managedPolicy.ssoDomainHint)
       }
-      options.onAuthorizeUrl?.(authorizeUrl.toString())
+      const signal = options.signal ?? new AbortController().signal
+      const page =
+        options.move?.takeOver &&
+        (await startDesktopMoveRequest(
+          config,
+          {
+            clientId: config.clientId,
+            redirectUri,
+            codeChallenge,
+            codeChallengeMethod: 'S256',
+            state,
+            nonce,
+            scope: config.scope,
+            localProfileId,
+            machineLabel: hostname().slice(0, 256),
+            machinePlatform: machinePlatform(process.platform)
+          },
+          options.move,
+          signal
+        ))
+      const address = page || authorizeUrl.toString()
+      options.onAuthorizeUrl?.(address)
       try {
-        await options.openBrowser(authorizeUrl.toString())
+        await options.openBrowser(address)
       } catch (error) {
         throw error instanceof Error ? error : new Error('orca_cloud_auth_browser_open_failed')
       }

@@ -22,6 +22,7 @@ import {
   revokeOrcaCloudSession
 } from './profile-cloud-client'
 import { cloudSignInFailure } from './profile-cloud-request-error'
+import type { ServerSignInMoveContext } from '../orca-cloud-server-sign-in-requests'
 import { beginOrcaCloudPkceFlow, type OrcaCloudBrowserReturn } from './profile-cloud-pkce'
 import { orcaCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
@@ -65,7 +66,13 @@ export function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfi
 export async function connectCurrentOrcaProfile(
   userDataPath: string,
   openBrowser: (url: string) => Promise<void>,
-  mayCommit?: CloudSessionCommitGuards['mayCommit']
+  mayCommit?: CloudSessionCommitGuards['mayCommit'],
+  /** Of a computer whose bots are an account's: what the page says of them, and what comes before the
+   *  sign-in of whoever takes them over for the team `orgId`. */
+  bots?: {
+    move: ServerSignInMoveContext | undefined
+    takeOver: (orgId: string) => Promise<void>
+  }
 ): Promise<ConnectCurrentOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
@@ -98,6 +105,7 @@ export async function connectCurrentOrcaProfile(
     const code = await beginOrcaCloudPkceFlow(configState.config, active.profile.id, {
       openBrowser,
       signal: browserWait.signal,
+      move: bots?.move,
       onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link)
     })
     respondToBrowser = code.respond
@@ -105,6 +113,9 @@ export async function connectCurrentOrcaProfile(
     setOrcaCloudSignInLink(attempt, null)
     if (connectAttempts.isCloudConnectAttemptSuperseded(attempt)) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
+    }
+    if (code.takeOverFor) {
+      await bots?.takeOver(code.takeOverFor)
     }
     const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
       ...code,

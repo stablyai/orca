@@ -5,14 +5,19 @@ import { botLinkOwners } from '#shared/bot-link-owners'
 /** A bot's Slack, Discord, Teams, Linear and GitHub links belong to the account that made them, so no
  * other account may become the host's account while they exist. Sign-out stays allowed. */
 export function botAccountSwitchBlocker(args: {
-  bots: () => Pick<BotController, 'list'> | null
+  bots: () => (Pick<BotController, 'list'> & Partial<Pick<BotController, 'oldOwners'>>) | null
   /** The profile whose bots `bots` lists. */
   profileId: () => string | null
 }): AccountBoundLinks {
+  // One that rests as its old owner's keeps nobody else from signing in.
+  const atWork = () => {
+    const bots = args.bots()
+    return (bots?.list() ?? []).filter(({ id }) => !bots?.oldOwners?.of(id))
+  }
   return {
     profileId: args.profileId,
     refusal: (nextUserId, profileUserId) => {
-      const blocked = (args.bots()?.list() ?? []).filter((bot) =>
+      const blocked = atWork().filter((bot) =>
         botLinkOwners(bot).some((owner) => (owner ?? profileUserId) !== nextUserId)
       )
       if (blocked.length === 0) {
@@ -22,13 +27,23 @@ export function botAccountSwitchBlocker(args: {
       return `Remove these bots' connectors or move the bots first: ${names}.`
     },
     holders: (profileUserId) => {
-      const linked = (args.bots()?.list() ?? []).flatMap((bot) => {
+      const linked = atWork().flatMap((bot) => {
         const owners = botLinkOwners(bot).flatMap((owner) => owner ?? profileUserId ?? [])
         return owners.length > 0 ? [{ name: bot.name, owners }] : []
       })
       return {
         ownerUserIds: [...new Set(linked.flatMap((bot) => bot.owners))],
         botNames: linked.map((bot) => bot.name)
+      }
+    },
+    takeOver: {
+      bots: () => atWork().map(({ id, name }) => ({ id, name })),
+      begin: async (old) => {
+        const owners = args.bots()?.oldOwners
+        if (!owners) {
+          throw new Error('runtime_unavailable')
+        }
+        return await owners.begin(old)
       }
     }
   }

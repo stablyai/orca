@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   pollServerSignInRequest,
+  startDesktopMoveRequest,
   ServerSignInRequestRetryableError,
   startServerSignInRequest,
   type ServerSignInRequestBody
@@ -21,6 +22,14 @@ const BODY: ServerSignInRequestBody = {
 }
 const CLAIM = { requestId: 'req-1', claimToken: 'claim-secret' }
 const REDIRECT = 'https://login.example.test/v1/server-sign-in/verify?request=req-1'
+
+const START = {
+  ...CLAIM,
+  userCode: 'WDJB-MJHT',
+  verificationUrl: REDIRECT,
+  intervalSeconds: 5,
+  expiresInSeconds: 600
+}
 
 function answer(status: number, json: unknown) {
   return vi.fn(
@@ -99,6 +108,53 @@ describe('server sign-in requests', () => {
     })
   })
 
+  // An older Orca Cloud refuses a field it doesn't know, and no sign-in may fail over that.
+  it('leaves out what an older Orca Cloud refuses, the newest first', async () => {
+    const move = { previousUserId: 'maya', linkOwnerUserIds: ['maya'] }
+    const takeOver = { machineId: 'office-1', bots: [{ id: 'bot-1', name: 'Scout' }] }
+    const sent: object[] = []
+    const cloudTaking = (fields: number) =>
+      vi.fn(async (_url: URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body))
+        sent.push(body)
+        const extra = Object.keys(body).length - Object.keys(BODY).length
+        return Response.json(START, { status: extra > fields ? 400 : 200 })
+      })
+    for (const [fields, tries] of [
+      [4, [{ ...BODY, ...move, ...takeOver }]],
+      [
+        2,
+        [
+          { ...BODY, ...move, ...takeOver },
+          { ...BODY, ...move }
+        ]
+      ],
+      [0, [{ ...BODY, ...move, ...takeOver }, { ...BODY, ...move }, BODY]]
+    ] as const) {
+      sent.length = 0
+      vi.stubGlobal('fetch', cloudTaking(fields))
+      const started = startServerSignInRequest(CONFIG, BODY, signal(), { ...move, takeOver })
+      await expect(started).resolves.toMatchObject({ requestId: 'req-1' })
+      expect(sent).toEqual(tries)
+    }
+  })
+
+  it('gives the desktop a page of its own Orca Cloud alone, else none', async () => {
+    const config = {
+      ...CONFIG,
+      authorizeEndpoint: `${CONFIG.apiBaseUrl}/v1/desktop/auth/authorize`
+    }
+    const body = { ...BODY, redirectUri: 'http://127.0.0.1:1/auth/callback' }
+    const page = async (status: number, json: unknown) => {
+      vi.stubGlobal('fetch', answer(status, json))
+      return await startDesktopMoveRequest(config, body, {}, signal())
+    }
+    expect(await page(200, START)).toBe(START.verificationUrl)
+    expect(await page(200, { ...START, verificationUrl: 'https://evil.test/verify' })).toBeNull()
+    expect(await page(400, { error: 'invalid_request' })).toBeNull()
+    expect(await page(200, {})).toBeNull()
+  })
+
   it.each([
     [{ status: 'pending' }, { status: 'pending' }],
     [{ status: 'slow_down' }, { status: 'slow_down' }],
@@ -111,6 +167,10 @@ describe('server sign-in requests', () => {
     [
       { status: 'approved', code: 'one-time', redirectUri: REDIRECT },
       { status: 'approved', code: 'one-time', redirectUri: REDIRECT }
+    ],
+    [
+      { status: 'approved', code: 'one-time', redirectUri: REDIRECT, takeOverFor: 'org_acme' },
+      { status: 'approved', code: 'one-time', redirectUri: REDIRECT, takeOverFor: 'org_acme' }
     ]
   ])('reads the poll answer %j', async (json, expected) => {
     const fetch = answer(200, json)

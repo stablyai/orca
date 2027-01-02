@@ -13,6 +13,8 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotController, type BotControllerDependencies } from '../core/bot-controller'
+import { botAccountSwitchBlocker } from '../chats/bot-account-switch-blocker'
+import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botOldOwners, type TakeOverCloud } from './bot-old-owner'
 
@@ -24,6 +26,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   await closeTestStores()
   rmSync(root, { recursive: true, force: true })
@@ -228,5 +231,45 @@ describe('a bot that gets a new owner on the same computer', () => {
     expect([machine.bots(), machine.triggers?.()]).toEqual([[], []])
     store.parts.bots.saveBotOfferRow('botOldOwner', id)
     expect([machine.bots().length, machine.triggers?.().length]).toEqual([1, 1])
+  })
+
+  it('lets its new owner sign in, and is its old owner’s again when that sign-in fails', async () => {
+    const here = start()
+    const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whose the link is counts here.
+    await here.bots.update(id, () => ({ github: { installationId: '1', login: 'acme' } }) as never)
+    const service = new OrcaAccountService({
+      openBrowser: async () => {},
+      userDataPath: () => root,
+      accountBoundLinks: botAccountSwitchBlocker({
+        bots: () => here.bots,
+        profileId: () => 'local-default'
+      })
+    })
+    const refusal = () => service['accountBoundLinks']!.refusal('lea', 'maya')
+    expect(refusal()).toContain('Scout')
+    const seen: unknown[] = []
+    vi.stubGlobal('fetch', async () => {
+      // On disk before the code is spent.
+      seen.push(here.bots.oldOwners.of(id)?.orgId, refusal())
+      return new Response(null, { status: 503 })
+    })
+    const config = {
+      apiBaseUrl: 'https://login.example.test',
+      sessionEndpoint: 'https://login.example.test/session'
+    }
+    const code = {
+      code: 'c',
+      codeVerifier: 'v',
+      nonce: 'n',
+      redirectUri: 'http://127.0.0.1:1',
+      state: 's'
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exchange reads only these.
+    const result = await service.signInWithCode(config as never, code, {}, 'org_acme')
+    expect(result.status).toBe('failed')
+    expect(seen.slice(0, 2)).toEqual(['org_acme', null])
+    expect(here.bots.oldOwners.of(id)).toBeUndefined()
+    expect(refusal()).toContain('Scout')
   })
 })
