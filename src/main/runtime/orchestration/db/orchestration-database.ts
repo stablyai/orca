@@ -1,3 +1,4 @@
+import { closeHandoffWorker } from './runs/run-handoff-client'
 import { existsSync } from 'node:fs'
 import type { OrchestrationDb } from './orchestration-db'
 import { constructOrchestrationDb, orchestrationDbClassLoaded } from './orchestration-db-class'
@@ -162,7 +163,7 @@ export class OrchestrationDatabase {
       this.startedServices = false
       this.host.releaseForConversion()
       this.current = null
-      await Promise.all([this.stopMaintenance(), closeOrchestrationReader()])
+      await Promise.all([this.stopMaintenance(), closeOrchestrationReader(), closeHandoffWorker()])
       // As the last connection its close would checkpoint on main; the process exits with it open instead.
       if (childHoldsFile()) {
         db.close()

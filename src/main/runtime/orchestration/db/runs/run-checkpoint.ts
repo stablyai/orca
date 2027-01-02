@@ -1,7 +1,4 @@
-import type {
-  RunCheckpoint,
-  RunCheckpointView
-} from '../../../../../shared/orchestration/run-checkpoint'
+import type { RunCheckpoint, RunCheckpointView } from '#shared/orchestration/run-checkpoint'
 import type Database from '../../../../sqlite/sync-database'
 import { OrchestrationError } from '../../orchestration-error'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
@@ -26,7 +23,10 @@ const TASK_JOIN = `LEFT JOIN tasks t ON t.id = c.task_id AND t.run_id = c.run_id
     AND EXISTS (SELECT 1 FROM remote_run_links l WHERE l.conversation_id = p.conversation_id
       AND l.run_id = t.run_id AND l.state = 'open')`
 
-export function showCheckpoint(db: Database.Database, run: RunRow): RunCheckpointView {
+export function showCheckpoint(
+  db: Database.Database,
+  run: Pick<RunRow, 'id' | 'consumer_generation'>
+): RunCheckpointView {
   const row = db
     .prepare(
       `SELECT c.revision, c.saved_at, c.note, c.task_id, t.status, ${CURRENT_DISPATCH_ID} AS dispatch_id, p.state AS placement,
@@ -67,7 +67,10 @@ export function showCheckpoint(db: Database.Database, run: RunRow): RunCheckpoin
   }
 }
 
-export function checkpointHistory(db: Database.Database, run: RunRow) {
+export function checkpointHistory(
+  db: Database.Database,
+  run: Pick<RunRow, 'id' | 'consumer_generation'>
+) {
   const rows = db
     .prepare(
       `SELECT c.revision, c.saved_at AS savedAt, c.note, c.task_id AS taskId
@@ -92,7 +95,7 @@ export function checkpointHistory(db: Database.Database, run: RunRow) {
 
 export function saveCheckpoint(
   db: Database.Database,
-  run: RunRow,
+  run: Pick<RunRow, 'id' | 'consumer_generation'>,
   input: { ifRevision: number; note: string; taskId?: string }
 ) {
   return runLifecycleWriteTransaction(db, 'checkpoint_set', () => {

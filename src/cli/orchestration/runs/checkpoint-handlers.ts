@@ -2,8 +2,8 @@ import {
   RUN_CHECKPOINT_NOTE_LIMIT,
   type RunCheckpoint,
   type RunCheckpointView
-} from '../../../shared/orchestration/run-checkpoint'
-import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
+} from '#shared/orchestration/run-checkpoint'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   isClaudeSessionId,
   parseRecord

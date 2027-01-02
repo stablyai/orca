@@ -506,6 +506,7 @@ module.exports = {
     'out/main/agent-identity-worker-entry.js',
     'out/main/imessage-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
+    'out/main/run-handoff-entry.js',
     'out/main/orchestration-reader-entry.js',
     'out/main/session-search-worker-entry.js',
     'out/main/journal-sql-worker-entry.js',
