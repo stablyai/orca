@@ -207,7 +207,7 @@ export function MobileNativeChatUsageLimitCard({
               onPress: switchAccount
             },
             handOff && {
-              label: t('chat.usageLimit.handOff', 'Hand off to another agent'),
+              label: t('agentHistory.handoff.title', 'Hand off to agent'),
               onPress: handOff
             }
           ]}
@@ -251,7 +251,7 @@ export function MobileNativeChatUsageLimitCard({
                 ) : null}
                 {handOff ? (
                   <ListRow
-                    title={t('chat.usageLimit.handOff', 'Hand off to another agent')}
+                    title={t('agentHistory.handoff.title', 'Hand off to agent')}
                     navigates
                     onPress={() => sheet.close(handOff)}
                   />

@@ -4683,7 +4683,6 @@
       "reachedNamed": "{{agent}} hit its {{window}} limit.",
       "reached": "{{agent}} hit its usage limit.",
       "switchAccount": "Switch account",
-      "handOff": "Hand off to another agent",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
       "metaReset": "Reset",
