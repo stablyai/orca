@@ -6,7 +6,8 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
-  type ComposedSearchQuery
+  type ComposedSearchQuery,
+  toComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
 
 export type DashboardReviewFilter = DashboardCardReview['state'] | 'none'
@@ -66,6 +67,35 @@ function cardComposedSearchText(card: DashboardCard): string {
   return composed
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+let lastQueryLower = ''
+let lastQueryWords: readonly ComposedSearchQuery[] = []
+
+function getQueryWords(queryLower: string): readonly ComposedSearchQuery[] {
+  if (queryLower === lastQueryLower) {
+    return lastQueryWords
+  }
+  const words = [...new Set(queryLower.split(SEARCH_WORD_SEPARATOR))]
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+  lastQueryLower = queryLower
+  lastQueryWords = words
+  return words
+}
+
+function matchesDashboardSearch(card: DashboardCard, query: ComposedSearchQuery): boolean {
+  if (query.lower.length === 0) {
+    return true
+  }
+  const words = getQueryWords(query.lower)
+  const text = cardSearchText(card)
+  return words.every(
+    (word) =>
+      text.includes(word.lower) ||
+      (word.composed !== null && cardComposedSearchText(card).includes(word.composed))
+  )
+}
+
 export function matchesDashboardCard(
   card: DashboardCard,
   query: ComposedSearchQuery,
@@ -73,9 +103,7 @@ export function matchesDashboardCard(
 ): boolean {
   const reviewState = card.review?.state ?? (card.hasReview ? null : 'none')
   return (
-    (query.lower.length === 0 ||
-      cardSearchText(card).includes(query.lower) ||
-      (query.composed !== null && cardComposedSearchText(card).includes(query.composed))) &&
+    matchesDashboardSearch(card, query) &&
     (filters.projects.length === 0 || filters.projects.includes(card.repoId)) &&
     (filters.workspaceStatuses.length === 0 ||
       (card.workspaceStatusId !== undefined &&
