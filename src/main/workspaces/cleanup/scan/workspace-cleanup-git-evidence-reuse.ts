@@ -9,6 +9,7 @@ import {
 } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '#shared/worktree/types'
 import { isWorkspaceCleanupHeadLanded } from '#shared/workspace-cleanup/workspace-cleanup'
+import { WorkspaceCleanupRemoteRefCache } from './workspace-cleanup-remote-refs'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
   createWorkspaceCleanupEvidenceReadBudget,
@@ -71,6 +72,7 @@ export class WorkspaceCleanupGitEvidenceReuse {
   private entries = new Map<string, Entry>()
   private servedAt = new Map<string, number>()
   private backlog = 0
+  private readonly remoteRefs = new WorkspaceCleanupRemoteRefCache()
 
   /** The last committed pass ran out of budget with rows still unread or expired. */
   hasBacklog(): boolean {
@@ -112,7 +114,11 @@ export class WorkspaceCleanupGitEvidenceReuse {
         repoEvidenceReuse({
           repo,
           prCache,
-          repoRefs,
+          repoRefs: {
+            ...repoRefs,
+            remoteRefs: () =>
+              this.remoteRefs.read(repo.path, repoRefs.remoteRefs, options.now, options.reuse)
+          },
           signal,
           prior,
           next,
