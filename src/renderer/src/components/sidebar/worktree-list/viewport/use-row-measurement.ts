@@ -63,7 +63,8 @@ export function useVirtualRowMeasurementSync(args: {
     rangeStartIndex: virtualization.stickyRangeStartIndexRef.current,
     scrollOffset: virtualizer.scrollOffset ?? scrollOffsetRef.current,
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
-    virtualItems
+    virtualItems,
+    firstHeaderIndex: virtualization.firstHeaderIndex
   })
   virtualization.activeStickyRef.current = activeStickyIndexes
 

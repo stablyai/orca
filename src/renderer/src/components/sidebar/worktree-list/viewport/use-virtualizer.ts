@@ -231,6 +231,7 @@ export function useWorktreeListVirtualizer(args: {
     restoreSignal: args.projection.restoreSignal,
     isCurrentVirtualRowElement,
     stickyHeaderIndexes,
+    firstHeaderIndex,
     activeStickyRef,
     stickyRangeStartIndexRef
   }

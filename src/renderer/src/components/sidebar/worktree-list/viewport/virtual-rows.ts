@@ -130,8 +130,9 @@ export function getStickyHeaderIndexes(rows: readonly RenderRow[]): number[] {
   return indexes
 }
 
-// Keep pinned host height in sync with HostSectionHeader; its group tier pins one pixel up.
+// Keep pinned host height in sync with HostSectionHeader; WorktreeViewport's pt-px puts -top-px at 0 and top-[35px] at 36.
 export const HOST_STICKY_PINNED_HEIGHT = HOST_HEADER_ROW_HEIGHT
+const STICKY_PIN_TOP_OFFSET = -1
 
 /** Scroll offsets over which the next sticky header pushes a pinned one out of its slot. */
 export type StickyPushRange = { start: number; end: number }
@@ -195,10 +196,18 @@ export function getActiveStickyIndexesForScroll(args: {
   scrollOffset: number
   stickyHeaderIndexes: readonly number[]
   virtualItems: readonly VirtualItem[]
+  firstHeaderIndex?: number
 }): ActiveStickyIndexes {
   if (args.stickyHeaderIndexes.length === 0) {
     return { hostIndex: null, groupIndex: null, hostPush: null, groupPush: null }
   }
+  const firstHeaderIndex =
+    args.firstHeaderIndex ??
+    args.rows.findIndex((row) => row.type === 'header' || row.type === 'host-header')
+  const getHeaderTopOffset = (index: number): number =>
+    shouldUseHeaderTopSpacing({ rows: args.rows, index, firstHeaderIndex })
+      ? SECONDARY_GROUP_HEADER_TOP_MARGIN
+      : 0
   const hostIndexes = getHostStickyIndexes(args.rows, args.stickyHeaderIndexes)
   const virtualItemsByIndex = new Map<number, VirtualItem>()
   for (const item of args.virtualItems) {
@@ -218,7 +227,8 @@ export function getActiveStickyIndexesForScroll(args: {
       candidates.findLast(
         (index) =>
           index <= args.rangeStartIndex ||
-          (virtualItemsByIndex.get(index)?.start ?? Number.POSITIVE_INFINITY) <=
+          (virtualItemsByIndex.get(index)?.start ?? Number.POSITIVE_INFINITY) +
+            getHeaderTopOffset(index) <=
             args.scrollOffset + pinnedOffset
       ) ?? null
     if (candidateIndex === null) {
@@ -236,19 +246,19 @@ export function getActiveStickyIndexesForScroll(args: {
       }
       return fallbackToCandidate ? candidateIndex : null
     }
-    // Hand off when the incoming header reaches its pinned slot, including any host offset.
-    if (args.scrollOffset + pinnedOffset >= candidate.start) {
+    // Hand off once the visible header below any dropped pt-1 reaches its pinned slot.
+    if (args.scrollOffset + pinnedOffset >= candidate.start + getHeaderTopOffset(candidateIndex)) {
       return candidateIndex
     }
     const previous = getPreviousStickyHeaderIndex(candidates, candidateIndex)
     if (previous !== null) {
       return previous
     }
-    // The first group stays in flow until it reaches the host’s lower edge; only hosts retain the legacy fallback.
-    return fallbackToCandidate ? candidateIndex : null
+    // Measured headers stay in flow until they reach their pinned slot.
+    return null
   }
 
-  const hostIndex = resolveWithHandoff(hostIndexes, 0, true)
+  const hostIndex = resolveWithHandoff(hostIndexes, STICKY_PIN_TOP_OFFSET, true)
 
   const hostPosition = hostIndex === null ? -1 : hostIndexes.indexOf(hostIndex)
   const nextHostIndex =
@@ -265,8 +275,8 @@ export function getActiveStickyIndexesForScroll(args: {
   })
   const reachedGroupIndex = resolveWithHandoff(
     groupIndexes,
-    hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
-    hostIndex === null
+    (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + STICKY_PIN_TOP_OFFSET,
+    false
   )
   const isEmptyGroup = (index: number) =>
     args.rows[index]?.type === 'header' && args.stickyHeaderIndexes.includes(index + 1)
