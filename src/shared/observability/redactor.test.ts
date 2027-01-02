@@ -431,6 +431,13 @@ describe('redactor — server-mode path redaction', () => {
         'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] and src/main.ts, [redacted:path] and [redacted:path] now, [redacted:path] is not a/b'
     },
     {
+      name: 'error codes after a profile name, but not other words in capitals',
+      input:
+        'open /Users/bob gives EACCES/EPERM, /Users/mary jane ENOENT ERR_ACCESS_DENIED/EPERM: x, /Users/mary jane EMMA/EPERM x, /Users/mary jane EPERM/app x, /Users/anna de SMITH/ x',
+      expected:
+        'open [redacted:path] EACCES/EPERM, [redacted:path] ENOENT ERR_ACCESS_DENIED/EPERM: x, [redacted:path] x, [redacted:path] x, [redacted:path] x'
+    },
+    {
       name: 'a flag at the end of such a path, whose value stays redacted',
       input: 'run /Users/mary jane/--token abcdef1234567890ab x',
       expected: 'run [redacted:path] jane/--token [redacted:labeled-kv] x'

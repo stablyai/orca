@@ -13,8 +13,7 @@ import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-se
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import {
   getMenuBarIconEntries,
-  getNotchFullScreenEntries,
-  getSystemTrayEntries
+  getNotchFullScreenEntries
 } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
@@ -250,7 +249,6 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
 
 type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
-  showSystemTray?: boolean
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
   showWorkspaceCardLayout?: boolean
@@ -279,7 +277,6 @@ export function getAppearancePaneSearchEntries(
     getAppRailSearchEntry(),
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
-    ...getSystemTrayEntries(options),
     ...getMenuBarIconEntries(options),
     ...getNotchFullScreenEntries({ showNotchFullScreen: options.showMenuBarIcon })
   ]

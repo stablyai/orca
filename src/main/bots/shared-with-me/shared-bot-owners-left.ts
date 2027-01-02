@@ -1,6 +1,6 @@
-// Why a shared agent went away, where its host said so in time: its owner is no longer on the team that
-// had it. A host can't be asked once its share has ended, so what it last said is kept here, for this
-// run only. Anything less than certain reads as no longer shared, without a reason.
+// A shared agent whose owner is no longer on the team that has it, as its host last said, for this run
+// only. Once the share has ended its row stays until it is removed here, without a reason: the host
+// can't be asked any more, so why it ended is never certain.
 import {
   isTeamShareId,
   readBotTeamPausedRefusal,
@@ -19,7 +19,7 @@ import type { MineShare } from './shared-bot-pairing'
 // What the refusal's way here may take off the end it named.
 const ENDS_EARLY_MS = 30_000
 
-type EndedView = SharedBotHostView & { ownerLeft: BotOwnerLeft }
+type EndedView = SharedBotHostView & { ended: true }
 
 export class SharedBotOwnersLeft {
   private readonly heard = new Map<string, { left: BotOwnerLeft; endsAt: number }>()
@@ -59,26 +59,26 @@ export class SharedBotOwnersLeft {
   }
 
   /** The host is out of reach: unless the end was due, it may change its word unheard, so it has to say
-   *  it again to be the reason. It closes links each minute meanwhile, so what is shown stays. */
+   *  it again for the row to stay. It closes links each minute meanwhile, so what is shown stays. */
   linkDropped(environmentId: string): void {
     const heard = this.heard.get(environmentId)
-    if (heard && !this.endedForIt(environmentId)) {
+    if (heard && !this.endIsDue(heard)) {
       heard.endsAt = Infinity
     }
   }
 
-  /** Before the share is dropped. One that ends early was ended by its owner, who needs no reason. */
+  /** Before the share is dropped. One that ends early was ended by its owner: its row goes with it. */
   shareEnded(entry: SharedBotHostEntry, share: MineShare | undefined): void {
-    const left = this.endedForIt(entry.environmentId)
+    const heard = this.heard.get(entry.environmentId)
     this.heard.delete(entry.environmentId)
-    if (left) {
+    if (heard && this.endIsDue(heard)) {
       const reach = { link: 'unpaired' as const, holds: false, held: [] }
       const view = sharedBotHostView(sharedBotCard(entry, share), reach)
-      this.ended.set(entry.environmentId, { ...view, ownerLeft: left })
+      this.ended.set(entry.environmentId, { ...view, ended: true })
     }
   }
 
-  /** An agent shared again is over its earlier end: should it end again, that has its own reason. */
+  /** An agent shared again is over its earlier end: should it end again, that is judged anew. */
   sharedAgain(shares: readonly Pick<MineShare, 'botId'>[]): void {
     for (const [environmentId, { botId }] of this.ended) {
       if (shares.some((share) => share.botId === botId)) {
@@ -92,8 +92,14 @@ export class SharedBotOwnersLeft {
     return [...this.ended.values()]
   }
 
-  reasonOf(environmentId: string): BotOwnerLeft | undefined {
-    return this.ended.get(environmentId)?.ownerLeft
+  /** Its place in the sidebar, for as long as it is shown; null when it isn't one shown. */
+  place(environmentId: string, sidebarOrder: number): 'changed' | null {
+    const view = this.ended.get(environmentId)
+    if (!view) {
+      return null
+    }
+    this.ended.set(environmentId, { ...view, sidebarOrder })
+    return 'changed'
   }
 
   /** The user removed it here; false when it isn't one shown. */
@@ -106,8 +112,7 @@ export class SharedBotOwnersLeft {
     this.ended.clear()
   }
 
-  private endedForIt(environmentId: string): BotOwnerLeft | undefined {
-    const heard = this.heard.get(environmentId)
-    return heard && this.now() >= heard.endsAt - ENDS_EARLY_MS ? heard.left : undefined
+  private endIsDue({ endsAt }: { endsAt: number }): boolean {
+    return this.now() >= endsAt - ENDS_EARLY_MS
   }
 }

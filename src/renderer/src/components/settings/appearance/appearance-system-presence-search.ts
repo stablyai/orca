@@ -16,6 +16,8 @@ const getSystemTrayEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry
       'Close the window to keep Orca running in the tray. On Linux without a detected tray, Orca minimizes.'
     ),
     keywords: searchKeywords([
+      // Some locales word the visible label differently from this title.
+      translate('auto.components.settings.AppearancePane.95a5581f66', 'Minimize to tray on close'),
       ['auto.components.settings.appearance.search.tray.tray', 'tray'],
       ['auto.components.settings.appearance.search.tray.system', 'system tray'],
       ['auto.components.settings.appearance.search.tray.minimize', 'minimize'],
@@ -74,17 +76,12 @@ const getNotchFullScreenEntryCatalog = createLocalizedCatalog((): SettingsSearch
 
 type SystemPresenceSearchOptions = {
   showMenuBarIcon?: boolean
-  showSystemTray?: boolean
   showNotchFullScreen?: boolean
 }
 
-export function getSystemTrayEntries(
-  options: SystemPresenceSearchOptions = {}
-): SettingsSearchEntry[] {
-  const show =
-    options.showSystemTray ??
-    // Web clients have no local tray.
-    (['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClientLocation())
+export function getSystemTrayEntries(): SettingsSearchEntry[] {
+  // Web clients have no local tray.
+  const show = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClientLocation()
   return show ? getSystemTrayEntryCatalog() : []
 }
 

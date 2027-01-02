@@ -1,6 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
+import {
+  DaemonConnectionLostError,
+  isReplyTooLargeError,
+  SessionNotFoundError
+} from '../../protocol/daemon-errors'
 import { GET_SNAPSHOT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
@@ -189,9 +194,29 @@ export class DaemonPtyCheckpointScheduler {
     }
   }
 
-  async checkpointSessions(
+  /** Sleep's last save. False when it failed but a later one can still work. */
+  async saveBeforeSleep(sessionId: string): Promise<boolean> {
+    if (
+      !this.parts.historyManager ||
+      this.parts.client.protocolVersion < GET_SNAPSHOT_PROTOCOL_VERSION
+    ) {
+      return true
+    }
+    try {
+      return (await this.checkpointSession(sessionId, { final: true, teardown: true })) === 'done'
+    } catch (error) {
+      if (error instanceof DaemonConnectionLostError || error instanceof SessionNotFoundError) {
+        throw error
+      }
+      console.warn('[history] checkpoint failed:', sessionId, error)
+      // An older daemon would refuse this screen every time, and the terminal could never sleep.
+      return isReplyTooLargeError(error)
+    }
+  }
+
+  private async checkpointSessions(
     sessionIds: Iterable<string>,
-    opts?: { final?: boolean; teardown?: boolean; startUntil?: number; joinsUntil?: number }
+    opts?: { final?: boolean; startUntil?: number; joinsUntil?: number }
   ): Promise<Set<string>> {
     const completed = new Set<string>()
     if (!this.parts.historyManager) {
@@ -218,7 +243,7 @@ export class DaemonPtyCheckpointScheduler {
         const sessionId = ids[index]
         await this.checkpointSession(sessionId, {
           final: opts?.final === true,
-          teardown: opts?.teardown === true,
+          teardown: false,
           joinsUntil: opts?.joinsUntil
         })
           .then((result) => {

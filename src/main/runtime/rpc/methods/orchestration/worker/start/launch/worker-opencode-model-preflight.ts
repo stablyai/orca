@@ -50,7 +50,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
   const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
     resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget, {
-      customAcp: args.reopensChat ? 'reopen' : 'start'
+      customAcp: args.reopensChat || args.params.inheritedCustomAcpAgent ? 'recorded' : 'start'
     })
   )
   let openCodeModelLaunchSupported = false

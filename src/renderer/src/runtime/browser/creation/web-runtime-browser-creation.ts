@@ -152,6 +152,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       // Use the mirror unless the server took over this workspace with the create's frame.
       await waitForLayoutFrame(created.frameSeq, environmentId)
       context.frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+      if (stagedClosedByUser()) {
+        throw new StagedWebRuntimeBrowserTabCancelledError()
+      }
     }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.

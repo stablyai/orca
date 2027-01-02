@@ -64,7 +64,8 @@ export async function preflightWorkerLaunchMode(
     const installed = await structuredAgentChatProgramInstalled(
       agent,
       args.runtime.parts.host,
-      args.resolvedWorktree.path
+      args.resolvedWorktree.path,
+      { refreshOnMiss: true }
     )
     if (!installed) {
       throw new OrchestrationError(
@@ -232,7 +233,12 @@ export async function refuseUninstalledWorkerAgent(
     context.executionContext.kind === 'host' &&
     context.executionContext.projectRuntime.status === 'resolved' &&
     context.executionContext.projectRuntime.runtime.kind !== 'wsl'
-  if (localChatHost && (await structuredAgentChatProgramInstalled(agent, runtime.parts.host))) {
+  if (
+    localChatHost &&
+    (await structuredAgentChatProgramInstalled(agent, runtime.parts.host, undefined, {
+      refreshOnMiss: true
+    }))
+  ) {
     return
   }
   throw new OrchestrationError(

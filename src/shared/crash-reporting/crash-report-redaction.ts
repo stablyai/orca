@@ -305,11 +305,13 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, '[redacted-secret]')
   }
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
-  sanitized = sanitized.replace(LOWERCASE_PROFILE_NAME, (name, _separator, words, at, text) =>
-    SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 600), at + 1))
-      ? name
-      : `${PROFILE_MARKER}${words}`
-  )
+  sanitized = sanitized.replace(LOWERCASE_PROFILE_NAME, (name, _separator, words, at, text) => {
+    if (SPACED_PROFILE_BEFORE.test(text.slice(Math.max(0, at - 600), at + 1))) {
+      return name
+    }
+    // Only error codes follow a name after a space, so no path is left to mark.
+    return text[at + name.length] === ' ' ? '[redacted-path]' : `${PROFILE_MARKER}${words}`
+  })
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, (path, ...args) =>
       pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path)

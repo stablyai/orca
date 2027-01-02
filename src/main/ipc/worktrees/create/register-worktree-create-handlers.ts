@@ -5,12 +5,14 @@ import type {
   CreateWorktreeResult,
   AdoptProvisionedRootArgs,
   RunApprovedWorktreeSetupArgs,
-  RunApprovedWorktreeSetupResult
+  RunApprovedWorktreeSetupResult,
+  RunSetupBeforeChatArgs
 } from '../../../../shared/worktree/create-types'
 import type { RuntimeWindowPart } from '../../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
 import type { WorkspaceLookupsPart } from '../../../runtime/workspaces/catalog/workspace-lookups-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
+import { runCreatedWorktreeSetupBeforeChat } from '../../../runtime/workspaces/creation/created-worktree-chat-setup'
 import {
   addWorktreeCreatePhaseAttributes,
   withWorktreeSpan
@@ -227,6 +229,10 @@ export function registerWorktreeCreateHandlers(
         args.approvedSetupHash,
         { wslUserAct: true }
       )
+  )
+
+  ipc.handle('worktrees:runSetupBeforeChat', (_event, args: RunSetupBeforeChatArgs) =>
+    runCreatedWorktreeSetupBeforeChat(runtime.parts.workspaceCreation, args)
   )
 
   ipc.handle(

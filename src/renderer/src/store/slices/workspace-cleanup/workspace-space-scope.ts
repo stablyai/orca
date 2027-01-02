@@ -6,7 +6,7 @@ import type {
   WorkspaceSpaceWorktreeMeasurement
 } from '#shared/workspace-disk-space/workspace-space-types'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { WorktreeOnHost } from '#shared/worktree/removal/removal'
 import {
   isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
@@ -42,7 +42,7 @@ export function isWorkspaceSpaceScanCancelled(error: unknown): boolean {
 
 export function removeDeletedWorkspaceSpaceMeasurements(
   measurements: readonly WorkspaceSpaceWorktreeMeasurement[],
-  deletedWorktreeTargets: readonly (string | WorktreeRemovalTarget)[]
+  deletedWorktreeTargets: readonly (string | WorktreeOnHost)[]
 ): WorkspaceSpaceWorktreeMeasurement[] {
   const deletedIds = new Set(
     deletedWorktreeTargets.flatMap((target) => (typeof target === 'string' ? [target] : []))
@@ -65,7 +65,7 @@ export function removeDeletedWorkspaceSpaceMeasurements(
 
 export function removeDeletedWorktreesFromAnalysis(
   analysis: WorkspaceSpaceAnalysis,
-  deletedWorktreeTargets: readonly (string | WorktreeRemovalTarget)[]
+  deletedWorktreeTargets: readonly (string | WorktreeOnHost)[]
 ): WorkspaceSpaceAnalysis {
   const deletedIds = new Set<string>()
   const deletedIdentities = new Set<string>()
@@ -187,7 +187,7 @@ export function emptyWorkspaceSpaceAnalysis(scannedAt: number): WorkspaceSpaceAn
 
 export function removeWorktreesFromWorkspaceSpaceState(
   state: AppState,
-  worktreeTargets: readonly (string | WorktreeRemovalTarget)[]
+  worktreeTargets: readonly (string | WorktreeOnHost)[]
 ): Partial<AppState> {
   const nextMeasurements = removeDeletedWorkspaceSpaceMeasurements(
     state.workspaceSpaceMeasurements,

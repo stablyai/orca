@@ -24,6 +24,7 @@ const SOURCE_NAMES: Record<ContactsFindView['people'][number]['source'], string>
 }
 
 function parts(epochMs: number, timeZone: string | undefined, omitYear?: string) {
+  const date = new Date(epochMs)
   const shown = new Intl.DateTimeFormat('en-GB', {
     ...(timeZone ? { timeZone } : {}),
     weekday: 'short',
@@ -32,19 +33,25 @@ function parts(epochMs: number, timeZone: string | undefined, omitYear?: string)
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hourCycle: 'h23',
     timeZoneName: 'longOffset'
-  }).formatToParts(new Date(epochMs))
+  }).formatToParts(date)
   const get = (type: string) => shown.find((part) => part.type === type)?.value ?? ''
   const year = get('year')
   const day = [get('weekday'), get('day'), get('month')]
   if (year !== omitYear) {
     day.push(year)
   }
+  const time = `${get('hour')}:${get('minute')}`
+  const seconds = get('second')
+  const ms = date.getMilliseconds()
+  const fraction = ms ? `.${String(ms).padStart(3, '0')}` : ''
   return {
     year,
     day: day.join(' '),
-    time: `${get('hour')}:${get('minute')}`,
+    time,
+    exactTime: seconds === '00' && !ms ? time : `${time}:${seconds}${fraction}`,
     offset: get('timeZoneName')
   }
 }
@@ -59,13 +66,16 @@ export function formatWhenWithYear(epochMs: number, timeZone?: string): string {
 export function calendarClock({ now, timeZone }: Pick<CalendarListView, 'now' | 'timeZone'>) {
   const { year, day, time } = parts(now, timeZone)
   const when = (value: string) => parts(Date.parse(value), timeZone, year)
-  const interval = (from: string, to: string, compact: boolean) => {
+  const interval = (from: string, to: string, kind: 'range' | 'window') => {
     const start = when(from)
     const end = when(to)
     // A clock change can make a meeting look backwards or an hour longer than it is.
     const showOffsets = start.offset !== end.offset
-    const timeOf = (at: typeof start) => (showOffsets ? `${at.time} ${at.offset}` : at.time)
-    if (compact && start.day === end.day) {
+    const timeOf = (at: typeof start) => {
+      const value = kind === 'range' ? at.exactTime : at.time
+      return showOffsets ? `${value} ${at.offset}` : value
+    }
+    if (kind === 'range' && start.day === end.day) {
       const separator = showOffsets ? ' – ' : '–'
       return `${start.day} ${timeOf(start)}${separator}${timeOf(end)}`
     }
@@ -74,8 +84,8 @@ export function calendarClock({ now, timeZone }: Pick<CalendarListView, 'now' | 
   return {
     nowLine: `Now: ${day} ${time} ${timeZone}`,
     date: (value: string) => parts(Date.parse(`${value}T12:00:00Z`), 'UTC', year).day,
-    window: (from: string, to: string) => interval(from, to, false),
-    range: (from: string, to: string) => interval(from, to, true)
+    window: (from: string, to: string) => interval(from, to, 'window'),
+    range: (from: string, to: string) => interval(from, to, 'range')
   }
 }
 
@@ -145,7 +155,7 @@ export function cliPositionalArgument(flag: string, value: string): string {
 }
 
 export const accountFlag = (account: string, serverFlag?: string) =>
-  ` --account ${quoteCliCommandArgument(account)}${serverFlag ? ` ${serverFlag}` : ''}`
+  ` ${cliFlagArgument('account', account)}${serverFlag ? ` ${serverFlag}` : ''}`
 
 export function pageFlags(
   token: string,
@@ -179,7 +189,7 @@ export function formatGmailSearch(
   )
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
   return [
-    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>\` opens one.`,
+    `${view.threads.length} thread${view.threads.length === 1 ? '' : 's'} for ${view.account}${about}, times in ${zone}; \`${resolveInvokedCliCommand()} gmail read <ref>${accountFlag(view.account, serverFlag)}\` opens one.`,
     cappedUntrusted(
       'senders, subjects and snippets as the mail has them',
       lines.join('\n'),
@@ -271,7 +281,7 @@ export function formatCalendarList(view: CalendarListView, serverFlag?: string):
       view.events.map((event) => eventLine(event, clock)).join('\n'),
       'Pick a shorter window with --from/--to.'
     ),
-    `\`${resolveInvokedCliCommand()} calendar get <ref>\` shows one in full.`,
+    `\`${resolveInvokedCliCommand()} calendar get <ref>${accountFlag(view.account, serverFlag)}\` shows one in full.`,
     ...(view.nextPageToken
       ? [
           `Next page: ${resolveInvokedCliCommand()} calendar list ${cliFlagArgument('calendar', view.calendar.id)} --from ${quoteCliCommandArgument(view.from)} --to ${quoteCliCommandArgument(view.to)} ${pageFlags(view.nextPageToken, view.account, undefined, serverFlag)}`

@@ -4,40 +4,36 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import nacl from 'tweetnacl'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readBotMemberRefusal,
   readBotTeamPausedRefusal,
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
-import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
-import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import { OWNER_VIEW_ACCOUNT } from '#shared/workspace/identity/person-workspace-key'
 import type * as SecureFileWrite from '#shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
-import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { BotShareRoles } from './bot-share-roles'
 import { botShareScopedView } from './bot-share-scoped-view'
+import {
+  cleanups,
+  matesComputer,
+  NOW,
+  refusedAsMember,
+  rig,
+  type Rig,
+  rolesOf,
+  saveTeam,
+  setLevel,
+  team
+} from './team-member-rig.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
-import {
-  B,
-  C,
-  O,
-  OTHER,
-  rig as rigByHand,
-  settleTeammateRig,
-  TEAMMATE
-} from './teammate-tabs.test-support'
+import { B, C, O, OTHER, rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 const disk = vi.hoisted(() => ({ syncFails: false }))
 vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
@@ -55,45 +51,19 @@ vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
   }
 })
 
-withTeamSharingOn()
-const cleanups: (() => Promise<void> | void)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).toReversed()) {
-    await cleanup()
-  }
-  await settleTeammateRig()
+vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
+  isBotChatSharingReleased: () => true
+}))
+const levels = vi.hoisted(() => ({ released: false }))
+vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
+  isBotLevelsReleased: () => levels.released
+}))
+beforeEach(() => {
+  levels.released = false
 })
+withTeamSharingOn()
 
 const HOUR = 60 * 60 * 1000
-// ast-grep-ignore: test-no-wall-clock -- the host under test reads the real clock, and a list read now counts for an hour either way.
-const NOW = Date.now()
-
-/** The bot's team, with Mate on it in this role; null: Mate isn't on it. */
-const team = (role: TeamRole | null, readAt = NOW): BotTeam => ({
-  key: 'key-1',
-  orgId: 'org-1',
-  teamName: 'Acme',
-  ownerId: 'usr_owner',
-  readAt,
-  people: role ? [{ accountId: TEAMMATE.accountId, email: 'mate@example.com', role }] : []
-})
-const saveTeam = (r: Rig, saved: BotTeam | null) =>
-  rolesOf(r).saveTeams(new Map([[TEAMMATE.botId, saved]]))
-
-/** Mate has the bot through the team, Other by hand. */
-async function rig() {
-  const r = await rigByHand()
-  await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
-    shares: shares.map((share) =>
-      share.shareId === `share-${TEAMMATE.accountId}`
-        ? { ...share, shareId: 'team-key-1-mate' }
-        : share
-    )
-  }))
-  return r
-}
-
-type Rig = Awaited<ReturnType<typeof rigByHand>>
 
 const loseShare = (r: Rig) =>
   r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
@@ -105,87 +75,6 @@ const connectsNoMore = [
   ['somebody who loses the bot', loseShare],
   ['somebody other than the owner once the bot is on a team', (r: Rig) => saveTeam(r, team(null))]
 ] as const
-
-/** Mate's own computer, connected to the host over a real socket with its share key. */
-async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'team-member-role-'))
-  const server = new OrcaRuntimeRpcServer({
-    runtime: r.runtime,
-    userDataPath,
-    enableWebSocket: true,
-    wsPort: 0
-  })
-  await server.start()
-  cleanups.push(async () => {
-    await server.stop()
-    rmSync(userDataPath, { recursive: true, force: true })
-  })
-  const key = nacl.sign.keyPair()
-  const { deviceId } = await server.getBotShareDevices()!.add({
-    ...TEAMMATE,
-    acceptedShareId: r.runtime.parts.bots.records
-      .list()
-      .find((bot) => bot.id === TEAMMATE.botId)
-      ?.shares?.find((share) => share.kind === 'account' && share.accountId === TEAMMATE.accountId)
-      ?.shareId,
-    scope: 'runtime',
-    devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64')
-  })
-  const connection: PairedRuntimeConnection = {
-    endpoint: server.getWebSocketEndpoint()!,
-    hostPublicKeyB64: Buffer.from(server.getE2EEKeypair()!.publicKey).toString('base64'),
-    pairedDeviceId: deviceId,
-    credential: {
-      kind: 'device-key',
-      deviceId,
-      sign: async (message) => nacl.sign.detached(message, key.secretKey)
-    }
-  }
-  const clientCapabilities = remoteRuntimeClientCapabilities([
-    ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-    ...(worksInWorkspaces ? [BOTS_SHARE_WORKSPACES_CAPABILITY] : [])
-  ])
-  const call = (method: string, params: unknown = {}, teammateView?: { accountId: string }) =>
-    sendRemoteRuntimeRequestOnSocket(
-      { ...connection, credential: { ...connection.credential, teammateView } },
-      method,
-      params,
-      10_000,
-      undefined,
-      undefined,
-      undefined,
-      clientCapabilities
-    )
-  const open = async (method: string, params: unknown) => {
-    const seen: { answers: unknown[]; closed: boolean } = { answers: [], closed: false }
-    const subscription = await subscribeRemoteRuntimeTransport(
-      connection,
-      method,
-      params,
-      10_000,
-      {
-        onResponse: (response) => seen.answers.push(response),
-        onError: () => {},
-        onClose: () => {
-          seen.closed = true
-        }
-      },
-      { clientCapabilities }
-    )
-    cleanups.push(() => subscription.close())
-    await vi.waitFor(() => expect(seen.answers.length).toBeGreaterThan(0), { timeout: 10_000 })
-    return seen
-  }
-  // A first call settles how this computer talks to the host, as every connection's does.
-  expect(await call('status.get')).toMatchObject({ ok: true })
-  return { call, open, server }
-}
-
-const rolesOf = (r: Rig) => r.runtime.parts.bots.records.shareRoles
-const refusedAsMember = {
-  ok: false,
-  error: { code: 'forbidden', data: { reason: 'bot_member_refused' } }
-}
 
 describe('a team Member', () => {
   it('loses a terminal and a file watch that are open the moment they are made one', async () => {
@@ -307,48 +196,52 @@ describe('a team Member', () => {
     ])
   })
 
-  it('looks at somebody else’s workspace without starting over or closing anything there', async () => {
-    const r = await rig()
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const inOwnersView = (method: string, params: object) =>
-      mate.call(method, params, { accountId: OWNER_VIEW_ACCOUNT })
-    const worktree = `id:${r.home}`
-    const ownersHome = () => r.runtime.parts.bots.records.list()[0]?.chatSessionId
-    const before = ownersHome()
-    expect(await inOwnersView('bots.chat.reset', { botId: TEAMMATE.botId })).toMatchObject(
-      refusedAsMember
-    )
-    expect(
-      await mate.call('bots.chat.reset', { botId: TEAMMATE.botId }, { accountId: OTHER.accountId })
-    ).toMatchObject(refusedAsMember)
-    expect(ownersHome()).toBe(before)
-    expect(
-      await inOwnersView('session.tabs.close', { worktree, tabId: `agent-session:${O}` })
-    ).toMatchObject(refusedAsMember)
-    for (const method of ['bots.session.start', 'bots.chat.open']) {
-      const answer = await inOwnersView(method, { botId: TEAMMATE.botId })
-      expect(answer, method).toMatchObject(refusedAsMember)
+  it.each(['desktop', 'older app'])(
+    'sees only their own chats, wherever chats are listed, watched or opened: %s',
+    async (app) => {
+      const r = await rig()
+      const { botId } = TEAMMATE
+      const reads: [string, unknown][] = [
+        ['bots.chats', { botId, all: true }],
+        ['bots.chatTree', { botId }],
+        ['bots.chats.search', { botId, query: 'e' }]
+      ]
+      const seen = async () => {
+        const mate = await matesComputer(r, { worksInWorkspaces: app === 'desktop' })
+        const answers: unknown[] = []
+        for (const [method, params] of reads) {
+          answers.push(await mate.call(method, params))
+        }
+        answers.push((await mate.open('agentSession.subscribeStatus', null)).answers)
+        const opened = await mate.call('agentSession.history', { sessionId: O, direction: 'tail' })
+        const has = (chat: string) => answers.map((answer) => JSON.stringify(answer).includes(chat))
+        return { own: has(B), owners: has(O), opensOwners: opened.ok }
+      }
+      const everywhere = [true, true, true, true]
+      await saveTeam(r, team('admin'))
+      expect(await seen()).toEqual({ own: everywhere, owners: everywhere, opensOwners: true })
+      await saveTeam(r, team('member'))
+      const nowhere = [false, false, false, false]
+      expect(await seen()).toEqual({ own: everywhere, owners: nowhere, opensOwners: false })
     }
-    expect(
-      await inOwnersView('agentSession.reveal', { sessionId: B, navigation: 'caller' })
-    ).toMatchObject(refusedAsMember)
-    expect(await inOwnersView('bots.list', {})).toMatchObject({
-      result: { bots: [{ shareViewer: { role: 'member' } }] }
-    })
-  })
+  )
 
-  it('closes no tab of somebody else by naming them', async () => {
+  it('opens nobody else’s workspace and watches nobody else’s tabs', async () => {
     const r = await rig()
-    startTerminalsOnTheHost(r)
-    await saveTeam(r, team('member'))
-    const mate = await matesComputer(r)
-    const owners = await openTerminal(r, 'owner-desk', r.home)
     const worktree = `id:${r.home}`
-    const close = { worktree, tabId: owners.id, person: 'owner', reason: 'user', force: true }
-    expect(await mate.call('session.tabs.close', close)).toMatchObject(refusedAsMember)
-    const { tabs } = await r.list('owner-desk', worktree)
-    expect(tabs.map((tab) => tab.id)).toContain(owners.id)
+    const others = [{ accountId: OWNER_VIEW_ACCOUNT }, { accountId: OTHER.accountId }]
+    const opened = async () => {
+      const mate = await matesComputer(r)
+      const views = others.map((view) => mate.call('session.tabs.list', { worktree }, view))
+      const watched = ['owner', { accountId: OTHER.accountId }].map((person) =>
+        mate.call('session.tabs.list', { worktree, person })
+      )
+      return (await Promise.all([...views, ...watched])).map((answer) => answer.ok)
+    }
+    await saveTeam(r, team('admin'))
+    expect(await opened()).toEqual([true, true, true, true])
+    await saveTeam(r, team('member'))
+    expect(await opened()).toEqual([false, false, false, false])
   })
 
   it.each(['desktop', 'older app'])(
@@ -375,10 +268,19 @@ describe('a team Member', () => {
         expect(await call('setTargetSelection', chat, fullAccess)).toMatchObject(refusedAsMember)
         expect(await call('send', chat, { body, ...fullAccess })).toMatchObject(refusedAsMember)
       }
+      // Shared with them, the chat still isn't theirs.
+      await r.call('owner-desk', 'bots.chats.share', {
+        botId: TEAMMATE.botId,
+        chatId: O,
+        everyone: false,
+        accountIds: [TEAMMATE.accountId]
+      })
       const own: [string, object][] = [
         ['setOption', { key: 'model', value: 'opus' }],
         ['setTargetSelection', { targetSelection: { agent: 'codex' } }],
-        ['queuedMessageDelete', { messageId: 'm-1' }]
+        ['queuedMessageDelete', { messageId: 'm-1' }],
+        ['queuedMessageSend', { messageId: 'm-1' }],
+        ['queuedMessagesSendAll', { batch: { revision: 'r-1', messageIds: ['m-1', 'm-2'] } }]
       ]
       for (const [method, params] of own) {
         expect(await call(method, O, params), method).toMatchObject(refusedAsMember)
@@ -650,6 +552,115 @@ it('answers an app that only chats as before, by hand, about the folder’s file
       error: { code: 'forbidden', message: expect.stringContaining('not available') }
     })
   }
+})
+
+describe('a level of one’s own', () => {
+  it.each([true, false])(
+    'holds a Member on a bot without a team, released: %s, until they are an Admin again',
+    async (released) => {
+      levels.released = released
+      const r = await rigByHand()
+      startTerminalsOnTheHost(r)
+      const mate = await matesComputer(r)
+      const { botId } = TEAMMATE
+      expect(rolesOf(r).hasMembers(botId)).toBe(false)
+      const { terminal } = await openTerminal(r, 'mate-desk')
+      const stream = await mate.open('terminal.subscribe', { terminal })
+
+      await setLevel(r, 'member')
+
+      await vi.waitFor(() => expect(stream.closed).toBe(true))
+      expect(rolesOf(r).hasMembers(botId)).toBe(true)
+      const rename = { botId, updates: { name: 'Two' } }
+      for (const [method, params] of [
+        ['bots.update', rename],
+        ['terminal.send', { terminal, text: 'x' }],
+        ['files.write', {}]
+      ] as const) {
+        expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
+      }
+      expect(await mate.call('bots.list')).toMatchObject({
+        ok: true,
+        result: { bots: [{ shareViewer: { role: 'member' } }] }
+      })
+
+      await setLevel(r, 'admin')
+      expect(await mate.call('bots.update', rename)).toMatchObject({ ok: true })
+    }
+  )
+
+  it('gives a team’s people a Member’s, its admins too, and an Admin’s only to whom the owner picked', async () => {
+    levels.released = true
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const access = () => rolesOf(r).accessOf(TEAMMATE)
+    expect([access(), rolesOf(r).decides(TEAMMATE)]).toEqual(['member', false])
+    // Added by hand before levels: nothing is lost.
+    expect(rolesOf(r).accessOf(OTHER)).toBe('full')
+    expect(rolesOf(r).decides(OTHER)).toBe(true)
+    await setLevel(r, 'admin')
+    expect([access(), rolesOf(r).decides(TEAMMATE)]).toEqual(['full', true])
+    // Theirs, not the team's: it stays when the team no longer has the bot.
+    await saveTeam(r, null)
+    expect(access()).toBe('full')
+    await setLevel(r, undefined)
+    expect(access()).toBe('none')
+  })
+
+  it.each([true, false])('names nobody to ask who can’t decide, released: %s', async (released) => {
+    levels.released = released
+    const r = await rig()
+    const named = { ...team('admin'), people: [{ ...team('admin').people[0]!, name: 'Mate' }] }
+    await saveTeam(r, named)
+    await setLevel(r, 'member')
+    expect(rolesOf(r).decides(TEAMMATE)).toBe(false)
+    expect(rolesOf(r).adminNames(TEAMMATE.botId, null)).not.toContain('Mate')
+  })
+
+  it('is the owner’s to pick, and new people start as Members', async () => {
+    const r = await rig()
+    await saveTeam(r, team('member'))
+    const { botId, accountId } = TEAMMATE
+    const shares = () =>
+      r.runtime.parts.bots.records.list().find((bot) => bot.id === botId)?.shares ?? []
+    const mates = () =>
+      shares().find((share) => share.kind === 'account' && share.accountId === accountId)
+    const shareId = mates()!.shareId
+    const pick = (level: string) => ({ botId, shareId, level })
+    const set = (level: string) => r.call('owner-desk', 'bots.teamShares.setLevel', pick(level))
+    await expect(set('admin')).rejects.toThrow('available yet')
+    levels.released = true
+    const mate = await matesComputer(r)
+
+    expect(await mate.call('bots.teamShares.setLevel', pick('admin'))).toMatchObject({ ok: false })
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    // Picked for the first time, a Member's level is theirs too, not the team's any more.
+    expect(mates()?.level).toBeUndefined()
+    await set('member')
+    expect(mates()?.level).toBe('member')
+    await set('admin')
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
+    // An Admin of it still gives no levels.
+    expect(await mate.call('bots.teamShares.setLevel', pick('member'))).toMatchObject({ ok: false })
+    // Picked by the owner, they stay when the team goes, until the owner takes them off.
+    await saveTeam(r, null)
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
+    await set('member')
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    // Once they decline, a question still open elsewhere can't raise what Share again gives them.
+    await r.runtime.parts.bots.records.update(botId, (bot) => ({
+      shares: bot.shares?.map((share) =>
+        share.shareId === shareId ? { ...share, acceptedAt: undefined, declinedAt: 9 } : share
+      )
+    }))
+    await expect(set('admin')).rejects.toThrow('declined')
+    await r.call('owner-desk', 'bots.teamShares.remove', { botId, shareId })
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('none')
+
+    const add = { botId, emails: ['new@example.com'] }
+    await r.call('owner-desk', 'bots.teamShares.add', add)
+    expect(shares().find((share) => share.email === 'new@example.com')?.level).toBe('member')
+  })
 })
 
 describe('where a share’s role is kept', () => {

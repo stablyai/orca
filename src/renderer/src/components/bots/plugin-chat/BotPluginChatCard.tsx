@@ -7,6 +7,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import type { Bot, BotPluginAccount } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { useOwnerConnectsNote } from '../connectors/OwnerConnectsGate'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -140,11 +141,15 @@ export function BotPluginChatCard({
         : signIn(t('bots.telegram.card.setUpAgain', 'Set up again'))
     }
   }
-  const notice = notices[kind]
+  const ownerNote = useOwnerConnectsNote(bot.shareViewer)
+  const notice =
+    ownerNote && ['signed-out', 'other-bot', 'lost'].includes(kind)
+      ? { ...notices[kind], text: ownerNote, action: undefined }
+      : notices[kind]
   const howToAsk = t(
     'bots.pluginChat.howToAsk',
     'Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.',
-    { handle: name ?? appName, ...HOW_TO_ASK_ESCAPED }
+    { handle: name ?? bot.name, ...HOW_TO_ASK_ESCAPED }
   )
   return (
     <BotConnectorRow

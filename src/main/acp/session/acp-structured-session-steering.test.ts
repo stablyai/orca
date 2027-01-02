@@ -150,7 +150,7 @@ async function openChat(
     )
     return frames()[index]!
   }
-  const send = rig.send('Keep working.')
+  const send = rig.send('Keep working.', undefined, { typedBy: { by: 'host' } })
   expect(await send.result).toMatchObject({ ok: true })
   const first = await request(PROMPT)
   await eventually(async () => {
@@ -343,5 +343,47 @@ describe('ACP orchestration mail steering', () => {
     await chat.mail()
     expect((await chat.request(PROMPT, 2)).params).toEqual(prompt(MAIL_TEXT))
     expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+  })
+
+  it('ends a DSH turn that only waits for input with queued mail, never with a message', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const { agent, rig } = chat
+    const call = (sessionUpdate: string, toolCallId: string, rest: object) =>
+      agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate, toolCallId, ...rest }
+      })
+    expect(await rig.send('Also check this.', 'queue-if-active').result).toMatchObject({ ok: true })
+    const draft = await chat.mail()
+    call('tool_call', 'wait', { title: 'wait_agent', status: 'in_progress', rawInput: {} })
+    await chat.request(CANCEL)
+    call('tool_call_update', 'wait', { status: 'failed', content: [] })
+    agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect((await chat.request(PROMPT, 1)).params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: MAIL_TEXT }]
+    })
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+    expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
+  })
+
+  it('cancels a working DSH turn for mail a person sends now', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const draft = await chat.mail()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bash',
+        title: 'bash',
+        status: 'in_progress',
+        rawInput: {}
+      }
+    })
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    expect(chat.methods()).toEqual([PROMPT, CANCEL])
   })
 })

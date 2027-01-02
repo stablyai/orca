@@ -5,7 +5,12 @@ import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
+import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import {
+  beginWebSessionTerminalUserMove,
+  mirrorWebRuntimeTabMove
+} from '@/runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
   type MovedTabSelection
@@ -37,14 +42,30 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
   if (dropTabThroughLayoutOwner(worktreeId, reorder)) {
     return true
   }
-  useAppStore.getState().reorderUnifiedTabs(reorder.groupId, reorder.tabOrder)
-  mirrorWebRuntimeTabMove({
-    kind: 'reorder',
-    worktreeId,
-    tabId: reorder.tabId,
-    targetGroupId: reorder.groupId,
-    tabOrder: reorder.tabOrder
-  })
+  const { groupId, tabId, tabOrder } = reorder
+  const orderNow = (): string[] | undefined =>
+    useAppStore.getState().groupsByWorktree[worktreeId]?.find(({ id }) => id === groupId)?.tabOrder
+  const before = orderNow()
+  useAppStore.getState().reorderUnifiedTabs(groupId, tabOrder, { worktreeId })
+  const drawn = orderNow()
+  mirrorWebRuntimeTabMove(
+    { kind: 'reorder', worktreeId, tabId, targetGroupId: groupId, tabOrder },
+    () => {
+      // A viewed workspace's order is its person's: what their host refused is not left drawn.
+      if (
+        isPersonWorkspaceKey(worktreeId) &&
+        before &&
+        drawn &&
+        sameStringArray(orderNow() ?? [], drawn)
+      ) {
+        useAppStore.getState().reorderUnifiedTabs(groupId, before, {
+          worktreeId,
+          layoutOwnerHandled: true,
+          recordInteraction: false
+        })
+      }
+    }
+  )
   return false
 }
 
@@ -75,28 +96,36 @@ export function dropTabThroughLayoutOwner(
       entry.forget()
     }
   }
+  const pendingMove = beginWebSessionTerminalUserMove(worktreeId, drop.tabId)
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     // Forget after the answering frame; without a stream, retain selection intent for the reconnect snapshot.
     apply: (_result, origin) => {
+      pendingMove.commit()
       settle(layoutFramesFlowing(origin.framesKey))
     },
     asToday: () => {
-      settle()
-      if (pending && !pending.current()) {
-        return
-      }
-      if (completion) {
-        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
-      } else {
-        applyTabDropAsToday(worktreeId, drop)
+      try {
+        settle()
+        if (pending && !pending.current()) {
+          return
+        }
+        if (completion) {
+          completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
+        } else {
+          applyTabDropAsToday(worktreeId, drop)
+        }
+      } finally {
+        pendingMove.cancel()
       }
     },
     refused: () => {
+      pendingMove.cancel()
       settle()
       completion?.refused()
     }
   })
   if (!sent) {
+    pendingMove.cancel()
     settle()
   }
   return sent
@@ -166,7 +195,7 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {
     // Mark ownership handled to avoid submitting the same reorder again.
-    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, { layoutOwnerHandled: true })
+    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, { worktreeId, layoutOwnerHandled: true })
     mirrorWebRuntimeTabMove({
       kind: 'reorder',
       worktreeId,
@@ -178,7 +207,11 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   }
   if (drop.kind === 'split') {
     const splitDirection = drop.direction
-    const moved = state.dropUnifiedTab(tabId, { groupId: targetGroupId, splitDirection })
+    const moved = state.dropUnifiedTab(tabId, {
+      worktreeId,
+      groupId: targetGroupId,
+      splitDirection
+    })
     if (moved) {
       mirrorWebRuntimeTabMove({ kind: 'split', worktreeId, tabId, targetGroupId, splitDirection })
     }

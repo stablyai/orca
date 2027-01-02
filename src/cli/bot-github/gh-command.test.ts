@@ -38,6 +38,14 @@ describe('what only a person may do', () => {
       ]
     ],
     [['api', 'graphql', '-f', 'query=mutation { mergePullRequest # now\n (input: {}) { x } }']],
+    [
+      [
+        'api',
+        'graphql',
+        '-f',
+        'query=mutation { addPullRequestReview(input: {event : APPROVE}) { x } }'
+      ]
+    ],
     [['api', REVIEWS, '--input', '/no/such/file']]
   ])('refuses gh %j', (args) => {
     expect(mayOnlyPerson(args)).toBe(true)
@@ -49,6 +57,36 @@ describe('what only a person may do', () => {
     expect(mayOnlyPerson(args, '{"event": "COMMENT", "body": "I approve"}')).toBe(false)
     expect(mayOnlyPerson(['api', REVIEWS, '-F', 'event=@-'], 'APPROVE\n')).toBe(true)
     expect(mayOnlyPerson(['api', REVIEWS, '-F', 'body=@-'], 'APPROVE\n')).toBe(false)
+  })
+
+  it('reads a GraphQL body as GitHub does', () => {
+    const sends = (query: string, variables: object | string = {}) =>
+      mayOnlyPerson(
+        ['api', 'graphql', '--input', '-'],
+        JSON.stringify({ query, variables }, null, 2)
+      )
+    expect(sends('mutation {\n  mergePullRequest(input: {}) { x }\n}')).toBe(true)
+    expect(sends('mutation {\tmergePullRequest\n(input: {}) { x } }')).toBe(true)
+    expect(
+      sends('mutation {\n  addPullRequestReview(input: {\n    event: APPROVE }) { x } }')
+    ).toBe(true)
+    const review = 'mutation($in: I!) {\n  addPullRequestReview(input: $in) { x }\n}'
+    expect(sends(review, { in: { event: 'APPROVE' } })).toBe(true)
+    expect(sends(review, JSON.stringify({ in: { event: 'APPROVE' } }))).toBe(true)
+    for (const body of [
+      'not\nevent: APPROVE yet',
+      'document the "APPROVE" option',
+      '{"event": "APPROVE"}'
+    ]) {
+      expect(sends(review, { in: { event: 'COMMENT', body } })).toBe(false)
+    }
+    const byDefault =
+      'mutation($e: PullRequestReviewEvent = APPROVE) {\n  addPullRequestReview(input: {event: $e}) { x }\n}'
+    expect(sends(byDefault)).toBe(true)
+    const search = 'query($query: String!) { search(query: $query, type: ISSUE) { x } }'
+    expect(sends(search, { query: 'mergePullRequest\n(input)' })).toBe(false)
+    const comment = 'mutation($b: String!) {\n  addComment(input: {body: $b}) { x }\n}'
+    expect(sends(comment, { b: 'we call\nmergePullRequest(input)' })).toBe(false)
   })
 
   it.each([

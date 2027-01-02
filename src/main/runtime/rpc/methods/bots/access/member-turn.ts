@@ -15,6 +15,9 @@ import {
   isTheirs,
   savesWhatMembersMayNot
 } from '../../../../../bots/team-share/teammate-automations'
+import { isWorkOf, workPersonOfSession } from '../../../../../bots/team-share/work-person'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import { isChatSharedWith } from '../../../../../bots/team-share/bot-chat-shares'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -25,26 +28,31 @@ import { readBotWriteTurn } from './write-turn'
 /** `unnamed`: also somebody Orca can't name, who isn't the owner. */
 type Held = { botId: string; people: BotRequestPerson[]; unnamed: boolean }
 
-/** Whoever among these people may use the bot but not change it: its team's Members, by today's roles,
- *  whoever lost it meanwhile, and on a team anybody Orca knows no account of. `alone`: nobody else is. */
+/** Whoever among these people may use the bot but not change it: its Members, by today's levels or when the turn started,
+ *  whoever lost it meanwhile, and where there are Members anybody Orca knows no account of. `alone`: nobody else is. */
 function heldAmong(
   runtime: OrcaRuntimeService,
   botId: string,
-  wrote: readonly BotRequestAsker[]
+  wrote: readonly BotRequestAsker[],
+  /** `membersAtStart` of the turn they wrote. */
+  atStart: ReadonlySet<string> = new Set()
 ): Held & { alone: boolean } {
   const { shareRoles } = runtime.parts.bots.records
-  const onTeam = shareRoles.teamOf(botId) !== undefined
-  const unnamed = wrote.filter((asker) => onTeam && asker.kind === 'unknown' && asker.notOwner)
+  const hasMembers = atStart.size > 0 || shareRoles.hasMembers(botId)
+  const unnamed = wrote.filter((asker) => hasMembers && asker.kind === 'unknown' && asker.notOwner)
   const people = wrote.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false
     }
     const accountId = accountOf(asker, true)
-    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }) : onTeam
+    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }, atStart) : hasMembers
   })
   const held = people.length + unnamed.length
   return { botId, people, unnamed: unnamed.length > 0, alone: held > 0 && held === wrote.length }
 }
+
+const membersAtStart = (runtime: OrcaRuntimeService, sessionId: string): ReadonlySet<string> =>
+  runtime.parts.bots.botSessions.writerLines.membersAtStart(sessionId)
 
 /** The people held to a Member's rule whose alone the chat's newest turn is (`BotActingTurn.wrote`); null
  *  when anyone else has or may have a part in it, and when it can't be read. */
@@ -54,7 +62,7 @@ async function onlyHeldOfTurn(
   botId: string
 ): Promise<Held | null> {
   const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
-  const held = heldAmong(runtime, botId, read?.turn.wrote ?? [])
+  const held = heldAmong(runtime, botId, read?.turn.wrote ?? [], membersAtStart(runtime, sessionId))
   return held.alone ? held : null
 }
 
@@ -71,6 +79,47 @@ async function onlyHeldOfHelper(
   return held?.alone ? held : null
 }
 
+/** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
+ *  known to have written it; else the asking chat, and those of the Members who wrote or shared with them. A helper outside
+ *  any bot's home (no `botId`) gets a Member's alone only when it is known to work for them alone. */
+export async function chatsOfMembersTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  botId: string | undefined,
+  terminal?: OrchestrationCompatibilityEvidence
+): Promise<((chat: BotChatRow) => boolean) | null> {
+  const { shareRoles } = runtime.parts.bots.records
+  const seesOf = (people: readonly BotRequestPerson[]) => {
+    const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
+    return (chat: BotChatRow) => {
+      const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+      return (
+        chat.self ||
+        accounts.some(
+          (accountId) =>
+            isWorkOf(person, { accountId }) || isChatSharedWith(runtime, chat.id, accountId)
+        )
+      )
+    }
+  }
+  if (!sessionId || !botId) {
+    const held = await onlyHeldOfHelper(runtime, sessionId, terminal)
+    return held && seesOf(held.people)
+  }
+  const atStart = membersAtStart(runtime, sessionId)
+  if (atStart.size === 0 && !shareRoles.mayHaveMembers(botId)) {
+    return null
+  }
+  const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
+  const wrote = read?.turn.wrote ?? []
+  const { people } = heldAmong(runtime, botId, wrote, atStart)
+  const held = new Set<BotRequestAsker>(people)
+  if (wrote.some((asker) => asker.kind !== 'unknown' && !held.has(asker))) {
+    return null
+  }
+  return seesOf(people)
+}
+
 /** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */
 async function heldOf(
   runtime: OrcaRuntimeService,
@@ -78,9 +127,11 @@ async function heldOf(
   botId: string
 ): Promise<Held> {
   const { shareRoles } = runtime.parts.bots.records
-  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
-  const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
-  return heldAmong(runtime, botId, (read && read.turn.wrote) || [])
+  const atStart = membersAtStart(runtime, sessionId)
+  const read =
+    (atStart.size > 0 || shareRoles.mayHaveMembers(botId)) &&
+    (await readBotWriteTurn(runtime, sessionId, undefined))
+  return heldAmong(runtime, botId, (read && read.turn.wrote) || [], atStart)
 }
 
 export const heldInTurn = async (...turn: Parameters<typeof heldOf>): Promise<boolean> => {
@@ -116,7 +167,7 @@ type AutomationWrite = AutomationFields & {
 }
 
 /** Whether to refuse a command a bot's chat, or a helper it started, runs in a Member's turn; false, with
- *  nothing read, for a call that changes no bot, that a person makes, or of a bot without a team. A session
+ *  nothing read, for a call that changes no bot, that a person makes, or of a bot that has no Members. A session
  *  id names a chat only on its own host. */
 export function memberTurnRefuses(
   runtime: OrcaRuntimeService,
@@ -145,7 +196,8 @@ export function memberTurnRefuses(
   const callingBot = sessionId ? botOfSession(records, sessionId) : null
   const { shareRoles } = records
   const bots = callingBot ? [callingBot] : records.list()
-  if (shareRoles.readable() && !bots.some(({ id }) => shareRoles.teamOf(id))) {
+  const wasMembers = sessionId !== undefined && membersAtStart(runtime, sessionId).size > 0
+  if (!wasMembers && !bots.some(({ id }) => shareRoles.mayHaveMembers(id))) {
     return false
   }
   const written =
@@ -157,7 +209,8 @@ export function memberTurnRefuses(
       // Who has the bot no more has nothing left that is theirs to do.
       const lostIt = wrote?.people.some((person) => {
         const accountId = accountOf(person, true)
-        return accountId && shareRoles.accessOf({ botId: wrote.botId, accountId }) !== 'member'
+        const access = accountId && shareRoles.accessOf({ botId: wrote.botId, accountId })
+        return access === 'none' || access === 'paused'
       })
       if (lostIt) {
         return true

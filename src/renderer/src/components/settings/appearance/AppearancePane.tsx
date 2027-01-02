@@ -31,8 +31,7 @@ import {
 } from './appearance-search'
 import {
   getMenuBarIconEntries,
-  getNotchFullScreenEntries,
-  getSystemTrayEntries
+  getNotchFullScreenEntries
 } from './appearance-system-presence-search'
 import {
   getSidebarEntries,
@@ -93,8 +92,6 @@ export function AppearancePane({
   const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
-  // Web clients have no local system tray; require desktop Electron.
-  const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
   const tilingWindowModeEntry =
     getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
@@ -145,7 +142,6 @@ export function AppearancePane({
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
     ...getNotchFullScreenEntries({ showNotchFullScreen: isDesktopMac })
   ]
@@ -192,7 +188,6 @@ export function AppearancePane({
             fontSuggestions={fontSuggestions}
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
-            supportsSystemTray={supportsSystemTray}
             forceVisiblePrimary={interfaceLabelMatches}
           />
         </SettingsGroup>

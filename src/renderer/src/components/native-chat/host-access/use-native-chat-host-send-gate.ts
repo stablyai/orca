@@ -13,7 +13,7 @@ import {
   type NativeChatHostOutage
 } from './use-native-chat-host-outage'
 import {
-  sharedBotOwnerLeftText,
+  sharedBotEndedText,
   useNativeChatHostOutageNotice
 } from './use-native-chat-host-outage-notice'
 
@@ -30,8 +30,8 @@ function nativeChatHostOutageSendBlockedReason(
       distro: outage.hostLabel
     })
   }
-  if (outage.kind === 'owner-left') {
-    return sharedBotOwnerLeftText(t, outage.ownerLeft)
+  if (outage.kind === 'ended') {
+    return sharedBotEndedText(t)
   }
   return outage.kind === 'offline'
     ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {

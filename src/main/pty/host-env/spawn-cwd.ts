@@ -184,7 +184,7 @@ async function assertReattachesLiveSession(
   }
 }
 
-export function assertFolderWorkspacePtyPathUsable(
+function assertFolderWorkspacePtyPathUsable(
   store: Store | undefined,
   worktreeId: string | undefined,
   passiveWslRestore = false,
