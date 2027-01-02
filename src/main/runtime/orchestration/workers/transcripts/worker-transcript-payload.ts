@@ -19,11 +19,21 @@ const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
 export const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
 const TRUNCATION_MARKER = '\n… (truncated)'
 export const WIRE_SIZE_CLIPPED_WARNING = 'Transcript response was clipped to the wire-size limit.'
-
-type TranscriptBoundState = {
-  warnings: Set<string>
-  clipped: boolean
+// V1 journal archives identify payload clipping by these exact warnings.
+const CLIPPING_WARNINGS = {
+  blocks: 'Some transcript blocks were omitted from oversized messages.',
+  text: 'Oversized transcript text was clipped.',
+  metadata: 'Oversized transcript metadata was clipped.',
+  toolInput: 'Oversized tool input was clipped.',
+  toolDepth: 'Deep tool input was clipped.',
+  imagePath: 'Local image paths were omitted from transcript output.',
+  subagents: 'Some subagents were omitted from oversized spawn groups.',
+  taskOutput: 'Background task output paths were omitted from transcript output.'
 }
+
+export const PAYLOAD_WARNINGS: ReadonlySet<string> = new Set(Object.values(CLIPPING_WARNINGS))
+
+type TranscriptBoundState = { warnings: Set<string>; clipped: boolean }
 
 export function clampWorkerTranscriptLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit) || (limit ?? 0) <= 0) {
@@ -32,14 +42,12 @@ export function clampWorkerTranscriptLimit(limit: number | undefined): number {
   return Math.min(Math.floor(limit!), MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT)
 }
 
+type BoundedTranscript = { messages: NativeChatMessage[]; limited: boolean; warnings: string[] }
+
 export function boundWorkerTranscriptMessages(
   messages: readonly NativeChatMessage[],
   transcriptPath?: string
-): {
-  messages: NativeChatMessage[]
-  limited: boolean
-  warnings: string[]
-} {
+): BoundedTranscript {
   const state: TranscriptBoundState = { warnings: new Set<string>(), clipped: false }
   const bounded: NativeChatMessage[] = []
   let bytes = 2
@@ -64,31 +72,26 @@ export function pageWorkerTranscriptMessages(args: {
   limit: number | undefined
   /** Archives were bounded when saved; bounding again would re-clip their markers. */
   alreadyBounded?: boolean
-}): { messages: NativeChatMessage[]; end: number; limited: boolean; warnings: string[] } {
+}): BoundedTranscript & { end: number; clipping: string[] } {
   const limit = clampWorkerTranscriptLimit(args.limit)
-  if (args.start === undefined) {
-    const sliceStart = Math.max(0, args.messages.length - limit)
-    const selected = args.messages.slice(sliceStart)
-    const page = args.alreadyBounded
-      ? { messages: selected, limited: false, warnings: [] }
-      : boundWorkerTranscriptNewest(selected)
-    return {
-      messages: page.messages,
-      end: args.messages.length,
-      limited: page.limited || sliceStart > 0,
-      warnings: page.warnings
-    }
-  }
-  const start = Math.min(args.start, args.messages.length)
-  const selected = args.messages.slice(start, start + limit)
+  const { messages, start: offset } = args
+  const tail = offset === undefined
+  const start = tail ? Math.max(0, messages.length - limit) : Math.min(offset, messages.length)
+  const selected = messages.slice(start, start + limit)
+  const messageLimited = tail ? start > 0 : start + selected.length < messages.length
+  const bound = tail ? boundWorkerTranscriptNewest : boundWorkerTranscriptMessages
   const page = args.alreadyBounded
     ? { messages: selected, limited: false, warnings: [] }
-    : boundWorkerTranscriptMessages(selected)
-  const end = start + page.messages.length
+    : bound(selected)
+  const clipping = [
+    ...(messageLimited ? ['message_limit'] : []),
+    ...(page.limited ? ['transcript_payload'] : [])
+  ]
   return {
     messages: page.messages,
-    end,
-    limited: page.limited || end < args.messages.length,
+    end: tail ? messages.length : start + page.messages.length,
+    limited: clipping.length > 0,
+    clipping,
     warnings: page.warnings
   }
 }
@@ -97,7 +100,7 @@ export function pageWorkerTranscriptMessages(args: {
 export function boundWorkerTranscriptTail(
   messages: readonly NativeChatMessage[],
   maxBytes: number
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+): BoundedTranscript {
   const tail = boundNewestFirst(messages, maxBytes, undefined)
   return { messages: tail.messages, limited: tail.cut, warnings: tail.warnings }
 }
@@ -106,7 +109,7 @@ export function boundWorkerTranscriptTail(
 export function boundWorkerTranscriptNewest(
   messages: readonly NativeChatMessage[],
   transcriptPath?: string
-): { messages: NativeChatMessage[]; limited: boolean; warnings: string[] } {
+): BoundedTranscript {
   const tail = boundNewestFirst(messages, MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES, transcriptPath)
   return {
     messages: tail.messages,
@@ -145,7 +148,7 @@ function boundMessage(
 ): NativeChatMessage {
   const blocks = message.blocks.slice(0, MAX_WORKER_TRANSCRIPT_BLOCKS)
   if (blocks.length < message.blocks.length) {
-    markClipped(state, 'Some transcript blocks were omitted from oversized messages.')
+    markClipped(state, CLIPPING_WARNINGS.blocks)
   }
   // The journal position only orders a live list; a worker read is already in order.
   const { journalPosition: _journalPosition, ...served } = message
@@ -185,11 +188,11 @@ function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): Native
       clipMetadata: (value) => clipMetadata(value, state),
       clipText: (value) => clipText(value, state),
       boundEntryId: (value) => boundEntryId(value, state),
-      markClipped: (warning) => markClipped(state, warning)
+      markClipped: (reason) => markClipped(state, CLIPPING_WARNINGS[reason])
     })
   }
   if (block.path || (block.url && isLocalFileLocator(block.url))) {
-    markClipped(state, 'Local image paths were omitted from transcript output.')
+    markClipped(state, CLIPPING_WARNINGS.imagePath)
     return {
       type: 'image-ref',
       ...(block.alt ? { alt: clipText(block.alt, state) } : {})
@@ -228,7 +231,7 @@ function boundEntryId(value: string, state: TranscriptBoundState): string {
   const redacted = redactSensitiveText(value, state.warnings)
   const bounded = boundSubagentEntryId(redacted)
   if (bounded !== redacted) {
-    markClipped(state, 'Oversized transcript metadata was clipped.')
+    markClipped(state, CLIPPING_WARNINGS.metadata)
   }
   return bounded
 }
@@ -238,7 +241,7 @@ function clipMetadata(value: string, state: TranscriptBoundState): string {
   if (redacted.length <= MAX_WORKER_TRANSCRIPT_METADATA_CHARS) {
     return redacted
   }
-  markClipped(state, 'Oversized transcript metadata was clipped.')
+  markClipped(state, CLIPPING_WARNINGS.metadata)
   return sliceAtCodeUnitLimit(redacted, MAX_WORKER_TRANSCRIPT_METADATA_CHARS)
 }
 
@@ -247,7 +250,7 @@ function clipText(value: string, state: TranscriptBoundState): string {
   if (redacted.length <= MAX_WORKER_TRANSCRIPT_BLOCK_CHARS) {
     return redacted
   }
-  markClipped(state, 'Oversized transcript text was clipped.')
+  markClipped(state, CLIPPING_WARNINGS.text)
   return `${sliceAtCodeUnitLimit(redacted, MAX_WORKER_TRANSCRIPT_BLOCK_CHARS)}${TRUNCATION_MARKER}`
 }
 
@@ -259,7 +262,7 @@ export function boundToolInput(
 ): unknown {
   budget.nodes--
   if (budget.nodes < 0 || budget.remaining <= 0) {
-    markClipped(state, 'Oversized tool input was clipped.')
+    markClipped(state, CLIPPING_WARNINGS.toolInput)
     return '… (truncated)'
   }
   if (typeof value === 'string') {
@@ -267,7 +270,7 @@ export function boundToolInput(
     const length = Math.min(redacted.length, budget.remaining)
     budget.remaining -= length
     if (length < redacted.length) {
-      markClipped(state, 'Oversized tool input was clipped.')
+      markClipped(state, CLIPPING_WARNINGS.toolInput)
       return `${sliceAtCodeUnitLimit(redacted, length)}… (truncated)`
     }
     return redacted
@@ -276,7 +279,7 @@ export function boundToolInput(
     return value
   }
   if (depth >= 5) {
-    markClipped(state, 'Deep tool input was clipped.')
+    markClipped(state, CLIPPING_WARNINGS.toolDepth)
     return '… (truncated)'
   }
   if (Array.isArray(value)) {
@@ -284,7 +287,7 @@ export function boundToolInput(
       .slice(0, MAX_WORKER_TRANSCRIPT_INPUT_ITEMS)
       .map((item) => boundToolInput(item, budget, depth + 1, state))
     if (value.length > MAX_WORKER_TRANSCRIPT_INPUT_ITEMS) {
-      markClipped(state, 'Oversized tool input was clipped.')
+      markClipped(state, CLIPPING_WARNINGS.toolInput)
       result.push('… (truncated)')
     }
     return result
@@ -293,14 +296,14 @@ export function boundToolInput(
   let count = 0
   for (const [rawKey, entry] of Object.entries(value)) {
     if (count >= MAX_WORKER_TRANSCRIPT_INPUT_ITEMS || budget.remaining <= 0) {
-      markClipped(state, 'Oversized tool input was clipped.')
+      markClipped(state, CLIPPING_WARNINGS.toolInput)
       result['…'] = 'truncated'
       break
     }
     const redactedKey = redactSensitiveText(rawKey, state.warnings)
     const key = sliceAtCodeUnitLimit(redactedKey, Math.min(budget.remaining, 128))
     if (key.length < redactedKey.length) {
-      markClipped(state, 'Oversized tool input was clipped.')
+      markClipped(state, CLIPPING_WARNINGS.toolInput)
     }
     budget.remaining -= key.length
     result[key] = boundToolInput(entry, budget, depth + 1, state)

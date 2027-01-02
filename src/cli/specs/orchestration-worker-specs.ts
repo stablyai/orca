@@ -95,6 +95,8 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'For a worker with terminal output, retry without --cursor using --source auto or --source terminal. Otherwise, check the worker_done report or Task result.',
       'A Dispatch created by orchestration dispatch reads from its adopted terminal with worker status unsupervised.',
       'After release, worker-read needs the original transcript or chat history unless an older release saved a copy. Read terminal output before release.',
+      'Structured transcripts start at the newest messages (40 by default, at most 50). --cursor follows new messages only. It cannot recover omitted history or clipped text.',
+      '--full does not raise read limits. Check contentComplete and clipping in --json for omissions and truncation.',
       'A cursor is tied to its source. Omit --cursor to switch sources or start over after source_changed.'
     ]
   },
