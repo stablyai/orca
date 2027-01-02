@@ -58,6 +58,12 @@ export const NATIVE_CHAT_SOURCE_PRIORITY: Record<NativeChatSource, number> = {
 export const NATIVE_CHAT_ROLES = ['user', 'assistant', 'tool', 'reasoning', 'system'] as const
 export type NativeChatRole = (typeof NATIVE_CHAT_ROLES)[number]
 
+export type PullRequestEventGroupEntry = {
+  messageId: string
+  block: NativeChatTextBlock
+  timestamp: number | null
+}
+
 export type NativeChatTextBlock = {
   type: 'text'
   text: string
@@ -77,6 +83,8 @@ export type NativeChatTextBlock = {
   liveRetryShown?: true
   /** On a CI result line: when Orca recorded the result, shown as the line's time. */
   ciResultAt?: number
+  /** Client projection: 2+ consecutive CI result lines folded into one expandable summary row. */
+  pullRequestEventGroup?: readonly PullRequestEventGroupEntry[]
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
