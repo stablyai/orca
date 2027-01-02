@@ -2,7 +2,6 @@ import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
 import { useCallback, useMemo, useState } from 'react'
-import { recomputeOn } from '../hooks/recompute-on'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
   terminalPaneDirection,
@@ -23,6 +22,7 @@ import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { recomputeOn } from '../hooks/recompute-on'
 import { stylesSheet } from './mobile-session-styles'
 import { ChatToast } from './native-chat/lower-region/ChatToast'
 import {
