@@ -11,6 +11,7 @@ import {
   realpath,
   rename,
   symlink,
+  unlink,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -165,6 +166,11 @@ describe.skipIf(process.platform === 'win32')(
       await expect(removal).rejects.toThrow()
       expect(existsSync(join(wt, 'late.txt'))).toBe(true)
       expect(await readlink(join(wt, 'node_modules'))).toBe(shared)
+
+      await unlink(join(wt, 'late.txt'))
+      await finishWt(wt)
+      expect(existsSync(wt)).toBe(false)
+      expect(existsSync(shared)).toBe(true)
     })
 
     it('refuses on failed archive hook and reports archiveHookOverride when waived', async () => {

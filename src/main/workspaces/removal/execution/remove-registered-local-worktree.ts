@@ -161,8 +161,10 @@ export async function removeRegisteredLocalWorktree({
     localWorktreeGitOptions
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+    const removalGate = prepared.restoreLinksOnRefusal(
+      await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+      )
     )
     let accepted = false
     try {
@@ -300,15 +302,9 @@ export async function removeRegisteredLocalWorktree({
     }
     const finish = (checkoutDeleteSignal?: AbortSignal) =>
       // Hold structural watcher echoes through Git removal, branch delete, and metadata purge.
-      runOrcaWorktreeMutation(
-        repoId,
-        () =>
-          finishBody(checkoutDeleteSignal).catch(async (error: unknown) => {
-            await prepared.restoreLinkedPaths(checkoutDeleteSignal)
-            throw error
-          }),
-        { maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS }
-      )
+      runOrcaWorktreeMutation(repoId, () => finishBody(checkoutDeleteSignal), {
+        maxHoldMs: WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
+      })
     if (!background) {
       const { result } = await finish()
       context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
@@ -339,10 +335,7 @@ export async function removeRegisteredLocalWorktree({
         return { ...result, ...archiveHookOutcome }
       },
       publish: () => context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId),
-      admissionFailed: async () => {
-        await prepared.restoreLinkedPaths()
-        await removalGate.finish(false)
-      }
+      admissionFailed: () => removalGate.finish(false)
     })
     await backgroundRemoval.waitForWorktreeRemovalAcceptance(args.worktreeId)
     return { removing: true, ...archiveHookOutcome }

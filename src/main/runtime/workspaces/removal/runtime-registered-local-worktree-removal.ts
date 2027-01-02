@@ -270,7 +270,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const gate = await args.acquireWatcherRemoval(canonicalPath)
+    const gate = prepared.restoreLinksOnRefusal(await args.acquireWatcherRemoval(canonicalPath))
     let accepted = false
     try {
       await prepared.verifyUnlocked()
@@ -297,10 +297,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         stopSignal,
         () => prepared.verifyBeforeDelete(stopSignal),
         guard.markerOptions
-      ).catch(async (error: unknown) => {
-        await prepared.restoreLinkedPaths(stopSignal)
-        throw error
-      })
+      )
     if (!background) {
       const { result } = await runFinish()
       args.publish()
@@ -327,10 +324,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         return withArchiveFields(result, settledArchiveFields)
       },
       publish: () => args.publish(),
-      admissionFailed: async () => {
-        await prepared.restoreLinkedPaths()
-        await gate.finish(false)
-      }
+      admissionFailed: () => gate.finish(false)
     })
     await waitForWorktreeRemovalAcceptance(args.target.id)
     return { removing: true, ...acceptedFields }

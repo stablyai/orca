@@ -57,6 +57,7 @@ import {
   type RemovedWorktreeLink
 } from '../linked-paths/worktree-symlinks'
 import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
+import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
@@ -177,6 +178,8 @@ export function removalPreflightError(
   return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
 }
 
+type RemovalGate = { finish: (removed: boolean) => Promise<void> }
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -201,8 +204,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
-  /** After a delete that failed. One stopped by a quit resumes at the next start, so its links stay out. */
-  restoreLinkedPaths: (stopSignal?: AbortSignal) => Promise<void>
+  /** Puts unlinked paths back before the gate reopens a kept checkout. A delete stopped by a quit resumes, so its links stay out. */
+  restoreLinksOnRefusal: (gate: RemovalGate) => RemovalGate
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
@@ -369,19 +372,23 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         force ? undefined : repo
       )
     },
-    restoreLinkedPaths: async (stopSignal) => {
-      if (
-        removedLinks.length > 0 &&
-        !stopSignal?.aborted &&
-        (await isAcceptedMarkerStillPresent(
-          canonicalWorktreePath,
-          guard.gitdir,
-          localOptions
-        ).catch(() => false))
-      ) {
-        await restoreWorktreeLinkedPaths(removedLinks)
+    restoreLinksOnRefusal: (gate) => ({
+      finish: async (removed) => {
+        if (
+          !removed &&
+          removedLinks.length > 0 &&
+          !worktreeRemovalLifetime.signal.aborted &&
+          (await isAcceptedMarkerStillPresent(
+            canonicalWorktreePath,
+            guard.gitdir,
+            localOptions
+          ).catch(() => false))
+        ) {
+          await restoreWorktreeLinkedPaths(removedLinks)
+        }
+        await gate.finish(removed)
       }
-    }
+    })
   }
 }
 
