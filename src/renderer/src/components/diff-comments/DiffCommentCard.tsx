@@ -101,7 +101,11 @@ export function DiffCommentCard({
     restoringEditRef.current = false
     fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
-    if (caret && mayTakeFocusBack(el)) {
+    // Files of a combined diff share one document scope, so a card there only takes unused focus.
+    const mayFocus = el.closest('.monaco-diff-editor')
+      ? document.activeElement === document.body
+      : mayTakeFocusBack(el)
+    if (caret && mayFocus) {
       el.focus({ preventScroll: true })
       el.setSelectionRange(...caret)
     }
