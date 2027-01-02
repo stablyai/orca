@@ -56,6 +56,7 @@ async function codexAskingWithMail() {
   let row: AgentStatusIpcPayload | null = null
   const { runtime, write } = await createRuntime(db, {
     foregroundProcess: 'codex',
+    size: { cols: 120, rows: 40 },
     getAgentStatusSnapshotForPane: (paneKey) => (row && paneKey === PANE_KEY ? [row] : [])
   })
   await driveToLiveIdle(runtime)
@@ -147,6 +148,31 @@ const CODEX_TRANSCRIPT = `/ T R A N S C R I P T / / /
 
 Browsing · ↑↓/jk scroll · ⌃t details · ↵ rewind · esc back`
 
+// Codex 0.180 hides its cursor while these, or the text selected in the transcript, have the keys.
+const CURSOR_HIDDEN = '\x1b[?25l'
+const CODEX_SESSION_LIST = ` Resume a previous session
+
+ Filter:  Cwd  All    Status:  Active  Archived    Sort:  Updated  Created
+ Type to search
+   \u203a 2s ago      Another talk
+
+ enter resume   ^a archive   esc exit   ^c exit   tab focus sort/filter   ←/→ change option
+ ^o comfortable view   ^t transcript   ^e expand   ↑/↓ browse${CURSOR_HIDDEN}`
+const CODEX_WARNINGS = `${CODEX_HEADER}› Explain this codebase
+
+  Warnings · 1 of 1 · Startup
+  MCP startup incomplete (failed: docs)
+
+  k keep & next · esc dismiss & close · ^o copy${CURSOR_HIDDEN}`
+const CODEX_SELECTED_TEXT = `${CODEX_EMPTY_COMPOSER.replace(
+  '? for shortcuts',
+  '^c copy · enter copy & follow · esc clear'
+)}${CURSOR_HIDDEN}`
+const CODEX_SELECTED_TEXT_OVER_DRAFT = CODEX_SELECTED_TEXT.replace(
+  'Ask Codex to do anything',
+  'do not deploy unless'
+)
+
 // Codex 0.180 splits a wide screen with a rule from top to bottom.
 const codexRule = (column: number) =>
   Array.from({ length: 40 }, (_, row) => `\x1b[${row + 1};${column}H│`).join('')
@@ -186,6 +212,9 @@ it.each([
   { shown: 'question', screen: CODEX_QUESTION },
   { shown: 'text entry', screen: CODEX_TEXT_ENTRY },
   { shown: 'transcript', screen: CODEX_TRANSCRIPT },
+  { shown: 'session list', screen: CODEX_SESSION_LIST },
+  { shown: 'warnings', screen: CODEX_WARNINGS },
+  { shown: 'draft left unsent under selected text', screen: CODEX_SELECTED_TEXT_OVER_DRAFT },
   { shown: 'Command Center', screen: CODEX_COMMAND_CENTER },
   { shown: 'side chat', screen: CODEX_SIDE_CHAT }
 ])(
@@ -205,6 +234,28 @@ it.each([
     }
   }
 )
+
+it('types no mail into a menu opened while Codex works, and delivers mid-turn once it closes', async () => {
+  const codex = await codexAskingWithMail()
+  const paint = async (screen: string) => {
+    const painted = `\x1b]0;⠋ Codex\x07\x1b[H\x1b[2J${screen.replaceAll('\n', '\r\n')}`
+    codex.runtime.parts.ingestion.onPtyData(PTY_ID, painted, 3)
+    await codex.runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+  }
+  try {
+    codex.setRow(codexRow(false, Date.now()))
+    await paint(CODEX_PLAN_MENU)
+    codex.sendMail()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(codex.write).not.toHaveBeenCalled()
+
+    await paint(CODEX_EMPTY_COMPOSER)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(codex.write)).toBe(1)
+  } finally {
+    codex.db.close()
+  }
+})
 
 it('holds mail in a wrapped Codex side chat until the main composer takes input again', async () => {
   vi.useFakeTimers()
@@ -267,6 +318,7 @@ it.each([
       '↑ previous · ↓ next · enter expand · esc back'
     )
   },
+  { shown: 'selected text above its empty composer', screen: CODEX_SELECTED_TEXT },
   {
     shown: 'a side pane with keys of its own',
     screen: `${CODEX_EMPTY_COMPOSER.replace('? for shortcuts', '')}${' '.repeat(80)}│ enter open · esc back`

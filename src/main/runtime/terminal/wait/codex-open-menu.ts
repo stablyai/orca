@@ -4,6 +4,9 @@ import type { RuledScreen } from './screen-input-veto'
 const CODEX_MENU_KEY_ROW_RE =
   /(?<!\/ )\besc (?:(?:to )?(?:go back|back|cancel|close|skip)|browse prompts)\b|\benter to submit answer\b/i
 
+// Copying and selecting by keyboard, known by their first keys: narrow screens cut off the Esc.
+const CODEX_KEYBOARD_SELECTION_RE = /^\s*(?:\u2191\/\u2193\/j\/k select|arrows|v mark)\b/i
+
 // Transcript browsing, activity focus and mention popups: typed text still reaches the composer above these rows.
 const CODEX_LIVE_COMPOSER_KEY_ROW_RE =
   /^\s*Browsing(?: transcript)? \u00b7|\benter (?:expand|collapse) \u00b7 esc back\s*$|\benter(?:\/tab)? insert \u00b7 esc close\b|\benter to insert or esc to close\b/i
@@ -16,7 +19,11 @@ export function showsOpenCodexMenu(screen: RuledScreen | null): boolean {
   const rows = screen?.lines.filter((line) => line.trim() !== '') ?? []
   const lastRow = rows.at(-1)
   // A row a side pane shares does not say which half its keys belong to.
-  if (lastRow === undefined || lastRow.includes('│') || !CODEX_MENU_KEY_ROW_RE.test(lastRow)) {
+  if (
+    lastRow === undefined ||
+    lastRow.includes('│') ||
+    !(CODEX_MENU_KEY_ROW_RE.test(lastRow) || CODEX_KEYBOARD_SELECTION_RE.test(lastRow))
+  ) {
     return false
   }
   return (
