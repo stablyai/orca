@@ -26087,8 +26087,7 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "answered": "Yanıtlandı",
-        "count": "Sizden işlem bekliyor · {{count}}"
+        "answered": "Yanıtlandı"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -28859,7 +28858,10 @@
       "copyUploadedPaths": "Yolları kopyala",
       "copyUploadedPathsFailed": "Yüklenen dosyaların yolları kopyalanamadı.",
       "skippedControlPaths": "Bu Windows terminali denetim karakterleri içeren yolları atladı.",
-      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı."
+      "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} klasör atlandı.",
+      "skippedSymlinkOnlyFoldersDescription": "İçinde yalnızca sembolik bağlantılar bulundu."
     },
     "manualRecoveryBanner": {
       "title": "Bu terminal yanıt vermeyi durdurdu",
@@ -33475,7 +33477,8 @@
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
       "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
       "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
-      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35225,6 +35228,7 @@
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
+        "appHere": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın.",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "copy": "{{text}} komutunu kopyala",
         "thisComputer": "bu bilgisayar",
@@ -36548,6 +36552,52 @@
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+    },
+    "move": {
+      "row": {
+        "stopped": "Taşınamadı",
+        "moving": "{{computer}} bilgisayarına taşınıyor…",
+        "works": "İşi bitince taşınacak",
+        "asks": "Yanıtınızdan sonra taşınacak",
+        "message": "Bir dakika içinde taşınacak",
+        "paused": "Taşımak için devam ettirin",
+        "offline": "{{computer}} çevrimdışı",
+        "cloud": "Bağlantı bekleniyor",
+        "unknown": "Nerede olduğu kontrol ediliyor…"
+      },
+      "line": {
+        "moving": "{{computer}} bilgisayarına taşınıyor…",
+        "works": "{{name}} hâlâ çalışıyor. İşi bitince taşınacak.",
+        "asks": "{{name}} yanıtınızı bekliyor. Ardından taşınacak.",
+        "message": "{{name}} bir mesaj aldı ve önce onu yanıtlıyor. Yaklaşık bir dakika içinde taşınacak.",
+        "paused": "{{name}} duraklatıldı ve okunmamış mesajları var. Devam ettirin; mesajları okuduktan sonra taşınacak.",
+        "offline": "{{computer}} bilgisayarına ulaşılamıyor. Bağlantı geri geldiğinde {{name}} taşınacak.",
+        "cloud": "Orca Cloud'a ulaşılamıyor. Bağlantı geri geldiğinde {{name}} taşınacak.",
+        "unknown": "{{name}} taşındı mı, henüz bilinmiyor. Orca kontrol etmeye devam ediyor. Sonuç belli olana kadar {{name}} bekliyor."
+      },
+      "stopped": {
+        "disk": "{{name}} taşınamadı: {{computer}} bilgisayarının diski dolu. Orada biraz yer açın, ardından yeniden deneyin.",
+        "account": "{{name}} taşınamadı: {{from}} ve {{to}} bilgisayarlarında farklı Orca hesaplarıyla oturum açılmış.",
+        "signedOut": "{{name}} taşınamadı: {{computer}} bilgisayarında Orca oturumu açık değil. Orada oturum açın, ardından yeniden deneyin.",
+        "absent": "{{name}} taşınamadı: {{file}} dosyası eksik.",
+        "size": "{{name}} taşınamadı: klasörü 200 MB'den büyük.",
+        "update": "{{name}} taşınamadı: önce {{computer}} bilgisayarında Orca'yı güncelleyin.",
+        "offline": "{{name}} taşınamadı: {{computer}} yanıt vermedi.",
+        "other": "{{name}} taşınamadı: bir sorun oluştu.",
+        "notInstalled": "{{name}} taşınamadı: {{agent}}, {{computer}} üzerinde çalıştırılamıyor. Orada yükleyin veya güncelleyin, ardından yeniden deneyin."
+      },
+      "done": {
+        "leftOut": "Birlikte taşınamayanlar: {{list}}.",
+        "left": "Son anda değiştiği için yalnızca {{computer}} bilgisayarında kalanlar: {{list}}.",
+        "title": "{{name}} artık {{computer}} üzerinde.",
+        "unchecked": "Orca son anda nelerin değiştiğini kontrol edemedi.",
+        "ok": "Tamam"
+      },
+      "stop": "İptal",
+      "resume": "Devam ettir",
+      "keepHere": "Burada tut",
+      "details": "Ayrıntılar",
+      "tryAgain": "Yeniden dene"
     },
     "wish": {
       "you": "siz",
@@ -38180,6 +38230,10 @@
     "pinnedProjects": "Sabitlenenler",
     "pinProject": "Projeyi sabitle",
     "unpinProject": "Projenin sabitlemesini kaldır",
+    "manageProject": "Projeyi yönet",
+    "dropToPin": "Sabitlemek için bırak",
+    "dropToUnpin": "Sabitlemeyi kaldırmak için bırak",
+    "dragToPin": "Sabitlemek için başa sürükle",
     "projectOrFolder": "Proje veya klasör",
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",
@@ -38333,5 +38387,12 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…"
+  },
+  "announcements": {
+    "dismiss": "Kapat",
+    "open": "Yeniliklere bak",
+    "back": "Geri",
+    "next": "İleri",
+    "gotIt": "Anladım"
   }
 }

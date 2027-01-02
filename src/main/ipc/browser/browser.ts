@@ -1,3 +1,4 @@
+import { browserSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readBrowserGuestMetadata } from '../../browser/guest-lifecycle/navigation/browser-guest-metadata'
 import { webContents } from 'electron'
@@ -159,22 +160,34 @@ export function registerBrowserHandlers(
       if (typeof args?.targetId !== 'string' || args.targetId.length === 0) {
         throw new Error('browser_local_route_target_invalid')
       }
-      const { getSshConnectionStore } = await import('../ssh/ssh')
-      const { requireLocalSshBrowserRouteTarget } =
-        await import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
-      requireLocalSshBrowserRouteTarget(
-        getSshConnectionStore()?.getTarget(args.targetId),
-        args.expectedSshTargetGeneration
-      )
-      const { prepareLocalSshBrowserPartition } =
-        await import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions')
-      return prepareLocalSshBrowserPartition({
-        targetId: args.targetId,
-        browserProfileId:
-          typeof args.browserProfileId === 'string' && args.browserProfileId.length > 0
-            ? args.browserProfileId
-            : 'default',
-        skipProbe: args.skipProbe === true
+      const browserProfileId =
+        typeof args.browserProfileId === 'string' && args.browserProfileId.length > 0
+          ? args.browserProfileId
+          : 'default'
+      const skipProbe = args.skipProbe === true
+      const [{ hasHostedSshBrowserRouteFactory, requireLocalSshBrowserRouteTarget }, partitions] =
+        await Promise.all([
+          import('../../browser/routing/local-host-partitions/local-ssh-browser-route'),
+          import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions')
+        ])
+      const route = { targetId: args.targetId, browserProfileId, skipProbe }
+      const signal = hasHostedSshBrowserRouteFactory() ? AbortSignal.timeout(60_000) : undefined
+      let target: { generation?: number } | undefined
+      let targetGeneration: number | undefined
+      try {
+        target = await browserSshTarget(args.targetId, signal)
+        targetGeneration = target?.generation
+      } catch (error) {
+        const prepared = signal ? partitions.preparedLocalSshPartitionGeneration(route) : null
+        if (!prepared) {
+          throw error
+        }
+        target = prepared
+      }
+      requireLocalSshBrowserRouteTarget(target, args.expectedSshTargetGeneration)
+      return partitions.prepareLocalSshBrowserPartition({
+        ...(signal ? { signal, targetGeneration } : {}),
+        ...route
       })
     }
   )
