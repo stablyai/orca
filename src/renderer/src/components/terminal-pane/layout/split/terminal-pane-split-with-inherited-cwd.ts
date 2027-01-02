@@ -57,7 +57,7 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
     sourceLeafId: args.pane.leafId,
     direction: args.direction,
     equalize: shouldEqualizeTerminalSplits(),
-    initialSize: splitPaneFirstSize(args.pane.terminal, args.direction),
+    initialSize: splitPaneFirstSize(args.pane, args.direction),
     telemetry: { source: args.source }
   }
   const asToday = (): void => splitLocally(args, () => splitCwd(args, ptyId))

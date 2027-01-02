@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap.
- *  A command resolves false to keep lost typing dropped: a tap that never reached the page, or a
- *  navigation that wasn't confirmed. */
+ *  A command resolves false to drop later typing until the next tap or navigation: a tap that
+ *  never reached the page, or a navigation that wasn't confirmed. */
 export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
@@ -72,7 +72,7 @@ export function useMobileBrowserPageInputQueue({
         if ('run' in step) {
           const missed = (await step.run()) === false
           step.settle(!missed)
-          typingLost &&= missed
+          typingLost = missed
         } else {
           const delivered =
             'text' in step

@@ -32,7 +32,20 @@ type BunAotStartupFailureDetails = {
   enrollment?: BunAotRolloutEnrollment
   runtimeMode?: BunAotHealthRuntimeMode
   daemonKind?: DaemonKind
+  /** Set when Bun was given up on without having failed. */
+  missedStart?: BunAotMissedStart
+  daemonLaunch?: BunAotDaemonLaunch
 }
+
+/** `not_started`: its time was gone before it began. `no_answer`: it never ran, or ran too slowly. */
+export type BunAotMissedStart = 'not_started' | 'no_answer'
+
+export type BunAotDaemonLaunch = Pick<
+  BunAotRuntimeHealthPayload,
+  'launch_step' | 'launch_job' | 'launch_time_left' | 'previous_job_wait' | 'launch_slept'
+>
+
+type BunAotFailureCounted = BunAotRuntimeHealthPayload['failure_counted']
 
 type BunAotFallbackObserver = (childRole: BunAotHealthRole, fallbackReason: string) => void
 type BunAotReadyObserver = (childRole: BunAotHealthRole) => void
@@ -40,8 +53,9 @@ type BunAotReadyObserver = (childRole: BunAotHealthRole) => void
 /** Keeps a separately ramped helper's failures and enrollment away from the shared circuit breaker. */
 type BunAotStagedRoleHealth = {
   enrollment: BunAotRolloutEnrollment
-  onFallback: (fallbackReason: string) => void
-  onReady: () => void
+  onFallback: (fallbackReason: string, missedStart?: BunAotMissedStart) => BunAotFailureCounted
+  /** True when the start before this one was given up on without an answer. */
+  onReady: () => boolean
 }
 
 const MAX_FAILURE_EVENTS_PER_ROLE = 3
@@ -92,13 +106,17 @@ function enrollmentForRole(role: BunAotHealthRole): BunAotRolloutEnrollment | un
   return stagedRoles.get(role)?.enrollment ?? activeEnrollment
 }
 
-function notifyFallback(role: BunAotHealthRole, reason: string): void {
+function notifyFallback(
+  role: BunAotHealthRole,
+  reason: string,
+  missedStart?: BunAotMissedStart
+): BunAotFailureCounted {
   const staged = stagedRoles.get(role)
   if (staged) {
-    staged.onFallback(reason)
-  } else {
-    fallbackObserver?.(role, reason)
+    return staged.onFallback(reason, missedStart)
   }
+  fallbackObserver?.(role, reason)
+  return undefined
 }
 
 export function registerBunAotStartupChild(
@@ -195,10 +213,11 @@ export function startBunAotHelperHealthProbe(
         return
       }
       done = true
+      let isAfterSlowStart = false
       if (usesBunAotRuntime) {
         const staged = stagedRoles.get(childRole)
         if (staged) {
-          staged.onReady()
+          isAfterSlowStart = staged.onReady()
         } else {
           readyObserver?.(childRole)
         }
@@ -227,6 +246,7 @@ export function startBunAotHelperHealthProbe(
               ? { helper_switch: helperSwitch.state, helper_switch_name: helperSwitch.name }
               : {}),
             ready_ms: readyMs,
+            ...(isAfterSlowStart ? { after_slow_start: true } : {}),
             ...(rssMb === undefined ? {} : { rss_mb: rssMb })
           })
           if (!accepted) {
@@ -243,7 +263,8 @@ function trackDiagnosticFailure(
   childRole: BunAotHealthRole,
   fallbackReason: string,
   enrollment: BunAotRolloutEnrollment | undefined,
-  details?: BunAotStartupFailureDetails
+  details?: BunAotStartupFailureDetails,
+  counted?: BunAotFailureCounted
 ): void {
   const sink = activeSink
   if (!sink?.isEnabled()) {
@@ -271,7 +292,9 @@ function trackDiagnosticFailure(
       ...(enrollment ? { enrollment } : {}),
       fallback_reason: fallbackReason,
       ...(elapsedMs === undefined ? {} : { failure_ms: elapsedMs }),
-      ...(exitCode === undefined ? {} : { exit_code: exitCode })
+      ...(exitCode === undefined ? {} : { exit_code: exitCode }),
+      ...(counted ? { failure_counted: counted } : {}),
+      ...details?.daemonLaunch
     })
   ) {
     failureEventCounts.set(countKey, seen + 1)
@@ -306,9 +329,9 @@ export function recordBunAotStartupFailure(
   }
   const reason = sanitizeFailureReason(failureReason)
   const enrollment = enrollmentForRole(childRole)
-  notifyFallback(childRole, reason)
+  const counted = notifyFallback(childRole, reason)
   if (!details?.deferTelemetry) {
-    trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details)
+    trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details, counted)
   }
 }
 
@@ -322,8 +345,8 @@ export function recordBunAotFallback(
   }
   const reason = sanitizeFailureReason(fallbackReason)
   const enrollment = enrollmentForRole(childRole)
-  notifyFallback(childRole, reason)
-  trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details)
+  const counted = notifyFallback(childRole, reason, details?.missedStart)
+  trackDiagnosticFailure('electron_node', childRole, reason, enrollment, details, counted)
 }
 
 /** Stops the app version that started the terminal daemon from using Bun for it. */

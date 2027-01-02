@@ -1,3 +1,4 @@
+import { statusHarnessOf } from '../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from './listener-event'
 import { isPlainRecord } from '../validation/plain-record'
 
@@ -79,7 +80,7 @@ export function readClaudeBatchSettledRequests(
 }
 
 function settledRequestsOf(event: AgentHookEventPayload): readonly ClaudeSettledRequest[] {
-  if (event.payload.agentType === 'claude' && event.hookEventName === 'PostToolBatch') {
+  if (statusHarnessOf(event.payload) === 'claude' && event.hookEventName === 'PostToolBatch') {
     return event.claudeSettledRequests ?? []
   }
   const settled = settledRequestOf(event)
@@ -88,7 +89,7 @@ function settledRequestsOf(event: AgentHookEventPayload): readonly ClaudeSettled
 
 function settledRequestOf(event: AgentHookEventPayload): ClaudeSettledRequest | undefined {
   if (
-    event.payload.agentType !== 'claude' ||
+    statusHarnessOf(event.payload) !== 'claude' ||
     (event.hookEventName !== 'PostToolUse' && event.hookEventName !== 'PostToolUseFailure')
   ) {
     return undefined
@@ -120,7 +121,7 @@ export function retainClaudeSettledRequests(
   previous: AgentHookEventPayload | undefined,
   next: AgentHookEventPayload
 ): readonly ClaudeSettledRequest[] | undefined {
-  if (next.payload.agentType !== 'claude') {
+  if (statusHarnessOf(next.payload) !== 'claude') {
     return undefined
   }
   const kept = previous && sameClaudeRun(previous, next) ? [...(retained ?? [])] : []

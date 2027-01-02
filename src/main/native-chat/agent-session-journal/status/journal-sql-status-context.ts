@@ -198,18 +198,21 @@ export class JournalSqlStatusContext {
     this.select({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ??
     0
 
-  enteredSubmissions = () =>
-    (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(
-      (send) => !isQueuedAgentJournalSubmission(send)
-    )
+  enteredSubmissions = (handingOver: (send: AgentJournalSubmission) => boolean) =>
+    (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(handingOver)
   sendingSubmissions = () =>
     (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(
       (send) => send.dispatchState === 'pending'
     )
-  firstQueuedInput = () =>
-    this.unsettled
-      ? this.sendingSubmissions().find(isQueuedAgentJournalSubmission)
-      : journalDomainFirstQueuedInput(this.scope)
+  /** The first queued send no live owner in `handover` is preparing. */
+  firstQueuedInput = (handover: readonly AgentJournalSubmission[]) => {
+    const preparing = new Set(handover.map((send) => send.clientMessageId))
+    return this.unsettled
+      ? this.sendingSubmissions().find(
+          (send) => isQueuedAgentJournalSubmission(send) && !preparing.has(send.clientMessageId)
+        )
+      : journalDomainFirstQueuedInput(this.scope, preparing)
+  }
 
   item = (id: string) => this.current(id)?.item
 

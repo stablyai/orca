@@ -53,7 +53,7 @@ export class JournalSqlDatabase {
       journalDatabasePath(stateDirectory),
       options.readerPath,
       (cache) => {
-        if (!this.readOnly && !this.closed && !this.activity.isSessionActive(cache.sessionId)) {
+        if (!this.readOnly && !this.closed) {
           void this.writer.maintain({ kind: 'outline-cache', cache }).catch((error: unknown) => {
             if (!this.closed) {
               options.onMaintenanceError(error, cache.sessionId)

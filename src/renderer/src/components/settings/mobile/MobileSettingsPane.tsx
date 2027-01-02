@@ -18,7 +18,6 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePhoneSignInEmail } from '../../mobile/use-phone-sign-in-email'
-import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotice'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
@@ -93,7 +92,6 @@ export function MobileSettingsPane({
                     ', then pair below.'
                   )}
             </p>
-            {signInEmail ? null : <MobileRelayBetaNotice />}
           </div>
         </SearchableSetting>
 

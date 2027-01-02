@@ -188,9 +188,9 @@ export function useNativeChatMovedPlace(
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const read = () => {
     const note = feed.getNamingSnapshot().get(sessionId)
-    return note?.movedTo || note?.movedFrom ? note : undefined
+    return note?.movedTo || note?.movedFrom || note?.moveState ? note : undefined
   }
-  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
+  const { movedTo, movedFrom, moveState } = useSyncExternalStore(subscribe, read, read) ?? {}
   useEffect(() => {
     if (!isVisible || !movedFrom || !worktreeId) {
       return
@@ -268,7 +268,17 @@ export function useNativeChatMovedPlace(
   const asking = run && !run.result ? run.params.action : undefined
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
-    return null
+    if (!moveState) {
+      return null
+    }
+    const elsewhere = {
+      computer: t('components.native-chat.typedBy.anotherComputer', 'another computer')
+    }
+    return say(
+      moveState === 'moved'
+        ? t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', elsewhere)
+        : t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', elsewhere)
+    )
   }
   const name = { computer: pairedAs || movedTo?.label || run?.params.targetLabel }
   if (waitsForBot) {

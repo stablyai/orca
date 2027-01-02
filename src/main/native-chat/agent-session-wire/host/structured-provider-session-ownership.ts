@@ -104,7 +104,7 @@ export function agentSessionLeasePossiblyWriting(
 }
 
 /** Agents whose chats let a terminal resume the same conversation once the chat stopped writing. */
-export function sameIdTerminalResumeEnabled(_provider: StructuredAgentId): boolean {
+function sameIdTerminalResumeEnabled(_provider: StructuredAgentId): boolean {
   return false
 }
 

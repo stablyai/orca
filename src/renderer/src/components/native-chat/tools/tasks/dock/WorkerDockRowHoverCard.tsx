@@ -110,17 +110,20 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
 
 type CardSide = 'left' | 'right' | 'top'
 
-// The card's width, its gap from the row and the window's edge.
-const SIDE_ROOM = 256 + 12 + 8
+const SIDE_GAP = 12
+// The card's width, its gap from the list's row and the window's edge.
+const SIDE_ROOM = 256 + SIDE_GAP + 8
 
 const CHAT_LOOK = ['--chat-font-family', '--chat-font-size', '--chat-ui-font-size'] as const
 
-type CardPlace = { side: CardSide; look: React.CSSProperties }
+type CardPlace = { side: CardSide; offset: number; look: React.CSSProperties }
 
 /** Beside the list where it fits, else over the rows above; in the row's own chat font and size,
  *  which the card, drawn outside the chat, does not inherit. */
 function cardPlace(row: HTMLElement): CardPlace {
-  const { left, right } = row.getBoundingClientRect()
+  const own = row.getBoundingClientRect()
+  // A workflow's agent rows are indented, so the card clears the edge of the row that holds them.
+  const { left, right } = (row.closest('[data-worker-dock-row]') ?? row).getBoundingClientRect()
   const chat = getComputedStyle(row)
   const look = Object.fromEntries(
     CHAT_LOOK.flatMap((name) => {
@@ -128,10 +131,12 @@ function cardPlace(row: HTMLElement): CardPlace {
       return value ? [[name, value]] : []
     })
   )
-  return {
-    side: window.innerWidth - right >= SIDE_ROOM ? 'right' : left >= SIDE_ROOM ? 'left' : 'top',
-    look
+  if (window.innerWidth - right >= SIDE_ROOM) {
+    return { side: 'right', offset: right - own.right + SIDE_GAP, look }
   }
+  return left >= SIDE_ROOM
+    ? { side: 'left', offset: own.left - left + SIDE_GAP, look }
+    : { side: 'top', offset: 4, look }
 }
 
 /** The rest of a one-line row, beside the list on hover or keyboard focus. Read-only: opening the
@@ -145,8 +150,14 @@ export function WorkerDockRowHoverCard({
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const [{ side, look }, setPlace] = useState<CardPlace>({ side: 'right', look: {} })
+  const [{ side, offset, look }, setPlace] = useState<CardPlace>({
+    side: 'right',
+    offset: SIDE_GAP,
+    look: {}
+  })
   const trigger = useRef<HTMLAnchorElement>(null)
+  // Over the list, the card would block the rows under it; beside it, the pointer can go in to scroll.
+  const reachable = side !== 'top'
   return (
     <HoverCard
       open={open && details !== null}
@@ -157,7 +168,7 @@ export function WorkerDockRowHoverCard({
         setOpen(next)
       }}
       openDelay={400}
-      closeDelay={0}
+      closeDelay={reachable ? 120 : 0}
     >
       <HoverCardTrigger asChild ref={trigger}>
         {children}
@@ -167,11 +178,10 @@ export function WorkerDockRowHoverCard({
           aria-hidden="true"
           side={side}
           align={side === 'top' ? 'end' : 'start'}
-          sideOffset={side === 'top' ? 4 : 12}
+          sideOffset={offset}
           collisionPadding={8}
           variant="chat-row-details"
-          // The list closes when the pointer leaves it, so the card is never somewhere to go.
-          className="pointer-events-none"
+          className={cn(!reachable && 'pointer-events-none')}
         >
           <div className="native-chat-appearance text-xs leading-4" style={look}>
             <WorkerDockRowDetailsCard details={details} />

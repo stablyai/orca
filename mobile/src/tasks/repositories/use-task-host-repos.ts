@@ -4,6 +4,7 @@ import type { HostContextLabelSources } from '#shared/worktree/row-display/host-
 import { useHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useHostLabelById } from '../../new-workspace/use-host-label-by-id'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
@@ -84,6 +85,11 @@ export function useTaskHostRepos(args: {
     [desktopTwinIds, listedServerRepos]
   )
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
+  const hostLabelById = useHostLabelById(
+    desktopClient,
+    connState === 'connected' && serverRepoList.length > 0,
+    hostId ?? ''
+  )
   const t = useMobileTranslation()
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
     () =>
@@ -96,7 +102,7 @@ export function useTaskHostRepos(args: {
                   LOCAL_EXECUTION_HOST_ID,
                   getTranslatedHostContextLabel(
                     LOCAL_EXECUTION_HOST_ID,
-                    { hostPlatform: desktopPlatform },
+                    { hostLabelById, hostPlatform: desktopPlatform },
                     t
                   )
                 ]
@@ -105,7 +111,7 @@ export function useTaskHostRepos(args: {
               (host) => host.label
             )
           },
-    [desktopPlatform, serverRepoList, servers, t]
+    [desktopPlatform, hostLabelById, serverRepoList, servers, t]
   )
   const repos = useMemo(
     () => mergeTaskRepos(desktopRepos, serverRepoList),

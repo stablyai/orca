@@ -44,7 +44,7 @@ export async function prepareOrcadSecretStore(
 }
 
 /** Stamp the bundle’s own release so inherited desktop versions cannot misidentify this server. */
-export function stampOrcadAppVersion(installRoot: () => string = resolveOrcadInstallRoot): void {
+function stampOrcadAppVersion(installRoot: () => string = resolveOrcadInstallRoot): void {
   let version: unknown
   try {
     const path = join(installRoot(), ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))

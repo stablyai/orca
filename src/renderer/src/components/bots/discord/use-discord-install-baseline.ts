@@ -4,8 +4,8 @@ import {
   readPendingDiscordInstall,
   startDiscordInstallWatch,
   type DiscordWait
-} from '@/lib/bot-discord-state'
-import { hostConnectorAccount } from '@/lib/signed-in-orca-account'
+} from '@/lib/bots/connectors/bot-discord-state'
+import { hostConnectorAccount } from '@/lib/bots/connectors/signed-in-orca-account'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorDiscordGuild } from '#shared/connector-bot-discord-contract'
 import { discordInstallBaseline } from './discord-setup-step'
