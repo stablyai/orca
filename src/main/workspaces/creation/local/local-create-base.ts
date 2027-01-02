@@ -13,7 +13,7 @@ import type {
   RemoteTrackingBase
 } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import {
-  hasGitCompanion,
+  companionsSharingBranchName,
   resolveProjectPrimaryMembersForWorktree
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
@@ -22,8 +22,8 @@ import {
   resolveLocalWorktreeCreateBase,
   type LocalWorktreeCreateBase
 } from '../local-worktree-create-base'
-import { companionBranchRepos, type CompanionBranchRepo } from '../companion-branch-conflict'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
+import type { CompanionRepo } from '../worktree-create-candidates'
 import { withStoredBranchPrefixCase } from '../stored-branch-prefix'
 import { resolveCreateWorkspaceRoot } from '../create-workspace-root'
 import { emitLocalCreateProgress, type LocalWorktreeCreate } from './local-create-context'
@@ -56,7 +56,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
   branchSettings: LocalWorktreeCreate['settings']
   chosenBase: LocalWorktreeCreateBase
   taskFolderWorkspaceRoot: string | undefined
-  companionRepos: CompanionBranchRepo[]
+  companions: CompanionRepo[]
 }> {
   const { args, repo, store, settings, gitExecOptions } = create
   // Resolve username only for generated username-prefixed branches; overlap its independent probe with base resolution.
@@ -65,8 +65,9 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       ? resolveLocalGitUsername(repo, store)
       : Promise.resolve('')
   const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
+  const companions = companionsSharingBranchName(anchorMemberPlan, args)
   const branchSettingsPromise =
-    args.branchNameOverride || hasGitCompanion(anchorMemberPlan)
+    args.branchNameOverride || companions.length > 0
       ? Promise.resolve(settings)
       : usernamePromise.then((username) =>
           withStoredBranchPrefixCase(repo.path, create.gitOptions, settings, username)
@@ -107,13 +108,7 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  return {
-    username,
-    branchSettings,
-    chosenBase,
-    taskFolderWorkspaceRoot,
-    companionRepos: companionBranchRepos(anchorMemberPlan, args)
-  }
+  return { username, branchSettings, chosenBase, taskFolderWorkspaceRoot, companions }
 }
 
 /** Starts the base's fetch, or falls back to a local branch when its tracking ref is missing. */

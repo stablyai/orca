@@ -3,7 +3,6 @@ import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-cr
 import { createRetiredNameLookup } from '#shared/worktree/naming/retired-name-registry'
 import type { BranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
-import type { CompanionBranchRepo } from '../companion-branch-conflict'
 import {
   isAllowedPushTargetRemoteConflict,
   isMatchingSelectedGitHubPr
@@ -19,7 +18,8 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS,
+  type CompanionRepo
 } from '../worktree-create-candidates'
 import { exactNameTakenError } from '../worktree-create-exact-name'
 import { getRetiredNameRegistryForRepo } from '../../removal/retirement/worktree-name-retirement'
@@ -74,14 +74,14 @@ export async function resolveLocalCreateName(
   {
     username,
     branchSettings,
-    companionRepos,
+    companions,
     base,
     reusedBranch,
     claimPath
   }: {
     username: string
     branchSettings: LocalWorktreeCreate['settings']
-    companionRepos: readonly CompanionBranchRepo[]
+    companions: readonly CompanionRepo[]
     base: LocalCreateBase
     reusedBranch: ReusedBranch | null
     /** Synchronous, so no other create can take the path between its check and its claim. */
@@ -114,9 +114,11 @@ export async function resolveLocalCreateName(
       }
       if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
         suffix = await getSuffixAfterHighestTakenBranch(
-          [{ path: repo.path, gitOptions }, ...companionRepos],
+          repo.path,
           branchName,
-          suffix - 1
+          suffix - 1,
+          gitOptions,
+          companions
         )
       }
       const candidate = shouldRetireGeneratedName
@@ -169,7 +171,7 @@ export async function resolveLocalCreateName(
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
         allowImplicitReuse: allowsImplicitBranchReuse(args),
         gitOptions,
-        companionRepos
+        companions
       })
       branchName = resolvedBranch.branchName
       taken.conflict = resolvedBranch.conflict

@@ -11,7 +11,6 @@ import {
   resolveWorktreeBaseCommitOid
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import {
-  BranchNamespaceConflictError,
   foldGitRefNameCase,
   getBranchConflictKind,
   getBranchConflictKindStrict,
@@ -19,7 +18,7 @@ import {
   type BranchConflictKind
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
-import { findCompanionBranchConflict, type CompanionBranchRepo } from './companion-branch-conflict'
+import { findCompanionBranchConflict, type CompanionRepo } from './worktree-create-candidates'
 import { exactNameBranchConflict } from './worktree-create-exact-name'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from './worktree-branch-name'
@@ -183,8 +182,7 @@ export async function resolveCandidateBranchConflict(args: {
   preferExistingBranch: boolean
   allowImplicitReuse: boolean
   gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier }
-  /** Other repos that will create the same branch; a name taken in one is taken in all. */
-  companionRepos: readonly CompanionBranchRepo[]
+  companions: readonly CompanionRepo[]
 }): Promise<{
   branchName: string
   conflict: BranchConflictKind | null
@@ -212,11 +210,6 @@ export async function resolveCandidateBranchConflict(args: {
     )
     return checkoutExistingBranch
   }
-  // A create that continues its base branch must keep that branch's name.
-  const isBaseBranch = async (candidateBranch: string): Promise<boolean> =>
-    [candidateBranch, `refs/heads/${candidateBranch}`].includes(args.baseBranch) ||
-    (await resolveRemoteTrackingBase(args.repoPath, args.baseBranch, args.gitOptions))?.branch ===
-      candidateBranch
   checkoutExistingBranch =
     args.allowImplicitReuse && args.preferExistingBranch && (await tryExistingBranch(branchName))
   if (args.exactName) {
@@ -235,31 +228,25 @@ export async function resolveCandidateBranchConflict(args: {
   const resolved = await resolveBranchConflictOrFlatten({
     branchName,
     configuredBranchName: args.configuredBranchName,
-    checkConflict: async (candidateBranch, configuredBranch) => {
-      const [conflict, companionConflict] = await Promise.all([
-        getBranchConflictKind(
-          args.repoPath,
-          candidateBranch,
-          args.allowImplicitReuse ? args.baseBranch : undefined,
-          args.gitOptions,
-          args.allowImplicitReuse && (!args.preferExistingBranch || candidateBranch !== branchName)
-            ? () => tryExistingBranch(candidateBranch)
-            : undefined,
-          [candidateBranch, configuredBranch]
-        ),
-        findCompanionBranchConflict(args.companionRepos, candidateBranch)
-      ])
-      if (conflict || !companionConflict || (await isBaseBranch(candidateBranch))) {
-        return conflict
-      }
-      checkoutExistingBranch = false
-      if (companionConflict instanceof BranchNamespaceConflictError) {
-        throw companionConflict
-      }
-      return companionConflict
-    }
+    checkConflict: (candidateBranch, configuredBranch) =>
+      getBranchConflictKind(
+        args.repoPath,
+        candidateBranch,
+        args.allowImplicitReuse ? args.baseBranch : undefined,
+        args.gitOptions,
+        args.allowImplicitReuse && (!args.preferExistingBranch || candidateBranch !== branchName)
+          ? () => tryExistingBranch(candidateBranch)
+          : undefined,
+        [candidateBranch, configuredBranch]
+      )
   })
-  return { ...resolved, checkoutExistingBranch }
+  const companionConflict =
+    resolved.conflict === null
+      ? await findCompanionBranchConflict(args.companions, resolved.branchName, args.baseBranch)
+      : null
+  return companionConflict
+    ? { ...resolved, conflict: companionConflict, checkoutExistingBranch: false }
+    : { ...resolved, checkoutExistingBranch }
 }
 
 async function getSelectedHostedReviewForBranch(

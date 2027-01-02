@@ -3,7 +3,7 @@ import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-crea
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
-  hasGitCompanion,
+  companionsSharingBranchName,
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
@@ -41,7 +41,6 @@ import {
 } from '../../../workspaces/creation/local-worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { companionBranchRepos } from '../../../workspaces/creation/companion-branch-conflict'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
@@ -224,8 +223,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         worktreePathSettings: pathSettings,
         workspaceRoot,
         username,
-        hasGitCompanion: hasGitCompanion(anchorMemberPlan),
-        companionRepos: companionBranchRepos(anchorMemberPlan, request),
+        companions: companionsSharingBranchName(anchorMemberPlan, request),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,
