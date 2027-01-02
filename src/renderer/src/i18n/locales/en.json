@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -2183,6 +2188,10 @@
       "approveForMe": "approve for me",
       "agentStatusHooks": {
         "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
+      },
+      "codexAppVisibility": {
+        "title": "Hide Codex chats from the ChatGPT app",
+        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists, as bot and worker chats already are. Needs Codex 0.169 or later."
       },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
@@ -12480,7 +12489,6 @@
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
           "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
-          "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
           "9907545fa3": "Notifications",
@@ -12557,7 +12565,6 @@
           "progressComplete": "{{value0}}/{{value1}} complete"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Shortcut status filters",
           "df8466f3fc": "Clear shortcut search",
           "f733c4b89f": "Search command or keys",
@@ -12573,13 +12580,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal first",
           "63308571d8": "Orca first",
-          "c43c7ff5f9": "Shortcut priority",
           "0f55c6f15c": "Choose who handles a shortcut when both Orca and the terminal use it.",
           "7d81bebd89": "Terminal shortcuts"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "directly.",
-          "38e86e206a": "Customize shortcuts visually or edit",
           "f0b35b0b2e": "Disabled while a terminal or TUI has keyboard focus.",
           "5c65d5db9d": "Terminal first",
           "dfa8ff612f": "Also runs while a terminal or TUI has keyboard focus.",
@@ -12588,9 +12592,7 @@
           "25b0004fbf": "Terminal active",
           "781cb74d22": "Runs from terminal panes.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Shortcut is no longer available.",
-          "9a3a3ca03d": "Keyboard shortcuts",
           "errors": {
             "disableFailed": "Failed to disable shortcut.",
             "launchFailed": "Could not launch that editor.",
@@ -25274,7 +25276,11 @@
         "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
-        "titleIsBack": "{{agent}} is back",
+        "titleSessionReset": "{{agent}}'s session limit has reset",
+        "titleWeeklyReset": "{{agent}}'s weekly limit has reset",
+        "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
+        "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
+        "titleLimitReset": "{{agent}}'s limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
@@ -26534,8 +26540,8 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
-        "animateSplits": "Animate pane changes",
-        "animateSplitsDescription": "Smoothly resize panes when you split, expand or restore them, or close a terminal.",
+        "animateSplits": "Animate terminal splits",
+        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
         "equalizeSplits": "Equalize terminal splits",
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
@@ -26722,7 +26728,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptHistoryTitle": "Prompt history",
+        "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
+        "promptHistorySearchRecent": "recent prompts",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -37076,6 +37086,7 @@
     "noMatches": "No languages match “{{query}}”.",
     "managePacks": "Browse in Plugins",
     "builtIn": "Built in",
+    "officialPacks": "Official language packs",
     "coverage": "{{percent}}% translated",
     "installing": "Installing…",
     "changing": "Changing…",
@@ -38263,7 +38274,23 @@
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
     },
     "alwaysStartNew": "Always start in a new workspace?",
-    "alwaysStartLast": "Always start in your last workspace?"
+    "alwaysStartLast": "Always start in your last workspace?",
+    "promptHistory": {
+      "clear": "Clear prompt history",
+      "turnOff": "Turn off prompt history",
+      "label": "Recent prompts",
+      "search": "Search recent prompts",
+      "noMatches": "No matching prompts",
+      "copy": "Copy prompt",
+      "remove": "Remove from history",
+      "cleared": "Prompt history cleared",
+      "undo": "Undo",
+      "turnedOff": "Prompt history is off",
+      "turnedOffDetail": "Saved prompts were deleted. Turn it back on in Settings > Chat & voice > Chat UI.",
+      "options": "Prompt history options",
+      "changeFailed": "Couldn't change your prompt history",
+      "removed": "Prompt removed from history"
+    }
   },
   "tabMove": {
     "busy": "This tab is still starting. Try again in a moment.",

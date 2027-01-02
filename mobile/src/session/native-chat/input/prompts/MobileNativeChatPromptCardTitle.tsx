@@ -210,7 +210,7 @@ export function MobileNativeChatPromptCardSend({
         onPress={onPress}
         style={[styles.next, skips && styles.nextSkip]}
         labelStyle={[styles.nextText, skips && styles.nextSkipText]}
-        spinnerColor={skips ? colors.textPrimary : colors.onAccent}
+        spinnerColor={skips ? colors.textPrimary : colors.bgBase}
       />
     </Pressable>
   )
