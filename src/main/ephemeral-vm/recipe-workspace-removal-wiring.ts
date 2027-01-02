@@ -7,7 +7,7 @@ import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { listEphemeralVmRuntimesCachedAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
   describeRecipeWorkspaceEnvironmentsFromRuntimes,
-  recipeWorkspaceRemovalRouting,
+  ownsRecipeWorkspaceRemoval,
   removeRecipeWorkspace
 } from './workspace-removal'
 
@@ -18,7 +18,7 @@ export function wireRecipeWorkspaceRemoval(
   userDataPath: () => string
 ): void {
   runtime.parts.workspaces.setRecipeWorkspaceRemoval({
-    ...recipeWorkspaceRemovalRouting(userDataPath),
+    owns: (params) => ownsRecipeWorkspaceRemoval(userDataPath(), params),
     describe: async (hostId) =>
       describeRecipeWorkspaceEnvironmentsFromRuntimes(
         await listEphemeralVmRuntimesCachedAsync(userDataPath()),
@@ -48,9 +48,7 @@ export function wireRecipeWorkspaceRemoval(
                   RECIPE_REMOVAL_REQUEST_TIMEOUT_MS
                 ),
               cleanup: (runtimeId) =>
-                cleanupOwnedEphemeralVmRuntime(store, userDataPath(), runtimeId, {
-                  afterWorkspaceDeletion: true
-                })
+                cleanupOwnedEphemeralVmRuntime(store, userDataPath(), runtimeId)
             },
             orderDestroy
           )

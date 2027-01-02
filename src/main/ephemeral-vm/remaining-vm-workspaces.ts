@@ -4,12 +4,10 @@ import { listEphemeralVmRuntimesAsync } from '../../shared/remote-runtime/epheme
 import { isProvisionedRootRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type {
   EphemeralVmRuntimeRecord,
-  EphemeralVmRuntimeStatusPatch,
   EphemeralVmWorkspaceDeletion
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { listVmRuntimeEnvironments } from './vm-runtime-environments'
-import { hasPendingRelayedRemoval } from './relayed-workspace-removal'
 
 export type CallVmEnvironment = (
   environmentId: string,
@@ -21,7 +19,6 @@ const Worktrees = lazyZodSchema(() =>
   z
     .object({
       truncated: z.boolean().optional(),
-      vmCommitsOnRemotes: z.literal(true).optional(),
       worktrees: z.array(
         z
           .object({
@@ -36,12 +33,12 @@ const Worktrees = lazyZodSchema(() =>
 )
 
 /** Undefined when the environment gave no complete answer, which is not proof it's empty. */
-async function listRemainingVmWorkspaceIds(
+export async function listRemainingVmWorkspaceIds(
   call: CallVmEnvironment,
   environmentId: string,
   deletedWorkspaceId: string
 ): Promise<string[] | undefined> {
-  const listed = await call(environmentId, 'worktree.list', { vmCleanupFor: deletedWorkspaceId })
+  const listed = await call(environmentId, 'worktree.list', {})
   const parsed = listed.ok ? Worktrees.safeParse(listed.result).data : undefined
   if (!parsed) {
     return undefined
@@ -54,52 +51,37 @@ async function listRemainingVmWorkspaceIds(
         worktree.id !== deletedWorkspaceId
     )
     .map((worktree) => worktree.id)
-  if (!remaining.length && (parsed.truncated || !parsed.vmCommitsOnRemotes)) {
-    return undefined
-  }
-  return remaining
+  return remaining.length === 0 && parsed.truncated === true ? undefined : remaining
 }
 
-/** A retained VM and the change to persist, or undefined when automatic cleanup can proceed. */
+/** The VM to keep and its next owner if known, or undefined once its own list proves it empty. */
 export async function findVmKeptAfterDeletion(
   userDataPath: string,
-  runtimeOrId: EphemeralVmRuntimeRecord | string,
-  { workspaceId, lastSeenWorkspaceId, keepForCommitRecovery }: EphemeralVmWorkspaceDeletion,
+  runtimeId: string,
+  { workspaceId, lastSeenWorkspaceId }: EphemeralVmWorkspaceDeletion,
   /** Null once the saved server was replaced: its list then describes another VM. */
   pairingRevision: number | null | undefined,
   call: CallVmEnvironment
 ): Promise<
   | {
       runtime: EphemeralVmRuntimeRecord
-      update?: Pick<
-        EphemeralVmRuntimeStatusPatch,
-        'workspaceId' | 'runtimeEnvironmentId' | 'keepForCommitRecovery'
-      >
+      nextOwner?: Pick<EphemeralVmRuntimeRecord, 'workspaceId' | 'runtimeEnvironmentId'>
     }
   | undefined
 > {
-  const runtime =
-    typeof runtimeOrId === 'string'
-      ? (await listEphemeralVmRuntimesAsync(userDataPath)).find((entry) => entry.id === runtimeOrId)
-      : runtimeOrId
-  if (!runtime) {
-    return undefined
-  }
+  const runtime = (await listEphemeralVmRuntimesAsync(userDataPath)).find(
+    (entry) => entry.id === runtimeId
+  )
   if (
+    !runtime ||
     isProvisionedRootRuntime(runtime) ||
     runtime.cleanupStatus === 'succeeded' ||
-    runtime.status === 'cleaned'
+    runtime.status === 'cleaned' ||
+    runtime.status === 'cleanup_pending'
   ) {
-    return keepForCommitRecovery ? { runtime } : undefined
+    return undefined
   }
-  if (pairingRevision === null || runtime.keepForCommitRecovery) {
-    return { runtime }
-  }
-  // A retry after a lost reply sees only selector_not_found, with no recovery details.
-  if (keepForCommitRecovery) {
-    return { runtime, update: { keepForCommitRecovery: true } }
-  }
-  if (hasPendingRelayedRemoval(userDataPath, runtime)) {
+  if (pairingRevision === null) {
     return { runtime }
   }
   const runtimeEnvironmentId =
@@ -116,11 +98,6 @@ export async function findVmKeptAfterDeletion(
   const nextWorkspaceId = remaining?.[0] ?? lastSeenWorkspaceId
   return {
     runtime,
-    update: nextWorkspaceId
-      ? {
-          workspaceId: nextWorkspaceId,
-          runtimeEnvironmentId: runtime.runtimeEnvironmentId ? undefined : runtimeEnvironmentId
-        }
-      : undefined
+    nextOwner: nextWorkspaceId ? { workspaceId: nextWorkspaceId, runtimeEnvironmentId } : undefined
   }
 }

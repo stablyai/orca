@@ -65,8 +65,6 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     status: EphemeralVmRuntimeStatusSchema,
     cleanupStatus: EphemeralVmCleanupStatusSchema,
     cleanupDisabled: z.boolean().optional(),
-    /** An unreferenced commit may exist only on this VM. Leave cleanup to the user. */
-    keepForCommitRecovery: z.literal(true).optional(),
     cleanupLastAttemptAt: z.number().finite().optional(),
     cleanupLastError: z.string().min(1).optional(),
     /** Optional open code + params so the renderer can localize `cleanupLastError`; English stays authoritative. */
@@ -96,7 +94,6 @@ export type EphemeralVmWorkspaceDeletion = {
   workspaceId: string
   /** Another workspace the desktop shows on the VM, for when the VM's own list cannot be read. */
   lastSeenWorkspaceId?: string
-  keepForCommitRecovery?: boolean
 }
 
 export type EphemeralVmProvisionedRuntimeRecord = EphemeralVmRuntimeRecord & {
@@ -122,7 +119,6 @@ export function requireEphemeralVmRecipeResult(
 export type EphemeralVmRuntimeStatusPatch = {
   status?: EphemeralVmRuntimeStatus
   cleanupStatus?: EphemeralVmCleanupStatus
-  keepForCommitRecovery?: true
   cleanupLastAttemptAt?: number
   /** A string clears any stored code; null clears both. */
   cleanupLastError?: string | EphemeralVmFailure | null

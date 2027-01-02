@@ -257,8 +257,6 @@ export type RuntimeRepoSearchRefs = {
 }
 
 export type RuntimeWorktreeListResult = {
-  /** Only on request before VM cleanup. No proof from an older host means keep the VM. */
-  vmCommitsOnRemotes?: true
   worktrees: RuntimeWorktreeRecord[]
   totalCount: number
   truncated: boolean

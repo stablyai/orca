@@ -73,8 +73,7 @@ export const CliWorkspaceProvenanceRequest = lazyZodSchema(() =>
 export const WorktreeListParams = lazyZodSchema(() =>
   z.object({
     repo: OptionalString,
-    limit: OptionalFiniteNumber,
-    vmCleanupFor: OptionalString
+    limit: OptionalFiniteNumber
   })
 )
 
