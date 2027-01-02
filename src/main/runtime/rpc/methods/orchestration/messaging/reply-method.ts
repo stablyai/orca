@@ -264,12 +264,33 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         terminalRecipient
       })
     )
-    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
+    const paneKey = runtime.parts.records.getTerminalPaneKey(replyFrom)
+    const assignment = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
-      runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
-    )?.id
+      paneKey ?? undefined
+    )
+    const senderDispatchId = assignment?.id
+    // An implicit reply is stored from the mailbox, but its reader can still be a worker.
+    const reader = params.from === undefined ? sessionCallerOf(orchestrationCaller) : undefined
+    const readerAssignment = reader?.terminalHandle
+      ? db.dispatchLookup.getActiveDispatchForIdentity(
+          reader.terminalHandle,
+          reader.paneKey ?? undefined
+        )
+      : assignment
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
-    const supersededWarning = supersededReplyWarning(db, original)
+    const supersededWarning = supersededReplyWarning(
+      db,
+      original,
+      orchestrationCaller ?? {
+        address: replyFrom,
+        terminalHandle: replyFrom,
+        paneKey,
+        orcaSessionId: null
+      },
+      readerAssignment,
+      runtime.parts.records.getTerminalPaneKey(original.from_handle)
+    )
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
