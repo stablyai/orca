@@ -7,7 +7,7 @@ const MAX_MARKDOWN_TARGET_CHARS = 4096
 
 type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array }
 export type MarkdownValidation = { delimiters?: MarkdownDelimiters }
-export type MarkdownReference = { end: number; titleStart?: number }
+type MarkdownReference = { end: number; titleStart?: number }
 
 export function isMarkdownEscape(text: string, index: number): boolean {
   const code = text.charCodeAt(index + 1)

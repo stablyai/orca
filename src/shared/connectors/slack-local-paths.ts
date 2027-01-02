@@ -220,6 +220,43 @@ function localReferenceText(
   return bareText(whole, delimited, inCode)
 }
 
+function createCodeRangeChecker(text: string, parentInCode: boolean): (index: number) => boolean {
+  if (parentInCode) {
+    return () => true
+  }
+  let codeRanges: CodeRange[] | undefined
+  let codeCursor = 0
+  return (index: number): boolean => {
+    codeRanges ??= findCodeRanges(text)
+    while (codeCursor < codeRanges.length && index >= codeRanges[codeCursor]![1]) {
+      codeCursor++
+    }
+    return codeCursor < codeRanges.length && index >= codeRanges[codeCursor]![0]
+  }
+}
+
+function trimTrailingMarkdownEscapes(text: string, end: number): number {
+  if (text[end - 1] !== '\\' || !isMarkdownEscape(text, end - 1)) {
+    return end
+  }
+  let trimmed = end
+  while (text[trimmed - 1] === '\\') {
+    trimmed--
+  }
+  return trimmed
+}
+
+function isDelimitedAt(
+  text: string,
+  start: number,
+  end: number,
+  insideDelimiters: boolean
+): boolean {
+  return (
+    insideDelimiters || DELIMITER.test(text[start - 1] ?? '') || DELIMITER.test(text[end] ?? '')
+  )
+}
+
 function redactText(text: string, parentInCode: boolean, insideDelimiters = false): string {
   if (!text) {
     return text
@@ -240,18 +277,7 @@ function redactText(text: string, parentInCode: boolean, insideDelimiters = fals
       : undefined
     scan.lastIndex = remoteUrlEnd(text, Math.min(link?.end ?? start, runEnd), runEnd, validation)
   }
-  let codeRanges: CodeRange[] | undefined
-  let codeCursor = 0
-  const isInCode = (index: number): boolean => {
-    if (parentInCode) {
-      return true
-    }
-    codeRanges ??= findCodeRanges(text)
-    while (codeCursor < codeRanges.length && index >= codeRanges[codeCursor]![1]) {
-      codeCursor++
-    }
-    return codeCursor < codeRanges.length && index >= codeRanges[codeCursor]![0]
-  }
+  const isInCode = createCodeRangeChecker(text, parentInCode)
   let reducedEnd = 0
   let gluedScan: RegExp | undefined
   // A path glued to a URL stops at the next URL, so that no text is read again for every URL.
@@ -336,17 +362,9 @@ function redactText(text: string, parentInCode: boolean, insideDelimiters = fals
     if (isBare && !isHome && isPathContinuation(text, match.index, reducedEnd)) {
       continue
     }
-    let end = scan.lastIndex
-    if (isBare && text[end - 1] === '\\' && isMarkdownEscape(text, end - 1)) {
-      while (text[end - 1] === '\\') {
-        end--
-      }
-    }
+    const end = isBare ? trimTrailingMarkdownEscapes(text, scan.lastIndex) : scan.lastIndex
     const whole = text.slice(match.index, end)
-    const delimited =
-      insideDelimiters ||
-      DELIMITER.test(text[match.index - 1] ?? '') ||
-      DELIMITER.test(text[end] ?? '')
+    const delimited = isDelimitedAt(text, match.index, end, insideDelimiters)
     const replacement = localReferenceText(whole, groups, {
       inCode: isInCode(match.index),
       escaped: escapedAt(text, match.index),

@@ -35,7 +35,7 @@ export function escapeCodeBackticks(path: string): string {
 }
 
 /** Fully decoded filesystem path from a `file://` URL, used for root classification. */
-export function decodedPathOf(target: string): string {
+function decodedPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
     return target
   }
