@@ -39,6 +39,7 @@ export type RuntimeWorktreeRemovalTarget = {
 export type RemoveManagedWorktreeOptions = {
   force?: boolean
   deleteBranch?: boolean
+  autoArchive?: boolean
   runHooks?: boolean
   /** Hash of the shared archive script the user approved; any other content is refused. */
   approvedArchiveHash?: string
@@ -89,6 +90,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
     RemoveManagedWorktreeOptions,
     | 'force'
+    | 'autoArchive'
     | 'runHooks'
     | 'approvedArchiveHash'
     | 'allowUnverifiedPtyStop'
@@ -109,7 +111,9 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const archiveKey = options.allowFailedArchiveHook ? 'allow-failed-archive' : 'require-archive'
   const hooksKey = options.runHooks
     ? `run-hooks=${options.approvedArchiveHash ?? ''}`
-    : 'skip-hooks'
+    : options.autoArchive
+      ? 'auto-hooks'
+      : 'skip-hooks'
   const branchKey =
     options.deleteBranch === undefined
       ? 'legacy-branch'

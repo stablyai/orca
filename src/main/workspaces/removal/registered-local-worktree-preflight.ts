@@ -111,6 +111,9 @@ export async function runRegisteredArchiveHook(args: {
   hooks: OrcaHooks
   projectStore: ArchiveProjectStore
   allowFailure: boolean
+  onNonBlockingFailure?: Parameters<
+    typeof gateWorktreeRemovalOnArchiveHook
+  >[0]['onNonBlockingFailure']
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   verifyInstance?: () => void
 }): Promise<ArchiveHookOverride | undefined> {
@@ -119,7 +122,7 @@ export async function runRegisteredArchiveHook(args: {
   const markerOptions = { ...localOptions, recognizeAnnexLink: true }
   const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
-    requireStoppedOnTimeout: args.allowFailure,
+    requireStoppedOnTimeout: args.allowFailure || !!args.onNonBlockingFailure,
     identity: { worktreeId: args.worktreeId },
     hooks: args.hooks,
     projectStore: args.projectStore,
@@ -159,6 +162,7 @@ export async function runRegisteredArchiveHook(args: {
   return gateWorktreeRemovalOnArchiveHook({
     worktreePath: path,
     result,
+    onNonBlockingFailure: args.onNonBlockingFailure,
     allowFailure: args.allowFailure
   })
 }
@@ -191,7 +195,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
+  validatedRow?: GitWorktreeInfo
   canSkipLocked?: boolean
+  /** The archive script may still unmount a drive or make protected folders deletable. */
+  beforeArchive?: boolean
   verifyCompanions?: (mounts?: Promise<string[]>) => Promise<void>
   /** The mount list this delete already read for its companions. */
   mounts?: Promise<string[]>
@@ -227,12 +234,14 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     mounts,
     prelistedWorktrees: args.prelistedWorktrees
   })
-  const refreshed = findRegisteredDeletableWorktree(
-    repo.path,
-    canonicalWorktreePath,
-    refreshedWorktrees,
-    CLIENT_REMOVAL_HOME
-  )
+  const refreshed =
+    args.validatedRow ??
+    findRegisteredDeletableWorktree(
+      repo.path,
+      canonicalWorktreePath,
+      refreshedWorktrees,
+      CLIENT_REMOVAL_HOME
+    )
   if (!refreshed) {
     const { branch, head } = registeredWorktree
     // A row still on this branch (or, when detached, at this commit) means the worktree moved.
@@ -274,7 +283,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       forcedCheck
     )
   // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-  const deletesFiles = !guard.markerOptions.forbidAnyMarker
+  const deletesFiles = !args.beforeArchive && !guard.markerOptions.forbidAnyMarker
   try {
     // Before Git, whose status would wait on a drive that no longer answers.
     if (deletesFiles) {

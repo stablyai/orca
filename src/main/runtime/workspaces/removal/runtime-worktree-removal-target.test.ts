@@ -1,10 +1,19 @@
+import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
 import * as hookRunner from '../../../workspace-hooks/hooks'
+import { createHash } from 'node:crypto'
+import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import {
+  withOrcaHookRepoAlwaysTrusted,
+  withOrcaHookScriptConfirmed
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  chmod,
   mkdir,
   mkdtemp,
   open,
   readFile,
   readdir,
+  readlink,
   realpath,
   rm,
   symlink,
@@ -569,35 +578,93 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
   }
 })
 
-it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (mode) => {
-  if (process.platform === 'win32' || (mode === 'pipe' && process.platform !== 'linux')) {
+const automaticModes = Object.entries({
+  ran: ['approved', 'always', 'protected', 'local-only'],
+  blocked: ['shutdown', 'pipe', 'record'],
+  refused: ['dirty', 'late'],
+  failed: ['timeout', 'failure'],
+  unreadable: ['unreadable'],
+  'not-approved': ['unapproved', 'run-both', 'revoked'],
+  'changed-since-approval': ['changed'],
+  'settings-changed': ['edited']
+}).flatMap(([outcome, modes]) => modes.map((mode) => [mode, outcome]))
+
+it.each(automaticModes)('automatic Git archive with %s trust or script', async (mode, outcome) => {
+  if (
+    (['timeout', 'protected'].includes(mode) && process.platform === 'win32') ||
+    (['record', 'protected'].includes(mode) && process.getuid?.() === 0) ||
+    ((mode === 'pipe' || mode === 'record') && process.platform !== 'linux')
+  ) {
     return
   }
-  const run = hookRunner.runHook
-  vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
-    (name, cwd, repo, root, runtime, options) =>
-      run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 500 })
-  )
   const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  const openMarkers = async () => {
+    const fds = await readdir('/proc/self/fd').catch(() => [])
+    const files = fds.map((fd) => readlink(`/proc/self/fd/${fd}`).catch(() => ''))
+    const open = await Promise.all(files)
+    return open.filter((file) => file.startsWith(scratch) && /\/\.git( \(deleted\))?$/.test(file))
+  }
+  const run = hookRunner.runHook
+  const slow = mode === 'timeout' || mode === 'pipe' ? { timeoutMs: 3000 } : {}
+  const hook = vi.spyOn(hookRunner, 'runHook')
+  hook.mockImplementation(async (name, cwd, repo, root, runtime, options) => {
+    expect(await openMarkers()).toHaveLength(process.platform === 'linux' ? 1 : 0)
+    return run(name, cwd, repo, root, runtime, { ...options, ...slow })
+  })
   const records = join(scratch, 'records')
   await mkdir(records)
   await loadWorktreeRemovalRecords(records)
   try {
     const scripts: Record<string, string> = {
-      pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
+      failure: 'echo db-down >&2\nexit 7',
+      late: 'echo PRIVATE-MARKER >&2; echo failed > cleanup.log; exit 7',
+      protected: 'chmod 755 data && echo shared >> ../marker',
+      pipe: 'setsid sleep 60 & echo $! > ../pid; wait',
+      record: 'mkdir blocked; touch blocked/file; echo PRIVATE-MARKER; exit 7',
       timeout:
         'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
     }
+    const script = scripts[mode] ?? 'echo shared >> ../marker'
+    const yaml = `scripts:\n  archive: ${JSON.stringify(script)}\n`
     await writeFile(
       join(repoPath, 'orca.yaml'),
-      `scripts:\n  archive: ${JSON.stringify(scripts[mode])}\n`
+      ['local-only', 'unreadable'].includes(mode) ? `${yaml}bad: [\n` : yaml
     )
+    const project: Repo = { ...repo }
+    if (['edited', 'local-only', 'run-both', 'unreadable'].includes(mode)) {
+      project.hookSettings = {
+        ...getDefaultRepoHookSettings(),
+        commandSourcePolicy: mode === 'edited' || mode === 'local-only' ? 'local-only' : 'run-both',
+        scripts: { setup: '', archive: 'echo local >> ../marker' }
+      }
+    }
+    const hash = createHash('sha256')
+      .update(mode === 'changed' ? 'echo old' : script)
+      .digest('hex')
+    const trust =
+      mode === 'always'
+        ? withOrcaHookRepoAlwaysTrusted({}, repo.id, 1)
+        : ['unapproved', 'run-both'].includes(mode)
+          ? {}
+          : withOrcaHookScriptConfirmed({}, repo.id, 'archive', hash, 1)
+    let reads = 0
     const store = partialRuntimeStore({
+      getRawUI: () => ({ trustedOrcaHooks: mode === 'revoked' && reads++ > 0 ? {} : trust }),
       getProjectGroups: () => [],
       getProjects: () => [],
       getProjectHostSetups: () => [],
-      getRepos: () => [repo],
-      getRepo: () => repo,
+      parts: {
+        projects: {
+          getProjectOwner: () => {
+            if (mode === 'edited' && project.hookSettings) {
+              project.hookSettings.scripts.archive = 'echo edited'
+            }
+            return undefined
+          }
+        }
+      },
+      getRepos: () => [project],
+      getRepo: () => project,
       removeWorktreeMeta: () => {},
       setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
     })
@@ -607,8 +674,10 @@ it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (
       totalCount: 0,
       truncated: false
     })
+    // Only "record" has this folder. Protecting it here is late enough to get past the preflight.
+    const protect = () => chmod(join(path, 'blocked'), 0o555).catch(() => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No terminal is running in this synthetic checkout.
-    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    const provider = { listProcesses: () => protect().then(() => []) } as unknown as IPtyProvider
     vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
     const remove = (flags: Record<string, unknown>) =>
@@ -624,9 +693,70 @@ it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (
           ...flags
         }
       })
+    const unforced = { autoArchive: true, force: false, allowUnverifiedPtyStop: false }
+    if (mode === 'failure') {
+      expect(await remove({ runHooks: true })).toMatchObject({
+        ok: false,
+        error: { code: 'worktree_archive_hook_failed' }
+      })
+      expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+    }
+    if (mode === 'unapproved') {
+      for (const mixed of [
+        { runHooks: true },
+        { allowFailedArchiveHook: true },
+        { approvedArchiveHash: hash }
+      ]) {
+        expect(await remove({ autoArchive: true, ...mixed })).toMatchObject({ ok: false })
+      }
+    }
+    if (outcome === 'refused') {
+      if (mode === 'dirty') {
+        await writeFile(join(path, 'draft'), 'keep')
+      }
+      const refused = await remove(unforced)
+      expect(refused).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('uncommitted') }
+      })
+      if (mode === 'dirty') {
+        await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+      } else {
+        expect(refused).toMatchObject({
+          error: { message: expect.stringMatching(/archive.*exited 7/i) }
+        })
+        expect(JSON.stringify(refused)).not.toContain('PRIVATE-MARKER')
+        expect(await readFile(join(path, 'cleanup.log'), 'utf8')).toContain('failed')
+      }
+      return
+    }
+    if (mode === 'shutdown') {
+      // Use a fresh lifetime so closing it cannot stop other tests.
+      const lifetime: typeof worktreeRemovalLifetime = Reflect.construct(
+        worktreeRemovalLifetime.constructor,
+        []
+      )
+      const acquire = vi
+        .spyOn(worktreeRemovalLifetime, 'acquirePreparation')
+        .mockImplementation(() => lifetime.acquirePreparation())
+      hook.mockImplementationOnce(async () => {
+        await lifetime.close()
+        return { success: true, output: '' }
+      })
+      try {
+        expect(await remove({ runHooks: true })).toMatchObject({
+          ok: false,
+          error: { message: expect.stringContaining('Orca is stopping') }
+        })
+        expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+      } finally {
+        acquire.mockRestore()
+      }
+      return
+    }
     if (mode === 'pipe') {
       try {
-        expect(await remove({ runHooks: true, allowFailedArchiveHook: true })).toMatchObject({
+        expect(await remove({ autoArchive: true })).toMatchObject({
           ok: false,
           error: { message: expect.stringContaining('could not confirm') }
         })
@@ -636,19 +766,66 @@ it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (
       }
       return
     }
-    const reply = await remove({ runHooks: true, allowFailedArchiveHook: true })
+    if (mode === 'record') {
+      try {
+        expect(await remove({ autoArchive: true })).toMatchObject({ ok: false })
+        const saved = JSON.stringify([...failedWorktreeRemovals.values()])
+        expect(saved).toContain('exited 7')
+        expect(saved).not.toContain('PRIVATE-MARKER')
+      } finally {
+        const trash = failedWorktreeRemovals.get(`${repo.id}::${canonicalPath}`)?.trashPath
+        await chmod(join(trash ?? path, 'blocked'), 0o755)
+        failedWorktreeRemovals.clear()
+      }
+      return
+    }
+    if (mode === 'protected') {
+      await mkdir(join(path, 'data'))
+      await writeFile(join(path, 'data', '.gitignore'), '*')
+      await chmod(join(path, 'data'), 0o555)
+    }
+    const reply = await remove(mode === 'protected' ? unforced : { autoArchive: true })
     expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
       ok: true,
       result: { removed: true }
     })
     expect((await listWorktreesStrict(repoPath)).map((w) => w.path)).not.toContain(canonicalPath)
-    expect(reply).toMatchObject({
-      result: { archiveHookOverride: { output: expect.stringContaining('timed out') } }
-    })
-    const pid = Number(await readFile(join(scratch, 'pid'), 'utf8'))
-    expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
-    await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+    if (mode === 'timeout') {
+      expect(reply).toMatchObject({
+        result: { archiveHookFailed: { output: expect.stringContaining('timed out') } }
+      })
+      const pid = Number(await readFile(join(scratch, 'pid'), 'utf8'))
+      expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+      await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+      return
+    }
+    const marker = readFile(join(scratch, 'marker'), 'utf8')
+    if (outcome === 'ran') {
+      await expect(marker).resolves.toMatch(mode === 'local-only' ? /^local\s*$/ : /^shared\s*$/)
+      expect(reply).toMatchObject({ result: { archiveHookRan: true } })
+    } else {
+      await expect(marker).rejects.toMatchObject({ code: 'ENOENT' })
+      expect(reply).toMatchObject({
+        result:
+          outcome === 'failed'
+            ? {
+                archiveHookFailed: {
+                  outcome: 'exited',
+                  exitCode: 7,
+                  output: expect.stringContaining('db-down')
+                }
+              }
+            : { archiveHookSkipped: { reason: outcome } }
+      })
+      if (reply.ok) {
+        expect(reply.result).not.toHaveProperty('archiveHookRan')
+        expect(reply.result).not.toHaveProperty('archiveHookOverride')
+      }
+    }
   } finally {
+    hook.mockRestore()
+    expect(await openMarkers()).toEqual([])
+    await chmod(join(path, 'data'), 0o755).catch(() => {})
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }

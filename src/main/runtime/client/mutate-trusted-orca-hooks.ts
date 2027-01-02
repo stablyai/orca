@@ -102,6 +102,18 @@ function intersectCommittedTrust(
   return result
 }
 
+export function getCommittedRepoTrustedOrcaHooks(
+  store: Pick<RuntimeStore, 'getRawUI'>,
+  id: string
+): PersistedTrustedOrcaHooks {
+  const live = store.getRawUI?.().trustedOrcaHooks ?? {}
+  const baseline = inFlightTrustByStore.get(store)?.baseline
+  if (!baseline) {
+    return live
+  }
+  return baseline[id] ? intersectCommittedTrust({ [id]: baseline[id] }, live) : {}
+}
+
 export function getCommittedStoreTrustedOrcaHooks(
   store: Pick<RuntimeStore, 'getUI'> | null | undefined
 ): PersistedTrustedOrcaHooks {

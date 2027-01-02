@@ -6,7 +6,7 @@ export const CALLER_STOP_GRACE_MS = 1_500
 /** What a removal already knows when it reaches the stop, so the early reply can still show it. */
 export type CallerStopAcceptedFields = Pick<
   RemoveWorktreeResult,
-  'archiveHookOverride' | 'archiveHookSkipped'
+  'archiveHookRan' | 'archiveHookFailed' | 'archiveHookOverride' | 'archiveHookSkipped'
 > & { warning?: string }
 
 /** Fields, or a read of them that runs only when a caller is waiting for the early reply. */

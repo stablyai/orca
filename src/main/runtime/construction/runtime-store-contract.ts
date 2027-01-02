@@ -107,6 +107,7 @@ export type RuntimeStore = {
   getHeldLayouts?: Store['getHeldLayouts']
   applyLayoutCommand?: Store['applyLayoutCommand']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
+  getRawUI?: Store['getRawUI']
   getUI?: Store['getUI']
   getActivityMarkRecords?: Store['getActivityMarkRecords']
   onUIChanged?: Store['onUIChanged']

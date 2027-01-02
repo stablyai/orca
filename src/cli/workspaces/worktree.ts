@@ -259,6 +259,17 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatWorktreeShow)
   },
   'worktree rm': async ({ flags, client, cwd, json }) => {
+    const skip = flags.get('no-hooks') === true
+    const runHooks = flags.get('run-hooks') === true
+    const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
+    if (skip && (runHooks || allowFailedArchiveHook)) {
+      const conflict = '--no-hooks conflicts with --run-hooks and --allow-failed-archive-hook.'
+      throw new RuntimeClientError('invalid_argument', conflict)
+    }
+    if (allowFailedArchiveHook && !runHooks) {
+      const requirement = '--allow-failed-archive-hook requires --run-hooks.'
+      throw new RuntimeClientError('invalid_argument', requirement)
+    }
     await refuseCurrentForRemoval(flags, cwd, client)
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
@@ -274,12 +285,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         'Orca cannot tell which host owns this workspace. Refresh projects and try again.'
       )
     }
-    if (flags.get('allow-failed-archive-hook') === true && flags.get('run-hooks') !== true) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
-      )
-    }
+    const shown = resolved.result.worktree
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const force = flags.get('force') === true
     if (!force) {
@@ -288,18 +294,19 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const result = await requestWorktreeRemoval(
       client,
       {
-        worktree,
+        worktree: `id:${shown.id}`,
+        worktreeInstanceId: shown.instanceId,
         hostId,
         ...(caller ? { caller } : {}),
         force,
         deleteBranch: flags.get('delete-branch') === true,
-        runHooks: flags.get('run-hooks') === true,
-        // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+        runHooks,
+        allowFailedArchiveHook,
+        ...(!skip && !runHooks ? { autoArchive: true as const } : {})
       },
       followUpServerFlag(flags)
     )
-    printHookWarning(result.result, json)
+    printHookWarning(result.result, json, skip)
     printPreservedBranchWarning(result.result, json)
     printWorktreeRemovalOutcome(result, json)
   }

@@ -112,21 +112,22 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Remove a Git worktree or a folder workspace entry from Orca',
     rootHelp: { section: 'Worktrees', summary: 'Remove a worktree from Orca and git' },
     usage:
-      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks] [--allow-failed-archive-hook] [--json]',
+      'orca worktree rm --worktree <selector> [--force] [--delete-branch] [--run-hooks | --no-hooks] [--allow-failed-archive-hook] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
       'force',
       'delete-branch',
       'run-hooks',
+      'no-hooks',
       'allow-failed-archive-hook'
     ],
     notes: [
       'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. But if the entry has its own Git checkouts (taskFolderMembers in orca worktree list --json), it deletes them; without --force it refuses over uncommitted changes there, but not over ignored files. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
-      "For a Git worktree, once any archive hook and the Git checks pass, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Orca cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",
+      "For a Git worktree, after the archive step and Git safety checks, removal stops its terminals and agent sessions even without --force; without --force it then refuses if Orca cannot prove they exited, possibly after some have already stopped. A folder workspace's sessions are stopped best-effort with no exit check.",
       'Works from a terminal or agent session inside the workspace it removes: after every check passes, Orca answers with removing: true and stopsCaller: true, then stops that workspace, the caller included, and removes it. A failure after that answer keeps the workspace and reaches only the Orca log. An Orca too old to answer first refuses instead.',
-      'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
+      'Git worktrees run approved or local archive scripts automatically. Unapproved scripts are skipped. Automatic failures warn and removal continues if safety checks pass. JSON reports archiveHookRan, archiveHookSkipped or archiveHookFailed. Older hosts keep skipping by default. Folder workspaces skip scripts by default. Use --no-hooks to skip silently or --run-hooks to run explicitly without checking saved approval.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks. Even with a waiver, a timeout blocks removal on WSL or if Orca cannot confirm the script stopped. Orca cannot track a process that moves into its own process group or session and redirects its output.',
       'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. Up-to-date hosts keep main, master, the branches named by the main checkout’s HEAD and init.defaultBranch, and branches named by resolved refs/remotes/<remote>/HEAD. Orca also checks dangling HEADs for origin and configured remotes. In result.preservedBranch, reason is "protected" for a protected branch and "unverified" if Git could not verify the default. Both keep the branch. Older hosts may delete these branches after a merge. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'

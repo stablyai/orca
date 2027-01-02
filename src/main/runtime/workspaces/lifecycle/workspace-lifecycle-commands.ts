@@ -42,6 +42,7 @@ import type { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 
 type RemovalFlag =
   | 'force'
+  | 'autoArchive'
   | 'runHooks'
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
@@ -279,6 +280,7 @@ export function queueWorkspaceDelete<T>(
     ...(requested.deleteBranch !== undefined ? { deleteBranch: requested.deleteBranch } : {}),
     approvedArchiveHash: requested.approvedArchiveHash,
     force: requested.force === true,
+    autoArchive: requested.autoArchive === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,

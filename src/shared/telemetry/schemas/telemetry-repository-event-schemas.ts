@@ -297,3 +297,9 @@ export const multiRepoProjectChangedSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const cliArchiveHookOutcomeSchema = lazyZodSchema(() =>
+  z.strictObject({
+    outcome: z.enum(['ran', 'failed', 'unapproved', 'unreadable', 'unavailable'])
+  })
+)

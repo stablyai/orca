@@ -264,6 +264,29 @@ describe('worktree removal against the real Git binary', () => {
     expect(await isRegistered(worktreePath)).toBe(true)
   })
 
+  it.runIf(process.platform === 'linux')(
+    'lets an archive script unmount a drive before the delete refuses it',
+    async () => {
+      const row = (await listWorktreesStrict(repoPath)).find((entry) => !entry.isMainWorktree)
+      const check = (beforeArchive: boolean) => {
+        vi.mocked(transparentFs.readUtf8File).mockResolvedValueOnce(
+          `36 21 0:50 / ${join(worktreePath, 'folder')} rw - fuse.sshfs host rw`
+        )
+        return prepareRegisteredLocalWorktreeRemoval({
+          repo: { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+          registeredWorktree: row!,
+          force: false,
+          localOptions: {},
+          hasLocalOptions: false,
+          linkedPaths: [],
+          beforeArchive
+        })
+      }
+      expect(await check(true)).not.toBeNull()
+      await expect(check(false)).rejects.toThrow('is a mounted drive')
+    }
+  )
+
   it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
     await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
     const file = join(worktreePath, 'notes.txt')

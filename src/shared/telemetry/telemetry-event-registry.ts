@@ -119,6 +119,7 @@ import {
   onboardingWindowsTerminalSnapshotSchema
 } from './schemas/telemetry-onboarding-event-schemas'
 import {
+  cliArchiveHookOutcomeSchema,
   addRepoDefaultCheckoutHandoffSchema,
   addRepoExistingWorkspacesDetectedSchema,
   addRepoNestedImportActionSchema,
@@ -175,6 +176,7 @@ export const eventSchemas = {
   first_agent_interaction: firstAgentInteractionSchema,
   meaningful_activity_day: meaningfulActivityDaySchema,
 
+  cli_archive_hook_outcome: cliArchiveHookOutcomeSchema,
   repo_added: repoAddedSchema,
   add_repo_setup_step_action: addRepoSetupStepActionEventSchema,
   add_repo_existing_workspaces_detected: addRepoExistingWorkspacesDetectedSchema,

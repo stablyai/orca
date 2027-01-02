@@ -261,6 +261,7 @@ export class ManagedWorktreeRemoval {
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           ...removalPolicy,
           keepUncommittedChanges: options.keepUncommittedChanges,
+          autoArchive: options.autoArchive,
           runHooks,
           allowFailedArchiveHook,
           deleteBranch,
