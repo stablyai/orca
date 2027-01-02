@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { Editor, EditorEvents } from '@tiptap/core'
-import { positionAfterTransaction } from '../document/rich-markdown-changed-ranges'
+import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import {
   getRichMarkdownTargetAt,
@@ -22,11 +22,12 @@ export function useNotedPassage(
       return
     }
     rangeRef.current = { from, to }
-    const follow = ({ transaction }: EditorEvents['transaction']): void => {
-      if (transaction.docChanged && rangeRef.current) {
+    const follow = ({ transaction, appendedTransactions }: EditorEvents['transaction']): void => {
+      if (rangeRef.current) {
+        const transactions = [transaction, ...appendedTransactions]
         const moved = {
-          from: positionAfterTransaction(transaction, rangeRef.current.from, 1),
-          to: positionAfterTransaction(transaction, rangeRef.current.to, -1)
+          from: positionAfterTransactions(transactions, rangeRef.current.from, 1),
+          to: positionAfterTransactions(transactions, rangeRef.current.to, -1)
         }
         rangeRef.current = moved.from < moved.to ? moved : null
       }

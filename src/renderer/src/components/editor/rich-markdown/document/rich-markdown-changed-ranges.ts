@@ -16,6 +16,9 @@ type DocumentChanges = {
   touched: DocumentRange[]
 }
 
+/** Where a place of the old document is now. Side 1 puts it behind text that was added right there, -1 before. */
+type FollowText = (position: number, side?: -1 | 1) => number
+
 /** Neighbouring siblings that all match one by one, or none does. */
 type SiblingRun = { isMatch: boolean; old: readonly PmNode[]; next: readonly PmNode[] }
 
@@ -30,10 +33,7 @@ const MAX_STEPS = 100
  * Loads `markdown` by replacing only what differs, so undo steps and nodes elsewhere survive.
  * Returns where a position in the old document is in the new one.
  */
-export function replaceChangedRichMarkdown(
-  editor: Editor,
-  markdown: string
-): (position: number) => number {
+export function replaceChangedRichMarkdown(editor: Editor, markdown: string): FollowText {
   const { state } = editor.view
   const { doc } = state
   const loaded = loadedDocument(editor, state, markdown)
@@ -52,7 +52,8 @@ export function replaceChangedRichMarkdown(
     isTooMany || wouldUndoTwice(state, changes)
       ? replaceDocument(state, loaded)
       : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
-  const followText = (position: number): number => positionAfterChanges(position, changes)
+  const followText: FollowText = (position, side = -1) =>
+    positionAfterChanges(position, side, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
@@ -64,15 +65,16 @@ export function replaceChangedRichMarkdown(
   return followText
 }
 
-/** Where a place of the document is after `transaction`; a reload can replace all of it, and knows where text went. */
-export function positionAfterTransaction(
-  transaction: Transaction,
+/** Where a place is after `transactions`; a reload can replace the whole document, and knows where its text went. */
+export function positionAfterTransactions(
+  transactions: readonly Transaction[],
   position: number,
   side: -1 | 1
 ): number {
-  const followText: ((position: number) => number) | undefined =
-    transaction.getMeta(FOLLOW_TEXT_META)
-  return followText ? followText(position) : transaction.mapping.map(position, side)
+  return transactions.reduce((place, transaction) => {
+    const followText: FollowText | undefined = transaction.getMeta(FOLLOW_TEXT_META)
+    return followText ? followText(place, side) : transaction.mapping.map(place, side)
+  }, position)
 }
 
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */
@@ -108,10 +110,10 @@ function changesTransaction(
   return tr.doc.eq(target) ? tr : null
 }
 
-function positionAfterChanges(position: number, { ranges }: DocumentChanges): number {
+function positionAfterChanges(position: number, side: -1 | 1, { ranges }: DocumentChanges): number {
   let shift = 0
   for (const { from, to, slice } of ranges) {
-    if (position <= from) {
+    if (position < from || (position === from && side < 0)) {
       break
     }
     if (position < to) {
