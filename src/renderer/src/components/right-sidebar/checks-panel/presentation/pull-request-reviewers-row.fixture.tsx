@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import {
   defineFixture,
   type ComponentFixture
@@ -82,7 +83,7 @@ function stubProvider({ choices = {}, save = 'ok' }: State): void {
         ? Promise.reject(new Error('GitHub rate limit reached.'))
         : Promise.resolve({ ok: true, result: { ...CHOICES, ...choices } })
   )
-  const error = 'You need triage access to request reviewers.'
+  const error = 'HTTP 502'
   const write = (): Promise<unknown> =>
     save === 'pending' ? never() : Promise.resolve({ ok: save === 'ok', error })
   Reflect.set(window.api.gh, 'notifyWorkItemMutated', () => Promise.resolve())
@@ -156,7 +157,19 @@ const atEveryWidth = (state: State = {}): ComponentFixture =>
     )
   })
 
-// Against the window's right edge with room above, where the real sidebar limits the list.
+// A toast sits in the window's corner, outside the picture, so it moves into the frame.
+async function pickRefused(frame: HTMLElement): Promise<void> {
+  toast.dismiss()
+  await pickThenClose(frame)
+  const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]')
+  if (!toaster?.querySelector('[data-sonner-toast]')) {
+    throw new Error('The refused save showed no toast')
+  }
+  toaster.style.position = 'absolute'
+  await settle()
+}
+
+// Against the window's right edge, where the real sidebar limits the list.
 const pickerAt = (
   width: number,
   state: State = {},
@@ -166,7 +179,7 @@ const pickerAt = (
     width: 1280,
     setup: () => stubProvider(state),
     render: () => (
-      <div className="-mr-4 ml-auto flex h-112 flex-col justify-end bg-sidebar" style={{ width }}>
+      <div className="relative -mr-4 ml-auto h-112 bg-sidebar" style={{ width }}>
         <Panel {...state} />
         <Toaster />
       </div>
@@ -183,31 +196,40 @@ const GITLAB = {
 } as const
 const ONE = { gitlab: 'one', reviewers: loaded(V48.slice(1, 2)), choices: { teams: null } } as const
 
-export const v48 = atEveryWidth()
-export const mixed = atEveryWidth({ reviewers: loaded(MIXED) })
+export const some = atEveryWidth()
+export const none = atEveryWidth(EMPTY)
+export const approved = atEveryWidth({ reviewers: loaded(MIXED.slice(0, 1)) })
+export const waiting = atEveryWidth({ reviewers: loaded(MIXED.slice(1, 2)) })
+export const changesRequested = atEveryWidth({ reviewers: loaded(MIXED.slice(2, 3)) })
+export const teamOnly = atEveryWidth({ reviewers: loaded(MIXED.slice(4)) })
 export const many = atEveryWidth({ reviewers: loaded(MANY) })
 export const readOnly = atEveryWidth({ reviewers: loaded(MIXED), canEdit: false })
-export const empty = atEveryWidth(EMPTY)
-export const readOnlyEmpty = atEveryWidth({ ...EMPTY, canEdit: false })
+export const readOnlyNone = atEveryWidth({ ...EMPTY, canEdit: false })
+export const gitlab = atEveryWidth(GITLAB)
 export const loading = atEveryWidth({ reviewers: { status: 'loading' } })
 export const failed = atEveryWidth({
   reviewers: { status: 'error', message: 'GitHub rate limit reached.' }
 })
 export const picker220 = pickerAt(220)
-export const picker260 = pickerAt(260)
 export const picker350 = pickerAt(350)
-export const picker420 = pickerAt(420)
-export const picker800 = pickerAt(800)
-export const pickerSearch = pickerAt(350, {}, search)
-export const pickerGitLab = pickerAt(350, GITLAB)
-export const pickerGitLabOne = pickerAt(350, ONE)
-export const pickerNoTeams = pickerAt(260, { choices: { teams: null } })
-export const pickerLoading = pickerAt(260, { choices: 'pending' })
-export const pickerFailed = pickerAt(260, { choices: 'fails' })
-export const pickerEmpty = pickerAt(260, { ...EMPTY, choices: { users: [], teams: [] } })
-export const pickerAskedAgain = pickerAt(420, {}, (frame) =>
+export const picker500 = pickerAt(500)
+export const searching220 = pickerAt(220, {}, search)
+export const searching350 = pickerAt(350, {}, search)
+export const searching500 = pickerAt(500, {}, search)
+export const saving220 = pickerAt(220, { save: 'pending' }, pickThenClose)
+export const saving350 = pickerAt(350, { save: 'pending' }, pickThenClose)
+export const saving500 = pickerAt(500, { save: 'pending' }, pickThenClose)
+export const refused220 = pickerAt(220, { save: 'fails' }, pickRefused)
+export const refused350 = pickerAt(350, { save: 'fails' }, pickRefused)
+export const refused500 = pickerAt(500, { save: 'fails' }, pickRefused)
+export const pickerGitlab220 = pickerAt(220, GITLAB)
+export const pickerGitlab350 = pickerAt(350, GITLAB)
+export const pickerGitlab500 = pickerAt(500, GITLAB)
+export const pickerGitlabOne = pickerAt(350, ONE)
+export const pickerAskedAgain = pickerAt(500, {}, (frame) =>
   pick(frame, 'user:long-handle-contributor-28ch')
 )
-export const saving = pickerAt(350, { save: 'pending' }, pickThenClose)
-export const saveFailed = pickerAt(260, { save: 'fails' }, pickThenClose)
-export const saveFailedOpen = pickerAt(260, { save: 'fails' }, pickTeam)
+export const pickerNoTeams = pickerAt(350, { choices: { teams: null } })
+export const pickerLoading = pickerAt(350, { choices: 'pending' })
+export const pickerFailed = pickerAt(350, { choices: 'fails' })
+export const pickerEmpty = pickerAt(350, { ...EMPTY, choices: { users: [], teams: [] } })
