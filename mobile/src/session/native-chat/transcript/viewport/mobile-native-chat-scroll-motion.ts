@@ -16,37 +16,6 @@ export function scrollKeepsPlace(scrollTop: number): boolean {
   return scrollWritesStopMomentum() || scrollTop < 0.5
 }
 
-/** Hands Chromium's end-anchored scroll offset back after content above changes during a touch scroll. */
-export function nudgeColumnReverseScroll<
-  S extends { scrollTop: number; clientHeight: number; scrollHeight: number }
->(s: S, write: (scroller: S, to: number, layoutFrom?: number) => void): void {
-  const top = s.scrollTop
-  const limit = Math.min(0, s.clientHeight - s.scrollHeight)
-  s.scrollTop = top > limit + 1 ? top - 1 : Math.min(0, top + 1)
-  write(s, top, top)
-}
-
-export function indexKeys(keys: readonly string[]): Map<string, number> {
-  const index = new Map<string, number>()
-  keys.forEach((key, at) => index.set(key, at))
-  return index
-}
-
-/** Clamps any remembered own-write offset to the live scroll limit and returns whether the event came from the reader. */
-export function consumeOwnScroll(
-  own: { current: number | null },
-  s: { scrollTop: number; clientHeight: number; scrollHeight: number }
-): boolean {
-  if (own.current !== null) {
-    own.current = Math.min(0, Math.max(own.current, s.clientHeight - s.scrollHeight))
-  }
-  const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
-  if (byReader) {
-    own.current = null
-  }
-  return byReader
-}
-
 type Listener = (event: unknown) => void
 type Listened = {
   addEventListener: (type: string, listener: Listener, options: { passive: true }) => void

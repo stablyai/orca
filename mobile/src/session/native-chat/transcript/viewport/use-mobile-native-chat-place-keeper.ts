@@ -113,28 +113,6 @@ function carryFractionalDrift(
   }
 }
 
-const AT_TAIL_SLOP = 80
-
-/** Distinguishes genuine scrolling to the tail from spontaneous column-reverse resets while parked far above. */
-export function resolvePlaceKeeperPendingScroll(args: {
-  top: number
-  notedTop: number
-  pendingScroll: number
-  resting: boolean
-  scrollDir: 'up' | 'down' | 'idle'
-}): { reachedTail: boolean; effectivePending: number } {
-  const { top, notedTop, pendingScroll, resting, scrollDir } = args
-  if (pendingScroll <= 0 || top < -1) {
-    return { reachedTail: false, effectivePending: pendingScroll }
-  }
-  const nearTail = notedTop >= -AT_TAIL_SLOP
-  const scrollingDown = !resting && scrollDir === 'down'
-  if (nearTail || scrollingDown) {
-    return { reachedTail: true, effectivePending: pendingScroll }
-  }
-  return { reachedTail: false, effectivePending: 0 }
-}
-
 /** Keeps the reader's place through list changes, and per chat, so returning to a chat puts it back. */
 export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollNode>(args: {
   latest: RefObject<Committed>
@@ -144,7 +122,6 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   /** Holds the place while the chat shows, but a later visit opens at its end. */
   detachedByOpenRow: () => boolean
   resting: () => boolean
-  scrollDir?: () => 'up' | 'down' | 'idle'
   write: (scroller: S, to: number, layoutFrom?: number) => void
   setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
   onEndDistance: (fromEnd: number, byReader: boolean) => void
@@ -155,8 +132,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
   keepPlace: (scroller: S, force?: boolean) => boolean
   forgetPlace: () => void
 } {
-  const { latest, roots, isFollowing, detachedByOpenRow, resting, scrollDir, write, setDrawn } =
-    args
+  const { latest, roots, isFollowing, detachedByOpenRow, resting, write, setDrawn } = args
   const { onEndDistance, onPlaceRestored, rowBox: getRowBox } = args
   const place = useRef<MobileNativeChatReadingUnit[] | null>(null)
   const notedTop = useRef(0)
@@ -293,13 +269,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       const clamped =
         limit > notedLimit.current && notedTop.current < limit && atScrollLimit(s, top, limit)
       const pendingScroll = clamped ? 0 : top - notedTop.current
-      const { reachedTail, effectivePending } = resolvePlaceKeeperPendingScroll({
-        top,
-        notedTop: notedTop.current,
-        pendingScroll,
-        resting: resting(),
-        scrollDir: scrollDir?.() ?? 'idle'
-      })
+      const reachedTail = pendingScroll > 0 && top >= -1
       const overscrolled =
         (!clamped && top < limit - 0.5) || notedTop.current < notedLimit.current - 0.5
       const drift =
@@ -310,13 +280,13 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
         notePlace(s)
         return false
       }
-      const layoutShift = drift + effectivePending
+      const layoutShift = drift + pendingScroll
       if (Math.abs(layoutShift) >= 0.5) {
         write(s, top + layoutShift, top)
       }
       // Keep subpixel input pending until a scroll sample adopts it.
-      const readerFrom = s.scrollTop - effectivePending
-      if (regrouped || Math.abs(effectivePending) >= 0.5) {
+      const readerFrom = s.scrollTop - pendingScroll
+      if (regrouped || Math.abs(pendingScroll) >= 0.5) {
         notePlace(s, regrouped ? undefined : readerFrom)
       } else {
         notedTop.current = readerFrom
@@ -324,7 +294,7 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       return false
     },
-    [isFollowing, latest, notePlace, resting, restorePlace, roots, scrollDir, write]
+    [isFollowing, latest, notePlace, resting, restorePlace, roots, write]
   )
 
   const noteScroll = useCallback(
