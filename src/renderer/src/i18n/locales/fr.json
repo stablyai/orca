@@ -34123,7 +34123,15 @@
       },
       "activity": {
         "canceled": "· annulation de cet élément",
-        "changed": "· modification du champ « {{field}} »",
+        "edited": "· élément modifié",
+        "titleChanged": "· titre modifié",
+        "renamed": "· nouveau titre : {{value}}",
+        "descriptionSet": "· nouvelle description : {{value}}",
+        "descriptionChanged": "· description modifiée",
+        "descriptionRemoved": "· description supprimée",
+        "doneMeansSet": "· nouveau critère de fin : {{value}}",
+        "doneMeansChanged": "· critère de fin modifié",
+        "doneMeansRemoved": "· critère de fin supprimé",
         "closed": "· élément marqué comme terminé",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Réponse à : {{question}}. Aller à la question",
@@ -34235,9 +34243,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Critère de fin",
-        "title": "titre",
         "assignee": "Responsable"
       },
       "filter": {
