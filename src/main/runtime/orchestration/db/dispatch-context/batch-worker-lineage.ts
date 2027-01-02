@@ -104,6 +104,7 @@ export function batchResolveWorkerLineages(
 ): {
   lineages: Map<string, WorkerLineage>
   dispatches: Map<string, DispatchContextRow>
+  followUps: Map<string, DispatchContextRow>
 } {
   const lineages = cache ?? new Map<string, WorkerLineage>()
   const dispatches = new Map<string, DispatchContextRow>()
@@ -187,7 +188,7 @@ export function batchResolveWorkerLineages(
   for (const id of dispatchIds) {
     resolveWorkerLineageFacts(facts, id, lineages)
   }
-  return { lineages, dispatches }
+  return { lineages, dispatches, followUps }
 }
 
 export type BatchedDispatchWorkerRows = {

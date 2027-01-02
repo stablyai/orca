@@ -84,6 +84,8 @@ export function readDispatchWorkerListing(
 export type WorkerLineageRows = {
   /** Each asked Dispatch's lineage; absent when its records are gone. */
   lineages: Map<string, WorkerLineage>
+  /** Direct claims of the asked Dispatches, separate from terminal custody transfers. */
+  followUpIds: Map<string, string>
   /** The newest Dispatches' rows, without Task results. */
   rows: BatchedDispatchWorkerRows
 }
@@ -95,8 +97,13 @@ export function readWorkerLineageRows(
 ): WorkerLineageRows {
   const resolved = batchResolveWorkerLineages(connection, dispatchIds)
   const lineages = new Map<string, WorkerLineage>()
+  const followUpIds = new Map<string, string>()
   const latest = new Map<string, WorkerLineage['latest']>()
   for (const id of dispatchIds) {
+    const claimed = resolved.followUps.get(id)
+    if (claimed) {
+      followUpIds.set(id, claimed.id)
+    }
     const lineage = resolved.lineages.get(id)
     if (lineage) {
       lineages.set(id, lineage)
@@ -109,5 +116,5 @@ export function readWorkerLineageRows(
     includeTaskResults: false,
     compactTasks: true
   })
-  return { lineages, rows }
+  return { lineages, followUpIds, rows }
 }

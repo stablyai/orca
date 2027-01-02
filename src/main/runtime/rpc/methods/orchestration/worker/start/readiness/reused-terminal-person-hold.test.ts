@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { chooseWorkerFollowUpPlacement } from '../../follow-up/worker-follow-up-choice'
+import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   createDatabase,
   createRuntime,
@@ -609,7 +610,7 @@ async function settledAntigravityWorker(options?: {
   foregroundProcess?: string | (() => Promise<string | null>)
   checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
 }) {
-  const db = createDatabase('orca-follow-up-choice-')
+  const db = new OrchestrationDb(':memory:')
   cleanups.push(() => db.close())
   const { runtime } = await createRuntime(db, {
     launchAgent: 'antigravity',
@@ -735,6 +736,35 @@ it('refuses as worker_unverifiable instead of closing a live terminal whose fore
   expect(closeTerminal).not.toHaveBeenCalled()
   expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.ownership_state).toBe(
     'owned'
+  )
+})
+
+it('does not release a leftover shell while an explicit start is claiming it', async () => {
+  const { db, runtime, run, latest, resource } = await settledAntigravityWorker({
+    foregroundProcess: 'zsh'
+  })
+  const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal')
+  vi.spyOn(runtime.parts.agents, 'checkTerminalAgentPresence').mockImplementationOnce(async () => {
+    db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      taskSpec: 'Explicit start',
+      taskRunId: run.id,
+      startOptions: { agent: 'antigravity', terminal: TERMINAL_HANDLE },
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
+    })
+    return 'exited'
+  })
+
+  await expect(
+    chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
+      admit: () => {},
+      requested: () => {}
+    })
+  ).rejects.toMatchObject({ code: 'terminal_busy', data: { effectsApplied: false } })
+  expect(closeTerminal).not.toHaveBeenCalled()
+  expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.release_state).toBe(
+    'not_requested'
   )
 })
 

@@ -18,6 +18,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import {
   assertWorkerFollowUpUnclaimed,
   readWorkerResumeSession,
+  workerFollowUpClaimed,
   type WorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -44,8 +45,11 @@ import {
 import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
-import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { orchestrationTimestampToMs } from '../output/worker-output'
+import {
+  orchestrationReader,
+  readUntilAborted
+} from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
 const TURN_END_WAIT_MS = 15_000
@@ -103,6 +107,20 @@ export async function chooseWorkerFollowUpPlacement(
   }
   const options = parseStartOptions(worker.start_options)
   const resource = found && (releaseInProgress(found) ? await settledRelease(db, found) : found)
+  const open =
+    resource && !structured && !chat && !released(resource)
+      ? await openWorkerTerminal(
+          runtime,
+          db,
+          latest.id,
+          resource,
+          orchestrationTimestampToMs(
+            db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ??
+              latest.created_at
+          ),
+          release
+        )
+      : null
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {
     refuseUnsettledWorkerTerminalRelease(resource)
@@ -146,28 +164,6 @@ export async function chooseWorkerFollowUpPlacement(
         : { retainedChat })
     }
   }
-  const open =
-    resource && !released(resource)
-      ? await openWorkerTerminal(
-          runtime,
-          db,
-          latest.id,
-          resource,
-          orchestrationTimestampToMs(
-            db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ??
-              latest.created_at
-          ),
-          {
-            ...release,
-            // Another send may have continued this worker while its turn ended.
-            admit: () => {
-              release.admit()
-              assertWorkerFollowUpUnclaimed(db, latest.id)
-            }
-          }
-        )
-      : null
-  assertWorkerFollowUpUnclaimed(db, latest.id)
   if (open) {
     return { delivery: 'follow_up', worktreeId, terminal: open }
   }
@@ -235,20 +231,16 @@ async function openWorkerTerminal(
   release: LeftoverShellRelease
 ): Promise<string | null> {
   const deadline = Date.now() + TURN_END_WAIT_MS
+  let current = resource
   for (;;) {
-    assertWorkerFollowUpUnclaimed(db, followUpOf)
-    const current = db.workerTerminals.getWorkerTerminalResource(resource.id)
-    if (current && released(current)) {
+    if (releaseInProgress(current)) {
+      current = await settledRelease(db, current)
+    }
+    if (released(current)) {
       return null
     }
-    if (current && releaseInProgress(current)) {
-      const settled = await settledRelease(db, current)
-      assertWorkerFollowUpUnclaimed(db, followUpOf)
-      if (released(settled)) {
-        return null
-      }
-    }
-    const inspected = await inspectWorkerTerminal(runtime, db, resource.owner_dispatch_id)
+    refuseUnsettledWorkerTerminalRelease(current)
+    const inspected = await inspectWorkerTerminal(runtime, db, current.owner_dispatch_id)
     if (inspected.status === 'unverifiable') {
       throw unverifiable(resource.owner_dispatch_id, inspected.reason ?? 'unknown')
     }
@@ -266,16 +258,23 @@ async function openWorkerTerminal(
       }
       return null
     }
-    const owned = (current ?? resource).ownership_state === 'owned'
+    const owned = current.ownership_state === 'owned'
     const live = inspected.status === 'live' ? inspected.terminalHandle : null
     if (!live) {
       if (inspected.status === 'exited' && owned) {
-        await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+        await releaseLeftoverShell(
+          runtime,
+          db,
+          current,
+          inspected.terminalHandle ?? current.terminal_handle,
+          followUpOf,
+          release
+        )
       }
       return null
     }
     // Read before presence, so a turn ending in between is read again.
-    const inTurn = runtime.parts.workers.isWorkerAgentInTurn(resource)
+    const inTurn = runtime.parts.workers.isWorkerAgentInTurn(current)
     if (await runtime.parts.agents.isTerminalRunningAgent(live)) {
       return live
     }
@@ -286,6 +285,35 @@ async function openWorkerTerminal(
     const agentStillRunning = hookPresence === 'live' || (inTurn && hookPresence !== 'exited')
     if (agentStillRunning && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 250))
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) {
+        continue
+      }
+      const signal = AbortSignal.timeout(remaining)
+      const state = await readUntilAborted(
+        orchestrationReader().read(db, 'workerLineageRows', { dispatchIds: [followUpOf] }, signal),
+        signal
+      ).catch(() => null)
+      if (!state && signal.aborted) {
+        continue
+      }
+      const claimed = state?.followUpIds.get(followUpOf)
+      if (claimed) {
+        throw workerFollowUpClaimed(followUpOf, claimed)
+      }
+      const refreshed = state?.lineages.get(followUpOf)?.resource
+      if (
+        refreshed?.id !== resource.id ||
+        refreshed.owner_dispatch_id !== resource.owner_dispatch_id ||
+        refreshed.process_incarnation !== resource.process_incarnation ||
+        refreshed.host_scope !== resource.host_scope
+      ) {
+        throw unverifiable(
+          resource.owner_dispatch_id,
+          'its terminal custody could not be confirmed'
+        )
+      }
+      current = refreshed
       continue
     }
     const confirmed = await confirmLiveTerminalWithoutAgent(
@@ -302,13 +330,7 @@ async function openWorkerTerminal(
       throw unverifiable(resource.owner_dispatch_id, confirmed.reason)
     }
     if (owned) {
-      await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, {
-        ...release,
-        admit: () => {
-          release.admit()
-          refuseClaimedWorkerTerminal(db, live, runtime, followUpOf, resource.pane_key ?? undefined)
-        }
-      })
+      await releaseLeftoverShell(runtime, db, current, live, followUpOf, release)
     }
     return null
   }
@@ -373,20 +395,31 @@ async function confirmLiveTerminalWithoutAgent(
 async function releaseLeftoverShell(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  dispatchId: string,
+  observed: WorkerTerminalResourceRow,
+  handle: string,
+  followUpOf: string,
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
+  const dispatchId = observed.owner_dispatch_id
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, {
+    leftoverShell: { followUpOf, observed, handle, runtime }
+  })
+  if (requested.disposition === 'retained') {
+    throw unverifiable(dispatchId, 'the leftover terminal could not be released')
+  }
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
-    await completeWorkerTerminalRelease({
+    const completed = await completeWorkerTerminalRelease({
       runtime,
       db,
       dispatchId,
       resource: requested.resource,
       keepBound: true
     })
+    if (completed.state !== 'released' && completed.state !== 'already_released') {
+      throw unverifiable(dispatchId, 'the leftover terminal release did not settle')
+    }
   }
 }
 

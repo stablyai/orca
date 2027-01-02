@@ -8,12 +8,27 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { canReleaseWorkerWithoutOwnedTerminal } from '../../terminal-authority/release/terminal-less-worker-release'
 import type { OrchestrationDb } from '../orchestration-db'
-import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
+import { assertWorkerFollowUpUnclaimed } from '../dispatch-context/worker-follow-up-lineage'
+import {
+  refuseClaimedWorkerTerminal,
+  type WorkerTerminalClaimRuntime
+} from '../worker-dispatch/worker-terminal-claim'
+import { refuseUnsettledWorkerTerminalRelease } from './worker-terminal-transfer'
+
+export type WorkerTerminalReleaseOptions = {
+  structuredSessionClosed?: boolean
+  leftoverShell?: {
+    followUpOf: string
+    observed: WorkerTerminalResourceRow
+    handle: string
+    runtime: WorkerTerminalClaimRuntime
+  }
+}
 
 export function requestWorkerTerminalRelease(
   db: OrchestrationDb,
   dispatchId: string,
-  options?: { structuredSessionClosed?: boolean }
+  options?: WorkerTerminalReleaseOptions
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
   | { disposition: 'released'; resource: null }
@@ -27,6 +42,10 @@ export function requestWorkerTerminalRelease(
     } {
   db.db.exec('BEGIN IMMEDIATE')
   try {
+    const leftover = options?.leftoverShell
+    if (leftover) {
+      assertWorkerFollowUpUnclaimed(db, leftover.followUpOf)
+    }
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
     if (!dispatch) {
@@ -49,8 +68,32 @@ export function requestWorkerTerminalRelease(
         `Dispatch ${dispatchId} is ${worker.state}; only a settled worker can release. Use worker-stop to cancel an active worker.`
       )
     }
-    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
-    if (!resource) {
+    const custody = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId, {
+      includeReleaseAttempt: true
+    })
+    if (leftover) {
+      const { observed, handle, runtime, followUpOf } = leftover
+      if (
+        !custody ||
+        custody.id !== observed.id ||
+        custody.ownership_state !== 'owned' ||
+        custody.terminal_handle !== observed.terminal_handle ||
+        custody.pane_key !== observed.pane_key ||
+        custody.process_incarnation !== observed.process_incarnation ||
+        custody.host_scope !== observed.host_scope ||
+        custody.endpoint_id !== observed.endpoint_id ||
+        custody.endpoint_incarnation !== observed.endpoint_incarnation
+      ) {
+        throw new OrchestrationError(
+          'worker_identity_changed',
+          `Terminal ${handle} changed while checking Dispatch ${dispatchId}'s worker. No effects were applied.`,
+          { effectsApplied: false }
+        )
+      }
+      refuseUnsettledWorkerTerminalRelease(custody)
+      refuseClaimedWorkerTerminal(db, handle, runtime, followUpOf, custody.pane_key ?? undefined)
+    }
+    if (!custody) {
       const transferred = db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
       if (transferred || worker.stage === 'released') {
         db.db.exec('COMMIT')
@@ -72,20 +115,24 @@ export function requestWorkerTerminalRelease(
       db.db.exec('COMMIT')
       return { disposition: 'released', resource: null }
     }
+    const { releaseAttempt, ...resource } = custody
     const decision = decideWorkerTerminalRelease(resource)
     if (decision.action === 'already_released') {
       db.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
     if (worker.state === 'stopped' || worker.state === 'abandoned') {
-      const attempt = readWorkerTerminalReleaseAttempt(db, resource.id)
       db.db.exec('COMMIT')
-      return { disposition: 'retained', resource, reason: 'identity_unproven', attempt }
+      return {
+        disposition: 'retained',
+        resource,
+        reason: 'identity_unproven',
+        attempt: releaseAttempt
+      }
     }
     if (decision.action === 'retained') {
-      const attempt = readWorkerTerminalReleaseAttempt(db, resource.id)
       db.db.exec('COMMIT')
-      return { disposition: 'retained', resource, reason: decision.reason, attempt }
+      return { disposition: 'retained', resource, reason: decision.reason, attempt: releaseAttempt }
     }
     if (resource.release_state === 'retained' && resource.retained_reason === 'user_requested') {
       db.db.prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?').run(dispatchId)
