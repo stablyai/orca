@@ -13,7 +13,11 @@ export function endpointIsProvenDead(outcome: SocketProbeOutcome): boolean {
   return outcome === 'refused' || outcome === 'missing'
 }
 
-export async function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
+export async function probeSocketConnect(
+  socketPath: string,
+  /** Diagnostic only. Access denied is still an unknown liveness verdict. */
+  onAccessDenied?: () => void
+): Promise<SocketProbeOutcome> {
   let occupiedUnixEntry = false
   if (process.platform !== 'win32') {
     try {
@@ -45,6 +49,9 @@ export async function probeSocketConnect(socketPath: string): Promise<SocketProb
       sock.destroy()
     }
     const onError = (error: NodeJS.ErrnoException): void => {
+      if (error.code === 'EACCES' || error.code === 'EPERM') {
+        onAccessDenied?.()
+      }
       settle(
         // Non-sockets report ENOTSOCK on macOS and ECONNREFUSED on Linux.
         error.code === 'ECONNREFUSED' || error.code === 'ENOTSOCK'

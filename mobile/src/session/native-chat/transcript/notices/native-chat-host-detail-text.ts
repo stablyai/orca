@@ -1,9 +1,12 @@
 import * as Antigravity from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { WINDOWS_DAEMON_ACCESS_DENIED } from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** A failure's Details in the user's language when they are a sentence Orca's host wrote. */
 export function nativeChatHostDetailText(raw: string, t: Translate): string {
   switch (raw) {
+    case WINDOWS_DAEMON_ACCESS_DENIED:
+      return t('session.failure.windowsDaemonAccessDenied', WINDOWS_DAEMON_ACCESS_DENIED)
     case Antigravity.ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED:
       return t(
         'session.failure.antigravityAccountTypeUnsupported',

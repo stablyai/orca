@@ -23680,6 +23680,7 @@
         "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
         "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
         "antigravityApiKeyMissing": "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity.",
+        "windowsDaemonAccessDenied": "Windows denied access to this chat's terminal daemon. Retrying won't change permissions. Leave the daemon running. Quit Orca completely on that computer and reopen it with the same Windows account and permissions as before. If you originally ran Orca as administrator, choose “Run as administrator”. Check for completed work before sending again.",
         "cliMissing": "{{agent}} wasn't found on the computer running this chat. Install it, or check its Command in Settings → Agents.",
         "cliMissingInWslDistro": "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
         "signInFirst": "Sign in first.",

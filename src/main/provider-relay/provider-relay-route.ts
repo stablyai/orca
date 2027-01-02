@@ -1,3 +1,4 @@
+import type { AgentSessionRunDaemon } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import {
   isDaemonRestartInFlight,
   settledDaemonRestart
@@ -26,6 +27,8 @@ export type ProviderRelayRoute = {
   idleStopMs: () => number | null
   /** The daemon start is a newer Orca's that this app couldn't connect to (it only relays chats). */
   heldByNewerOrca?: (daemonInstance: string) => boolean
+  /** Windows desktop only. A connection refusal can explain a failed reattach, never prove exit. */
+  windowsAccessDenied?: (daemon: AgentSessionRunDaemon) => Promise<boolean>
   /** Host compositions opt in when they install their route. */
   admitSpawn?: () => Promise<() => void>
 }

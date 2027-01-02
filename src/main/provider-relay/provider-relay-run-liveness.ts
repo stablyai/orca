@@ -1,6 +1,7 @@
 export { unroutedProviderRelayRunLiveness } from './provider-relay-unrouted-run-liveness'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { AgentSessionRunDaemon } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionDeathEvidence } from '#shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { providerRelayChannel, providerRelayChannelBound } from './provider-relay-channel'
@@ -28,12 +29,12 @@ import {
   providerRelayAttachedByOther,
   sharedProviderRelayPartEnded
 } from './provider-relay-shared-agents'
-import { providerRelayRoute } from './provider-relay-route'
+import { providerRelayRoute, type ProviderRelayRoute } from './provider-relay-route'
 import { providerRelayInstanceClient } from './provider-relay-instance-signals'
 import { processesProvenGone } from './provider-relay-exit-probes'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 import { currentPlacement } from './provider-relay-placed-records'
-import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
+import { noteKeptProviderRelayBlocker } from './provider-relay-kept-rebind'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { providerRelayRequirementsMet } from '../daemon/protocol/daemon-provider-relay-protocol'
@@ -119,7 +120,7 @@ async function decide(
   const forget = (): void => {
     if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
       forgetListedProviderRelayChat(record.sessionId)
-      noteKeptProviderRelayUnderNewerOrca(record.sessionId, false)
+      noteKeptProviderRelayBlocker(record.sessionId, null)
     }
   }
   const route = providerRelayRoute()
@@ -170,7 +171,7 @@ async function decide(
         providerRelayRequirementsMet(info, !isNewerDaemonRelayClient(client)) &&
         (typeof info.agent !== 'string' || providerRelayAgentReattachable(info.agent))
       if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
-        noteKeptProviderRelayUnderNewerOrca(record.sessionId, !usable)
+        noteKeptProviderRelayBlocker(record.sessionId, usable ? null : 'newer-orca')
       }
       const locallyBound =
         providerRelayChannelBound(client, info.relayId) ||
@@ -270,18 +271,32 @@ async function decide(
       }
     }
   }
+  const blocker =
+    ask === null ? null : await reconnectBlocker(route, placement.daemon, local && !client, waitMs)
   const concurrentlyGone = adopt()
   if (concurrentlyGone) {
     return concurrentlyGone
   }
   if (ask !== null && providerRelayRunAskCurrent(record.sessionId, ask)) {
-    // Its refusal says why: a newer Orca's daemon this app can't connect to needs an update.
-    noteKeptProviderRelayUnderNewerOrca(
-      record.sessionId,
-      route.heldByNewerOrca?.(placement.daemon.instance) === true
-    )
+    noteKeptProviderRelayBlocker(record.sessionId, blocker)
   }
   return { verdict: 'unknown', unknownReq: req }
+}
+
+async function reconnectBlocker(
+  route: ProviderRelayRoute,
+  daemon: AgentSessionRunDaemon,
+  missingLocalClient: boolean,
+  waitMs: number
+): Promise<'newer-orca' | 'windows-access-denied' | null> {
+  if (route.heldByNewerOrca?.(daemon.instance)) {
+    return 'newer-orca'
+  }
+  if (!missingLocalClient || !route.windowsAccessDenied) {
+    return null
+  }
+  const denied = await withTimeout(route.windowsAccessDenied(daemon), Math.min(waitMs, 500), false)
+  return denied ? 'windows-access-denied' : null
 }
 
 function adoptConcurrentGone(

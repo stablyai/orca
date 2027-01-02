@@ -204,7 +204,18 @@ export function installDesktopDaemonProviderRoutes(options: {
     appVersion: options.appVersion,
     ...(options.admitSpawn ? { admitSpawn: options.admitSpawn } : {}),
     idleStopMs: () => nativeChatIdleStopMs(options.store()?.getSettings()),
-    heldByNewerOrca: (instance) => newerDaemonUnreachable(instance)
+    heldByNewerOrca: (instance) => newerDaemonUnreachable(instance),
+    ...(process.platform === 'win32' && {
+      windowsAccessDenied: async ({ instance, pid, startedAtMs }) => {
+        const dir = readRelayRuntimeDir()
+        if (!dir) {
+          return false
+        }
+        const { windowsDaemonPipeAccessDenied } =
+          await import('../../daemon/launch/daemon-generation-liveness')
+        return windowsDaemonPipeAccessDenied(dir, { launchNonce: instance, pid, startedAtMs })
+      }
+    })
   })
   // Bots' tool grants kept by the daemon for agents that outlive the app; deleted bots' are dropped.
   configureKeptToolGrants({ bots: () => options.store()?.getBots() ?? null })

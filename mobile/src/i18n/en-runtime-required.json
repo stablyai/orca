@@ -1038,7 +1038,8 @@
       "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
       "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
       "startStorageFull": "Orca has no storage space left on the computer running this chat.",
-      "startStorageFullStep": "Free some up, then send your message again."
+      "startStorageFullStep": "Free some up, then send your message again.",
+      "windowsDaemonAccessDenied": "Windows denied access to this chat's terminal daemon. Retrying won't change permissions. Leave the daemon running. Quit Orca completely on that computer and reopen it with the same Windows account and permissions as before. If you originally ran Orca as administrator, choose “Run as administrator”. Check for completed work before sending again."
     },
     "fileReader": {
       "reviewNotes_one": "{{count}} review note",

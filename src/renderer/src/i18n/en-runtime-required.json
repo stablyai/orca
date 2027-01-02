@@ -2879,6 +2879,7 @@
         "usageLimitWindowSession": "session",
         "usageLimitWindowWeekly": "weekly",
         "usageLimitWindowWeeklyModel": "weekly model",
+        "windowsDaemonAccessDenied": "Windows denied access to this chat's terminal daemon. Retrying won't change permissions. Leave the daemon running. Quit Orca completely on that computer and reopen it with the same Windows account and permissions as before. If you originally ran Orca as administrator, choose “Run as administrator”. Check for completed work before sending again.",
         "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent."
       },
       "goal": {

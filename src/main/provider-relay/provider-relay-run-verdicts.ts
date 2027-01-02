@@ -1,5 +1,5 @@
 import { cancelProviderRelayExitProbes } from './provider-relay-exit-probes'
-import { noteKeptProviderRelayUnderNewerOrca } from './provider-relay-kept-rebind'
+import { noteKeptProviderRelayBlocker } from './provider-relay-kept-rebind'
 
 // Each chat's undecided-run verdict and the asks that may change it: an ask's verdict counts only
 // if no close, deletion, new run or newer answer fenced it off since it began.
@@ -147,7 +147,7 @@ export function noteProviderRelayRunVerdict(
       ask.decided = true
       ask.unknownReq = undefined
       unknownRuns.delete(chatKey)
-      noteKeptProviderRelayUnderNewerOrca(chatKey, false)
+      noteKeptProviderRelayBlocker(chatKey, null)
       resolvedLateGone = true
     }
   }
@@ -219,7 +219,7 @@ export function fenceOlderProviderRelayRunPlacements(chatKey: string, seq: numbe
 export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
   if (!asks.has(chatKey)) {
     unknownRuns.delete(chatKey)
-    noteKeptProviderRelayUnderNewerOrca(chatKey, false)
+    noteKeptProviderRelayBlocker(chatKey, null)
     cancelProviderRelayExitProbes(chatKey)
   }
 }
@@ -227,7 +227,7 @@ export function forgetIdleProviderRelayRunVerdict(chatKey: string): void {
 /** Its chat closed or was deleted, or a new run replaced the one asked about. */
 export function forgetProviderRelayRunVerdict(chatKey: string): void {
   unknownRuns.delete(chatKey)
-  noteKeptProviderRelayUnderNewerOrca(chatKey, false)
+  noteKeptProviderRelayBlocker(chatKey, null)
   cancelProviderRelayExitProbes(chatKey)
   const ask = asks.get(chatKey)
   if (ask) {

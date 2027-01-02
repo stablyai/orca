@@ -1,4 +1,5 @@
 import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { WINDOWS_DAEMON_ACCESS_DENIED } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
@@ -13,19 +14,31 @@ const KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL =
 export type KeptProviderRelayUnreachableReason =
   | 'unreachable'
   | 'newer-orca'
+  | 'windows-access-denied'
   | 'unrouted'
   | 'tree-close-unproven'
   | 'held-by-other'
   | 'attach-failed'
 
-/** Chats whose run a newer Orca holds out of this build's reach; cleared with their run verdict. */
-const underNewerOrca = new Set<string>()
+const reconnectDetails: Partial<Record<KeptProviderRelayUnreachableReason, string>> = {
+  'newer-orca': KEPT_UNDER_NEWER_ORCA_START_DETAIL,
+  'windows-access-denied': WINDOWS_DAEMON_ACCESS_DENIED,
+  unrouted: KEPT_UNROUTED_START_DETAIL,
+  'tree-close-unproven': KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
+}
 
-export function noteKeptProviderRelayUnderNewerOrca(chatKey: string, held: boolean): void {
-  if (held) {
-    underNewerOrca.add(chatKey)
+/** What prevented this chat from reconnecting, cleared with its run verdict. */
+type ReconnectBlocker = 'newer-orca' | 'windows-access-denied'
+const reconnectBlockers = new Map<string, ReconnectBlocker>()
+
+export function noteKeptProviderRelayBlocker(
+  chatKey: string,
+  reason: ReconnectBlocker | null
+): void {
+  if (reason) {
+    reconnectBlockers.set(chatKey, reason)
   } else {
-    underNewerOrca.delete(chatKey)
+    reconnectBlockers.delete(chatKey)
   }
 }
 
@@ -43,20 +56,13 @@ export class KeptProviderRelayUnreachableError extends Error {
   ) {
     super('agent_kept_running_unreachable')
     this.name = 'KeptProviderRelayUnreachableError'
+    const blocker = reconnectBlockers.get(chatKey)
     this.code =
-      reason === 'unrouted'
-        ? 'unrouted'
-        : reason === 'newer-orca' || underNewerOrca.has(chatKey)
-          ? 'newer-orca'
-          : reason
+      reason === 'unreachable' || (blocker === 'newer-orca' && reason !== 'unrouted')
+        ? (blocker ?? reason)
+        : reason
     this.providerDiagnostic = providerDiagnostic(
-      this.code === 'unrouted'
-        ? KEPT_UNROUTED_START_DETAIL
-        : this.code === 'newer-orca'
-          ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
-          : this.code === 'tree-close-unproven'
-            ? KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
-            : KEPT_UNREACHABLE_START_DETAIL,
+      reconnectDetails[this.code] ?? KEPT_UNREACHABLE_START_DETAIL,
       'person'
     )
   }
