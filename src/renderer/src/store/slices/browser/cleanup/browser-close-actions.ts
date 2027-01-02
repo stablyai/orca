@@ -135,6 +135,7 @@ export function createBrowserCloseActions(
               : getRecentlyClosedTabPosition(s, owningWorktreeId, tabId)
             nextRecentlyClosedBrowserTabsByWorktree[owningWorktreeId] = [
               {
+                closedAt: Date.now(),
                 workspace: closedWorkspace,
                 pages: closedPages,
                 ...(position ? { position } : {})

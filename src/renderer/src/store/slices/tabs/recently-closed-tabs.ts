@@ -1,8 +1,10 @@
 import type { StateCreator } from 'zustand'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { clientRunsWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { AppState } from '../../types'
 import type { ClosedChatTabSnapshot } from './recently-closed-chat-tabs'
+import type { RecentlyClosedTab } from './recently-closed-tab-list'
 
 export type RecentlyClosedTabKind = 'terminal' | 'browser' | 'editor' | 'chat'
 type ClosedTabEntry = { kind: RecentlyClosedTabKind; order: number; hostId?: ExecutionHostId }
@@ -103,6 +105,13 @@ export type RecentlyClosedTabsSlice = {
   recordClosedChatTab: (worktreeId: string, chat: ClosedChatTabSnapshot) => void
   /** A superseded chat stays in place until an open settles. */
   takeClosedChatTab: (worktreeId: string, order: number) => void
+  /** Forgets this close of a chat and its older ones, however far back; a newer close stays listed. */
+  dropClosedChatTab: (worktreeId: string, closed: ClosedChatTabSnapshot) => void
+  /** Reopens one tab from anywhere in the list. Chats go through their host instead. */
+  reopenListedClosedTab: (
+    worktreeId: string,
+    tab: Exclude<RecentlyClosedTab, { kind: 'chat' }>
+  ) => void
   /** A server reopens its own tabs: drops the newest from this order, or all once it has none left. */
   dropServerClosedTabKinds: (worktreeId: string, dropped: 'newest' | 'all', through: number) => void
   /** Try one entry. After a stale entry the caller chooses the next workspace again. */
@@ -158,6 +167,69 @@ export const createRecentlyClosedTabsSlice: StateCreator<
         [worktreeId]: entries.toSpliced(index, 1)
       }
     })
+  },
+
+  dropClosedChatTab: (worktreeId, closed) =>
+    set((s) => {
+      const chats = s.recentlyClosedChatTabsByWorktree[worktreeId] ?? []
+      const closedIndex = chats.indexOf(closed)
+      if (closedIndex === -1) {
+        return s
+      }
+      const isDropped = (chat: ClosedChatTabSnapshot | undefined, index: number): boolean =>
+        index >= closedIndex &&
+        chat?.sessionId === closed.sessionId &&
+        chat.executionHostId === closed.executionHostId
+      let chatIndex = 0
+      return {
+        recentlyClosedChatTabsByWorktree: {
+          ...s.recentlyClosedChatTabsByWorktree,
+          [worktreeId]: chats.filter((chat, index) => !isDropped(chat, index))
+        },
+        recentlyClosedTabKindsByWorktree: {
+          ...s.recentlyClosedTabKindsByWorktree,
+          [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).filter(
+            ({ kind }) => kind !== 'chat' || !isDropped(chats[chatIndex], chatIndex++)
+          )
+        }
+      }
+    }),
+
+  reopenListedClosedTab: (worktreeId, tab) => {
+    const state = get()
+    // The workspace can change hosts while the pick waits its turn.
+    if (!clientRunsWorkspace(state, worktreeId)) {
+      return
+    }
+    if (tab.kind === 'terminal') {
+      if (tab.closed.order !== undefined) {
+        state.reopenClosedTerminalTab(worktreeId, tab.closed.order)
+      }
+      return
+    }
+    const stack: readonly RecentlyClosedTab['closed'][] =
+      (tab.kind === 'browser'
+        ? state.recentlyClosedBrowserTabsByWorktree
+        : state.recentlyClosedEditorTabsByWorktree
+      )[worktreeId] ?? []
+    const index = stack.indexOf(tab.closed)
+    if (index === -1) {
+      return
+    }
+    let kindIndex = 0
+    set((s) => ({
+      recentlyClosedTabKindsByWorktree: {
+        ...s.recentlyClosedTabKindsByWorktree,
+        [worktreeId]: (s.recentlyClosedTabKindsByWorktree[worktreeId] ?? []).filter(
+          ({ kind }) => kind !== tab.kind || kindIndex++ !== index
+        )
+      }
+    }))
+    if (tab.kind === 'browser') {
+      state.reopenClosedBrowserTab(worktreeId, tab.closed.workspace.id)
+    } else {
+      state.reopenClosedEditorTab(worktreeId, tab.closed)
+    }
   },
 
   dropServerClosedTabKinds: (worktreeId, dropped, through) =>

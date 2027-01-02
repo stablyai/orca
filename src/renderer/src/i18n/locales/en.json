@@ -38211,6 +38211,10 @@
       "failed": "Orca couldn’t check whether this project has workspaces inside WSL."
     }
   },
+  "recentlyClosedTabs": {
+    "title": "Recently Closed",
+    "sessionHistory": "Session History…"
+  },
   "startPage": {
     "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",

@@ -9,6 +9,8 @@ import {
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { readLiveTerminalTabTitle } from '../../keyed-subscriptions/live-tab-title-store'
 import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
 import {
   getRecentlyClosedTabPosition,
@@ -19,6 +21,8 @@ import {
 /** Reopen user-closed terminals as fresh shells at original cwd, never old PTYs, scrollback or agent sessions (Ghostty semantics). */
 export type ClosedTerminalTabSnapshot = {
   sourceTabId: string
+  title: string
+  closedAt: number
   order?: number
   sourceHostId: ExecutionHostId | null
   startupCwd?: string
@@ -56,6 +60,12 @@ export function closedTerminalTabSnapshot(
   const position = getRecentlyClosedTabPosition(state, worktreeId, tab.id)
   return {
     sourceTabId: tab.id,
+    title: resolveTerminalTabTitle(
+      { ...tab, title: readLiveTerminalTabTitle(tab.id, tab.title) },
+      state.settings?.tabAutoGenerateTitle === true,
+      tab.title
+    ),
+    closedAt: Date.now(),
     sourceHostId,
     ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),

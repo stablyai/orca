@@ -63,6 +63,7 @@ function recentlyClosedPreviewPatch(
       [placementId]: [
         {
           ...closedEditorFileSnapshot(preview),
+          closedAt: Date.now(),
           reopenId: preview.id,
           ...(position ? { position } : {})
         },
