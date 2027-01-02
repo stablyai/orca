@@ -271,6 +271,7 @@ describe('a staged reply while its upload is pending', () => {
       // Simulate renderer teardown where async IndexedDB cannot commit before the window exits.
       const uncommittable = createMemoryNativeChatComposerDraftStorage()
       uncommittable.write = () => new Promise(() => {})
+      uncommittable.update = () => new Promise(() => {})
       setNativeChatComposerDraftStorageForTests(uncommittable)
 
       window.dispatchEvent(new Event('pagehide'))

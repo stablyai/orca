@@ -1,4 +1,5 @@
 import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -38,7 +39,11 @@ import {
   sameNativeChatComposerDraftImages,
   samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
-import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import {
+  flushNativeChatComposerDrafts,
+  persistNativeChatComposerDraft,
+  type ReturnedDraftPersist
+} from './native-chat-composer-draft-persistence'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -108,7 +113,7 @@ export function finishNativeChatComposerSubmission(
   if (recover && draft) {
     appendToNativeChatComposerDraft(
       scopeKey,
-      draft,
+      { ...draft, returnId: `submission-${createNonSecureContextUuid()}` },
       resolveNativeChatComposerDraftOwner(scopeKey) ?? draft.owner,
       undefined,
       true
@@ -122,7 +127,8 @@ export function updateNativeChatComposerDraft(
   change: NativeChatComposerDraftChange,
   persist: 'immediate' | 'deferred',
   append?: DraftAppend,
-  position?: NativeChatDraftPosition
+  position?: NativeChatDraftPosition,
+  returned?: ReturnedDraftPersist
 ): void {
   const scopeKey = currentDraftScope(reference)
   if (isNativeChatEditDraft(scopeKey) && !ephemeralDrafts.has(scopeKey)) {
@@ -206,7 +212,7 @@ export function updateNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return
   }
-  persistNativeChatComposerDraft(scopeKey, persist, append)
+  persistNativeChatComposerDraft(scopeKey, persist, append, returned)
   if (!load.hydrated) {
     // Why: a window whose startup never started the load still gets its saved drafts.
     void hydrateNativeChatComposerDrafts()
@@ -222,9 +228,37 @@ export function appendToNativeChatComposerDraft(
   independent = false
 ): boolean {
   scopeKey = currentDraftScope(scopeKey)
+  if (
+    addition.returnId &&
+    load.hydrated &&
+    dirtyScopes.has(scopeKey) &&
+    !isNativeChatMemoryOnlyDraft(scopeKey)
+  ) {
+    flushNativeChatComposerDrafts()
+  }
   const before = records.get(scopeKey)
   const current = readNativeChatComposerDraft(scopeKey)
   const placed = placeNativeChatComposerDraftAddition(current, addition)
+  const returned: ReturnedDraftPersist | undefined = placed.returnId
+    ? {
+        before,
+        returned: {
+          id: placed.returnId,
+          addition: {
+            ...(placed.text !== undefined ? { text: placed.text } : {}),
+            ...(placed.images?.length ? { images: placed.images } : {}),
+            ...(placed.document ? { document: placed.document } : {}),
+            ...(placed.skillOrigin ? { skillOrigin: placed.skillOrigin } : {}),
+            ...(placed.pastedTextFiles ? { pastedTextFiles: placed.pastedTextFiles } : {}),
+            ...(placed.fromUser ? { fromUser: true } : {}),
+            ...(placed.before ? { before: placed.before } : {}),
+            ...(placed.fills?.length ? { fills: placed.fills } : {})
+          },
+          independent,
+          ...(owner ? { owner } : {})
+        }
+      }
+    : undefined
   const add = independent
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
@@ -252,7 +286,8 @@ export function appendToNativeChatComposerDraft(
       }
       return merged
     },
-    position?.({ text, images, document, pastedTextFiles })
+    position?.({ text, images, document, pastedTextFiles }),
+    returned
   )
   if (text !== current.text) {
     notifyDraftAppend(scopeKey, independent ? { ...placed, independent } : placed, current)

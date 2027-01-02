@@ -40,6 +40,7 @@ import {
 import {
   flushNativeChatComposerDrafts,
   installNativeChatComposerDraftBroadcast,
+  noteAdoptedDraftSavedAt,
   noteLoadedChatDraftMoveReceipts
 } from './native-chat-composer-draft-persistence'
 import {
@@ -198,6 +199,9 @@ function applyLoaded(
       continue
     }
     noteSavedPaneDraft(scopeKey, draft.owner, stored.savedAt)
+    if (!changed) {
+      noteAdoptedDraftSavedAt(scopeKey, stored.savedAt)
+    }
     noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(

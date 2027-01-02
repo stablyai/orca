@@ -45,6 +45,8 @@ export type NativeChatComposerDraftAddition = {
   readonly before?: string
   /** Placeholders the images with their ids fill; see `placeNativeChatComposerDraftAddition`. */
   readonly fills?: readonly string[]
+  /** Unique to one returned message, so another window with unsaved typing merges it once. */
+  readonly returnId?: string
 }
 
 export function additionMetadata(
