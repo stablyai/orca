@@ -40,11 +40,12 @@ it('saves a release rule only for accounts that let the app read code, unknown c
     settingsUrl: `https://github.com/organizations/${accountLogin}/settings/installations/${installationId}`
   })
   const all = [at('42', 'acme', 'read'), at('43', 'initech')]
+  const installUrl = 'https://github.com/apps/orca-bots/installations/new'
   const save = (
     place: string | null,
     removed: string[] = [],
     savedPlace: string | null = null,
-    known = all
+    known: typeof all | null = all
   ) => {
     const rule: AutomationEventTrigger = {
       id: 't1',
@@ -54,7 +55,13 @@ it('saves a release rule only for accounts that let the app read code, unknown c
     }
     const bot = { github: { removedInstallationIds: removed } }
     return assertCodeAccess(
-      async () => known,
+      async () =>
+        known && {
+          account: { userId: '7', login: 'maya-dev' },
+          defaultBotId: null,
+          installUrl,
+          installations: known
+        },
       bot,
       [rule],
       savedPlace ? [{ ...rule, in: [savedPlace] }] : []
@@ -66,11 +73,14 @@ it('saves a release rule only for accounts that let the app read code, unknown c
     /initech .*https:\/\/github\.com\/organizations\/initech\/settings\/installations\/43/
   )
   await expect(save('initech/app')).rejects.toThrow(/initech/)
-  await expect(save('github:99:1')).rejects.toThrow(/Nothing was saved/)
+  // No owner can approve where the bot isn't: it says where to add it.
+  await expect(save('github:99:1')).rejects.toThrow(installUrl)
   // Everywhere the bot is: one account without the right is enough, unless the bot was taken off it.
   await expect(save(null)).rejects.toThrow(/initech/)
   await save(null, ['43'])
-  await expect(save(null, [], null, [])).rejects.toThrow(/Nothing was saved/)
+  await expect(save(null, [], null, [])).rejects.toThrow(installUrl)
+  // The cloud can't say now: what it said before may have been taken back.
+  await expect(save('github:42:500', [], null, null)).rejects.toThrow(/Try again/)
   // One saved before can still be paused or renamed, but not moved to another account.
   await save('github:43:501', [], 'github:43:501')
   await expect(save('github:43:501', [], 'github:42:500')).rejects.toThrow(/initech/)

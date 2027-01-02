@@ -162,7 +162,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.botGroupHomeIds = this.workspaces.groupHomeIds
     this.connectorCloud = new ConnectorCloudLink(
       () => commands().automationController,
-      async () => (await this.connectorGitHubInstallations?.latest()) ?? []
+      async () => (await this.connectorGitHubInstallations?.latest()) ?? null
     )
     this.questions = new AgentQuestionChecks(deps)
     this.externalConversations = deferredExternalConversations(host.store, host.service)

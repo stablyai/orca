@@ -2,7 +2,6 @@
 import {
   BOT_GITHUB_OFF,
   gitHubOn,
-  type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '#shared/connector-bot-github-contract'
 import type { GitHubAppUser } from '#shared/bots/connectors/bot-github-sign-in'
@@ -15,7 +14,6 @@ const LIST_CHANGING_ERRORS = new Set([BOT_GITHUB_OFF, BOT_SLACK_DESKTOP_ERRORS.s
 
 type Known = {
   account: string
-  installations: ConnectorGitHubInstallation[]
   ids: string[]
   app: GitHubAppUser | null
   at: number
@@ -59,11 +57,12 @@ export class ConnectorGitHubInstallations {
     return this.lastAnswer()?.ids ?? []
   }
 
-  /** The installations as the cloud has them now, so a right just approved counts; the last known ones
-   *  where it can't say. */
-  async latest(): Promise<readonly ConnectorGitHubInstallation[]> {
-    await this.track(this.deps.account(), this.deps.fetchState)
-    return this.lastAnswer()?.installations ?? []
+  /** The state as the cloud has it now, so a right just approved or taken back counts; null where it
+   *  can't say. */
+  async latest(): Promise<ConnectorGitHubState | null> {
+    const account = this.deps.account()
+    const result = await this.track(account, this.deps.fetchState)
+    return result.ok && account !== null && account === this.deps.account() ? result.value : null
   }
 
   /** The app's own user, as the cloud last named it to the signed-in account. */
@@ -125,11 +124,12 @@ export class ConnectorGitHubInstallations {
     if (!result.ok && !LIST_CHANGING_ERRORS.has(result.error)) {
       return
     }
-    const installations = result.ok && gitHubOn(result.value) ? result.value.installations : []
-    const ids = installations.map((installation) => installation.installationId)
+    const ids =
+      result.ok && gitHubOn(result.value)
+        ? result.value.installations.map((installation) => installation.installationId)
+        : []
     this.known = {
       account,
-      installations,
       ids,
       app: (result.ok && result.value.app) || null,
       at: this.now()

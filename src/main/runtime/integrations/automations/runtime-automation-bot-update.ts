@@ -51,7 +51,7 @@ type BotAutomationLookups = Pick<
   | 'triggerPeople'
   | 'localTriggerRefs'
   | 'cloudTriggers'
-  | 'gitHubInstallations'
+  | 'gitHubState'
   | 'placeRefs'
   | 'resultPlaces'
   | 'botChat'
@@ -91,7 +91,7 @@ export async function botAutomationCreateRules(
       )
     : {}
   if (bot) {
-    await assertCodeAccess(lookups.gitHubInstallations, bot, placed.on)
+    await assertCodeAccess(lookups.gitHubState, bot, placed.on)
   }
   return { on: placed.on ?? rules, bot: placed.bot ?? inChat }
 }
@@ -145,7 +145,7 @@ export async function patchBotAutomationUpdate(
     )
   )
   if (bot) {
-    await assertCodeAccess(lookups.gitHubInstallations, bot, patch.on, current.on)
+    await assertCodeAccess(lookups.gitHubState, bot, patch.on, current.on)
   }
   // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
   // another bot must reach it too.

@@ -1,4 +1,4 @@
-import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
+import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
@@ -56,8 +56,9 @@ export class RuntimeAutomationController {
   localTriggerRefs: LocalTriggerRefLookup = async (_bot, on) => on
   /** Which rules this host's Orca Cloud takes (CloudTriggers); set with the connector. */
   cloudTriggers = () => NO_CLOUD_TRIGGERS
-  /** The GitHub accounts the app is on, and what each lets it do; set with the connector. */
-  gitHubInstallations = async (): Promise<readonly ConnectorGitHubInstallation[]> => []
+  /** The GitHub accounts the app is on now, and what each lets it do; null where the cloud can't say.
+   *  Set with the connector. */
+  gitHubState = async (): Promise<ConnectorGitHubState | null> => null
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */

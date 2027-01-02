@@ -1,15 +1,16 @@
 // Events GitHub sends only to an app that may read code, which each account approves for itself.
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import { needsReleases } from '#shared/automation-github-triggers'
-import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
+import { gitHubOn, type ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { Bot } from '#shared/bot-types'
 
 /**
  * Refuses a new rule that would never start because an account it listens in hasn't let the app read
- * code; one nobody can say of counts as not approved. One saved for the same event and places stays.
+ * code, with the page that changes it; not known now counts as not approved. One saved for the same
+ * event and places stays. In English as every refusal here: only a bot or a terminal writes rules.
  */
 export async function assertCodeAccess(
-  latest: () => Promise<readonly ConnectorGitHubInstallation[]>,
+  latest: () => Promise<ConnectorGitHubState | null>,
   bot: Pick<Bot, 'github'>,
   on: readonly AutomationEventTrigger[] | undefined,
   saved: readonly AutomationEventTrigger[] = []
@@ -21,8 +22,16 @@ export async function assertCodeAccess(
   if (rules.length === 0) {
     return
   }
+  const state = await latest()
+  if (!state) {
+    throw new Error(
+      "Nothing was saved: Orca couldn't check just now whether its GitHub app may read code there. Try again in a moment."
+    )
+  }
   const removed = bot.github?.removedInstallationIds ?? []
-  const all = (await latest()).filter((entry) => !removed.includes(entry.installationId))
+  const all = (gitHubOn(state) ? state.installations : []).filter(
+    (entry) => !removed.includes(entry.installationId)
+  )
   for (const rule of rules) {
     const places = 'in' in rule ? (rule.in ?? []) : []
     // A ref (github:<installation>:<repo>), or owner/name where no cloud could look it up.
@@ -30,14 +39,16 @@ export async function assertCodeAccess(
       const [owner, id] = [place.split('/')[0]?.toLowerCase(), place.split(':')[1]]
       return all.find((at) => at.installationId === id || at.accountLogin.toLowerCase() === owner)
     })
-    const missing = (places.length > 0 ? heard : all.length > 0 ? all : [undefined]).filter(
-      (entry) => !entry?.codeAccess
-    )
-    if (missing.length > 0) {
-      const account = missing[0]?.accountLogin ?? 'the GitHub account'
-      const page = missing[0]?.settingsUrl ?? "GitHub's settings for installed apps"
+    const needed = places.length > 0 ? heard : all
+    if (needed.length === 0 || needed.includes(undefined)) {
       throw new Error(
-        `Nothing was saved: github.${rule.event} can start only after an owner of ${account} lets the Orca GitHub app read code ("Contents"), at ${page}.`
+        `Nothing was saved: this bot isn't on the GitHub account github.${rule.event} would come from. Add the account in the bot's GitHub settings, or install the Orca GitHub app there: ${state.installUrl}`
+      )
+    }
+    const missing = needed.find((entry) => !entry?.codeAccess)
+    if (missing) {
+      throw new Error(
+        `Nothing was saved: github.${rule.event} can start only after an owner of ${missing.accountLogin} lets the Orca GitHub app read code ("Contents"), at ${missing.settingsUrl ?? state.installUrl}.`
       )
     }
   }

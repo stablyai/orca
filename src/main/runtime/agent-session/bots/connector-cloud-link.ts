@@ -11,7 +11,7 @@ export class ConnectorCloudLink {
 
   constructor(
     private readonly automation: () => RuntimeCommands['automationController'],
-    private readonly gitHubInstallations: RuntimeCommands['automationController']['gitHubInstallations']
+    private readonly gitHubState: RuntimeCommands['automationController']['gitHubState']
   ) {}
 
   current(): ConnectorCloud | null {
@@ -28,7 +28,7 @@ export class ConnectorCloudLink {
       cloud && takes('triggers.people')
         ? cloudTriggerPeopleSearch(botsCloudClient(cloud), bot)
         : null
-    automation.gitHubInstallations = this.gitHubInstallations
+    automation.gitHubState = this.gitHubState
     automation.cloudTriggers = () => ({
       own: takes('triggers.own'),
       github2: takes('triggers.github2'),
