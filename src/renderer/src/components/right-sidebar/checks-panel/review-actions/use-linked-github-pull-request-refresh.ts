@@ -38,6 +38,8 @@ export function useLinkedGitHubPullRequestRefresh({
   const { isCurrentAsyncResult, stateRequestKey } = activeRead
   // Read outside the callback so its deps name exactly what it uses.
   const activeWorktreeHead = activeWorktree?.head ?? null
+  const currentCommentsSuffix =
+    prNumber !== null ? prCommentsCacheSuffix(prNumber, pr?.prRepo) : null
   return useCallback(
     async (linkedPRNumber: number): Promise<void> => {
       if (!repo || !branch) {
@@ -108,9 +110,9 @@ export function useLinkedGitHubPullRequestRefresh({
             }
             asyncResultKeyRef.current = refreshedRequestKey
             const preserveCurrentComments =
-              prNumber !== null &&
+              currentCommentsSuffix !== null &&
               prCommentsCacheSuffix(refreshedPR.number, refreshedPR.prRepo) ===
-                prCommentsCacheSuffix(prNumber, pr?.prRepo)
+                currentCommentsSuffix
             await Promise.all([
               fetchPRChecks(
                 repo.path,
@@ -225,9 +227,8 @@ export function useLinkedGitHubPullRequestRefresh({
       setChecks,
       setChecksError,
       panelContextKeyRef,
+      currentCommentsSuffix,
       failCommentsRead,
-      pr?.prRepo,
-      prNumber,
       setComments,
       setCommentsError,
       stateRequestKey
