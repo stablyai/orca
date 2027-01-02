@@ -202,6 +202,10 @@ if (process.env.STARTONLY) {
     ])
   }
   Object.assign(res, { real, faults: faults(), err: err.slice(0, 400) })
+  if (process.env.PSSWAIT) {
+    await sleep(+process.env.PSSWAIT * 1000)
+    res.pss = roll(pid, real)
+  }
   writeFileSync(`${out}/result.json`, JSON.stringify(res))
   console.log(JSON.stringify(res))
   client.disconnect()
