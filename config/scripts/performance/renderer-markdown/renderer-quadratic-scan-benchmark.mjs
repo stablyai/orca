@@ -218,9 +218,6 @@ compare({
 const { getRepoHeaderSectionEndByRepoId } = await importRenderer(
   'components/sidebar/worktree-list/viewport/worktree-header-section-boundaries.ts'
 )
-const { estimateRenderRowSize } = await importRenderer(
-  'components/sidebar/worktree-list/viewport/virtual-rows.ts'
-)
 
 const headerRowIndexes = new Set(
   Array.from({ length: SIDEBAR_REPOS }, (_, repo) =>
@@ -242,21 +239,13 @@ const sidebarRows = Array.from({ length: SIDEBAR_ROWS }, (_, index) =>
 const headerRepoIds = sidebarRows.filter((row) => row.type === 'header').map((row) => row.repo.id)
 const boundaryArgs = {
   rows: sidebarRows,
-  firstHeaderIndex: 0,
   // What `getSidebarOrderedRepoHeaderIdsByBucket` yields for repos outside any project group.
   sidebarRepoHeaderIdsByBucket: new Map([['ungrouped', headerRepoIds]]),
   repoHeaderBucketByRepoId: new Map(headerRepoIds.map((id) => [id, 'ungrouped']))
 }
 
-// Local boundary comparator uses findIndex and indexOf per header row.
+// Local boundary comparator uses findIndex and indexOf per header row; section ends are row indexes.
 function getRepoHeaderSectionEndByRepoIdBefore(args) {
-  const rowStarts = []
-  let offset = 0
-  for (let index = 0; index < args.rows.length; index += 1) {
-    rowStarts[index] = offset
-    offset += estimateRenderRowSize(args.rows, index, args.firstHeaderIndex, null)
-  }
-  rowStarts[args.rows.length] = offset
   const sectionEndByRepoId = new Map()
   for (let index = 0; index < args.rows.length; index += 1) {
     const row = args.rows[index]
@@ -280,10 +269,7 @@ function getRepoHeaderSectionEndByRepoIdBefore(args) {
         }
       }
     }
-    sectionEndByRepoId.set(
-      repoId,
-      rowStarts[endIndex >= 0 ? endIndex : args.rows.length] ?? rowStarts[args.rows.length] ?? 0
-    )
+    sectionEndByRepoId.set(repoId, endIndex >= 0 ? endIndex : args.rows.length)
   }
   return sectionEndByRepoId
 }
@@ -293,7 +279,7 @@ compare({
   scale: `${SIDEBAR_REPOS} repos x ${SIDEBAR_ROWS} rows`,
   drives: 'production',
   before: repeat(50, () => [...getRepoHeaderSectionEndByRepoIdBefore(boundaryArgs)]),
-  after: repeat(50, () => [...getRepoHeaderSectionEndByRepoId(boundaryArgs)])
+  after: repeat(50, () => [...getRepoHeaderSectionEndByRepoId(boundaryArgs.rows)])
 })
 
 console.log('Renderer quadratic-scan removals\n')

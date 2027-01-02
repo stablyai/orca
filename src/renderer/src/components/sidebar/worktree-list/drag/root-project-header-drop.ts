@@ -1,4 +1,7 @@
-import { measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
+import {
+  createVirtualRowStartLookup,
+  measureSidebarHeaderDragRect
+} from './sidebar-header-drag-geometry'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -116,6 +119,7 @@ export function measureRootProjectHeaderDragRects(
 ) {
   const indexByKey = new Map(keys.map((key, index) => [key, index]))
   const containerRect = container.getBoundingClientRect()
+  const getRowStart = createVirtualRowStartLookup(container)
   return [...container.querySelectorAll<HTMLElement>('[data-root-project-header-key]')]
     .flatMap((element) => {
       if (hostId !== undefined && element.dataset.rootProjectHeaderHost !== hostId) {
@@ -135,7 +139,8 @@ export function measureRootProjectHeaderDragRects(
             element,
             container,
             containerRect,
-            'data-root-project-header-section-end'
+            'data-root-project-header-section-end-row',
+            getRowStart
           )
         }
       ]
