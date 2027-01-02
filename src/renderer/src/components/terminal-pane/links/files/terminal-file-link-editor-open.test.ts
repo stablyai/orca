@@ -50,6 +50,11 @@ it('keeps a chat heading only until a newer link request, even one that opens no
   open('shown.md', beginLinkOpenRequest())
   await drawn.settle()
   expect(armed()).toBe('shown.md')
+  // Waiting for the active pane instead would move the caret under a later click's typing.
+  const shown = useAppStore
+    .getState()
+    .unifiedTabsByWorktree['wt-1'].find((tab) => tab.entityId.endsWith('shown.md'))
+  expect(useAppStore.getState().pendingMarkdownAnchor?.viewStateId).toBe(shown?.id ?? 'no tab')
   beginLinkOpenRequest()
   expect(armed()).toBeUndefined()
 

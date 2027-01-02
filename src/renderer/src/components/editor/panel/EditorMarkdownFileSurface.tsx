@@ -20,6 +20,8 @@ import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMar
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { isGeneratedUntitledMarkdownPath } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -68,16 +70,24 @@ export function EditorMarkdownFileSurface({
   )
   // Why: a heading an agent just wrote is missing from the superseded text; editor links look there right away.
   const awaitingReload = isContentStale && !activeFile.isDirty && armedAnchor?.fromChat === true
-  const pendingAnchor = awaitingReload ? null : armedAnchor
+  const renderedMode = inlineMarkdownRenderState?.renderMode
+  // Why: unlike the rich editor, a preview takes the keyboard with its heading, so behind the pane in use it waits.
+  const isBehindActivePane = useAppStoreFieldsWhen(
+    renderedMode === 'preview' && armedAnchor?.fromChat === true,
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (s) => selectActiveTabForWorktree(s, activeFile.worktreeId)?.id !== viewStateScopeId,
+    false
+  )
+  const isHeld = awaitingReload || isBehindActivePane
+  const pendingAnchor = isHeld ? null : armedAnchor
   const surfaceRef = useRef<HTMLDivElement | null>(null)
-  const dropHeldAnchor = useDropHeldMarkdownAnchor(awaitingReload ? armedAnchor : null, surfaceRef)
+  const dropHeldAnchor = useDropHeldMarkdownAnchor(isHeld ? armedAnchor : null, surfaceRef)
   const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
   const settlePendingAnchor = useCallback(() => {
     if (pendingAnchor) {
       consumePendingMarkdownAnchor(pendingAnchor)
     }
   }, [consumePendingMarkdownAnchor, pendingAnchor])
-  const renderedMode = inlineMarkdownRenderState?.renderMode
   const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
   useEffect(() => {
     // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.

@@ -88,7 +88,8 @@ export function openLinkedFileInEditor(
         armChatLinkHeading({
           fileId: shown.fileId,
           anchor: position.markdownAnchor,
-          fromChat: true
+          fromChat: true,
+          viewStateId: shown.viewStateId
         })
       }
       return
