@@ -63,21 +63,17 @@ function without<T>(
 
 type SavedFocus = Partial<Record<(typeof SESSION_FOCUS_FIELDS)[number], unknown>>
 
-/** The host of the workspace Back leads to: the return target, else the viewed agent's Home. */
-function savedFocusHostId(
-  target: TeammateViewReturnTarget | null,
+function savedHomeHostId(
   home: string | null,
+  target: TeammateViewReturnTarget | null,
   state: TeammateViewFocusState
 ): ExecutionHostId | null {
-  if (target && target.worktreeId !== home) {
-    return target.executionHostId
-  }
   if (!home) {
     return null
   }
   const rows = selectFolderWorkspaces(state)
   // Back to the Home itself saves it on its live share's host, as activation would land it.
-  return target
+  return target?.worktreeId === home
     ? (agentHomeHostId(home, { rows, current: target.executionHostId }) ?? target.executionHostId)
     : agentHomeOwnerHostId(home, { rows })
 }
@@ -114,10 +110,12 @@ function focusSavedForTeammateView(
     returnTarget && !isTeammateViewHostId(returnTarget.executionHostId) ? returnTarget : null
   const home = view ? homeOfPersonWorkspace(view) : null
   const worktreeId = target?.worktreeId ?? home
+  const homeHostId = savedHomeHostId(home, target, state)
   return {
     activeWorktreeId: worktreeId,
     activeWorkspaceKey: target ? target.workspaceKey : home,
-    activeWorkspaceExecutionHostId: savedFocusHostId(target, home, state),
+    activeWorkspaceExecutionHostId:
+      target && target.worktreeId !== home ? target.executionHostId : homeHostId,
     activeRepoId: target?.activeRepoId ?? null,
     activeTabId: ownTabOf(worktreeId)
   }
