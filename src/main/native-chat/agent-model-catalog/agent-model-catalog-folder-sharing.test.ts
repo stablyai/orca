@@ -230,5 +230,6 @@ it('keys live listings by content stamp so another workspace cannot satisfy it',
   expect(fixture.service.peek('a')?.models.map((model) => model.id)).toEqual(['model-a'])
 
   expect(ids(await read('a'))).toEqual(['model-a'])
-  expect(fixture.probes()).toBe(1)
+  expect(ids(await read('b'))).toEqual(['model-b-live'])
+  expect(fixture.service.peek('b')?.fingerprint).toBe(liveFingerprint)
 })

@@ -12,7 +12,7 @@ export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
 export async function hashedFileStamp(
   path: string,
   onBytes?: (bytes: Buffer) => void
-): Promise<unknown | undefined> {
+): Promise<unknown> {
   try {
     const target = await realpath(path)
     const opened = await openLocalRegularFile(target).catch(() => null)
@@ -39,7 +39,8 @@ export async function hashedFileStamp(
       await handle.close().catch(() => undefined)
     }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | undefined)?.code
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
     if (code === 'ENOENT' || code === 'ENOTDIR') {
       return undefined
     }
