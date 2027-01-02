@@ -165,7 +165,7 @@ export class RuntimeFileWatches {
     }
     const initial = await openInitial()
     if (recovering) {
-      callback([{ kind: 'overflow', absolutePath: target.path, resync: true }])
+      callback([{ kind: 'overflow', absolutePath: target.path }])
     }
     return registerRuntimeFileWatcherRelease(
       this.host.getRuntimeId(),

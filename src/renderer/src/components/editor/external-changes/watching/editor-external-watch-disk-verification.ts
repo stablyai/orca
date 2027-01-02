@@ -1,4 +1,6 @@
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { useAppStore } from '@/store'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinPath } from '@/lib/path'
 import {
@@ -192,7 +194,7 @@ function resolveLiveDiskVerification(
   }
   liveDiskVerifyGeneration.delete(fileId)
   const state = useAppStore.getState()
-  const file = state.openFiles.find((candidateFile) => candidateFile.id === fileId)
+  const file = openFileIndex(state.openFiles).get(fileId)
   if (
     !file ||
     !file.isDirty ||
@@ -220,7 +222,7 @@ function scheduleDirtyTabDiskVerification(
     consumeProvenance?: boolean
     resync?: boolean
   } = {}
-): void {
+): Promise<void> {
   const {
     expectedSelfWriteContent = null,
     operationId,
@@ -236,7 +238,7 @@ function scheduleDirtyTabDiskVerification(
     operationId
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
-  void readFileForEchoVerification(target, file, runtimeEnvironmentId)
+  return readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
       const matchesDisk =
         !result.isBinary &&
@@ -285,7 +287,7 @@ export function scheduleEditorChangedOnDiskMark(
       markFileChangedOnDisk(state, file, { connectionId: target.connectionId, origin: 'live' })
       continue
     }
-    scheduleDirtyTabDiskVerification(target, file, { expectedSelfWriteContent })
+    void scheduleDirtyTabDiskVerification(target, file, { expectedSelfWriteContent })
   }
 }
 
@@ -308,6 +310,8 @@ export function verifyLatchedEditorMoveDestinations(
   }
 }
 
+const resyncReads = new PrioritySemaphore(3)
+
 /** `resync`: a watch reconnect check, where a failed read leaves the tab to its guarded save. */
 export function scheduleEditorSelfMoveEchoVerification(
   target: EditorExternalWatchTarget,
@@ -315,17 +319,32 @@ export function scheduleEditorSelfMoveEchoVerification(
   consumeProvenance: boolean,
   resync = false
 ): void {
-  const state = useAppStore.getState()
-  for (const fileId of fileIds) {
-    const file = state.openFiles.find((candidate) => candidate.id === fileId)
-    if (!file || !file.isDirty || file.externalMutation === 'changed') {
-      continue
+  const verify = (fileId: string): Promise<void> | undefined => {
+    const file = openFileIndex(useAppStore.getState().openFiles).get(fileId)
+    if (!file?.isDirty || file.externalMutation === 'changed') {
+      return
     }
-    scheduleDirtyTabDiskVerification(target, file, {
+    const owner = file.runtimeEnvironmentId?.trim() || null
+    const { worktreeId, runtimeEnvironmentId } = target
+    if (resync && (file.worktreeId !== worktreeId || owner !== runtimeEnvironmentId)) {
+      return
+    }
+    return scheduleDirtyTabDiskVerification(target, file, {
       operationId: file.pendingSelfMoveEcho?.operationId,
       consumeProvenance,
       resync
     })
+  }
+  if (resync) {
+    void resyncReads.acquire(0).then(async (release) => {
+      try {
+        await Promise.all(fileIds.map(verify))
+      } finally {
+        release()
+      }
+    })
+  } else {
+    fileIds.forEach(verify)
   }
 }
 

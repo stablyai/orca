@@ -15,9 +15,9 @@ export class FileWatchEventBuffer {
       return
     }
     if (this.overflowed) {
-      const resync = nextEvents.find((event) => event.kind === 'overflow' && event.resync)
-      if (resync) {
-        this.events = [resync]
+      const event = nextEvents[0]
+      if (nextEvents.length === 1 && event.kind === 'overflow' && event.resync) {
+        this.events = [event]
       }
       return
     }

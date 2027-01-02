@@ -136,6 +136,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     forgetCombinedDiffViewBodiesForWorktree(target.worktreeId)
   }
   const state = useAppStore.getState()
+  const dirtyByPath = new Map<string, string[]>()
   const probes: EditTabProbe[] = []
   for (const file of openFilesForWorktree(state.openFiles, target.worktreeId)) {
     if (
@@ -147,16 +148,10 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
       if (resync) {
-        scheduleEditorSelfMoveEchoVerification(
-          {
-            ...target,
-            connectionId: target.connectionId,
-            runtimeEnvironmentId: target.runtimeEnvironmentId ?? null
-          },
-          [file.id],
-          false,
-          true
-        )
+        const key = JSON.stringify([file.filePath, file.externalSshTargetId])
+        const ids = dirtyByPath.get(key) ?? []
+        ids.push(file.id)
+        dirtyByPath.set(key, ids)
       }
       continue
     }
@@ -171,6 +166,12 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       continue
     }
     probes.push(claimEditTabProbe(file, notification))
+  }
+  // Start sibling checks together so they share one read.
+  for (const ids of dirtyByPath.values()) {
+    const { connectionId, runtimeEnvironmentId = null } = target
+    const owner = { ...target, connectionId, runtimeEnvironmentId }
+    scheduleEditorSelfMoveEchoVerification(owner, ids, false, true)
   }
   if (probes.length > 0) {
     void reloadEditTabsUnlessGone(target, probes)
