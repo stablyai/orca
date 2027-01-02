@@ -29,6 +29,8 @@ describe('withMainRowFacts', () => {
         windowView: null,
         held: {
           worktree: 'worktree',
+          publicationEpoch: 'test',
+          snapshotVersion: 1,
           activeGroupId: 'group',
           activeTabId: browser.id,
           activeTabType: 'browser',
