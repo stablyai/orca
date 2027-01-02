@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '../../../program-status/opencode-program-status'
 import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
@@ -129,6 +130,15 @@ export function structuredAgentSessionDisplayCatalog(
   state: StructuredAgentSessionOptionState
 ): AgentSessionOptionCatalog | null {
   const catalog = state.catalog
+  // OpenCode can resume on a different model from the one a new chat starts on.
+  if (
+    catalog?.defaultModelIsCliDefault &&
+    state.defaultsUnsent &&
+    !state.sessionNeverStarted &&
+    isOpenCodeAgent(state.record.agent)
+  ) {
+    return { ...catalog, defaultModelIsCliDefault: undefined }
+  }
   return catalog &&
     state.catalogSource !== 'seed' &&
     state.sessionNeverStarted === true &&
