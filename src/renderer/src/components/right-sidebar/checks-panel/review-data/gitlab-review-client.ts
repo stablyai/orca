@@ -14,12 +14,14 @@ export function isGitLabChecksPanelReview(
 }
 
 export function gitLabMRCommentsToPRComments(
-  comments: GitLabWorkItemDetails['comments'] | undefined
+  comments: GitLabWorkItemDetails['comments'] | undefined,
+  savedResolutions: ReadonlyMap<string, boolean>
 ): PRComment[] {
   return (comments ?? []).map((comment) => {
-    const { reactions: _reactions, ...compatibleComment } = comment
     // Omit open-ended GitLab award names; the shared renderer expects GitHub reaction enums.
-    return compatibleComment
+    const { reactions: _reactions, ...compatibleComment } = comment
+    const isResolved = savedResolutions.get(comment.threadId ?? '')
+    return isResolved === undefined ? compatibleComment : { ...compatibleComment, isResolved }
   })
 }
 
@@ -47,9 +49,20 @@ const inFlightDiscussionResolutions = new Map<
   string,
   { discussionId: string; resolved: boolean; result: Promise<GitLabDiscussionResolveResult> }
 >()
+/** One map per running details read: the discussions saved since it began, which its reply may miss. */
+export const gitLabResolutionsSavedDuringReads = new Set<Map<string, boolean>>()
 const inFlightDiscussionListeners = new Set<() => void>()
 const notifyInFlightDiscussions = (): void => {
   inFlightDiscussionListeners.forEach((listener) => listener())
+}
+
+/** A reply shown while a save is out would undo the change, or keep one that is then refused. */
+export async function gitLabDiscussionResolutionsSettled(): Promise<void> {
+  while (inFlightDiscussionResolutions.size > 0) {
+    await Promise.allSettled(
+      [...inFlightDiscussionResolutions.values()].map(({ result }) => result)
+    )
+  }
 }
 
 export function isGitLabDiscussionResolutionInFlight(discussionId: string): boolean {
@@ -98,7 +111,13 @@ export async function resolveGitLabMRDiscussionForChecks(args: {
   })
   notifyInFlightDiscussions()
   try {
-    return await result
+    const answer = await result
+    if (answer.ok) {
+      for (const saved of gitLabResolutionsSavedDuringReads) {
+        saved.set(args.discussionId, args.resolved)
+      }
+    }
+    return answer
   } finally {
     inFlightDiscussionResolutions.delete(inFlightKey)
     notifyInFlightDiscussions()

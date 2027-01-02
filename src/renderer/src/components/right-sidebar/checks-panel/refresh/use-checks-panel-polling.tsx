@@ -20,7 +20,9 @@ import {
 } from './checks-panel-async-result-key'
 import {
   fetchGitLabMRDetailsForChecks,
-  gitLabMRCommentsToPRComments
+  gitLabDiscussionResolutionsSettled,
+  gitLabMRCommentsToPRComments,
+  gitLabResolutionsSavedDuringReads
 } from '../review-data/gitlab-review-client'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
@@ -256,6 +258,8 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
       if (commitAsCurrent) {
         asyncResultKeyRef.current = requestKey
       }
+      const savedResolutions = new Map<string, boolean>()
+      gitLabResolutionsSavedDuringReads.add(savedResolutions)
       const request = { key: requestKey }
       latestGitLabReadRef.current = request
       const ownsRead = (): boolean =>
@@ -300,6 +304,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
               })
             }
             const details = await read
+            await gitLabDiscussionResolutionsSettled()
             if (!canPublish()) {
               return
             }
@@ -317,7 +322,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
                 )
               : null
             setChecks(result, pipelineCheck)
-            setComments(gitLabMRCommentsToPRComments(details?.comments))
+            setComments(gitLabMRCommentsToPRComments(details?.comments, savedResolutions))
             const signature = policyRef.current.accept(result, pipelineCheck)
             pollIntervalRef.current = nextChecksPollBackoffMs(
               pollIntervalRef.current,
@@ -329,6 +334,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
           }
         },
         () => {
+          gitLabResolutionsSavedDuringReads.delete(savedResolutions)
           if (ownsRead()) {
             setChecksLoading(false)
             setCommentsLoading(false)
