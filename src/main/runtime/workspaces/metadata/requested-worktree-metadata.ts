@@ -11,8 +11,8 @@ export type RequestedWorktreeMetadata = Omit<Partial<WorktreeMeta>, 'pushTarget'
   handedOverBotOwner?: WorkspaceBotOwner
   /** `displayName` is written only while nobody named the workspace. */
   onlyIfNameAutomatic?: boolean
-  /** The branch a review was created from; a link without it belongs to the checked-out branch. */
-  createdReviewBranch?: string
+  /** The branch a review belongs to, as its window knows; else the checked-out branch. */
+  linkedOnBranch?: string
   lineage?: {
     parentWorktree?: string
     /** path: and name: in parentWorktree may name a folder workspace. */

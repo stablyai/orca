@@ -3,7 +3,6 @@ import {
   getHostedReviewPushTargetLookup,
   hostedReviewPushTargetLookupsInFlight
 } from './hosted-review-push-target'
-import { isReviewLinkPersistencePending } from './worktree-meta-persist'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { getActiveExecutionHostIdForWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
@@ -44,10 +43,7 @@ export function createEnsureHostedReviewPushTarget(
       if (currentLookup?.key !== lookup.key) {
         return
       }
-      if (
-        canonicalHostedReviewBranchIdentity(current.branch) !== initiatingBranch ||
-        isReviewLinkPersistencePending(worktreeId, executionHostId)
-      ) {
+      if (canonicalHostedReviewBranchIdentity(current.branch) !== initiatingBranch) {
         return
       }
       // Why: restore the review head push target so push/status stay aligned after metadata loss.

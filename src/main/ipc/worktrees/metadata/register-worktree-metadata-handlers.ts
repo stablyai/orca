@@ -3,10 +3,7 @@ import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '#shared/worktree/metadata/display-name-provenance'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -23,16 +20,7 @@ import { readBranchRenameFailureOutputForDisplay } from '../../../agent-hooks/fi
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
-import {
-  hostWorktreeTarget,
-  type HostWorktreeTarget
-} from '#shared/worktree/host-qualified-identity'
-import { linksNewHostedReview } from '#shared/worktree/hosted-review/hosted-review-links'
-import { readCurrentBranch } from '../../../git/worktrees/checkout/branch-switch-target'
-import type { Store } from '../../../persistence/loading-store/store'
-import { reviewLinkUpdates } from '../../../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
-import { invalidateWorktreeCatalogHeadsForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { readWorktreeGitUnlessWslStopped } from '../../filesystem/source-control/wsl-gated-worktree-git-read'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,
@@ -41,34 +29,6 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
-
-/** Adds the checked-out branch to a link just saved, unless the link or workspace changed since. */
-async function saveReviewLinkBranch(
-  store: Store,
-  target: HostWorktreeTarget,
-  linked: WorktreeMeta,
-  pushTarget: WorktreeMeta['pushTarget']
-): Promise<WorktreeMeta | null> {
-  const branch = await readWorktreeGitUnlessWslStopped(
-    store,
-    parseWorktreeId(target.id).worktreePath,
-    false,
-    readCurrentBranch
-  ).catch(() => null)
-  const current = store.peekWorktreeMetaForHost(target.id, target.hostId)
-  if (
-    !current ||
-    !branch ||
-    current.instanceId !== linked.instanceId ||
-    current.reviewLinkBranch ||
-    linksNewHostedReview(linked, current) ||
-    isWslMoveWorkspaceBlocked(store, target.id)
-  ) {
-    return current ?? null
-  }
-  const link = { ...current, linkedItems: undefined, pushTarget }
-  return store.setWorktreeMeta(target, reviewLinkUpdates(current, link, branch))
-}
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
@@ -124,20 +84,11 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
-      const existing = store.peekWorktreeMetaForHost(target.id, target.hostId)
-      const namedBranch =
-        sanitizedUpdates.pushTarget?.localBranchName ?? sanitizedUpdates.reviewLinkBranch
       const previousIsPinned =
-        sanitizedUpdates.isPinned !== undefined ? (existing?.isPinned ?? false) : undefined
-      const meta = store.setWorktreeMeta(target, {
-        ...sanitizedUpdates,
-        ...reviewLinkUpdates(existing ?? {}, sanitizedUpdates, namedBranch)
-      })
-      const linksReview = linksNewHostedReview(meta, existing)
-      if (linksReview) {
-        // A cached listing can still name the previous branch and would clear this link.
-        invalidateWorktreeCatalogHeadsForRepo(getRepoIdFromWorktreeId(args.worktreeId))
-      }
+        sanitizedUpdates.isPinned !== undefined
+          ? (store.peekWorktreeMetaForHost(target.id, target.hostId)?.isPinned ?? false)
+          : undefined
+      const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
           worktreeId: args.worktreeId,
@@ -167,9 +118,7 @@ export function registerWorktreeMetadataHandlers(
           getRepoIdFromWorktreeId(args.worktreeId)
         )
       }
-      return linksReview && !namedBranch && target.hostId === LOCAL_EXECUTION_HOST_ID
-        ? saveReviewLinkBranch(store, target, meta, sanitizedUpdates.pushTarget)
-        : meta
+      return meta
     }
   )
 

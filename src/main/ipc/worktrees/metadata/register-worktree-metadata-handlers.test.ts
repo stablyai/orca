@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,9 +37,9 @@ afterEach(async () => {
   await removeTree(testState.dir)
 })
 
-function setup(path = repo.path) {
+function setup() {
   const store = createStore()
-  store.addRepo({ ...repo, path })
+  store.addRepo(repo)
   const runtime = new OrcaRuntimeService(store)
   const desktopNotifications: string[] = []
   runtime.parts.window.setNotifier(
@@ -120,33 +119,4 @@ it('checks pin transitions against the target host copy for shared repo ids', ()
   updateMeta({ worktreeId, executionHostId: 'ssh:box', updates: { isPinned: true } })
   expect(store.peekWorktreeMetaForHost(worktreeId, 'ssh:box')?.isPinned).toBe(true)
   expect(clientEvents).toEqual([{ type: 'worktreesChanged', repoId: 'repo-1' }])
-})
-
-it('saves a review with the checked-out branch, unless a later save or a new workspace took over', async () => {
-  const path = join(testState.dir, 'checkout')
-  execFileSync('git', ['init', '-q', '-b', 'topic', path])
-  const { store, updateMeta } = setup(path)
-  const target = hostWorktreeTarget({ id: `repo-1::${path}`, hostId: 'local' })
-  const save = (updates: Partial<WorktreeMeta>) =>
-    updateMeta({ worktreeId: target.id, executionHostId: 'local', updates })
-  const pushTarget = { remoteName: 'origin', branchName: 'theirs' }
-  const saved = () => store.peekWorktreeMetaForHost(target.id, 'local')
-
-  await save({ linkedPR: 1, pushTarget })
-  expect(saved()).toMatchObject({
-    linkedPR: 1,
-    reviewLinkBranch: 'topic',
-    pushTarget: { ...pushTarget, localBranchName: 'topic' }
-  })
-
-  const byHand = save({ linkedPR: 2 })
-  const created = save({ linkedPR: 3, reviewLinkBranch: 'created' })
-  await Promise.all([byHand, created])
-  expect(saved()).toMatchObject({ linkedPR: 3, reviewLinkBranch: 'created' })
-
-  const late = save({ linkedPR: 4, pushTarget, comment: 'removed workspace' })
-  store.setWorktreeMeta(target, { replaceExisting: true, instanceId: 'recreated' })
-  await late
-  expect(saved()).toMatchObject({ instanceId: 'recreated', linkedPR: null, comment: '' })
-  expect(saved()?.pushTarget).toBeUndefined()
 })

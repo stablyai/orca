@@ -38,7 +38,6 @@ import {
 import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import { pickWorkspaceAttachmentFields } from '#shared/workspace-attachments/workspace-attachment-legacy'
-import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
@@ -60,8 +59,8 @@ export type RuntimeManagedWorktreeMetadataPorts = {
 export async function updateRuntimeManagedWorktreeMetadata(args: {
   selector: string
   updates: RequestedWorktreeMetadata
-  /** The branch a linked review belongs to; null when detached or unreadable. */
-  reviewBranch?: string | null
+  /** Read from Git when the listed branch may be out of date; null when detached or unreadable. */
+  currentBranch?: string | null
   store: RuntimeStore
   ports: RuntimeManagedWorktreeMetadataPorts
 }): Promise<Worktree> {
@@ -114,7 +113,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (clearBaseRef) {
     persisted.baseRef = undefined
   }
-  Object.assign(persisted, reviewLinkUpdates(worktree, metaUpdates, args.reviewBranch))
+  Object.assign(persisted, reviewLinkUpdates(worktree, metaUpdates, args.currentBranch))
   // Checked just before each write, with no await between, so nothing moves it in between.
   const assertParentUnchanged = (): void => {
     if (
@@ -217,34 +216,28 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
 }
 
 /** Saves the branch a review is linked on, and drops a push target left from the previous branch. */
-export function reviewLinkUpdates(
-  existing: Partial<WorktreeMeta>,
+function reviewLinkUpdates(
+  worktree: ResolvedWorktree,
   requested: RequestedWorktreeMetadata,
-  branch: string | null | undefined
+  currentBranch: string | null | undefined
 ): Partial<WorktreeMeta> {
-  const links = normalizeWorkspaceAttachmentUpdate(existing, {
+  const links = normalizeWorkspaceAttachmentUpdate(worktree, {
     ...requested,
     pushTarget: undefined,
     baseRef: undefined
   })
   // Adding an issue re-sends the unchanged link; that must not hide the switch.
   const relinks = requested.linkedItemsSelectionChanged !== false && hasHostedReviewLink(requested)
-  const linksNew = linksNewHostedReview(links, existing)
-  const ownedTarget =
-    requested.pushTarget && branch
-      ? { pushTarget: pushTargetWithLocalBranch(requested.pushTarget, branch) }
-      : {}
-  if (!relinks && !linksNew) {
-    return ownedTarget
+  if (!relinks && !linksNewHostedReview(links, worktree)) {
+    return {}
   }
-  if (!branch) {
-    // Without a branch to own it, a new link's target could send Push to the wrong review.
-    return linksNew && requested.pushTarget ? { pushTarget: undefined } : {}
-  }
-  const dropsTarget = requested.pushTarget === undefined && belongsToAnotherBranch(existing, branch)
+  const dropsTarget =
+    requested.pushTarget === undefined &&
+    belongsToAnotherBranch(worktree, currentBranch ?? worktree.branch)
   return {
-    reviewLinkBranch: canonicalHostedReviewBranchIdentity(branch),
-    ...ownedTarget,
+    ...(currentBranch
+      ? { reviewLinkBranch: canonicalHostedReviewBranchIdentity(currentBranch) }
+      : {}),
     ...(dropsTarget ? { pushTarget: undefined } : {}),
     // The store restores the target unless the update names the review it selects.
     ...(dropsTarget && requested.linkedItems

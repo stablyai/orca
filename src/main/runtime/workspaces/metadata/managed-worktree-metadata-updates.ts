@@ -16,6 +16,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runtime-options'
+import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import { hasHostedReviewLink } from '#shared/worktree/hosted-review/hosted-review-links'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 
@@ -47,7 +48,7 @@ export class ManagedWorktreeMetadataUpdates {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const { createdReviewBranch, ...updates } = ownsHostReadMarks(writer)
+    const { linkedOnBranch, ...updates } = ownsHostReadMarks(writer)
       ? requested
       : { ...requested, isUnread: undefined }
     // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
@@ -80,22 +81,28 @@ export class ManagedWorktreeMetadataUpdates {
       this.host.notifyFolderWorkspaceChanged()
       return this.ports.showWorktree(worktreeSelector)
     }
-    const namedBranch = updates.pushTarget?.localBranchName
-    let reviewBranch = namedBranch ?? createdReviewBranch ?? null
-    if (
-      !namedBranch &&
-      (updates.pushTarget ||
-        hasHostedReviewLink(updates) ||
-        updates.linkedItems?.some((item) => item.type !== 'issue'))
+    let nextUpdates = updates
+    let currentBranch: string | null = null
+    if (updates.pushTarget && !updates.pushTarget.localBranchName) {
+      currentBranch = await this.readCurrentBranch(worktreeSelector)
+      if (currentBranch) {
+        nextUpdates = {
+          ...updates,
+          pushTarget: pushTargetWithLocalBranch(updates.pushTarget, currentBranch)
+        }
+      }
+    } else if (
+      updates.pushTarget == null &&
+      (hasHostedReviewLink(updates) || updates.linkedItems?.some((item) => item.type !== 'issue'))
     ) {
-      // The listed branch can predate a checkout; a created review reads too, to keep save order.
+      // The listed branch can predate a terminal checkout. Read even when named, to keep save order.
       const checkedOut = await this.readCurrentBranch(worktreeSelector)
-      reviewBranch ??= checkedOut
+      currentBranch = linkedOnBranch ?? checkedOut
     }
     return updateRuntimeManagedWorktreeMetadata({
       selector: worktreeSelector,
-      updates,
-      reviewBranch,
+      updates: nextUpdates,
+      currentBranch,
       store: this.store,
       ports: this.ports
     })

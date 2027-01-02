@@ -1,10 +1,8 @@
 import type { Worktree } from '#shared/worktree/types'
 import {
   branchHostedReviewOwner,
-  savedHostedReviewOwner,
   type HostedReviewOwner
 } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
-import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import {
   deleteCopyTombstones,
   moveCopyTombstones,
@@ -27,12 +25,9 @@ export function observeDetachedHostedReviewOwner(
 ): HostedReviewOwner | undefined {
   const key = reviewClearTombstoneKey(worktreeId, copyOwner)
   const remembered = detachedOwnersByCopy.get(key)
-  const shown = branchHostedReviewOwner(worktree.branch, worktree)
-  // A new head on the same branch is no switch, so the saved owner alone must not clear it.
-  const switches = canonicalHostedReviewBranchIdentity(nextBranch) !== shown.branch
   const owner =
     worktree.branch !== ''
-      ? (switches && savedHostedReviewOwner(worktree)) || shown
+      ? branchHostedReviewOwner(worktree.branch, worktree)
       : remembered?.instanceId === worktree.instanceId
         ? remembered?.owner
         : undefined

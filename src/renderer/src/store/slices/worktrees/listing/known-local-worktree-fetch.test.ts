@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -37,9 +39,7 @@ function windowWith(
   listDetected?: () => Promise<DetectedWorktreeListResult>
 ) {
   const listKnownLocal = vi.fn(known)
-  const updateMeta = vi.fn(
-    async (_args: { updates: Partial<Worktree> }): Promise<Worktree | null | void> => {}
-  )
+  const updateMeta = vi.fn(async (_args: { updates: Partial<Worktree> }): Promise<void> => {})
   vi.stubGlobal('window', {
     ...globalThis.window,
     api: { worktrees: { listKnownLocal, listDetected, updateMeta } }
@@ -155,124 +155,181 @@ it('keeps a review linked beside the push target of the branch checked out befor
   expect(saved.linkedPR).toBe(99)
 })
 
-// A terminal checkout reaches Git before the window, which still shows the old branch.
-it.each([
-  ['the window catches up', 'catches-up', false],
-  ['a restart', 'restarts', true]
-])(
-  'keeps a review linked before the window saw its branch once %s',
-  async (_when, name, restart) => {
-    const now = { branch: 'refs/heads/new', head: 'bbb' }
-    const id = `${repoId}::/repo1/${name}`
-    let saved = detected(name, { branch: 'refs/heads/old', head: 'aaa' })
-    const open = () =>
-      windowWith(
-        async () => [listing([saved])],
-        async () => listing([saved], { authoritative: true })
-      )
-    let view = open()
-    // The host stamps the checked-out branch on a link that names none.
+/** Git has `branch` checked out; the window's row and the saved row start on `old`. */
+async function laggingWindow(name: string, before: Partial<Worktree> = {}, branch = 'new') {
+  const id = `${repoId}::/repo1/${name}`
+  let disk = detected(name, { branch: 'refs/heads/old', head: 'aaa', ...before })
+  let checkedOut = branch
+  const scan = () => ({ ...disk, branch: `refs/heads/${checkedOut}`, head: checkedOut })
+  const open = async () => {
+    const view = windowWith(
+      async () => [listing([disk])],
+      async () => listing([scan()], { authoritative: true })
+    )
     view.updateMeta.mockImplementation(async ({ updates }) => {
-      saved = { ...saved, reviewLinkBranch: 'new', ...updates }
-      return saved
+      disk = { ...disk, ...normalizeWorkspaceAttachmentUpdate(disk, updates) }
     })
+    const history = vi.fn(async (): Promise<unknown> => headOn(branch))
+    Object.assign(window.api, { git: { history } })
     await view.show()
-    const linkedItems = [{ provider: 'gitlab' as const, type: 'mr' as const, number: 12 }]
-    await view.store
-      .getState()
-      .updateWorktreeMeta(id, { linkedItems }, { suppressHostedReviewRefresh: true })
-    expect(saved.linkedGitLabMR).toBe(12)
-    saved = { ...saved, ...now }
-    if (restart) {
-      view = open()
-      await view.show()
+    return { ...view, history }
+  }
+  const view = await open()
+  view.check([disk], view.rows())
+  type Edit = Parameters<ReturnType<typeof view.store.getState>['updateWorktreeMeta']>
+  return {
+    id,
+    view,
+    open,
+    disk: () => disk,
+    link: (updates: Edit[1], options: Edit[2] = {}) =>
+      view.store
+        .getState()
+        .updateWorktreeMeta(id, updates, { ...options, suppressHostedReviewRefresh: true }),
+    gitSays: async (on: string, shownIn = view) => {
+      checkedOut = on
+      disk = scan()
+      const now = { branch: disk.branch, head: on }
+      shownIn.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+      await settled()
     }
-    view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
-    await new Promise((resolve) => setImmediate(resolve))
-    expect(view.rows()?.[0]).toMatchObject({ ...now, linkedGitLabMR: 12 })
-    expect(saved.linkedGitLabMR).toBe(12)
+  }
+}
+const settled = () => new Promise((resolve) => setImmediate(resolve))
+const headOn = (branch: string) => ({
+  currentRef: { id: `refs/heads/${branch}`, name: branch, category: 'branches', revision: branch }
+})
+const oldReview = {
+  linkedPR: 1,
+  reviewLinkBranch: 'old',
+  pushTarget: { remoteName: 'origin', branchName: 'one', localBranchName: 'old' }
+}
+
+it.each([
+  ['github', 'pr', 'linkedPR'],
+  ['gitlab', 'mr', 'linkedGitLabMR'],
+  ['bitbucket', 'pr', 'linkedBitbucketPR'],
+  ['azure-devops', 'pr', 'linkedAzureDevOpsPR'],
+  ['gitea', 'pr', 'linkedGiteaPR']
+] as const)(
+  'keeps a %s review linked before the window saw its branch, live and after a restart',
+  async (provider, type, slot) => {
+    const old = { provider: 'github' as const, type: 'pr' as const, number: 1 }
+    const lag = await laggingWindow(`lag-${provider}`, oldReview)
+    await lag.link({ linkedItems: [old, { provider, type, number: 12 }] })
+    await lag.gitSays('new')
+    const kept = { [slot]: 12, reviewLinkBranch: 'new', pushTarget: undefined }
+    expect(lag.view.rows()?.[0]).toMatchObject({ branch: 'refs/heads/new', ...kept })
+    expect(lag.disk()).toMatchObject(kept)
+    const reopened = await lag.open()
+    await lag.gitSays('new', reopened)
+    expect(reopened.rows()?.[0]).toMatchObject(kept)
+    await lag.gitSays('other', reopened)
+    expect(lag.disk()[slot]).toBeNull()
   }
 )
 
-/** PR 1 is linked on the branch shown; the save of PR 2 waits for `answer`. */
-async function linkWhileSaving(name: string, shownBranch: string) {
-  const id = `${repoId}::/repo1/${name}`
-  const row = detected(name, {
-    branch: `refs/heads/${shownBranch}`,
-    linkedPR: 1,
-    reviewLinkBranch: shownBranch
+it('saves the looked-up push target for the branch Git has', async () => {
+  const lag = await laggingWindow('lag-target')
+  const pushTarget = { remoteName: 'origin', branchName: 'two' }
+  Object.assign(window.api.worktrees, { resolvePrBase: async () => ({ pushTarget }) })
+  await lag.link({ linkedPR: 2 })
+  await lag.gitSays('new')
+  expect(lag.disk()).toMatchObject({
+    linkedPR: 2,
+    pushTarget: { ...pushTarget, localBranchName: 'new' }
   })
-  const view = windowWith(async () => [listing([row])])
-  let answer!: (saved: Worktree | null) => void
-  view.updateMeta.mockImplementation(({ updates }) =>
-    updates.linkedPR === 2 ? new Promise((resolve) => (answer = resolve)) : Promise.resolve()
-  )
-  await view.show()
-  view.check([row], view.rows())
-  const { updateWorktreeMeta } = view.store.getState()
-  const edit = (updates: Partial<Worktree>) =>
-    updateWorktreeMeta(id, updates, { suppressHostedReviewRefresh: true })
-  const link = () =>
-    edit({
-      linkedPR: 2,
-      displayName: 'Named',
-      comment: 'first',
-      pushTarget: { remoteName: 'origin', branchName: 'two' }
-    })
-  const saved = { ...row, linkedPR: 2, reviewLinkBranch: 'new' }
-  return { id, view, edit, link, saved, answer: (reply: Worktree | null) => answer(reply) }
-}
+})
 
-it('never saves the push target of the review a link being saved replaces', async () => {
-  const { id, view, link, saved, answer } = await linkWhileSaving('restoring', 'new')
+it.each([
+  ['fails', () => Promise.reject(new Error('stopped distro'))],
+  ['never answers', () => new Promise<never>(() => {})],
+  ['has no branch checked out', async () => ({ currentRef: { id: 'abc', category: 'commits' } })]
+])('links for the branch shown when Git %s, and lets go after a switch', async (why, read) => {
+  const lag = await laggingWindow(`lag-${why}`)
+  lag.view.history.mockImplementation(read)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const linking = lag.link({ linkedGitLabMR: 12 })
+  await vi.advanceTimersByTimeAsync(1_000)
+  await linking
+  vi.useRealTimers()
+  expect(lag.disk()).toMatchObject({ linkedGitLabMR: 12, reviewLinkBranch: 'old' })
+  await lag.gitSays('new')
+  expect(lag.disk().linkedGitLabMR).toBeNull()
+})
+
+it('gives a link to the branch Git named when another switch lands during the read', async () => {
+  const lag = await laggingWindow('lag-switch')
+  let answer!: (value: unknown) => void
+  lag.view.history.mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+  const linking = lag.link({ linkedGitLabMR: 12 })
+  await lag.gitSays('third')
+  answer(headOn('new'))
+  await linking
+  expect(lag.view.rows()?.[0]?.branch).toBe('refs/heads/third')
+  expect(lag.disk().reviewLinkBranch).toBe('new')
+  await lag.gitSays('third')
+  await vi.waitFor(() => expect(lag.disk().linkedGitLabMR).toBeNull())
+})
+
+it('never saves the push target of a replaced review beside the new one', async () => {
+  const lag = await laggingWindow('lag-restore', { linkedGitLabMR: 1, reviewLinkBranch: 'old' })
   let found!: (base: unknown) => void
-  Object.assign(window.api.worktrees, {
-    resolvePrBase: () => new Promise((resolve) => (found = resolve))
-  })
-  const restoring = view.store.getState().ensureHostedReviewPushTarget(id)
-  const linking = link()
+  Object.assign(window.api.worktrees, { resolveMrBase: () => new Promise((r) => (found = r)) })
+  const restoring = lag.view.store.getState().ensureHostedReviewPushTarget(lag.id)
+  const linking = lag.link({ linkedGitLabMR: 2 })
   found({ pushTarget: { remoteName: 'origin', branchName: 'one' } })
   await restoring
-  expect(view.updateMeta).toHaveBeenCalledTimes(1)
-  answer(saved)
   await linking
-  expect(view.rows()?.[0]).toMatchObject({ linkedPR: 2, reviewLinkBranch: 'new' })
+  await settled()
+  expect(lag.disk()).toMatchObject({ linkedGitLabMR: 2, reviewLinkBranch: 'new' })
+  expect(lag.disk().pushTarget).toBeUndefined()
 })
 
-it('keeps a link whose save was running when the window saw the branch switch', async () => {
-  const { id, view, link, saved, answer } = await linkWhileSaving('switching', 'old')
-  const linking = link()
-  const now = { branch: 'refs/heads/new', head: 'bbb' }
-  view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
-  await new Promise((resolve) => setImmediate(resolve))
-  // Saving the clear would remove the new link, already on disk.
-  expect(view.updateMeta).toHaveBeenCalledTimes(1)
-  answer(saved)
-  await linking
-  expect(view.rows()?.[0]).toMatchObject({ ...now, linkedPR: 2, reviewLinkBranch: 'new' })
+it('leaves a created review with the branch it was created from', async () => {
+  const lag = await laggingWindow('lag-created')
+  await lag.gitSays('new')
+  await lag.link({ linkedGitLabMR: 5 }, { reviewBranch: 'old' })
+  expect(lag.disk().reviewLinkBranch).toBe('old')
+  await lag.gitSays('new')
+  await vi.waitFor(() => expect(lag.disk().linkedGitLabMR).toBeNull())
 })
 
-it('shows a name and comment before their link is saved, and never over newer ones', async () => {
-  const { view, edit, link, saved, answer } = await linkWhileSaving('naming', 'new')
-  const linking = link()
-  expect(view.rows()?.[0]).toMatchObject({ displayName: 'Named', comment: 'first', linkedPR: 1 })
-  await edit({ comment: 'second' })
-  answer(saved)
-  await linking
-  expect(view.rows()?.[0]).toMatchObject({ comment: 'second', linkedPR: 2 })
-})
-
-it('reports a link the host refused and shows what was saved before', async () => {
-  const { view, link, answer } = await linkWhileSaving('refused', 'new')
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-  const before = view.rows()?.[0]
-  const linking = link()
-  answer(null)
-  expect(await linking).toMatchObject({ ok: false })
-  expect(view.rows()?.[0]).toMatchObject({
-    displayName: before?.displayName,
-    comment: before?.comment,
-    linkedPR: 1
+// In the other order, the paired computer would end without the new link.
+it('clears the old review on a paired computer before it saves the new link', async () => {
+  const id = `${repoId}::/repo1/paired`
+  const hostId = 'runtime:paired' as const
+  const saves: unknown[] = []
+  const status = {
+    runtimeId: 'paired',
+    runtimeProtocolVersion: 3,
+    minCompatibleRuntimeClientVersion: 2,
+    capabilities: RUNTIME_CAPABILITIES
+  }
+  const call = async ({ method, params }: { method: string; params: unknown }) => {
+    if (method === 'worktree.set') {
+      saves.push(params)
+    }
+    const result = method === 'status.get' ? status : method === 'git.history' ? headOn('new') : {}
+    return { id: '1', ok: true, _meta: { runtimeId: 'paired' }, result }
+  }
+  vi.stubGlobal('window', { ...globalThis.window, api: { runtimeEnvironments: { call } } })
+  const store = createTestStore()
+  const row = detected('paired', { hostId, branch: 'refs/heads/old', head: 'aaa', ...oldReview })
+  seedStore(store, {
+    repos: [{ ...TEST_REPO, executionHostId: hostId }],
+    worktreesByRepo: { [repoId]: [row] }
+  })
+  await store
+    .getState()
+    .updateWorktreeMeta(id, { linkedGitLabMR: 12 }, { suppressHostedReviewRefresh: true })
+  await settled()
+  expect(saves[0]).toMatchObject({ linkedPR: null, pushTarget: null })
+  expect(saves[1]).toMatchObject({ linkedGitLabMR: 12, linkedOnBranch: 'new' })
+  expect(selectWorktreesByRepo(store.getState())[repoId]?.[0]).toMatchObject({
+    branch: 'refs/heads/new',
+    linkedGitLabMR: 12,
+    reviewLinkBranch: 'new'
   })
 })
 

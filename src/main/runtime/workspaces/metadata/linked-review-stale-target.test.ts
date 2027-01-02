@@ -44,11 +44,11 @@ it.each([
     'old',
     {
       linkedPR: 99,
-      createdReviewBranch: 'old',
-      pushTarget: { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }
+      linkedOnBranch: 'old'
     }
   ]
 ])('linking a review %s', async (_case, checkedOut, savedFor, request) => {
+  const linkedOn = 'linkedOnBranch' in request ? request.linkedOnBranch : checkedOut
   const path = mkdtempSync(join(tmpdir(), 'orca-linked-review-'))
   try {
     execFileSync('git', ['init', '-q', '-b', checkedOut, path])
@@ -113,8 +113,8 @@ it.each([
     expect(rows[id]?.linkedPR).toBe(99)
     expect(rows[id]?.pushTarget?.localBranchName).toBe(savedFor)
     // Without it, a switch made while Orca is closed would push into this review.
-    const owner = 'pushTarget' in request ? request.pushTarget?.localBranchName : checkedOut
-    expect(rows[id]?.reviewLinkBranch).toBe(owner)
+    // A named push target already says whose the review is.
+    expect(rows[id]?.reviewLinkBranch).toBe('pushTarget' in request ? undefined : linkedOn)
     const savedTarget = rows[id]?.pushTarget
     if (savedTarget && savedFor !== checkedOut) {
       await expect(assertBranchOwnsPushTarget(path, savedTarget)).rejects.toThrow(/belongs to/)

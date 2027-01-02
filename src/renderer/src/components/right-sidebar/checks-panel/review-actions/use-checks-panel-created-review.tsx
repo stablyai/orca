@@ -57,11 +57,10 @@ export function useChecksPanelCreatedReview({
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(
-            activeWorktreeId,
-            { ...createdLink.worktree, reviewLinkBranch: branch },
-            { executionHostId: activeWorktreeHostId }
-          )
+          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            executionHostId: activeWorktreeHostId,
+            reviewBranch: branch
+          })
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
