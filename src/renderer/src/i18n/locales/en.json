@@ -38338,5 +38338,12 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…"
+  },
+  "announcements": {
+    "dismiss": "Dismiss",
+    "open": "See what’s new",
+    "back": "Back",
+    "next": "Next",
+    "gotIt": "Got it"
   }
 }

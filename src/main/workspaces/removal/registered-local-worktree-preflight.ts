@@ -52,7 +52,6 @@ import {
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from './symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
-import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
   assertNoNestedRegisteredWorktree,
@@ -262,10 +261,6 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     )
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
-    // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-    if (!guard.markerOptions.forbidAnyMarker) {
-      await ensureCheckoutDeletable(canonicalWorktreePath)
-    }
   } catch (error) {
     throw removalPreflightError(error, canonicalWorktreePath, {
       force,

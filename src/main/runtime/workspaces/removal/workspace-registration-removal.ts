@@ -28,8 +28,7 @@ import {
 } from '../../../workspaces/removal/folder-workspace-archive-hook'
 import {
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree,
-  ensureCompanionsDeletable
+  cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
@@ -201,7 +200,6 @@ export async function removeOrphanOrFolderWorktree({
     ...(keepCompanionChanges ? { afterArchive: assertCompanionsClean } : {}),
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
-  await ensureCompanionsDeletable(existingMeta)
   // Without --run-hooks, look at the folder only to warn, and never start its stopped WSL distro for that.
   const archiveSkipped =
     !archive.runHooks &&

@@ -92,7 +92,7 @@ export function finishRuntimeLocalWorktreeRemoval(
             args.force,
             getRepoExecutionHostId(args.repo),
             args.allowUnverifiedPtyStop,
-            { checkForcedChanges: args.keepCompanionChanges }
+            args.keepCompanionChanges
           )
           await beforeCheckoutDelete?.()
         },

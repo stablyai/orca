@@ -38,7 +38,6 @@ import {
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
 import * as worktreeRemovalSafety from '../../../workspaces/removal/worktree-removal-safety'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../../workspaces/removal/worktree-trash'
@@ -178,39 +177,6 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(worktreePath)).toBe(true)
     expect(await isRegistered(worktreePath)).toBe(true)
   })
-
-  // Git alone deletes the other files and forgets the worktree before it reports the blocked folder.
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'deletes nothing while a folder inside the checkout is protected',
-    async () => {
-      const blocked = join(worktreePath, 'data', 'db')
-      await mkdir(blocked, { recursive: true })
-      await writeFile(join(blocked, 'rows'), 'x')
-      await writeFile(join(worktreePath, 'notes.txt'), 'unsaved')
-      const deleteWorktree = async () => {
-        const row = (await listWorktreesStrict(repoPath)).find((entry) => !entry.isMainWorktree)
-        await prepareRegisteredLocalWorktreeRemoval({
-          repo: { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
-          registeredWorktree: row!,
-          force: true,
-          localOptions: {},
-          hasLocalOptions: false,
-          linkedPaths: []
-        })
-        await removeWorktree(repoPath, worktreePath, true)
-      }
-      await chmod(blocked, 0o555)
-      try {
-        await expect(deleteWorktree()).rejects.toThrow(blocked)
-        expect(await readFile(join(worktreePath, 'notes.txt'), 'utf8')).toBe('unsaved')
-        expect(await isRegistered(worktreePath)).toBe(true)
-      } finally {
-        await chmod(blocked, 0o755)
-      }
-      await deleteWorktree()
-      expect(existsSync(worktreePath)).toBe(false)
-    }
-  )
 
   it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
     await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
