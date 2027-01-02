@@ -13,6 +13,7 @@ import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
+import { installMonacoTagAutoClose } from './monaco-tag-auto-close'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
   installMonacoViewStateTracking,
@@ -190,6 +191,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         setEditorCursorLine: passiveMirror ? ignoreCursorLine : setEditorCursorLine
       })
 
+      const tagAutoCloseSub = installMonacoTagAutoClose(
+        editorInstance,
+        () => passiveMirror || readOnlyRef.current
+      )
+
       const gutterMouseDownSub = editorInstance.onMouseDown((e) => {
         if (
           e.event.rightButton &&
@@ -210,6 +216,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         cursorPositionSub.dispose()
         scrollStateSub.dispose()
         gutterMouseDownSub.dispose()
+        tagAutoCloseSub.dispose()
         disposeInputBindings()
         autoHeightSub?.dispose()
         if (autoHeightFrame !== null) {

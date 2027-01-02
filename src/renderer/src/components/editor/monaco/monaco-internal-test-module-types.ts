@@ -10,6 +10,12 @@ declare module 'monaco-editor/esm/vs/language/typescript/tsWorker.js' {
         inlayHintsOptions: Record<string, unknown>
       }
     )
+    protected _languageService: {
+      getJsxClosingTagAtPosition(
+        fileName: string,
+        position: number
+      ): { newText: string } | undefined
+    }
     getScriptKind(fileName: string): number
     getQuickInfoAtPosition(
       fileName: string,
