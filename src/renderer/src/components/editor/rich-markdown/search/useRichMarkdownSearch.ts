@@ -231,8 +231,10 @@ export function useRichMarkdownSearch({
       const followReload: ((position: number) => number) | undefined =
         transaction.getMeta('followPosition')
       setActivePosition((current) => {
+        // Keep a position whose match is broken for now; retyping or undo brings it back.
         const start =
-          activeMatch && searchDocument === transaction.before ? activeMatch.from + 1 : current
+          current ||
+          (activeMatch && searchDocument === transaction.before ? activeMatch.from + 1 : 0)
         return appendedTransactions.reduce(
           (position, appended) => appended.mapping.map(position, -1),
           followReload?.(start) ?? transaction.mapping.map(start, -1)
