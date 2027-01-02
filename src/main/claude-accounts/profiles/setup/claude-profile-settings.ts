@@ -20,7 +20,6 @@ import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profi
 import { privateProfileFiles } from './claude-profile-sharing'
 import {
   digestSettings,
-  digestValue,
   isSyncedKey,
   legacyEnvDigests,
   pendingSyncRecord,
@@ -38,6 +37,12 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import {
+  digestSettingEntries,
+  digestValue,
+  isEntrySetting,
+  mergeSettingEntries
+} from './claude-profile-setting-entries'
 import { isBlankFileContent } from '#shared/file-content/blank-file-content'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
@@ -108,6 +113,13 @@ function mergeSettings(
         settings.mcpServers = servers
       } else {
         delete settings.mcpServers
+      }
+    } else if (isEntrySetting(key) && lastSync.kind === 'present') {
+      const merged = mergeSettingEntries(key, defaults[key], current.value[key], lastSync.value)
+      if (merged === undefined) {
+        delete settings[key]
+      } else {
+        settings[key] = merged
       }
     } else if (Object.hasOwn(defaults, key)) {
       settings[key] = defaults[key]
@@ -216,7 +228,8 @@ export async function syncClaudeProfileSettings(
   }
   const copied = tracked ? last.copied : last
   const digests = digestSettings(defaults)
-  const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
+  const next: Record<string, unknown> =
+    mode === 'resume' ? { ...previous } : { ...digests, ...digestSettingEntries(defaults) }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned:
     | { read: string; before: Record<string, unknown> | null; settings: Record<string, unknown> }

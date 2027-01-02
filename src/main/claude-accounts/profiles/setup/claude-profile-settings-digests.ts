@@ -1,11 +1,7 @@
-import { createHash } from 'node:crypto'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import type { ClaudeProfileRead } from '../claude-profile-paths'
+import { digestValue } from './claude-profile-setting-entries'
 import { isPlainRecord } from '#shared/validation/plain-record'
-
-export function digestValue(entry: unknown): string {
-  return createHash('sha256').update(JSON.stringify(entry)).digest('hex')
-}
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
 export function digestSettings(value: Record<string, unknown>): Record<string, string> {
@@ -66,7 +62,7 @@ export function pendingSyncRecord(
   let changed = false
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
     // A tracked statusLine follows its own record, not the shared-key digests.
-    if (key === 'statusLine' && isPlainRecord(last[key])) {
+    if ((key === 'statusLine' || key === 'entryDigests') && isPlainRecord(last[key])) {
       continue
     }
     if (!isSyncedKey(key, last, digests, legacy) && last[key] !== PENDING_DIGEST) {

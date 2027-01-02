@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
-import { digestSettings, digestValue } from './claude-profile-settings-digests'
+import { digestValue } from './claude-profile-setting-entries'
+import { digestSettings } from './claude-profile-settings-digests'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Digests of the project MCP servers last copied from the default config, by project path and name. */

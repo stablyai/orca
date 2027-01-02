@@ -490,8 +490,7 @@
         "backTitle": "Switch back anytime",
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
-        "failed": "Could not save the new sidebar. Try again.",
-        "laterTitle": "Try Threads view anytime"
+        "failed": "Could not save the new sidebar. Try again."
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -6665,7 +6664,6 @@
         "48565a32bc": "Retry Download",
         "933c6fdf5b": "Enable & Restart",
         "1339b82cee": "HTTP/2 Download Blocked",
-        "7274ef6e59": "Dismiss tip",
         "a726967bd3": "Dismiss",
         "e944c2de43": "Update Verification Blocked",
         "5b309b19f3": "Update Wasn't Installed",
@@ -27999,6 +27997,7 @@
       "cta": "Enable session search"
     },
     "eyebrowNew": "New",
+    "showMe": "Show me",
     "eyebrowTip": "Tip",
     "orcaCli": {
       "title": "Let agents drive Orca with the Orca CLI",
