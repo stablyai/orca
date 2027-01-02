@@ -10,10 +10,12 @@ import {
 } from './orchestration/worker/release/worker-release.test-fixture'
 
 const CHAT = '22222222-2222-4222-8222-222222222222'
+const NOW = Date.parse('2027-01-02T12:00:00Z')
 let fixture: WorkerReleaseFixture
 let dispatchId: string
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   fixture = createWorkerReleaseFixture()
   dispatchId = (await fixture.startWorker()).dispatchId
   fixture.db.db
@@ -22,6 +24,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   fixture.db.close()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -46,7 +49,6 @@ it('holds a bot for a worker whose agent is there, also one that reports nothing
 
 // Nothing would ever end the wait.
 it('lets a bot go from a worker whose agent is gone, also right after it said that it works', async () => {
-  const at = Date.now()
   vi.spyOn(
     fixture.runtime.parts.orchestration,
     'getOrchestrationFleetAgentStatusSnapshot'
@@ -59,8 +61,8 @@ it('lets a bot go from a worker whose agent is gone, also right after it said th
         paneKey: workerPaneKey,
         processIncarnation: workerIncarnation
       },
-      clock: { kind: 'observed', at },
-      deliveredAt: at,
+      clock: { kind: 'observed', at: NOW },
+      deliveredAt: NOW,
       activity: {
         paneKey: workerPaneKey,
         connectionId: null,
