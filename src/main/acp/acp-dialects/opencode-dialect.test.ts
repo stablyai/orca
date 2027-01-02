@@ -277,6 +277,35 @@ it('settles chained updates, fast same-read updates, and shrink-only removals wi
     })
     await vi.runAllTimersAsync()
     expect((await shrinkOnly).models.map((model) => model.id)).toEqual(['anthropic/claude'])
+
+    const baseConnection = fakeOpenCodeListingConnection((received, report) => {
+      vi.advanceTimersByTime(4_900)
+      const configOptions = openCodeModelMenu(['builtin/a'])
+      received?.({
+        kind: 'new',
+        sessionId: 'probe',
+        response: { sessionId: 'probe', configOptions }
+      })
+      setTimeout(() => report(['builtin/a', 'magpie/deepseek']), 150)
+      return configOptions
+    })
+    const borderlineSlow = readSessionModels({
+      spec,
+      listing,
+      workspace: '/work',
+      connection: {
+        ...baseConnection,
+        initialize: async () => {
+          vi.advanceTimersByTime(200)
+          return baseConnection.initialize()
+        }
+      }
+    })
+    await vi.runAllTimersAsync()
+    expect((await borderlineSlow).models.map((model) => model.id)).toEqual([
+      'builtin/a',
+      'magpie/deepseek'
+    ])
   } finally {
     vi.useRealTimers()
   }

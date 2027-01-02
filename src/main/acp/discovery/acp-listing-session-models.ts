@@ -91,6 +91,7 @@ export async function readSessionModels(
   request: AcpSessionModelsRequest
 ): Promise<AcpReadSessionModelsResult> {
   const { spec, listing, connection, operation, launchedModel, ready, deferred } = request
+  const start = performance.now()
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
@@ -99,7 +100,6 @@ export async function readSessionModels(
   if (!deletes && !persistsOnPrompt && !argsInSessionFolder && !discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
-  const start = performance.now()
   let updates: ReturnType<typeof watchOpenCodeListing>
   // Subscribe at receipt: an update can share the same read as the session/new reply.
   const started = await startListingSession(request, initialized, (session) => {
