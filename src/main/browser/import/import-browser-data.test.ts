@@ -338,3 +338,39 @@ describe('unified browser data import team policy enforcement', () => {
     expect(mockState.importChromiumCookies).toHaveBeenCalledTimes(1)
   })
 })
+
+it('counts readable logins in preview when optional blacklisted_by_user or scheme columns are absent', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { DatabaseSync } = await import('node:sqlite')
+  const { countProfilePasswords } =
+    await import('../cookies/sources/source-sites/browser-cookie-source-sites')
+  const dir = mkdtempSync(join(tmpdir(), 'orca-pw-preview-'))
+  try {
+    const db = new DatabaseSync(join(dir, 'Login Data'))
+    db.exec(
+      'CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB);' +
+        "INSERT INTO logins VALUES ('https://example.com', 'alice', X'656E63');" +
+        "INSERT INTO logins VALUES ('https://federated.example', 'bob', X'');"
+    )
+    db.close()
+    expect(countProfilePasswords(dir)).toBe(1)
+
+    const partial = mkdtempSync(join(tmpdir(), 'orca-pw-preview-partial-'))
+    try {
+      const db2 = new DatabaseSync(join(partial, 'Login Data'))
+      db2.exec(
+        'CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB, blacklisted_by_user INTEGER);' +
+          "INSERT INTO logins VALUES ('https://example.com', 'alice', X'656E63', 0);" +
+          "INSERT INTO logins VALUES ('https://never.example', 'bob', X'656E63', 1);"
+      )
+      db2.close()
+      expect(countProfilePasswords(partial)).toBe(1)
+    } finally {
+      rmSync(partial, { recursive: true, force: true })
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

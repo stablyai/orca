@@ -99,14 +99,28 @@ export function countProfilePasswords(directory: string): number | undefined {
       }
       const db = openReadOnlySqlite(path)
       try {
-        const row = db
-          .prepare(
-            `SELECT count(*) AS total FROM logins
-             WHERE blacklisted_by_user = 0 AND scheme = 0
-               AND typeof(origin_url) = 'text'
-               AND typeof(password_value) = 'blob' AND length(password_value) > 0`
-          )
-          .get()
+        const columns = new Set(
+          db
+            .prepare('PRAGMA table_info(logins)')
+            .all()
+            .flatMap((column) => (typeof column.name === 'string' ? [column.name] : []))
+        )
+        // Match readLoginRows: only origin_url, username_value, and password_value are required.
+        if (
+          !columns.has('origin_url') ||
+          !columns.has('username_value') ||
+          !columns.has('password_value')
+        ) {
+          return undefined
+        }
+        const filters = [
+          ...(columns.has('blacklisted_by_user') ? ['blacklisted_by_user = 0'] : []),
+          ...(columns.has('scheme') ? ['scheme = 0'] : []),
+          "typeof(origin_url) = 'text'",
+          "typeof(password_value) = 'blob'",
+          'length(password_value) > 0'
+        ].join(' AND ')
+        const row = db.prepare(`SELECT count(*) AS total FROM logins WHERE ${filters}`).get()
         if (row === undefined) {
           return undefined
         }
