@@ -6,7 +6,10 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  canRequeue,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
@@ -198,10 +201,9 @@ export async function queuedCardFit(
       !(await queuedSendWaits(context, sessionId, record, work, row, false, joinedOptions))
     return { kind: joins ? 'join' : 'new-turn', ...sent }
   }
-  // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
+  // A card choosing other settings than an opening turn's waits for the drain.
   const turnOpening =
     !picksOtherAgent &&
-    !returned &&
     record?.provider === 'codex' &&
     work.activeTurnId() === null &&
     codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
@@ -224,6 +226,7 @@ export async function prepareQueuedSendDispatch(args: {
   submissionId: string
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
+  | { kind: 'requeue' }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
   | {
       kind: 'send'
@@ -233,13 +236,17 @@ export async function prepareQueuedSendDispatch(args: {
     }
 > {
   const { context, caller, sessionId, record, row, picksApply, work, journal, submissionId } = args
-  const returned = row.state === 'returned'
   const picksOtherAgent = queuedCardPicksOtherAgent(record, row, picksApply)
   const refusal = picksOtherAgent
     ? await queuedSendPickRefusal(context, caller, sessionId, row, work)
     : null
   if (refusal) {
     return { kind: 'refused', refusal }
+  }
+  // A second device can still have Retry open after the first put the run back.
+  const runningAutomation = row.body.origin === 'automation-run' && work.working()
+  if (runningAutomation && row.state === 'waiting' && row.holdReason === null) {
+    return { kind: 'wait', card: row, interruptTurnId: null }
   }
   const { kind, options, targetSelection } = await queuedCardFit(
     context,
@@ -250,22 +257,16 @@ export async function prepareQueuedSendDispatch(args: {
     picksOtherAgent,
     picksApply
   )
+  if (canRequeue(row) && (kind === 'wait' || kind === 'new-turn' || runningAutomation)) {
+    assertChatTakesSend(context, sessionId, picksOtherAgent)
+    return { kind: 'requeue' }
+  }
   if (kind === 'join') {
     markPickedSteer(journal, submissionId)
   } else if (kind === 'send') {
     markSentNow(journal, submissionId)
   } else {
     assertChatTakesSend(context, sessionId, picksOtherAgent)
-    // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
-    if (returned) {
-      return {
-        kind: 'refused',
-        refusal: refuseUnclassified(
-          'agent_session_operation_invalid',
-          'Send this message again once the current turn ends.'
-        )
-      }
-    }
     if (kind === 'new-turn') {
       // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
       await journal.queuedMessages.steerWhenReady(row.messageId, true)

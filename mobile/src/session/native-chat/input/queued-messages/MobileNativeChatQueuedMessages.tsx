@@ -21,7 +21,10 @@ import {
   useMobileQueuedCardActions,
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
-import { headSendableQueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import {
+  headSendableQueuedMessageCard,
+  queuedMessageCardOffersSend
+} from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageCardSendNowAction } from '#shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
@@ -379,7 +382,7 @@ export function MobileNativeChatQueuedMessages({
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
-          ...(menuCard && !menuCard.waitsForAgent && !(agentWorking && menuCard.automationRun)
+          ...(menuCard && queuedMessageCardOffersSend(menuCard, agentWorking)
             ? [
                 {
                   id: 'sendNow',

@@ -96,7 +96,9 @@ export type MutationCommandReceipt<TValue> = {
   unwritten?: (value: TValue, ctx: AgentSessionTurnContext) => CommandReceiptResult | null
 }
 
-function submissionOrDraftReceipt<TValue>(clientMessageId: string): MutationCommandReceipt<TValue> {
+export function submissionOrDraftReceipt<TValue>(
+  clientMessageId: string
+): MutationCommandReceipt<TValue> {
   return {
     binding: {
       at: 'last',

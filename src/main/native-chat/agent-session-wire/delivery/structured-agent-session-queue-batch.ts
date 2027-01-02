@@ -1,4 +1,8 @@
 import {
+  canRequeue,
+  requeuedCard
+} from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
   QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
@@ -36,7 +40,7 @@ import {
   type StructuredAgentSessionMutationContext
 } from '../operations/structured-agent-session-mutation-context'
 import {
-  journalRowReceiptResult,
+  submissionOrDraftReceipt,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
@@ -123,10 +127,7 @@ export function sendAllQueuedStructuredAgentMessages(
     method: 'agentSession.queuedMessagesSendAll',
     fields: { batch },
     conversationWrite: true,
-    commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'submission'),
-      binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' }
-    },
+    commandReceipt: submissionOrDraftReceipt(clientMessageId),
     run: async (ctx) => {
       const stopping = await context.readStopping(ctx.sessionId)
       if (stopping) {
@@ -145,7 +146,15 @@ export function sendAllQueuedStructuredAgentMessages(
       let switchesAgent = false
       if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
         const record = context.deps.store.getRecord(ctx.sessionId)
-        const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
+        const row = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
+        const first =
+          row && record && canRequeue(row)
+            ? requeuedCard(row, {
+                agent: record.provider,
+                chatModel: record.options?.model,
+                staged: record.stagedTargetSelection
+              })
+            : row
         if (
           first &&
           (first.state === 'waiting' || first.state === 'returned') &&
@@ -235,7 +244,9 @@ export function sendAllQueuedStructuredAgentMessages(
       return { ok: true, value: { clientMessageId } }
     },
     replay: (_ctx, _outcome, receipt) =>
-      receipt?.kind === 'journal-row' ? { clientMessageId } : null
+      receipt?.kind === 'journal-row' || receipt?.kind === 'queued-draft'
+        ? { clientMessageId }
+        : null
   }
   const open = openForWrite(context, envelope)
   return mutateStructuredAgentSession(

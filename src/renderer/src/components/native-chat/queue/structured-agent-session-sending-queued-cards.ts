@@ -197,9 +197,8 @@ export async function sendQueuedMessageCard(args: {
 }): Promise<void> {
   const { messageId } = args
   // Bind Send to the visible draft before waiting for a pending send to settle.
-  const body =
-    args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
-    args.sending.find((entry) => entry.clientMessageId === messageId)?.body
+  const card = args.queuedMessages?.find((entry) => entry.messageId === messageId)
+  const body = card?.body ?? args.sending.find((entry) => entry.clientMessageId === messageId)?.body
   const reviewed =
     args.sendFingerprintCapable && body
       ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
@@ -207,6 +206,7 @@ export async function sendQueuedMessageCard(args: {
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
       messageId,
+      ...(card?.retry && { retry: true as const }),
       ...reviewed
     })
   }

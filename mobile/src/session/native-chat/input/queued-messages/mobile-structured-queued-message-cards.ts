@@ -69,9 +69,8 @@ function queuedMessageCardCaption(
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
         return t('chat.queuedMessages.pausedState', 'Paused')
       }
-      // A run's send shows only while the agent is idle, so its caption names no button.
       if (card.automationRun) {
-        return agentWorking
+        return agentWorking && !card.canRequeue
           ? t(
               'chat.queuedMessages.couldNotSendRetryAfterTurn',
               "Couldn't send · retry after this turn"

@@ -92,12 +92,14 @@ export function queueBatchOffer(
   if (!head?.batchRevision || cards.length < 2) {
     return { block: 'changed' }
   }
+  let retry = false
   let sending = false
   let held = false
   let command = false
   let separate = false
   let otherAgent = false
   for (const card of cards) {
+    retry ||= card.canRequeue === true
     sending ||= card.hold === 'sending'
     held ||= card.hold === 'paused'
     command ||= card.command === true
@@ -116,7 +118,7 @@ export function queueBatchOffer(
           : live && otherAgent
             ? 'settings'
             : undefined
-  if (reason) {
+  if (reason && (sending || !retry)) {
     return { block: reason }
   }
   const revision = head.batchRevision
@@ -212,7 +214,8 @@ function batchCardOptions(
   picksApply: boolean,
   currentAgent: string | undefined,
   cardAgent: string | undefined,
-  switchedAtFence: number | undefined
+  switchedAtFence: number | undefined,
+  options?: AgentSessionExecutionOptions
 ) {
   if (picksApply && cardAgent !== currentAgent) {
     // Once a run moves away from the chat's current agent, pre-switch card.options are stale.
@@ -222,6 +225,7 @@ function batchCardOptions(
   }
   return readAgentSessionExecutionOptions(
     queuedCardTurnOptions(card, picksApply, {
+      options,
       ...(cardAgent ? { provider: cardAgent } : {}),
       ...(switchedAtFence !== undefined ? { providerSwitchedAtFence: switchedAtFence } : {})
     })
@@ -233,14 +237,15 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
   currentAgent: string | undefined,
   /** True while switching is released: cards split into contiguous same-agent runs. */
   picksApply = false,
-  switchedAtFence?: number
+  switchedAtFence?: number,
+  chatOptions?: AgentSessionExecutionOptions
 ):
   | {
       options: ReturnType<typeof readAgentSessionExecutionOptions>
       runs: QueueBatchRun<TCard>[]
       block?: never
     }
-  | { block: AgentSessionQueueBatchBlock } {
+  | { block: 'held' | 'command' | 'separate' | 'settings' } {
   const runs: QueueBatchRun<TCard>[] = []
   let activeAgent = currentAgent
   for (const card of cards) {
@@ -262,7 +267,14 @@ export function queueBatchCompatibility<TCard extends QueueBatchRow>(
     }
     const target = picksApply ? card.targetSelection : undefined
     const cardAgent = target?.agent ?? activeAgent
-    const cardOptions = batchCardOptions(card, picksApply, currentAgent, cardAgent, switchedAtFence)
+    const cardOptions = batchCardOptions(
+      card,
+      picksApply,
+      currentAgent,
+      cardAgent,
+      switchedAtFence,
+      chatOptions
+    )
     const last = runs.at(-1)
     const sameRunAgent = last !== undefined && (!picksApply || cardAgent === activeAgent)
     if (!sameRunAgent) {

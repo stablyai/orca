@@ -10,7 +10,10 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  canRequeue,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueuedMessageDeleteResult
@@ -21,7 +24,7 @@ import {
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
-  journalRowReceiptResult,
+  submissionOrDraftReceipt,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
@@ -94,7 +97,7 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string; retry?: true }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -105,8 +108,7 @@ export async function sendQueuedStructuredAgentMessage(
     fields,
     conversationWrite: true,
     commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'submission'),
-      binding: { at: 'last', kinds: ['submission'], answer: 'journal-row' },
+      ...submissionOrDraftReceipt(messageId),
       unwritten: (value, ctx) =>
         'queued' in value
           ? { kind: 'queued-draft', messageId }
@@ -117,7 +119,7 @@ export async function sendQueuedStructuredAgentMessage(
       const record = context.deps.store.getRecord(ctx.sessionId)
       const work = await contextStructuredAgentSessionCurrentWork(ctx)
       const hold = structuredQueueHold({ record, work })
-      if (hold === 'blocked') {
+      if (!record || hold === 'blocked') {
         return structuredAgentSessionSendBlock(record) ?? invalid('This conversation cannot send.')
       }
       if (hold === 'prompt') {
@@ -140,13 +142,18 @@ export async function sendQueuedStructuredAgentMessage(
       if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
         return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
       }
+      // Another device already retried this card. Only an explicit Send now may interrupt.
+      if (fields.retry && !canRequeue(row)) {
+        return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(row) } }
+      }
       const picksApply =
         !row.body.command &&
         (context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
-      const staged = picksApply ? record?.stagedTargetSelection : undefined
+      const staged = picksApply ? record.stagedTargetSelection : undefined
       const switched = staged ? { ...row, targetSelection: staged } : row
       // A returned card's Retry follows the staged switch.
-      let sent = row.state === 'returned' ? switched : row
+      let sent =
+        row.state === 'returned' || (hold === 'working' && canRequeue(row)) ? switched : row
       // A usage limit blocks only what would go to the limited provider.
       const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
         ? null
@@ -177,6 +184,23 @@ export async function sendQueuedStructuredAgentMessage(
         journal: ctx.journal,
         submissionId: operationId
       })
+      if (prepared.kind === 'requeue') {
+        const operation = {
+          kind: 'queue-requeue' as const,
+          messageIds: [messageId],
+          agent: record.provider,
+          chatModel: record.options?.model,
+          staged
+        }
+        await ctx.journal.queuedMessages.requeue(operation, ctx.operationReceipt)
+        return {
+          ok: true,
+          value: {
+            clientMessageId: operationId,
+            queued: { ...queuedReceipt(row), state: 'waiting' }
+          }
+        }
+      }
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
       }

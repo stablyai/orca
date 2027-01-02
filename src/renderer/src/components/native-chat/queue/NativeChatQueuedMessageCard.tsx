@@ -77,7 +77,7 @@ export function queuedMessageCardCaption(
     case 'paused':
       // Localize known pause markers; unknown newer-host markers fall back to a plain pause.
       if (card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
-        if (card.automationRun && agentWorking) {
+        if (card.automationRun && agentWorking && !card.canRequeue) {
           return t(
             'components.native-chat.queuedMessages.couldNotSendRetryAfterTurn',
             "Couldn't send · retry after this turn"

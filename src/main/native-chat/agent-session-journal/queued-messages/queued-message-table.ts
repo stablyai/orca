@@ -1,7 +1,10 @@
-import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type UnreadAgentSessionFailureFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 // Derive cards from journal rows; read the legacy table only for import. Handoff outcomes return
@@ -75,4 +78,53 @@ export type QueuedMessageRow = {
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean
+}
+
+export function canRequeue(card: QueuedMessageRow): boolean {
+  return (
+    card.state === 'returned' ||
+    (card.state === 'waiting' && card.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED)
+  )
+}
+
+export type QueueRequeue = {
+  kind: 'queue-requeue'
+  messageIds: readonly string[]
+  agent: string
+  chatModel?: string
+  staged?: StructuredAgentSessionTargetSelection
+}
+
+/** A Retry keeps the card's own model when the chat has none saved, unless that model was refused. */
+export function retryFollowsChatModel(
+  card: Pick<QueuedMessageRow, 'returnedRejection'>,
+  chatModel: string | undefined
+): boolean {
+  return (
+    Boolean(chatModel) ||
+    readAgentSessionFailureFact(card.returnedRejection)?.kind === 'modelUnavailable'
+  )
+}
+
+export function requeuedCard(
+  card: QueuedMessageRow,
+  { agent, chatModel, staged }: Pick<QueueRequeue, 'agent' | 'chatModel' | 'staged'>
+): QueuedMessageRow {
+  const pick = card.body.command ? undefined : (staged ?? card.targetSelection)
+  return {
+    ...card,
+    state: 'waiting',
+    consumedAs: null,
+    holdReason: null,
+    returnedReason: null,
+    returnedRejection: null,
+    deliveryMode: 'queue',
+    steerIntoTurnItemId: undefined,
+    steerWithRunningTurnOptions: undefined,
+    ...(retryFollowsChatModel(card, chatModel) ? { followsChatModel: true as const } : {}),
+    ...(pick?.agent === agent && pick.options
+      ? { options: pick.options, optionsAgent: agent }
+      : {}),
+    targetSelection: pick?.agent === agent ? undefined : pick
+  }
 }

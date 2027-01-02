@@ -24,7 +24,12 @@ import {
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import type { JournalSqlQueueWrite } from '../store/journal-sql-queued-messages'
 import { queuedMessageMovePlan } from './queued-message-move'
-import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-message-table'
+import {
+  canRequeue,
+  requeuedCard,
+  isUnsettledQueuedMessage,
+  type QueuedMessageRow
+} from './queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { extendDraftMailHold } from './journal-domain-queue-pauses'
@@ -45,6 +50,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }
   | { kind: 'queue-update'; update: AgentSessionQueuedMessageUpdateResult }
   | { kind: 'queue-hold' }
+  | { kind: 'queue-requeue' }
   | { kind: 'queue-return' }
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
@@ -80,7 +86,8 @@ export function applyJournalDomainQueueCommand(
   stateDirectory: string,
   target: Target,
   operation: JournalDomainQueueOperation,
-  savedAt: number
+  savedAt: number,
+  batchRows?: JournalDomainQueueRow[]
 ): JournalDomainQueueCommit {
   if (!db.isTransaction) {
     throw new Error('journal queue command requires its writer transaction')
@@ -190,6 +197,12 @@ export function applyJournalDomainQueueCommand(
           : []
       )
       result = { kind: 'queue-hold' }
+      break
+    case 'queue-requeue':
+      changes = (batchRows ?? addressed(operation.messageIds, current)).flatMap((prior) =>
+        canRequeue(prior.card) ? [{ prior, card: requeuedCard(prior.card, operation) }] : []
+      )
+      result = { kind: 'queue-requeue' }
       break
     case 'queue-return':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>

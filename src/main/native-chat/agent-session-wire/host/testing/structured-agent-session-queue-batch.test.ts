@@ -1,3 +1,4 @@
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { PiRpcTurns } from '../../../../pi/rpc/rpc-turns'
 import { dispatchPiRpcMessage } from '../../../../pi/rpc/rpc-message-dispatch'
@@ -24,6 +25,7 @@ import {
   type AgentSessionQueueBatch
 } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestMessage,
   hostTestOperationId
@@ -422,6 +424,145 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+it('requeues refused automations once while another answer runs', async () => {
+  const finish = await seedQueue(
+    ['first', 'second'].map((text) => ({
+      ...hostTestMessage(text),
+      origin: 'automation-run' as const
+    })),
+    () => ({ unattended: true, options: { model: 'refused' } }),
+    {
+      hostDeps: {
+        resolveSwitchAccountHome: async () => ({
+          variable: 'CLAUDE_CONFIG_DIR',
+          path: '/private-fixture/claude'
+        })
+      },
+      restartable: true,
+      probeOwner: async () => ({ outcome: 'pid-absent' })
+    },
+    'initial'
+  )
+  const current = rig!
+  const rejection = {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(agentSessionFailureFact('modelUnavailable'), {
+      surface: 'rejection'
+    })
+  }
+  current.dispatch.mockResolvedValueOnce(rejection).mockResolvedValueOnce(rejection)
+  await finish('success')
+  await eventually(async () =>
+    expect((await current.drafts()).map((c) => c.state)).toEqual(['returned', 'returned'])
+  )
+  const bodies = ['first', 'second'].map((text) => [
+    {
+      type: 'text',
+      text: `[Orca sent this automation run. No person sent a new message.]\n\n${text}`
+    }
+  ])
+  expect(current.dispatch.mock.calls.slice(1).map(([input]) => input.body.blocks)).toEqual(bodies)
+  const end = await openBatchTurn(current)
+  const batch = await liveBatch()
+  const request = batchRequest(current, batch)
+  const pressed = await Promise.all([request(), sendAll(batch)])
+  expect(pressed.map((r) => r.ok)).toEqual([true, false])
+  expect(await request()).toMatchObject({ ok: true, replayed: true })
+  const [first, second] = batch.messageIds
+  expect(await current.sendNow(first!)).toMatchObject({
+    ok: true,
+    value: { queued: { state: 'waiting' } }
+  })
+  expect(current.dispatch).toHaveBeenCalledTimes(4)
+  await journal().queuedMessages.insert({
+    messageId: 'third',
+    body: hostTestMessage('third'),
+    holdReason: 'send_failed',
+    unattended: false,
+    deliveryMode: 'queue'
+  })
+  await end('failure')
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: { model: 'new-model' },
+    now: HOST_TEST_NOW
+  })
+  current.dispatch.mockResolvedValueOnce(rejection)
+  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls[5]?.[0].body.blocks).toEqual(bodies[1]))
+  expect(await current.handoff(first!)).toMatchObject({
+    dispatchState: 'rejected',
+    options: { model: 'new-model' }
+  })
+  await current.settleAccepted(await current.handoffId(second!), 'second')
+  await eventually(() =>
+    expect(current.dispatch.mock.calls[6]?.[0].body.blocks).toEqual([
+      { type: 'text', text: 'third' }
+    ])
+  )
+  await current.settleAccepted(await current.handoffId('third'), 'third')
+  expect(current.dispatch.mock.calls.slice(4).map(([input]) => input.body.blocks)).toEqual([
+    ...bodies,
+    [{ type: 'text', text: 'third' }]
+  ])
+  await openBatchTurn(current, 'last')
+  const target = { agent: 'claude' as const, options: { model: 'claude-opus-4-8' } }
+  expect(await stageTarget(current, target)).toMatchObject({ ok: true })
+  expect(await current.sendNow(first!)).toMatchObject({
+    ok: true,
+    value: { queued: { state: 'waiting' } }
+  })
+  await current.crashRestartHostFromDisk()
+  await current.drafts()
+  expect(await journal().queuedMessages.get(first!)).toMatchObject({
+    state: 'waiting',
+    targetSelection: target
+  })
+  expect(await current.queuePause()).toEqual({ reason: 'restarted' })
+  expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(9))
+  expect(current.store.getRecord(SESSION)?.provider).toBe(target.agent)
+  expect(await current.handoff(first!)).toMatchObject({
+    targetSelection: target,
+    options: target.options
+  })
+})
+
+it('keeps a stale Retry from interrupting a running turn until Send now', async () => {
+  await seedQueue([hostTestMessage('personal')], undefined, {
+    hostDeps: {
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
+    }
+  })
+  const current = rig!
+  const { messageId } = (await publishedCards())[0]!
+  await journal().queuedMessages.returnStopped([messageId])
+  expect(await stageTarget(current, { agent: 'claude' })).toMatchObject({ ok: true })
+  const [card] = await publishedCards()
+  const fields = { messageId, ...(card?.retry && { retry: true as const }) }
+  for (const callerKey of ['first', 'second']) {
+    const envelope = current.envelope(
+      fields,
+      'agentSession.queuedMessageSend',
+      hostTestOperationId()
+    )
+    expect(
+      await current.host.queued.queuedMessageSend({ callerKey }, { envelope, ...fields })
+    ).toMatchObject({
+      ok: true,
+      value: { queued: { state: 'waiting' } }
+    })
+    expect(current.interruptTurn).not.toHaveBeenCalled()
+  }
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.interruptTurn).toHaveBeenCalledTimes(1))
+})
 
 it.each(['success', 'failure'] as const)(
   'takes back a card whose author lost the chat instead of running it, after a turn’s %s',

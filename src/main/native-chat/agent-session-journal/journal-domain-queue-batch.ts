@@ -30,6 +30,7 @@ import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './writing/journal-writer-command'
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
+import { applyJournalDomainControlCommand } from './writing/journal-domain-control-command'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
@@ -38,7 +39,11 @@ import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
-import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import {
+  canRequeue,
+  requeuedCard,
+  type QueuedMessageRow
+} from './queued-messages/queued-message-table'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -169,6 +174,7 @@ export function admitJournalQueueBatch(
       ({ card }, index) =>
         card.messageId !== batch.messageIds[index] ||
         (batch.liveTurnId !== undefined &&
+          !canRequeue(card) &&
           card.steerIntoTurnItemId !== undefined &&
           card.steerIntoTurnItemId !== work.activeTurnItemId)
     )
@@ -178,14 +184,35 @@ export function admitJournalQueueBatch(
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')
   }
+  const retry = {
+    kind: 'queue-requeue' as const,
+    messageIds: batch.messageIds,
+    agent: work.record.provider,
+    chatModel: work.record.options?.model,
+    staged: operation.picksApply ? work.record.stagedTargetSelection : undefined
+  }
+  const failed = rows.some(({ card }) => canRequeue(card))
+  const fallback = (block: 'settings' | 'separate' | 'command' | 'held') => {
+    if (!failed) {
+      refuseBatch(block)
+    }
+    if (pauses.length > 0) {
+      applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence }, facts, savedAt)
+    }
+    return { retry, rows }
+  }
   const compatible = queueBatchCompatibility(
-    rows.map(({ card }) => card),
+    rows.map(({ card }) => (card.state === 'returned' ? requeuedCard(card, retry) : card)),
     work.record.provider,
     operation.picksApply === true,
-    work.record.providerSwitchedAtFence
+    work.record.providerSwitchedAtFence,
+    failed ? work.record.options : undefined
   )
   if (compatible.block) {
-    refuseBatch(compatible.block)
+    return fallback(compatible.block)
+  }
+  if (failed && compatible.runs.length > 1) {
+    return fallback('settings')
   }
   const teammates = operation.teammatesMayRun
     ? undefined
@@ -210,7 +237,7 @@ export function admitJournalQueueBatch(
       (firstRun.targetSelection && firstRun.targetSelection.agent !== work.record.provider) ||
       structuredMessageSteeringOptionsDiffer(liveSelection.steering, firstRun.options ?? undefined))
   ) {
-    refuseBatch('settings')
+    return fallback('settings')
   }
   if (runs.length > 1) {
     const later = runs.slice(1).map((run) => ({
