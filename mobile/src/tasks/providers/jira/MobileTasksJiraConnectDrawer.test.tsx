@@ -115,50 +115,52 @@ function syntheticDesktop(state: {
   const host = { runtime: state, pairedDeviceId: 'phone' }
   const sent: { method: string; executionHost: unknown }[] = []
   const client: RpcClient = {
-    sendRequest: vi.fn(async (method: string, params?: unknown, options?: unknown) => {
-      const envelope =
-        typeof options === 'object' && options !== null && 'envelope' in options
-          ? options.envelope
-          : null
-      const executionHost =
-        typeof envelope === 'object' && envelope !== null && 'executionHost' in envelope
-          ? envelope.executionHost
-          : undefined
-      sent.push({ method, executionHost })
-      const reply = (result: unknown): RpcResponse => ({
-        id: 'rpc-1',
-        ok: true,
-        result,
-        _meta: { runtimeId: 'runtime-1' }
-      })
-      if (method === 'settings.get') {
-        return reply({ settings: { trackerAccountHost: state.trackerAccountHost } })
-      }
-      if (method === 'jira.status') {
-        if (state.offline) {
-          throw new Error('Offline')
+    sendRequest: vi.fn(
+      async (method: string, params?: unknown, options?: unknown): Promise<RpcResponse> => {
+        const envelope =
+          typeof options === 'object' && options !== null && 'envelope' in options
+            ? options.envelope
+            : null
+        const executionHost =
+          typeof envelope === 'object' && envelope !== null && 'executionHost' in envelope
+            ? envelope.executionHost
+            : undefined
+        sent.push({ method, executionHost })
+        const reply = (result: unknown): RpcResponse => ({
+          id: 'rpc-1',
+          ok: true,
+          result,
+          _meta: { runtimeId: 'runtime-1' }
+        })
+        if (method === 'settings.get') {
+          return reply({ settings: { trackerAccountHost: state.trackerAccountHost } })
         }
-        await state.jira?.held
-        return reply({ connected: true, sites: [], ...state.jira })
-      }
-      if (method === 'status.get') {
-        return reply({ capabilities: route.hostCapabilities })
-      }
-      if (method === 'jira.connect') {
-        if (state.write) {
-          void rememberClientWrite(method, writeIdOf(params), host, state.write)
+        if (method === 'jira.status') {
+          if (state.offline) {
+            throw new Error('Offline')
+          }
+          await state.jira?.held
+          return reply({ connected: true, sites: [], ...state.jira })
         }
-        return reply(state.connect ? await state.connect() : { ok: true })
+        if (method === 'status.get') {
+          return reply({ capabilities: route.hostCapabilities })
+        }
+        if (method === 'jira.connect') {
+          if (state.write) {
+            void rememberClientWrite(method, writeIdOf(params), host, state.write)
+          }
+          return reply(state.connect ? await state.connect() : { ok: true })
+        }
+        if (method === 'clientWrite.answer') {
+          state.asks = (state.asks ?? 0) + 1
+          const answer = readClientWriteAnswer('jira.connect', writeIdOf(params) ?? '', host)
+          return answer
+            ? reply(await answer)
+            : { id: 'rpc-1', ok: false, error: { code: RETRY_NOT_REPLAYABLE_CODE, message: '' } }
+        }
+        return reply({ ok: true })
       }
-      if (method === 'clientWrite.answer') {
-        state.asks = (state.asks ?? 0) + 1
-        const answer = readClientWriteAnswer('jira.connect', writeIdOf(params) ?? '', host)
-        return answer
-          ? reply(await answer)
-          : { id: 'rpc-1', ok: false, error: { code: RETRY_NOT_REPLAYABLE_CODE, message: '' } }
-      }
-      return reply({ ok: true })
-    }),
+    ),
     subscribe: vi.fn(() => () => {}),
     updateTerminalSubscriptionViewport: vi.fn(),
     getState: () => 'connected',
