@@ -278,6 +278,7 @@ export function updateAutomationRun(
     dispatchedAt:
       result.status === 'dispatched' ? (result.dispatchedAt ?? now) : current.dispatchedAt,
     ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...(result.bot ? { bot: result.bot, resultsTo: result.bot.resultsTo } : {}),
     ...runStartFailureFlags(result, current),
     // Launch evidence is durable: the first recorded dispatch-start time survives later rewrites.
     ...((current.launchedAt ?? result.launchedAt) !== undefined

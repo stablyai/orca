@@ -161,7 +161,7 @@ async function openReusedAutomationChat(
   }
 }
 
-/** Observe a chat automation run and release an unviewed one-shot session once it settles. */
+/** Observe a chat automation run (`automation` as automationOfRun gives it) and release an unviewed one-shot session once it settles. */
 export async function observeRuntimeAutomationChatRun(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
@@ -186,6 +186,10 @@ export async function observeRuntimeAutomationChatRun(
     observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
       automation
     })
+    if (automation?.bot) {
+      const { failWithoutBot } = await import('../observation/runtime-bot-run-observer')
+      observation = await failWithoutBot(runtime, run, automation, observation, signal)
+    }
   } catch (error) {
     if (signal.aborted) {
       throw error

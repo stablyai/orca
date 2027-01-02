@@ -19,6 +19,7 @@ import {
 import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
+import { automationOfRun } from './ownership/automation-of-run'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
@@ -175,7 +176,7 @@ export function createRuntimeAutomationService(input: {
         }
         if (run.status === 'dispatching') {
           const records = runtime.parts.host.openedAgentSessionRecordStore()
-          const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
+          const automation = automationOfRun(store.listAutomations(), run)
           // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
           // its owner told, by observeCompletion, not stranded silently.
           if (
@@ -204,9 +205,7 @@ export function createRuntimeAutomationService(input: {
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
             const records = await runtime.parts.host.openAgentSessionRecordStore()
-            const automation = store
-              .listAutomations()
-              .find((entry) => entry.id === run?.automationId)
+            const automation = automationOfRun(store.listAutomations(), run)
             const bot = automation?.bot
             // A run that sends its own prompt has no launch receipt: its prompt's chat is its receipt.
             const receipt =
@@ -261,9 +260,7 @@ export function createRuntimeAutomationService(input: {
             }
           }
           if (run.sessionKind === 'chat') {
-            const automation = store
-              .listAutomations()
-              .find((entry) => entry.id === run?.automationId)
+            const automation = automationOfRun(store.listAutomations(), run)
             const { observeRuntimeAutomationChatRun } =
               await import('./launch/automation-chat-session-reuse')
             return await observeRuntimeAutomationChatRun(runtime, run, automation, options.signal)

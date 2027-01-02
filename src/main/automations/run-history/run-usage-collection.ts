@@ -1,3 +1,4 @@
+import { automationOfRun } from '../ownership/automation-of-run'
 import type {
   AutomationUsageClient,
   AutomationUsageInput
@@ -151,7 +152,7 @@ export async function writeAutomationRunUsage(input: {
 }): Promise<AutomationRun> {
   const { store, run } = input
   const usage = await collectAutomationRunUsage({
-    automation: store.listAutomations().find((entry) => entry.id === run.automationId),
+    automation: automationOfRun(store.listAutomations(), run),
     run,
     claudeChatTurn: input.claudeChatTurn,
     claudeUsage: input.claudeUsage,

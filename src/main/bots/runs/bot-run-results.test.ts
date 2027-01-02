@@ -12,6 +12,7 @@ import { watchAndDeliverBotRun } from '../../automations/bot-run-watch-delivery'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { automationOfRun } from '../../automations/ownership/automation-of-run'
 import { resolveReattachedBotRunDeliveryTarget } from '../../automations/observation/runtime-bot-run-observer'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
 import {
@@ -167,13 +168,6 @@ describe('deliverBotRunResult status table', () => {
       status: 'completed'
     },
     {
-      name: 'a deployment whose rule was changed to none before it started',
-      kind: 'deploy_finished',
-      subject: undefined,
-      now: 'none',
-      status: 'completed'
-    },
-    {
       name: 'a pull request the cloud bound no thread for',
       kind: 'pr_merged',
       subject: 'acme/web#8',
@@ -181,7 +175,7 @@ describe('deliverBotRunResult status table', () => {
     }
   ])(
     'answers in the thread or in the Chat, also after a restart: $name',
-    async ({ kind, subject, now = 'thread', status }) => {
+    async ({ kind, subject, status }) => {
       const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
       const h = harness()
       const dispatch = createBotAutomationDispatcher(
@@ -218,7 +212,7 @@ describe('deliverBotRunResult status table', () => {
         name: 'Deploys',
         prompt: 'Check it.',
         dtstart: 1,
-        bot: { botId: BOT.id, runsIn: 'new', resultsTo: now }
+        bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' }
       } as Automation
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher and the observer read only these run fields.
       const run = {
@@ -260,7 +254,7 @@ describe('deliverBotRunResult status table', () => {
       }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer and the delivery read only these automation fields.
-    const automation = {
+    const edited = {
       id: 'auto-1',
       name: 'Deploys',
       dtstart: 1,
@@ -269,6 +263,7 @@ describe('deliverBotRunResult status table', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the observer and the delivery read only these run fields.
     const run = {
       id: 'run-1',
+      automationId: 'auto-1',
       trigger: 'event',
       event: {
         triggerId: 't',
@@ -279,6 +274,7 @@ describe('deliverBotRunResult status table', () => {
       },
       resultsTo: 'thread'
     } as AutomationRun
+    const automation = automationOfRun([edited], run) ?? edited
     const completion = await watchAndDeliverBotRun({
       turns: {
         next: async () => ({ outcome: 'success', message: 'Deployed fine.' }),
@@ -303,8 +299,12 @@ describe('deliverBotRunResult status table', () => {
   ] as const)(
     'ends a run made for $made as $status when the rule was changed to $edited meanwhile',
     async ({ made, edited, status }) => {
-      const automation = { bot: { botId: BOT.id, runsIn: 'new' as const, resultsTo: edited } }
-      const run: Partial<AutomationRun> = {
+      const current = {
+        id: 'auto-1',
+        bot: { botId: BOT.id, runsIn: 'new' as const, resultsTo: edited }
+      }
+      const run: Pick<AutomationRun, 'automationId' | 'trigger' | 'event' | 'resultsTo'> = {
+        automationId: 'auto-1',
         trigger: 'event',
         // A pull request the cloud bound no thread for.
         event: {
@@ -317,17 +317,13 @@ describe('deliverBotRunResult status table', () => {
         },
         resultsTo: made
       }
+      const automation = automationOfRun([current], run) ?? current
       const completion = await deliverBotRunResult(
         harness().deps,
         makeResult({
           automation,
           run,
-          target: resolveReattachedBotRunDeliveryTarget(
-            automation,
-            { trigger: 'event', event: run.event, resultsTo: made },
-            BOT,
-            's-1'
-          )
+          target: resolveReattachedBotRunDeliveryTarget(automation, run, BOT, 's-1')
         })
       )
       expect(completion.status).toBe(status)

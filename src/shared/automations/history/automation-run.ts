@@ -1,6 +1,6 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
-import type { AutomationBotResultsTo } from '../../automation-bot-target'
+import type { AutomationBotResultsTo, AutomationBotTarget } from '../../automation-bot-target'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
@@ -202,8 +202,12 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
-  /** Where its result goes: the automation's choice as the run was made. Older hosts omit it. */
+  /** Where its result goes: the automation's choice as the run was made, then as it was claimed to
+   *  launch, with the prompt of that version. Older hosts omit it. */
   resultsTo?: AutomationBotResultsTo
+  /** The bot and how it runs, as the automation had them at the claim: an edit since then is for later
+   *  runs. Absent before the claim and from older hosts. */
+  bot?: AutomationBotTarget
   /** The chat that manually started this run, notified once if it blocks or goes quiet. */
   startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
@@ -245,7 +249,7 @@ export type AutomationRunsPage = {
 
 export type AutomationDispatchResult = Pick<
   AutomationRun,
-  'handledInTurn' | 'notStarted' | 'retryableStartFailure'
+  'handledInTurn' | 'notStarted' | 'retryableStartFailure' | 'bot'
 > & {
   runId: string
   /** When set, the update requires the target run to belong to this automation. */

@@ -19,6 +19,7 @@ import {
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { automationOfRun } from '../ownership/automation-of-run'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
@@ -74,11 +75,7 @@ export async function observeAutomationChatRun(
   }
   const sessionId = run.chatSessionId
   const automation =
-    options?.automation ??
-    runtime.parts.host
-      .requireStore()
-      .listAutomations()
-      .find((entry) => entry.id === run.automationId)
+    options?.automation ?? automationOfRun(runtime.parts.host.requireStore().listAutomations(), run)
   await ownerNoticeDatabaseLoading(run, automation, runtime.parts.bots.records.list())
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined

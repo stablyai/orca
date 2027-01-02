@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { createRuntimeAutomationService } from './runtime-automation-service'
 import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
@@ -41,17 +42,29 @@ vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
 }))
 // The restart test runs the runtime wiring with its runtime-only parts stubbed.
 const restart = vi.hoisted(() => {
-  const alerts: string[] = []
-  return { alerts }
+  const alerts: (string | undefined)[] = []
+  const observed: (string | undefined)[] = []
+  return { alerts, observed }
 })
 vi.mock('../bots/automations/bot-could-not-finish', async (actual) => ({
   ...(await actual<object>()),
-  runtimeBotRunsNotLaunched: () => (automation: { name: string }) =>
-    restart.alerts.push(automation.name)
+  runtimeBotRunsNotLaunched: () => (automation: { bot?: { botId: string } }) =>
+    restart.alerts.push(automation.bot?.botId)
 }))
 vi.mock('./bot-automation-service-wiring', () => ({
   bindBotAutomations: () => {},
   botAutomationServiceOptions: () => ({})
+}))
+vi.mock('./launch/automation-chat-session-reuse', async (actual) => ({
+  ...(await actual<object>()),
+  observeRuntimeAutomationChatRun: async (
+    _runtime: unknown,
+    _run: unknown,
+    automation?: { bot?: { botId: string } }
+  ) => {
+    restart.observed.push(automation?.bot?.botId)
+    return { status: 'completed', outputSnapshot: null }
+  }
 }))
 vi.mock('./observation/self-sent-run-restart-recovery', () => ({
   selfSentRunReceipt: async () => null
@@ -75,6 +88,7 @@ describe('a launch step that timed out is withdrawn', () => {
     })
     vi.setSystemTime(new Date('2026-11-30T09:31:00Z'))
     restart.alerts.length = 0
+    restart.observed.length = 0
   })
 
   afterEach(async () => {
@@ -225,6 +239,63 @@ describe('a launch step that timed out is withdrawn', () => {
       [...createSignals, ...terminalSignals, ...provisionSignals].map((x) => x?.aborted)
     ).toEqual([true, true, true])
     expect(readinessReads).not.toHaveBeenCalled()
+    service.stop()
+  })
+
+  it('settles open runs after a restart as the bot they were claimed for, though the automation moved', async () => {
+    const claimed = { botId: bot.id, runsIn: 'chat', resultsTo: 'chat' } as const
+    const { store, automation } = await storeWith({ bot: claimed })
+    const { automations } = store.parts
+    const open = (minute: number, chatSessionId: string | null) => {
+      const due = Date.parse(`2026-11-30T09:${minute}:00Z`)
+      const run = automations.createAutomationRun(automation, due, 'manual')
+      automations.updateAutomationRun({ runId: run.id, status: 'dispatching', bot: claimed })
+      if (chatSessionId) {
+        automations.updateAutomationRun({ runId: run.id, status: 'dispatched', chatSessionId })
+      }
+      return run.id
+    }
+    const starting = open(10, null)
+    const working = open(20, 'chat-1')
+    store.updateAutomation(automation.id, {
+      bot: { botId: 'bot-2', runsIn: 'new', resultsTo: 'none' }
+    })
+    const getAutomationRunUsage = vi.fn(async () => {
+      throw new Error('no usage here')
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a restart's settlement reads only these parts
+    const runtime = {
+      parts: {
+        host: {
+          openedAgentSessionRecordStore: () => null,
+          openAgentSessionRecordStore: async () => ({ getOperationRow: () => null })
+        },
+        window: { canOpenRunTerminals: () => true },
+        commands: { automations: { setService: () => {} } },
+        events: { notifyAutomationsChanged: () => {} }
+      }
+    } as unknown as OrcaRuntimeService
+    const service = createRuntimeAutomationService({
+      store,
+      runtime,
+      allowRemoteHostScheduling: false,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a finished run asks only for its usage
+      claudeUsage: { getAutomationRunUsage } as never
+    })
+    service.start()
+    const status = (id: string) =>
+      store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
+    await vi.waitFor(() => {
+      expect(status(starting)).toBe('dispatch_failed')
+      expect(status(working)).toBe('completed')
+      expect(getAutomationRunUsage).toHaveBeenCalled()
+    })
+    expect(restart.alerts).toEqual([bot.id])
+    expect(restart.observed).toEqual([bot.id])
+    // A run in the bot's Chat counts only its own turn, never the whole chat.
+    expect(getAutomationRunUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ claudeChatTurn: null })
+    )
     service.stop()
   })
 })

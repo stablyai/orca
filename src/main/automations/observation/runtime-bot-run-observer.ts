@@ -1,6 +1,8 @@
 // Reattaches a retained bot automation run after restart so it watches its turn and delivers its result.
 import type { Automation, AutomationBotResultsTo } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
 import type { Bot } from '#shared/bot-types'
 import { botAutomationSetup, botOnSetup } from '#shared/bots/settings/bot-agent-setup'
 import { LINEAR_ISSUE_KEY_PATTERN } from '#shared/connector-bot-linear-contract'
@@ -16,7 +18,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
-import { eventHasNoThread } from '../launch/automation-launch'
+import { eventHasNoThread, missedItsThread } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
@@ -30,14 +32,13 @@ export type ReattachedBotRunDeliveryTarget = {
 /** Rebuilds delivery target and thread-post route from the persisted automation, run and thread links. */
 export function resolveReattachedBotRunDeliveryTarget(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger' | 'event' | 'resultsTo'>,
+  run: Pick<AutomationRun, 'trigger' | 'event'>,
   bot: Pick<Bot, 'id'>,
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
-  // An edit since then is for later runs.
-  const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
+  const saved = automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
     return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
   }
@@ -110,6 +111,75 @@ export async function rebuildBotRunSend(
     card?.fingerprint ??
     null
   return fingerprint === null ? null : { sessionId, clientMessageId: messageId, fingerprint }
+}
+
+/** A finished run whose bot is gone has nobody to post its result: that stays in its conversation and
+ *  history, and the run says why. */
+export async function failWithoutBot(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  automation: Pick<Automation, 'bot'>,
+  observation: AutomationRunCompletionObservation,
+  signal: AbortSignal
+): Promise<AutomationRunCompletionObservation> {
+  const bot = automation.bot
+  if (
+    !bot ||
+    observation.status !== 'completed' ||
+    runtime.parts.bots.records.list().some((entry) => entry.id === bot.botId)
+  ) {
+    return observation
+  }
+  const { runsIn, resultsTo } = resolveReattachedBotRunDeliveryTarget(
+    automation,
+    run,
+    { id: bot.botId },
+    run.chatSessionId ?? ''
+  )
+  const staysInChat = resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')
+  // An answer that can't be read counts as one to post, and the output collected so far stays.
+  const unread = (error: unknown): null => {
+    if (signal.aborted) {
+      throw error
+    }
+    console.warn('[automations] could not read the answer of a run without its bot:', error)
+    return null
+  }
+  if (
+    (staysInChat && !missedItsThread(automation, run, resultsTo)) ||
+    isQuietBotResult((await readBotRunAnswer(runtime, run, signal).catch(unread)) ?? '')
+  ) {
+    return observation
+  }
+  return { ...observation, status: 'dispatch_failed', ...automationRunFailure('botMissing') }
+}
+
+/** What a bot run's finished turn would have delivered; the run's snapshot joins all it said on the way. */
+async function readBotRunAnswer(
+  runtime: OrcaRuntimeService,
+  run: AutomationRun,
+  signal: AbortSignal
+): Promise<string | null> {
+  const host = getStructuredAgentSessionHost()
+  const messageId = resolveAutomationChatRunMessageId(undefined, run, true)
+  if (!host || !run.chatSessionId || !messageId) {
+    return null
+  }
+  const send = await rebuildBotRunSend(host, run.chatSessionId, messageId, signal)
+  if (!send) {
+    return null
+  }
+  const turns = await runtimeBotRunResults(runtime).watch()
+  const stop = (): void => turns.dispose()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    signal.throwIfAborted()
+    const end = await turns.next(send)
+    return 'message' in end ? end.message.trim() : null
+  } finally {
+    signal.removeEventListener('abort', stop)
+    turns.dispose()
+  }
 }
 
 /** Observes a reattached bot run through the same turn watch and delivery path as launch. */
