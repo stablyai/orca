@@ -20,8 +20,7 @@ import { detectRepositoryMergeMetadata } from './../detect/repository-merge-meta
 import { getCachedGitHubPRStackSummary } from './../lookup/pr-stack-summary-cache'
 import {
   WORK_ITEM_PR_DETAIL_JSON_FIELDS,
-  usersFromUnknown,
-  latestReviewsFromUnknown,
+  latestReviewsFromRest,
   type MainWorkItem
 } from './../map/work-item-field-coercion'
 import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
@@ -98,36 +97,25 @@ export async function fetchIssueWorkItem(
   return mapIssueWorkItem(JSON.parse(stdout) as Record<string, unknown>)
 }
 
-// REST pull data omits latestReviews; retain gh's reviewer fields.
-export const WORK_ITEM_PR_REVIEW_JSON_FIELDS = 'reviewRequests,latestReviews'
-
-export async function fetchPullRequestReviewFields(
+/** REST pull data omits reviews, and gh reads them over the GraphQL limit that is often why REST is asked. */
+async function fetchRestLatestReviews(
   number: number,
-  ownerRepo: GitHubApiRepository | null,
+  ownerRepo: GitHubApiRepository,
+  requested: MainWorkItem['reviewRequests'],
   ghOptions: GhExecOptions
-): Promise<Pick<MainWorkItem, 'reviewRequests' | 'latestReviews'>> {
+): Promise<Pick<MainWorkItem, 'latestReviews'>> {
   try {
-    const args = ownerRepo
-      ? [
-          'pr',
-          'view',
-          String(number),
-          '--repo',
-          `${ownerRepo.owner}/${ownerRepo.repo}`,
-          '--json',
-          WORK_ITEM_PR_REVIEW_JSON_FIELDS
-        ]
-      : ['pr', 'view', String(number), '--json', WORK_ITEM_PR_REVIEW_JSON_FIELDS]
-    const { stdout } = await ghExecFileAsync(args, ghOptions)
-    const item = JSON.parse(stdout) as Record<string, unknown>
-    return {
-      ...(item.reviewRequests !== undefined
-        ? { reviewRequests: usersFromUnknown(item.reviewRequests) }
-        : {}),
-      ...(item.latestReviews !== undefined
-        ? { latestReviews: latestReviewsFromUnknown(item.latestReviews) }
-        : {})
-    }
+    const { stdout } = await ghExecFileAsync(
+      [
+        'api',
+        '--paginate',
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}/reviews?per_page=100`,
+        '--jq',
+        '.[] | {user: (.user | {login, avatar_url}), state}'
+      ],
+      ghOptions
+    )
+    return { latestReviews: latestReviewsFromRest(stdout, requested) }
   } catch {
     return {}
   }
@@ -234,8 +222,10 @@ export async function fetchPullRequestWorkItem(
         ghOptions,
         readOptions
       )
-      const reviewFields = await fetchPullRequestReviewFields(number, ownerRepo, ghOptions)
-      return { ...mapped, ...reviewFields }
+      return {
+        ...mapped,
+        ...(await fetchRestLatestReviews(number, ownerRepo, mapped.reviewRequests, ghOptions))
+      }
     }
   }
 

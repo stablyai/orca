@@ -175,6 +175,29 @@ export function latestReviewsFromUnknown(
   return reviews
 }
 
+/** REST lists every review, oldest first, one per line here; a later comment leaves a verdict standing. */
+export function latestReviewsFromRest(
+  history: string,
+  requested: GitHubWorkItem['reviewRequests'] = []
+): NonNullable<GitHubWorkItem['latestReviews']> {
+  const reviews = new Map<string, NonNullable<GitHubWorkItem['latestReviews']>[number]>()
+  // REST ends an app's login with [bot]; gh does not.
+  const loginOf = (login: string): string => login.replace(/\[bot\]$/, '')
+  const asked = new Set(requested.map((user) => loginOf(user.login)))
+  for (const line of history.split('\n').filter(Boolean)) {
+    const { user, state } = JSON.parse(line) as Record<string, unknown>
+    const author = userFromUnknown(user)
+    const login = author && loginOf(author.login)
+    if (!login || typeof state !== 'string' || state === 'PENDING' || asked.has(login)) {
+      continue
+    }
+    if (state !== 'COMMENTED' || !reviews.has(login)) {
+      reviews.set(login, { login, state, avatarUrl: author.avatarUrl })
+    }
+  }
+  return [...reviews.values()]
+}
+
 export function numberFromUnknown(value: unknown): number | undefined {
   // Preserve null as unknown: Number(null) would invent a zero count or user ID.
   if (typeof value === 'number') {
