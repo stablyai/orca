@@ -296,22 +296,23 @@ function bodyColumns(
 
 const SKILL_HEADER =
   /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
-const SKILL_FOOTER = ']\nResolve any relative paths in this skill'
-const SKILL_ASK =
-  '\n\nThe user has provided the following instruction alongside the skill invocation: '
+const SKILL_FOOTER =
+  ']\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+// Only the blocks Hermes itself writes after the manual: it can also join a later prompt to this row.
+const SKILL_TAIL =
+  /^(?:\n\n\[Skill config \([^\n]*\n(?: {2}[^\n]*\n)+\])?(?:\n\n\[Skill setup note: [^\n]*\])?(?:\n\n\[This skill has supporting files[^\n]*\n(?:- [^\n]*\n)+\nLoad any of these [^\n]*\/scripts\/foo\.js`\)\.)?(?:\n\nThe user has provided the following instruction alongside the skill invocation: ([^]*?))?(?:\n\n\[Runtime note: [^\n]*\])?$/
 
 // Hermes sends `/skill ask` as the whole manual with the ask last, past where a long row is cut.
-// The manual can quote the ask's marker, so look for it after the manual's footer.
-function readSkillAsk(db: SyncDatabase, row: MessageRow): string {
-  const ask = db
+function readSkillCommand(db: SyncDatabase, row: MessageRow, name: string): string | null {
+  const tail = db
     .prepare(
       `WITH turn AS MATERIALIZED (
          SELECT ${row.compressed_summary ? SUMMARY_TEXT : 'm.content'} AS value FROM messages m WHERE m.id = ?
-       ), tail AS MATERIALIZED (SELECT substr(value, instr(value, '${SKILL_FOOTER}')) AS value FROM turn)
-       SELECT substr(value, nullif(instr(value, '${SKILL_ASK}'), 0) + ${SKILL_ASK.length}, ?) AS ask FROM tail`
+       ) SELECT substr(value, nullif(instr(value, ?), 0) + ?, ?) AS tail FROM turn`
     )
-    .get(row.id, row.content?.length ?? 0)?.ask
-  return typeof ask === 'string' ? ask.split('\n\n[Runtime note:', 1)[0] : ''
+    .get(row.id, SKILL_FOOTER, SKILL_FOOTER.length, row.content?.length ?? 0)?.tail
+  const match = typeof tail === 'string' && SKILL_TAIL.exec(tail)
+  return match ? `/${name} ${match[1] ?? ''}`.trimEnd() : row.content
 }
 
 const BODY_BATCH = 200
@@ -355,7 +356,7 @@ export function* readMessageBodies(
         }
         const skill = body.typed_ask === null && SKILL_HEADER.exec(body.content ?? '')
         if (skill) {
-          body.content = `/${skill[1]} ${readSkillAsk(db, body)}`.trimEnd()
+          body.content = readSkillCommand(db, body, skill[1])
         }
       }
       if (body) {

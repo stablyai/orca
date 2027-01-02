@@ -330,7 +330,9 @@ describe('Hermes at-rest history refresh', () => {
       '[IMPORTANT: The user has invoked the "chart" skill, indicating they want you to follow its instructions. The full skill content is loaded below.]'
     const marker =
       'The user has provided the following instruction alongside the skill invocation: '
-    const skill = `${header}\n\n${'manual '.repeat(12000)}`
+    const footer =
+      '[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+    const skill = `${header}\n\n${'manual '.repeat(12000)}\n\n${footer}`
     insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1)
     insert.run(
       providerSessionId,
@@ -339,10 +341,16 @@ describe('Hermes at-rest history refresh', () => {
       BASE_TS + 2
     )
     // An example inside the manual is not an argument to the bare command.
-    const bare = `${header}\n\n${marker}Example only\n\n[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. scripts) against that directory.`
+    const bare = `${header}\n\n${marker}Example only\n\n${footer}`
     insert.run(providerSessionId, 'user', bare, BASE_TS + 3)
     insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 4)
     insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 5)
+    // Hermes joins a later prompt to a turn that was never answered.
+    const joinedPrompt = `${bare}\n\nNow plot the sales for March`
+    const joinedSkill = `${bare}\n\n${bare.replace('"chart"', '"other"')}\n\n${marker}Ask of other`
+    insert.run(providerSessionId, 'user', joinedPrompt, BASE_TS + 6)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 7)
+    insert.run(providerSessionId, 'user', joinedSkill, BASE_TS + 8)
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
@@ -350,7 +358,10 @@ describe('Hermes at-rest history refresh', () => {
       '/chart Summarize the trend\n[Skill directory: example]',
       '/chart',
       `Quoting: ${header}`,
-      `${header}\n\nExample`
+      `${header}\n\nExample`,
+      joinedPrompt,
+      'Done',
+      joinedSkill
     ])
   })
 
