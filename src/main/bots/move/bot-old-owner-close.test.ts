@@ -1,9 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import {
+  getProfileUserDataPath,
+  initOrcaProfilePaths
+} from '../../orca-profiles/profile-storage-paths'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -31,12 +34,16 @@ vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (load) => ({
     return { stdout: what === 'auth' ? `token-${gh.login}` : gh.login, stderr: '' }
   }
 }))
-const codex: { code: number; ran: string[] } = vi.hoisted(() => ({ code: 0, ran: [] }))
+type Cli = { code: number; stderr: string; missing: boolean; ran: string[] }
+const cli: Cli = vi.hoisted(() => ({ code: 0, stderr: '', missing: false, ran: [] }))
 vi.mock('../tools/bot-tools-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   runBotToolsCli: async (_cli: unknown, args: string[]) => {
-    codex.ran.push(args.slice(0, 3).join(' '))
-    return { code: codex.code, signal: null, stdout: '', stderr: '', timedOut: false }
+    if (cli.missing) {
+      throw Object.assign(new Error('spawn'), { code: 'ENOENT' })
+    }
+    cli.ran.push(args.slice(0, 3).join(' '))
+    return { code: cli.code, signal: null, stdout: '', stderr: cli.stderr, timedOut: false }
   }
 }))
 
@@ -113,20 +120,33 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   expect(now().pastOwners?.[0]?.gh).toBe('maya-gh')
 })
 
-// Codex keeps a sign-in by a tool's name and address, and only the bot's entry says which that is.
-it('keeps a tool of the bot until it is signed out of it', async () => {
-  const { runtime, bots, bot, folder } = await office()
-  await bots.records.update(bot.id, () => ({ agent: 'codex' }))
-  const tool = { name: 'notes', url: 'https://tools.example/mcp' }
-  await changeBotToolServers(folder, () => [tool])
-  codex.code = 1
-  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow('notes')
-  expect(await readBotToolServers(folder)).toEqual([tool])
-  codex.code = 0
-  codex.ran = []
-  await closeForOldOwner(runtime, bot.id, OLD)
-  expect([codex.ran, await readBotToolServers(folder)]).toEqual([['mcp logout notes'], []])
-})
+// The CLI keeps a sign-in by a tool's name and address, and only the bot's entry says which that is.
+it.each(['codex', 'claude'] as const)(
+  'keeps a tool of the bot until %s is signed out of it',
+  async (agent) => {
+    const { runtime, bots, bot, folder } = await office()
+    await bots.records.update(bot.id, () => ({ agent }))
+    const tool = { name: 'notes', url: 'https://tools.example/mcp' }
+    const close = async () => {
+      mkdirSync(join(getProfileUserDataPath(), 'bot-tool-sign-in', bot.id), { recursive: true })
+      await changeBotToolServers(folder, () => [tool])
+      cli.ran = []
+      await closeForOldOwner(runtime, bot.id, OLD)
+      expect(await readBotToolServers(folder)).toEqual([])
+      return cli.ran[0]
+    }
+    cli.code = 1
+    await expect(close()).rejects.toThrow('notes')
+    expect(await readBotToolServers(folder)).toEqual([tool])
+    // One it doesn't know, or that isn't installed, holds nothing that keeps the bot at rest.
+    cli.stderr = 'No MCP server named "notes".'
+    expect(await close()).toBe('mcp logout notes')
+    cli.missing = true
+    expect(await close()).toBeUndefined()
+    Object.assign(cli, { code: 0, stderr: '', missing: false })
+    expect(await close()).toBe('mcp logout notes')
+  }
+)
 
 it('ends the bot’s own connections at Composio, whose user stays the same, and no other bot’s', async () => {
   const { runtime, bots, bot } = await office()
