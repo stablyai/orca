@@ -8,7 +8,6 @@ import { ConnectorWorksAsLine } from '../connectors/ConnectorWorksAsLine'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { GH_AUTH_LOGIN } from './GhSignedOutLine'
-import { gitHubPushesAs } from './bot-github-copy'
 
 export function GitHubWorksAsLine({
   bot,
@@ -91,35 +90,34 @@ export function GitHubWorksAsLine({
       />
     )
   }
-  if (worksAs.pushesAsPerson) {
-    return (
-      <ConnectorWorksAsLine
-        text={joinSentences([
-          t('bots.github.worksAs.appTeam', 'Works as orca-bots.'),
-          gitHubPushesAs(bot, computer, HOW_TO_ASK_ESCAPED)
-        ])}
-      />
-    )
-  }
+  const pushes = worksAs.personsGitFirst
+    ? t('bots.github.worksAs.pushes', 'Pushes use your own git login if {{host}} has one.', values)
+    : ''
   if (!worksAs.canSignIn) {
     return (
       <ConnectorWorksAsLine
-        text={t(
-          'bots.github.worksAs.appNoGh',
-          'Works as orca-bots. It needs gh on {{host}} to open pull requests.',
-          values
-        )}
+        text={joinSentences([
+          t(
+            'bots.github.worksAs.appNoGh',
+            'Works as orca-bots. It needs gh on {{host}} to open pull requests.',
+            values
+          ),
+          pushes
+        ])}
       />
     )
   }
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <ConnectorWorksAsLine
-        text={t(
-          'bots.github.worksAs.app',
-          'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
-          values
-        )}
+        text={joinSentences([
+          t(
+            'bots.github.worksAs.app',
+            'Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.',
+            values
+          ),
+          pushes
+        ])}
       />
       <CopyTextButton
         text={GH_AUTH_LOGIN}

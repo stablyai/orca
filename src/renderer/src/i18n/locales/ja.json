@@ -32712,6 +32712,7 @@
       "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ",
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "pushes": "{{host}} にあなた自身の git ログインがあれば、プッシュにはそれを使います。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "copy": "「{{text}}」をコピー",
@@ -34662,7 +34663,7 @@
       "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
       "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
       "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
-      "reachGitHubPushAsYou": "{{account}} として GitHub でコメントとレビューをし、あなたとしてプッシュをする"
+      "reachGitHubPersonsGit": "{{account}} として GitHub でコメントとレビューをする。プッシュにはコンピュータの git ログインがあればそれを、なければ {{account}} を使う。"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",

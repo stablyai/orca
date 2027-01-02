@@ -42,17 +42,7 @@ export function gitHubWorksAsText(
   if (worksAs.onTeam) {
     return t('bots.github.worksAs.appTeam', 'Works as orca-bots.')
   }
-  if (worksAs.pushesAsPerson) {
-    return joinSentences([
-      t('bots.github.worksAs.appTeam', 'Works as orca-bots.'),
-      t(
-        'bots.github.setup.pushesOnHost',
-        '{{name}} pushes code from {{host}} with its git login.',
-        { name: bot, host }
-      )
-    ])
-  }
-  return worksAs.canSignIn
+  const works = worksAs.canSignIn
     ? t(
         'bots.github.worksAs.app',
         'Works as orca-bots. Run gh auth login on {{host}} to work as yourself.',
@@ -63,6 +53,14 @@ export function gitHubWorksAsText(
         'Works as orca-bots. It needs gh on {{host}} to open pull requests.',
         { host }
       )
+  return worksAs.personsGitFirst
+    ? joinSentences([
+        works,
+        t('bots.github.worksAs.pushes', 'Pushes use your own git login if {{host}} has one.', {
+          host
+        })
+      ])
+    : works
 }
 
 export function MobileGitHubSignInLine({
@@ -88,7 +86,7 @@ export function MobileGitHubSignInLine({
     <View style={styles.line}>
       {worksAs && worksAs.kind !== 'stopped' ? null : <View style={styles.dot} />}
       <Text style={styles.text}>{text}</Text>
-      {!worksAs || (worksAs.kind === 'bot' && worksAs.canSignIn && !worksAs.pushesAsPerson) ? (
+      {!worksAs || (worksAs.kind === 'bot' && worksAs.canSignIn) ? (
         <MobileSourceCopyButton
           text={GH_AUTH_LOGIN}
           accessibilityLabel={t('bots.github.ghSignedOut.copy', 'Copy {{text}}', {

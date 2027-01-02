@@ -8254,6 +8254,7 @@
       },
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
+        "pushes": "{{host}}에 내 git 로그인이 있으면 푸시에 사용합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
         "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "connected": "@{{name}} 계정으로 작업합니다.",
@@ -9450,7 +9451,7 @@
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
       "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
-      "reachGitHubPushAsYou": "GitHub에서 {{account}} 계정으로 댓글 작성 및 리뷰, 내 계정으로 푸시",
+      "reachGitHubPersonsGit": "GitHub에서 {{account}} 계정으로 댓글 작성 및 리뷰. 푸시에는 컴퓨터의 git 로그인이 있으면 그 로그인을, 없으면 {{account}} 계정을 사용.",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",

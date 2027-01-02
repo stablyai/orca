@@ -33305,6 +33305,7 @@
       },
       "worksAs": {
         "account": "Trabaja como @{{name}}, con gh en {{host}}.",
+        "pushes": "Los push usan tu propio inicio de sesión de git si hay uno en {{host}}.",
         "app": "Trabaja como orca-bots. Ejecuta <code>gh auth login</code> en {{host}} para que trabaje como tú.",
         "appNoGh": "Trabaja como orca-bots. Necesita gh en {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
@@ -35277,7 +35278,7 @@
       "controlBriefAsApp": "Pueden hacer que {{name}} trabaje en GitHub como {{account}}.",
       "controlBriefIfAddedAsApp": "Cualquier persona que añadas puede hacer que {{name}} trabaje en GitHub como {{account}}.",
       "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}",
-      "reachGitHubPushAsYou": "Comentar y revisar en GitHub como {{account}}, y hacer push como tú"
+      "reachGitHubPersonsGit": "Comentar y revisar en GitHub como {{account}}. Los push usan el inicio de sesión de git del equipo si tiene uno; si no, {{account}}."
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",

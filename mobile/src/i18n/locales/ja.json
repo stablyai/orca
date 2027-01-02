@@ -8896,7 +8896,7 @@
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
       "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
-      "reachGitHubPushAsYou": "{{account}} として GitHub でコメントとレビューをし、あなたとしてプッシュをする",
+      "reachGitHubPersonsGit": "{{account}} として GitHub でコメントとレビューをする。プッシュにはコンピュータの git ログインがあればそれを、なければ {{account}} を使う。",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -10370,6 +10370,7 @@
       },
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "pushes": "{{host}} にあなた自身の git ログインがあれば、プッシュにはそれを使います。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "connected": "@{{name}} として作業します。",

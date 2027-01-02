@@ -117,7 +117,7 @@ function connectorRow(
     connector === 'github' && gitHubAs
       ? gitHubAs.copy === 'reachGitHubAs'
         ? t('bots.access.reachGitHubAs', BOT_ACCESS_COPY.reachGitHubAs, gitHubAs)
-        : t('bots.access.reachGitHubPushAsYou', BOT_ACCESS_COPY.reachGitHubPushAsYou, gitHubAs)
+        : t('bots.access.reachGitHubPersonsGit', BOT_ACCESS_COPY.reachGitHubPersonsGit, gitHubAs)
       : ownNameIn
         ? t('bots.access.reachOwnName', BOT_ACCESS_COPY.reachOwnName, { name, service: ownNameIn })
         : undefined

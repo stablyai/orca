@@ -9103,7 +9103,7 @@
       "reachSlack": "Postar no Slack como {{name}}",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
       "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
-      "reachGitHubPushAsYou": "Comentar e revisar no GitHub como {{account}}, e fazer push como você",
+      "reachGitHubPersonsGit": "Comentar e revisar no GitHub como {{account}}. Os pushes usam o login git do computador, se houver; caso contrário, {{account}}.",
       "reachGoogleEmail": "Ler e enviar seu e-mail",
       "reachGoogleCalendar": "Usar sua agenda",
       "reachGoogleDrive": "Usar seus arquivos do Drive",
@@ -10587,6 +10587,7 @@
       },
       "worksAs": {
         "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
+        "pushes": "Os pushes usam seu próprio login git se houver um em {{host}}.",
         "app": "Trabalha como orca-bots. Execute gh auth login em {{host}} para que ele trabalhe como você.",
         "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
         "connected": "Trabalha como @{{name}}.",

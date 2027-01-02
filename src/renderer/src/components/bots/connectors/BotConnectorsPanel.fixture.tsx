@@ -221,10 +221,10 @@ export const gitHubWorksAsApp = gitHubWorksAs({ kind: 'bot', canSignIn: true })
 export const gitHubWorksAsAppNarrow = gitHubWorksAs({ kind: 'bot', canSignIn: true }, 300)
 export const gitHubWorksAsAppNoGh = gitHubWorksAs({ kind: 'bot', canSignIn: false })
 export const gitHubWorksAsAppTeam = gitHubWorksAs({ kind: 'bot', canSignIn: false, onTeam: true })
-export const gitHubWorksAsAppPushesAsPerson = gitHubWorksAs({
+export const gitHubWorksAsAppPersonsGitFirst = gitHubWorksAs({
   kind: 'bot',
   canSignIn: true,
-  pushesAsPerson: true
+  personsGitFirst: true
 })
 
 /** Whose name the bot works under: one line under the Linear page's header. */

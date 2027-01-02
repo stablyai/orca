@@ -52,7 +52,7 @@ const WorksAs: z.ZodType<GitHubWorksAs> = lazyZodSchema(() =>
       kind: z.literal('bot'),
       canSignIn: z.boolean(),
       onTeam: z.literal(true).optional().catch(undefined),
-      pushesAsPerson: z.literal(true).optional().catch(undefined)
+      personsGitFirst: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('none') })
   ])
@@ -199,7 +199,7 @@ export function gitHubOwnAccount(
 }
 
 /** The account the bot works as on GitHub, as it is written there, and the line that says so. */
-export type GitHubReach = { account: string; copy: 'reachGitHubAs' | 'reachGitHubPushAsYou' }
+export type GitHubReach = { account: string; copy: 'reachGitHubAs' | 'reachGitHubPersonsGit' }
 
 /** Null where the bot can't work there yet, undefined where its host doesn't say. */
 export function gitHubAccountWorkedAs(
@@ -214,7 +214,9 @@ export function gitHubAccountWorkedAs(
     worksAs && {
       account: 'name' in worksAs ? `@${worksAs.name}` : 'orca-bots',
       copy:
-        worksAs.kind === 'bot' && worksAs.pushesAsPerson ? 'reachGitHubPushAsYou' : 'reachGitHubAs'
+        worksAs.kind === 'bot' && worksAs.personsGitFirst
+          ? 'reachGitHubPersonsGit'
+          : 'reachGitHubAs'
     }
   )
 }

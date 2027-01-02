@@ -7702,7 +7702,7 @@
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
-      "reachGitHubPushAsYou": "GitHub’da {{account}} olarak yorum yapma ve değişiklikleri inceleme, sizin adınıza kod gönderme",
+      "reachGitHubPersonsGit": "GitHub’da {{account}} olarak yorum yapma ve değişiklikleri inceleme. Push işlemleri, varsa bilgisayarın Git oturumunu, yoksa {{account}} hesabını kullanır.",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -8166,6 +8166,7 @@
       },
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
+        "pushes": "Push işlemleri, varsa kendi Git oturumunuzu kullanır ({{host}}).",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "connected": "@{{name}} olarak çalışır.",

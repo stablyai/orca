@@ -181,7 +181,7 @@
       "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
-      "reachGitHubPushAsYou": "Comment and review on GitHub as {{account}}, and push as you",
+      "reachGitHubPersonsGit": "Comment and review on GitHub as {{account}}. Pushes use the computer’s own git login if it has one, otherwise {{account}}.",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleDrive": "Use your Drive files",

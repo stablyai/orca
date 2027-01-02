@@ -91,7 +91,8 @@ export const BOT_ACCESS_COPY = {
   reachLinear: 'Comment on, update and create Linear issues as you',
   reachOwnName: 'Work in {{service}} as {{name}}',
   reachGitHubAs: 'Comment, review and push on GitHub as {{account}}',
-  reachGitHubPushAsYou: 'Comment and review on GitHub as {{account}}, and push as you',
+  reachGitHubPersonsGit:
+    'Comment and review on GitHub as {{account}}. Pushes use the computer’s own git login if it has one, otherwise {{account}}.',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTeams: 'Post in Microsoft Teams as {{name}}',

@@ -32,8 +32,7 @@ export function useGitHubWhoCanAsk(
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
   const worksAs = gitHubWorksAsOf(github, bot.id)
-  const asSomeoneElse =
-    (worksAs?.kind === 'bot' && !worksAs.pushesAsPerson) || hasConnectedGitHubAccount(worksAs)
+  const asSomeoneElse = worksAs?.kind === 'bot' || hasConnectedGitHubAccount(worksAs)
   const otherOwnerIds = useMemo(
     () =>
       (github ? gitHubLinkedAccounts(github) : [])

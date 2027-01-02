@@ -32562,6 +32562,7 @@
       "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫",
       "worksAs": {
         "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
+        "pushes": "如果 {{host}} 上有你自己的 git 登入，推送時會使用它。",
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "copy": "複製 {{text}}",
@@ -34380,7 +34381,7 @@
       "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 {{account}} 的身分工作。",
       "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
-      "reachGitHubPushAsYou": "以 {{account}} 的身分在 GitHub 上留言和審查，並以你的身分推送"
+      "reachGitHubPersonsGit": "以 {{account}} 的身分在 GitHub 上留言和審查。如果電腦上有 git 登入，推送時會使用它，否則使用 {{account}}。"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
