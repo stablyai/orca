@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { ReactNode, RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
@@ -23,10 +24,10 @@ export function agentModelCardRow(
     return picked
   }
   const lit = rows.find((row) => row.key === highlight.lit)
-  // A row that only shows more rows sets nothing, so the card stays on the one before it.
-  return lit?.toggles && !lit.setup
-    ? (rows.find((row) => row.key === highlight.before) ?? picked)
-    : lit
+  // "More" keeps the previous card. An agent heading only represents a model when folded over the pick.
+  const candidate =
+    lit?.toggles && !lit.setup ? (rows.find((row) => row.key === highlight.before) ?? picked) : lit
+  return candidate?.toggles && !candidate.current ? undefined : candidate
 }
 
 /** A bot brings its own model, so there is nothing here to set. */
@@ -62,6 +63,7 @@ export function agentModelCard({
   row,
   titled,
   panelRef,
+  stepEffortRef,
   entry,
   draft,
   draftScope,
@@ -75,6 +77,7 @@ export function agentModelCard({
   row: AgentModelPickerRow | undefined
   /** Off under the list, where the picked row right above already names it. */
   titled: boolean
+  stepEffortRef: RefObject<StepEffort | null>
   panelRef: RefObject<HTMLDivElement | null>
   entry: AgentPickerEntry | undefined
   draft: AgentPickerDraft | undefined
@@ -90,6 +93,7 @@ export function agentModelCard({
     <BotSetup {...row.bot} />
   ) : row && entry && draft && entry.surfaces.length > 0 ? (
     <AgentModelPickerSetup
+      stepEffortRef={stepEffortRef}
       draftScope={draftScope}
       selected={row.current || row.key === edited}
       entry={entry}

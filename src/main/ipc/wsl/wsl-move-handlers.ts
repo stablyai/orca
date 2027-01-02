@@ -97,7 +97,7 @@ export function registerWslMoveHandlers(
       return recordWslMoveRendererStoreRewritten(
         userDataPath,
         { migrationId: request.migrationId, storeId: request.storeId },
-        () => sender.session.flushStorageData()
+        () => sender.session?.flushStorageData()
       )
     }
   )

@@ -1,14 +1,11 @@
+import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { separateImagePasteFromFollowingText } from '#shared/terminal/input/image-paste-following-text'
 import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
 import { shellEscapePath, type TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
-import {
-  canPasteImageDropPathRaw,
-  formatImageDropPasteText,
-  isImageDropPath
-} from '#shared/terminal/input/image-path-paste'
+import { formatImageDropPasteText, isImageDropPath } from '#shared/terminal/input/image-path-paste'
 import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
@@ -22,30 +19,53 @@ function isAsciiControlCode(code: number): boolean {
   return code < 0x20 || code === 0x7f
 }
 
+function encodeControlByte(code: number): string {
+  if (code === 0x09) {
+    return '\\t'
+  }
+  if (code === 0x0a) {
+    return '\\n'
+  }
+  if (code === 0x0d) {
+    return '\\r'
+  }
+  return `\\x${code.toString(16).padStart(2, '0')}`
+}
+
 // Never emit raw control bytes (e.g. ^C, CR, LF, ESC) unbracketed to a PTY.
+// Keep non-control text outside $'...' so shells without ANSI-C quoting (dash, fish) cannot break out on \'.
 function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShell): string {
   if (!hasControlByte(path)) {
     return shellEscapePath(path, targetShell)
   }
-  let escaped = "$'"
-  for (let i = 0; i < path.length; i += 1) {
-    const ch = path[i]
-    const code = path.charCodeAt(i)
-    if (ch === '\\' || ch === "'") {
-      escaped += `\\${ch}`
-    } else if (code === 0x09) {
-      escaped += '\\t'
-    } else if (code === 0x0a) {
-      escaped += '\\n'
-    } else if (code === 0x0d) {
-      escaped += '\\r'
-    } else if (isAsciiControlCode(code)) {
-      escaped += `\\x${code.toString(16).padStart(2, '0')}`
-    } else {
-      escaped += ch
+  let output = ''
+  let plain = ''
+  let controls = ''
+  const flushPlain = (): void => {
+    if (plain) {
+      output += quoteStartupArg(plain, 'posix')
+      plain = ''
     }
   }
-  return `${escaped}'`
+  const flushControls = (): void => {
+    if (controls) {
+      output += `$'${controls}'`
+      controls = ''
+    }
+  }
+  for (let i = 0; i < path.length; i += 1) {
+    const code = path.charCodeAt(i)
+    if (isAsciiControlCode(code)) {
+      flushPlain()
+      controls += encodeControlByte(code)
+    } else {
+      flushControls()
+      plain += path[i]
+    }
+  }
+  flushPlain()
+  flushControls()
+  return output
 }
 
 type TerminalDropPathWriteResult = {
@@ -106,23 +126,15 @@ export async function writeTerminalDropPathsToCapturedTarget({
       return result(true, 'draft-typed')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
-    // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
+    // Shells ignore paste frame boundaries, so every path needs a separator before the next one.
     const imagePasteText = isImageDropPath(path)
       ? formatImageDropPasteText(path, targetShell)
       : null
-    const pathIsRawPasteImage = imagePasteText === path
-    const nextPath = pending[position + 1]?.path
-    const nextPathIsRawPasteImage =
-      nextPath !== undefined &&
-      isImageDropPath(nextPath) &&
-      canPasteImageDropPathRaw(nextPath, targetShell)
-    const needsSeparatorAfterImage =
-      nextPath !== undefined && !(pathIsRawPasteImage && nextPathIsRawPasteImage)
     const payload =
       imagePasteText !== null
         ? separateImagePasteFromFollowingText(
             wrapTerminalBracketedPasteText(imagePasteText),
-            needsSeparatorAfterImage
+            position < pending.length - 1
           )
         : `${formatDroppedPathForShell(path, targetShell)} `
     // A path held for a reconnect that never delivers it missed its terminal; the terminal did not refuse it.

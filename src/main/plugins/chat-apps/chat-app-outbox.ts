@@ -74,6 +74,9 @@ type ChatAppSaid = ChatDone & { chat?: string; post?: string; sentTo?: string; b
 /** `wait`: also what comes after it in the conversation. */
 type Outcome = 'over' | 'wait'
 
+/** `key`: of the answer, as its plan is saved under it. */
+type Answer = { open: ChatAppOpen; row: Row; key: string; plan: ChatAppPlan }
+
 /** Sends the answers of the shared outbox to the chat apps of plugins: each one as saved posts, so
  *  that nothing is sent twice and nothing is lost without a word. */
 export class ChatAppOutbox {
@@ -387,14 +390,14 @@ export class ChatAppOutbox {
   }
 
   private async answer(open: ChatAppOpen, row: Row): Promise<Outcome> {
-    const { state, now = Date.now } = this.deps
-    const { conversation, fill } = row
-    const { externalId } = conversation
-    const key = answerKey(externalId, fill.answerDeliveryId)
+    const { state } = this.deps
+    const { externalId } = row.conversation
+    const key = answerKey(externalId, row.fill.answerDeliveryId)
     const plan = state.plan(open.account.id, key) ?? (await this.newPlan(open, row))
     if (plan.posts.length === 0) {
       return 'over'
     }
+    const answer: Answer = { open, row, key, plan }
     if (plan.posts[0]!.tried) {
       await this.unsure(open, row, plan)
     }
@@ -405,21 +408,7 @@ export class ChatAppOutbox {
         joins: true,
         thread: plan.thread,
         alone: plan.alone,
-        before: async () => {
-          if (now() - fill.filledAt > DAY_MS) {
-            return false
-          }
-          // If Orca quits now, nobody knows whether it arrived.
-          post.tried = true
-          state.setPlan(open.account.id, key, plan)
-          try {
-            await state.saved()
-          } catch (error) {
-            post.tried = undefined
-            throw error
-          }
-          return true
-        }
+        before: () => this.markTried(answer, post)
       })
       if (!result) {
         if (this.open.get(open.account.id) !== open) {
@@ -439,24 +428,14 @@ export class ChatAppOutbox {
       }
       if (result.kind === 'later') {
         post.tried = undefined
-        const age = now() - fill.filledAt
-        const wait = Math.max(Math.min(result.afterMs ?? LATER_MS, DAY_MS - age), 1_000)
-        if (!plan.lateTold && age + wait > HOUR_MS) {
-          plan.lateTold = true
-          this.tell(open, row, 'answerLate')
-        }
-        state.setPlan(open.account.id, key, plan)
-        this.pause(open.account.id, externalId, wait)
+        this.putOff(answer, result.afterMs)
         await state.saved()
         return 'wait'
       }
       const halves =
         result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
       if (result.kind === 'never' && !halves) {
-        if (!state.isClosed(open.account.id, parsePluginConversation(externalId).chat)) {
-          this.tell(open, row, 'answerRefused', result.text)
-        }
-        keep(this.ends, key, { kind: 'refused', text: result.text }, MOST_REMEMBERED)
+        this.giveUp(answer, result.text)
         plan.posts = []
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
@@ -466,6 +445,49 @@ export class ChatAppOutbox {
       await state.saved()
     }
     return 'over'
+  }
+
+  /** Right before a post goes. False when the answer is too old for it. */
+  private async markTried(
+    { open, row, key, plan }: Answer,
+    post: ChatAppPlan['posts'][number]
+  ): Promise<boolean> {
+    const { state, now = Date.now } = this.deps
+    if (now() - row.fill.filledAt > DAY_MS) {
+      return false
+    }
+    // If Orca quits now, nobody knows whether it arrived.
+    post.tried = true
+    state.setPlan(open.account.id, key, plan)
+    try {
+      await state.saved()
+    } catch (error) {
+      post.tried = undefined
+      throw error
+    }
+    return true
+  }
+
+  /** The app takes it later; the owner hears once that it takes over an hour. */
+  private putOff({ open, row, key, plan }: Answer, afterMs = LATER_MS): void {
+    const { state, now = Date.now } = this.deps
+    const age = now() - row.fill.filledAt
+    const wait = Math.max(Math.min(afterMs, DAY_MS - age), 1_000)
+    if (!plan.lateTold && age + wait > HOUR_MS) {
+      plan.lateTold = true
+      this.tell(open, row, 'answerLate')
+    }
+    state.setPlan(open.account.id, key, plan)
+    this.pause(open.account.id, row.conversation.externalId, wait)
+  }
+
+  /** The app never takes it. In a closed chat the owner knows already. */
+  private giveUp({ open, row, key }: Answer, text: string | undefined): void {
+    const { chat } = parsePluginConversation(row.conversation.externalId)
+    if (!this.deps.state.isClosed(open.account.id, chat)) {
+      this.tell(open, row, 'answerRefused', text)
+    }
+    keep(this.ends, key, { kind: 'refused', text }, MOST_REMEMBERED)
   }
 
   private async newPlan(open: ChatAppOpen, row: Row): Promise<ChatAppPlan> {

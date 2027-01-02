@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { ORCA_APP_ID } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
-import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
+import { setMainV8Flags } from './chromium-policy/v8-runtime-flags'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 
 export const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
@@ -165,8 +165,8 @@ export async function generateMainCompileCache(options: {
   if (lazyChunks.length === 0) {
     throw new Error(`No ${MAIN_COMPILE_CACHE_LAZY_PREFIX}*.js chunks found in ${chunksDir}`)
   }
-  // Normal startup flips V8's regexp flag after main-runtime/main-startup and before lazy chunks.
-  const prepareLazyLoad = options.prepareLazyLoad ?? enableLinearRegexpFallback
+  // Normal startup sets V8's flags after main-runtime/main-startup and before lazy chunks.
+  const prepareLazyLoad = options.prepareLazyLoad ?? setMainV8Flags
   prepareLazyLoad()
   const loadChunk = options.loadChunk ?? createRequire(join(options.mainDir, 'index.js'))
   for (const name of lazyChunks) {

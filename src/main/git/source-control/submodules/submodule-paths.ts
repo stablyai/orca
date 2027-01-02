@@ -205,6 +205,21 @@ export async function listSubmodulePaths(
             paths.push(submodulePath)
           }
         }
+        // Only treat `.gitmodules` entries backed by an actual 160000 gitlink in the index as submodules.
+        if (paths.length > 0) {
+          const { stdout: stageStdout } = await gitExecFileAsync(
+            ['ls-files', '--stage', '-z', '--', ...paths.map((entry) => `:(literal)${entry}`)],
+            gitOptionsForWorktree(worktreePath, sharedOptions)
+          )
+          const gitlinks = new Set<string>()
+          for (const record of iterateNulDelimitedFields(stageStdout)) {
+            const tab = record.indexOf('\t')
+            if (tab !== -1 && record.startsWith('160000 ')) {
+              gitlinks.add(record.slice(tab + 1).replace(/\/+$/, ''))
+            }
+          }
+          paths = paths.filter((entry) => gitlinks.has(entry))
+        }
         shouldCache = true
       } catch (error) {
         paths = []

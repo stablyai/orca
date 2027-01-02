@@ -4,7 +4,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   DEFAULT_FEATURE_WALL_WORKFLOW_ID,
   FEATURE_WALL_WORKFLOWS,
-  getFeatureWallMediaTile,
   type FeatureWallWorkflow,
   type FeatureWallWorkflowId
 } from '#shared/feature-education/explore/feature-wall-workflows'
@@ -16,7 +15,6 @@ import { getReviewSteps } from '#shared/feature-education/explore/review-steps'
 import type { ReviewStepId } from '#shared/feature-education/explore/review-steps'
 import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { FeatureWallTourDepthSummary } from '#shared/feature-education/explore/feature-wall-tour-depth'
-import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
@@ -24,6 +22,12 @@ import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMoti
 import { useFeatureWallTaskSourcePresentation } from './setup/integrations/use-feature-wall-task-source-presentation'
 import { useFeatureWallCompletion } from './completion/use-feature-wall-completion'
 import { useFeatureWallTourTelemetry } from './tour/use-feature-wall-tour-telemetry'
+import {
+  activeTourStep,
+  nextTourStep,
+  useFeatureWallTourSteps
+} from './tour/use-feature-wall-tour-steps'
+import { trackFeatureWallWorkflowSelected } from './tour/feature-wall-workflow-telemetry'
 import { FeatureWallContinueButton } from './tour/FeatureWallContinueButton'
 import { FeatureWallTourPanel } from './tour/FeatureWallTourPanel'
 import {
@@ -48,6 +52,24 @@ type FeatureWallTourSurfaceProps = {
   detachedFooter?: boolean
   leadingFooterContent?: ReactNode
   onTourDepthSummaryChange?: (summary: FeatureWallTourDepthSummary) => void
+}
+
+/** Runs onDone and marks the exit once: when it says so itself, or when it ends without refusing. */
+function finishTour(onDone: FeatureWallTourSurfaceProps['onDone'], markExit: () => void): void {
+  let markedSuccessfulExit = false
+  const markSuccessfulExit = (): void => {
+    if (markedSuccessfulExit) {
+      return
+    }
+    markedSuccessfulExit = true
+    markExit()
+  }
+  const doneResult = onDone(markSuccessfulExit)
+  if (doneResult instanceof Promise) {
+    void doneResult.then((result) => result !== false && markSuccessfulExit())
+  } else if (doneResult !== false) {
+    markSuccessfulExit()
+  }
 }
 
 export function FeatureWallTourSurface({
@@ -96,26 +118,32 @@ export function FeatureWallTourSurface({
   )
   const selected = FEATURE_WALL_WORKFLOWS[selectedIndex]
   const taskSourcePresentation = useFeatureWallTaskSourcePresentation(isOpen, selected)
-  const agentsSteps = useMemo(() => getAgentsSteps(), [])
-  const workbenchSteps = useMemo(() => getWorkbenchSteps(), [])
-  const reviewSteps = useMemo(() => getReviewSteps(), [])
-  const [agentsStepId, setAgentsStepId] = useState<AgentsStepId>(
-    () => agentsSteps[0]?.id ?? 'statuses'
-  )
-  const [workbenchStepId, setWorkbenchStepId] = useState<WorkbenchStepId>(
-    () => workbenchSteps[0]?.id ?? 'terminal'
-  )
-  const [reviewStepId, setReviewStepId] = useState<ReviewStepId>(
-    () => reviewSteps[0]?.id ?? 'notes'
-  )
+  const {
+    steps: agentsSteps,
+    firstId: firstAgentsStepId,
+    stepId: agentsStepId,
+    setStepId: setAgentsStepId
+  } = useFeatureWallTourSteps(getAgentsSteps, 'statuses')
+  const {
+    steps: workbenchSteps,
+    firstId: firstWorkbenchStepId,
+    stepId: workbenchStepId,
+    setStepId: setWorkbenchStepId
+  } = useFeatureWallTourSteps(getWorkbenchSteps, 'terminal')
+  const {
+    steps: reviewSteps,
+    firstId: firstReviewStepId,
+    stepId: reviewStepId,
+    setStepId: setReviewStepId
+  } = useFeatureWallTourSteps(getReviewSteps, 'notes')
   const [previousOpen, setPreviousOpen] = useState(isOpen)
   if (isOpen !== previousOpen) {
     setPreviousOpen(isOpen)
     if (!isOpen) {
       setSelectedId(DEFAULT_FEATURE_WALL_WORKFLOW_ID)
-      setAgentsStepId(agentsSteps[0]?.id ?? 'statuses')
-      setWorkbenchStepId(workbenchSteps[0]?.id ?? 'terminal')
-      setReviewStepId(reviewSteps[0]?.id ?? 'notes')
+      setAgentsStepId(firstAgentsStepId)
+      setWorkbenchStepId(firstWorkbenchStepId)
+      setReviewStepId(firstReviewStepId)
     }
   }
   // Read skills in the completion owner instead of reporting upward from child passive effects.
@@ -145,18 +173,12 @@ export function FeatureWallTourSurface({
   const markWorkflowVisitedRef = useRef(markWorkflowVisited)
   markWorkflowVisitedRef.current = markWorkflowVisited
 
-  const agentsActiveStep =
-    selected.id === 'agents-orchestration'
-      ? (agentsSteps.find((s) => s.id === agentsStepId) ?? agentsSteps[0] ?? null)
-      : null
-  const workbenchActiveStep =
-    selected.id === 'workbench'
-      ? (workbenchSteps.find((s) => s.id === workbenchStepId) ?? workbenchSteps[0] ?? null)
-      : null
-  const reviewActiveStep =
-    selected.id === 'review'
-      ? (reviewSteps.find((s) => s.id === reviewStepId) ?? reviewSteps[0] ?? null)
-      : null
+  const inAgents = selected.id === 'agents-orchestration'
+  const inWorkbench = selected.id === 'workbench'
+  const inReview = selected.id === 'review'
+  const agentsActiveStep = inAgents ? activeTourStep(agentsSteps, agentsStepId) : null
+  const workbenchActiveStep = inWorkbench ? activeTourStep(workbenchSteps, workbenchStepId) : null
+  const reviewActiveStep = inReview ? activeTourStep(reviewSteps, reviewStepId) : null
   const activeStepCopy = getFeatureWallActiveStepCopy(
     agentsActiveStep,
     workbenchActiveStep,
@@ -166,22 +188,37 @@ export function FeatureWallTourSurface({
   useEffect(() => {
     if (isOpen) {
       markWorkflowVisitedRef.current(DEFAULT_FEATURE_WALL_WORKFLOW_ID)
-      track('feature_wall_group_selected', {
-        group_id: DEFAULT_FEATURE_WALL_WORKFLOW_ID,
+      const { primaryTileId } = FEATURE_WALL_WORKFLOWS[0]
+      trackFeatureWallWorkflowSelected(
+        { id: DEFAULT_FEATURE_WALL_WORKFLOW_ID, primaryTileId },
         source
-      })
-      const defaultTile = getFeatureWallMediaTile(FEATURE_WALL_WORKFLOWS[0].primaryTileId)
-      if (defaultTile) {
-        track('feature_wall_feature_selected', {
-          group_id: DEFAULT_FEATURE_WALL_WORKFLOW_ID,
-          tile_id: defaultTile.id,
-          source
-        })
-        // Preserve legacy analytics until dashboards read feature_wall_feature_selected.
-        track('feature_wall_tile_focused', { tile_id: defaultTile.id })
-      }
+      )
     }
   }, [isOpen, source])
+
+  const handleSelectAgentsStep = useCallback(
+    (id: AgentsStepId): void => {
+      markAgentStepVisited(id)
+      setAgentsStepId(id)
+    },
+    [markAgentStepVisited, setAgentsStepId]
+  )
+
+  const handleSelectWorkbenchStep = useCallback(
+    (id: WorkbenchStepId): void => {
+      markWorkbenchStepVisited(id)
+      setWorkbenchStepId(id)
+    },
+    [markWorkbenchStepVisited, setWorkbenchStepId]
+  )
+
+  const handleSelectReviewStep = useCallback(
+    (id: ReviewStepId): void => {
+      markReviewStepVisited(id)
+      setReviewStepId(id)
+    },
+    [markReviewStepVisited, setReviewStepId]
+  )
 
   const handleSelect = useCallback(
     (workflow: FeatureWallWorkflow): void => {
@@ -191,64 +228,25 @@ export function FeatureWallTourSurface({
       }
       setSelectedId(workflow.id)
       if (workflow.id === 'agents-orchestration') {
-        const nextStepId = agentsSteps[0]?.id ?? 'statuses'
-        markAgentStepVisited(nextStepId)
-        setAgentsStepId(nextStepId)
+        handleSelectAgentsStep(firstAgentsStepId)
       } else if (workflow.id === 'workbench') {
-        const nextStepId = workbenchSteps[0]?.id ?? 'terminal'
-        markWorkbenchStepVisited(nextStepId)
-        setWorkbenchStepId(nextStepId)
+        handleSelectWorkbenchStep(firstWorkbenchStepId)
       } else if (workflow.id === 'review') {
-        const nextStepId = reviewSteps[0]?.id ?? 'notes'
-        markReviewStepVisited(nextStepId)
-        setReviewStepId(nextStepId)
+        handleSelectReviewStep(firstReviewStepId)
       }
-      track('feature_wall_group_selected', { group_id: workflow.id, source })
-      const tile = getFeatureWallMediaTile(workflow.primaryTileId)
-      if (tile) {
-        track('feature_wall_feature_selected', {
-          group_id: workflow.id,
-          tile_id: tile.id,
-          source
-        })
-        track('feature_wall_tile_focused', { tile_id: tile.id })
-      }
+      trackFeatureWallWorkflowSelected(workflow, source)
     },
     [
-      agentsSteps,
-      markAgentStepVisited,
-      markReviewStepVisited,
-      markWorkbenchStepVisited,
+      firstAgentsStepId,
+      firstReviewStepId,
+      firstWorkbenchStepId,
+      handleSelectAgentsStep,
+      handleSelectReviewStep,
+      handleSelectWorkbenchStep,
       markWorkflowVisited,
-      reviewSteps,
       selectedId,
-      source,
-      workbenchSteps
+      source
     ]
-  )
-
-  const handleSelectAgentsStep = useCallback(
-    (id: AgentsStepId): void => {
-      markAgentStepVisited(id)
-      setAgentsStepId(id)
-    },
-    [markAgentStepVisited]
-  )
-
-  const handleSelectWorkbenchStep = useCallback(
-    (id: WorkbenchStepId): void => {
-      markWorkbenchStepVisited(id)
-      setWorkbenchStepId(id)
-    },
-    [markWorkbenchStepVisited]
-  )
-
-  const handleSelectReviewStep = useCallback(
-    (id: ReviewStepId): void => {
-      markReviewStepVisited(id)
-      setReviewStepId(id)
-    },
-    [markReviewStepVisited]
   )
 
   const handleRailKeyDown = useFeatureWallTourRailKeydown({
@@ -257,71 +255,37 @@ export function FeatureWallTourSurface({
   })
 
   const isLastWorkflow = selectedIndex >= FEATURE_WALL_WORKFLOWS.length - 1
-  const agentsStepIndex =
-    selected.id === 'agents-orchestration'
-      ? agentsSteps.findIndex((step) => step.id === agentsStepId)
-      : -1
-  const workbenchStepIndex =
-    selected.id === 'workbench'
-      ? workbenchSteps.findIndex((step) => step.id === workbenchStepId)
-      : -1
-  const reviewStepIndex =
-    selected.id === 'review' ? reviewSteps.findIndex((step) => step.id === reviewStepId) : -1
-  const hasNextSubStep =
-    (selected.id === 'agents-orchestration' &&
-      (agentsStepIndex < 0 ? agentsSteps.length > 0 : agentsStepIndex < agentsSteps.length - 1)) ||
-    (selected.id === 'workbench' &&
-      (workbenchStepIndex < 0
-        ? workbenchSteps.length > 0
-        : workbenchStepIndex < workbenchSteps.length - 1)) ||
-    (selected.id === 'review' &&
-      (reviewStepIndex < 0 ? reviewSteps.length > 0 : reviewStepIndex < reviewSteps.length - 1))
+  const nextAgentsStep = inAgents ? nextTourStep(agentsSteps, agentsStepId) : undefined
+  const nextWorkbenchStep = inWorkbench ? nextTourStep(workbenchSteps, workbenchStepId) : undefined
+  const nextReviewStep = inReview ? nextTourStep(reviewSteps, reviewStepId) : undefined
+  const hasNextSubStep = Boolean(nextAgentsStep ?? nextWorkbenchStep ?? nextReviewStep)
   const continueLabel = tourContinueLabel(isLastWorkflow && !hasNextSubStep, doneLabel, t)
   const handleContinue = useCallback((): void => {
     markWorkflowVisited(selected.id)
-    if (selected.id === 'agents-orchestration') {
+    if (inAgents) {
       markAgentStepVisited(agentsStepId)
-      const nextStep = agentsSteps[agentsStepIndex >= 0 ? agentsStepIndex + 1 : 0]
-      if (nextStep) {
-        markAgentStepVisited(nextStep.id)
-        setAgentsStepId(nextStep.id)
+      if (nextAgentsStep) {
+        handleSelectAgentsStep(nextAgentsStep.id)
         return
       }
     }
-    if (selected.id === 'workbench') {
+    if (inWorkbench) {
       markWorkbenchStepVisited(workbenchStepId)
-      const nextStep = workbenchSteps[workbenchStepIndex >= 0 ? workbenchStepIndex + 1 : 0]
-      if (nextStep) {
-        markWorkbenchStepVisited(nextStep.id)
-        setWorkbenchStepId(nextStep.id)
+      if (nextWorkbenchStep) {
+        handleSelectWorkbenchStep(nextWorkbenchStep.id)
         return
       }
     }
-    if (selected.id === 'review') {
+    if (inReview) {
       markReviewStepVisited(reviewStepId)
-      const nextStep = reviewSteps[reviewStepIndex >= 0 ? reviewStepIndex + 1 : 0]
-      if (nextStep) {
-        markReviewStepVisited(nextStep.id)
-        setReviewStepId(nextStep.id)
+      if (nextReviewStep) {
+        handleSelectReviewStep(nextReviewStep.id)
         return
       }
     }
     if (isLastWorkflow) {
       const exitAction = source === 'onboarding' ? 'onboarding_continue' : 'done'
-      let markedSuccessfulExit = false
-      const markSuccessfulExit = (): void => {
-        if (markedSuccessfulExit) {
-          return
-        }
-        markedSuccessfulExit = true
-        markExitAction(exitAction)
-      }
-      const doneResult = onDone(markSuccessfulExit)
-      if (doneResult instanceof Promise) {
-        void doneResult.then((result) => result !== false && markSuccessfulExit())
-      } else if (doneResult !== false) {
-        markSuccessfulExit()
-      }
+      finishTour(onDone, () => markExitAction(exitAction))
       return
     }
     const nextWorkflow = FEATURE_WALL_WORKFLOWS[selectedIndex + 1]
@@ -331,25 +295,28 @@ export function FeatureWallTourSurface({
     }
   }, [
     agentsStepId,
-    agentsStepIndex,
-    agentsSteps,
     handleSelect,
+    handleSelectAgentsStep,
+    handleSelectReviewStep,
+    handleSelectWorkbenchStep,
+    inAgents,
+    inReview,
+    inWorkbench,
     isLastWorkflow,
     markAgentStepVisited,
     markExitAction,
     markReviewStepVisited,
     markWorkbenchStepVisited,
     markWorkflowVisited,
+    nextAgentsStep,
+    nextReviewStep,
+    nextWorkbenchStep,
     onDone,
     reviewStepId,
-    reviewStepIndex,
-    reviewSteps,
     selected.id,
     selectedIndex,
     source,
-    workbenchStepId,
-    workbenchStepIndex,
-    workbenchSteps
+    workbenchStepId
   ])
 
   useFeatureWallTourKeyboardShortcut({

@@ -53,10 +53,16 @@ function getRegistryKey(root, path) {
   return byName
 }
 
+/** Null when Windows gives none, or when the binary predates it. */
+function readLogonSid() {
+  return getAddon().logonSid?.() ?? null
+}
+
 module.exports = {
   HK,
   REQUIRED_CONTRACT_VERSION,
   STALE_ADDON_ERROR_CODE,
   assertAddonContract,
-  getRegistryKey
+  getRegistryKey,
+  readLogonSid
 }

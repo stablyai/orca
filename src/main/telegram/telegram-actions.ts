@@ -4,6 +4,10 @@ import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurre
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import {
@@ -246,7 +250,7 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
   const personOnly = q.startsWith('@')
   // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
   const query = personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
-  const needle = foldSearchText(query)
+  const searchWords = toSearchWords(query)
   // Not folded: an exact match decides who gets a post, and Ali and Alı are different people.
   const exactNeedle = query.toLowerCase()
   const isExact = (e: Dest) =>
@@ -257,15 +261,15 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
           e.listedName?.toLowerCase() === exactNeedle ||
           String(e.chatId) === exactNeedle)))
   return entries
-    .filter(
-      (e) =>
-        (!seenOnly || e.seen) &&
-        (!personOnly || e.kind !== 'group') &&
-        (!needle ||
-          foldSearchText(
-            `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-          ).includes(needle))
-    )
+    .filter((e) => {
+      if ((seenOnly && !e.seen) || (personOnly && e.kind === 'group')) {
+        return false
+      }
+      const text = foldSearchText(
+        `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+      )
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
     .map((entry) => ({
       entry,
       ref: formatTelegramChatRef(entry.botId, entry.chatId),

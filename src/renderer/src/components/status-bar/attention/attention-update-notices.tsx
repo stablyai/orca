@@ -20,6 +20,7 @@ export type AttentionUpdateNotice = Readonly<{
   tooltip: string
   /** Failed or waiting on the person, so the pill's dot shows. */
   attention: boolean
+  failed?: boolean
   count: number
 }>
 
@@ -114,6 +115,8 @@ export function appUpdateNotice(
       'Update failed — click to see details'
     ),
     attention: true,
+    // Why: a version the team has not approved is held back, not failed.
+    failed: !(status.state === 'error' && status.messageCode === 'teamUpdatePolicy'),
     count: 1
   }
 }
@@ -171,6 +174,7 @@ export function serverUpdatesNotice(
         'Open Remote Orca Server updates to review and retry'
       ),
       attention: true,
+      failed: true,
       count: 1
     }
   }
@@ -311,5 +315,5 @@ export function agentCliUpdatesFact(
     return null
   }
   const failed = rows.filter((row) => row.run?.phase === 'failed').length
-  return { attention: failed > 0, count: rows.length, attentionCount: failed }
+  return { attention: failed > 0, failed: failed > 0, count: rows.length, attentionCount: failed }
 }

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import type { TerminalConfigImportPreview } from '#shared/terminal/appearance/terminal-config-import-preview'
 import ghosttyIcon from '../../../../../resources/ghostty.svg'
 import { useTranslate } from '@/i18n/use-translate'
-import type { DiscoveryState } from './ThemeStep'
+import type { DiscoveryState } from './ghostty-discovery'
 
 export function GhosttyDiscoveryRow({
   discovery,

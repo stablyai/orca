@@ -1,3 +1,4 @@
+import { handleMoveWindowAction } from './backend-wsl-move-windows'
 import { refusedWindowRelaySend } from './backend-window-relay-send'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { routeWslHostSend } from './backend-host-signals'
@@ -201,6 +202,13 @@ export async function handleDesktopHostAction(
       })
     }
     return null
+  }
+  if (
+    parsed.op === 'markMovePagesOutdated' ||
+    parsed.op === 'wslMovePresence' ||
+    parsed.op === 'reloadForMove'
+  ) {
+    return handleMoveWindowAction(parsed)
   }
   if (parsed.op === 'wslMoveBrowser') {
     const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')

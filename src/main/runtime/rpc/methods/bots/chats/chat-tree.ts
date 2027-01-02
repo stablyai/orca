@@ -1,4 +1,5 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
 import type { BotChatOrigin, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
@@ -37,6 +38,7 @@ import {
 import type { RpcContext } from '../../../core'
 import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { BotChatHostWork } from '../../../../../bots/team-share/bot-share-chats'
+import { withNewSharedChats } from '../../../../../bots/team-share/bot-chat-shares'
 import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
@@ -53,6 +55,10 @@ function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
     ),
     dispatches
   }
+}
+
+function botNamedFor(context: RpcContext, botId: string): Bot | undefined {
+  return context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
 }
 
 /** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does, but
@@ -132,7 +138,7 @@ export const BOT_CHAT_TREE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       runtime.parts.bots.records.assertEnabled()
-      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
+      const bot = botNamedFor(context, params.botId)
       const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
       const read =
         params.chatId === undefined
@@ -140,8 +146,11 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read, botShareMemberOf(context))
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      const tree = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      // Not in a look at somebody else's list, whose marks are theirs.
+      const member = botShareScopeOf(context)?.viewedBy ? undefined : botShareMemberOf(context)
       return botChatOriginsForClient(
-        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        member ? withNewSharedChats(runtime, tree, member) : tree,
         context
       )
     }
@@ -178,9 +187,7 @@ export const BOT_CHAT_TREE_METHODS = [
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
       const viewer = chatTreeViewerOf(context)
-      const bot = context.runtime.parts.bots.records
-        .list()
-        .find((entry) => entry.id === params.botId)
+      const bot = botNamedFor(context, params.botId)
       const host = runtimeBotChatSearchHost(context.runtime, botShareMemberOf(context))
       // The same tree read the search makes (`recentBotChatTreeParts` keeps it), for its Homes.
       const work = await host
@@ -194,7 +201,7 @@ export const BOT_CHAT_TREE_METHODS = [
           await searchBotChats(
             host,
             params,
-            viewer,
+            { ...viewer, ...(bot ? { bot } : {}) },
             botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
           ),
           viewer.person,

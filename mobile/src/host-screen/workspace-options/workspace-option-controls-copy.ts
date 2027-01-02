@@ -20,9 +20,9 @@ function workspaceOptionChoices<Id extends string>(
 export const groupByChoices = (t: Translate) =>
   workspaceOptionChoices(viewOptions.WORKSPACE_GROUP_BY_CHOICES, {
     none: t('hostScreen.workspaceOptionControls.none', 'None'),
+    repo: t('hostScreen.workspaceOptionControls.project', 'Project'),
     'workspace-status': t('hostScreen.workspaceOptionControls.status', 'Status'),
-    'pr-status': t('hostScreen.workspaceOptionControls.pr', 'PR'),
-    repo: t('hostScreen.workspaceOptionControls.project', 'Project')
+    'pr-status': t('hostScreen.workspaceOptionControls.pr', 'PR')
   })
 
 export const sortByChoices = (t: Translate) =>

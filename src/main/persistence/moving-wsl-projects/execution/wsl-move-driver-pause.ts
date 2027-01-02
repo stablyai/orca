@@ -4,6 +4,7 @@
  * terminal opened in between refuses the move rather than being slept without its folder.
  */
 import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMovePauseFacts } from '#shared/wsl-move/wsl-move-pause-facts'
 import { errorMessage } from '#shared/errors/error-message'
 import type { WslMoveDriverDeps, WslMoveTerminalScope } from './wsl-move-driver-ports'
 import { refusal } from './wsl-move-driver-plan-export'
@@ -55,8 +56,7 @@ export async function pauseWslMoveScope(
     const { slept, blockers } = await pauseUnlessChatsWork(deps.quiesce, scope.workspaceIds, () =>
       deps.gateInputs(scope)
     )
-    const { failedWorktreeIds, pauseReason, terminalStopCause } = slept
-    const { missingWorkspaceReason, terminalNames } = slept
+    const { failedWorktreeIds } = slept
     if (blockers.length > 0) {
       return refusal('wsl_move_terminals_blocked', { blockers })
     }
@@ -65,10 +65,7 @@ export async function pauseWslMoveScope(
       ? refusal('wsl_move_pause_failed', {
           detail: 'sleep-failed',
           reasons: wslMovePauseFailedReasons(failedWorktreeIds),
-          ...(pauseReason ? { pauseReason } : {}),
-          ...(terminalStopCause ? { terminalStopCause } : {}),
-          ...(missingWorkspaceReason ? { missingWorkspaceReason } : {}),
-          ...(terminalNames?.length ? { terminalNames } : {})
+          ...wslMovePauseFacts(slept)
         })
       : {
           panes: withSleptSessionPanes(

@@ -10,6 +10,7 @@ import {
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { upgradedPaneHeaderPins } from '#shared/workspace-layout/pane-header-buttons'
 import { carriedChatUiLaunchSettings } from '#shared/native-chat/settings/native-chat-providers'
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
@@ -70,6 +71,19 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (state.settings.paneHeaderOverflowMigrated !== true) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          paneHeaderOverflowMigrated: true,
+          paneHeaderPinnedButtons: upgradedPaneHeaderPins(state.settings),
+          // Older profiles automatically received true, indistinguishable from opting in.
+          nativeChatContinueInTerminalButton: false
+        }
+      }
+    }
     if (!existingProfile && state.settings?.unifiedSidebarIntro === undefined) {
       this.runtime.load.requestSave()
       state = {
@@ -93,6 +107,16 @@ export class LoadedCohortMigrationOperations {
           ...state.settings,
           experimentalUnifiedSidebar: NEW_PROFILE_COHORT_SEEDS.experimentalUnifiedSidebar,
           unifiedSidebarView: NEW_PROFILE_COHORT_SEEDS.unifiedSidebarView
+        }
+      }
+    }
+    if (!existingProfile && !this.runtime.serverProfile) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          agentDefaultSurface: NEW_PROFILE_COHORT_SEEDS.agentDefaultSurface
         }
       }
     }

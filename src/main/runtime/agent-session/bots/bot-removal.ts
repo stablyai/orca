@@ -61,6 +61,7 @@ export async function forgetDeletedBot(
   void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
+  bots.soul.removed(botId)
   const salvage = hostSalvageStore()
   void salvage.forget(botId).catch(() => undefined)
   // A deleted agent leaves no teammate workspace or device that reached it.
@@ -71,7 +72,12 @@ export async function forgetDeletedBot(
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 
-/** Also while Feishu/Lark is off: nothing starts it again for a bot that is gone. */
+/** Of a bot that gets a new owner: who set them up is the owner there. */
+export async function forgetLocalChatApps(hosts: BotMessagingHosts, botId: string): Promise<void> {
+  await Promise.all([forgetOnTelegram(hosts, botId), forgetOnLark(hosts, botId)])
+}
+
+/** Also while the app is off: nothing starts it again for a bot that is gone. */
 function forgetOnLark({ larkHost, larkHostLifecycle }: BotMessagingHosts, botId: string) {
   return larkHost
     ? larkHost.forgetBot(botId)
@@ -87,5 +93,13 @@ function forgetOnTelegram(
 ) {
   return telegramHost
     ? telegramHost.forgetBot(botId)
-    : telegramHostLifecycle?.startIfConfigured().then((started) => started?.forgetBot(botId))
+    : telegramHostLifecycle?.startIfConfigured().then(async (started) => {
+        if (started) {
+          return started.forgetBot(botId)
+        }
+        const { TelegramCredentialStore } =
+          await import('../../../telegram/telegram-credential-store')
+        const path = telegramHostLifecycle.credentialFilePath()
+        await new TelegramCredentialStore(path).deleteBotsForBot(botId)
+      })
 }

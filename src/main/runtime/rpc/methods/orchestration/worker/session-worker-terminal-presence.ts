@@ -140,5 +140,11 @@ export async function projectTerminalPresence(
     )
     lookFor.forEach(({ read }, index) => verdicts[index] && absent.add(read))
   }
-  return reads.map(({ read }) => (absent.has(read) ? { ...read, state: 'stopped' as const } : read))
+  return reads.map(({ read }) => {
+    if (!absent.has(read)) {
+      return read
+    }
+    const { phase: _phase, ...rest } = read
+    return { ...rest, state: 'stopped' as const }
+  })
 }

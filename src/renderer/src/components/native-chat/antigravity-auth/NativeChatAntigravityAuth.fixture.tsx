@@ -4,6 +4,9 @@ import { ANTIGRAVITY_VERIFICATION_REQUIRED } from '#shared/agent-accounts/antigr
 import { ANTIGRAVITY_SUBSCRIPTION_REQUIRED } from '#shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AntigravityChatSignInState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { antigravityChatSignInPrompt } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
+import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { NativeChatSignInStrip } from '../host-access/NativeChatSignInStrip'
 import { NativeChatNoticeRow } from '../messages/notices/NativeChatNoticeRow'
 import {
@@ -79,6 +82,54 @@ export const stripNoSubscription = defineFixture({
   render: () => <Strip detection={FOUND} error={ANTIGRAVITY_SUBSCRIPTION_REQUIRED} />
 })
 
+const HOST = { kind: 'local' } as const
+
+function FlowStrip() {
+  const current = useAntigravityChatSignIn(HOST)
+  const prompt = antigravityChatSignInPrompt(current)
+  return (
+    <NativeChatAntigravityAuthContext value={auth(FOUND)}>
+      <div className="p-4">
+        {prompt ? (
+          <NativeChatSignInStrip
+            agentLabel="Antigravity"
+            state={{ prompt, view: current, agent: 'antigravity', host: HOST }}
+          />
+        ) : null}
+      </div>
+    </NativeChatAntigravityAuthContext>
+  )
+}
+
+/** The strip on a host whose sign-in stands at `flow`. */
+const flowStrip = (flow: Partial<AntigravityChatSignInState>, width = 720) =>
+  defineFixture({
+    width,
+    setup: () => {
+      window.api.runtime.subscribe = async (_request, onResponse) => {
+        onResponse({
+          id: 'fixture',
+          ok: true,
+          result: {
+            revision: 1,
+            auth: 'signedOut',
+            flow: { flowId: 'flow', phase: 'waiting', ...flow }
+          },
+          _meta: { runtimeId: 'fixture' }
+        })
+        return { unsubscribe: () => {}, sendBinary: () => {} }
+      }
+    },
+    render: () => <FlowStrip />
+  })
+
+const SIGN_IN_URL = 'https://accounts.google.com/o/oauth2/auth?client_id=example'
+
+export const stripStarting = flowStrip({ phase: 'starting' })
+export const stripPasteCode = flowStrip({ url: SIGN_IN_URL })
+export const stripPasteCodeNarrow = flowStrip({ url: SIGN_IN_URL }, 380)
+export const stripVerifying = flowStrip({ phase: 'verifying' })
+
 function ChipMenu(props: { auth: NativeChatAntigravityAuth }) {
   return (
     <NativeChatAntigravityAuthContext value={props.auth}>
@@ -149,6 +200,26 @@ export const failureNoticeDetails = defineFixture({
 
 const SAMPLE_VERIFICATION_URL =
   'https://accounts.google.com/v3/signin/continue?plt=example&continue=https%3A%2F%2Fdevelopers.google.com%2Fgemini-code-assist%2Fauth%2Fauth_success_gemini'
+
+export const stripVerification = flowStrip({
+  phase: 'failed',
+  verificationRequired: true,
+  verificationUrl: SAMPLE_VERIFICATION_URL
+})
+export const stripVerificationNarrow = flowStrip(
+  { phase: 'failed', verificationRequired: true, verificationUrl: SAMPLE_VERIFICATION_URL },
+  380
+)
+export const stripVerificationHelp = flowStrip({ phase: 'failed', verificationRequired: true })
+
+export const stripVerificationOpened = defineFixture({
+  ...stripVerification,
+  interact: async (frame) => {
+    window.api.shell.openUrl = async () => {}
+    frame.querySelector<HTMLElement>('a[href]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+})
 
 export const verificationFailureNotice = defineFixture({
   width: 640,

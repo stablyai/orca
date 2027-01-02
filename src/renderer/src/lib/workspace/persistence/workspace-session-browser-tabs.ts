@@ -1,4 +1,5 @@
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -33,10 +34,13 @@ export function buildPersistedBrowserTabsByWorktree(
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>
 ): WorkspaceSessionState['browserTabsByWorktree'] {
   return Object.fromEntries(
-    Object.entries(browserTabsByWorktree).map(([worktreeId, tabs]) => [
-      worktreeId,
-      tabs.map((tab) => ({ ...redactBrowserMetadata(tab), loading: false }))
-    ])
+    Object.entries(browserTabsByWorktree)
+      // Pinned websites are saved in settings; their browsers are not workspace tabs.
+      .filter(([worktreeId]) => worktreeId !== PINNED_WEBSITES_OWNER_ID)
+      .map(([worktreeId, tabs]) => [
+        worktreeId,
+        tabs.map((tab) => ({ ...redactBrowserMetadata(tab), loading: false }))
+      ])
   )
 }
 
@@ -46,20 +50,22 @@ export function buildPersistedBrowserPagesByWorkspace(
   browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]>
 ): WorkspaceSessionState['browserPagesByWorkspace'] {
   return Object.fromEntries(
-    Object.entries(browserPagesByWorkspace).map(([workspaceId, pages]) => [
-      workspaceId,
-      pages.map(({ remoteBrowserPagePlacedHere: _stalePlacedHere, ...page }) => {
-        // Placed-here is recomputed from the live handle; a stale saved flag must not outlive it.
-        void _stalePlacedHere
-        const annotations = browserAnnotationsByPageId[page.id]
-        return {
-          ...redactBrowserMetadata(page),
-          loading: false,
-          ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id]),
-          ...(annotations?.length ? { annotations } : {})
-        }
-      })
-    ])
+    Object.entries(browserPagesByWorkspace)
+      .filter(([, pages]) => pages[0]?.worktreeId !== PINNED_WEBSITES_OWNER_ID)
+      .map(([workspaceId, pages]) => [
+        workspaceId,
+        pages.map(({ remoteBrowserPagePlacedHere: _stalePlacedHere, ...page }) => {
+          // Placed-here is recomputed from the live handle; a stale saved flag must not outlive it.
+          void _stalePlacedHere
+          const annotations = browserAnnotationsByPageId[page.id]
+          return {
+            ...redactBrowserMetadata(page),
+            loading: false,
+            ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id]),
+            ...(annotations?.length ? { annotations } : {})
+          }
+        })
+      ])
   )
 }
 

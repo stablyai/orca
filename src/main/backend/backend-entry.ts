@@ -244,10 +244,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
               await import('../startup/main-process-launchers')
             installMainProcessLaunchers()
             // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
-            const { enableLinearRegexpFallback } =
-              await import('../startup/chromium-policy/linear-regexp-fallback')
+            const { setMainV8Flags } = await import('../startup/chromium-policy/v8-runtime-flags')
             await import('../shell-environment/hydrate-shell-path')
-            enableLinearRegexpFallback()
+            setMainV8Flags()
           }
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({

@@ -103,12 +103,14 @@ export function useTaskPageGitLabLoading(
       shownRef.current = false
       settledIntentRef.current = null
       enteredRef.current = false
+      setGitlabLoading(false)
       return
     }
     shownRef.current = true
     if (gitlabView === 'todos') {
       // Coming back from todos is the user's tab click: the list it opens is a user act.
       settledIntentRef.current = ''
+      setGitlabLoading(false)
       return
     }
     // Spent before any early return, so a later flap back into GitLab is no user act.

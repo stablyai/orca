@@ -50,7 +50,6 @@ import {
   resolveClaudeStructuredInvocation,
   type ClaudeStructuredLaunchPartDeps
 } from '../structured/launch/claude-structured-launch-resolution'
-import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
   claudeChildHomePath,
   resolveClaudeChildEnvSources,
@@ -193,12 +192,17 @@ export function createClaudeModelCatalogProbe(
       ),
       ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
     ]
-    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
-      ...buildClaudeModelListArgs(strictMcp, userArgs),
-      '--setting-sources',
-      settingScopes.join(','),
-      ...userArgs
-    ]
+    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => {
+      const base = buildClaudeModelListArgs(strictMcp, userArgs)
+      const hasSources = base.some(
+        (arg) => arg === '--setting-sources' || arg.startsWith('--setting-sources=')
+      )
+      return [
+        ...base,
+        ...(hasSources ? [] : ['--setting-sources', settingScopes.join(',')]),
+        ...userArgs
+      ]
+    }
     const endpoint = await deps.resolveEndpointProfile?.()
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
@@ -220,7 +224,7 @@ export function createClaudeModelCatalogProbe(
       cwd,
       launchDirectory
     )
-    const settingSources = cwd && listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
+    const settingSources = ['user'] as const
     const args = argsFor(true, settingSources)
     const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null

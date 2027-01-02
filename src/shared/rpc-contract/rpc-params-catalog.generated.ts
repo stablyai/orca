@@ -172,6 +172,7 @@ import {
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
+import { CustomAgentList } from './agent-launch/custom-agent-list-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
@@ -204,6 +205,8 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotMoveCancel, BotMoveStart } from './bot-move-start'
+import { BotMoveStep } from './bot-move-step'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
@@ -360,8 +363,10 @@ import {
 import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
+  BotTeamSharesLevelsSeen,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetLevel
 } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1169,7 +1174,7 @@ import {
   CreateParams,
   CreateSupportParams,
   OptionsParams,
-  QueuedMessageActionParams,
+  QueuedMessageDeleteParams,
   QueuedMessageSendParams,
   QueuedMessagesResumeParams,
   QueuedMessagesSendAllParams,
@@ -1517,7 +1522,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
-  'agentSession.queuedMessageDelete': QueuedMessageActionParams,
+  'agentSession.queuedMessageDelete': QueuedMessageDeleteParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,
   'agentSession.queuedMessageSend': QueuedMessageSendParams,
@@ -1594,6 +1599,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'botMove.cancel': BotMoveCancel,
+  'botMove.start': BotMoveStart,
+  'botMove.step': BotMoveStep,
+  'botMove.watch': null,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
@@ -1745,6 +1754,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.plugin.signIn': BotPluginSignIn,
   'bots.plugin.state': null,
   'bots.plugin.stopSignIn': BotPluginSignInRef,
+  'bots.projectChoices': BotChat,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.resultPlaces': BotResultPlacesAsk,
   'bots.roster': BotRoster,
@@ -1773,8 +1783,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
+  'bots.teamShares.levelsSeen': BotTeamSharesLevelsSeen,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
+  'bots.teamShares.setLevel': BotTeamSharesSetLevel,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,
@@ -2000,6 +2012,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
   'customAcpAgent.launch': CustomAcpAgentLaunch,
+  'customAgent.list': CustomAgentList,
   'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,

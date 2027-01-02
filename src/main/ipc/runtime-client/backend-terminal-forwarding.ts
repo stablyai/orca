@@ -12,6 +12,10 @@ import {
   type TerminalViewAttributes
 } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import {
+  isFullTrustRendererSender,
+  isRegisteredAppWindowSender
+} from '../renderer-requests/main-renderer-sender-trust'
 import { admitResourceView } from './backend-resource-view'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -79,6 +83,13 @@ export function createBackendTerminalForwarder(
   ): Promise<unknown> => {
     if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
       throw new Error(`Terminal IPC call (${channel}) must originate from the current main frame`)
+    }
+    if (
+      channel === 'pty:spawn'
+        ? !isFullTrustRendererSender(event.sender)
+        : !isRegisteredAppWindowSender(event.sender)
+    ) {
+      throw new Error(`Terminal IPC call (${channel}) requires a trusted Orca window`)
     }
     options.trackSender(event.sender)
 
@@ -159,7 +170,11 @@ export function createBackendTerminalForwarder(
     event: IpcMainEvent,
     args: unknown[]
   ): void => {
-    if (event.sender.isDestroyed() || !isCurrentMainFrame(event)) {
+    if (
+      event.sender.isDestroyed() ||
+      !isCurrentMainFrame(event) ||
+      !isRegisteredAppWindowSender(event.sender)
+    ) {
       return
     }
     options.trackSender(event.sender)

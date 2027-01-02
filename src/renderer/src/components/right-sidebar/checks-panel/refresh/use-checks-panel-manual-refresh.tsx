@@ -24,8 +24,13 @@ import {
   isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
   refreshFallbackCard,
+  refreshGitHubSidebarCaches,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber
+} from '../review-data/use-pull-request-sidebar-details'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -255,6 +260,13 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
+            if (
+              hasActivePullRequestSidebarDetailsSubscriber(
+                getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+              )
+            ) {
+              void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
+            }
             await loadRefreshedPullRequestDetails(
               groups,
               repo,

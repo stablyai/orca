@@ -3,7 +3,10 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
 import type { Automation } from '#shared/automations/automation-definition'
-import type { AutomationRun } from '#shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_SIGNED_OUT_CODE,
+  type AutomationRun
+} from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import {
   findReusableAutomationRun,
@@ -196,6 +199,14 @@ export async function sendToReusableSession(
   if (staleCodexAccount) {
     return null
   }
+  // With saved Claude accounts another one may be selected by now, and this pane would stay signed out.
+  if (
+    session.previous.errorCode === AUTOMATION_RUN_SIGNED_OUT_CODE &&
+    runtime.parts.host.requireStore().getSettings().claudeManagedAccounts?.length
+  ) {
+    return null
+  }
+
   // A fresh launch starts without the key of a profile now closed to automations. The ready wait can
   // be long: a change from any process after this check aborts every remaining wait and write, up to
   // Enter, and the fresh launch then asks again.

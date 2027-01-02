@@ -260,9 +260,7 @@ function inferProtocol(port: number): 'http' | 'https' | 'unknown' {
   return HTTP_PORTS.has(port) ? 'http' : 'unknown'
 }
 
-export function isContainerProcess(
-  port: Pick<RawListeningPort, 'processName' | 'commandLine'>
-): boolean {
+function isContainerProcess(port: Pick<RawListeningPort, 'processName' | 'commandLine'>): boolean {
   const haystack = `${port.processName ?? ''} ${port.commandLine ?? ''}`.toLowerCase()
   return /\b(com\.[\w.-]+\.backend|com\.container\w*|container\w*)\b/.test(haystack)
 }
