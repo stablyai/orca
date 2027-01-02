@@ -26,12 +26,10 @@ function saveTarget(fields: Partial<SshTarget>): void {
 afterEach(() => setSshTargetRegistryStore(null))
 
 // Security: relaying a host hands every paired desktop and browser a shell on it.
-it('shares an SSH host with paired clients only while its owner turned that on', () => {
-  saveTarget({})
-  expect(sshTargetIdSharedWithClients(SERVER)).toBeNull()
+it('never shares an SSH host its owner keeps private', () => {
   saveTarget({ relayToPairedClients: false })
   expect(sshTargetIdSharedWithClients(SERVER)).toBeNull()
-  saveTarget({ relayToPairedClients: true })
+  saveTarget({})
   expect(sshTargetIdSharedWithClients(SERVER)).toBe('ssh-1')
   // An environment the host is no longer bound to, or one that is no SSH host's server.
   expect(sshTargetIdSharedWithClients({ ...SERVER, id: 'env-old' })).toBeNull()

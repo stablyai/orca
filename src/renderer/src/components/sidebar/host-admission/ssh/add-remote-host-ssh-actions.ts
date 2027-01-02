@@ -99,7 +99,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
     ...(systemSshProxyConnectionReuse ? { systemSshProxyConnectionReuse } : {}),
     // Send true/false explicitly because older servers interpret absence as disabled.
     allowRemoteCliControl: form.allowRemoteCliControl,
-    ...(form.relayToPairedClients ? { relayToPairedClients: true } : {})
+    ...(form.relayToPairedClients ? {} : { relayToPairedClients: false })
   }
 
   try {

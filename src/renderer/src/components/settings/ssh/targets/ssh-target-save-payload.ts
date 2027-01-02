@@ -72,7 +72,7 @@ export function buildSshTargetSavePayload(
     ...(reconnectOnLaunch === false ? { reconnectOnLaunch } : {}),
     // Send explicit true/false because older servers interpret absence as disabled.
     allowRemoteCliControl: form.allowRemoteCliControl,
-    ...(form.relayToPairedClients ? { relayToPairedClients: true } : {})
+    ...(form.relayToPairedClients ? {} : { relayToPairedClients: false })
   }
 
   // A config refresh can replace the entire connection while a label edit is open.

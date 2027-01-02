@@ -123,4 +123,18 @@ describe('server SSH target management RPC', () => {
     expectNoSecrets(response)
     expect(listedTargetKeys(response).filter((key) => !ALLOWED_VIEW_KEYS.has(key))).toEqual([])
   })
+
+  // Security: a paired client from before sharing would otherwise open a private host to every device.
+  it('keeps a host private when a client that cannot say so edits it', async () => {
+    mocks.listRegisteredSshTargets.mockReturnValue([
+      { ...storedTarget, relayToPairedClients: false }
+    ])
+    mocks.mutations.update.mockImplementation((id: string, updates: object) => ({ id, ...updates }))
+    const target = { label: 'Renamed', host: 'dev.internal', port: 2222, username: 'me' }
+    const response = await dispatch('ssh.updateTarget', { targetId: 'ssh-1', target })
+    expect(response).toMatchObject({
+      ok: true,
+      result: { target: { relayToPairedClients: false } }
+    })
+  })
 })

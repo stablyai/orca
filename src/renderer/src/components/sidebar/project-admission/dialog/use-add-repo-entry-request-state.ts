@@ -63,7 +63,7 @@ export function useOpenServerSshEntry({
   }, [entryRequest, isOpen, openRemoteStep, selectedHostId])
 }
 
-/** Applies an entry request's refusal or clone URL once, after the host reset that would erase it. */
+/** Applies an entry request's clone URL once, after the host reset that would erase it. */
 export function useApplyEntryRequest({
   isOpen,
   entryRequest,

@@ -17,9 +17,6 @@ import { migrateViewerGroupingOverridesForReadoptions } from './viewer-grouping-
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 
-// Shared from the start: this client can only open a server's SSH host once it is shared.
-const NEW_SERVER_HOST_FORM: EditingTarget = { ...EMPTY_FORM, relayToPairedClients: true }
-
 /** Adds an SSH host to a paired server's own list; nothing is saved on this client. */
 export function AddServerSshHostDialog({
   environmentId,
@@ -34,7 +31,7 @@ export function AddServerSshHostDialog({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }): React.JSX.Element {
-  const [form, setForm] = useState<EditingTarget>(NEW_SERVER_HOST_FORM)
+  const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
   const [isSaving, setIsSaving] = useState(false)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
@@ -42,7 +39,7 @@ export function AddServerSshHostDialog({
     if (isSaving) {
       return
     }
-    setForm(NEW_SERVER_HOST_FORM)
+    setForm(EMPTY_FORM)
     onOpenChange(false)
   }
 
@@ -66,7 +63,7 @@ export function AddServerSshHostDialog({
         if (typeof outcome === 'object') {
           report(outcome)
         } else if (outcome === 'saved') {
-          setForm(NEW_SERVER_HOST_FORM)
+          setForm(EMPTY_FORM)
           onOpenChange(false)
           onSaved()
         }
@@ -79,7 +76,7 @@ export function AddServerSshHostDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent
         onInteractOutside={preventOutsideDismissWhenDirty(() =>
-          isSshTargetFormDirty(form, NEW_SERVER_HOST_FORM)
+          isSshTargetFormDirty(form, EMPTY_FORM)
         )}
         density="responsive"
         className="@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl"

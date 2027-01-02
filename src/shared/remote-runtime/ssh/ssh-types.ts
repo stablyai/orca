@@ -71,7 +71,7 @@ export type SshTarget = {
   /** Retired: written by earlier builds and ignored now. Kept so a downgrade still finds its stamp. */
   allowRemoteCliControlConsent?: 'desktop-browser-bridge'
   /** Lets desktops and browsers paired to this computer open this host's projects through it.
-   *  Undefined means off. */
+   *  Enabled unless false; use isSharedWithPairedClients. */
   relayToPairedClients?: boolean
   /** Undefined means on; false leaves this host disconnected at launch until the user connects it. */
   reconnectOnLaunch?: boolean

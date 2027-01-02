@@ -1,18 +1,20 @@
 import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
 import type { ManagedOrcadEnvironmentSummary } from '#shared/execution-host/managed-orcad-execution-host'
 import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { isSharedWithPairedClients } from '#shared/remote-runtime/ssh/ssh-paired-client-sharing'
 import { getSshTargetRegistryStore } from './ssh-target-registry'
 
 const listeners = new Set<() => void>()
 
-/** The SSH target whose managed server this environment is, when its owner shares that host with
- *  the desktops and browsers paired to this computer. Off unless turned on; null for any other. */
+/** The SSH target whose managed server this environment is, shared with the desktops and browsers
+ *  paired to this computer unless its owner turned that off; null for any other. */
 export function sshTargetIdSharedWithClients(
   environment: ManagedOrcadEnvironmentSummary
 ): string | null {
   const targetId = getManagedOrcadSshTargetId(environment)
   const target = targetId ? getSshTargetRegistryStore()?.getTarget(targetId) : undefined
-  return target?.relayToPairedClients === true &&
+  return target &&
+    isSharedWithPairedClients(target) &&
     getManagedOrcadFenceEnvironmentId(target) === environment.id
     ? target.id
     : null

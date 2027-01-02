@@ -359,10 +359,10 @@ A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0
 A browser paired with a server can open projects on the SSH hosts that server connects to. The host needs only `sshd` and an ordinary account; Orca installs [its server](/docs/ssh#managed-orca-server) in that account's home folder.
 
 1. In the browser, choose **Add project**, then **Project on this server's SSH host**.
-2. Choose **Add SSH host**. Under **Advanced**, turn on **Share with paired devices**, then save.
+2. Choose **Add SSH host**, enter its address, then save.
 3. Connect the host, enter a folder on it and choose **Add SSH project**.
 
-Sharing is off until you turn it on for a host. Once on, every browser paired with the server can open terminals and files on that host with the SSH account's access. Turning it off ends their open sessions.
+Every desktop and browser paired with the server can open terminals and files on its SSH hosts with the SSH account's access. To keep a host private, turn off **Share with paired devices** under **Advanced** in its settings; that ends their open sessions. A paired device can still open a terminal on the server itself, so don't pair one you wouldn't trust with the server's own SSH keys.
 
 The server must run the desktop app's server, because the default `orcad` can't manage SSH hosts yet. On Linux without a display, start it with `ORCA_SERVE_RUNTIME=electron orca-ide serve` and have `xvfb` installed.
 
