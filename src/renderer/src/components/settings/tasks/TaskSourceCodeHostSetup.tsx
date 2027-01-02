@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'
@@ -8,20 +9,26 @@ export function CodeHostSetupSteps(
   props: ConnectStepProps & {
     providerLabel: string
     unavailable?: boolean
+    /** Why a picked host gave no answer. */
+    unavailableNote?: ReactNode
     onOpenIntegrations: () => void
-    onRetryConnection: () => void
+    /** Null when a retry cannot reach anything, such as a server that is no longer saved. */
+    onRetryConnection: (() => void) | null
   }
 ): React.JSX.Element {
   const t = useTranslate()
   const connectionDescription = props.unavailable
-    ? t(
+    ? (props.unavailableNote ??
+      t(
         'auto.components.settings.TasksPane.connectionCheckUnavailable',
         "Orca couldn't check this connection. Try again, or open Integrations for setup details."
-      )
+      ))
     : t(
         'auto.components.settings.TasksPane.connectCodeHostDescription',
         'Install and authenticate the CLI under Integrations so Orca can load issues.'
       )
+
+  const onConnectAction = props.unavailable ? props.onRetryConnection : props.onOpenIntegrations
 
   return (
     <ol className="divide-y divide-border/50">
@@ -35,21 +42,23 @@ export function CodeHostSetupSteps(
         )}
         description={connectionDescription}
         action={
-          <Button
-            type="button"
-            size="sm"
-            variant={props.connected ? 'outline' : 'default'}
-            onClick={props.unavailable ? props.onRetryConnection : props.onOpenIntegrations}
-          >
-            {props.unavailable
-              ? t('auto.components.settings.TasksPane.retryConnection', 'Try again')
-              : props.connected
-                ? t('auto.components.settings.TasksPane.openIntegrations', 'Integrations')
-                : t(
-                    'auto.components.settings.TasksPane.connectInIntegrations',
-                    'Open Integrations'
-                  )}
-          </Button>
+          onConnectAction ? (
+            <Button
+              type="button"
+              size="sm"
+              variant={props.connected ? 'outline' : 'default'}
+              onClick={onConnectAction}
+            >
+              {props.unavailable
+                ? t('auto.components.settings.TasksPane.retryConnection', 'Try again')
+                : props.connected
+                  ? t('auto.components.settings.TasksPane.openIntegrations', 'Integrations')
+                  : t(
+                      'auto.components.settings.TasksPane.connectInIntegrations',
+                      'Open Integrations'
+                    )}
+            </Button>
+          ) : null
         }
       />
       <TaskSourceShowInTasksStep

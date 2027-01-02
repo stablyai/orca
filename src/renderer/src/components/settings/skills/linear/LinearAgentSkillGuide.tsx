@@ -25,7 +25,9 @@ type LinearSetupReadiness = TaskProviderReadiness & {
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
   onOpenTaskSources: () => void
-  onManageLinearAccess: () => void
+  /** Why the picked host's access cannot be read or changed, in place of the step's description. */
+  connectNote?: ReactNode
+  connectAction: ReactNode
   renderSkillRow: (title: string, description: string) => ReactNode
 }
 
@@ -92,6 +94,16 @@ function getLinearSetupPill(
       showCount: false
     }
   }
+  if (status === 'unavailable') {
+    return {
+      tone,
+      label: t(
+        'auto.components.settings.TaskSourceProviderCard.statusUnavailable',
+        'Status unavailable'
+      ),
+      showCount: false
+    }
+  }
   // Report confirmed facts; unverifiable absence must not count as user failure.
   if (status === 'skill-unverified') {
     return {
@@ -114,7 +126,8 @@ function getLinearSetupPill(
 export function LinearAgentSkillGuide({
   readiness,
   onOpenTaskSources,
-  onManageLinearAccess,
+  connectNote,
+  connectAction,
   renderSkillRow
 }: LinearAgentSkillGuideProps): React.JSX.Element {
   const t = useTranslate()
@@ -154,23 +167,14 @@ export function LinearAgentSkillGuide({
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
-                'Personal API key so Orca can list issues and open linked workspaces.'
-              )}
+              {connectNote ??
+                t(
+                  'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
+                  'Personal API key so Orca can list issues and open linked workspaces.'
+                )}
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={readiness.connected ? 'outline' : 'default'}
-            className="ml-auto shrink-0"
-            onClick={onManageLinearAccess}
-          >
-            {readiness.connected
-              ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
-              : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-          </Button>
+          {connectAction}
         </div>
 
         <div className="flex items-start gap-3 py-3">

@@ -28,6 +28,26 @@ export function HostNameBadge({
   )
 }
 
+/** `text` with the computer's `name` in it as a badge; the word before it stays with the badge when the line wraps. */
+export function hostNameLine(text: string, name: string): React.JSX.Element {
+  const at = text.lastIndexOf(name)
+  if (at === -1) {
+    return <span>{text}</span>
+  }
+  const words = text.slice(0, at).trimEnd()
+  const lastWord = words.lastIndexOf(' ') + 1
+  return (
+    <span>
+      {words.slice(0, lastWord)}
+      <span className="inline-flex max-w-full items-center gap-1">
+        {words.slice(lastWord)}
+        <HostNameBadge name={name} title={name} />
+      </span>
+      {text.slice(at + name.length)}
+    </span>
+  )
+}
+
 /** Names the server a pane heading is showing, with what that means on hover. */
 export function SettingsHostBadge({
   hostName,

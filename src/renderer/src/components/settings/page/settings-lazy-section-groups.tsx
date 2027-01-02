@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsPageDefinition } from '../navigation/settings-pages'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
+import { PickedIntegrationConnectionsProvider } from '../integrations/picked-integration-connections'
 import type { SettingsRenderContext } from './settings-render-context'
 
 type SectionGroupProps = {
@@ -278,10 +279,15 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
         </div>
       }
     >
-      {groupsToRender.map((groupId) => {
-        const GroupComponent = GROUP_COMPONENTS[groupId]
-        return <GroupComponent key={groupId} context={context} t={t} />
-      })}
+      <PickedIntegrationConnectionsProvider
+        hostScope={model.settingsHostScope}
+        active={['integrations', 'tasks', 'linear'].some(context.view.isSectionMounted)}
+      >
+        {groupsToRender.map((groupId) => {
+          const GroupComponent = GROUP_COMPONENTS[groupId]
+          return <GroupComponent key={groupId} context={context} t={t} />
+        })}
+      </PickedIntegrationConnectionsProvider>
     </Suspense>
   )
 }

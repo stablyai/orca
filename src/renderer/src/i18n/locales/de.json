@@ -27790,18 +27790,18 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Linear konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Linear-Zugriff von hier aus zu ändern."
+        "updateHostToChange": "Um den Linear-Zugriff von hier aus zu ändern, aktualisiere Orca auf {{host}}"
       },
       "jira": {
         "disconnectFailed": "Jira konnte nicht getrennt werden.",
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um den Jira-Zugriff von hier aus zu ändern."
+        "updateHostToChange": "Um den Jira-Zugriff von hier aus zu ändern, aktualisiere Orca auf {{host}}"
       },
       "statusUnavailable": "Nicht verfügbar",
       "bitbucket": {
-        "updateHostToChange": "Aktualisiere Orca auf {{host}}, um die Bitbucket-Anmeldedaten von hier aus zu ändern.",
+        "updateHostToChange": "Um die Bitbucket-Anmeldedaten von hier aus zu ändern, aktualisiere Orca auf {{host}}",
         "envSource": "Umgebungsvariablen"
       },
-      "hostUnreachable": "{{host}} ist nicht erreichbar."
+      "hostUnreachable": "Keine Verbindung zu {{host}}"
     },
     "mobile": {
       "web": {
@@ -31438,7 +31438,7 @@
       "connectionFailed": "Verbindung fehlgeschlagen",
       "localTokenStorage": "Der Token wird lokal gespeichert und verschlüsselt, sofern der lokale Laufzeitspeicher dies unterstützt.",
       "remoteTokenStorage": "Der Token wird an die ausgewählte entfernte Laufzeitumgebung gesendet und dort mit der von ihr unterstützten Verschlüsselung gespeichert.",
-      "hostTokenStorage": "Dieser Token ist auf {{host}} gespeichert."
+      "hostTokenStorage": "Token gespeichert auf {{host}}"
     },
     "linear": {
       "addAccess": "Linear-Zugriff hinzufügen",
@@ -31469,7 +31469,7 @@
       "updateAccess": "Zugriff aktualisieren",
       "updateWorkspaceAccess": "Linear-Zugriff für {{workspace}} aktualisieren",
       "workspaceApiKeyHint": "Einen persönlichen API-Schlüssel für {{workspace}} einfügen. Ist dieser Arbeitsbereich bereits verbunden, ersetzt Orca den gespeicherten Schlüssel.",
-      "hostKeyStorage": "Dieser Schlüssel ist auf {{host}} gespeichert."
+      "hostKeyStorage": "Schlüssel gespeichert auf {{host}}"
     }
   },
   "editorConflicts": {

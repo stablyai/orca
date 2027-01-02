@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
@@ -39,11 +40,11 @@ export type IntegrationCardConnection<
   checking: boolean
   connected: boolean
   /** The owning host gave no answer; shown with a retry in place of the account. */
-  unreachableNote: string | null
+  unreachableNote: ReactNode
   /** False when a retry cannot reach anything, such as a server that is no longer saved. */
   canRecheck?: boolean
   /** Why access cannot be added or removed here; the account is still shown. */
-  writeBlockedNote: string | null
+  writeBlockedNote: ReactNode
   recheck: () => void
   /** A re-check is already out. */
   rechecking?: boolean

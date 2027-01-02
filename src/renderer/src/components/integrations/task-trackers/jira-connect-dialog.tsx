@@ -27,6 +27,7 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
+import { hostNameLine } from '@/components/settings/host-scope/SettingsHostBadge'
 import { JiraConnectCredentialGuide } from './jira-connect-credential-guide'
 import type { JiraConnectArgs } from '../../../../../shared/jira/jira-types'
 import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
@@ -116,9 +117,12 @@ export function JiraConnectDialog({
   const identityError = useFieldError(attempted && requiresIdentity && !email.trim())
   const tokenError = useFieldError(attempted && !apiToken.trim())
   const credentialStorageCopy = host?.remote
-    ? t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}.', {
-        host: host.label
-      })
+    ? hostNameLine(
+        t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}', {
+          host: host.label
+        }),
+        host.label
+      )
     : jiraCredentialStorageCopy(!host && remoteRuntime, t)
 
   const clearErrorOnEdit = (): void => {

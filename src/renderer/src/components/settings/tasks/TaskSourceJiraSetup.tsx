@@ -1,16 +1,21 @@
-import { useState } from 'react'
 import { JiraConnectDialog } from '@/components/integrations/task-trackers/jira-connect-dialog'
-import { Button } from '@/components/ui/button'
+import type { PickedJiraConnection } from '../integrations/picked-integration-connections'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'
+import { TrackerAccessButton, useHostDialogOpen } from './TrackerAccessButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { getConnectStepState, type ConnectStepProps } from './task-source-setup-state'
 
 export function JiraSetupSteps(
-  props: ConnectStepProps & { onConnected: () => void; onOpenIntegrations: () => void }
+  props: ConnectStepProps & {
+    picked?: PickedJiraConnection
+    onConnected: () => void
+    onOpenIntegrations: () => void
+  }
 ): React.JSX.Element {
   const t = useTranslate()
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const { picked } = props
+  const [dialogOpen, setDialogOpen] = useHostDialogOpen(picked?.hostKey)
 
   return (
     <>
@@ -19,21 +24,23 @@ export function JiraSetupSteps(
           index={1}
           state={getConnectStepState(props)}
           title={t('auto.components.settings.TasksPane.connectJiraTitle', 'Connect Jira')}
-          description={t(
-            'auto.components.settings.TasksPane.connectJiraDescription',
-            'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
-          )}
+          description={
+            picked?.unreachableNote ??
+            picked?.writeBlockedNote ??
+            t(
+              'auto.components.settings.TasksPane.connectJiraDescription',
+              'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
+            )
+          }
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant={props.connected ? 'outline' : 'default'}
-              onClick={props.connected ? props.onOpenIntegrations : () => setDialogOpen(true)}
-            >
-              {props.connected
-                ? t('auto.components.settings.TasksPane.manageJira', 'Manage keys')
-                : t('auto.components.settings.TasksPane.addJira', 'Add Jira access')}
-            </Button>
+            <TrackerAccessButton
+              picked={picked}
+              connected={props.connected}
+              manageLabel={t('auto.components.settings.TasksPane.manageJira', 'Manage keys')}
+              addLabel={t('auto.components.settings.TasksPane.addJira', 'Add Jira access')}
+              onManage={props.onOpenIntegrations}
+              onAdd={() => setDialogOpen(true)}
+            />
           }
         />
         <TaskSourceShowInTasksStep
@@ -45,6 +52,9 @@ export function JiraSetupSteps(
         />
       </ol>
       <JiraConnectDialog
+        // Typed credentials and a pending answer belong to the host the dialog was opened for.
+        key={picked?.hostKey}
+        host={picked?.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         onConnected={props.onConnected}

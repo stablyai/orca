@@ -132,8 +132,8 @@ function BitbucketHostIntegrationCard({
   target: RuntimeClientTarget | null
   connection: BitbucketConnectionStatus | null
   connectionLoadError: string | null
-  unreachableNote?: string | null
-  writeBlockedNote?: string | null
+  unreachableNote?: React.ReactNode
+  writeBlockedNote?: React.ReactNode
   checking?: boolean
   rechecking?: boolean
   connect?: (args: BitbucketConnectArgs) => Promise<BitbucketConnectResult>

@@ -16,6 +16,8 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
+import { usePickedIntegrationConnections } from '../integrations/picked-integration-connections'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
@@ -34,7 +36,8 @@ export function useTaskSourceProviderReadiness(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
-  const linearConnected = useLinearProviderConnected()
+  const picked = usePickedIntegrationConnections()
+  const defaultLinearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
@@ -54,22 +57,38 @@ export function useTaskSourceProviderReadiness(
   })
 
   const preflightCurrent = preflightStatusContextKey === expectedPreflightContextKey
-  const reviewChecking = preflightStatusLoading || !preflightStatusChecked || !preflightCurrent
+  const pickedGh = picked.preflight?.statuses.ghStatus
+  const pickedGlab = picked.preflight?.statuses.glabStatus
+  const reviewChecking = picked.preflight
+    ? !picked.preflight.unavailable && pickedGh === 'checking'
+    : preflightStatusLoading || !preflightStatusChecked || !preflightCurrent
   // Failed preflight retains stale status; reject it so Task Sources agrees with Integrations.
   const reviewReadyForConnection = !reviewChecking && preflightStatusError === null
-  const reviewUnavailable = !reviewChecking && preflightStatusError !== null
-  const githubConnected =
-    reviewReadyForConnection &&
-    preflightStatus?.gh?.installed === true &&
-    preflightStatus.gh.authenticated === true
-  const gitlabConnected =
-    reviewReadyForConnection &&
-    preflightStatus?.glab?.installed === true &&
-    preflightStatus.glab.authenticated === true
-  const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
-  const jiraConnected = !jiraChecking && hasUsableJiraAccess(jiraStatus)
-  const linearChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const reviewUnavailable = picked.preflight
+    ? picked.preflight.unavailable
+    : !reviewChecking && preflightStatusError !== null
+  const githubConnected = picked.preflight
+    ? !reviewUnavailable && pickedGh === 'connected'
+    : reviewReadyForConnection &&
+      preflightStatus?.gh?.installed === true &&
+      preflightStatus.gh.authenticated === true
+  const gitlabConnected = picked.preflight
+    ? !reviewUnavailable && pickedGlab === 'connected'
+    : reviewReadyForConnection &&
+      preflightStatus?.glab?.installed === true &&
+      preflightStatus.glab.authenticated === true
+  const jiraChecking = picked.jira
+    ? picked.jira.checking
+    : jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
+  const jiraConnected = !jiraChecking && hasUsableJiraAccess(picked.jira?.status ?? jiraStatus)
+  const jiraUnavailable = Boolean(picked.jira?.unreachableNote)
+  const linearChecking = picked.linear
+    ? picked.linear.checking
+    : linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const linearConnected = picked.linear
+    ? hasUsableLinearAccess(picked.linear.status)
+    : defaultLinearConnected
+  const linearUnavailable = Boolean(picked.linear?.unreachableNote)
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 
@@ -91,6 +110,7 @@ export function useTaskSourceProviderReadiness(
       linear: {
         connected: linearConnected,
         checking: linearChecking,
+        unavailable: linearUnavailable,
         skillInstalled: linearSkillInstalled,
         skillChecking: linearSkillLoading && !linearSkillSettled,
         skillUnverifiable: linearSkillUnverifiable,
@@ -99,6 +119,7 @@ export function useTaskSourceProviderReadiness(
       jira: {
         connected: jiraConnected,
         checking: jiraChecking,
+        unavailable: jiraUnavailable,
         visible: visible.has('jira')
       }
     }
@@ -107,8 +128,10 @@ export function useTaskSourceProviderReadiness(
     gitlabConnected,
     jiraChecking,
     jiraConnected,
+    jiraUnavailable,
     linearChecking,
     linearConnected,
+    linearUnavailable,
     linearSkillInstalled,
     linearSkillLoading,
     linearSkillSettled,

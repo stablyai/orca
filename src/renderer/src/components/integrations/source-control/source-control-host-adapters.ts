@@ -44,7 +44,7 @@ export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   failedResult,
   updateHostToChange: () => '',
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }
 
 export const BITBUCKET_ADAPTER: HostIntegrationAdapter<
@@ -79,9 +79,9 @@ export const BITBUCKET_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.bitbucket.updateHostToChange',
-      'Update Orca on {{host}} to change its Bitbucket credentials from here.',
+      'To change Bitbucket credentials from here, update Orca on {{host}}',
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }

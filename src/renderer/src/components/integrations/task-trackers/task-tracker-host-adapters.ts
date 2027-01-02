@@ -102,11 +102,11 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.linear.updateHostToChange',
-      'Update Orca on {{host}} to change its Linear access from here.',
+      'To change Linear access from here, update Orca on {{host}}',
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }
 
 const JIRA_ADAPTER: HostIntegrationAdapter<
@@ -138,11 +138,11 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.jira.updateHostToChange',
-      'Update Orca on {{host}} to change its Jira access from here.',
+      'To change Jira access from here, update Orca on {{host}}',
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }
 
 /** Linear access on the host the Settings picker names. */

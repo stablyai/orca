@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   ArrowRightCircle,
   BookOpen,
@@ -15,6 +14,9 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
+import { usePickedIntegrationConnections } from '../../integrations/picked-integration-connections'
+import { TrackerAccessButton, useHostDialogOpen } from '../../tasks/TrackerAccessButton'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
 import {
@@ -52,9 +54,11 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const settings = useAppStoreKey('settings')
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
-  const linearConnected = useLinearProviderConnected()
+  const { linear: picked } = usePickedIntegrationConnections()
+  const defaultLinearConnected = useLinearProviderConnected()
+  const linearConnected = picked ? hasUsableLinearAccess(picked.status) : defaultLinearConnected
   const checkLinearConnection = appStoreActions.checkLinearConnection
-  const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
+  const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useHostDialogOpen(picked?.hostKey)
   const skillSetup = useLinearAgentSkillSetup()
 
   const openTaskSources = (): void => {
@@ -78,8 +82,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
-  const connectionChecking =
-    linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const connectionChecking = picked
+    ? picked.checking
+    : linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
 
   const renderSkillRow = (title: string, description: string): React.JSX.Element => (
     <AgentSkillSetupPanel
@@ -111,14 +116,27 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         readiness={{
           connected: linearConnected,
           checking: connectionChecking,
+          unavailable: Boolean(picked?.unreachableNote),
           skillInstalled: skillSetup.skillInstalled,
           skillChecking: skillSetup.skillChecking,
           skillUnverifiable: skillSetup.skillUnverifiable,
           visible: visibleInTasks
         }}
         onOpenTaskSources={openTaskSources}
-        onManageLinearAccess={
-          linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
+        connectNote={picked?.unreachableNote ?? picked?.writeBlockedNote}
+        connectAction={
+          <TrackerAccessButton
+            picked={picked}
+            connected={linearConnected}
+            manageLabel={t(
+              'auto.components.settings.LinearAgentSkillGuide.manageKeys',
+              'Manage keys'
+            )}
+            addLabel={t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
+            className="ml-auto shrink-0"
+            onManage={openIntegrationSettings}
+            onAdd={() => setLinearKeyDialogOpen(true)}
+          />
         }
         renderSkillRow={renderSkillRow}
       />
@@ -153,12 +171,13 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       </p>
 
       <LinearApiKeyDialog
+        // A typed key and a pending answer belong to the host the dialog was opened for.
+        key={picked?.hostKey}
+        host={picked?.dialogHost}
         open={linearKeyDialogOpen}
         onOpenChange={setLinearKeyDialogOpen}
         connectLabel={t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-        onConnected={() => {
-          void checkLinearConnection(true)
-        }}
+        onConnected={picked ? undefined : () => void checkLinearConnection(true)}
       />
     </SearchableSetting>
   )

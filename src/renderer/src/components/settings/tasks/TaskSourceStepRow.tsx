@@ -6,7 +6,8 @@ type TaskSourceStepRowProps = {
   index: number
   state: StepState
   title: string
-  description?: string
+  titleAccessory?: ReactNode
+  description?: ReactNode
   action?: ReactNode
   children?: ReactNode
   className?: string
@@ -16,6 +17,7 @@ export function TaskSourceStepRow({
   index,
   state,
   title,
+  titleAccessory,
   description,
   action,
   children,
@@ -28,7 +30,10 @@ export function TaskSourceStepRow({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-medium text-foreground">{title}</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-sm font-medium text-foreground">{title}</p>
+                {titleAccessory}
+              </div>
               {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
             </div>
             {action ? <div className="shrink-0">{action}</div> : null}

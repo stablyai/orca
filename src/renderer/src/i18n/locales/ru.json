@@ -28812,18 +28812,18 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Не удалось отключить Linear.",
-        "updateHostToChange": "Обновите Orca на сервере {{host}}, чтобы менять его доступ к Linear отсюда."
+        "updateHostToChange": "Чтобы менять доступ к Linear отсюда, обновите Orca на сервере {{host}}"
       },
       "jira": {
         "disconnectFailed": "Не удалось отключить Jira.",
-        "updateHostToChange": "Обновите Orca на сервере {{host}}, чтобы менять его доступ к Jira отсюда."
+        "updateHostToChange": "Чтобы менять доступ к Jira отсюда, обновите Orca на сервере {{host}}"
       },
       "statusUnavailable": "Недоступно",
       "bitbucket": {
-        "updateHostToChange": "Обновите Orca на {{host}}, чтобы изменять его учётные данные Bitbucket отсюда.",
+        "updateHostToChange": "Чтобы изменять учётные данные Bitbucket отсюда, обновите Orca на сервере {{host}}",
         "envSource": "Переменные среды"
       },
-      "hostUnreachable": "Не удалось подключиться к {{host}}."
+      "hostUnreachable": "Нет связи с сервером {{host}}"
     },
     "mobile": {
       "web": {
@@ -32141,7 +32141,7 @@
       "connectionFailed": "Не удалось подключиться",
       "localTokenStorage": "Ваш токен хранится локально и шифруется, если хранилище локальной среды выполнения поддерживает шифрование.",
       "remoteTokenStorage": "Ваш токен отправляется в выбранную удалённую среду выполнения и хранится там с поддерживаемым ею шифрованием.",
-      "hostTokenStorage": "Этот токен хранится на сервере {{host}}."
+      "hostTokenStorage": "Этот токен хранится на сервере {{host}}"
     },
     "linear": {
       "addAccess": "Подключить Linear",
@@ -32182,7 +32182,7 @@
       "updateAccess": "Обновить доступ",
       "updateWorkspaceAccess": "Обновить доступ к Linear для {{workspace}}",
       "workspaceApiKeyHint": "Вставьте личный API-ключ для {{workspace}}. Если это рабочее пространство уже подключено, Orca заменит его сохранённый ключ.",
-      "hostKeyStorage": "Этот ключ хранится на сервере {{host}}."
+      "hostKeyStorage": "Этот ключ хранится на сервере {{host}}"
     }
   },
   "stats": {

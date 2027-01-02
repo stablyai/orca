@@ -27804,18 +27804,18 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Couldn't disconnect Linear.",
-        "updateHostToChange": "Update Orca on {{host}} to change its Linear access from here."
+        "updateHostToChange": "To change Linear access from here, update Orca on {{host}}"
       },
       "jira": {
         "disconnectFailed": "Couldn't disconnect Jira.",
-        "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here."
+        "updateHostToChange": "To change Jira access from here, update Orca on {{host}}"
       },
       "bitbucket": {
-        "updateHostToChange": "Update Orca on {{host}} to change its Bitbucket credentials from here.",
+        "updateHostToChange": "To change Bitbucket credentials from here, update Orca on {{host}}",
         "envSource": "Environment variables"
       },
       "statusUnavailable": "Unavailable",
-      "hostUnreachable": "Couldn't reach {{host}}."
+      "hostUnreachable": "Couldn't reach {{host}}"
     },
     "paneResize": {
       "resizeSplit": "Resize split",
@@ -31451,10 +31451,10 @@
         "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
         "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
       },
-      "hostKeyStorage": "This key is stored on {{host}}."
+      "hostKeyStorage": "This key is stored on {{host}}"
     },
     "jira": {
-      "hostTokenStorage": "This token is stored on {{host}}.",
+      "hostTokenStorage": "This token is stored on {{host}}",
       "remoteTokenStorage": "Your token is sent to the selected remote runtime and stored there with runtime-supported encryption.",
       "localTokenStorage": "Your token is stored locally and encrypted when local runtime storage supports it.",
       "connectionFailed": "Connection failed"

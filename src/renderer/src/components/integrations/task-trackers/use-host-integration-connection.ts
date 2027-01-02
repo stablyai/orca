@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode
+} from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getRuntimeEnvironmentRevision,
@@ -17,6 +24,7 @@ import {
   useServerSettingValue,
   useSettingsHostLabel
 } from '../../settings/host-scope/use-host-setting'
+import { hostNameLine } from '../../settings/host-scope/SettingsHostBadge'
 import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
@@ -36,9 +44,9 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   status: Status
   checking: boolean
   /** Set when the host gave no answer; this computer's access never stands in for it. */
-  unreachableNote: string | null
+  unreachableNote: ReactNode
   /** Why access cannot be changed or tested on this host from here, or null when it can. */
-  writeBlockedNote: string | null
+  writeBlockedNote: ReactNode
   recheck: (options?: { supersedePending: boolean }) => void
   /** A read or change of this host is out; Re-check is off until it answers. */
   rechecking: boolean
@@ -276,10 +284,12 @@ export function useHostIntegrationConnection<
           'This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings.'
         )
       : unreachable
-        ? adapter.hostUnreachable(t, hostLabel)
+        ? hostNameLine(adapter.hostUnreachable(t, hostLabel), hostLabel)
         : null,
     writeBlockedNote:
-      gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
+      gated && writes.setting.state === 'ready' && !writes.setting.value
+        ? hostNameLine(unsupportedNote, hostLabel)
+        : null,
     rechecking: out > 0,
     recheck: (options) => {
       const busy = outNow.current > 0 && !options?.supersedePending
