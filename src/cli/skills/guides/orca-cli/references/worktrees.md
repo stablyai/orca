@@ -43,16 +43,31 @@ The first makes a child here of a parent on a server, the second a child on a se
 
 ## Projects
 
+On this machine or a paired server, look for the checkout in `repo list`, or take the ID from `project list` and check its paths with `project setups`. Check known paths on disk too. If the checkout exists but Orca doesn't list it, register it with `repo add`. Use `project setup-clone` only when the target host has no checkout.
+
+- For an SSH target, use the desktop app to register an existing checkout or clone a missing one. `repo add` reads the path on the connected Orca server.
+- On this machine, use `--environment local` even with `--host local` so an inherited server selection can't redirect the command.
+- For a paired server, replace `--environment local` with `--environment <server>` in the examples below and `--host local` with `--host runtime:<environment-id>` for `project setups` and `project setup-clone`. Use absolute paths on that server.
+
 ```text
-ORCA repo add --path <absolute path> --json
-ORCA repo add --path <absolute path> --kind folder --json
+ORCA repo list --environment local --json
+ORCA project list --environment local --json
+ORCA project setups --environment local --host local --project <id> --json
+ORCA repo add --environment local --path <absolute path> --json
+ORCA repo add --environment local --path <absolute path> --kind folder --json
+ORCA project setup-clone --environment local --host local --project <id> --url <clone-url> --destination <parent-directory> --json
+```
+
+- Match the project ID to the URL (for example, `github:stablyai/orca` for `https://github.com/stablyai/orca.git`). Orca creates the repo folder inside `--destination`.
+- `--kind folder` is for a folder that is not a Git repository, or that holds several.
+
+```text
 ORCA repo hide --repo id:<repoId> --json
 ORCA repo set --repo id:<repoId> --external-worktree-visibility show --json
 ORCA repo set --repo id:<repoId> --browser-profile <id> --json
 ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ```
 
-- `--kind folder` is for a folder that is not a Git repository, or that holds several.
 - `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.
 - `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
 - `set-base-ref` changes the default start of the project's later worktrees.
