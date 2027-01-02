@@ -18,6 +18,7 @@ import {
 } from './profile-startup/backend-profile-recovery'
 import { isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { forwardFocusAndWslSignalsToBackend } from '../ipc/runtime-client/backend-host-signals'
+import { forwardPacedFramesToBackend } from '../ipc/runtime-client/backend-paced-frames'
 import { forwardSystemPowerSignalsToBackend } from '../ipc/runtime-client/backend-power'
 import type { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
@@ -149,6 +150,7 @@ export function installBackendConnectionLifecycle(args: {
     () => state.isQuitting
   )
   const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
+  const disposePacedFrames = forwardPacedFramesToBackend(backend)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   warmDesktopIdleMonitor(powerMonitor)
 
@@ -161,6 +163,7 @@ export function installBackendConnectionLifecycle(args: {
     unsubscribeMacQuit,
     unsubscribeBackendState,
     disposeFocusAndWslSignals,
-    disposePowerSignals
+    disposePowerSignals,
+    disposePacedFrames
   }
 }

@@ -1,7 +1,15 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it } from 'vitest'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  LEADING_COMMANDS_ONLY,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growing-tree'
 import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
+import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 
 it('recognizes a closing fence after an earlier lone CR', () => {
   const tree = parseMobileMarkdownTree(
@@ -270,4 +278,147 @@ it('keeps an escaped tag in an indented HTML table visible', () => {
   const source =
     '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>&lt;Button&gt;</td>\n  </tr>\n</table>'
   expect(JSON.stringify(parseMobileMarkdownTree(source, false))).toContain('<Button>')
+})
+
+it('links confirmed CJK file paths before highlighting skill and command invocations', () => {
+  const views: ReactTestRenderer[] = []
+  const renderTree = (initial: {
+    text: string
+    invocations: NativeChatInvocations
+    fileLinkExists: FileLinkExists
+  }) => {
+    let result!: ReturnType<typeof useMobileMarkdownTree>
+    function Harness(props: typeof initial) {
+      result = useMobileMarkdownTree(props.text, false, false, true, {
+        fileLinkExists: props.fileLinkExists,
+        githubRepo: undefined,
+        invocations: props.invocations
+      })
+      return null
+    }
+    let view!: ReactTestRenderer
+    act(() => {
+      view = create(createElement(Harness, initial))
+    })
+    views.push(view)
+    return {
+      root: () => result.root,
+      update: (next: typeof initial) => {
+        act(() => {
+          view.update(createElement(Harness, next))
+        })
+      }
+    }
+  }
+
+  const withSkill: NativeChatInvocations = {
+    skillPrefix: '/',
+    skillTokens: new Set(['/submit-pr'])
+  }
+  const existing = new Set([
+    'src/中文/submit-pr指南.md',
+    './文档/submit-pr示例.tsx',
+    './文档/submit-pr',
+    '/name.ext'
+  ])
+  const exists: FileLinkExists = (link) => existing.has(link.pathText)
+
+  try {
+    // Async host check: first render sees pending false, then re-render confirms the file exists.
+    const asyncHarness = renderTree({
+      text: '请用/submit-pr提交 src/中文/submit-pr指南.md',
+      invocations: withSkill,
+      fileLinkExists: () => false
+    })
+    asyncHarness.update({
+      text: '请用/submit-pr提交 src/中文/submit-pr指南.md',
+      invocations: withSkill,
+      fileLinkExists: exists
+    })
+    expect(asyncHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', value: '请用' },
+          { type: 'mention', value: '/submit-pr', invocation: true },
+          { type: 'text', value: '提交 ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2F%E4%B8%AD%E6%96%87%2Fsubmit-pr%E6%8C%87%E5%8D%97.md',
+            children: [{ type: 'text', value: 'src/中文/submit-pr指南.md' }]
+          }
+        ]
+      }
+    ])
+
+    const relativeHarness = renderTree({
+      text: './文档/submit-pr示例.tsx 和 ./文档/submit-pr',
+      invocations: withSkill,
+      fileLinkExists: exists
+    })
+    expect(relativeHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=.%2F%E6%96%87%E6%A1%A3%2Fsubmit-pr%E7%A4%BA%E4%BE%8B.tsx',
+            children: [{ type: 'text', value: './文档/submit-pr示例.tsx' }]
+          },
+          { type: 'text', value: ' 和 ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=.%2F%E6%96%87%E6%A1%A3%2Fsubmit-pr',
+            children: [{ type: 'text', value: './文档/submit-pr' }]
+          }
+        ]
+      }
+    ])
+
+    const leadingPathHarness = renderTree({
+      text: '/name.ext。',
+      invocations: LEADING_COMMANDS_ONLY,
+      fileLinkExists: exists
+    })
+    const leadingParagraph = leadingPathHarness.root().children[0]
+    expect(leadingParagraph?.type).toBe('paragraph')
+    expect(
+      leadingParagraph && 'children' in leadingParagraph
+        ? leadingParagraph.children.filter((node) => node.type !== 'text' || node.value !== '')
+        : []
+    ).toMatchObject([
+      {
+        type: 'link',
+        url: '#orca-native-chat-file=%2Fname.ext',
+        children: [{ type: 'text', value: '/name.ext' }]
+      },
+      { type: 'text', value: '。' }
+    ])
+
+    const leadingCommandHarness = renderTree({
+      text: '/compact keep src/中文/submit-pr指南.md',
+      invocations: LEADING_COMMANDS_ONLY,
+      fileLinkExists: exists
+    })
+    expect(leadingCommandHarness.root().children).toMatchObject([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'mention', value: '/compact', invocation: true },
+          { type: 'text', value: ' keep ' },
+          {
+            type: 'link',
+            url: '#orca-native-chat-file=src%2F%E4%B8%AD%E6%96%87%2Fsubmit-pr%E6%8C%87%E5%8D%97.md',
+            children: [{ type: 'text', value: 'src/中文/submit-pr指南.md' }]
+          }
+        ]
+      }
+    ])
+  } finally {
+    act(() => {
+      for (const view of views) {
+        view.unmount()
+      }
+    })
+  }
 })

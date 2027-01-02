@@ -27,7 +27,6 @@ import {
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
-import { withCheckoutIds } from './checkout-id'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -315,17 +314,12 @@ export async function readTranslatedWorktreeGraph(
       ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
       : null
   if (recorded) {
-    return withCheckoutIds(
-      repoPath,
-      await normalizeMainWorktreePath(repoPath, recorded, options),
-      options
-    )
+    return normalizeMainWorktreePath(repoPath, recorded, options)
   }
   const listed = await readWorktreeList(repoPath, options)
   rememberListedPrunableWorktrees(repoPath, listed)
-  const translated = listed.map((worktree) => {
+  return listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
-  return withCheckoutIds(repoPath, translated, options)
 }

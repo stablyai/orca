@@ -28,8 +28,12 @@ import * as macLaunch from '../executable-host/macos/macos-stable-daemon-launch'
 import { trackMacDaemonStart } from '../observability/mac-daemon-start-telemetry-event'
 import { noteMacDaemonEnd } from '../observability/mac-daemon-end'
 import { helperForDaemon } from '../observability/daemon-runtime-health'
-import type { ReleasedMacDaemonJob } from '../executable-host/macos/macos-daemon-job-state'
+import {
+  hasFreeMacDaemonSlot,
+  type ReleasedMacDaemonJob
+} from '../executable-host/macos/macos-daemon-job-state'
 import { DAEMON_RECOVERY_BUDGET_MS } from './daemon-recovery-budget'
+import type { AsideChatDaemon } from './daemon-spawner-types'
 import { getDaemonPidPath, type DaemonLauncher, type DaemonProcessHandle } from './daemon-spawner'
 import { type DaemonLaunchPolicy, prepareDaemonReplacement } from './daemon-replacement-preflight'
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
@@ -90,7 +94,7 @@ export function createOutOfProcessLauncher(
           (id) => createPreservedDaemonHandle(runtimeDir, pidPath, id, mode),
           { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
         )
-      let movedAside = false
+      let movedAside: AsideChatDaemon | undefined
       try {
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
         const noteStage = isTerminalDaemon ? noteDaemonStartStage : () => {}
@@ -254,6 +258,9 @@ export function createOutOfProcessLauncher(
                 pidPath,
                 leaseHandle,
                 mayMoveAside,
+                hasLaunchSlot: async () =>
+                  !incumbentIsMacLaunchd ||
+                  hasFreeMacDaemonSlot(launchParams.userDataPath, policy.macLaunchdLabelSuffix),
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
                   if (policy.beforeDaemonSpawn) {
                     await policy.beforeDaemonSpawn()
@@ -313,7 +320,7 @@ export function createOutOfProcessLauncher(
             tryLiveHandover &&
             (async (handoverOptions) => {
               const result = await tryLiveHandover(handoverOptions)
-              movedAside = result.status === 'moved-aside'
+              movedAside = result.status === 'moved-aside' ? result.aside : undefined
               return result
             }),
           wantedRuntime: () =>
@@ -384,7 +391,7 @@ export function createOutOfProcessLauncher(
       } catch (error) {
         releaseAdoptionClient()
         if (movedAside) {
-          await moveChatDaemonBack(runtimeDir)
+          await moveChatDaemonBack(runtimeDir, movedAside)
           signal.throwIfAborted()
           console.warn('[daemon] Keeping the running terminal daemon: its successor failed', error)
           return await preserveDaemon()

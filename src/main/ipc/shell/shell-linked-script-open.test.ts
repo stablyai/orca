@@ -6,13 +6,16 @@ import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec
 
 type Handler = (...args: unknown[]) => Promise<unknown>
 
-const { defaultApp, handlers, openPath, runProcess, showItemInFolder } = vi.hoisted(() => ({
-  defaultApp: vi.fn<() => Promise<{ path: string }>>(),
-  handlers: new Map<string, Handler>(),
-  openPath: vi.fn(async () => ''),
-  runProcess: vi.fn<(spec: ProcessSpec) => Promise<ProcessResult>>(),
-  showItemInFolder: vi.fn()
-}))
+const { defaultApp, handlers, openExternal, openPath, runProcess, showItemInFolder } = vi.hoisted(
+  () => ({
+    defaultApp: vi.fn<() => Promise<{ path: string }>>(),
+    handlers: new Map<string, Handler>(),
+    openExternal: vi.fn(async () => {}),
+    openPath: vi.fn(async () => ''),
+    runProcess: vi.fn<(spec: ProcessSpec) => Promise<ProcessResult>>(),
+    showItemInFolder: vi.fn()
+  })
+)
 
 vi.mock('electron', () => ({
   app: { getApplicationInfoForProtocol: defaultApp },
@@ -21,7 +24,7 @@ vi.mock('electron', () => ({
     handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
     on: vi.fn()
   },
-  shell: { openPath, showItemInFolder, openExternal: vi.fn() }
+  shell: { openPath, showItemInFolder, openExternal }
 }))
 vi.mock('@orca/process-host', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -67,5 +70,22 @@ describe.skipIf(realPlatform === 'win32')('linked script open on macOS', () => {
     expect(runProcess.mock.calls.filter(([spec]) => spec.program === '/usr/bin/open')).toEqual([])
     expect(showItemInFolder).toHaveBeenCalledWith(script)
     expect(openPath).not.toHaveBeenCalled()
+  })
+})
+
+describe('shell:openUrl', () => {
+  it('redacts Kagi private session tokens before calling shell.openExternal', async () => {
+    const core: ShellCorePort = {
+      getOpenInApplications: () => undefined,
+      permitNetworkPaths: async (paths) => paths.map(() => false),
+      getSshTarget: () => undefined,
+      approveUncHost: () => true
+    }
+    registerShellHandlers(core, async () => [])
+    await handlers.get('shell:openUrl')?.(
+      {},
+      'https://kagi.com/search?token=secret-token&q=orca+browser'
+    )
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://kagi.com/search?q=orca+browser')
   })
 })

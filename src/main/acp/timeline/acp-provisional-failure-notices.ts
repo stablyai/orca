@@ -116,6 +116,9 @@ export class AcpProvisionalFailureNotices {
     return entries
   }
 
+  /** False once later output turned the turn's notices into text. */
+  holds = (turn: string): boolean => this.pending.has(turn)
+
   hasTakenLoss(turn: string): boolean {
     return this.pending.get(turn)?.entries.some((entry) => entry.lossTaken === true) === true
   }
