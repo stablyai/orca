@@ -36,9 +36,8 @@ import { NativeChatInstallStrip } from '@/components/native-chat/host-access/Nat
 import { NativeChatSignInStrip } from '@/components/native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
 import { useBotSignInWhere } from '../hosts/bot-sign-in-where'
-import { selectBotComputerLabel } from '../hosts/use-bot-host-label'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { nativeChatFailureNoticeText } from '@/components/native-chat/messages/notices/native-chat-failure-notice-text'
-import { useAppStore } from '@/store'
 
 async function tryAgain(bot: Bot): Promise<void> {
   try {
@@ -295,7 +294,7 @@ function NewBot({
   const saidByRow =
     (needs.install !== null && kind === 'cliMissing') ||
     (needs.signIn !== null && kind === 'notSignedIn')
-  const hostLabel = useAppStore((s) => (failed ? selectBotComputerLabel(s, bot.hostId) : null))
+  const hostLabel = useBotComputerLabel(bot.hostId)
   const why = startFailure
     ? startFailure.text
     : status.detail &&

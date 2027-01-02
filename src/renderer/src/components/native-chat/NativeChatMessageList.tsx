@@ -111,7 +111,6 @@ export function NativeChatMessageList({
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
-  const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
     journalItems,
@@ -214,7 +213,7 @@ export function NativeChatMessageList({
     isVisible,
     botHome,
     loadedMessageIds,
-    receipts,
+    receipts: useNativeChatQuestionReceipts(journalItems),
     turnStatuses: tail.turnBars,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
