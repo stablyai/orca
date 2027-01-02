@@ -1,9 +1,11 @@
-import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { MAIL_EXAMPLE_NOTE } from '#shared/orchestration/mailbox/agent-status-rule'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import { workerFollowUpClaimed } from '../dispatch-context/worker-follow-up-lineage'
 import { DISPATCH_CONTEXT_COLUMNS } from '../row-column-lists'
 
 // A starting Dispatch names its terminal only in its start options until its authority attaches.
@@ -22,7 +24,12 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
-type ClaimRuntime = Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getRuntimeId'>
+type ClaimRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
+    host: Pick<RuntimeHostPart, 'getRuntimeId'>
+  }
+}
 
 type TerminalClaim = {
   dispatchId: string
@@ -45,7 +52,7 @@ export function refuseClaimedWorkerTerminal(
   db: OrchestrationDb,
   handle: string | undefined,
   runtime: ClaimRuntime,
-  /** A racing follow-up of the same settled Dispatch is left to `follow_up_claimed`, which steers the send into it. */
+  /** A racing follow-up of the same settled Dispatch answers `follow_up_claimed`, which steers the send into it. */
   followUpOf: string | undefined,
   knownPaneKey?: string
 ): void {
@@ -53,9 +60,18 @@ export function refuseClaimedWorkerTerminal(
     return
   }
   const claim = findWorkerTerminalClaim(db, handle, runtime, knownPaneKey)
-  if (claim && !(followUpOf && claim.followUpOf === followUpOf)) {
-    throw terminalBusyError(db, handle, claim)
+  if (claim) {
+    throw followUpOf && claim.followUpOf === followUpOf
+      ? workerFollowUpClaimed(followUpOf, claim.dispatchId)
+      : terminalBusyError(db, handle, claim)
   }
+}
+
+/** A follow-up about to close its worker's terminal, and the handle it read there. */
+export type WorkerTerminalReplacement = {
+  followUpOf: string
+  handle: string | undefined
+  runtime: ClaimRuntime
 }
 
 /** Claim a paired-server attach's reused terminal; call the returned release once the attach returns. */
@@ -88,11 +104,11 @@ function findWorkerTerminalClaim(
   runtime: ClaimRuntime,
   knownPaneKey: string | undefined
 ): TerminalClaim | undefined {
-  const paneKey = knownPaneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
+  const paneKey = knownPaneKey ?? runtime.parts.records.getTerminalPaneKey(handle) ?? undefined
   const local =
     db.dispatchLookup.findActiveDispatchForAssignee(handle, paneKey) ??
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection matches the Dispatch row.
-    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.getRuntimeId(), handle) as
+    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.parts.host.getRuntimeId(), handle) as
       | DispatchContextRow
       | undefined)
   if (local) {

@@ -2,8 +2,14 @@ import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
-import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import {
+  findLiveTerminalHistoryIndex,
+  isLiveEntry,
+  isViewEntry
+} from '@/store/slices/ui/workspace-navigation-history'
+import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 
 type PageCloseActions = Pick<
   UISlice,
@@ -19,7 +25,7 @@ type PageCloseActions = Pick<
 >
 
 /** The store API the rail navigates through (the real `useAppStore`, or a fake in tests). */
-export type RailNavigationStore = {
+type RailNavigationStore = {
   getState: () => AppState
   setState: (partial: Pick<AppState, 'worktreeNavHistoryIndex'>) => void
 }
@@ -49,7 +55,8 @@ function findPrevLiveWorkspaceHistoryIndex(state: AppState): number | null {
 
 /**
  * Leave every open page for the terminal: each page's own close runs at most once (its cleanup and history
- * rewind), then the cursor settles on the nearest earlier live workspace so Back/Forward match the terminal.
+ * rewind), then the cursor aligns with the nearest live entry for the shown start page or active workspace
+ * (falling back to the nearest earlier live workspace when none matches).
  */
 export function returnToTerminalView(store: RailNavigationStore): void {
   const { getState } = store
@@ -58,6 +65,7 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   if (view === 'terminal') {
     return
   }
+  const startCursor = getState().worktreeNavHistoryIndex
   while (view !== 'terminal' && !closed.has(view)) {
     closed.add(view)
     getState()[CLOSE_PAGE[view]]()
@@ -68,7 +76,21 @@ export function returnToTerminalView(store: RailNavigationStore): void {
     getState().setActiveView('terminal')
   }
   const state = getState()
-  if (isViewEntry(state.worktreeNavHistory[state.worktreeNavHistoryIndex])) {
+  const matched = findLiveTerminalHistoryIndex(state, startCursor)
+  if (matched !== null) {
+    if (matched !== state.worktreeNavHistoryIndex) {
+      store.setState({ worktreeNavHistoryIndex: matched })
+    }
+    return
+  }
+  const current = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  // Returning to a shown start page keeps its history entry selected so Back/Forward stay aligned.
+  const onShownStartPage =
+    typeof current === 'object' &&
+    current.kind === 'start-page' &&
+    Boolean(state.startPages) &&
+    shownStartPage(state.startPages)?.id === current.id
+  if (current !== undefined && isViewEntry(current) && !onShownStartPage) {
     const index = findPrevLiveWorkspaceHistoryIndex(state)
     if (index !== null) {
       store.setState({ worktreeNavHistoryIndex: index })
@@ -77,20 +99,26 @@ export function returnToTerminalView(store: RailNavigationStore): void {
 }
 
 /** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
-export type ListRailItemId = 'workspaces' | 'activity'
+type ListRailItemId = 'workspaces' | 'activity'
 
 function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
   return item === 'activity' ? 'agents' : 'workspaces'
 }
 
-export function isListRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>,
+function isListRailItemActive(
+  state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
+    Partial<Pick<AppState, 'settings' | 'appRailIntroStage'>>,
   item: ListRailItemId
 ): boolean {
-  return (
-    state.activeView === 'terminal' &&
-    (state.sidebarBody ?? 'workspaces') === listRailItemBody(item)
-  )
+  if (state.activeView !== 'terminal') {
+    return false
+  }
+  const showingAgents = selectSidebarShowingAgents({
+    sidebarBody: state.sidebarBody,
+    settings: state.settings ?? null,
+    appRailIntroStage: state.appRailIntroStage
+  })
+  return item === 'activity' ? showingAgents : !showingAgents
 }
 
 /**
@@ -111,7 +139,7 @@ export function activateListRailItem(store: RailNavigationStore, item: ListRailI
 }
 
 /** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */
-export function activateWorkspacesRailItem(store: RailNavigationStore): void {
+function activateWorkspacesRailItem(store: RailNavigationStore): void {
   activateListRailItem(store, 'workspaces')
 }
 

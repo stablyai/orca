@@ -4,7 +4,7 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 
 const TCC_COMMAND_TIMEOUT_MS = 10_000
 
-export type MacosTccResetResult = { ok: true } | { ok: false; detail: string }
+type MacosTccResetResult = { ok: true } | { ok: false; detail: string }
 
 /** PlistBuddy handles both binary and XML Info.plist encodings. */
 export async function readMacosBundleId(appBundlePath: string): Promise<string | null> {

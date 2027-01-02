@@ -17,7 +17,12 @@ export function getMarkdownPreviewBlockRange(
   if (typeof startLine !== 'number' || typeof endLine !== 'number' || startLine < 1) {
     return null
   }
-  return { startLine, endLine: Math.max(startLine, endLine) }
+  const canNestAnnotations = node?.tagName === 'blockquote' || node?.tagName === 'li'
+  return {
+    startLine,
+    endLine: Math.max(startLine, endLine),
+    nestedNodes: canNestAnnotations ? node.children : undefined
+  }
 }
 
 // Stop collecting once we exceed MAX_CARD_QUOTE_LENGTH (60) normalized code units so truncation triggers accurately.
@@ -96,10 +101,15 @@ function appendPreviewReactText(node: React.ReactNode, collector: PreviewQuoteCo
   appendPreviewReactText(props.children, collector)
 }
 
-export function getMarkdownPreviewAnnotationQuote(node: React.ReactNode): string | undefined {
+export type MarkdownPreviewAnnotationQuote = { cardText: string; isCut: boolean }
+
+export function getMarkdownPreviewAnnotationQuote(
+  node: React.ReactNode
+): MarkdownPreviewAnnotationQuote | undefined {
   const collector: PreviewQuoteCollector = { normalized: '', pendingWhitespace: false }
   appendPreviewReactText(node, collector)
-  return formatMarkdownReviewCardQuote(collector.normalized)
+  const cardText = formatMarkdownReviewCardQuote(collector.normalized)
+  return cardText === undefined ? undefined : { cardText, isCut: cardText !== collector.normalized }
 }
 
 export function hasMarkdownPreviewNestedBlock(
@@ -107,4 +117,31 @@ export function hasMarkdownPreviewNestedBlock(
 ): boolean {
   const blockTags = new Set(['p', 'pre', 'table', 'blockquote', 'ul', 'ol'])
   return Boolean(node?.children?.some((child) => child.tagName && blockTags.has(child.tagName)))
+}
+
+// A quote or list item keeps its own controls, but only the innermost annotated block shows the card.
+export function hasNestedAnnotationAtLine(
+  children: MarkdownPreviewPositionNode[],
+  line: number
+): boolean {
+  return children.some((child) => {
+    const { tagName } = child
+    // A collapsed section would hide the only card.
+    if (!tagName || tagName === 'details') {
+      return false
+    }
+    const range = getMarkdownPreviewBlockRange(child)
+    if (range) {
+      if (line < range.startLine || line > range.endLine) {
+        return false
+      }
+      if (/^(p|pre|table|blockquote|h[1-6])$/.test(tagName)) {
+        return true
+      }
+      if (tagName === 'li' && !hasMarkdownPreviewNestedBlock(child)) {
+        return true
+      }
+    }
+    return child.children && hasNestedAnnotationAtLine(child.children, line)
+  })
 }

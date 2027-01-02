@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import type { MobileNativeChatScrollNode } from './mobile-native-chat-reading-place'
 import {
@@ -103,9 +103,7 @@ export function useMobileNativeChatSendPin(
       deps.current.notePlace(s)
     }
     INPUT.forEach((type) => s.addEventListener(type, stop, { passive: true }))
-    return () => {
-      INPUT.forEach((type) => s.removeEventListener(type, stop))
-    }
+    return () => INPUT.forEach((type) => s.removeEventListener(type, stop))
   }, [pin, scroller])
   useEffect(() => () => pin.dispose(), [pin])
   return pin

@@ -75,6 +75,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     borderRadius: radii.mark
   },
+  invocation: { color: colors.skillToken, backgroundColor: colors.skillTokenSurface },
   // The code face of a link without its fill: the underline marks it.
   inlineCodeLink: {
     backgroundColor: 'transparent',
@@ -107,6 +108,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface
   },
   codeHeader: {
+    // On web, leaving the action buttons selectable adds blank lines to copied text.
+    userSelect: 'none',
     zIndex: 1,
     flexDirection: 'row',
     alignItems: 'center',

@@ -10,7 +10,7 @@ const BRACKETED_PASTE_END = '\x1b[201~'
 // Enter sends CR; raw-mode LF is Ctrl+J, which users may rebind.
 const STARTUP_COMMAND_SUBMIT = '\r'
 
-export type StartupCommandSubmissionOptions = {
+type StartupCommandSubmissionOptions = {
   /** Only wrap for paste-enabled readers; unsupported shells display the escape markers literally. */
   bracketedPasteSafe: boolean
 }

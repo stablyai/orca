@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/execution-host/execution-host'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey, pairedHostIdOfBotsKey } from '../core/host-bots-read'
@@ -117,7 +117,7 @@ export function newBotComputers(args: {
 
 /** Why a computer that answered takes no new bot from this phone; undefined when it takes one. */
 function answerRefusal(
-  answer: BotComputerAnswer['answer'],
+  { answer, downServer }: BotComputerAnswer,
   label: string,
   desktop: { label: string; takesCreate: boolean } | null,
   t: Translate
@@ -126,7 +126,7 @@ function answerRefusal(
     return updateOrcaOn(label, t)
   }
   if (answer.kind === 'unreachable') {
-    return t('bots.list.offline', 'Offline')
+    return (downServer && serverHostDownWord(downServer, t)) ?? t('bots.list.offline', 'Offline')
   }
   if (answer.kind !== 'bots') {
     return t('bots.new.checking', 'Checking…')
@@ -168,7 +168,7 @@ export function pairedNewBotComputers(
               takesCreate: paired?.answer.kind === 'bots' && paired.answer.takesCreate
             }
           })()
-    const refusal = answerRefusal(computer.answer, label, desktop, t)
+    const refusal = answerRefusal(computer, label, desktop, t)
     return [
       {
         id: computer.key,

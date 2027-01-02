@@ -14,8 +14,9 @@ import type { RuntimeCapability } from '../../../../../shared/remote-runtime/pro
 
 /** `mirroredTabId`: this client's id for a created tab, when the host named it. */
 export type WebRuntimeTerminalCreateOutcome =
-  | { status: 'created'; mirroredTabId?: string }
-  /** `unconfirmed`: the request was sent and no answer came back, so the terminal may exist. */
+  | { status: 'created'; mirroredTabId?: string; leafId?: string }
+  /** `unconfirmed`: the request was sent and nothing proves that it was refused, so the terminal may
+   *  exist. */
   | { status: 'failed'; message: string; unconfirmed?: true }
 
 export type CreateWebRuntimeSessionTerminalArgs = {

@@ -11,6 +11,7 @@ import {
   type ManagedProviderProcess
 } from '../provider-process/managed-provider-process'
 import {
+  armDeadlineAfterSpawn,
   detachInheritedReadable,
   ignoreProviderTransportError
 } from '../provider-process/provider-child'
@@ -112,7 +113,7 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
   )
   const { child } = managed
   const decoder = new StringDecoder('utf8')
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let onAbort = (): void => {}
   let onData: (chunk: Buffer | string) => void = () => {}
   let onEnd = (): void => {}
@@ -161,9 +162,8 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
       )
       onAbort = () => settle(() => reject(run.signal.reason))
       run.signal.addEventListener('abort', onAbort, { once: true })
-      timer = setTimeout(
-        () => fail('Droid did not finish compacting this chat'),
-        DROID_COMPACTION_TIMEOUT_MS
+      cancelTimer = armDeadlineAfterSpawn(child, DROID_COMPACTION_TIMEOUT_MS, () =>
+        fail('Droid did not finish compacting this chat')
       )
       child.stdin.on('error', ignoreProviderTransportError)
       child.stdout.on('error', ignoreProviderTransportError)
@@ -202,7 +202,7 @@ export async function compactDroidSession(run: AcpSessionCompactionRun): Promise
   } catch (failed) {
     outcome = { failed }
   }
-  clearTimeout(timer)
+  cancelTimer()
   run.signal.removeEventListener('abort', onAbort)
   child.stdout.off('data', onData)
   child.stdout.off('end', onEnd)

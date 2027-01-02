@@ -71,6 +71,7 @@ export function callRelayedRuntimeEnvironment(
     expectedEnvironmentRuntimeId: options?.expectedEnvironmentRuntimeId,
     ...(background ? { background: true } : {}),
     ...(wake ? { wake: true } : {}),
+    wakeBudget: options?.wakeBudget,
     ...(!background && options?.personAsked ? { personAsked: true } : {}),
     ...(envelope?.orchestrationRequestId
       ? { orchestrationRequestId: envelope.orchestrationRequestId }

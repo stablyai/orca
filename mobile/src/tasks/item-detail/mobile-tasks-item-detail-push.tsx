@@ -1,81 +1,239 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
+import {
+  NothingPicked,
+  OwnList,
+  PickedInList,
+  useFirstBeside,
+  useListBeside,
+  type OwnListBeside
+} from '../../layout/list-beside'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import type { LinearIssueChild } from '../mobile-tasks-provider-detail-types'
+import { ProjectDraftPage } from '../project-board/project-draft-page'
+import { taskItemIdentity } from './github-task-identity'
+import { createLinearSubIssueTask } from './mobile-tasks-item-mapping'
 import { MobileTasksItemDetailPage } from './mobile-tasks-item-detail-page'
 
-/** Pushes the tapped item's page over the list, as the commit page pushes over its history. */
+/** Pushes the tapped item's page over the list, and each sub-issue's over the list it was tapped in. */
 export function MobileTasksItemDetailPush({
   model,
   workspaceCreation,
+  sendToBot,
+  draft,
+  projectTitle,
+  onDraftLeft,
   children
 }: {
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
+  sendToBot: SendTaskToBot
+  /** The open draft of a project board, which is no issue yet. */
+  draft: GitHubProjectRow | null
+  projectTitle: string | undefined
+  onDraftLeft: () => void
   children: ReactNode
 }) {
+  const { actionItem, items, opens, setActionItem, showUnasked, streamRows, unasked } = model
+  const list = useListBeside()
+  // Items a sub-issue was opened from, under the open one. Another one picked beside them has none.
+  const [trail, setTrail] = useState<Trail>({ under: [], at: 0 })
+  const levels = actionItem ? [...(trail.at === opens ? trail.under : []), actionItem] : []
+  const levelsRef = useRef(levels)
+  useLayoutEffect(() => {
+    levelsRef.current = levels
+  })
+  const openSubIssue = (child: LinearIssueChild) => {
+    if (actionItem?.provider !== 'linear') {
+      return
+    }
+    const listed = [...items, ...streamRows.flatMap((stream) => stream.items)].find(
+      (item) => item.provider === 'linear' && item.source.id === child.id
+    )
+    const at = setActionItem(
+      listed?.provider === 'linear' ? listed : createLinearSubIssueTask(child, actionItem)
+    )
+    setTrail({ under: levels, at })
+  }
+  const picked = levels[0] ? taskItemIdentity(levels[0]) : null
+  const open = picked ?? draft?.id ?? null
+  const firstItem = firstOpenable(model)
+  const [dropped, setDropped] = useState(false)
+  if (dropped && !list.beside && open !== null) {
+    setDropped(false)
+  }
+  const touch = useFirstBeside(list, {
+    unasked,
+    picked: open,
+    first: firstItem && taskItemIdentity(firstItem),
+    of: model.tasksView,
+    show: () => {
+      showUnasked(firstItem)
+    },
+    drop: () => {
+      setDropped(true)
+      setActionItem(null)
+    }
+  })
+  // Beside the list one is picked over the other, which then would lie under it.
+  useEffect(() => {
+    if (list.beside && picked !== null) {
+      onDraftLeft()
+    }
+  }, [list.beside, onDraftLeft, picked])
+  useEffect(() => {
+    if (list.beside && draft) {
+      setActionItem(null)
+    }
+  }, [draft, list.beside, setActionItem])
+  const besideList = { list, atOnce: list.beside || dropped, onTouch: touch }
+  const pushed = (depth: number, under: ReactNode, onBackUnder?: () => void): ReactNode => (
+    <PushedItem
+      {...(depth === 0 && besideList)}
+      item={levels[depth] ?? null}
+      onBackUnder={onBackUnder}
+      onLeft={() => {
+        const left = levelsRef.current.slice(0, depth)
+        // The level under it can have gone first.
+        if (levelsRef.current.length > depth) {
+          levelsRef.current = left
+          setTrail({ under: left.slice(0, -1), at: setActionItem(left.at(-1) ?? null) })
+        }
+      }}
+      under={under}
+      page={(item, onBack) => (
+        <MobileTasksItemDetailPage
+          // A sub-issue's key can gain its workspace once it is read.
+          key={item.provider === 'linear' ? item.source.id : item.key}
+          model={model}
+          workspaceCreation={workspaceCreation}
+          sendToBot={sendToBot}
+          item={item}
+          onBack={onBack}
+          onOpenSubIssue={openSubIssue}
+          hasSubIssueOpen={levels.length > depth + 1}
+          overSubIssues={(list, onBackUnder) => pushed(depth + 1, list, onBackUnder)}
+        />
+      )}
+    />
+  )
+  return pushed(
+    0,
+    <PushedItem
+      {...besideList}
+      item={draft}
+      onLeft={onDraftLeft}
+      under={
+        <OwnList
+          list={list}
+          picked={open}
+          empty={
+            isReading(model) ? null : (
+              <NothingPicked
+                hasRows={model.tasksView === 'board' || model.displayedEntries.length > 0}
+              />
+            )
+          }
+        >
+          {children}
+        </OwnList>
+      }
+      page={(shown, onBack) => (
+        <ProjectDraftPage draft={shown} projectTitle={projectTitle} onBack={onBack} />
+      )}
+    />
+  )
+}
+
+/** `at` is the open it belongs to. */
+type Trail = { under: readonly ActionableTaskItem[]; at: number }
+
+const isReading = (model: ConnectionPresentationModel) => model.loading || model.revalidating
+
+/** The first task with a page of its own, once the whole list is there; a board has no first. */
+function firstOpenable(model: ConnectionPresentationModel): ActionableTaskItem | null {
+  for (const entry of model.tasksView === 'board' || isReading(model)
+    ? []
+    : model.displayedEntries) {
+    if (entry.type === 'item' && entry.item.provider !== 'gitlabTodo') {
+      return entry.item
+    }
+  }
+  return null
+}
+
+function PushedItem<Item>(props: {
+  /** Set where the list can stand beside the item. */
+  list?: OwnListBeside
+  /** It comes and goes without the slide. */
+  atOnce?: boolean
+  onTouch?: () => void
+  item: Item | null
+  onLeft: () => void
+  /** Back pressed again while this page still slides away: the page under it goes too. */
+  onBackUnder?: () => void
+  under: ReactNode
+  /** `onBack` is null while the list is there beside it. */
+  page: (item: Item, onBack: (() => void) | null) => ReactNode
+}) {
+  const { item, list, atOnce = false } = props
   const pager = useOptionPager<'item'>()
-  const { open, close, closeThen, page } = pager
-  const { actionItem, setActionItem, taskUiReady } = model
-  // The page keeps drawing its item while it slides away after Back cleared the selection.
-  const [shown, setShown] = useState<ActionableTaskItem | null>(null)
-  // Items a sub-issue was opened from, so Back returns to the parent before the list.
-  const [trail, setTrail] = useState<readonly ActionableTaskItem[]>([])
-  const [returning, setReturning] = useState(false)
+  const { open, show, forget, close, closeThen, page } = pager
+  // The page keeps drawing its item while it slides away after the selection cleared.
+  const [shown, setShown] = useState(item)
+  if (item && item !== shown) {
+    setShown(item)
+  }
   // Set from Back until the page has slid away; then the selection clears.
   const [leaving, setLeaving] = useState(false)
-  if (actionItem && actionItem !== shown) {
-    // Another item replacing an open one is a sub-issue; the same key is just a refreshed copy.
-    if (shown && page !== null && !leaving && !returning && actionItem.key !== shown.key) {
-      setTrail([...trail, shown])
-    }
-    setReturning(false)
-    setShown(actionItem)
-  }
-  if (!actionItem && trail.length > 0) {
-    setTrail([])
-  }
-  const opened = taskUiReady && actionItem !== null && !leaving
+  const opened = item !== null && !leaving
   useEffect(() => {
     if (leaving) {
       return
     }
     if (opened && page === null) {
-      open('item')
+      ;(atOnce ? show : open)('item')
     } else if (!opened && page !== null) {
-      close()
+      ;(atOnce ? forget : close)()
     }
-  }, [close, leaving, open, opened, page])
+  }, [atOnce, close, forget, leaving, open, opened, page, show])
+  // The page under it can finish leaving first and take this one along mid-slide.
+  const leaves = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    leaves.current = leaving ? props.onLeft : null
+  })
+  useEffect(() => () => leaves.current?.(), [])
   const back = () => {
-    const parent = trail.at(-1)
-    if (parent) {
-      setTrail(trail.slice(0, -1))
-      setReturning(true)
-      setActionItem(parent)
+    if (leaving) {
+      props.onBackUnder?.()
+      return
+    }
+    if (list?.showList) {
+      list.showList()
       return
     }
     setLeaving(true)
     closeThen(() => {
       setLeaving(false)
-      setActionItem(null)
+      props.onLeft()
     })
   }
+  const drawn = page !== null && shown && !(atOnce && item === null)
   return (
     <OptionPager
       fill
       pager={pager}
-      main={children}
+      beside={list?.beside}
+      main={props.under}
       page={
-        page !== null && shown ? (
-          // Keyed so a sub-issue opened from this page starts on its own main page.
-          <MobileTasksItemDetailPage
-            key={shown.key}
-            model={model}
-            workspaceCreation={workspaceCreation}
-            item={shown}
-            onBack={back}
-          />
+        drawn ? (
+          <PickedInList list={list} onTouch={props.onTouch}>
+            {props.page(shown, list?.beside ? null : back)}
+          </PickedInList>
         ) : null
       }
     />

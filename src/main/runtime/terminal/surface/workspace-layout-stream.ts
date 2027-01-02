@@ -3,9 +3,9 @@
 
 import { randomUUID } from 'node:crypto'
 import { afterRequestWrites } from '../../../persistence/request-write-scope'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import { shownLayouts } from './shown-workspace-layouts'
 import {
   notifyLayoutStreamState,
@@ -40,7 +40,7 @@ import { OpenFilesDraftChangeTracker } from './open-files-draft-change-tracker'
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
 
 /** Partitions written by an operation or task; null when unscoped. */
-export type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
+type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
 
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
@@ -80,20 +80,39 @@ export class WorkspaceLayoutStream {
       store: deps.store,
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
+      remoteGroupIds: deps.remoteGroupIds,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool
     this.remotePool = pools.remotePool
   }
 
-  subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
+  subscribe(
+    listener: LayoutListener,
+    options?: { remote?: boolean; onInvalidated?: () => void }
+  ): LayoutStreamSubscription {
     this.startAndFlush()
+    // A failed flush can invalidate the last peer and clear the projection.
+    if (!this.projecting || this.recheckAll) {
+      this.startAndFlush()
+    }
     if (options?.remote && this.remotePool.active) {
-      const sub = this.remotePool.subscribe(
-        listener,
-        () => this.seq,
-        () => this.stopIfEmpty()
-      )
+      let sub: LayoutStreamSubscription
+      try {
+        if (!this.projecting || this.recheckAll) {
+          throw new Error('Workspace layout is unavailable')
+        }
+        sub = this.remotePool.subscribe(
+          listener,
+          () => this.seq,
+          () => this.stopIfEmpty(),
+          options.onInvalidated
+        )
+      } catch (error) {
+        // A failed first projection leaves no watcher to keep the shown layouts current.
+        this.stopIfEmpty()
+        throw error
+      }
       this.watch()
       return sub
     }
@@ -113,11 +132,13 @@ export class WorkspaceLayoutStream {
 
   private startAndFlush(): void {
     if (!this.projecting) {
-      this.projecting = true
       this.projection.clear()
       this.shown.clear()
       this.remotePool.clear()
       this.openFilesTracker.seed(this.deps.store())
+      this.projecting = true
+      this.dirty = true
+    } else if (this.recheckAll) {
       this.dirty = true
     }
     this.flush()
@@ -180,8 +201,12 @@ export class WorkspaceLayoutStream {
         workspaces,
         this.listeners,
         () => ++this.seq,
-        this.remotePool.listeners
+        this.remotePool.listeners,
+        (keys) => this.remotePool.projectOwnerChange(keys)
       )
+      if (this.remotePool.hasDirty) {
+        this.schedule()
+      }
     }
   }
 

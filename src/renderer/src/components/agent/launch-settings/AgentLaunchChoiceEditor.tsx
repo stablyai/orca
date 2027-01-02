@@ -15,7 +15,7 @@ import {
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AgentChoiceFields } from './AgentChoiceControls'
 import { useAgentSettingsModelCatalog } from './use-agent-settings-model-catalog'
@@ -40,7 +40,8 @@ export function AgentLaunchChoiceEditor({
   userArgs: string
   permission: AgentPermissionChoiceRow | undefined
   permissionControlRef?: Ref<HTMLDivElement>
-  save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
+  /** Without `userArgs` the host keeps its own stored text. */
+  save: (patch: AgentChoicePatch | undefined, userArgs?: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
@@ -102,11 +103,13 @@ export function AgentLaunchChoiceEditor({
       keys: AGENT_LAUNCH_CHOICE_KEYS,
       patch
     })
-    setDraft(raw)
+    // Another client may have changed this text since it was read, so send only an edited one.
+    const edited = draft === null && raw === userArgs ? undefined : raw
+    setDraft(edited ?? null)
     write(
       JSON.stringify([patch, raw]),
-      () => save(patch, raw),
-      () => setDraft((current) => (current === raw ? null : current))
+      () => save(patch, edited),
+      () => setDraft((current) => (current === edited ? null : current))
     )
     return result.userArgs
   }
@@ -169,7 +172,7 @@ export function AgentLaunchChoiceEditor({
             menu.current.open ||
             (target instanceof Node && Boolean(editorRef.current?.contains(target)))
           }
-          onDiscardArgs={() => setDraft(null)}
+          onDiscardArgs={text === userArgs ? undefined : () => setDraft(null)}
           choiceChips={chips}
           note={
             permission?.argsSetPermission

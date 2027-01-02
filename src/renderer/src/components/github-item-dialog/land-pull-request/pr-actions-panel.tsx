@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useContext } from 'react'
 import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
@@ -15,6 +15,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
+import { FailedDetailsRereadContext } from '../load-item-details/failed-details-reread'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 import { PRActionsMergeMenu } from './pr-actions-merge-menu'
 import { WorkItemStateBadge } from '../load-item-details/work-item-state-badge'
@@ -45,6 +46,7 @@ export function PRActionsPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { announce, statusRegion } = useIsolatedStatusAnnouncement()
+  const reread = useContext(FailedDetailsRereadContext)
   const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)
   const mergeMethods = resolveGitHubPRMergeMethods(actionItem.mergeMethodSettings)
@@ -99,10 +101,14 @@ export function PRActionsPanel({
     holdState,
     showState,
     announce,
-    onMutated
+    onMutated,
+    rereadFailed: reread.failedNow
   })
   const mergeDisabled =
-    !canMergeWithRepoContext || mergePending || !mergePresentation.directMergeAvailable
+    !canMergeWithRepoContext ||
+    reread.failed ||
+    mergePending ||
+    !mergePresentation.directMergeAvailable
 
   return (
     <aside className="rounded-lg border border-border/50 bg-card/50 p-3 shadow-xs">
@@ -122,6 +128,7 @@ export function PRActionsPanel({
           itemUrl={item.url}
           mergePending={mergePending}
           mergeDisabled={mergeDisabled}
+          mergeUnverified={reread.failed}
           canMergeWithRepoContext={canMergeWithRepoContext}
           mergePresentation={mergePresentation}
           mergeMethods={mergeMethods}
@@ -144,6 +151,7 @@ export function PRActionsPanel({
           size="sm"
           className={cn(
             'w-full justify-center gap-2',
+            'h-auto min-h-8 whitespace-normal',
             nextState === 'closed' &&
               'border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
           )}
@@ -157,9 +165,11 @@ export function PRActionsPanel({
           ) : (
             <CircleDot className="size-3.5" />
           )}
-          {nextState === 'closed'
-            ? t('auto.components.GitHubItemDialog.21860b58d0', 'Close pull request')
-            : t('auto.components.GitHubItemDialog.ec5c4b3ab2', 'Reopen PR')}
+          <span className="py-1">
+            {nextState === 'closed'
+              ? t('auto.components.GitHubItemDialog.21860b58d0', 'Close pull request')
+              : t('auto.components.GitHubItemDialog.ec5c4b3ab2', 'Reopen PR')}
+          </span>
         </Button>
       </div>
     </aside>

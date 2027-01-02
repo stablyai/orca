@@ -1,8 +1,10 @@
 import { ensureSessionSearchQuerySchema } from './session-search-query-schema'
+import { upgradeSessionSearchTitleIndex } from './session-search-title-index'
 import type {
   AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
+  SessionSearchRecentRetirementArgs,
   SessionSearchResumableCursor,
   SessionSearchStateCounts
 } from './session-search-store-types'
@@ -62,6 +64,7 @@ export class SessionSearchStore {
   ) {
     this.db = openSessionSearchDatabase(path)
     ensureSessionSearchQuerySchema(this.db)
+    upgradeSessionSearchTitleIndex(this.db)
     seedSessionSearchDeletedRows(this.db)
     this.orphanCleanup = new SessionSearchOrphanCleanup(
       this.db,
@@ -214,6 +217,18 @@ export class SessionSearchStore {
 
   files(): SessionSearchFileRow[] {
     return this.records.files()
+  }
+
+  filesByPaths(paths: readonly string[]): SessionSearchFileRow[] {
+    return this.closed ? [] : this.records.filesByPaths(paths)
+  }
+
+  filesPaged(signal?: AbortSignal): Promise<SessionSearchFileRow[]> {
+    return this.closed ? Promise.resolve([]) : this.records.filesPaged(signal)
+  }
+
+  recentRetirementPaths(args: SessionSearchRecentRetirementArgs): Promise<string[]> {
+    return this.closed ? Promise.resolve([]) : this.records.recentRetirementPaths(args)
   }
 
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {

@@ -5,7 +5,7 @@ import {
   jiraListFavouriteFiltersForTarget,
   type JiraFavouriteFiltersResult
 } from '@/runtime/jira/runtime-jira-favourite-filters-client'
-import type { JiraFavouriteFilter } from '../../../../../../shared/jira/jira-favourite-filters'
+import type { JiraFavouriteFilter } from '#shared/jira/jira-favourite-filters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

@@ -1,5 +1,5 @@
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
@@ -136,6 +137,7 @@ describe('agentSession.readVisual', () => {
     await Promise.all([
       writeFile(join(parentDir, 'preview.html'), html),
       writeFile(join(parentDir, 'shots', 'render.png'), PNG),
+      writeFile(join(parentDir, 'shot.png'), PNG),
       writeFile(join(parentDir, '.secret.html'), 'hidden'),
       writeFile(outside, PNG)
     ])
@@ -180,14 +182,71 @@ describe('agentSession.readVisual', () => {
       stateDirectory,
       SESSION,
       'fork-child',
-      new Set(['preview.html', 'existing.html', '.secret.html'])
+      new Set(['preview.html', 'existing.html', '.secret.html', 'shot.png'])
     )
     expect(await img({ src: 'shots/render.png', sharedCopy: true })).toMatchObject(pngOk)
     expect(await readFile(join(childDir, 'preview.html'), 'utf8')).toBe(html)
     expect(await readFile(join(childDir, 'shots', 'render.png'))).toEqual(PNG)
+    const shot = await readFile(join(childDir, 'shot.png'))
+    expect(shot).toHaveLength(PNG.length)
+    expect(shot.equals(PNG)).toBe(true)
+    expect(await doc('fork-child', 'shot.png', share)).toMatchObject({
+      ok: true,
+      html: expect.stringContaining('<img src="shot.png"')
+    })
     expect(await readFile(join(childDir, 'existing.html'), 'utf8')).toBe('keep-me')
     for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {
       await expect(readFile(join(childDir, absent))).rejects.toThrow()
     }
+  })
+
+  it.each([
+    { visuals: 2, files: 256, bytes: 1024 },
+    { visuals: 64, files: 2, bytes: 1024 }
+  ])(
+    'copies the most recently shown visuals into a fork within $visuals/$files',
+    async (limits) => {
+      const shown = new Set<string>()
+      for (const file of ['report.html', 'old.html', 'new.html', 'report.html']) {
+        await writeVisual(file, file)
+        collectNativeChatVisualFiles(`::orca-visual{file="${file}"}`, shown)
+      }
+      await copyNativeChatScratchFolder(
+        stateDirectory,
+        SESSION,
+        'fork-child',
+        shown,
+        undefined,
+        limits
+      )
+      const copied = await readdir(nativeChatScratchFolderFor(stateDirectory, 'fork-child'))
+      expect(copied.toSorted()).toEqual(['new.html', 'report.html'])
+    }
+  )
+
+  it('copies every visual a reply shows before one past its per-message limit', async () => {
+    const names = ['nested', '1', '2', '3', '4', '5', '6', '7', '8', 'past-limit']
+    for (const name of names) {
+      await writeVisual(`${name}.html`, name)
+    }
+    const [nested, ...topLevel] = names.map((name) => `::orca-visual{file="${name}.html"}`)
+    const shown = new Set<string>()
+    collectNativeChatVisualFiles(`- item\n  ${nested}\n\n${topLevel.join('\n\n')}`, shown)
+    await copyNativeChatScratchFolder(stateDirectory, SESSION, 'fork-child', shown, undefined, {
+      visuals: 64,
+      files: 8,
+      bytes: 1024
+    })
+    const copied = await readdir(nativeChatScratchFolderFor(stateDirectory, 'fork-child'))
+    expect(copied.toSorted()).toEqual([
+      '1.html',
+      '2.html',
+      '3.html',
+      '4.html',
+      '5.html',
+      '6.html',
+      '7.html',
+      '8.html'
+    ])
   })
 })

@@ -8,6 +8,9 @@ const WorktreeMetaDialog = lazyWithRetry(
 const RemoveFolderDialog = lazyWithRetry(
   () => import('./workspace-actions/deletion/RemoveFolderDialog')
 )
+const DeleteThreadDialog = lazyWithRetry(
+  () => import('./workspace-actions/deletion/DeleteThreadDialog')
+)
 const SleepTwinWorkspaceDialog = lazyWithRetry(
   () => import('./workspace-actions/sleep/SleepTwinWorkspaceDialog')
 )
@@ -31,6 +34,7 @@ export function SidebarModalHost(): React.JSX.Element {
     <React.Suspense fallback={null}>
       {activeModal === 'edit-meta' ? <WorktreeMetaDialog /> : null}
       {activeModal === 'confirm-remove-folder' ? <RemoveFolderDialog /> : null}
+      {activeModal === 'delete-thread' ? <DeleteThreadDialog /> : null}
       {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}

@@ -43,7 +43,7 @@ export type TabBarItemActions = {
     pinned: boolean,
     home: boolean
   ) => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
-  activateTerminal: (tabId: string) => void
+  activateTerminal: TabBarProps['onActivate']
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
   activateAgentSession: (tabId: string) => void
@@ -98,7 +98,8 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
           side: after ? 'right' : 'left'
         }
       },
-      activateTerminal: (tabId) => activateRealTab(() => latest.current.props.onActivate(tabId)),
+      activateTerminal: (tabId, leafId) =>
+        activateRealTab(() => latest.current.props.onActivate(tabId, leafId)),
       activateFile: (fileId) =>
         activateRealTab(() => latest.current.props.onActivateFile?.(fileId)),
       activateBrowserTab: (tabId) =>

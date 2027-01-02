@@ -8,6 +8,7 @@ import { shareIdOfSharedHostId } from '#shared/workspace/identity/shared-folder-
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
   OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
+  OWNERSHIP_TAB_SPOT_CHANNEL,
   type WindowDropHighlight,
   type WindowDropHighlightItem,
   type WindowDropHighlightRequest,
@@ -23,8 +24,12 @@ import {
   type AppWindowEntry
 } from '../app-window-registry'
 import type { FloatingDragRowView } from './floating-drag-row-window'
-import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
+import {
+  parseWindowDropHighlightRequest,
+  parseWindowDropTab
+} from './window-drop-highlight-request'
 import { canOpenOwnWindow, evaluateTargetHighlight } from './window-drop-highlight-state'
+import { createTabSpotQuestions } from './window-tab-spot'
 import { resolveWindowDropTarget } from './window-drop-target'
 
 type HighlightCore = {
@@ -61,8 +66,9 @@ function holdsSharedBot(windowKey: string, { claims }: WindowOwnershipSnapshot):
 export function createWindowDropHighlightCoordinator(deps: {
   readonly core: HighlightCore
   readonly floatingRow?: FloatingDragRowView
+  readonly tabSpots?: Pick<ReturnType<typeof createTabSpotQuestions>, 'ask' | 'clear'>
 }) {
-  const { core, floatingRow } = deps
+  const { core, floatingRow, tabSpots } = deps
   let active: ActiveHighlight | null = null
   let session: DragSession | null = null
   /** What `active` was planned for; null once the claims behind it changed. */
@@ -114,6 +120,36 @@ export function createWindowDropHighlightCoordinator(deps: {
     floatingRow?.setOutcome(sourceWebContentsId, state === 'refused' ? 'refused' : 'moves')
   }
 
+  const clearSpot = (windowKey: string): void => {
+    const entry = appWindowByKey(windowKey)
+    if (entry) {
+      tabSpots?.clear(entry)
+    }
+  }
+
+  let lastSpotAsked = 0
+
+  /** The window's rows and strips are finer than its outline, so every move asks again. */
+  const followSpot = (request: WindowDropHighlightRequest, items: DragSession['items']): void => {
+    const asked = active
+    const target = asked && appWindowByKey(asked.targetWindowKey)
+    if (!asked || !target || !('workspaceKey' in items) || !items.canChangeWorkspace) {
+      return
+    }
+    const asking = ++lastSpotAsked
+    void tabSpots?.ask(target, request, items).then((spot) => {
+      if (asking !== lastSpotAsked) {
+        return
+      }
+      if (active?.targetWindowKey === asked.targetWindowKey && session?.items === items) {
+        floatingRow?.setOutcome(
+          asked.sourceWebContentsId,
+          spot || active.state === 'allowed' ? 'moves' : 'refused'
+        )
+      }
+    })
+  }
+
   const clearActive = (notifyTarget: boolean): void => {
     if (!active) {
       return
@@ -124,6 +160,7 @@ export function createWindowDropHighlightCoordinator(deps: {
     floatingRow?.setOutcome(previous.sourceWebContentsId, 'moves')
     if (notifyTarget) {
       sendState(previous.targetWindowKey, null)
+      clearSpot(previous.targetWindowKey)
     }
   }
 
@@ -229,6 +266,9 @@ export function createWindowDropHighlightCoordinator(deps: {
       }
       const sameTarget =
         active?.sourceWebContentsId === source.webContentsId && active.targetWindowKey === target
+      if (sameTarget) {
+        followSpot(request, items)
+      }
       if (sameTarget && plannedItems === items && isWindowLive(target)) {
         return
       }
@@ -249,6 +289,7 @@ export function createWindowDropHighlightCoordinator(deps: {
       active = null
       if (previousTarget && previousTarget !== target) {
         sendState(previousTarget, null)
+        clearSpot(previousTarget)
       }
       active = {
         sourceWebContentsId: source.webContentsId,
@@ -260,6 +301,9 @@ export function createWindowDropHighlightCoordinator(deps: {
         detachWatchers: attachWatchers(source, targetEntry)
       }
       showActive(active)
+      if (!sameTarget) {
+        followSpot(request, items)
+      }
     },
     clearFromSender: endDragFrom,
     claimsChanged: (): void => {
@@ -279,7 +323,8 @@ export function registerWindowDropHighlightIpc(
   core: HighlightCore,
   floatingRow?: FloatingDragRowView
 ): { readonly claimsChanged: () => void; readonly dispose: () => void } {
-  const coordinator = createWindowDropHighlightCoordinator({ core, floatingRow })
+  const tabSpots = createTabSpotQuestions()
+  const coordinator = createWindowDropHighlightCoordinator({ core, floatingRow, tabSpots })
   const onDropHighlight = (event: IpcMainEvent, raw: unknown): void => {
     if (!isFullTrustWindowSender(event.sender)) {
       return
@@ -300,10 +345,26 @@ export function registerWindowDropHighlightIpc(
   }
   ipcMain.removeAllListeners(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL)
   ipcMain.on(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
+  ipcMain.removeHandler(OWNERSHIP_TAB_SPOT_CHANNEL)
+  ipcMain.handle(OWNERSHIP_TAB_SPOT_CHANNEL, async (event, x: number, y: number, raw: unknown) => {
+    const source = isFullTrustWindowSender(event.sender) ? windowOfSender(event.sender) : null
+    const tab = parseWindowDropTab(raw)
+    const key = source && tab?.canChangeWorkspace ? resolveWindowDropTarget(source, x, y) : null
+    const target = key && key !== source?.windowKey ? appWindowByKey(key) : null
+    if (!target || !tab) {
+      return null
+    }
+    // Asked afresh: the last hover answer can be older than the release.
+    const spot = await tabSpots.ask(target, { x, y }, tab, true)
+    tabSpots.clear(target)
+    return spot
+  })
   return {
     claimsChanged: coordinator.claimsChanged,
     dispose: () => {
       coordinator.dispose()
+      tabSpots.dispose()
+      ipcMain.removeHandler(OWNERSHIP_TAB_SPOT_CHANNEL)
       ipcMain.removeListener(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, onDropHighlight)
     }
   }

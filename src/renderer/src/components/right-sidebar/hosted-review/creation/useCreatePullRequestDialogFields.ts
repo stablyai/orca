@@ -1,19 +1,17 @@
-import { hostedReviewBaseNeedsExactRefSupport } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostedReviewBaseNeedsExactRefSupport } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { useGitHubImagePending } from '@/components/github/use-github-image-uploads'
-import {
-  getWorkspaceJiraIssueKey,
-  prefixJiraReviewTitle
-} from '../../../../../../shared/jira/jira-review-title'
+import { getWorkspaceJiraIssueKey, prefixJiraReviewTitle } from '#shared/jira/jira-review-title'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import type {
   PullRequestFieldName,
   PullRequestFieldRevisions
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { keepCreateReviewFields } from '../../source-control/panel/worktree-operation-store'
 import { resolveCreateReviewDefaultBaseRef } from './create-pull-request-base-ref-normalization'
-import { resolveCreateReviewSeedText } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-seed'
+import { resolveCreateReviewSeedText } from '#shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   createInitialPullRequestFieldRevisions,
   type GenerationSeed,
@@ -87,8 +85,11 @@ export function useCreatePullRequestDialogFields({
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const hasExternalGeneration = Boolean(generation)
+  const repoHostId = repo ? getRepoExecutionHostId(repo) : null
   const currentEligibilityKey =
-    open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
+    open && eligibility
+      ? `${repoHostId ?? ''}:${repoId}:${worktreeId ?? worktreePath}:${branch}`
+      : null
   const initializedFromEligibility =
     currentEligibilityKey !== null && initializedEligibilityKey === currentEligibilityKey
   const jiraIssueKey =
@@ -225,6 +226,7 @@ export function useCreatePullRequestDialogFields({
   const repoDefaultBaseRef = useCreatePullRequestBaseRefDiscovery({
     open,
     repoId,
+    repoHostId,
     base,
     baseQuery,
     setBase,

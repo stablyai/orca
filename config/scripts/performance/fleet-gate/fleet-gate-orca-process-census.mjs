@@ -1,4 +1,6 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 // Orca's own processes on Linux for the memory soak: which processes belong to one copy, and one trusted sample.
+import os from 'node:os'
 import fs from 'node:fs'
 
 // A process that vanished mid-read; other read errors are judged by whether the process was already counted.
@@ -28,7 +30,13 @@ export const linuxProc = {
       const text = fs.readFileSync(`/proc/${String(pid)}/stat`, 'utf8')
       // The command name can hold spaces and parens, so fields are read after its closing paren.
       const fields = text.slice(text.lastIndexOf(')') + 2).split(' ')
-      return { state: fields[0], ppid: Number(fields[1]), start: fields[19] }
+      return {
+        state: fields[0],
+        ppid: Number(fields[1]),
+        start: fields[19],
+        // Include reaped children so their CPU time stays in the runner tree after exit.
+        ticks: Number(fields[11]) + Number(fields[12]) + Number(fields[13]) + Number(fields[14])
+      }
     }),
   /** The executable's path, or null once the process is gone. */
   exe: (pid) => readOrNull(() => fs.readlinkSync(`/proc/${String(pid)}/exe`)),
@@ -42,18 +50,21 @@ export const linuxProc = {
     ),
   /** The path with every symlink resolved, as /proc reports an executable, or null when it doesn't exist. */
   realpath: (path) => readOrNull(() => fs.realpathSync(path)),
-  /** Proportional set size plus swapped share in MB, or null once the process is gone. */
-  pssMb: (pid) =>
+  /** Proportional set size (+ swapped share) and RSS in MB from one smaps_rollup read, or null once gone. */
+  memoryMb: (pid) =>
     readOrNull(() => {
       const rollup = fs.readFileSync(`/proc/${String(pid)}/smaps_rollup`, 'utf8')
       const kb = (field) =>
         Number(new RegExp(`^${field}:\\s+(\\d+)`, 'm').exec(rollup)?.[1] ?? Number.NaN)
-      const mb = (kb('Pss') + (kb('SwapPss') || 0)) / 1024
-      if (!Number.isFinite(mb)) {
+      const pssMb = (kb('Pss') + (kb('SwapPss') || 0)) / 1024
+      if (!Number.isFinite(pssMb)) {
         throw Object.assign(new Error(`no Pss for ${String(pid)}`), { code: 'ENODATA' })
       }
-      return mb
-    })
+      const rssKb = kb('Rss')
+      return { pssMb, rssMb: Number.isFinite(rssKb) ? rssKb / 1024 : null }
+    }),
+  /** Proportional set size plus swapped share in MB, or null once the process is gone. */
+  pssMb: (pid) => linuxProc.memoryMb(pid)?.pssMb ?? null
 }
 
 export class CensusUnsure extends Error {}
@@ -199,10 +210,11 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
   }
   const byType = {}
   let total = 0
+  let totalRss = 0
   for (const entry of processes) {
-    let mb
+    let reading
     try {
-      mb = entry.start === undefined ? null : proc.pssMb(entry.pid)
+      reading = entry.start === undefined ? null : proc.memoryMb(entry.pid)
     } catch (error) {
       return {
         dropped: `memory of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
@@ -216,15 +228,18 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
         dropped: `identity of ${String(entry.pid)} unreadable: ${String(error?.code ?? error)}`
       }
     }
-    if (mb === null || after?.start !== entry.start) {
+    if (reading === null || after?.start !== entry.start) {
       return { dropped: `process ${String(entry.pid)} exited or was replaced mid-sample` }
     }
-    byType[entry.type] = (byType[entry.type] ?? 0) + mb
-    total += mb
+    byType[entry.type] = (byType[entry.type] ?? 0) + reading.pssMb
+    total += reading.pssMb
+    totalRss += reading.rssMb ?? Number.NaN
   }
   return {
     sample: {
       totalMb: Math.round(total),
+      exactTotalMb: total,
+      rssMb: totalRss,
       processes: processes.length,
       processSet: processes
         .map(({ pid, start }) => `${String(pid)}@${String(start)}`)
@@ -233,6 +248,54 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
       mainPid,
       byType: Object.fromEntries(Object.entries(byType).map(([type, mb]) => [type, Math.round(mb)]))
     }
+  }
+}
+
+// Machine totals retain short-lived workers. Guest time is already in user and nice.
+function machineTicks() {
+  const cpu = fs.readFileSync('/proc/stat', 'utf8').split('\n', 1)[0]
+  const fields = cpu.trim().split(/\s+/).slice(1, 9).map(Number)
+  const total = fields.reduce((sum, ticks) => sum + ticks, 0)
+  const processes = new Map([[process.pid, linuxProc.stat(process.pid)]])
+  for (const pid of linuxProc.pids().filter((id) => id !== process.pid)) {
+    try {
+      processes.set(pid, linuxProc.stat(pid))
+    } catch {
+      // Unreadable processes stay in the machine total as competing load.
+    }
+  }
+  const children = Map.groupBy(processes.keys(), (pid) => processes.get(pid)?.ppid)
+  let own = 0
+  const tree = new Set([process.pid])
+  for (const pid of tree) {
+    own += processes.get(pid).ticks
+    for (const child of children.get(pid) ?? []) {
+      tree.add(child)
+    }
+  }
+  return { total, competing: total - fields[3] - fields[4] - own }
+}
+
+export function startMachineWatcher() {
+  if (process.platform === 'linux') {
+    const start = machineTicks()
+    return () => {
+      const end = machineTicks()
+      const share =
+        end.total > start.total
+          ? Math.max(0, end.competing - start.competing) / (end.total - start.total)
+          : 1
+      return { share, busy: share >= 0.1, heavy: share >= 0.25 }
+    }
+  }
+  let load = os.loadavg()[0]
+  const timer = setInterval(() => {
+    load = Math.max(load, os.loadavg()[0])
+  }, 10000)
+  return () => {
+    clearInterval(timer)
+    const share = Math.max(load, os.loadavg()[0]) / os.cpus().length
+    return { share, busy: share >= 0.5, heavy: share >= 0.75 }
   }
 }
 
@@ -247,9 +310,52 @@ export function stableLowest(samples) {
     const steady = [samples[index - 1], samples[index + 1]].some(
       (neighbour) => neighbour?.processSet === sample.processSet
     )
-    if (steady && (lowest === null || sample.totalMb < lowest.totalMb)) {
+    if (
+      steady &&
+      (lowest === null ||
+        (sample.exactTotalMb ?? sample.totalMb) < (lowest.exactTotalMb ?? lowest.totalMb))
+    ) {
       lowest = sample
     }
   })
   return lowest
+}
+
+export function appProcessState(electronApp) {
+  return electronApp.evaluate(({ app }) => ({
+    mainPid: process.pid,
+    // The path the app launches it from, as resolveProviderExecPath (provider-exec-path.ts) picks it.
+    providerExe: !app.isPackaged
+      ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
+      : process.resourcesPath
+        ? `${process.resourcesPath}/bin/orca-provider-exec`
+        : `${app.getAppPath()}/bin/orca-provider-exec`,
+    home: process.env.HOME ?? '',
+    metrics: app.getAppMetrics().map((metric) => ({
+      pid: metric.pid,
+      type: metric.type,
+      workingSetKb: metric.memory.workingSetSize
+    }))
+  }))
+}
+
+export async function sampleUnderLoad(app, loaded) {
+  const census = new LinuxOrcaCensus()
+  const samples = []
+  for (let i = 0; i < 5; i++) {
+    await sleep(i ? 1000 : 500)
+    const state = await appProcessState(app)
+    const start = Date.now()
+    const { sample } = measureSample({ census, ...state })
+    const center = (start + Date.now()) / 2
+    await sleep(500)
+    if (sample && (await loaded(center))) {
+      samples.push(sample)
+    }
+  }
+  const steady = stableLowest(samples)
+  return (
+    steady ??
+    samples.sort((a, b) => a.exactTotalMb - b.exactTotalMb)[Math.floor(samples.length / 2)]
+  )
 }

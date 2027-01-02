@@ -8,8 +8,9 @@ import type {
   BrowserPagePromptResponse,
   BrowserPagePromptResult,
   BrowserStreamedPagePromptKind
-} from '../../../../shared/browser/prompts/browser-page-prompt'
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/prompts/browser-page-prompt'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
 import {
   closeStreamedBrowserPagePrompt,
@@ -30,6 +31,7 @@ type SettlePrompt<A> = (answer: A | null) => void | 'failed' | Promise<void | 'f
 
 type PendingPrompt = {
   kind: BrowserPagePromptKind
+  signal?: AbortSignal
   coalesceKey: string | undefined
   requester: Electron.WebContents
   /** Null until the tab registers its window. */
@@ -105,7 +107,7 @@ async function runSettles(pending: PendingPrompt, answer: unknown): Promise<'ans
   return results.includes('failed') ? 'failed' : 'answered'
 }
 
-function closePrompt(requestId: string, quiet: boolean): void {
+function closePrompt(requestId: string, quiet: boolean, answer: unknown = null): void {
   const pending = takePending(requestId)
   if (!pending) {
     return
@@ -120,7 +122,7 @@ function closePrompt(requestId: string, quiet: boolean): void {
   if (quiet) {
     quietBrowserPagePrompts(pending.requester)
   }
-  void runSettles(pending, null)
+  void runSettles(pending, answer)
 }
 
 function closeWhenGone(
@@ -173,6 +175,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   requester: Electron.WebContents
   target: BrowserPagePromptTarget | null
   details: () => BrowserPagePromptDetails<K>
+  signal?: AbortSignal
   coalesceKey?: string
   /** For the page's own dialogs: no timeout, and asked even when other prompts are open or quieted. */
   waitsForAnswer?: boolean
@@ -207,6 +210,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
         args.coalesceKey !== undefined &&
         pending.requester.id === requester.id &&
         pending.kind === args.kind &&
+        pending.signal === args.signal &&
         pending.coalesceKey === args.coalesceKey
       ) {
         pending.settles.push(bindSettle(args.parseAnswer, args.settle))
@@ -218,6 +222,7 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
   const requestId = randomUUID()
   const pending: PendingPrompt = {
     kind: args.kind,
+    signal: args.signal,
     coalesceKey: args.coalesceKey,
     requester,
     browserPageId: null,
@@ -231,6 +236,12 @@ export function openBrowserPagePrompt<K extends BrowserPagePromptKind>(args: {
       ? undefined
       : setTimeout(() => closePrompt(requestId, true), BROWSER_PAGE_PROMPT_TIMEOUT_MS),
     unwatch: [closeWhenGone(requestId, requester, { orNavigates: true })]
+  }
+  const signal = args.signal
+  if (signal) {
+    const cancel = () => closePrompt(requestId, false)
+    signal.addEventListener('abort', cancel, { once: true })
+    pending.unwatch.push(() => signal.removeEventListener('abort', cancel))
   }
   pendingPrompts.set(requestId, pending)
   const shown = streamed
@@ -316,6 +327,34 @@ export function closeBrowserPagePrompts(
     if (pending.requester === requester && pending.kind === kind) {
       closePrompt(requestId, false)
     }
+  }
+}
+
+function httpAuthPromptId(guestId: number, origin: string): string | undefined {
+  for (const [requestId, { requester, kind, details }] of pendingPrompts) {
+    if (requester.id === guestId && kind === 'http-auth') {
+      const asked = details()
+      if (isPlainRecord(asked) && asked.origin === origin) {
+        return requestId
+      }
+    }
+  }
+  return undefined
+}
+
+export function hasBrowserHttpAuthPrompt(guestId: number, origin: string): boolean {
+  return httpAuthPromptId(guestId, origin) !== undefined
+}
+
+/** Answers the site's prompt from outside its window, and closes it there. */
+export function answerBrowserHttpAuthPrompt(
+  guestId: number,
+  origin: string,
+  answer: BrowserPagePromptAnswer<'http-auth'>
+): void {
+  const requestId = httpAuthPromptId(guestId, origin)
+  if (requestId) {
+    closePrompt(requestId, false, answer)
   }
 }
 

@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import * as z from 'zod'
-import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { NATIVE_CHAT_VISUAL_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { translate } from '../../../i18n/mobile-i18n'
-import type { NativeChatVisualImageCall } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-image-loading'
-import { createNativeChatVisualShownPages } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shown-pages'
+import type { NativeChatVisualImageCall } from '#shared/native-chat/visuals/native-chat-visual-image-loading'
+import { createNativeChatVisualShownPages } from '#shared/native-chat/visuals/native-chat-visual-shown-pages'
 
 export type MobileNativeChatVisualSource = {
   client: RpcClient
@@ -22,7 +22,7 @@ export function useMobileNativeChatVisualSource(
   return useMemo(() => (client && sessionId ? { client, sessionId } : null), [client, sessionId])
 }
 
-export type MobileNativeChatVisualRead =
+type MobileNativeChatVisualRead =
   | {
       kind: 'ready'
       html: string
@@ -164,6 +164,9 @@ function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageC
       isMobileMethodUnavailableError(response.error.code, response.error.message)
     ) {
       return 'unsupported'
+    }
+    if (params.literalAmpersands && !response.ok && response.error.code === 'invalid_argument') {
+      return { ok: false, error: response.error.code }
     }
     return nativeChatVisualImageRead.interpret(response) ?? 'unreachable'
   }

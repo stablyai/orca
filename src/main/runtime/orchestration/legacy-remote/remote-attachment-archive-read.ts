@@ -11,7 +11,7 @@ export async function readRemoteAttachmentArchive(args: {
   limit?: number
   liveness?: 'live' | 'unverifiable' | 'exited'
 }) {
-  const db = args.runtime.getOrchestrationDb()
+  const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const archive = db.terminalArchives.getWorkerTerminalArchive(args.attachment.dispatch_id)
   if (!archive || !args.attachment.terminal_handle) {
     return null

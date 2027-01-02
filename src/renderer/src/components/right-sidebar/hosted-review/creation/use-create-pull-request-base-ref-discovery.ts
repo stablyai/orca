@@ -3,16 +3,17 @@ import { useSourceControlScope } from '../../source-control/panel/worktree-scope
 import { translate } from '@/i18n/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefDetails
 } from '@/runtime/source-control/references/runtime-repo-client'
-import { normalizeCreateReviewBaseSearchResults } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { normalizeCreateReviewBaseSearchResults } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 type CreatePullRequestBaseRefDiscoveryOptions = {
   open: boolean
   repoId: string
+  repoHostId?: ExecutionHostId | null
   base: string
   baseQuery: string
   setBase: Dispatch<SetStateAction<string>>
@@ -24,6 +25,7 @@ type CreatePullRequestBaseRefDiscoveryOptions = {
 export function useCreatePullRequestBaseRefDiscovery({
   open,
   repoId,
+  repoHostId: explicitRepoHostId,
   base,
   baseQuery,
   setBase,
@@ -33,17 +35,28 @@ export function useCreatePullRequestBaseRefDiscovery({
 }: CreatePullRequestBaseRefDiscoveryOptions): string | null {
   const viewActive = useAppStateViewActive()
   const scope = useSourceControlScope()
-  // Stamp the repo so an old default cannot suppress stacked-PR lookup after navigation.
-  const [repoDefault, setRepoDefault] = useState<{ repoId: string; baseRef: string } | null>(null)
-  const repoDefaultBaseRef = repoDefault?.repoId === repoId ? repoDefault.baseRef : null
   // Refs belong to the repo owner, which may differ from the focused host.
-  const repoHostId = useAppStateValue((s) => {
+  const fallbackRepoHostId = useAppStateValue((s) => {
+    if (explicitRepoHostId) {
+      return null
+    }
     const repo = findRepoForHost(s.repos, repoId, {
       settings: s.settings,
       hostId: scope?.executionHostId
     })
     return repo ? getRepoExecutionHostId(repo) : null
   })
+  const repoHostId = repoId ? (explicitRepoHostId ?? fallbackRepoHostId) : null
+  // Stamp host and repo so an old default cannot leak across twins or suppress stacked-PR lookup.
+  const [repoDefault, setRepoDefault] = useState<{
+    hostId: ExecutionHostId
+    repoId: string
+    baseRef: string
+  } | null>(null)
+  const repoDefaultBaseRef =
+    repoHostId && repoDefault?.hostId === repoHostId && repoDefault.repoId === repoId
+      ? repoDefault.baseRef
+      : null
 
   // Resolve the repo default separately; eligibility’s defaultBaseRef can be the worktree’s own base.
   useEffect(() => {
@@ -55,7 +68,7 @@ export function useCreatePullRequestBaseRefDiscovery({
     void getRuntimeRepoBaseRefDefault(repoHostId, repoId)
       .then((result) => {
         if (!stale && result.defaultBaseRef) {
-          setRepoDefault({ repoId, baseRef: result.defaultBaseRef })
+          setRepoDefault({ hostId: repoHostId, repoId, baseRef: result.defaultBaseRef })
         }
       })
       .catch(() => undefined)
@@ -80,6 +93,7 @@ export function useCreatePullRequestBaseRefDiscovery({
     }
     let stale = false
     setBaseSearchPending(true)
+    setBaseSearchError(null)
     const timer = window.setTimeout(() => {
       void searchRuntimeRepoBaseRefDetails(repoHostId, repoId, baseQuery.trim(), 20)
         .then((results) => {

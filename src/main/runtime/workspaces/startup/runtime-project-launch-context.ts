@@ -3,7 +3,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type RuntimeProjectLaunchContextHost = {
+type RuntimeProjectLaunchContextHost = {
   resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   requireStore(): RuntimeStore
 }

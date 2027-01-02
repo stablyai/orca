@@ -124,6 +124,10 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       return ev
     }
     assertSingleRun()
+    await second.page.evaluate(
+      // ast-grep-ignore: test-no-real-time-wait -- A press counts once the card has been drawn for half a second.
+      () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 600)))
+    )
     await yesButton.click(F)
     await expect(restored).toContainText('Before restart text. After restart text.', T)
     await expect(yesButton).toBeHidden(T)

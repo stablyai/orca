@@ -2,17 +2,25 @@ import {
   accountSwitchRefreshDue,
   createFreshInputAdmission
 } from './structured-agent-session-fresh-input-admission'
+import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { continuingStructuredAgentSessionInput } from './structured-agent-session-handing-over'
 import {
   awaitToolsRefresh,
+  capturePermissionReplacementGuard,
   launchRefreshDue,
+  structuredAgentSessionChildOwesPermissionFollowUp,
+  structuredAgentSessionPermissionRequiresAcquisition,
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
+import {
+  liveInputNotDelivered,
+  type HandoverRelease
+} from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild
@@ -32,6 +40,7 @@ import {
   failedStructuredAgentSessionInputContinuation,
   type startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
+import { noteRefusedModels } from '../recovery/structured-agent-session-outgrown-child'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
@@ -46,7 +55,7 @@ export async function beginStructuredAgentSessionInputHandover(
   sessionId: string,
   session: StructuredAgentSessionHostSession,
   awaitedChild: StructuredAgentSessionProviderChild,
-  next: AgentJournalSubmission & { liveTurnId?: string },
+  next: AgentJournalSubmission & HandoverRelease,
   isDisposed: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   let binding = awaitedChild
@@ -54,7 +63,10 @@ export async function beginStructuredAgentSessionInputHandover(
   const ownsInput = () => deps.sessions.get(sessionId) === session
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
-  const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
+  const toolsRefresh = () => {
+    const options = effectiveHandoverExecutionOptions(deps.record(sessionId), next)
+    return launchRefreshDue(deps, sessionId, next.clientMessageId, options)
+  }
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next, signal)
@@ -117,7 +129,8 @@ export async function beginStructuredAgentSessionInputHandover(
           startKey = next.clientMessageId
         ) =>
           failedStructuredAgentSessionInputContinuation(
-            session.journal,
+            session,
+            next.clientMessageId,
             failureTextContext,
             cause,
             fence,
@@ -144,19 +157,27 @@ export async function beginStructuredAgentSessionInputHandover(
               ? deps.permissionReplacementWait.wait(sessionId, sinceVersion, signal)
               : waitForPromiseWithSignal(new Promise((r) => setTimeout(r, 25)), signal)
           const permissionReplacementNeeded = (): boolean => {
-            // Forced non-permission replacements (e.g. ACP stale-model recovery) always acquire.
             if (reason === 'replaced') {
               return true
             }
             const latest = deps.immediatePermission?.(sessionId)
-            const adapterRequires = latest
-              ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, latest)
-              : undefined
             return (
               (reason === 'auto' && latest === 'auto') ||
-              (!!latest && (adapterRequires ?? latest !== binding.permissionMode))
+              (!!latest &&
+                structuredAgentSessionPermissionRequiresAcquisition(
+                  deps.adapter,
+                  sessionId,
+                  binding.permissionMode,
+                  latest
+                ))
             )
           }
+          const owesFollowUp = () =>
+            structuredAgentSessionChildOwesPermissionFollowUp(
+              deps,
+              sessionId,
+              session.params.provider
+            )
 
           // Wait for running background work before interrupting turns or replacing the child.
           let mode: ReturnType<NonNullable<typeof deps.immediatePermission>> | null = null
@@ -167,11 +188,20 @@ export async function beginStructuredAgentSessionInputHandover(
                 if (guardPermissionWork && !permissionReplacementNeeded()) {
                   return { kind: 'mode' as const, mode: null }
                 }
-                if (guardPermissionWork && liveWorkBlocksReplacement()) {
+                if (
+                  guardPermissionWork &&
+                  (liveWorkBlocksReplacement() || (await owesFollowUp()))
+                ) {
                   return {
                     kind: 'wait' as const,
                     waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
                   }
+                }
+                if (
+                  guardPermissionWork &&
+                  deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true
+                ) {
+                  return { kind: 'unverifiable' as const }
                 }
                 return {
                   kind: 'mode' as const,
@@ -183,6 +213,9 @@ export async function beginStructuredAgentSessionInputHandover(
               }),
               signal
             )
+            if (precheck.kind === 'unverifiable') {
+              return { kind: 'failed', fence: binding.fence, outcome: liveInputNotDelivered() }
+            }
             if (precheck.kind === 'wait') {
               await waitForWorkChange(precheck.waitVersion)
               continue
@@ -193,7 +226,12 @@ export async function beginStructuredAgentSessionInputHandover(
           const transitionNeeded =
             mode !== null &&
             (reason === 'auto' ||
-              mode !== binding.permissionMode ||
+              structuredAgentSessionPermissionRequiresAcquisition(
+                deps.adapter,
+                sessionId,
+                binding.permissionMode,
+                mode
+              ) ||
               deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) !== undefined)
           if (
             mode !== null &&
@@ -239,29 +277,43 @@ export async function beginStructuredAgentSessionInputHandover(
                 if (!acquire) {
                   return { kind: 'done' as const, claim: null }
                 }
-                if (guardPermissionWork && liveWorkBlocksReplacement()) {
+                if (
+                  guardPermissionWork &&
+                  (liveWorkBlocksReplacement() || (await owesFollowUp()))
+                ) {
                   return {
                     kind: 'wait' as const,
                     waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
                   }
                 }
-                await (deps.stopPermissionTransitionChild && reason !== 'tools'
-                  ? deps.stopPermissionTransitionChild(
+                if (
+                  guardPermissionWork &&
+                  deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true
+                ) {
+                  return { kind: 'unverifiable' as const }
+                }
+                const onlyIf = guardPermissionWork
+                  ? await capturePermissionReplacementGuard(
+                      deps,
                       sessionId,
-                      `input-${reason}`,
-                      next,
-                      guardPermissionWork ? () => !liveWorkBlocksReplacement() : undefined
+                      session,
+                      binding,
+                      liveWorkBlocksReplacement
                     )
+                  : undefined
+                await (deps.stopPermissionTransitionChild && reason !== 'tools'
+                  ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, next, onlyIf)
                   : deps.retireOutgrownChild(sessionId, next.clientMessageId, next))
                 signal?.throwIfAborted()
-                // Work or pending ingress that began right before replacement keeps its agent.
                 if (guardPermissionWork && isCurrent()) {
-                  return liveWorkBlocksReplacement()
-                    ? {
-                        kind: 'wait' as const,
-                        waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
-                      }
-                    : { kind: 'retry-ingress' as const }
+                  return deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true
+                    ? { kind: 'unverifiable' as const }
+                    : liveWorkBlocksReplacement() || (await owesFollowUp())
+                      ? {
+                          kind: 'wait' as const,
+                          waitVersion: deps.permissionReplacementWait?.version(sessionId) ?? 0
+                        }
+                      : { kind: 'retry-ingress' as const }
                 }
                 // Work that began since the refresh fell due keeps its agent; admission decides again.
                 if (reason === 'tools' && isCurrent()) {
@@ -285,6 +337,9 @@ export async function beginStructuredAgentSessionInputHandover(
               }),
               signal
             )
+            if (step.kind === 'unverifiable') {
+              return { kind: 'failed', fence: binding.fence, outcome: liveInputNotDelivered() }
+            }
             if (step.kind === 'wait') {
               await waitForWorkChange(step.waitVersion)
               continue
@@ -378,10 +433,14 @@ export async function beginStructuredAgentSessionInputHandover(
       acquireAborts: deps.acquireAborts,
       deliveryOrder: deps.deliveryOrder,
       workChanged: () => deps.workChanged?.(sessionId),
+      handoverBegan: () => deps.handoverBegan?.(sessionId, next),
       quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
-      settled: (id) => settleRestartSelection(session, id),
+      settled: (id, refusedModel) => {
+        noteRefusedModels(binding, refusedModel ? [refusedModel] : undefined)
+        settleRestartSelection(session, id)
+      },
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

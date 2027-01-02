@@ -23,7 +23,7 @@ import { TabBarCreateRow } from './TabBarCreateRow'
 import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   type NewTabMenuSurface
-} from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+} from '#shared/new-tab-menu/new-tab-menu-layout'
 import {
   CREATE_ROW_CHOOSE_EMULATOR_ID,
   CREATE_ROW_CLAUDE_CLOUD_ID,

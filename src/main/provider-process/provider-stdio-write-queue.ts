@@ -2,6 +2,7 @@ import type { Writable } from 'node:stream'
 
 type Write = {
   line: string
+  onWrite?: () => void
   resolve: () => void
   reject: (error: Error) => void
   detachAbort?: () => void
@@ -9,6 +10,14 @@ type Write = {
 
 export class ProviderStdioWriteQueue {
   private readonly queue: Write[] = []
+  private idle?: PromiseWithResolvers<void>
+  get pendingWrite(): Promise<void> | undefined {
+    if (!this.active) {
+      return undefined
+    }
+    this.idle ??= Promise.withResolvers<void>()
+    return this.idle.promise
+  }
   private bytes = 0
   private active?: Write
   private terminalError?: Error
@@ -21,7 +30,7 @@ export class ProviderStdioWriteQueue {
     private readonly errors: { capacity: () => Error; closed: () => Error }
   ) {}
 
-  write(line: string, signal?: AbortSignal): Promise<void> {
+  write(line: string, signal?: AbortSignal, onWrite?: () => void): Promise<void> {
     if (this.terminalError) {
       return Promise.reject(this.terminalError)
     }
@@ -34,7 +43,7 @@ export class ProviderStdioWriteQueue {
     }
     this.bytes += bytes
     return new Promise((resolve, reject) => {
-      const write: Write = { line, resolve, reject }
+      const write: Write = { line, onWrite, resolve, reject }
       const abort = (): void => {
         // Why: a line already handed to the stream can't be taken back, and later writes wait on it.
         if (this.active === write) {
@@ -74,6 +83,8 @@ export class ProviderStdioWriteQueue {
       write.reject(error)
     }
     this.bytes = 0
+    this.idle?.resolve()
+    this.idle = undefined
   }
 
   private flush(): void {
@@ -82,6 +93,8 @@ export class ProviderStdioWriteQueue {
     }
     const write = this.queue.shift()
     if (!write) {
+      this.idle?.resolve()
+      this.idle = undefined
       return
     }
     this.active = write
@@ -111,6 +124,7 @@ export class ProviderStdioWriteQueue {
     this.output.once('drain', onDrain)
     this.detachDrain = () => this.output.removeListener('drain', onDrain)
     try {
+      write.onWrite?.()
       const accepted = this.output.write(write.line, (error) => {
         if (error) {
           this.onFailure(error)

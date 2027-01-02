@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { AccountListFocus } from './account-list-focus'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { SortableAccountRows, type SavedAccountReorder } from './sortable-account-rows'
 
@@ -60,7 +61,6 @@ export function SavedAccountList<T extends { id: string }>({
   accounts,
   getSearchText,
   renderAccount,
-  emptyState,
   resetKey,
   t = translate,
   className,
@@ -69,7 +69,6 @@ export function SavedAccountList<T extends { id: string }>({
   accounts: readonly T[]
   getSearchText: (account: T) => string
   renderAccount: (account: T, orderHandle?: React.ReactNode) => React.ReactNode
-  emptyState?: React.ReactNode
   resetKey?: string
   t?: Translate
   className?: string
@@ -78,7 +77,7 @@ export function SavedAccountList<T extends { id: string }>({
   const { query, match } = useAccountFilter()
   const provider = useContext(ProviderName)
   if (accounts.length === 0) {
-    return !query && emptyState ? <>{emptyState}</> : null
+    return null
   }
   const sortable = reorder && accounts.length > 1 && !query ? reorder : null
   const shown = sortable
@@ -89,19 +88,22 @@ export function SavedAccountList<T extends { id: string }>({
     <div className={cn('@container', className)} key={resetKey}>
       <SettingsGroupScrollRows
         preserveRowState
+        showFullLastRow
         rowCount={shown.length}
         label={provider ? `${provider} · ${accountsLabel}` : accountsLabel}
       >
-        {sortable ? (
-          <SortableAccountRows
-            accounts={accounts}
-            renderAccount={renderAccount}
-            reorder={sortable}
-            t={t}
-          />
-        ) : (
-          shown.map((account) => renderAccount(account))
-        )}
+        <AccountListFocus>
+          {sortable ? (
+            <SortableAccountRows
+              accounts={accounts}
+              renderAccount={renderAccount}
+              reorder={sortable}
+              t={t}
+            />
+          ) : (
+            shown.map((account) => renderAccount(account))
+          )}
+        </AccountListFocus>
       </SettingsGroupScrollRows>
     </div>
   )

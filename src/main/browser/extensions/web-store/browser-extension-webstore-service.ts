@@ -1,10 +1,10 @@
 import { webContents } from 'electron'
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import {
   parseChromeWebStoreExtensionInput,
   type BrowserExtensionWebStoreInstallResult
-} from '../../../../shared/browser/extensions/browser-extension-webstore'
+} from '#shared/browser/extensions/browser-extension-webstore'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
@@ -12,7 +12,7 @@ import { requestBrowserExtensionInstallPrompt } from '../permissions/browser-ext
 import { removeBrowserExtension } from '../browser-extension-management'
 import { readBrowserExtensionIconDataUrl } from '../installation/browser-extension-manifest'
 import { samePermissionSummary } from '../permissions/browser-extension-permission-summary'
-import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '../../../../shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 import {
   BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
   isBrowserExtensionSupportEnabled

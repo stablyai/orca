@@ -1,11 +1,11 @@
 /**
- * A fresh WSL host has no account env until its desktop's first push, which can land a fraction of
- * a second after orcad starts. Agent launches in that window wait for it, once and briefly, rather
- * than start on the distro's own login.
+ * A WSL host's account env can be missing or stale until its desktop's first push, which can land a
+ * second after orcad starts. Agent launches in that window wait for it, once and briefly, rather
+ * than start on the distro's own login or the account selected before the host stopped.
  */
 
 /** How long a WSL host's first agent launch waits for the desktop's first account push. */
-export const FIRST_HOST_LAUNCH_ENV_WAIT_MS = 5_000
+const FIRST_HOST_LAUNCH_ENV_WAIT_MS = 5_000
 
 export class FirstHostLaunchEnvGate {
   private pending: { promise: Promise<void>; settle: () => void } | null = null
@@ -47,7 +47,7 @@ export class FirstHostLaunchEnvGate {
     clearTimeout(timer)
     if (timedOut && this.pending === pending) {
       console.warn(
-        "[accounts] The desktop has not sent this host's accounts yet; launching on the distro's own login."
+        "[accounts] The desktop has not sent this host's accounts yet; launching on its last saved account, or the distro's own login."
       )
       this.settle()
     }

@@ -8,7 +8,10 @@ import {
 } from '../../external-conversations/external-conversation-links'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   BotWorkRecord,
@@ -16,7 +19,7 @@ import {
   type BotWorkWorker,
   type BotWorkWorkspace
 } from './bot-work-record'
-import type { BotWorkWorkspaceReadOptions } from './bot-work-types'
+import type { BotWorkRecordDeps, BotWorkWorkspaceReadOptions } from './bot-work-types'
 import type { BotWorkHost } from './bot-work-store'
 import { botWorkStoreFile, type BotWorkRemote } from './bot-work-ops'
 import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
@@ -40,16 +43,18 @@ import {
 
 type TurnMessage = Pick<AgentJournalMessageItem, 'origin'>
 
-export type BotWorkRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
-  | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getAgentStatusSnapshotFn'
-  | 'checkTerminalAgentPresence'
-> & {
+export type BotWorkRuntime = ChatHostRuntime & {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      | 'getOrchestrationDb'
+      | 'resolveOrchestrationWorkerServer'
+      | 'callOrchestrationWorkerServer'
+      | 'getOrchestrationFleetAgentStatusSnapshot'
+    >
+    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+  }
   showManagedTerminalWorkspace: BotWorkWorkspaceShow
   linkStore: () => BotWorkLinkStore | null
 }
@@ -71,7 +76,7 @@ export function workspaceReader(
   exists = new Map<string, Promise<boolean>>()
 ): (
   worker: BotWorkWorker,
-  options?: BotWorkWorkspaceReadOptions & { skipGoneCheck?: boolean; prOnly?: boolean }
+  options?: BotWorkWorkspaceReadOptions & { skipGoneCheck?: boolean }
 ) => Promise<BotWorkWorkspace | 'gone' | null> {
   const localCache = new Map<string, Promise<BotWorkWorkspace>>()
   const prOnlyCache = new Map<string, Promise<BotWorkWorkspace | null>>()
@@ -268,7 +273,8 @@ async function readTurnAddress(
 /** `db`: the runtime's bots DB worker, which runs the store's SQL. */
 export function runtimeBotWork(
   runtime: BotWorkRuntime,
-  db: Pick<BotsDbWorkerClient, 'work'>
+  db: Pick<BotsDbWorkerClient, 'work'>,
+  workers: BotWorkRecordDeps['workers'] = (dispatchIds) => readWorkers(runtime, dispatchIds)
 ): BotWorkRecord {
   const stores = new Map<string, BotWorkRemote>()
   return new BotWorkRecord({
@@ -279,7 +285,7 @@ export function runtimeBotWork(
       stores.set(path, store)
       return store
     },
-    workers: (dispatchIds) => readWorkers(runtime, dispatchIds),
+    workers,
     workspaces: () => workspaceReader(runtime),
     turnAddress: (sessionId, message) => readTurnAddress(runtime, sessionId, message),
     cliCommand: botSessionCliCommand,

@@ -70,7 +70,9 @@ export class GraphLeafTerminals {
   departedLeafHost(): DepartedLeafHost {
     const { records } = this.deps
     return {
-      markPtyColdParked: (ptyId) => this.markColdParked(ptyId),
+      markPtyColdParked: (ptyId) =>
+        // Nothing clears a mark after the exit, so only a terminal that may still run gets one.
+        this.hasExited(ptyId) ? this.clearColdParked(ptyId) : this.markColdParked(ptyId),
       getIncarnationHandle: (ptyId) => records.handleByPtyIncarnation.get(ptyId),
       getHandleByPtyId: (ptyId) => records.handleByPtyId.get(ptyId),
       getHandleByLeafKey: (leafKey) => records.handleByLeafKey.get(leafKey),

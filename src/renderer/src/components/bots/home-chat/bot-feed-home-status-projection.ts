@@ -1,28 +1,28 @@
 // Pure status projection for a bot whose home is owned by another window.
 import { agentStatusWaits } from '../chats/bot-waiting-panes'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
-import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentSessionStatusSnapshot } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionStatusSnapshot } from '#shared/agent-session/view/agent-session-status-snapshot-fold'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { agentMainAgentVerdict } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { mainAgentStatusEqual } from '#shared/agent-status/lifecycle/main-agent-status'
 import {
   botGroupRoomMembers,
   isBotGroupMemberSession,
   type BotGroup
-} from '../../../../../shared/bots/groups/bot-group'
-import { botGroupStatus } from '../../../../../shared/bots/groups/bot-group-status'
-import type { BotOthersWorkScope } from '../../../../../shared/bots/sharing/bot-others-work'
+} from '#shared/bots/groups/bot-group'
+import { botGroupStatus } from '#shared/bots/groups/bot-group-status'
+import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
   type AgentPaneActivityFlags,
   type WorktreeStatus
-} from '../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { rankBotHomeStatus } from '../../../../../shared/bots/sidebar/bot-row-status'
+} from '#shared/worktree/row-display/worktree-status-rollup'
+import { rankBotHomeStatus } from '#shared/bots/sidebar/bot-row-status'
 import { projectStructuredSessionSummaryFields } from '../../native-chat/session/status/structured-agent-session-status-projection'
 
 export const EMPTY_FEED_AGENT_STATUS_ENTRIES: readonly AgentStatusEntry[] = Object.freeze([])
@@ -162,7 +162,7 @@ export function sameFeedAgentStatusEntries(
       a.sessionBoundary !== b.sessionBoundary ||
       a.prompt !== b.prompt ||
       a.lastAssistantMessage !== b.lastAssistantMessage ||
-      agentMainAgentVerdict(a) !== agentMainAgentVerdict(b)
+      !mainAgentStatusEqual(a.mainAgent, b.mainAgent)
     ) {
       return false
     }

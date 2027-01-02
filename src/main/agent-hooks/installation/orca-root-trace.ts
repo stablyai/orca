@@ -36,4 +36,8 @@ export function desktopOrcaEntryTraceInput(
   ]
 }
 
+export function adoptOrcaRootTraceAtEntry(trace: OrcaRootTrace): void {
+  traceAtEntry = trace
+}
+
 export const orcaRootTraceAtEntry = (): OrcaRootTrace => traceAtEntry

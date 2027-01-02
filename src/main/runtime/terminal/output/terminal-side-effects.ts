@@ -11,7 +11,7 @@ import type {
 import { isCursorNativeAgentTitle } from '#shared/agent-status/title/agent-title-core'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 
-export type TerminalSideEffectsHost = {
+type TerminalSideEffectsHost = {
   trackers(): ReadonlyMap<string, RuntimePtyTitleTrackerEntry>
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getOutputSequence(ptyId: string): number
