@@ -65,6 +65,8 @@ type MobileBrowserPaneProps = {
   keyboardLift: number
   bottomInset: number
   onToast: (message: string, durationMs?: number) => void
+  /** Leaves the browser for the tab shown before it, keeping this tab and its page. */
+  onDismiss?: () => void
   bare?: boolean
   pageOverlay?: ReactNode
 }
@@ -83,6 +85,7 @@ export function MobileBrowserPane({
   keyboardLift,
   bottomInset,
   onToast,
+  onDismiss,
   bare,
   pageOverlay
 }: MobileBrowserPaneProps) {
@@ -392,6 +395,7 @@ export function MobileBrowserPane({
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
       goBack={goBack}
+      onDismiss={onDismiss}
       goForward={goForward}
       keyboardLift={keyboardLift}
       layoutRef={layoutRef}

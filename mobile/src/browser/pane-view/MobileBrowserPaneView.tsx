@@ -60,6 +60,7 @@ type MobileBrowserPaneViewProps = {
   frameGeometry: BrowserFrameGeometry | null
   frameLayers: readonly [BrowserFrameLayerBinding, BrowserFrameLayerBinding]
   goBack: () => void
+  onDismiss?: () => void
   goForward: () => void
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
@@ -112,6 +113,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     frameGeometry,
     frameLayers,
     goBack,
+    onDismiss,
     goForward,
     keyboardLift,
     layoutRef,
@@ -285,6 +287,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         stopPage={stopPage}
         reloadPage={reloadPage}
         goBack={goBack}
+        onDismiss={onDismiss}
         onKeyboard={typing.focus}
         menuGroups={menuGroups}
       />
