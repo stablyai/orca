@@ -33913,6 +33913,8 @@
       "openFileFailed": "{{name}} klasörü açılamadı.",
       "accountChecking": "Kontrol ediliyor…",
       "noHome": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor. Bu dosyalar {{path}} konumundaki klasöründe tutulur.",
+      "noHomeShared": "{{name}} botunun kişilik ve bellek dosyaları buradan açılamıyor.",
+      "notYours": "{{name}} botunun ayarlarını değiştiremezsiniz.",
       "unreadOffline": "{{host}} yeniden bağlandığında {{file}} açılır.",
       "tidyUpShort": {
         "day": "Her gün",
