@@ -28,6 +28,7 @@ import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-hos
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { pluginPanelJsonPath } from './plugin-panel-json-path'
 
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -188,7 +189,7 @@ export class PluginPanelBridge {
     if (!json.success) {
       throw new PluginHostCallError(
         'action_failed',
-        `${request.name} answered with a non-JSON value`
+        `${request.name} answered with a non-JSON value at ${pluginPanelJsonPath('output', json.error.issues[0])}`
       )
     }
     return json.data

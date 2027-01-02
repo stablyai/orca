@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { pluginPanelJsonPath } from '../../panels/plugin-panel-json-path'
 
 /** What `plugin.request`, `events.subscribe` and data-change notices reach (PluginPanelBridge). */
 export type PluginPanelBridgeServices = {
@@ -50,7 +51,11 @@ export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
         caller
       )
       return { output }
-    }
+    },
+    (issue) =>
+      issue.path[0] === 'input'
+        ? `${pluginPanelJsonPath('input', issue)}: expected a JSON value`
+        : undefined
   ),
   'events.subscribe': bind(
     api['events.subscribe'],

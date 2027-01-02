@@ -28,7 +28,8 @@ export type BoundPluginHostMethod = {
 
 export function bind<P extends z.ZodType, R extends z.ZodType>(
   spec: PluginHostMethodSpec<P, R>,
-  handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>
+  handler: (params: z.output<P>, ctx: PluginHostMethodContext) => Promise<z.input<R>>,
+  describeIssue?: (issue: z.core.$ZodIssue) => string | undefined
 ): BoundPluginHostMethod {
   return {
     spec,
@@ -36,6 +37,10 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
       const parsed = spec.params.safeParse(raw)
       if (!parsed.success) {
         const issue = parsed.error.issues[0]
+        const description = issue && describeIssue?.(issue)
+        if (description) {
+          return { ok: false, issue: description }
+        }
         const path = issue?.path.join('.') || '(root)'
         return { ok: false, issue: `${path}: ${issue?.message ?? 'invalid params'}` }
       }
