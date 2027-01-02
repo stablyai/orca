@@ -38379,5 +38379,41 @@
     "back": "返回",
     "next": "下一步",
     "gotIt": "知道了"
+  },
+  "websites": {
+    "edit": "编辑网站…",
+    "address": {
+      "invalid": "请输入网站地址，例如 linear.app",
+      "blockedScheme": "只能固定网址。此地址以“{{scheme}}:”开头",
+      "credentials": "请从此地址中移除用户名和密码",
+      "insecure": "此地址不安全",
+      "useHttps": "改用 https",
+      "duplicate": "{{name}} 已固定",
+      "openIt": "打开",
+      "label": "地址",
+      "placeholder": "粘贴链接或输入地址"
+    },
+    "fromHistory": "你访问过的网站",
+    "icon": "图标",
+    "iconFromSite": "网站自带图标",
+    "iconLetter": "{{color}} 背景上的字母",
+    "note": {
+      "local": "在此电脑上打开。图标会在你首次访问后显示。",
+      "unreached": "Orca 无法查询此网站。你仍然可以固定它：它可能需要登录或使用你的 VPN。",
+      "signIn": "接下来，请在页面上登录，或从其他浏览器导入登录信息"
+    },
+    "editTitle": "编辑网站",
+    "name": "名称",
+    "defaultLogins": "你的浏览器标签页",
+    "openLinksIn": "新标签页链接的打开位置",
+    "linksInOrca": "Orca 浏览器标签页",
+    "linksInSystem": "你的默认浏览器",
+    "backToPinned": "返回固定的页面",
+    "linkCopied": "链接已复制",
+    "copyLink": "复制链接",
+    "limit": "最多可固定 {{count}} 个网站。请先取消固定其中一个。",
+    "iconUpload": "上传图片…",
+    "iconCustom": "你的图片",
+    "iconFailed": "无法使用该图片。请尝试不超过 10 MB 的 PNG、JPEG、WebP、SVG 或 ICO 文件。"
   }
 }

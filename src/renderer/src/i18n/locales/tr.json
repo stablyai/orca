@@ -38390,5 +38390,41 @@
     "back": "Geri",
     "next": "İleri",
     "gotIt": "Anladım"
+  },
+  "websites": {
+    "edit": "Web sitesini düzenle…",
+    "address": {
+      "invalid": "linear.app gibi bir web sitesi adresi girin.",
+      "blockedScheme": "Yalnızca web adresleri sabitlenebilir. Bu adres “{{scheme}}:” ile başlıyor.",
+      "credentials": "Bu adresten kullanıcı adını ve parolayı kaldırın.",
+      "insecure": "Bu adres güvenli değil.",
+      "useHttps": "Bunun yerine https kullan",
+      "duplicate": "{{name}} zaten sabitlenmiş.",
+      "openIt": "Aç",
+      "label": "Adres",
+      "placeholder": "Bir bağlantı yapıştırın veya adres yazın"
+    },
+    "fromHistory": "Ziyaret ettiğiniz siteler",
+    "icon": "Simge",
+    "iconFromSite": "Sitenin kendi simgesi",
+    "iconLetter": "{{color}} üzerinde harf",
+    "note": {
+      "local": "Bu bilgisayarda açılır. Simgesi ilk ziyaretinizden sonra görünür.",
+      "unreached": "Orca bu sitenin bilgilerini alamadı. Siteyi yine de sabitleyebilirsiniz: oturum açmanız veya VPN'inizi kullanmanız gerekebilir.",
+      "signIn": "Ardından sayfada oturum açın veya oturumunuzu başka bir tarayıcıdan içe aktarın."
+    },
+    "editTitle": "Web sitesini düzenle",
+    "name": "Ad",
+    "defaultLogins": "Tarayıcı sekmeleriniz",
+    "openLinksIn": "Yeni sekme bağlantılarının açılacağı yer",
+    "linksInOrca": "Orca tarayıcı sekmesi",
+    "linksInSystem": "Varsayılan tarayıcınız",
+    "backToPinned": "Sabitlenen sayfaya dön",
+    "linkCopied": "Bağlantı kopyalandı",
+    "copyLink": "Bağlantıyı kopyala",
+    "limit": "En fazla {{count}} web sitesi sabitleyebilirsiniz. Önce birinin sabitlemesini kaldırın.",
+    "iconUpload": "Resim yükle…",
+    "iconCustom": "Resminiz",
+    "iconFailed": "Bu resim kullanılamadı. En fazla 10 MB boyutunda bir PNG, JPEG, WebP, SVG veya ICO dosyası deneyin."
   }
 }
