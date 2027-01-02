@@ -80,21 +80,23 @@ export function NativeChatFindBar({
         }
       }}
     >
-      <ImeInput
-        ref={inputRef}
-        type="text"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t('components.native-chat.find.label', 'Find in chat')}
-        aria-label={t('components.native-chat.find.label', 'Find in chat')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
-      />
-      <span
-        aria-live="polite"
-        className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
-      >
-        {status}
-      </span>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+        <ImeInput
+          ref={inputRef}
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t('components.native-chat.find.label', 'Find in chat')}
+          aria-label={t('components.native-chat.find.label', 'Find in chat')}
+          className="min-w-0 grow basis-[min(8ch,50%)] border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
+        />
+        <span
+          aria-live="polite"
+          className="min-w-0 pe-1 text-xs tabular-nums text-muted-foreground [overflow-wrap:anywhere]"
+        >
+          {status}
+        </span>
+      </div>
       <div className="mx-0.5 h-4 w-px bg-border" />
       <Button
         type="button"
