@@ -17,6 +17,8 @@ export type ScheduleWallTime = {
 export type ScheduleCalendar = {
   fields: (timestamp: number) => ScheduleWallTime
   startOfDay: (timestamp: number) => number
+  /** What its clock is ahead of UTC at that time. */
+  offsetMinutes: (timestamp: number) => number
   /** Calendar steps, not 24h ones; DST days are not 24 hours long. */
   addDays: (day: number, days: number) => number
   atTime: (day: number, hour: number, minute: number) => number
@@ -25,6 +27,7 @@ export type ScheduleCalendar = {
 }
 
 export const LOCAL_SCHEDULE_CALENDAR: ScheduleCalendar = {
+  offsetMinutes: (timestamp) => -new Date(timestamp).getTimezoneOffset(),
   fields: (timestamp) => {
     const date = new Date(timestamp)
     return {
@@ -118,6 +121,7 @@ function zonedCalendar(timeZone: string): ScheduleCalendar {
         minute: wall.getUTCMinutes()
       }
     },
+    offsetMinutes: (timestamp) => offsetAt(timestamp) / MINUTE_MS,
     startOfDay: (timestamp) => instantOf(wallMidnight(timestamp)),
     addDays: (day, days) => instantOf(wallMidnight(day) + days * DAY_MS),
     atTime: (day, hour, minute) =>

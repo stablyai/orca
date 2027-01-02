@@ -118,7 +118,7 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     } as unknown as StructuredAgentSessionHost)
 
     // Nothing starts in its chats, and what it holds would stay behind.
-    expect(chatPaused(runtime, 'chat-one')).toBe('leaving')
+    await vi.waitFor(() => expect(chatPaused(runtime, 'chat-one')).toBe('leaving'))
     // An event stays due, and holds up nobody else's.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whose it is counts here
     const automation = { id: 'daily', bot: { botId: bot.id } } as unknown as Automation

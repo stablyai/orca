@@ -320,7 +320,9 @@ export class BotItemsHost {
    *  items file yet, nothing links it. */
   async waitEnded(ended: ItemWaitEnded): Promise<void> {
     try {
-      const items = await (await this.existingStore())?.waitEnded(ended)
+      const items = await (
+        await this.existingStore()
+      )?.waitEnded(ended, [...(this.deps.goneBots?.() ?? [])])
       if (items?.length) {
         this.changed(items)
       }

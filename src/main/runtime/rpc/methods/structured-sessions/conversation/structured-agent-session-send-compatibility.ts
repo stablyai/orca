@@ -15,6 +15,7 @@ import {
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
+import { pausedBotOfChat } from '../../../../../bots/chats/bot-paused-mail'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import {
   desktopBrowserBridgeRequesterPeerKey,
@@ -37,6 +38,12 @@ export async function sendStructuredAgentSessionForClient(
   // A pick names the agent the chat will run next, so this client must be able to use it.
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
+  }
+  // What a person writes here ends the bot's move, as what comes from outside does.
+  const { departures } = context.runtime.parts.bots.records
+  if (departures.leaving().size > 0) {
+    const bot = pausedBotOfChat(context.runtime, params.envelope.sessionId)
+    void (bot && departures.leaving().has(bot.id) && departures.turnsAway(bot.id))
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)

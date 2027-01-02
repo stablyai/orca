@@ -74,7 +74,12 @@ export function reseedOffZoneNextRuns(
         return automation
       }
       changed = true
-      return { ...automation, nextRunAt: sameSlot }
+      if (timezone !== undefined || clocks[automation.id] === undefined) {
+        return { ...automation, nextRunAt: sameSlot }
+      }
+      // From its day's start: the clock it was saved on may have skipped the hour that the schedule names.
+      const day = new Date(sameHourHere(nextRunAt - savedOffset * MINUTE_MS)).setHours(0, 0, 0, 0)
+      return { ...automation, nextRunAt: nextAutomationOccurrenceAfter(rrule, dtstart, day - 1) }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
       return automation

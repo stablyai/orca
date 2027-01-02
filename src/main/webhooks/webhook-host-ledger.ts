@@ -176,15 +176,24 @@ export class WebhookHostLedger {
     this.write()
   }
 
-  /** Keeps the hooks of a bot on its way here, with their calls, in place of an earlier copy. */
-  putMoved({ hooks, calls }: MovedWebhooks): void {
+  /** Keeps the hooks of a bot on its way here, with their calls, in place of an earlier copy. Written again by
+   *  the same move, a call that came here meanwhile stays, and how far each is here. */
+  putMoved({ hooks, calls }: MovedWebhooks, moveId: string): void {
     if (!this.isWhole()) {
       throw new Error('webhooks_unreadable')
     }
     const ids = new Set(hooks.map(({ hookId }) => hookId))
     this.commit((ledger) => {
-      ledger.hooks = [...ledger.hooks.filter(({ hookId }) => !ids.has(hookId)), ...hooks]
-      ledger.calls = [...ledger.calls.filter(({ hookId }) => !ids.has(hookId)), ...calls]
+      const again = new Set(
+        ledger.hooks.flatMap((hook) => (hook.moveId === moveId ? [hook.hookId] : []))
+      )
+      const kept = ledger.calls.filter(({ hookId }) => !ids.has(hookId) || again.has(hookId))
+      const here = new Set(kept.map(({ callId }) => callId))
+      ledger.hooks = [
+        ...ledger.hooks.filter(({ hookId }) => !ids.has(hookId) || again.has(hookId)),
+        ...hooks.flatMap((hook) => (again.has(hook.hookId) ? [] : [{ ...hook, moveId }]))
+      ]
+      ledger.calls = [...kept, ...calls.filter(({ callId }) => !here.has(callId))]
     })
   }
 

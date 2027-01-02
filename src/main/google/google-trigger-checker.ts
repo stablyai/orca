@@ -122,20 +122,21 @@ export class GoogleTriggerChecker {
     if ('email' in fallback && (fallback.email !== null || signedIn?.length === 0)) {
       this.lastDefault = fallback.email
     }
-    const waiting = this.waitingGmailTargets(
+    const coming = this.waitingTargets(
       signedIn ?? [
         ...Object.keys(state.accounts),
         ...Object.keys(state.listeners).map(listenerAccount)
       ]
     )
+    const waiting = coming.filter(isGmailTarget)
     this.trackListeners(state, targets, waiting, now)
     this.dropStaleTimers(targets)
     this.schedules.prune(now)
     for (const [id, { target, event }] of this.owed) {
-      const current = targets
-        .filter(isCalendarTarget)
-        .find((each) => timerTarget(each) === timerTarget(target))
-      if (!current || (await this.fire(current, event))) {
+      const find = (among: GoogleRuleTarget[]) =>
+        among.filter(isCalendarTarget).find((each) => timerTarget(each) === timerTarget(target))
+      const current = find(targets)
+      if (current ? await this.fire(current, event) : signedIn && !find(coming)) {
         this.owed.delete(id)
       }
     }
@@ -189,16 +190,14 @@ export class GoogleTriggerChecker {
     }
   }
 
-  /** Where Gmail rules would listen if every signed-in account worked now. These keep their place, so
-   *  mail that comes while an account waits for Reconnect or can't be read still starts a run later. */
-  private waitingGmailTargets(signedIn: string[]): GoogleRuleTarget[] {
+  /** Where the rules would listen if every signed-in account worked now. These keep their place, so
+   *  what comes while an account waits for Reconnect or can't be read still starts a run later. */
+  private waitingTargets(signedIn: string[]): GoogleRuleTarget[] {
     // With the default never read, any account may be it. This only keeps places, it reads nothing.
     const defaults = this.lastDefault === undefined ? signedIn : [this.lastDefault]
-    return defaults
-      .flatMap((email) =>
-        googleRuleTargets(this.deps.automations(), this.deps.bots(), signedIn, { email })
-      )
-      .filter(isGmailTarget)
+    return defaults.flatMap((email) =>
+      googleRuleTargets(this.deps.automations(), this.deps.bots(), signedIn, { email })
+    )
   }
 
   private trackListeners(

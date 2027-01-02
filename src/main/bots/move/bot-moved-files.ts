@@ -28,6 +28,8 @@ export type FileStores = {
   memory: Pick<BotMemoryRecord, 'history' | 'historyMoved'>
   salvage: Pick<BotSalvageStore, 'get' | 'putMoved' | 'assertReadable'>
   shareRoles: Pick<BotShareRoles, 'teamOf' | 'saveTeams' | 'readable'>
+  /** The automations whose hook takes calls for every bot here; each is then given to one of theirs. */
+  sharedHooks: () => Promise<ReadonlySet<string>>
   /** Null on a host without Orca Cloud. */
   webhooks: {
     /** Null while this computer can't read them, as when it is signed out of Orca Cloud. `waits`: a call
@@ -39,7 +41,7 @@ export type FileStores = {
     /** Why this computer can't take them. */
     refusal: (botId: string, sent: unknown) => 'needs-update' | 'invalid' | null
     /** Nothing acts on them until the bot is here. `home`: its folder. */
-    putMoved: (sent: unknown, home: string) => void
+    putMoved: (sent: unknown, home: string, moveId: string) => void
     /** The bot is here now. */
     arrived: () => void
   } | null
@@ -60,7 +62,9 @@ export async function movingFiles(
   botId: string,
   listening: ReadonlySet<string>
 ): Promise<MovedFiles> {
-  const webhooks = stores.webhooks?.moving(botId, listening)
+  // A call that isn't given to a bot yet may be this one's.
+  const shared = listening.size ? await stores.sharedHooks() : []
+  const webhooks = stores.webhooks?.moving(botId, new Set([...listening, ...shared]))
   if (listening.size && !webhooks) {
     throw new BotFolderRefused('invalid', 'webhooks')
   }
@@ -96,7 +100,8 @@ export async function filesHere(
   stores: FileStores,
   botId: string,
   files: MovedFiles,
-  home: string
+  home: string,
+  moveId: string
 ): Promise<void> {
   // Again, as Orca may have started anew since the check, or without Orca Cloud: each file has the other
   // bots' entries too, and the package is deleted once the bot is here.
@@ -110,6 +115,6 @@ export async function filesHere(
     await stores.shareRoles.saveTeams(new Map([[botId, files.team]]), botId)
   }
   if (files.webhooks) {
-    stores.webhooks?.putMoved(files.webhooks, home)
+    stores.webhooks?.putMoved(files.webhooks, home, moveId)
   }
 }

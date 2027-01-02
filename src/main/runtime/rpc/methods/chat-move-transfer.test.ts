@@ -188,7 +188,8 @@ describe('files of a move on this computer', () => {
     const store = {
       getFolderWorkspaces: none,
       listAutomations: none,
-      getAutomationRunsSnapshot: none
+      getAutomationRunsSnapshot: none,
+      parts: { automations: { automationClocks: () => ({}) } }
     }
     const host = { getRuntimeId: () => '', requireStore: () => store }
     const botConversationActsFor = { listBotConversationActsFor: () => new Map() }

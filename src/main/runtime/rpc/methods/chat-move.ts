@@ -145,7 +145,14 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
       answer === 'cancelled' &&
       host.hasSession(sessionId) &&
       store.chatMove(sessionId)?.state === 'locked'
-        ? await host.withClosedMoveJournal(sessionId, save)
+        ? await host.withClosedMoveJournal(sessionId, save).catch((error: unknown) => {
+            // Saved before its journal failed to open again: nobody would ask once more to let the chat go on.
+            if (store.chatMove(sessionId)) {
+              throw error
+            }
+            console.warn('[chat-move] could not open a chat again after its move ended', error)
+            return 'released' as const
+          })
         : await save()
     if (state !== 'released' && state !== 'moved') {
       throw new Error('chat_move_changed')

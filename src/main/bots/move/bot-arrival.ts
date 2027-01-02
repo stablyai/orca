@@ -478,7 +478,13 @@ export function botArrivals(
           }
           return store.parts.bots.getBotOfferRow('botArrival', move.moveId)
         })
-        const answer = row && (await ask(row, 'take'))
+        const answer =
+          row &&
+          (await ask(row, 'take').catch((error: unknown) => {
+            // The cloud may have given it the bot already.
+            keepAsking(input.moveId)
+            throw error
+          }))
         if (answer && 'refused' in answer && answer.refused !== 'unknown_move') {
           // As before this ask: free to change again, unless an earlier one can still get there.
           const earlier = before

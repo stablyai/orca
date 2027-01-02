@@ -151,6 +151,7 @@ function twoComputers() {
         bots: () => (name === 'old' ? [scout] : []),
         changed: () => {}
       }),
+      sharedHooks: async () => new Set<string>(),
       webhooks: new WebhookHostService(webhookDeps)
     })
     const stores = {
@@ -239,7 +240,8 @@ it('brings the settings, with its chats and events as they are called here', asy
     ],
     itemsSeen: 1,
     itemsCleared: 0,
-    itemsSeenBy: { gus: 1 },
+    // Of an item that another bot has now: kept as it is, it would hide what comes next here.
+    itemsSeenBy: { gus: 99 },
     itemActivityMarks: { [uid]: { seen: 1 } }
   }
   const file = join(root, 'records.json')
@@ -405,7 +407,9 @@ it.each([
   // An hour that this night leaves out.
   ['at UTC', 'America/New_York', 2, 0, [2, 14, 2], [2, 14, 1], [2, 14, 7]],
   // And one that is there twice.
-  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]]
+  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]],
+  // One that the night over there left out, so it ran an hour later.
+  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]]
 ] as const)(
   'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
   (_where, zone, hour, minutes, saved, at, due) => {
@@ -491,7 +495,8 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   const theirs = { ...call('theirs'), hookId: robins.hookId, automationId: 'robins' }
   here.stores.webhooks.putMoved(
     { hooks: [robins], calls: [{ ...theirs, state: 'received', updatedAt: 1 }] },
-    root
+    root,
+    'earlier'
   )
   here.coming.add('scout')
   const { live } = await writeMovedRecords(
@@ -555,14 +560,26 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   const without = { ...here.stores, webhooks: null }
   const decided = writeMovedRecords(without, move, file, {}, here.home.id, here.uploads)
   await expect(decided).rejects.toThrow('invalid')
-  here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root)
+  here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root, 'earlier')
   await refused({ hooks: [{ ...robins, botId: 'scout' }], calls: [] })
+  // The same move writes them again: a call that came here in between was confirmed, and stays.
+  const late = { ...hook, hookId: 'wh_eeeeeeeeeeeeeeee', botId: 'scout' }
+  const callsAfter = (name: string, moveId: string) => {
+    const taken = { ...call(name), hookId: late.hookId, state: 'received' as const, updatedAt: 1 }
+    here.stores.webhooks.putMoved({ hooks: [late], calls: [taken] }, root, moveId)
+    return ledgerOf(here)
+      .calls()
+      .filter((each) => each.hookId === late.hookId)
+  }
+  expect(callsAfter('first', 'one')).toHaveLength(1)
+  expect(callsAfter('second', 'one')).toHaveLength(2)
+  expect(callsAfter('third', 'two')).toHaveLength(1)
   here.signedIn.as = null
   await refused(its)
   here.coming.add('scout')
   await here.stores.webhooks.start()
   here.coming.clear()
-  expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('unreadable')
+  expect(() => here.stores.webhooks.putMoved(its, root, 'earlier')).toThrow('unreadable')
   // A call for its automation that came by another bot's hook, and hasn't run.
   const shared = { ...call('shared'), hookId: 'wh_bbbbbbbbbbbbbbbb', automationId: 'routed' }
   old.stores.webhooks.putMoved(
@@ -580,7 +597,8 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
         }
       ]
     },
-    root
+    root,
+    'earlier'
   )
   expect(old.stores.webhooks.moving('scout', new Set(['routed']))).toBe('waits')
   expect(old.stores.webhooks.moving('scout', new Set(['auto']))).toMatchObject({ calls: [{}, {}] })
@@ -623,7 +641,8 @@ it.each([
       hooks: [{ hookId, automationId: 'auto', botId: 'scout', epoch: 1, state: 'live' }],
       calls: []
     },
-    root
+    root,
+    'earlier'
   )
   const read = (stores: typeof old.stores) => readMovingRecords(stores, bot, root, [], old.uploads)
   const file = join(root, 'records.json')

@@ -184,15 +184,13 @@ export class WebhookHostService {
   }
 
   /** Keeps them for a bot whose folder is `home` here. Nothing acts on them until it is saved. */
-  putMoved(sent: unknown, home: string): void {
+  putMoved(sent: unknown, home: string, moveId: string): void {
     const { hooks, calls } = MovedWebhooks.parse(sent)
-    this.ledger.putMoved({
-      hooks,
-      calls: calls.map((call) => ({
-        ...call,
-        ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
-      }))
-    })
+    const here = calls.map((call) => ({
+      ...call,
+      ...(call.file ? { file: webhookCallFileIn(home, call.callId) } : {})
+    }))
+    this.ledger.putMoved({ hooks, calls: here }, moveId)
   }
 
   /** A bot that moved here is saved: its calls that still wait start. */

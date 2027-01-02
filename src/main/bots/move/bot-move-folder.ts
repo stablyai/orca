@@ -243,6 +243,11 @@ export async function packBotFolder(
       const before = listed.get(file.path)!
       const earlier = base?.files.get(file.path)
       if (base && earlier && isSurelySame(base, earlier, before)) {
+        // Saved since the list was made.
+        const now = await lstat(join(home, file.path)).catch(unreadable)
+        if (!now || !isSameFile(before, now)) {
+          throw new BotFolderRefused('changed', file.path)
+        }
         files.push({ ...file, same: earlier.sha256 })
         packed.set(file.path, earlier)
         continue
@@ -384,6 +389,17 @@ const linkKept = (from: string, at: string): Promise<boolean | null> =>
     (error: unknown) => (errnoCodeOrUnknown(error) === 'EEXIST' ? null : false)
   )
 
+/** Names that are one here, or a link that couldn't be made, can lead one of them to another file. */
+async function checkSums(home: string, sums: Index['sums']): Promise<void> {
+  for (const [path, sum] of Object.entries(sums)) {
+    check(NEEDED.includes(path))
+    const text = await readFile(join(home, path)).catch(unreadable)
+    if (!text || createHash('sha256').update(text).digest('hex') !== sum) {
+      throw new BotFolderRefused('invalid', path)
+    }
+  }
+}
+
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
  *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
  *  the same here, and links on Windows. */
@@ -490,14 +506,7 @@ export async function unpackBotFolder(
         leave(path)
       }
     }
-    // Names that are one here, or a link that couldn't be made, can lead one of them to another file.
-    for (const [path, sum] of Object.entries(index.sums)) {
-      check(NEEDED.includes(path))
-      const text = await readFile(join(to, path)).catch(unreadable)
-      if (!text || createHash('sha256').update(text).digest('hex') !== sum) {
-        throw new BotFolderRefused('invalid', path)
-      }
-    }
+    await checkSums(to, index.sums)
     await writeFile(records, JSON.stringify(index.records ?? null), { flag: 'wx', mode: 0o600 })
     return leftOut
   } finally {

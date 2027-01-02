@@ -1,5 +1,6 @@
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
+import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
 import {
   botGroupRemoteKey,
   type BotGroupMessage,
@@ -252,9 +253,20 @@ export async function deliverTurn(
           if (isGroupStorageBusy(error)) {
             throw error
           }
+          // The move began after the look above. Stays pending too, or the bot has stayed since.
+          if (!run && error instanceof Error && error.message === BOT_IS_MOVING) {
+            return { moving: departures.leaving().has(turn.botId) }
+          }
           return { error }
         }
       })
+      if (result && 'moving' in result) {
+        if (result.moving) {
+          departures.turnsAway(turn.botId)
+          return undefined
+        }
+        continue
+      }
       const fingerprint = result?.fingerprint
       if (result) {
         await retryBotGroupWrite(attempt, () => {

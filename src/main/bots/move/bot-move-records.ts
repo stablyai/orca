@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { nothingLost } from '#shared/validation/nothing-lost'
+import { ComposioIngressStore } from '../../composio/composio-events-ingress'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
 import { isAgentSessionAttachmentPartFile } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { MovedItems } from '../items/bot-moved-items'
@@ -67,6 +68,7 @@ export const movedRecordStores = ({ parts }: Pick<OrcaRuntimeService, 'parts'>):
   memory: parts.bots.records.memory,
   salvage: hostSalvageStore(),
   shareRoles: parts.bots.records.shareRoles,
+  sharedHooks: () => new ComposioIngressStore().automationIds(),
   webhooks: parts.commands.automations.getWebhooks()
 })
 
@@ -162,11 +164,11 @@ export async function writeMovedRecords(
   })
   const ids = idsHere(old, { old: work.workspace, here: workspace })
   const home = stores.store.getFolderWorkspaces().find(({ id }) => id === workspace)!.folderPath
-  await filesHere(stores, move.botId, renamed(files, ids), home)
+  await filesHere(stores, move.botId, renamed(files, ids), home, move.moveId)
   const keep = workHere(stores, move.botId, renamed(work, ids), workspace)
   const live = () => stores.webhooks?.arrived()
   if (!items) {
-    return { settings: settingsHere(settings, moved, 0), keep, live }
+    return { settings: settingsHere(settings, moved, { events: 0, last: 0 }), keep, live }
   }
   const { botItems } = stores
   const store = botItems.store(false)
@@ -174,7 +176,8 @@ export async function writeMovedRecords(
   const named = Object.fromEntries([...old, [host, await hostHere()]])
   botItems.numbers.saw(await store.writeMovedItems(move, items, named, pictures))
   const { events } = (await store.movedItemIds(move.moveId))!
-  return { settings: settingsHere(settings, moved, events), keep, live }
+  const last = items.rows.item_events.reduce((most, { id }) => Math.max(most, Number(id)), 0)
+  return { settings: settingsHere(settings, moved, { events, last }), keep, live }
 }
 
 export async function openMovedCards(botItems: Items, botId: string): Promise<void> {

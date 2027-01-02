@@ -392,7 +392,9 @@ describe('a second copy of the folder', () => {
     expect(await land()).toEqual([])
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
     expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
-    expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    if (process.platform !== 'win32') {
+      expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    }
     expect(['memory/same.md', 'memory/new.md', 'MEMORY.md', 'SOUL.md'].map(kept)).toEqual([
       'milk',
       'new',

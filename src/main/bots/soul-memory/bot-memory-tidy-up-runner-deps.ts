@@ -14,7 +14,10 @@ import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
 
 export type BotTidyUpRunnerDeps = {
+  /** Those it may start something in. */
   bots: () => readonly Bot[]
+  /** Also those that are being moved, whose runs a restart cut off all the same. */
+  allBots: () => readonly Bot[]
   store: Pick<BotLookAroundStore, 'get' | 'update'>
   /** The bot's chats with lines from its owner since `since`, newest first and only as many as the
    *  prompt reads; never its looks or tidy-ups. */

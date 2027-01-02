@@ -35,7 +35,10 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
-import { putMovedAutomations as putMovedAutomationsOperation } from '../../scheduling-automations/automation-moved-with-bot'
+import {
+  automationClocks,
+  putMovedAutomations as putMovedAutomationsOperation
+} from '../../scheduling-automations/automation-moved-with-bot'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
@@ -192,6 +195,10 @@ export class AutomationPersistence {
 
   deleteAutomation(id: string, options?: { expectedOwner?: AutomationOwnerPrecondition }): void {
     deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
+  }
+
+  automationClocks(automations: readonly Automation[]): Record<string, number> {
+    return automationClocks(automations, this.getAutomationDefinitionOperations().storageAuthority)
   }
 
   putMovedAutomations(...args: ArgsAfterOperations<typeof putMovedAutomationsOperation>): void {
