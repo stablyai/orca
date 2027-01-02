@@ -21,6 +21,8 @@ export type TerminalWorkerRestartResumeDeps = {
     dispatchId?: string,
     switchTo?: WorkerAccountGrantRefValue
   ) => Promise<{ handle: string } | null>
+  /** Starts the pane again in its conversation, never as a shell or a fresh agent; false when it is gone. */
+  startPane: (worktreeId: string, paneKey: string, session: WorkerResumeSession) => Promise<boolean>
   /** Ends the agent in this terminal and resolves once it is gone; false when it would not end. */
   stopAgent?: (handle: string) => Promise<boolean>
   terminalAuthority: (

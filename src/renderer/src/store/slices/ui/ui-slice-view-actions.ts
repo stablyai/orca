@@ -1,10 +1,37 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
-import { rewindHistoryIndexPastView } from './workspace-navigation-history'
+import { rewindHistoryIndexPastView, viewOfHistoryEntry } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+
+/** Where each page closes to. */
+const CLOSES_TO = {
+  settings: 'previousViewBeforeSettings',
+  tasks: 'previousViewBeforeTasks',
+  activity: 'previousViewBeforeActivity',
+  automations: 'previousViewBeforeAutomations',
+  artifacts: 'previousViewBeforeArtifacts',
+  skills: 'previousViewBeforeSkills',
+  space: 'previousViewBeforeSpace',
+  mobile: 'previousViewBeforeMobile',
+  fleet: 'previousViewBeforeFleet'
+} as const
+
+/** The view Plugins opened over, unless closing on from it never reaches the workspace. */
+function pluginsOpener(state: AppState): AppState['activeView'] | null {
+  const passed = new Set<AppState['activeView']>()
+  let view: AppState['activeView'] = state.previousViewBeforePlugins
+  while (view !== 'terminal' && view !== 'plugins') {
+    if (passed.has(view)) {
+      return null
+    }
+    passed.add(view)
+    view = state[CLOSES_TO[view]]
+  }
+  return view === 'terminal' ? state.previousViewBeforePlugins : null
+}
 
 export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -201,6 +228,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'plugins' })
         return
       }
+      get().recordViewVisit('plugins')
       set((state) => ({
         activeView: 'plugins',
         previousViewBeforePlugins:
@@ -208,8 +236,13 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       }))
     },
     closePluginsPage: () =>
-      set((state) => ({
-        activeView: state.previousViewBeforePlugins
-      }))
+      set((state) => {
+        const { worktreeNavHistory: history, worktreeNavHistoryIndex: cursor } = state
+        const index = rewindHistoryIndexPastView(state, 'plugins')
+        // Back can replay a visit older than the recorded opener; then only history knows what was behind it.
+        const opener = cursor === history.length - 1 ? pluginsOpener(state) : null
+        const landed = index === cursor ? 'terminal' : viewOfHistoryEntry(history[index])
+        return { activeView: opener ?? landed, worktreeNavHistoryIndex: index }
+      })
   }
 }

@@ -2574,7 +2574,7 @@ M 1030 src/shared/connector-bot-slack-contract.ts
 F 1030 0 b0 - 1:1
 M 1031 src/shared/connector-prompt-contract.ts
 F 1031 0 b0 - 1:1
-M 1032 src/shared/connector-item-ask-contract.ts
+M 1032 src/shared/connectors/connector-item-ask-contract.ts
 F 1032 0 b0 - 1:1
 M 1033 src/shared/connectors/connector-failure-contract.ts
 F 1033 0 b0 - 1:1
@@ -2582,9 +2582,9 @@ M 1034 src/shared/connector-webhook-id-pattern.ts
 F 1034 0 b0 - 1:1
 M 1035 src/shared/connector-webhook-contract.ts
 F 1035 0 b0 - 1:1
-M 1036 src/shared/connector-trigger-event-contract.ts
+M 1036 src/shared/connectors/connector-trigger-event-contract.ts
 F 1036 0 b0 - 1:1
-M 1037 src/shared/connector-pr-event-contract.ts
+M 1037 src/shared/connectors/connector-pr-event-contract.ts
 F 1037 0 b0 - 1:1
 M 1038 src/shared/agent-launch/permissions/agent-chat-permission-values.ts
 F 1038 0 b0 - 1:1
@@ -2607,7 +2607,7 @@ M 1046 src/shared/bots/sharing/agent-card-contract.ts
 F 1046 0 b0 - 1:1
 M 1047 src/shared/connectors/connector-cloud-paths.ts
 F 1047 0 b0 - 1:1
-M 1048 src/shared/connector-share-contract.ts
+M 1048 src/shared/connectors/connector-share-contract.ts
 F 1048 0 b0 - 1:1
 M 1049 src/shared/connectors/connector-cloud-schemas.ts
 F 1049 0 b0 - 1:1
@@ -9502,7 +9502,7 @@ M 3308 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 3308 0 b0 - 1:1
 M 3309 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 3309 0 b0 - 1:1
-M 3310 src/main/bun-runtime/bun-aot-scanner-slow-start.ts
+M 3310 src/main/bun-runtime/bun-aot-slow-start.ts
 F 3310 0 b0 - 1:1
 M 3311 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 3311 0 b0 - 1:1
@@ -10332,7 +10332,7 @@ M 3706 src/main/antigravity/transcripts/antigravity-transcript-import.ts
 F 3706 0 b0 - 1:1
 M 3707 src/main/antigravity/transcripts/antigravity-transcript-reconcile-cache.ts
 F 3707 0 b0 - 1:1
-M 3708 src/shared/bot-items-ui.ts
+M 3708 src/shared/bots/items/bot-items-ui.ts
 F 3708 0 b0 - 1:1
 M 3709 src/main/antigravity/acp/antigravity-orca-host-prompt.ts
 F 3709 0 b0 - 1:1
@@ -11212,7 +11212,7 @@ M 4116 src/main/orca-profiles/cloud-session/profile-cloud-session-refresh.ts
 F 4116 0 b0 - 1:1
 M 4117 src/main/orca-profiles/cloud-auth/profile-cloud-dev-auth.ts
 F 4117 0 b0 - 1:1
-M 4118 src/shared/connector-computer-contract.ts
+M 4118 src/shared/connectors/connector-computer-contract.ts
 F 4118 0 b0 - 1:1
 M 4119 src/shared/orca-profiles/orca-cloud-capabilities.ts
 F 4119 0 b0 - 1:1
@@ -15641,11 +15641,11 @@ M 6224 src/main/workspaces/catalog/lazy-repo-git-enrichment.ts
 F 6224 0 b0 - 1:1
 M 6225 src/main/runtime/terminal/stop/project-terminal-stop.ts
 F 6225 0 b0 - 1:1
-M 6226 src/shared/connector-slack-card-limits.ts
+M 6226 src/shared/connectors/connector-slack-card-limits.ts
 F 6226 0 b0 - 1:1
-M 6227 src/shared/connector-slack-card-schema.ts
+M 6227 src/shared/connectors/connector-slack-card-schema.ts
 F 6227 0 b0 - 1:1
-M 6228 src/shared/connector-slack-card.ts
+M 6228 src/shared/connectors/connector-slack-card.ts
 F 6228 0 b0 - 1:1
 M 6229 src/shared/connector-action-contract.ts
 F 6229 0 b0 - 1:1
@@ -16123,7 +16123,7 @@ M 6460 src/shared/worktree/creation/sparse-preset-failure.ts
 F 6460 0 b0 - 1:1
 M 6461 src/shared/agent-launch/contracts/agent-launch-target-forbidden.ts
 F 6461 0 b0 - 1:1
-M 6462 src/shared/connector-review-contract.ts
+M 6462 src/shared/connectors/connector-review-contract.ts
 F 6462 0 b0 - 1:1
 M 6463 src/shared/rpc-contract/connectors/connector-params.ts
 F 6463 0 b0 - 1:1
@@ -20676,7 +20676,7 @@ M 7786 src/main/external-conversations/external-conversation-leave-lines.ts
 F 7786 0 b0 - 1:1
 M 7787 src/main/external-conversations/external-conversation-place.ts
 F 7787 0 b0 - 1:1
-M 7788 src/shared/connector-work-link-contract.ts
+M 7788 src/shared/connectors/connector-work-link-contract.ts
 F 7788 0 b0 - 1:1
 M 7789 src/main/external-conversations/slack-mirror-held.ts
 F 7789 0 b0 - 1:1

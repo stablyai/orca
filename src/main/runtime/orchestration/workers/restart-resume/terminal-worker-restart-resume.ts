@@ -3,17 +3,23 @@
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
 // or dismissed resume reaches the coordinator, as a lost-worker alert.
 
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
   isWorkerRestartOffered,
+  isWorkerRestartResumeOpen,
   openWorkerRestartStage,
   readReplacedWorkerRestartClaim,
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
-import type { HeldWorker, PaneRestartOwner } from './restart-resume-holds'
+import {
+  RESTART_RESUME_REOPEN_WAIT_MS,
+  type HeldWorker,
+  type PaneRestartOwner
+} from './restart-resume-holds'
 import { AccountSwitchRestartResume } from './account-switch-restart-resume'
 
 export type {
@@ -100,6 +106,31 @@ export class TerminalWorkerRestartResume extends AccountSwitchRestartResume {
     this.indexInPlaceHold(dispatchId, worker)
     // Its agent may have reported before this hold began.
     this.recheckHeldPane(paneKey)
+    return true
+  }
+
+  /** The pane's terminal host crashed under a running app. Main starts the pane again, since a window
+   *  does so only once the pane is shown. False with the setting off: the caller reports the loss. */
+  restartInPlace(
+    dispatchId: string,
+    paneKey: string,
+    lostIncarnation: string | null,
+    fail: () => void
+  ): boolean {
+    if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
+      return false
+    }
+    // Crashed again before its agent came back: the first start's wait reports it, with no second start.
+    if (this.held.has(dispatchId)) {
+      return true
+    }
+    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail)) {
+      return false
+    }
+    const worker = this.held.get(dispatchId)
+    if (worker) {
+      void this.startHeldPane(dispatchId, paneKey, worker)
+    }
     return true
   }
 
@@ -323,6 +354,37 @@ export class TerminalWorkerRestartResume extends AccountSwitchRestartResume {
   private inPlaceExpiry(dispatchId: string, worker: HeldWorker): { cancel: () => void } {
     const expire = () => (worker.offered ? this.removeHeld(dispatchId) : this.giveUp(dispatchId))
     return this.deps.setTimer(expire, IN_PLACE_RESTART_RESUME_WAIT_MS)
+  }
+
+  private async startHeldPane(
+    dispatchId: string,
+    paneKey: string,
+    worker: HeldWorker
+  ): Promise<void> {
+    const { worktreeId, session } = worker.claim
+    const started = await this.inReopenSlot(async () => {
+      const db = this.deps.getDb()
+      // Back already, stopped or released while it waited for its turn: nothing starts.
+      if (
+        this.held.get(dispatchId) !== worker ||
+        !db ||
+        !isWorkerRestartResumeOpen(db, dispatchId)
+      ) {
+        return false
+      }
+      const start = this.deps.startPane(worktreeId, paneKey, session).catch((error: unknown) => {
+        console.warn('[orchestration] restarting a worker pane after a host crash failed', {
+          dispatchId,
+          error
+        })
+        return false
+      })
+      // A start that never answers must not keep its turn from the other workers.
+      return withTimeout(start, RESTART_RESUME_REOPEN_WAIT_MS, false)
+    })
+    if (!started && this.held.get(dispatchId) === worker) {
+      this.giveUp(dispatchId)
+    }
   }
 
   private isOffered(dispatchId: string): boolean {

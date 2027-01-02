@@ -104,6 +104,18 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> exclud
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
+// Not anchored: other notes of Orca, or an automation's instructions, can come first.
+// The tokenizer keeps a word's full stop, so no phrase ends where Orca may write one.
+const OTHER_CHATS_MATCH = `user_text: (${[
+  '[Orca: your other chats active in the last',
+  '[Orca: your live work now',
+  '[Orca: you have no live work',
+  '[Orca: Worker status is',
+  'You are responding in the shared group',
+  'You are answering in the shared group'
+]
+  .map(quoteFtsTerm)
+  .join(' OR ')})`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
@@ -187,6 +199,14 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'clipped_live_work_title_files_version',
     `sessions.title LIKE '[Orca: your live%' OR sessions.title LIKE '[Orca: you have%' OR sessions.title LIKE '[Orca: Worker status is unavailable. Earlier workers may still be running.]%'`
+  ) +
+  // Bot chats and group turns indexed with the words of other chats that Orca sends before a message.
+  sessionFilesRepairSql(
+    'other_chats_context_files_version',
+    `sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH '${OTHER_CHATS_MATCH}'
+  )`
   ) +
   // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
   sessionFilesRepairSql(
