@@ -40,7 +40,13 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
   'orchestration worker-read': {
     cursor: '--cursor <cursor>      Opaque cursor returned by a previous worker-read page'
   },
+  'orchestration worker-show': {
+    worktree:
+      '--worktree <selector> Workspace selector (path:, id:, name:, branch:, current, active) instead of --dispatch'
+  },
   'orchestration worker-list': {
+    worktree:
+      '--worktree <selector> Workspace selector (path:, id:, name:, branch:, current, active) limiting rows to one Orca workspace',
     cursor: '--cursor <cursor>      Opaque page cursor copied from nextCursor',
     'terminal-state':
       '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released',

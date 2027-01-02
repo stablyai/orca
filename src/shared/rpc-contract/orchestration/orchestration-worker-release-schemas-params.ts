@@ -23,6 +23,7 @@ const WORKER_LIST_LIMIT_ERROR = `Invalid --limit. Expected an integer between 1 
 export const WorkerListParams = lazyZodSchema(() =>
   z.object({
     run: z.string().min(1).optional(),
+    worktreeId: z.string().min(1).optional(),
     terminalState: z.enum(WORKER_TERMINAL_LIST_STATES).optional(),
     cursor: z.string().min(1).max(2_048).optional(),
     limit: z

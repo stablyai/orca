@@ -23,6 +23,11 @@ import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identit
 import { formatWorkerRelease } from './worker-output'
 import { formatWorkerListScope, resolveWorkerListRunScope } from './worker-list-run-scope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import {
+  assertWorkspaceWorkerPage,
+  resolveOptionalOrchestrationWorktreeId,
+  workerListRunScopeForWorktree
+} from './worker-worktree-selection'
 
 const WORKER_TERMINAL_LIST_STATES = [
   'active',
@@ -131,7 +136,7 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration worker-keep-open': keepWorkerOpen,
   'orchestration worker-retain': keepWorkerOpen,
 
-  'orchestration worker-list': async ({ flags, client, json }) => {
+  'orchestration worker-list': async ({ flags, client, cwd, json }) => {
     const terminalState = getOptionalStringFlag(flags, 'terminal-state')
     if (
       terminalState &&
@@ -146,7 +151,12 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     }
     const cursor = getPresentStringFlag(flags, 'cursor')
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
-    const scope = await resolveWorkerListRunScope(flags, client)
+    const on = getOptionalStringFlag(flags, 'on')
+    const worktreeId = await resolveOptionalOrchestrationWorktreeId(flags, cwd, client, on)
+    const worktreeScope = workerListRunScopeForWorktree(flags)
+    const scope = worktreeScope.forceAllRuns
+      ? { source: 'all' as const }
+      : await resolveWorkerListRunScope(flags, client)
     const requiresCurrentListSemantics =
       flags.has('include-remote') || flags.has('cursor') || flags.has('limit')
     const result = await client.call<RpcResultByMethod['orchestration.workerList']>(
@@ -154,13 +164,17 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
       {
         paginate: true,
         run: scope.run,
+        ...(worktreeId ? { worktreeId } : {}),
         terminalState,
         ...(flags.has('include-remote') ? { includeRemote: true } : {}),
-        on: getOptionalStringFlag(flags, 'on'),
+        on,
         cursor,
         limit
       }
     )
+    if (worktreeId) {
+      assertWorkspaceWorkerPage(result.result, worktreeId, cursor)
+    }
     if (requiresCurrentListSemantics && !result.result.page) {
       throw new RuntimeClientError(
         'incompatible_runtime',

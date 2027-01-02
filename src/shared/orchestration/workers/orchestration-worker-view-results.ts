@@ -67,6 +67,7 @@ export type RemoteWorkerServer = { name: string; asOf: string; repaired?: true }
 
 export type WorkerListResult = {
   workers: {
+    worktreeId?: string | null
     dispatchId: string
     taskId: string
     runId: string
