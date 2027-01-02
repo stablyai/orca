@@ -249,23 +249,20 @@ function PreviewReel({
   const label = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
     const text = nativeChatRailItemLabel(row, t)
     const result = matches?.[rowIndex]
-    if (!result?.match || result.item.id !== row.id) {
+    if (!result?.matches.length || result.item.id !== row.id) {
       return text
     }
-    const display = nativeChatRailRowDisplay(text, result.match, rowIndex === index ? 42 : 24)
-    const mark = display.mark
-    if (!mark) {
+    const display = nativeChatRailRowDisplay(text, result.matches, rowIndex === index ? 42 : 24)
+    if (!display.marks.length) {
       return text
     }
-    return (
-      <>
-        {display.text.slice(0, mark.start)}
-        <mark className="bg-transparent p-0 font-semibold text-theme-accent">
-          {display.text.slice(mark.start, mark.end)}
-        </mark>
-        {display.text.slice(mark.end)}
-      </>
-    )
+    return display.marks.flatMap((mark, markIndex) => [
+      display.text.slice(markIndex === 0 ? 0 : display.marks[markIndex - 1]!.end, mark.start),
+      <mark key={mark.start} className="bg-transparent p-0 font-semibold text-theme-accent">
+        {display.text.slice(mark.start, mark.end)}
+      </mark>,
+      ...(markIndex === display.marks.length - 1 ? [display.text.slice(mark.end)] : [])
+    ])
   }
   const position = current.position
   const transform = `translateY(${-position * 100}%)`

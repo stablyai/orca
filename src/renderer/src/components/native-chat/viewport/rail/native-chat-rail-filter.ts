@@ -15,7 +15,7 @@ type NativeChatRailMatch = { start: number; end: number }
 
 export type NativeChatRailResult = {
   item: NativeChatRailItem
-  match: NativeChatRailMatch | null
+  matches: readonly NativeChatRailMatch[]
 }
 
 // Items keep identity across stream frames, so each prompt is indexed once.
@@ -33,36 +33,57 @@ function searchIndexOf(item: NativeChatRailItem): LocaleLowercaseIndex {
   return index
 }
 
+function mergeMatches(matches: readonly NativeChatRailMatch[]): NativeChatRailMatch[] {
+  const sorted = [...matches].sort((a, b) => a.start - b.start || a.end - b.end)
+  const merged: NativeChatRailMatch[] = []
+  for (const next of sorted) {
+    const last = merged.at(-1)
+    if (last && next.start <= last.end) {
+      last.end = Math.max(last.end, next.end)
+    } else {
+      merged.push({ ...next })
+    }
+  }
+  return merged
+}
+
 export function filterNativeChatRailItems(
   items: readonly NativeChatRailItem[],
   query: string
 ): readonly NativeChatRailResult[] {
   const needle = buildLocaleLowercaseIndex(query.trim()).text
   if (needle.length === 0) {
-    return items.map((item) => ({ item, match: null }))
+    return items.map((item) => ({ item, matches: [] }))
   }
+  const words = [...new Set(needle.split(/\s+/))].filter(Boolean)
   const results: NativeChatRailResult[] = []
   for (const item of items) {
     const index = searchIndexOf(item)
-    const at = index.text.indexOf(needle)
-    if (at === -1) {
+    const exact = index.text.indexOf(needle)
+    const hits =
+      exact !== -1
+        ? [[exact, needle.length] as const]
+        : words.length > 1
+          ? words.map((word) => [index.text.indexOf(word), word.length] as const)
+          : []
+    if (hits.length === 0 || hits.some(([at]) => at === -1)) {
       continue
     }
-    const last = at + needle.length - 1
-    results.push({
-      item,
-      match: {
+    const found = hits.map(([at, length]) => {
+      const last = at + length - 1
+      return {
         start: index.originalStartByNormalizedOffset?.[at] ?? at,
         end: index.originalEndByNormalizedOffset?.[last] ?? last + 1
       }
     })
+    results.push({ item, matches: mergeMatches(found) })
   }
   return results
 }
 
 type NativeChatRailRowDisplay = {
   text: string
-  mark: NativeChatRailMatch | null
+  marks: readonly NativeChatRailMatch[]
 }
 
 const LEADING_ELLIPSIS = '…'
@@ -89,18 +110,19 @@ function graphemeRange(text: string, { start, end }: NativeChatRailMatch): Nativ
   }
 }
 
-/** Keep the opening words when the match fits before the trailing ellipsis. */
+/** Keep the opening words when the first match fits before the trailing ellipsis. */
 export function nativeChatRailRowDisplay(
   label: string,
-  match: NativeChatRailMatch | null,
+  matches: readonly NativeChatRailMatch[],
   maxPrefix = 0
 ): NativeChatRailRowDisplay {
-  if (match === null) {
-    return { text: label, mark: null }
+  if (matches.length === 0) {
+    return { text: label, marks: [] }
   }
-  const mark = graphemeRange(label, match)
+  const marks = mergeMatches(matches.map((match) => graphemeRange(label, match)))
+  const mark = marks[0]!
   if (mark.start <= maxPrefix) {
-    return { text: label, mark }
+    return { text: label, marks }
   }
   const space = label.indexOf(' ', mark.start - maxPrefix)
   const cut =
@@ -110,6 +132,6 @@ export function nativeChatRailRowDisplay(
   const shift = LEADING_ELLIPSIS.length - cut
   return {
     text: LEADING_ELLIPSIS + label.slice(cut),
-    mark: { start: mark.start + shift, end: mark.end + shift }
+    marks: marks.map(({ start, end }) => ({ start: start + shift, end: end + shift }))
   }
 }
