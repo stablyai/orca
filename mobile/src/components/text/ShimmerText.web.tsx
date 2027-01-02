@@ -6,11 +6,16 @@ export function ShimmerText({
   children,
   style,
   active = true,
+  numberOfLines = 1,
   maxFontSizeMultiplier
 }: {
   children: string
   style: StyleProp<TextStyle>
   active?: boolean
+  /** 0 lets the words wrap. */
+  numberOfLines?: number
+  /** What the words lie on, where it isn't a sheet; the page needs none. */
+  surfaceColor?: string
   maxFontSizeMultiplier?: number
 }) {
   const colors = useMobileColors()
@@ -19,7 +24,7 @@ export function ShimmerText({
     <Text
       ref={shimmer.ref}
       style={[style, { color: colors.textMuted }, shimmer.style]}
-      numberOfLines={1}
+      numberOfLines={numberOfLines}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
     >
       {children}

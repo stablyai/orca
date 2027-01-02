@@ -105,6 +105,7 @@ export function NativeChatMessageList({
   stopping: stopRequested = false,
   runtimeContext,
   botHome,
+  setupFailure = null,
   turnBot,
   structuredAttachments = false,
   workerChip
@@ -408,7 +409,7 @@ export function NativeChatMessageList({
   )
 
   const list = (
-    <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
+    <NativeChatBotHomeScope kickoff={botHome} startFailure={setupFailure} isVisible={isVisible}>
       <NativeChatPullRequestChangeContext.Provider value={openedPullRequests.latestChangeKey}>
         <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
           {scope.header}

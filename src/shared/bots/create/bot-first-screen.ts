@@ -14,6 +14,8 @@ import { isUnansweredStructuredAgentSessionDispatch } from '../../agent-session/
  *  `refused`: why the host refused the kickoff before any turn opened (its agent did not start). */
 export type NativeChatFirstScreen = {
   phase: 'starting' | 'failed'
+  /** The kickoff's message; Try again sends another. */
+  kickoffId: string
   turn: readonly NativeChatMessage[]
   refused: BotSetupRefusal | null
 }
@@ -64,7 +66,7 @@ export function nativeChatFirstScreen(
   if (spoke) {
     return null
   }
-  return { phase: turnEnded ? 'failed' : 'starting', turn, refused }
+  return { phase: turnEnded ? 'failed' : 'starting', kickoffId: messages[notice].id, turn, refused }
 }
 
 export type KickoffSession = {

@@ -26,11 +26,17 @@ export function ShimmerText({
   children,
   style,
   active = true,
+  numberOfLines = 1,
+  surfaceColor,
   maxFontSizeMultiplier
 }: {
   children: string
   style: StyleProp<TextStyle>
   active?: boolean
+  /** 0 lets the words wrap. */
+  numberOfLines?: number
+  /** What the words lie on, where it isn't a sheet; the page needs none. */
+  surfaceColor?: string
   maxFontSizeMultiplier?: number
 }) {
   const colors = useMobileColors()
@@ -68,20 +74,21 @@ export function ShimmerText({
     return (
       <Text
         style={[style, { color: colors.textMuted }]}
-        numberOfLines={1}
+        numberOfLines={numberOfLines}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
       >
         {children}
       </Text>
     )
   }
+  const surface = surfaceColor ?? colors.sheetGroup
   const veil = VEIL_OPACITY[scheme]
   return (
     <View style={styles.box} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <Text
         // Muted until the veil has a width to cover it with.
         style={[style, { color: width === 0 ? colors.textMuted : colors.textPrimary }]}
-        numberOfLines={1}
+        numberOfLines={numberOfLines}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
       >
         {children}
@@ -93,9 +100,9 @@ export function ShimmerText({
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id={id} x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0.4" stopColor={colors.sheetGroup} stopOpacity={veil} />
-              <Stop offset="0.5" stopColor={colors.sheetGroup} stopOpacity={0} />
-              <Stop offset="0.6" stopColor={colors.sheetGroup} stopOpacity={veil} />
+              <Stop offset="0.4" stopColor={surface} stopOpacity={veil} />
+              <Stop offset="0.5" stopColor={surface} stopOpacity={0} />
+              <Stop offset="0.6" stopColor={surface} stopOpacity={veil} />
             </LinearGradient>
           </Defs>
           <Rect width="100%" height="100%" fill={`url(#${id})`} />

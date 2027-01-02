@@ -442,7 +442,7 @@ export function MobileNativeChatView({
         title={t('session.nativeChatView.loading', 'Loading conversation…')}
       />
     ) : firstScreen ? (
-      <MobileBotFirstScreen firstScreen={firstScreen} />
+      <MobileBotFirstScreen firstScreen={firstScreen} startFailure={startFailure} />
     ) : (
       <View ref={underlay.wrapRef} style={styles.listWrap}>
         <LoadedContent fill>

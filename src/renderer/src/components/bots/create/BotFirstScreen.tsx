@@ -10,10 +10,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { firstLookRows } from '#shared/bots/look-around/bot-first-look'
+import { firstLookArea } from '#shared/bots/look-around/bot-first-look'
 import type { Bot } from '#shared/bot-types'
 import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
-import { botSetupStatus, type BotSetupStatus } from '#shared/bots/create/bot-setup-status'
+import { botSetupStatus } from '#shared/bots/create/bot-setup-status'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
@@ -26,10 +26,12 @@ import {
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
+import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '../../settings/navigation/open-agent-settings'
 import { useStructuredAgentSessionHostExecutionPhase } from '../../native-chat/session/status/structured-agent-session-status-hooks'
 import { NativeChatLiveSweep } from '../../native-chat/conversation/turns/NativeChatLiveClock'
+import { useNativeChatNoticeAuthRecovery } from '../../native-chat/antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInstallStrip } from '../../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
@@ -146,52 +148,68 @@ function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element 
   )
 }
 
-/** What a failed setup says and offers: why, and the one thing that gets it going again. */
+function SignInHelp({
+  failure
+}: {
+  failure: NonNullable<NativeChatComposerNotice['failure']>
+}): React.JSX.Element | null {
+  const help = useNativeChatNoticeAuthRecovery(failure)
+  return help ? (
+    <div className="flex flex-wrap items-center justify-center gap-1.5 text-sm text-chat-foreground-faint">
+      {help.offer ? <span>{help.offer}</span> : null}
+      {help.actions}
+    </div>
+  ) : null
+}
+
+/** What a failed setup offers: its details, and the one thing that gets it going again. */
 function SetupFailure({
   bot,
   firstScreen,
-  status,
-  isVisible
+  detail,
+  recovery,
+  install,
+  signIn
 }: {
   bot: Bot
   firstScreen: NativeChatFirstScreen
-  status: BotSetupStatus
-  isVisible: boolean
-}): React.JSX.Element {
+  /** The agent's own words, behind Details. */
+  detail: string | undefined
+  /** The failed start its agent's own sign-in help is about. */
+  recovery: NativeChatComposerNotice['failure']
+} & ReturnType<typeof useBotSetupInstall>): React.JSX.Element {
   const t = useTranslate()
   const agent = botAgentLabel(bot.agent)
-  const retry = useCallback(() => void tryAgain(bot), [bot])
-  const { install, signIn } = useBotSetupInstall(bot, isVisible, retry)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
-  if (install) {
-    return <NativeChatInstallStrip slot={install} agentLabel={agent} />
-  }
-  if (signIn) {
-    return <NativeChatSignInStrip state={signIn} agentLabel={agent} />
-  }
   return (
     <>
-      {status.detail ? (
-        <p className="text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
-          {status.detail}
-        </p>
-      ) : null}
-      {status.providerDetail ? <SetupFailureDetails detail={status.providerDetail} /> : null}
-      <TryAgain
-        bot={bot}
-        commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
-        signIn={
-          owed
-            ? nativeChatSignInNoticeView(
-                { kind: 'notSignedIn', agent: bot.agent, account: owed.account, setup },
-                t
-              )
-            : null
-        }
-        signInWhere={signInWhere}
-      />
+      {recovery && !install && !signIn ? <SignInHelp failure={recovery} /> : null}
+      {detail ? <SetupFailureDetails detail={detail} /> : null}
+      {install || signIn ? (
+        <div className="w-full text-left">
+          {install ? (
+            <NativeChatInstallStrip slot={install} agentLabel={agent} />
+          ) : signIn ? (
+            <NativeChatSignInStrip state={signIn} agentLabel={agent} />
+          ) : null}
+        </div>
+      ) : (
+        <TryAgain
+          bot={bot}
+          commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
+          signIn={
+            owed
+              ? nativeChatSignInNoticeView(
+                  { kind: 'notSignedIn', agent: bot.agent, account: owed.account, setup },
+                  t
+                )
+              : null
+          }
+          signInWhere={signInWhere}
+        />
+      )}
     </>
   )
 }
@@ -199,6 +217,8 @@ function SetupFailure({
 /** A new bot's Home while its first turn runs: who it is, and one line for what it does now. */
 export function BotFirstScreen(props: {
   firstScreen: NativeChatFirstScreen
+  /** The failed start as the composer words it; the screen says it in its place. */
+  startFailure: NativeChatComposerNotice | null
   isVisible: boolean
 }): React.JSX.Element | null {
   const bot = useBotForChat(useNativeChatVisualOwner())
@@ -208,15 +228,12 @@ export function BotFirstScreen(props: {
 function NewBot({
   bot,
   firstScreen,
+  startFailure,
   isVisible
-}: {
-  bot: Bot
-  firstScreen: NativeChatFirstScreen
-  isVisible: boolean
-}): React.JSX.Element {
+}: { bot: Bot } & React.ComponentProps<typeof BotFirstScreen>): React.JSX.Element {
   const t = useTranslate()
   const failed = firstScreen.phase === 'failed'
-  const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
+  const area = useMemo(() => firstLookArea(firstScreen.turn), [firstScreen.turn])
   const agentReady =
     useStructuredAgentSessionHostExecutionPhase(bot.chatSessionId ?? '', botTarget(bot)) === 'ready'
   const status = botSetupStatus({
@@ -225,7 +242,10 @@ function NewBot({
     agentReady,
     refused: firstScreen.refused
   })
-  const line = botSetupLine(status, rows, botAgentLabel(bot.agent), t)
+  const retry = useCallback(() => void tryAgain(bot), [bot])
+  const needs = useBotSetupInstall(bot, isVisible && failed, retry)
+  const why = startFailure ? startFailure.text : status.detail
+  const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
       <div className="flex w-96 max-w-full shrink-0 flex-col items-center gap-2 text-center">
@@ -233,18 +253,27 @@ function NewBot({
         <h2 className="max-w-full text-xl font-semibold text-chat-foreground-strong [overflow-wrap:anywhere]">
           {bot.name}
         </h2>
-        <p
+        <div
           role="status"
-          className={cn(
-            'relative max-w-full text-sm [overflow-wrap:anywhere]',
-            failed ? 'text-destructive' : 'text-muted-foreground'
-          )}
+          aria-atomic
+          className="flex max-w-full flex-col gap-2 text-sm [overflow-wrap:anywhere]"
         >
-          {line}
-          {failed ? null : <NativeChatLiveSweep words={line} />}
-        </p>
+          <p className={cn('relative', failed ? 'text-destructive' : 'text-muted-foreground')}>
+            {line}
+            {failed ? null : <NativeChatLiveSweep words={line} />}
+          </p>
+          {failed && why && !needs.install && !needs.signIn ? (
+            <p className="text-chat-foreground-faint">{why}</p>
+          ) : null}
+        </div>
         {failed ? (
-          <SetupFailure bot={bot} firstScreen={firstScreen} status={status} isVisible={isVisible} />
+          <SetupFailure
+            bot={bot}
+            firstScreen={firstScreen}
+            detail={startFailure ? startFailure.details : status.providerDetail}
+            recovery={startFailure?.failure}
+            {...needs}
+          />
         ) : null}
       </div>
     </div>

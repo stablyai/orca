@@ -72,17 +72,17 @@ function screen(firstScreen: NativeChatFirstScreen): React.JSX.Element {
   return (
     <NativeChatVisualOwnerContext.Provider value={owner}>
       <div className="native-chat-appearance relative h-[520px] bg-background">
-        <BotFirstScreen firstScreen={firstScreen} isVisible={false} />
+        <BotFirstScreen firstScreen={firstScreen} startFailure={null} isVisible={false} />
       </div>
     </NativeChatVisualOwnerContext.Provider>
   )
 }
 
-const fixture = (firstScreen: NativeChatFirstScreen) =>
+const fixture = (firstScreen: Omit<NativeChatFirstScreen, 'kickoffId'>) =>
   defineFixture({
     width: 720,
     setup: () => stubBots([builder]),
-    render: () => screen(firstScreen)
+    render: () => screen({ ...firstScreen, kickoffId: 'kickoff' })
   })
 
 export const starting = fixture({ phase: 'starting', turn: [], refused: null })

@@ -11,6 +11,7 @@ import type { NativeChatRailOutlineEntry } from './viewport/rail/native-chat-mes
 import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatAwaitingInput } from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { NativeChatBotKickoffView } from './native-chat-bot-kickoff-view'
 import type { NativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import type {
@@ -57,4 +58,6 @@ export type NativeChatMessageListProps = {
   runtimeContext?: RuntimeFileOperationArgs | null
   /** A bot Chat's kickoff view, and a new bot's first screen over the transcript. */
   botHome?: NativeChatBotKickoffView
+  /** Why a new bot's setup failed, for its first screen. */
+  setupFailure?: NativeChatComposerNotice | null
 }
