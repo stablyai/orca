@@ -1,6 +1,5 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import type { AiVaultSessionMovedTo } from '../contracts/ai-vault-session-moved-to'
-import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 
 // Keep the clipboard write within the browser's user activation window.
@@ -65,12 +64,12 @@ export type AiVaultChatFolderSession = Pick<
 > &
   Partial<Pick<AiVaultSession, 'createdAt' | 'updatedAt' | 'modifiedAt' | 'latestCwd'>>
 
-/** Null for a chat outside WSL, whose folder "Move to your Windows drive…" can't have moved. */
+// The answering host knows about moves and history links made after this row was read.
 export function aiVaultChatFolderRequest(
   session: AiVaultChatFolderSession
 ): AiVaultChatFolderRequest | null {
   const { agent, filePath, executionHostId, cwd, createdAt, latestCwd } = session
-  if (!cwd || !filePath || !(parseWslUncPath(cwd) ?? parseWslUncPath(filePath))) {
+  if (!cwd || !filePath || executionHostId?.startsWith('ssh:')) {
     return null
   }
   const updatedAt = session.updatedAt ?? session.modifiedAt

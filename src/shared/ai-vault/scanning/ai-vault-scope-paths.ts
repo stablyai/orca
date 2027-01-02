@@ -2,6 +2,11 @@ import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 import type { ProjectHostSetup } from '../../project/project-types'
 import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, type AiVaultScope } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
@@ -14,10 +19,13 @@ import { toAiVaultProjectKey } from './ai-vault-project-key'
 import { aiVaultWorkspaceScopeRoot } from './ai-vault-workspace-scope-root'
 
 /** The setup facts a project scope reads; clients without the full projection pass just these. */
-type ScopeProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'>
+type ScopeProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'> & {
+  hostId?: ExecutionHostId
+}
 type ScopeWorktree = Pick<
   Worktree,
   | 'id'
+  | 'hostId'
   | 'path'
   | 'priorWorktreeIds'
   | 'linkedSessionPaths'
@@ -43,16 +51,20 @@ function collectWorkspaceScopePaths(
   setups: readonly ScopeProjectSetup[] = []
 ): {
   accumulator: ScopePathAccumulator
-  isClaimed: (pathValue: string, explicit: boolean) => boolean
+  isClaimed: (owner: ScopeWorktree, pathValue: string, explicit: boolean) => boolean
 } {
   const accumulator = createScopePathAccumulator()
   addAiVaultWorkspaceScopePath(accumulator, aiVaultWorkspaceScopeRoot(activeWorktree))
-  // Built once on first use instead of rescanning every live worktree per prior id.
-  let claimedComparisonPaths: Set<string> | null = null
-  const isClaimed = (pathValue: string, explicit: boolean): boolean => {
-    claimedComparisonPaths ??= buildClaimedComparisonPaths(liveWorktrees, activeWorktree, setups)
-    // AI Vault sessions are keyed by cwd only, so any live worktree now owning this path wins.
-    return historyPathClaimed(claimedComparisonPaths, pathValue.trim(), explicit)
+  // A project can span hosts. Only registrations on the history owner's host compete.
+  const byHost = new Map<ExecutionHostId, Set<string>>()
+  const isClaimed = (owner: ScopeWorktree, pathValue: string, explicit: boolean): boolean => {
+    const host = scopeHost(owner)
+    let paths = byHost.get(host)
+    if (!paths) {
+      paths = buildClaimedComparisonPaths(liveWorktrees, activeWorktree, setups, host)
+      byHost.set(host, paths)
+    }
+    return historyPathClaimed(paths, pathValue.trim(), explicit)
   }
   return { accumulator, isClaimed }
 }
@@ -60,14 +72,16 @@ function collectWorkspaceScopePaths(
 function addPriorWorktreeScopePaths(
   accumulator: ScopePathAccumulator,
   worktree: ScopeWorktree,
-  isClaimed: (pathValue: string, explicit: boolean) => boolean,
+  isClaimed: (owner: ScopeWorktree, pathValue: string, explicit: boolean) => boolean,
   maxPaths = Infinity
 ): void {
   for (const priorPath of aiVaultPriorWorktreePaths(worktree)) {
     if (accumulator.paths.length >= maxPaths) {
       return
     }
-    if (!isClaimed(priorPath, worktree.linkedSessionPaths?.includes(priorPath) === true)) {
+    if (
+      !isClaimed(worktree, priorPath, worktree.linkedSessionPaths?.includes(priorPath) === true)
+    ) {
       addAiVaultWorkspaceScopePath(accumulator, priorPath)
     }
   }
@@ -167,18 +181,25 @@ function addAiVaultWorkspaceScopePath(accumulator: ScopePathAccumulator, pathVal
   accumulator.paths.push(trimmedPath)
 }
 
+function scopeHost(row: { hostId?: ExecutionHostId }): ExecutionHostId {
+  return normalizeExecutionHostId(row.hostId) ?? LOCAL_EXECUTION_HOST_ID
+}
+
 /** Exclude the active worktree up front so duplicate paths cannot mask another owner, regardless of ordering. */
 function buildClaimedComparisonPaths(
   liveWorktrees: readonly ScopeWorktree[],
   activeWorktree: Pick<Worktree, 'id'>,
-  setups: readonly ScopeProjectSetup[]
+  setups: readonly ScopeProjectSetup[],
+  host: ExecutionHostId
 ): Set<string> {
   const claimedPaths = new Set<string>()
   for (const setup of setups) {
-    claimedPaths.add(sessionHistoryPathKey(setup.path))
+    if (scopeHost(setup) === host) {
+      claimedPaths.add(sessionHistoryPathKey(setup.path))
+    }
   }
   for (const worktree of liveWorktrees) {
-    if (worktree.id === activeWorktree.id) {
+    if (scopeHost(worktree) !== host || worktree.id === activeWorktree.id) {
       continue
     }
     if (worktree.taskFolderRoot) {

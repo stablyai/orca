@@ -18,11 +18,14 @@ type MobileAgentHistoryCard = {
   isCurrentWorktree: boolean
 }
 
-// No host id in session rows; current-worktree membership uses equal/descendant cwd prefix, matching desktop.
+// Cached lists without a workspace catalog can still use the original path.
 export function isSessionInActiveWorktree(
-  session: Pick<AiVaultSession, 'cwd'>,
+  session: Pick<AiVaultSession, 'cwd'> & { isCurrentWorktree?: boolean },
   activeWorktreePath: string | null
 ): boolean {
+  if (session.isCurrentWorktree !== undefined) {
+    return session.isCurrentWorktree
+  }
   if (!activeWorktreePath || !session.cwd) {
     return false
   }

@@ -1,4 +1,4 @@
-/** Where a chat goes on after its workspace moved from a distro to a Windows drive. */
+/** Where a chat goes on after its workspace moved. */
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 
 // Claude Code finds a chat by id in every project since 2.1.223, and Codex takes the folder it starts in.

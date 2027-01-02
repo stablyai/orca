@@ -32,7 +32,11 @@ export type SessionSearchScopeCatalog = {
   worktreeMeta: Readonly<
     Record<
       string,
-      Pick<WorktreeMeta, 'projectId' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'>
+      Pick<
+        WorktreeMeta,
+        'projectId' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'
+      > &
+        Partial<Pick<WorktreeMeta, 'isArchived'>>
     >
   >
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>
