@@ -126,10 +126,14 @@ async function readLooseRefsInto(
   tips: Map<string, string>,
   absent: string[]
 ): Promise<boolean> {
-  const reads = await mapWithConcurrency(refs, LOOSE_REF_READ_CONCURRENCY, async (ref) => ({
-    ref,
-    oid: await readLooseRefOid(realCommonDir, ref)
-  }))
+  const reads = await mapWithConcurrency(
+    refs,
+    LOOSE_REF_READ_CONCURRENCY,
+    async (ref): Promise<{ ref: string; oid: RefOidResult }> => ({
+      ref,
+      oid: await readLooseRefOid(realCommonDir, ref)
+    })
+  )
   for (const { ref, oid } of reads) {
     if (oid === FALLBACK) {
       return false
@@ -212,12 +216,11 @@ async function readPackedRefsLookup(realCommonDir: string): Promise<PackedRefsLo
 async function fillFromPacked(
   realCommonDir: string,
   refs: readonly string[],
-  tips: Map<string, string>,
-  cached?: PackedRefsLookup
-): Promise<PackedRefsLookup | null> {
-  const lookup = cached ?? (await readPackedRefsLookup(realCommonDir))
+  tips: Map<string, string>
+): Promise<boolean> {
+  const lookup = await readPackedRefsLookup(realCommonDir)
   if (lookup === FALLBACK) {
-    return null
+    return false
   }
   for (const ref of refs) {
     const oid = lookup.get(ref)
@@ -225,11 +228,11 @@ async function fillFromPacked(
       continue
     }
     if (!OBJECT_ID_PATTERN.test(oid)) {
-      return null
+      return false
     }
     tips.set(ref, oid)
   }
-  return lookup
+  return true
 }
 
 async function resolveFilesBackendCommonDir(repoPath: string): Promise<string | null> {
@@ -287,9 +290,7 @@ export async function readLocalUntrackedPushRefTips(
     return null
   }
   // Stat packed-refs after loose ENOENT so a concurrent `git pack-refs` move is never missed.
-  const phase1Packed =
-    phase1Absent.length > 0 ? await fillFromPacked(realCommonDir, phase1Absent, tips) : undefined
-  if (phase1Absent.length > 0 && !phase1Packed) {
+  if (phase1Absent.length > 0 && !(await fillFromPacked(realCommonDir, phase1Absent, tips))) {
     return null
   }
   if ((originEntry && tips.has(originEntry.ref)) || !tips.has(localRef)) {
@@ -297,7 +298,7 @@ export async function readLocalUntrackedPushRefTips(
   }
 
   const looseRemoteDirs = await readdir(join(realCommonDir, 'refs', 'remotes')).then(
-    (entries) => new Set(entries),
+    (entries) => new Set(entries.map((entry) => entry.normalize('NFC'))),
     (error) => (isDefinitiveAbsence(error) ? new Set<string>() : null)
   )
   if (!looseRemoteDirs) {
@@ -308,9 +309,8 @@ export async function readLocalUntrackedPushRefTips(
   const pendingPackedRefs: string[] = []
   for (const { remoteName, ref } of remoteEntries) {
     if (remoteName !== 'origin') {
-      const target = looseRemoteDirs.has(remoteName.split('/')[0] ?? '')
-        ? looseCandidates
-        : pendingPackedRefs
+      const topDir = (remoteName.split('/')[0] ?? '').normalize('NFC')
+      const target = looseRemoteDirs.has(topDir) ? looseCandidates : pendingPackedRefs
       target.push(ref)
     }
   }
@@ -322,12 +322,7 @@ export async function readLocalUntrackedPushRefTips(
   }
   if (
     pendingPackedRefs.length > 0 &&
-    !(await fillFromPacked(
-      realCommonDir,
-      pendingPackedRefs,
-      tips,
-      looseCandidates.length === 0 ? phase1Packed : undefined
-    ))
+    !(await fillFromPacked(realCommonDir, pendingPackedRefs, tips))
   ) {
     return null
   }

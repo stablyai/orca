@@ -204,8 +204,8 @@ describe('signed remote URL and stand-in probe caching', () => {
     }
   )
 
-  // Perf contract: signed tracked-upstream snapshots stay cached past 30s (up to 5m) and local
-  // untracked push ref lookups read loose + packed-refs without spawning `git for-each-ref`.
+  // Perf contract (#102639): signed tracked-upstream snapshots stay cached past 30s (up to 5m) and
+  // local untracked push ref lookups read loose + packed-refs without spawning `git for-each-ref`.
   it('reuses signed tracked-upstream past 30s and skips git for-each-ref locally', async () => {
     const repoPath = await createRepo()
     const globalConfigPath = join(repoPath, '..', 'global.gitconfig')
