@@ -41,7 +41,7 @@ import {
   useAutomationEditorDraft,
   type AutomationEditorSection
 } from './use-automation-editor-draft'
-import type { AutomationTextField } from './automation-text-starts'
+import type { AutomationTextField, TextStarts } from './automation-text-starts'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
@@ -63,6 +63,7 @@ export function AutomationEditor(props: {
   held: Pick<HeldAutomationTargets, 'targets' | 'keep'>
   section?: AutomationEditorSection
   initialDraft?: AutomationDraft
+  initialTextStarts?: TextStarts
   /** Where unsaved edits are kept; they come back when this editor opens again, even after a kill. */
   draftKey: string
   onDraftChange: (draft: AutomationDraft) => void
@@ -87,7 +88,8 @@ export function AutomationEditor(props: {
   const form = useAutomationEditorDraft(
     props.draftKey,
     () => untouchedAutomationForm(row?.automation, targets),
-    props.initialDraft
+    props.initialDraft,
+    props.initialTextStarts
   )
   const { draft, setDraft, original } = form
   // Unsaved edits restored from outside the row's section open the whole editor, so none hide.
