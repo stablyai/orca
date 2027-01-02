@@ -6,7 +6,6 @@ import {
   isToolResultBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
-  type NativeChatToolResultBlock,
   type NativeChatMessage
 } from '../native-chat-types'
 import { PendingToolCalls } from './native-chat-tool-pairs'
@@ -172,6 +171,43 @@ function indexRunCalls(pending: PendingToolCalls, blocks: readonly NativeChatBlo
   }
 }
 
+/** The assistant row that the tool rows after it still join. */
+type OpenTurn = {
+  index: number
+  /** Whether the row is already this fold's own copy, so its blocks may grow. */
+  copied: boolean
+  /** Its unanswered calls, indexed once a finished command asks for them. */
+  calls?: PendingToolCalls
+}
+
+/** Moves `blocks` of a later row into the open turn. */
+function joinTurn(
+  output: NativeChatMessage[],
+  sources: FoldedToolResultSources,
+  turn: OpenTurn,
+  message: NativeChatMessage,
+  blocks: readonly NativeChatBlock[],
+  sourceRow?: number
+): void {
+  let target = output[turn.index]!
+  sources.append(turn.index, target, message, blocks, output.length, sourceRow)
+  if (!turn.copied) {
+    target = { ...target, blocks: [...target.blocks] }
+    output[turn.index] = target
+    turn.copied = true
+  }
+  target.blocks.push(...blocks)
+  recordFoldedPosition(target, message)
+}
+
+/** The latest end, as overlapping tools can finish out of row order; unknown while the newest tool's is. */
+export function foldedToolEnd(
+  end: number | undefined,
+  { completedAt }: NativeChatMessage
+): number | undefined {
+  return completedAt === undefined ? undefined : Math.max(end ?? completedAt, completedAt)
+}
+
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
@@ -181,107 +217,59 @@ export function foldToolMessages(
 ): NativeChatMessage[] {
   const output: NativeChatMessage[] = []
   const sources = new FoldedToolResultSources(messages, allocatedIds, recordOrphan)
-  let mutableAssistantIndex = -1
-  let clonedAssistantIndex = -1
-  let runCalls: PendingToolCalls | undefined
+  let open: OpenTurn | undefined
+
   for (const message of messages) {
     const kind = kinds?.get(message) ?? nativeChatToolFoldKind(message)
     if (kind === 'orphan') {
       output.push(message)
-      mutableAssistantIndex = -1
-      clonedAssistantIndex = -1
-      runCalls = undefined
+      open = undefined
       continue
     }
-    // Grouped rows bring their kinds, and grouping has already split them by turn.
     if (
-      !kinds &&
+      open &&
       (kind === 'tool' || kind === 'sidecar') &&
-      mutableAssistantIndex >= 0 &&
-      !nativeChatTurnsMayJoin(output[mutableAssistantIndex]!.turnItemId, message.turnItemId)
+      // Grouped rows bring their kinds, and grouping has already split them by turn.
+      (kinds || nativeChatTurnsMayJoin(output[open.index]!.turnItemId, message.turnItemId))
     ) {
-      mutableAssistantIndex = -1
-      clonedAssistantIndex = -1
-      runCalls = undefined
-    }
-    if (kind === 'sidecar' && mutableAssistantIndex >= 0) {
-      const index = mutableAssistantIndex
-      const assistant = output[index]
-      if (assistant?.role === 'assistant') {
-        const results = message.blocks.filter(isToolResultBlock)
-        sources.append(index, assistant, message, results, output.length, output.length)
-        if (clonedAssistantIndex !== index) {
-          output[index] = { ...assistant, blocks: [...assistant.blocks] }
-          clonedAssistantIndex = index
-        }
-        output[index].blocks.push(...results)
-        if (runCalls) {
-          indexRunCalls(runCalls, results)
-        }
-        recordFoldedPosition(output[index], message)
+      const blocks = kind === 'tool' ? message.blocks : message.blocks.filter(isToolResultBlock)
+      joinTurn(output, sources, open, message, blocks, kind === 'tool' ? undefined : output.length)
+      if (kind === 'tool') {
+        const target = output[open.index]!
+        target.completedAt = foldedToolEnd(target.completedAt, message)
+      }
+      if (open.calls) {
+        indexRunCalls(open.calls, blocks)
+      }
+      if (kind === 'sidecar') {
         output.push({
           ...message,
           blocks: message.blocks.filter((block) => !isToolResultBlock(block))
         })
-        continue
       }
-    }
-    if (kind === 'tool' && mutableAssistantIndex >= 0) {
-      const index = mutableAssistantIndex
-      const assistant = output[index]
-      if (assistant?.role !== 'assistant') {
-        output.push(message)
-        mutableAssistantIndex = -1
-        clonedAssistantIndex = -1
-        runCalls = undefined
-        continue
-      }
-      sources.append(index, assistant, message, message.blocks, output.length)
-      if (clonedAssistantIndex !== index) {
-        output[index] = { ...assistant, blocks: [...assistant.blocks] }
-        clonedAssistantIndex = index
-      }
-      output[index]!.blocks.push(...message.blocks)
-      if (runCalls) {
-        indexRunCalls(runCalls, message.blocks)
-      }
-      recordFoldedPosition(output[index]!, message)
       continue
     }
     // The agent's call and this task are one command, split when it outran its step: the step takes its end.
     const ended = kind === 'pass' ? finishedOwnCall(message) : undefined
-    const owner = ended && mutableAssistantIndex >= 0 ? output[mutableAssistantIndex] : undefined
-    if (ended && owner && nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId)) {
-      if (!runCalls) {
-        runCalls = new PendingToolCalls()
-        indexRunCalls(runCalls, owner.blocks)
-      }
-      if (runCalls.take(ended.taskId) !== undefined) {
-        const result: NativeChatToolResultBlock = {
-          type: 'tool-result',
-          callId: ended.taskId,
-          output: ended.summary ?? ''
+    if (ended && open) {
+      const owner = output[open.index]!
+      if (nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId)) {
+        if (!open.calls) {
+          open.calls = new PendingToolCalls()
+          indexRunCalls(open.calls, owner.blocks)
         }
-        sources.append(mutableAssistantIndex, owner, message, [result], output.length)
-        if (clonedAssistantIndex !== mutableAssistantIndex) {
-          output[mutableAssistantIndex] = { ...owner, blocks: [...owner.blocks] }
-          clonedAssistantIndex = mutableAssistantIndex
+        if (open.calls.take(ended.taskId) !== undefined) {
+          const result = { type: 'tool-result' as const, callId: ended.taskId }
+          joinTurn(output, sources, open, message, [{ ...result, output: ended.summary ?? '' }])
+          continue
         }
-        const target = output[mutableAssistantIndex]!
-        target.blocks.push(result)
-        recordFoldedPosition(target, message)
-        continue
       }
     }
     output.push(message)
     if (message.role === 'assistant') {
-      mutableAssistantIndex = output.length - 1
-      clonedAssistantIndex = -1
-      runCalls = undefined
+      open = { index: output.length - 1, copied: false }
     } else if (kind !== 'pass') {
-      mutableAssistantIndex = -1
-      clonedAssistantIndex = -1
-      runCalls = undefined
+      open = undefined
     }
   }
   return sources.project(output)

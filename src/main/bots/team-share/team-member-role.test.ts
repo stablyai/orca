@@ -50,6 +50,9 @@ vi.mock('#shared/secure-storage/secure-file-async-write', async (original) => {
   }
 })
 
+vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
+  isBotChatSharingReleased: () => true
+}))
 withTeamSharingOn()
 
 const HOUR = 60 * 60 * 1000

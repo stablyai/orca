@@ -2,6 +2,7 @@
 // of it and write in it; naming nobody stops it. Only its own person shares a chat, and the bot's owner
 // can take it back too.
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { BotChatsShare } from '#shared/rpc-contract/bots-params'
 import { isShareableBotChat } from '../../../../../bots/chat-tree/bot-chat-tree-host'
 import {
@@ -30,6 +31,9 @@ export const BOT_CHATS_SHARE_METHOD = defineMethod({
   handler: async ({ botId, chatId: named, everyone, accountIds }, context) => {
     ownerOnly(context, 'Only people share their chats, in Orca.')
     requireTeamSharing()
+    if (!isBotChatSharingReleased()) {
+      throw new InvalidArgumentError('Sharing a chat isn’t available yet.')
+    }
     const { runtime } = context
     const bot = botById(context, botId)
     if (!(await isShareableBotChat(runtime, bot, named))) {

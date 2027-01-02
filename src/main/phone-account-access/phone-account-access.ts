@@ -8,7 +8,7 @@ import {
   type ComputerRefusal,
   type ComputerRegisterRequest,
   type PendingComputerOpen
-} from '#shared/connector-computer-contract'
+} from '#shared/connectors/connector-computer-contract'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'

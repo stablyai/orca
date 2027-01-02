@@ -5,6 +5,7 @@ import {
 } from '../profile-loading/legacy-opencode-go-api-key-migration'
 import type { SettingsAppliedListener, SettingsChangedListener } from './settings-listeners'
 import { SettingsFlush, type SettingsFlushOptions } from './settings-flush'
+import { onlyArrangesPluginPages } from '#shared/ui-chrome/window-chrome-ui-state'
 import type { OnboardingProgress } from '#shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '#shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
@@ -283,6 +284,8 @@ export class ProfilePreferences {
 
   private getUIUpdateOperations(updates: Partial<PersistedState['ui']>): UIUpdateOperations {
     const { runtime, scheduling } = this
+    // A page icon move must not make every listener rebuild the project catalog.
+    const quiet = onlyArrangesPluginPages(runtime.state.ui ?? {}, updates)
     return {
       state: runtime.state,
       removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
@@ -292,7 +295,11 @@ export class ProfilePreferences {
         scheduling.scheduleSave(['ui'], undefined, undefined, {
           background: setsOnly(BACKGROUND_UI_FIELDS, updates)
         }),
-      notifyUIChanged: () => this.notifyUIChanged()
+      notifyUIChanged: () => {
+        if (!quiet) {
+          this.notifyUIChanged()
+        }
+      }
     }
   }
 

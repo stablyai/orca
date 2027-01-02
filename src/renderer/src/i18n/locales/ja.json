@@ -143,8 +143,8 @@
         "captionBuiltIn": "Orca に組み込み済み",
         "captionRegistry": "公式 ACP レジストリ",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": ".sha256 サイドカーファイルで検証済み",
-        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に別途公開された .sha256 ファイルを確認し、見つからなければ追加を中止します。",
+        "checksumSidecar": ".sha256 ファイルまたは GitHub リリースで検証済み",
+        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に .sha256 ファイルまたは GitHub リリースのチェックサムを確認し、どちらも公開されていなければ追加を中止します。",
         "chipAll": "すべて",
         "chipBuiltIn": "組み込み",
         "customHeading": "カスタム Agent を追加",
@@ -14451,6 +14451,8 @@
         "PluginContributionActionPanel": {
           "open": "パネルを開く",
           "openName": "パネルを開く: {{value0}}",
+          "openPage": "ページを開く",
+          "openPageName": "ページを開く: {{value0}}",
           "needsWorkspace": "ワークスペースを開く必要があります"
         },
         "PluginContributionActionLanguage": {
@@ -15589,13 +15591,14 @@
           "typeIconTheme": "ファイルアイコンのテーマ",
           "typeSyntax": "シンタックスハイライト",
           "typeInstructions": "Agent 向けの指示",
-          "typePanel": "サイドバーパネル",
+          "typePanel": "パネル",
           "typeWorker": "バックグラウンドコード",
           "adds": "Orca に追加されるもの",
           "replaces": "{{value0}} のショートカットを置き換えます",
           "changeShortcuts": "ショートカットで変更",
           "command": "コマンド",
           "panel": "サイドバーパネル",
+          "page": "フルページ",
           "recipe": "マシンレシピ",
           "access": "アクセスできる範囲",
           "accessLoading": "プラグインを読み込み中…",
@@ -21764,6 +21767,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI ズーム",
         "editorZoom": "エディターのズーム",
+        "chatZoom": "チャットのズーム",
         "terminalZoom": "ターミナルのズーム"
       },
       "issueCopy": {
@@ -22440,11 +22444,12 @@
         "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
         "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
         "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+        "startModelProviderMissing": "{{agent}} はこのチャットのモデルプロバイダーを見つけられません。config.toml に追加し直すか、新しいチャットを開始してください。",
         "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
-        "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
+        "conversationOpenElsewhere": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
         "sessionSignInChanged": "ログイン設定が変わったため、このチャットは新しい Antigravity の会話で続行します。",
         "sessionModels": "Antigravity で利用可能なモデルがこのチャットの以前の会話と一致しなかったため、新しい会話で続行します。",
@@ -23891,6 +23896,7 @@
       "botRequest": {
         "notSentTo": "未送信の依頼先",
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先",
         "paused": "{{bot}} は一時停止中です。",
         "botsOff": "ボットはオフです。",
@@ -23931,7 +23937,7 @@
       "fork": {
         "action": "この応答から分岐",
         "lockedAction": "チャットを分岐",
-        "lockedHint": "または、最後の応答から分岐し、新しいチャットでメッセージを送信してください。",
+        "lockedHint": "このチャットは別のアプリ、ターミナル、またはチャットで開かれています。そちらを閉じるか、チャットを分岐してください。",
         "pending": "このチャットを分岐中…",
         "checking": "このチャットを分岐できるか確認中…",
         "tooltip": "この応答から分岐します。新しいチャットには、このターンの終わりまでの応答全体が含まれます。",
@@ -24495,7 +24501,7 @@
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
-        "waitingOn": "{{computer}} での承認を待っています"
+        "waitingForApproval": "承認を待っています"
       },
       "automationSaved": {
         "resultsInRuns": "結果は各実行内",
@@ -27433,6 +27439,7 @@
     },
     "loadingActivity": "アクティビティを読み込み中…",
     "loadingBots": "Bots を読み込み中…",
+    "loadingThreads": "スレッドを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを読み込み中…"
     },
@@ -28443,6 +28450,10 @@
     "stalledDetail": "Orca はクラッシュ後にウィンドウをリロードしましたが、ロードは完了しませんでした。",
     "crashLoopDetail": "Orca は {{recoveryCount}} 回連続で回復を試みましたが、成功しませんでした。",
     "driverFallback": "それでも問題が解決しない場合は、通常、原因はグラフィックスドライバーにあります。",
+    "childrenEndedDetail": "セキュリティソフトや Orca を開いたアプリが、Orca のプロセスを終了させている可能性があります。",
+    "childrenEndedRestart": "Orca を再起動してください。解決しない場合は、Orca を終了し、スタートメニューから開いてください。再起動すると、Orca のすべてのウィンドウが閉じます。",
+    "childrenEndedRestartFailed": "Orca を再起動できませんでした。Orca を終了し、スタートメニューから開いてください。",
+    "childrenEndedReopen": "Orca を終了し、スタートメニューから開いてください。",
     "genericDetail": "これは多くの場合、グラフィックスドライバーまたはインストールの問題です。リロードして再試行するか、Orca を終了して再起動してください。",
     "title": "Orca がロードに失敗し続ける",
     "stalledMessage": "クラッシュ後のリロード中にアプリウィンドウが応答を停止しました。",
@@ -29126,8 +29137,19 @@
       "switch": "切り替え",
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
-      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
-      "googleCode": "Google のコードを入力"
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
+    },
+    "googleSignIn": {
+      "title": "Antigravity にサインイン",
+      "openDetail": "Google でサインインし、表示されたコードを貼り付けてください。",
+      "continue": "Google で続行",
+      "opening": "Google を開いています…",
+      "pasteTitle": "コードを貼り付け",
+      "pasteDetail": "サインインすると、Google の画面に表示されます。",
+      "verifyDetail": "Antigravity がコードを確認しています。",
+      "openAgain": "Google をもう一度開く",
+      "failedTitle": "サインインが完了しませんでした",
+      "retry": "再試行"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -32695,6 +32717,7 @@
         "expired": "コードの有効期限が切れました。",
         "denied": "GitHub でサインインがキャンセルされました。",
         "failed": "GitHub に接続できませんでした。",
+        "notSaved": "Orca はアカウントを保存できませんでした。",
         "open": "GitHub を開く",
         "newCode": "新しいコードを取得",
         "copyCode": "コードをコピー",
@@ -35463,6 +35486,8 @@
       "openFileFailed": "{{name}} のフォルダーを開けませんでした。",
       "accountChecking": "確認中…",
       "noHome": "{{name}} のソウルとメモリーはここでは開けません。{{path}} のフォルダーに保存されています。",
+      "noHomeShared": "{{name}} のソウルとメモリーはここでは開けません。",
+      "notYours": "{{name}} の設定は変更できません。",
       "unreadOffline": "{{host}} がオンラインに戻ると {{file}} が開きます。",
       "itemsStale": {
         "days": "{{days}} 日",
@@ -36810,7 +36835,8 @@
       "everyone": "{{name}} を使える全員",
       "note": "共有相手はすべてを読み、書き込めます。",
       "share": "チャットを共有",
-      "failed": "このチャットの共有相手を変更できませんでした"
+      "failed": "このチャットの共有相手を変更できませんでした",
+      "ended": "「{{title}}」はあなたと共有されなくなりました。"
     }
   },
   "speechModelUpdate": {
@@ -37207,6 +37233,12 @@
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
       "home": "管理対象の Agent のホームチャットは削除できません"
     }
+  },
+  "pluginPages": {
+    "toolbar": "プラグインページ",
+    "more": "その他のプラグインページ",
+    "moveOutOfMore": "「その他」から出す",
+    "description": "{{name}} のプラグインページ"
   },
   "activityBar": {
     "moveUp": "上へ移動",

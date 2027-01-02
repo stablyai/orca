@@ -50,6 +50,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -349,7 +350,11 @@ export async function createBot(
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef,
+  updates: BotUpdateParams['updates'],
+  forProjectId?: string | null
+): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
@@ -364,6 +369,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
+      ...(forProjectId !== undefined ? { forProjectId } : {}),
       updates
     })
     return stampBotHost(hostId, bot)
@@ -378,7 +384,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
         fallbackMode: before?.fallbackMode,
         fallbackAgents: before?.fallbackAgents,
         fallbackEntries: before?.fallbackEntries
-      })
+      }),
+      ...(updates.projectId !== undefined && { projectId: before?.projectId }),
+      ...(updates.projectSecretGrants && { projectSecretGrants: before?.projectSecretGrants }),
+      ...(updates.skillProjects && { skillProjects: before?.skillProjects })
     }
     publish(
       readHostBots(hostId).map((entry) =>
@@ -424,7 +433,15 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
-  return rows
+  // What the owner did reads "You" only to them.
+  const owner = sharedBotHostOf(bot.hostId)?.ownerName
+  return owner === undefined
+    ? rows
+    : rows.map((row) =>
+        row.by.kind === 'owner' && !row.by.via
+          ? { ...row, by: { ...row.by, name: row.by.name ?? owner } }
+          : row
+      )
 }
 
 /** The approved requests that changed its SOUL.md, newest first. */

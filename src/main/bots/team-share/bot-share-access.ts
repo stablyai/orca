@@ -29,7 +29,10 @@ import type {
   BotShareProvisionPhoneParams
 } from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
-import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import {
+  teammateMayChangeBot,
+  type BotShareCallerScope
+} from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
@@ -97,6 +100,12 @@ export function shareDeviceGranted(
   )
 }
 
+/** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
+export type BotShareViewerRole = Pick<
+  NonNullable<Bot['shareViewer']>,
+  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+>
+
 function usableShareOf(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   { botId, accountId }: { botId: string; accountId: string }
@@ -115,9 +124,9 @@ function usableShareOf(
  *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
-  scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
+  scope: Omit<BotShareCallerScope, 'kind'>,
   ownerName: string | null = null,
-  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> = {}
+  viewerRole: BotShareViewerRole = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -154,6 +163,7 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
+      ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
@@ -167,6 +177,19 @@ export function botShareListedBots(
       }
     }))
 }
+
+/** The settings a teammate with full access changes, as the owner's page reads them. The owner's own
+ *  notices stay theirs. */
+const botShareSettingsFields = (bot: Bot) => ({
+  launch: bot.launch,
+  permissionMode: bot.permissionMode,
+  lookAround: bot.lookAround,
+  tidyUp: bot.tidyUp,
+  itemsStale: bot.itemsStale,
+  projectId: bot.projectId,
+  projectSecretGrants: bot.projectSecretGrants,
+  skillProjects: bot.skillProjects
+})
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */

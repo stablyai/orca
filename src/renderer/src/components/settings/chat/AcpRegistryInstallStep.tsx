@@ -84,7 +84,7 @@ function AcpRegistryTrustNotice({
         {distribution === 'binary'
           ? t(
               'settings.chat.acpRegistry.checksumSidecarNotice',
-              'This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 sidecar before adding and cancel if none is published.'
+              'This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 file or a GitHub release digest before adding and cancel if neither is published.'
             )
           : t(
               'settings.chat.acpRegistry.managedPackageTrustNotice',
@@ -240,7 +240,10 @@ export function AcpRegistryInstallStep({
               <span className="truncate font-mono">
                 {binary.sha256
                   ? `${binary.sha256.slice(0, 14)}…${binary.sha256.slice(-8)}`
-                  : t('settings.chat.acpRegistry.checksumSidecar', 'Verified from .sha256 sidecar')}
+                  : t(
+                      'settings.chat.acpRegistry.checksumSidecar',
+                      'Verified from .sha256 file or GitHub release'
+                    )}
               </span>
             </div>
           ) : packageName ? (
