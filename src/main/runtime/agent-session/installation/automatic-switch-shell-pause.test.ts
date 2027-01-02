@@ -9,6 +9,7 @@ import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { createPauseSweepRig } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-account-switch-pause.test-fixture'
 import type { AutomaticSwitchStop } from '../../../providers/accounts/automatic-switch-adapter'
+import type * as shellProbeLifetime from '../../../shell-environment/shell-probe-lifetime'
 import {
   captureHostShellEnvironment,
   hostShellEnvironment,
@@ -18,6 +19,41 @@ import {
   createHostAutomaticSwitchAdapters,
   type HostAutomaticSwitchAdapterDeps
 } from './automatic-switch-host-adapters'
+
+const pendingShellProbes = vi.hoisted(() => new Set<Promise<void>>())
+vi.mock('../../../shell-environment/shell-probe-lifetime', async (original) => {
+  const actual = await original<typeof shellProbeLifetime>()
+  return {
+    ...actual,
+    spawnShellProbe: (...args: Parameters<typeof actual.spawnShellProbe>) => {
+      const child = actual.spawnShellProbe(...args)
+      const done = new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) {
+            return
+          }
+          settled = true
+          // Yield past this event turn so login-shell-environment's close/capture microtasks settle.
+          setImmediate(() => {
+            pendingShellProbes.delete(done)
+            resolve()
+          })
+        }
+        child.once('close', finish)
+        child.once('error', finish)
+      })
+      pendingShellProbes.add(done)
+      return child
+    }
+  }
+})
+
+async function waitForStartedShellProbes(): Promise<void> {
+  while (pendingShellProbes.size > 0) {
+    await Promise.all(pendingShellProbes)
+  }
+}
 
 type HostAccountSelectionService = NonNullable<
   ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>
@@ -181,7 +217,8 @@ it.runIf(process.platform !== 'win32')(
     for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
       vi.stubEnv(name, undefined)
     }
-    onTestFinished(() => {
+    onTestFinished(async () => {
+      await waitForStartedShellProbes()
       vi.useRealTimers()
       vi.unstubAllEnvs()
       installClaudeProfileRouter(undefined)
@@ -240,12 +277,8 @@ it.runIf(process.platform !== 'win32')(
         rig.advance(10_000)
         vi.setSystemTime(rig.now())
       }
-      const beforeTries = rig.tries()
       await rig.sweep()
-      if (rig.tries() > beforeTries) {
-        // Give any spurious background login-shell probe time to finish before the next sweep.
-        await new Promise((resolve) => setTimeout(resolve, 50))
-      }
+      await waitForStartedShellProbes()
     }
     expect(rig.tries()).toBe(5)
     expect(count()).toBe(1)
@@ -274,7 +307,8 @@ it.runIf(process.platform !== 'win32')(
     for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
       vi.stubEnv(name, undefined)
     }
-    onTestFinished(() => {
+    onTestFinished(async () => {
+      await waitForStartedShellProbes()
       vi.useRealTimers()
       vi.unstubAllEnvs()
       installClaudeProfileRouter(undefined)
@@ -368,7 +402,8 @@ it.runIf(process.platform !== 'win32')(
     for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
       vi.stubEnv(name, undefined)
     }
-    onTestFinished(() => {
+    onTestFinished(async () => {
+      await waitForStartedShellProbes()
       vi.useRealTimers()
       vi.unstubAllEnvs()
       installClaudeProfileRouter(undefined)
@@ -396,7 +431,8 @@ it.runIf(process.platform !== 'win32')(
     )
     const revBefore = hostShellEnvironmentRevision()
     await recoverRig.sweep()
-    await vi.waitFor(() => expect(hostShellEnvironmentRevision()).toBeGreaterThan(revBefore))
+    await waitForStartedShellProbes()
+    expect(hostShellEnvironmentRevision()).toBeGreaterThan(revBefore)
     expect(recoverShell.count()).toBe(2)
     recoverRig.advance(10_000)
     vi.setSystemTime(recoverRig.now())
@@ -420,11 +456,8 @@ it.runIf(process.platform !== 'win32')(
         failRig.advance(10_000)
         vi.setSystemTime(failRig.now())
       }
-      const beforeTries = failRig.tries()
       await failRig.sweep()
-      if (failRig.tries() > beforeTries) {
-        await new Promise((resolve) => setTimeout(resolve, 50))
-      }
+      await waitForStartedShellProbes()
     }
     expect(failRig.tries()).toBe(5)
     expect(alwaysFail.count()).toBeGreaterThan(1)
