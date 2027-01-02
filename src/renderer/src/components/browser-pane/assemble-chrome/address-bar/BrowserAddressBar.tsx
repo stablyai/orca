@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -276,33 +276,21 @@ export default function BrowserAddressBar({
     }
   }, [autocompleteQuery, committedAddress, inputRef, value])
 
-  const handleBlur = useCallback(
-    (event: FocusEvent<HTMLInputElement>) => {
-      runOnFieldLeave(
-        event.currentTarget,
-        () => {
-          awayRef.current = false
-        },
-        () => {
-          awayRef.current = true
-        }
-      )
-      blurredAddressRef.current = autocompleteQuery
-      setFocused(false)
-      // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
-      const grace = Date.now() - openedAtRef.current < 400
-      clearTimerRef(blurCloseTimerRef)
-      blurCloseTimerRef.current = window.setTimeout(() => {
-        blurCloseTimerRef.current = null
-        if (grace && inputRef.current && document.activeElement === inputRef.current) {
-          return
-        }
-        restoreTypedQuery()
-        setOpen(false)
-      }, 200)
-    },
-    [autocompleteQuery, inputRef, restoreTypedQuery]
-  )
+  const handleBlur = useCallback(() => {
+    blurredAddressRef.current = autocompleteQuery
+    setFocused(false)
+    // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
+    const grace = Date.now() - openedAtRef.current < 400
+    clearTimerRef(blurCloseTimerRef)
+    blurCloseTimerRef.current = window.setTimeout(() => {
+      blurCloseTimerRef.current = null
+      if (grace && inputRef.current && document.activeElement === inputRef.current) {
+        return
+      }
+      restoreTypedQuery()
+      setOpen(false)
+    }, 200)
+  }, [autocompleteQuery, inputRef, restoreTypedQuery])
 
   const handleSelect = useCallback(
     ({ url, docLocation }: BrowserAddressBarSuggestion) => {
@@ -441,7 +429,14 @@ export default function BrowserAddressBar({
                   onFocus={handleFocus}
                   onMouseDown={addressBarClickSelect.onMouseDown}
                   onClick={addressBarClickSelect.onClick}
-                  onBlur={handleBlur}
+                  onBlur={(event) => {
+                    runOnFieldLeave(
+                      event.currentTarget,
+                      () => (awayRef.current = false),
+                      () => void (awayRef.current = true)
+                    )
+                    handleBlur()
+                  }}
                   onKeyDown={handleKeyDown}
                   onSelect={acceptOnCaretMove}
                   onPaste={handlePaste}
