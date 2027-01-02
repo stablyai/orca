@@ -302,8 +302,10 @@ export function BotItemBody(
                           scrollerProps.onWheel?.(event)
                         }
                         // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
+                        // min-w-0: a flex item's min-width:auto is its min-content width, so one long
+                        // unbreakable word would widen the scroller past the pane and get clipped.
                         className={cn(
-                          'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
+                          'scrollbar-sleek min-h-0 min-w-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
                           activityLoading && 'flex flex-col'
                         )}
                       >
