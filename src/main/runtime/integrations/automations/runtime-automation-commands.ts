@@ -40,6 +40,8 @@ type RuntimeAutomationCommandsHost = {
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
   /** One was made, changed or deleted by itself, never many at once or a wait that ended. */
   automationChanged(before: Automation | null, after: Automation | null): void
+  /** Throws while the automation's bot is being moved: the event stays due. */
+  assertTakesEvents?(automationId: string): void
   /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
 }
@@ -273,6 +275,7 @@ export class RuntimeAutomationCommands {
   /** A connector event for a bot automation; null once the automation no longer takes it. */
   runForEvent(...args: Parameters<RuntimeAutomationController['runForEvent']>) {
     return this.withProbePriority(async () => {
+      this.host.assertTakesEvents?.(args[0])
       await this.loadDeferredScheduler()
       return this.host.controller.runForEvent(...args)
     })

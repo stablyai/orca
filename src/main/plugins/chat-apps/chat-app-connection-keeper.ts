@@ -370,6 +370,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     return this.remove((row) => this.lines.get(row.account)?.provenBy === signal)
   }
 
+  /** The bot went to another computer: its accounts connect here no more. */
+  leaveBot(botId: string): void {
+    this.lines.forEach((line) => line.record?.botId === botId && line.stop())
+  }
+
   async forgetBot(botId: string): Promise<void> {
     const bot = this.deps.bot(botId)
     await this.remove((row) => row.botId === botId)

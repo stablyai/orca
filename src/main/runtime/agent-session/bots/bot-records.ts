@@ -59,6 +59,10 @@ export function createBotRecords(
         }
       }
     },
+    releaseHeldMail: (id) =>
+      void import('../../../bots/chats/bot-paused-mail')
+        .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
+        .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')

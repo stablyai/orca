@@ -311,10 +311,20 @@ export function installConnectorHost({
     run: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
+  const turnsAway = (botId: string) => runtime.parts.bots.records.departures.turnsAway(botId)
+  runtime.parts.bots.onBotsWritten(() => {
+    for (const botId of store.parts.bots.getGoneBots()) {
+      const { telegramHost, larkHost, chatAppHostLifecycle } = runtime.parts.bots
+      telegramHost?.leaveBot(botId)
+      larkHost?.leaveBot(botId)
+      chatAppHostLifecycle?.leaveBot(botId)
+    }
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
@@ -334,6 +344,7 @@ export function installConnectorHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       messageTriggers,
