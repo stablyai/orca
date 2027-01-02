@@ -1152,6 +1152,7 @@
       "weeklyHasReset": "{{agent}} : limite hebdomadaire réinitialisée",
       "weeklyModelHasReset": "{{agent}} : limite hebdomadaire du modèle réinitialisée",
       "creditsHasReset": "{{agent}} : limite d’utilisation supplémentaire réinitialisée",
+      "canContinueNow": "{{agent}} peut reprendre maintenant",
       "limitHasReset": "{{agent}} : limite réinitialisée",
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

@@ -4504,6 +4504,10 @@
       "confirmWorkspaces_one": "{{count}} workspace",
       "confirmWorkspaces_other": "{{count}} workspaces"
     },
+    "fileDrop": {
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders."
+    },
     "newerDaemonBanner": {
       "reopenTerminal": "Reopen {{count}} terminals",
       "reopenTerminal_one": "Reopen terminal",

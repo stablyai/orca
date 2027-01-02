@@ -28903,7 +28903,10 @@
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
-      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders.",
+      "skippedSymlinkOnlyFoldersDescription": "Only symbolic links were found inside."
     },
     "manualRecoveryBanner": {
       "title": "This terminal stopped responding",
@@ -38234,6 +38237,10 @@
     "pinnedProjects": "Pinned",
     "pinProject": "Pin project",
     "unpinProject": "Unpin project",
+    "manageProject": "Manage project",
+    "dropToPin": "Drop to pin",
+    "dropToUnpin": "Drop to unpin",
+    "dragToPin": "Drag to the front to pin",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
