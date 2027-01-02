@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import * as z from 'zod'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation
@@ -16,13 +15,13 @@ import {
 
 const NONE: readonly WorkerDockEntry[] = []
 
-const seedRead = bindDeferredRpcOperation(
+const probeRead = bindDeferredRpcOperation(
   defineRpcOperation({
-    name: 'orchestration.worker-dock-seed',
+    name: 'orchestration.worker-dock-probe',
     method: 'orchestration.workerDockRead',
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worker-dock-seed', z.unknown())
+    read: rpcResultVariant('worker-dock-probe', WorkerDockSnapshot)
   })
 )
 
@@ -31,7 +30,8 @@ const REFUSALS = new Set(['forbidden', 'method_not_found', 'unsupported_method']
 const RETRY_MS = 5_000
 
 /** A coordinator chat's current workers (live ones and recent failures), from the host that runs
- *  them; read only while the chat's background-task feed says it has some. */
+ *  them. The host's background-task presence can lag a paired server's workers, so a missing
+ *  presence is probed and a closed one still opens the stream, as the desktop feed does. */
 export function useMobileWorkerDock({
   client,
   connState,
@@ -48,19 +48,42 @@ export function useMobileWorkerDock({
   const [rows, setRows] = useState<{ party: string; list: readonly WorkerDockEntry[] } | null>(null)
   // Bumped to reopen a stream that ended other than by refusal.
   const [attempt, setAttempt] = useState(0)
+  // A chat with work found by a probe, even when the host's presence feed hasn't announced it.
+  const [probedParty, setProbedParty] = useState<string | null>(null)
 
-  // A chat the host hasn't indexed since it started has no presence until one read seeds it, as the
-  // desktop's cold seed does. Once seeded the host answers it empty, so each visit asks again.
-  const unseen = presence === undefined
+  // A chat the host hasn't indexed since it started has no presence until one read seeds it. The
+  // seed answer can be empty for a source indexed before its paired workers arrived, so read the
+  // current roster instead and use it if it has rows; the stream keeps it current afterwards.
+  const hasPresence = presence !== undefined
   useEffect(() => {
-    if (client && connected && party && unseen) {
-      void seedRead
-        .request(client, { party, seed: true, includeRows: false, currentOnly: true })
-        .catch(() => {})
+    if (!client || !connected || !party || hasPresence) {
+      return
     }
-  }, [client, connected, party, unseen])
+    let current = true
+    void probeRead
+      .request(client, { party, includeRows: true, currentOnly: true })
+      .then((response) => {
+        if (!current) {
+          return
+        }
+        const verdict = probeRead.interpret(response)
+        if (!verdict.accepted || !verdict.value) {
+          return
+        }
+        const snapshot = verdict.value
+        const list = snapshot.unavailable ? NONE : currentRows(snapshot)
+        if (list.length > 0) {
+          setProbedParty(party)
+          setRows({ party, list })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [client, connected, hasPresence, party])
 
-  const open = presence?.open === true
+  const open = hasPresence || probedParty === party
   useEffect(() => {
     if (!client || !connected || !party || !open) {
       setRows(null)
