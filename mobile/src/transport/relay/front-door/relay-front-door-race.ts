@@ -113,6 +113,7 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     const openedHost = this.active?.host
     if (openedHost && !this.answered && Date.now() - this.openedAt >= SILENT_OPEN_MS) {
       void this.memory.noteSilent(openedHost, this.network)
+      this.forgetUnheardLead()
     } else if (!this.active && !this.errorReported && this.secondHadItsChance()) {
       void this.memory.noteBothFailed(this.network)
     }
@@ -287,8 +288,17 @@ class FrontDoorRaceSocket implements RelayClientSocket {
     if (leg.close && leg.close.code >= 4000) {
       this.noteAnswered(leg)
     }
+    this.forgetUnheardLead()
     leg.close = closeEvidence(leg)
     this.report(leg)
+  }
+
+  // A remembered address that opens and then says nothing would otherwise lead every later dial.
+  private forgetUnheardLead(): void {
+    const lead = this.winner
+    if (lead?.host && !lead.given && !this.answered && !this.beatenHost) {
+      void this.memory.forgetLead(lead.host, this.network)
+    }
   }
 
   private failedUndecided(leg: Leg): void {

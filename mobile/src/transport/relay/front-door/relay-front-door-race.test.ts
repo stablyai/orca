@@ -95,6 +95,8 @@ function phone(stored: string | null = null) {
   }
 }
 
+type Dial = Awaited<ReturnType<ReturnType<typeof phone>['dial']>>
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -365,6 +367,19 @@ describe('relay front door fallback', () => {
     expect(legs).toHaveLength(2)
     expect(p.disk.value).toBe('{}')
     expect((await p.dial()).urls()).toEqual([EDGE])
+  })
+
+  it.each<[string, (d: Dial) => Promise<unknown> | void]>([
+    ['drops', ({ legs }) => legs[0].events.onClose(1006, '')],
+    ['stays silent', ({ socket }) => vi.advanceTimersByTimeAsync(15_000).then(() => socket.close())]
+  ])('forgets a remembered address that opens and then %s unheard', async (_how, end) => {
+    const p = phone(REMEMBERED())
+    const first = await p.dial(EDGE, 'resume')
+    expect(first.urls()).toEqual([CN])
+    first.legs[0].events.onOpen()
+    await end(first)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect((await p.dial(EDGE, 'resume')).urls()).toEqual([EDGE])
   })
 
   it('reports a dead given address when the added one stays silent', async () => {
