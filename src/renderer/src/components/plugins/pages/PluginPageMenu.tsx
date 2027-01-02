@@ -6,11 +6,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
-import {
-  openWebsiteDialog,
-  reloadWebsite,
-  unpinWebsite
-} from '@/components/websites/pinned-website-store'
+import { openWebsiteDialog, reloadWebsite, unpinWebsite } from '@/lib/websites/pinned-websites'
 import { isWebsitePageKey, websiteIdOfPageKey } from '#shared/browser/pinned-websites'
 import { useTranslate } from '@/i18n/use-translate'
 import {

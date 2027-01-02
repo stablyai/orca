@@ -38438,9 +38438,9 @@
     "pin": "Pin",
     "signIn": {
       "label": "Sign-in help",
-      "title": "Sign in to {{name}} once, and you stay signed in.",
-      "onPage": "Use the page below.",
-      "either": "Use the page below, or import your login from another browser.",
+      "title": "Stay signed in to {{name}}.",
+      "onPage": "Sign in once on the page below.",
+      "either": "Sign in once below, or import your login from another browser.",
       "import": "Import login…",
       "dismiss": "Hide sign-in help"
     },

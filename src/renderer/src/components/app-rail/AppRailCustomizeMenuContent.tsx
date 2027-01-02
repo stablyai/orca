@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { PinWebsiteMenuItem } from '@/components/websites/PinWebsiteMenuItem'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
   refocusTriggerIfFocusLost,
   useMenuHeldInPlace,

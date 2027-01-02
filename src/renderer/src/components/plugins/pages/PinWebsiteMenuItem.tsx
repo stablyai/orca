@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react'
-import { canPinWebsites } from '@/components/plugins/pages/plugin-pages'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { openWebsiteDialog } from './pinned-website-store'
+import { openWebsiteDialog } from '@/lib/websites/pinned-websites'
+import { canPinWebsites } from './plugin-pages'
 
 /** "Pin website…" in the rail's and the icon row's "…" menus. */
 export function PinWebsiteMenuItem(): React.JSX.Element | null {

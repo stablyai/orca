@@ -12,7 +12,8 @@ import { resolveNativeChatHttpLinkSourceOwner } from '@/lib/browser/navigation/n
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser/palette/browser-page-tab-opening'
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { useAppStore } from '@/store/index'
-import { readPinnedWebsites, websiteIdOfBrowser } from './pinned-website-store'
+import { readPinnedWebsites } from '@/lib/websites/pinned-websites'
+import { websiteIdOfBrowser } from '@/store/pinned-website-browsers'
 
 export const isPinnedWebsiteBrowserPage = (page: Pick<BrowserPage, 'worktreeId'>): boolean =>
   page.worktreeId === PINNED_WEBSITES_OWNER_ID

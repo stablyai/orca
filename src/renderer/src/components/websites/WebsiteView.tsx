@@ -22,8 +22,7 @@ import {
 import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parsePinnedWebsiteAddress,
   pinnedWebsiteHost,
@@ -31,19 +30,19 @@ import {
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
-import { savableWebsiteIcon } from './pinned-website-identity'
+import { savableWebsiteIcon } from '@/lib/websites/pinned-website-identity'
 import {
   openWebsiteDialog,
   savePinnedWebsiteChange,
   showPinnedAddress,
   unpinWebsite
-} from './pinned-website-store'
-import { WebsiteIcon } from './WebsiteIcon'
+} from '@/lib/websites/pinned-websites'
+import { WebsiteIcon } from '@/components/plugins/pages/WebsiteIcon'
 import { WebsiteSignInGuide } from './WebsiteSignInGuide'
 
 function WebsiteTitle({ site }: { site: PinnedWebsite }): React.JSX.Element {
   const t = useTranslate()
-  const railVisible = useAppStore(selectAppRailVisible)
+  const railVisible = useAppStoreFields(['settings', 'appRailIntroStage'], selectAppRailVisible)
   const close = t('common.close', 'Close')
   return (
     <div className="flex min-w-0 shrink-0 items-center gap-2 pr-1.5 pl-1">

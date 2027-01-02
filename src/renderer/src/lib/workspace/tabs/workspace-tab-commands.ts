@@ -1,4 +1,4 @@
-import { pageKeyOfWebsiteBrowser } from '@/components/websites/pinned-website-store'
+import { pageKeyOfWebsiteBrowser } from '@/store/pinned-website-browsers'
 import { selectOpenPluginPage } from '@/store/open-plugin-page'
 import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import type { KeybindingContext } from '../../../../../shared/keybindings/types'

@@ -18,7 +18,7 @@ import {
 } from '@/components/plugins/pages/PluginPageMenu'
 import { pluginPageLayout } from '@/components/plugins/pages/plugin-page-arrangement'
 import { startPluginPageDrag } from '@/components/plugins/pages/plugin-page-drag'
-import { PinWebsiteMenuItem } from '@/components/websites/PinWebsiteMenuItem'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
   canPinWebsites,
   focusPluginPageIcon,

@@ -13,7 +13,7 @@ import {
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
 import { AUTO_REPO_COLORS } from '#shared/repository/appearance/repo-badge-color'
-import { WebsiteIcon } from './WebsiteIcon'
+import { WebsiteIcon } from '@/components/plugins/pages/WebsiteIcon'
 
 const SUGGESTION_LIMIT = 4
 

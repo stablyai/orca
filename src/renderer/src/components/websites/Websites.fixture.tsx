@@ -6,7 +6,7 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { PinnedWebsite } from '#shared/browser/pinned-websites'
 import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import { openWebsiteDialog } from './pinned-website-store'
+import { openWebsiteDialog } from '@/lib/websites/pinned-websites'
 import { WebsiteSignInGuide } from './WebsiteSignInGuide'
 import WebsiteDialog from './WebsiteDialog'
 

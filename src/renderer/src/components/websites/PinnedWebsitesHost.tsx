@@ -8,11 +8,8 @@ import {
   isWebsitePageKey,
   websiteIdOfPageKey
 } from '#shared/browser/pinned-websites'
-import {
-  ensureWebsiteBrowser,
-  useWebsiteDialogStore,
-  websiteIdOfBrowser
-} from './pinned-website-store'
+import { useWebsiteDialogStore } from '@/lib/websites/pinned-websites'
+import { ensureWebsiteBrowser, websiteIdOfBrowser } from '@/store/pinned-website-browsers'
 
 const WebsiteView = lazyWithRetry(() => import('./WebsiteView'), { reloadKey: 'website-view' })
 const WebsiteDialog = lazyWithRetry(() => import('./WebsiteDialog'), {

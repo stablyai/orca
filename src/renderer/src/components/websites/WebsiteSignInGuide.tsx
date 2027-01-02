@@ -15,7 +15,7 @@ import {
   parsePinnedWebsiteAddress,
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
-import { savePinnedWebsiteChange } from './pinned-website-store'
+import { savePinnedWebsiteChange } from '@/lib/websites/pinned-websites'
 
 /** Shown once per site, until answered: how to be signed in here, by import or on the page itself. */
 export function WebsiteSignInGuide({

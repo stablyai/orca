@@ -1,4 +1,4 @@
-import { loadWebLinkPreview } from '@/components/native-chat/links/previews/native-chat-web-link-preview'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   MAX_PINNED_WEBSITE_NAME_LENGTH,
   pinnedWebsiteIconUrl
@@ -47,7 +47,15 @@ export async function savableWebsiteIcon(iconUrl: string | null): Promise<string
 
 /** What the site says about itself, through the link preview: no cookies, and never a private address. */
 export async function loadPinnedWebsiteIdentity(url: string): Promise<PinnedWebsiteIdentity> {
-  const preview = await loadWebLinkPreview(url, null).catch(() => null)
+  const preview = await callRuntimeRpc(
+    { kind: 'local' },
+    'linkPreview.get',
+    { url },
+    { timeoutMs: 15_000 }
+  ).then(
+    (result) => (result.kind === 'page' ? result.preview : null),
+    () => null
+  )
   return {
     reached: preview !== null,
     name: preview?.siteName?.trim().slice(0, MAX_PINNED_WEBSITE_NAME_LENGTH) || null,

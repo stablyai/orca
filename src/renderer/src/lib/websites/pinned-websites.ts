@@ -2,23 +2,20 @@ import { create } from 'zustand'
 import { toast } from 'sonner'
 import {
   MAX_PINNED_WEBSITES,
-  PINNED_WEBSITES_OWNER_ID,
   websitePageKey,
-  type PinnedWebsite,
-  type WebsitePageKey
+  type PinnedWebsite
 } from '#shared/browser/pinned-websites'
-import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectOpenPluginPage } from '@/store/open-plugin-page'
-import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import {
-  buildBrowserPage,
-  buildWorkspaceFromPage
-} from '@/store/slices/browser/pages/browser-page-records'
+  closeWebsiteBrowser,
+  websiteBrowserId,
+  websiteBrowserPage
+} from '@/store/pinned-website-browsers'
 
 const NO_WEBSITES: readonly PinnedWebsite[] = []
 
@@ -28,76 +25,8 @@ export const readPinnedWebsites = (): readonly PinnedWebsite[] =>
 const savePinnedWebsites = (pinnedWebsites: PinnedWebsite[]): Promise<void> =>
   appStoreActions.updateSettingsOrThrow({ pinnedWebsites })
 
-// --- Each site's browser. It lives as long as the window: leaving the page only hides it. ---
-
-const browserIdOf = (websiteId: string): string => `website-${websiteId}`
-
-export const websiteIdOfBrowser = (browser: Pick<BrowserWorkspace, 'id'>): string =>
-  browser.id.slice(browserIdOf('').length)
-
-export const pageKeyOfWebsiteBrowser = (target: {
-  browserWorkspaceId?: string
-}): WebsitePageKey | null =>
-  target.browserWorkspaceId
-    ? websitePageKey(websiteIdOfBrowser({ id: target.browserWorkspaceId }))
-    : null
-
-const browserPageOf = (websiteId: string) =>
-  useAppStore.getState().browserPagesByWorkspace[browserIdOf(websiteId)]?.[0]
-
-export function ensureWebsiteBrowser(site: PinnedWebsite): void {
-  const id = browserIdOf(site.id)
-  useAppStore.setState((state) => {
-    const browsers = state.browserTabsByWorktree[PINNED_WEBSITES_OWNER_ID] ?? []
-    if (browsers.some((browser) => browser.id === id)) {
-      return state
-    }
-    // Null keeps it on this computer, whichever server the window works on.
-    const page = buildBrowserPage(
-      id,
-      PINNED_WEBSITES_OWNER_ID,
-      site.url,
-      site.name,
-      null,
-      createNonSecureContextUuid()
-    )
-    const browser = buildWorkspaceFromPage(
-      id,
-      PINNED_WEBSITES_OWNER_ID,
-      page,
-      [page.id],
-      site.profileId
-    )
-    return {
-      browserTabsByWorktree: {
-        ...state.browserTabsByWorktree,
-        [PINNED_WEBSITES_OWNER_ID]: [...browsers, browser]
-      },
-      browserPagesByWorkspace: { ...state.browserPagesByWorkspace, [id]: [page] }
-    }
-  })
-}
-
-function closeWebsiteBrowser(websiteId: string): void {
-  const id = browserIdOf(websiteId)
-  destroyWorkspaceWebviews(useAppStore.getState().browserPagesByWorkspace, id)
-  useAppStore.setState((state) => {
-    const { [id]: _closed, ...browserPagesByWorkspace } = state.browserPagesByWorkspace
-    void _closed
-    return {
-      browserTabsByWorktree: {
-        ...state.browserTabsByWorktree,
-        [PINNED_WEBSITES_OWNER_ID]: (
-          state.browserTabsByWorktree[PINNED_WEBSITES_OWNER_ID] ?? []
-        ).filter((browser) => browser.id !== id)
-      },
-      browserPagesByWorkspace
-    }
-  })
-}
-
 export function reloadWebsite(websiteId: string): void {
-  const page = browserPageOf(websiteId)
+  const page = websiteBrowserPage(websiteId)
   try {
     webviewRegistry.get(page?.id ?? '')?.reload()
   } catch {
@@ -106,7 +35,7 @@ export function reloadWebsite(websiteId: string): void {
 }
 
 export function showPinnedAddress(site: PinnedWebsite): void {
-  const page = browserPageOf(site.id)
+  const page = websiteBrowserPage(site.id)
   if (page) {
     appStoreActions.setBrowserPageUrl(page.id, site.url)
   }
@@ -140,11 +69,11 @@ export async function updatePinnedWebsite(
   await savePinnedWebsites(
     readPinnedWebsites().map((site) => (site.id === websiteId ? { ...site, ...patch } : site))
   )
-  if (after.profileId !== before.profileId && browserPageOf(websiteId)) {
-    appStoreActions.switchBrowserTabProfile(browserIdOf(websiteId), after.profileId)
+  if (after.profileId !== before.profileId && websiteBrowserPage(websiteId)) {
+    appStoreActions.switchBrowserTabProfile(websiteBrowserId(websiteId), after.profileId)
   }
   // "Pin this page instead" saves the address already on screen.
-  if (after.url !== before.url && browserPageOf(websiteId)?.url !== after.url) {
+  if (after.url !== before.url && websiteBrowserPage(websiteId)?.url !== after.url) {
     showPinnedAddress(after)
   }
 }

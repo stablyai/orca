@@ -1,9 +1,9 @@
 import React from 'react'
 import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
-import { WebsiteIcon } from '@/components/websites/WebsiteIcon'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 
 import type { SidebarPage } from './plugin-pages'
+import { WebsiteIcon } from './WebsiteIcon'
 
 export const PLUGIN_PAGE_DRAG_CLASSES =
   'touch-none data-dragging:z-10 data-dragging:bg-popover data-dragging:text-foreground data-dragging:shadow-md'
