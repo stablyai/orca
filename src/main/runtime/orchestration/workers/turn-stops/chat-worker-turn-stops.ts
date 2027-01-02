@@ -38,7 +38,10 @@ type ChatStop = {
   promptId?: string
 }
 
-/** Reads a chat's full last assistant message; falls back to undefined on failure or non-assistant tail. */
+// Tool calls can follow a worker's last words, such as the command that sends its reply.
+const LAST_MESSAGE_READ_ENTRIES = 50
+
+/** A chat's whole last assistant message, unless the read fails or a newer message follows it. */
 export async function readChatWorkerLastMessage(
   sessionId: string,
   read?: WorkerTurnStopReportDeps['readChatLastMessage']
@@ -47,8 +50,11 @@ export async function readChatWorkerLastMessage(
     if (read) {
       return (await read(sessionId))?.trim() || undefined
     }
-    const page = await getStructuredAgentSessionHost()?.reads.agentReadPage(sessionId, 1)
-    const last = page?.entries.at(-1)
+    const page = await getStructuredAgentSessionHost()?.reads.agentReadPage(
+      sessionId,
+      LAST_MESSAGE_READ_ENTRIES
+    )
+    const last = page?.entries.findLast((entry) => entry.kind === 'message')
     return last?.kind === 'message' && last.role === 'assistant'
       ? last.text.trim() || undefined
       : undefined

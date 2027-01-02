@@ -90,6 +90,9 @@ export class WorkerBackgroundWaits {
     // A held turn's row is always working: a resting pane reads nothing unless it was waiting.
     const phase = change.kind === 'moved' ? change.to : change.phase
     this.fallbacks.observePhase(change.paneKey, phase)
+    if (phase !== 'done') {
+      this.chatLastMessages.delete(change.paneKey)
+    }
     if (phase !== 'working' && !this.waitingSince.has(change.paneKey)) {
       return
     }
@@ -302,7 +305,6 @@ export class WorkerBackgroundWaits {
       this.fallbacks.handleChatWaitEnded(paneKey, row, { since, commands })
       return
     }
-    this.chatLastMessages.delete(paneKey)
     // Its lead took a turn again (a finished task woke it, or mail did): the wait is over. A rest,
     // a prompt or an exit is the other edges' own news.
     if (row?.state === 'working' && row.mainAgent?.state !== 'done') {

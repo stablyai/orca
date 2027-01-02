@@ -541,6 +541,44 @@ it('reports a chat turn end with its whole last message after a reply, once per 
   expect(worker.escalations()).toHaveLength(2)
 })
 
+it('sends the last message whole when a tool call follows it, and never part of a dispatch capability at the cut', async () => {
+  const worker = await startWorker()
+  const finishTurn = async (turn: string, text: string) => {
+    await worker.apply({ type: 'turn.open', turn, at: worker.now() })
+    await worker.apply({
+      type: 'item.close',
+      item: `msg_${turn}`,
+      join: { turn },
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+    })
+    await worker.apply({
+      type: 'item.close',
+      item: `tool_${turn}`,
+      join: { turn },
+      body: { kind: 'tool-call', name: 'Bash', state: 'completed', input: {} }
+    })
+    await worker.apply({
+      type: 'turn.end',
+      turn,
+      state: 'completed',
+      outcome: 'success',
+      at: worker.now()
+    })
+    await worker.host.reads.agentReadPage(SESSION, 1)
+    await worker.advance(2 * SECOND)
+  }
+  const capability = `dcap_${'k'.repeat(40)}`
+  const answer = `${'alpha beta '.repeat(1_090)}${capability} and more words after it`
+  expect(answer.indexOf(capability)).toBeLessThan(12_000)
+  expect(answer.indexOf(capability) + capability.length).toBeGreaterThan(12_000)
+
+  await finishTurn('t1', answer)
+
+  const [notice] = worker.escalations()
+  expect(notice?.body).toContain('alpha beta '.repeat(1_090).trim())
+  expect(notice?.body).not.toContain('dcap_')
+})
+
 it('still sends the chat notice with the preview when reading the last message fails, and keeps terminal workers as on main', async () => {
   const { db, run, deps } = openDispatch()
   const clock = createClock()

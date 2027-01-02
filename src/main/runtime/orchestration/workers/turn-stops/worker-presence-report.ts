@@ -25,6 +25,7 @@ import {
 } from './worker-turn-stop-report'
 import { awaitsAPerson, isWorkerGone, isWorkerStartRest } from './worker-turn-stop-wording'
 import { startOutcomeReportIdFor } from './start-outcome-report'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
@@ -276,7 +277,11 @@ function storedReport(report: RestReport, legacy: Omit<StoredRest, keyof RestRep
     ...report,
     lastOutput: lastOutput
       ? chatFinish
-        ? sliceAtCodeUnitLimit(lastOutput, STORED_CHAT_OUTPUT_MAX_CHARS + 1)
+        ? // Masked before the cut: half a capability no longer reads as one.
+          sliceAtCodeUnitLimit(
+            replaceWrappedDispatchCapabilities(lastOutput).value,
+            STORED_CHAT_OUTPUT_MAX_CHARS + 1
+          )
         : sliceTailAtCodeUnitLimit(lastOutput, STORED_OUTPUT_MAX_CHARS)
       : undefined,
     legacyStopKey: legacy.legacyStopKey,
