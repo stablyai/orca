@@ -1,7 +1,10 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { sameAgentStatusTerminalOwner } from '../../../../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { resolveAgentStatusLiveEntryTiming } from './agent-status-live-entry-timing'
-import { resolveAgentStatusLiveEntryMainAgent } from './agent-status-live-entry-main-agent'
+import {
+  resolveAgentStatusLiveEntryMainAgent,
+  resolveAgentStatusLiveEntryPassiveWait
+} from './agent-status-live-entry-main-agent'
 import { resolveAgentStatusLiveEntryStateHistory } from '../../../../../../shared/agent-status/lifecycle/agent-status-live-entry-state-history'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -149,6 +152,11 @@ export function buildAgentStatusLiveEntry(
   const entry: AgentStatusEntry = {
     state: payload.state,
     workingMode: payload.workingMode,
+    passiveWaitReason: resolveAgentStatusLiveEntryPassiveWait(
+      existing,
+      payload,
+      identity.agentType
+    ),
     ...(payload.commandOnly ? { commandOnly: true as const } : {}),
     prompt: payload.prompt,
     updatedAt,

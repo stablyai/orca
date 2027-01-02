@@ -159,6 +159,7 @@ export class QuestionAnsweredInference {
                 : restored.claudeTaskWakeupPending
               : undefined,
           ...(restored.workingMode ? { workingMode: restored.workingMode } : {}),
+          ...(restored.passiveWaitReason ? { passiveWaitReason: restored.passiveWaitReason } : {}),
           prompt: payload.prompt,
           agentType: payload.agentType,
           ...(payload.harness ? { harness: payload.harness } : {}),

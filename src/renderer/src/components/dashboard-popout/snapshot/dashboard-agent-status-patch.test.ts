@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
+import type {
+  DashboardCard,
+  DashboardSnapshot
+} from '#shared/agent-status/presentation/dashboard-snapshot'
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 
 const startedAt = 1_800_000_000_000
@@ -47,6 +50,50 @@ it('gives a turn held by a watched background shell no decay deadline', () => {
   expect(monitoring.workingMode).toBe('monitoring')
   expect(monitoring.statusDecaysAt).toBeUndefined()
   expect(patched({}).statusDecaysAt).toBeTypeOf('number')
+})
+
+const RECEIVED_AT = startedAt + 1000
+
+const waiting: DashboardSnapshot = {
+  generatedAt: RECEIVED_AT,
+  cards: [
+    {
+      ...card,
+      workingMode: 'monitoring',
+      passiveWaitReason: 'ci',
+      statusUpdatedAt: RECEIVED_AT
+    }
+  ]
+}
+
+function patchedWait(event: Partial<AgentStatusIpcPayload>): DashboardSnapshot {
+  return patchDashboardSnapshotFromAgentStatus(waiting, {
+    paneKey: card.paneKey,
+    worktreeId: card.worktreeId,
+    connectionId: null,
+    state: 'working',
+    workingMode: 'monitoring',
+    prompt: 'watch ci',
+    agentType: 'claude',
+    receivedAt: RECEIVED_AT,
+    stateStartedAt: startedAt,
+    ...event
+  }).snapshot
+}
+
+it('drops a wait the host ended by restating the row under its old receipt', () => {
+  const [ended] = patchedWait({ evidenceObservedAt: RECEIVED_AT + 500 }).cards
+  expect(ended.passiveWaitReason).toBeUndefined()
+  expect(ended).toMatchObject({ bucket: 'working', statusUpdatedAt: RECEIVED_AT })
+})
+
+it.each<[string, Partial<AgentStatusIpcPayload>]>([
+  ['an older event', { receivedAt: RECEIVED_AT - 1, evidenceObservedAt: RECEIVED_AT + 500 }],
+  ['a same-receipt event with no newer evidence', { evidenceObservedAt: RECEIVED_AT }],
+  ['a same-receipt event from an older host', {}],
+  ['another workspace', { worktreeId: 'wt-2', evidenceObservedAt: RECEIVED_AT + 500 }]
+])('ignores %s', (_kind, event) => {
+  expect(patchedWait(event)).toBe(waiting)
 })
 
 it('drops stale task, user message, and reply on an OMP session boundary', () => {

@@ -5,6 +5,7 @@ import {
 } from '#shared/agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { terminalStatusPayloadMatchesHook } from '#shared/agent-status/lifecycle/agent-terminal-status-equivalence'
+import { carryPassiveWaitReason } from '#shared/agent-status/lifecycle/passive-wait-carry'
 import { isClaudeApprovalHookRetired } from '../program-status/claude-approval-hook-state'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 
@@ -168,11 +169,14 @@ export function repeatedRow(
     : undefined
 }
 
-/** What the row keeps that no terminal report carries: its provider session, main agent and input box reading. */
-export function preservedRowIdentity({ payload, previous, newRun }: TerminalReport): {
+/** What the row keeps that no terminal report carries: its provider session, main agent, input box reading and wait. */
+export function preservedRowIdentity(
+  { payload, previous, newRun }: TerminalReport,
+  /** The event lifted a restarted agent's fence, so the row's wait is not its own. */
+  restarted: boolean
+): {
   providerSession: EnrichedAgentHookEventPayload['providerSession']
-  mainAgent: ParsedAgentStatusPayload['mainAgent']
-  composerDraft: boolean | undefined
+  payload: ParsedAgentStatusPayload
 } {
   // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
   const claimedAgentType =
@@ -197,5 +201,20 @@ export function preservedRowIdentity({ payload, previous, newRun }: TerminalRepo
       : undefined)
   // Pi reports its input box only when it changes, so losing the reading here would lose it for good.
   const composerDraft = sameAgent && !newRun ? previous?.payload.composerDraft : undefined
-  return { providerSession, mainAgent, composerDraft }
+  const passiveWaitReason =
+    previous && !newRun && !restarted
+      ? carryPassiveWaitReason(
+          { ...previous.payload, restoredUnconfirmed: previous.restoredUnconfirmed },
+          payload
+        )
+      : undefined
+  return {
+    providerSession,
+    payload: {
+      ...payload,
+      ...(mainAgent ? { mainAgent } : {}),
+      ...(composerDraft === undefined ? {} : { composerDraft }),
+      ...(passiveWaitReason ? { passiveWaitReason } : {})
+    }
+  }
 }

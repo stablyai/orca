@@ -100,7 +100,12 @@ export function claudeWaitKeptByHook(
   if (payload.state !== 'working') {
     return undefined
   }
-  const { workingMode: _mode, permissionSettled: _settled, ...progress } = payload
+  const {
+    workingMode: _mode,
+    passiveWaitReason: _reason,
+    permissionSettled: _settled,
+    ...progress
+  } = payload
   return {
     ...progress,
     state: 'waiting',

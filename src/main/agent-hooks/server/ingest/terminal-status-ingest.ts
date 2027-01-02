@@ -26,6 +26,7 @@ import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusSubscribers } from '../rows/status-subscribers'
 import type { TerminalEvidenceRefresh } from '../rows/terminal-evidence-refresh'
 import type { TerminalHandlePanes } from '../rows/terminal-handle-panes'
+import { noteTerminalTurnDuringWait, rowWithEndedWait } from '../turns/ended-passive-wait'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { AgentStatusApplier } from './agent-status-applier'
 import { trackEmptyPaneKeyHook } from './empty-pane-key-telemetry'
@@ -105,6 +106,10 @@ export class TerminalStatusIngest {
       }
       if (hookOwnsAgent && previous) {
         this.parts.interrupts.settleClaudePromptBlocked(previous)
+        const ended = rowWithEndedWait(this.parts.rows.state, previous, payload, workingSince)
+        if (ended) {
+          this.parts.refresh.refresh(ended, previous, { restatesHookRow: true })
+        }
       }
       return
     }
@@ -117,7 +122,8 @@ export class TerminalStatusIngest {
       })
       return
     }
-    this.apply(report)
+    noteTerminalTurnDuringWait(this.parts.rows.state, previous, payload, workingSince)
+    this.apply(report, admission.restarted)
   }
 
   /** The pane an event speaks for; undefined when it names none this host files rows under. */
@@ -166,7 +172,7 @@ export class TerminalStatusIngest {
   private admit(
     { paneKey, connectionId, worktreeId }: PaneAddress,
     event: TerminalStatusEvent
-  ): { hearsProgram: boolean } | undefined {
+  ): { hearsProgram: boolean; restarted: boolean } | undefined {
     const newRun = startsNewRun(event)
     const retained = this.parts.retainedLaunches.isFenced(paneKey)
       ? {
@@ -194,7 +200,7 @@ export class TerminalStatusIngest {
     if (disposition === 'restart') {
       this.parts.observations.rebind(paneKey)
     }
-    return { hearsProgram }
+    return { hearsProgram, restarted: disposition === 'restart' }
   }
 
   /** Follows the terminal's handle to the row it reported under before, then picks the row the
@@ -299,9 +305,9 @@ export class TerminalStatusIngest {
     return yields
   }
 
-  private apply(report: TerminalReport): void {
-    const { paneKey, tabId, worktreeId, connectionId, terminalHandle, payload } = report
-    const { providerSession, mainAgent, composerDraft } = preservedRowIdentity(report)
+  private apply(report: TerminalReport, restarted: boolean): void {
+    const { paneKey, tabId, worktreeId, connectionId, terminalHandle } = report
+    const { providerSession, payload } = preservedRowIdentity(report, restarted)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.parts.applier.apply(
       {
@@ -311,11 +317,7 @@ export class TerminalStatusIngest {
         connectionId,
         ...(providerSession ? { providerSession, launchToken: report.previous?.launchToken } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
-        payload: {
-          ...payload,
-          ...(mainAgent ? { mainAgent } : {}),
-          ...(composerDraft === undefined ? {} : { composerDraft })
-        }
+        payload
       },
       {
         origin: report.event.origin ?? 'osc',
