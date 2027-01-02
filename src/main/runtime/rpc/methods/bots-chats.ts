@@ -14,7 +14,11 @@ import { chatsOfMembersTurn } from './bots/access/member-turn'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { BOT_CHATS_SHARE_METHOD } from './bots/chats/chat-share'
-import { botShareScopeOf, botShareSeesChat } from '../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  botShareSeesChat,
+  readsAllChats
+} from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
@@ -36,7 +40,7 @@ const BOT_CHATS_METHOD = defineMethod({
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     const sees = scope
-      ? scope.member && ((chat: BotChatRow) => botShareSeesChat(runtime, scope, chat.id))
+      ? !readsAllChats(scope) && ((chat: BotChatRow) => botShareSeesChat(runtime, scope, chat.id))
       : // What the bot runs itself; the owner's window sees them all, whoever wrote last.
         context.pairedDeviceId === undefined &&
         isAgentRpcCaller(resolveRpcCallerIdentity(context)) &&
