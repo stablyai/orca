@@ -99,6 +99,8 @@ export type BotControllerDependencies = {
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays: its chats can be used here again. */
   unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** The bot stays after all: its chats take what they held. */
+  releaseHeldMail?: (botId: string) => void
   /** Installs a chat of a bot that moved here from its kept file. */
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */

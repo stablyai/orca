@@ -1140,7 +1140,11 @@
       "switchAccount": "Trocar conta",
       "accounts": "Contas",
       "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente.",
-      "metaReset": "Limite redefinido",
+      "sessionHasReset": "{{agent}}: limite da sessão redefinido",
+      "weeklyHasReset": "{{agent}}: limite semanal redefinido",
+      "weeklyModelHasReset": "{{agent}}: limite semanal do modelo redefinido",
+      "creditsHasReset": "{{agent}}: limite de uso extra redefinido",
+      "limitHasReset": "{{agent}}: limite redefinido",
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automaticamente",
@@ -1315,7 +1319,9 @@
     },
     "selectionQuote": {
       "action": "Citar",
-      "hint": "Adiciona o texto selecionado à mensagem como citação"
+      "hint": "Adiciona o texto selecionado à mensagem como citação",
+      "reply": "Responder",
+      "replyHint": "Cita o texto selecionado na mensagem e abre o teclado"
     },
     "botCards": {
       "step": {
@@ -2302,7 +2308,7 @@
       "checkingCompatibility": "Verificando o computador"
     },
     "hostRouteNoticeBanner": {
-      "dismissNotice": "Descartar aviso"
+      "dismissNotice": "Dispensar aviso"
     },
     "htmlPreview": {
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
@@ -3404,7 +3410,7 @@
   },
   "home": {
     "appUpdateCard": {
-      "dismissAccessibilityLabel": "Descartar atualização do Orca {{version}}",
+      "dismissAccessibilityLabel": "Dispensar atualização do Orca {{version}}",
       "title": "Orca {{version}} está disponível",
       "updateAccessibilityLabel": "Orca {{version}} está disponível, toque para atualizar",
       "update": "Atualizar"
@@ -5284,7 +5290,7 @@
       "historyUnusable": "Não foi possível carregar este chat.",
       "hostReconciling": "O Orca ainda está verificando este chat após reiniciar.",
       "messageNotSaved": "Não foi possível salvar sua mensagem.",
-      "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
+      "messageTooLarge": "Mensagem longa demais.",
       "messagesUnsettled": "Uma mensagem enviada anteriormente ainda não foi confirmada.",
       "notAvailable": "Isto não está disponível neste chat.",
       "notDoneAnswer": "Sua resposta não foi enviada.",
@@ -5318,7 +5324,7 @@
       "savedByNewerOrca": "Os chats foram salvos por uma versão mais recente do Orca.",
       "sendOutcomeLost": "O Orca não conseguiu confirmar que sua mensagem chegou ao agente. Verifique o chat e envie-a novamente, se necessário.",
       "settleEarlierMessage": "Aguarde o envio da sua mensagem anterior ou tente enviá-la novamente.",
-      "shortenMessage": "Encurte ou divida a mensagem e envie novamente.",
+      "shortenMessage": "Encurte-a ou divida-a.",
       "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
       "startNewChat": "Inicie um novo chat para continuar.",
       "terminalAgentHoldsChat": "Este chat ainda está aberto em um agente no terminal.",

@@ -172,6 +172,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
           enabled() && runtime.parts.bots.records.enabled()
             ? store.getBots().find((b) => b.id === binding.botId)
             : undefined,
+        turnsAway: (botId) => runtime.parts.bots.records.departures.turnsAway(botId),
         journal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
       })
       runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })

@@ -1053,7 +1053,11 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "metaReset": "Sıfırlandı",
+      "sessionHasReset": "{{agent}} oturum sınırı sıfırlandı",
+      "weeklyHasReset": "{{agent}} haftalık sınırı sıfırlandı",
+      "weeklyModelHasReset": "{{agent}} haftalık model sınırı sıfırlandı",
+      "creditsHasReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+      "limitHasReset": "{{agent}} sınırı sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
@@ -1180,7 +1184,9 @@
     },
     "selectionQuote": {
       "action": "Alıntıla",
-      "hint": "Seçili metni mesaja alıntı olarak ekler"
+      "hint": "Seçili metni mesaja alıntı olarak ekler",
+      "reply": "Yanıtla",
+      "replyHint": "Seçili metni mesajda alıntılar ve klavyeyi açar"
     },
     "messageTime": {
       "today": "Bugün {{time}}",
@@ -5085,7 +5091,7 @@
       "historyUnusable": "Bu sohbet yüklenemiyor.",
       "hostReconciling": "Orca yeniden başlatma sonrasında bu sohbeti hâlâ kontrol ediyor.",
       "messageNotSaved": "Mesajınız kaydedilemedi.",
-      "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
+      "messageTooLarge": "Mesaj çok uzun.",
       "messagesUnsettled": "Daha önce gönderdiğiniz bir mesajın iletildiği henüz doğrulanmadı.",
       "notAvailable": "Bu özellik bu sohbette kullanılamıyor.",
       "notDoneAnswer": "Yanıtınız gönderilemedi.",
@@ -5119,7 +5125,7 @@
       "savedByNewerOrca": "Sohbetler daha yeni bir Orca sürümüyle kaydedildi.",
       "sendOutcomeLost": "Orca mesajınızın ajana ulaştığını doğrulayamadı. Sohbeti kontrol edip gerekirse yeniden gönderin.",
       "settleEarlierMessage": "Önceki mesajınızın iletilmesini bekleyin veya yeniden deneyin.",
-      "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
+      "shortenMessage": "Kısaltın veya bölün.",
       "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
       "startNewChat": "Devam etmek için yeni bir sohbet başlatın.",
       "terminalAgentHoldsChat": "Bu sohbet bir terminal ajanında hâlâ açık.",

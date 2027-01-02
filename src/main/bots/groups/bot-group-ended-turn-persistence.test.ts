@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -101,6 +102,7 @@ function openRuntime() {
       bots: {
         notifyBotGroupsChanged: changed,
         records: {
+          departures: NO_MOVING_BOTS,
           assertEnabled: () => {},
           list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }]
         }
