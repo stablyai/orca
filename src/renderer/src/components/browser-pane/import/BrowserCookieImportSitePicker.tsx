@@ -101,25 +101,14 @@ export function BrowserCookieImportSitePicker({
   ])
 
   const chosen = useMemo(() => new Set(scope.mode === 'chosen' ? scope.sites : []), [scope])
-  const foldedSites = useMemo(
-    () =>
-      list.status === 'ready'
-        ? list.sites.map((entry) => ({ entry, search: foldSearchText(entry.site) }))
-        : [],
-    [list]
-  )
-  const searchWords = useMemo(() => toSearchWords(query), [query])
-  const matching = useMemo(
-    () =>
-      searchWords.length > 0
-        ? foldedSites
-            .filter((row) =>
-              searchWords.every((word) => includesComposedSearchText(row.search, word))
-            )
-            .map((row) => row.entry)
-        : foldedSites.map((row) => row.entry),
-    [foldedSites, searchWords]
-  )
+  const searchWords = toSearchWords(query)
+  const matching =
+    list.status === 'ready'
+      ? list.sites.filter((entry) => {
+          const site = foldSearchText(entry.site)
+          return searchWords.every((word) => includesComposedSearchText(site, word))
+        })
+      : []
   const firstRows = matching.slice(0, MAX_LISTED_SITES)
   // A tick past the row limit stays listed, so every chosen site can be seen and unticked.
   const visible = [
