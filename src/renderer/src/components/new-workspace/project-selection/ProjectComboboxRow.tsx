@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox'
 import React from 'react'
 import { Check, FolderOpen, MessageCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -208,5 +209,55 @@ export function ChatOption({
       {shortcut}
       {current ? <Check className="size-3.5" /> : null}
     </div>
+  )
+}
+
+export type ProjectMenuTrigger = {
+  label: string
+  searchHint: React.ReactNode
+  shortcut: (id: string | null) => React.ReactNode
+  recentIds?: readonly string[]
+  sidebarOrder?: readonly NewWorkspaceProjectOption[]
+  onFollowSidebarChange?: (checked: boolean) => void
+  onChat?: () => void
+  chatSelected: boolean
+}
+
+export function ProjectOrderCheckbox({
+  buttonRef,
+  checked,
+  onChange,
+  inputRef,
+  triggerRef,
+  close
+}: {
+  buttonRef: React.Ref<HTMLButtonElement>
+  checked: boolean
+  onChange: (checked: boolean) => void
+  inputRef: React.RefObject<HTMLInputElement | null>
+  triggerRef: React.RefObject<HTMLButtonElement | null>
+  close: () => void
+}) {
+  const t = useTranslate()
+  return (
+    <label className="flex h-9 shrink-0 cursor-pointer items-center gap-2 border-t border-border px-4 text-[13px]">
+      <Checkbox
+        ref={buttonRef}
+        checked={checked}
+        onCheckedChange={(checked) => onChange(checked === true)}
+        onKeyDown={(event) => {
+          if (event.key === 'Tab' && event.shiftKey) {
+            event.preventDefault()
+            event.stopPropagation()
+            inputRef.current?.focus()
+          } else if (event.key === 'Tab' || event.key === 'Escape') {
+            event.stopPropagation()
+            close()
+            triggerRef.current?.focus()
+          }
+        }}
+      />
+      {t('startPage.followSidebarProjectOrder', 'Follow sidebar project order')}
+    </label>
   )
 }

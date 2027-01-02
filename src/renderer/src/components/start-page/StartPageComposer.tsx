@@ -1,3 +1,4 @@
+import { projectShortcutLimit } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { createRef, useId, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { ArrowUp, LoaderCircle } from 'lucide-react'
@@ -195,12 +196,13 @@ export function StartPageComposer({
     contact && !task.hasTask
       ? t('startPage.openAgent', 'Open {{agent}}', { agent: contact.name })
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
+  const projectCount = props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0)
   const { choices: contactChoices, picture } = useStartPageContactPicker({
     contacts,
     contact,
     draftScopeKey,
     noProject: props.noProject,
-    projectCount: props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0),
+    projectCount: Math.min(projectCount, projectShortcutLimit(props.projectChips?.followSidebar)),
     disabled: busy || Boolean(disabledReason || props.projectLocked)
   })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {

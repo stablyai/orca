@@ -1,8 +1,15 @@
+import { useCallback } from 'react'
+import { RECENT_PROJECT_LIMIT } from '@/lib/workspace/creation/start-page-project-shortcut'
 import type { Worktree } from '#shared/worktree/types'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX } from '@/lib/workspace/creation/new-workspace-project-options'
+import {
+  NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX,
+  type NewWorkspaceProjectOption
+} from '@/lib/workspace/creation/new-workspace-project-options'
+import { projectComboboxSections } from './project-combobox-matching'
+import type { ProjectMenuTrigger } from './ProjectComboboxRow'
 
 const newestByRows = new WeakMap<readonly Worktree[], Map<string, number>>()
 function newestInRepo(worktrees: readonly Worktree[]) {
@@ -57,11 +64,32 @@ function recentProjectIds(catalog: Catalog): string[] {
 }
 
 const empty: string[] = []
-export function useRecentProjectIds(open: boolean): string[] {
+function useRecentProjectIds(open: boolean): string[] {
   return useAppStoreFieldsWhen(
     open,
     ['worktreesByRepo'],
     useShallow((state) => recentProjectIds(selectWorktreesByRepo(state))),
     empty
+  )
+}
+
+export function useProjectSections(
+  options: readonly NewWorkspaceProjectOption[],
+  menu?: ProjectMenuTrigger
+) {
+  const searchInMenu = Boolean(menu)
+  const defaultRecentIds = useRecentProjectIds(!searchInMenu)
+  const recentIds = menu?.recentIds ?? defaultRecentIds
+  const sidebarOrder = menu?.sidebarOrder
+  return useCallback(
+    (query: string) =>
+      projectComboboxSections(
+        options,
+        query,
+        recentIds,
+        searchInMenu ? RECENT_PROJECT_LIMIT : undefined,
+        sidebarOrder
+      ),
+    [options, recentIds, searchInMenu, sidebarOrder]
   )
 }

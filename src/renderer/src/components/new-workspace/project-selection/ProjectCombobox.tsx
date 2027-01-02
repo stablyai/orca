@@ -7,17 +7,22 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
-import { START_PAGE_PROJECT_DIGITS } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { getAmbiguousProjectOptionIds, projectComboboxSections } from './project-combobox-matching'
+import { getAmbiguousProjectOptionIds } from './project-combobox-matching'
 import {
   focusCascadedAddProjectMenuFirstItem,
   ProjectComboboxAddProjectOption,
   type ProjectComboboxAddProjectMenu
 } from './ProjectComboboxAddProjectOption'
-import { ChatOption, ProjectOptionMark, ProjectOptionRow } from './ProjectComboboxRow'
+import {
+  type ProjectMenuTrigger,
+  ProjectOrderCheckbox,
+  ChatOption,
+  ProjectOptionMark,
+  ProjectOptionRow
+} from './ProjectComboboxRow'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
-import { useRecentProjectIds } from './use-recent-project-ids'
+import { useProjectSections } from './use-recent-project-ids'
 import { isWithinComboboxRoot, useTypeAheadCombobox } from '../type-ahead/use-type-ahead-combobox'
 import {
   COMBOBOX_FIELD_SHELL,
@@ -30,14 +35,7 @@ type ProjectComboboxProps = {
   onValueChange: (projectId: string) => void
   onValueSelected?: () => void
   openSearchRef?: React.Ref<() => void>
-  menuTrigger?: {
-    label: string
-    searchHint: React.ReactNode
-    shortcut: (id: string | null) => React.ReactNode
-    recentIds?: readonly string[]
-    onChat?: () => void
-    chatSelected: boolean
-  }
+  menuTrigger?: ProjectMenuTrigger
   onAddProject?: () => void
   onManageProjects: () => void
   addProjectMenu?: ProjectComboboxAddProjectMenu
@@ -86,20 +84,8 @@ export default function ProjectCombobox({
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const searchInMenu = Boolean(menuTrigger)
   const onChat = menuTrigger?.onChat
-  const openState = useState(false)
-  // The field's own arrow keys arm a row from the closed list, so its order must already match.
-  const defaultRecentIds = useRecentProjectIds(!searchInMenu)
-  const recentIds = menuTrigger?.recentIds ?? defaultRecentIds
-  const sectionsFor = useCallback(
-    (query: string) =>
-      projectComboboxSections(
-        options,
-        query,
-        recentIds,
-        searchInMenu ? START_PAGE_PROJECT_DIGITS.length : undefined
-      ),
-    [options, recentIds, searchInMenu]
-  )
+  const orderRef = useRef<HTMLButtonElement>(null)
+  const sectionsFor = useProjectSections(options, menuTrigger)
   // Derive keys from the displayed sections: folder grouping changes raw rank order, so keyboard selection must follow what users see.
   const deriveRowKeys = useCallback(
     (query: string): string[] => [
@@ -123,7 +109,9 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(deriveRowKeys, { openState, nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS })
+  } = useTypeAheadCombobox(deriveRowKeys, {
+    nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS
+  })
 
   useImperativeHandle(
     openSearchRef,
@@ -182,6 +170,12 @@ export default function ProjectCombobox({
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>): void => {
       if (event.key === 'Tab' && searchInMenu) {
+        if (!event.shiftKey && orderRef.current) {
+          event.preventDefault()
+          event.stopPropagation()
+          orderRef.current.focus()
+          return
+        }
         // Resume native tab order at the trigger instead of looping in the portaled search.
         event.stopPropagation()
         close()
@@ -512,6 +506,16 @@ export default function ProjectCombobox({
               onFocusSearchInput={() => inputRef.current?.focus()}
             />
           </div>
+          {menuTrigger?.onFollowSidebarChange ? (
+            <ProjectOrderCheckbox
+              buttonRef={orderRef}
+              checked={Boolean(menuTrigger.sidebarOrder)}
+              onChange={menuTrigger.onFollowSidebarChange}
+              inputRef={inputRef}
+              triggerRef={menuTriggerRef}
+              close={close}
+            />
+          ) : null}
         </PopoverContent>
       ) : null}
     </Popover>

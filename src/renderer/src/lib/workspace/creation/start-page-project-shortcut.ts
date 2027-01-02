@@ -7,7 +7,12 @@ import {
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
 
-export const START_PAGE_PROJECT_DIGITS = [1, 2, 3, 4, 5] as const
+export const RECENT_PROJECT_LIMIT = 5
+export const START_PAGE_PROJECT_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
+export function projectShortcutLimit(followSidebar?: boolean): number {
+  return followSidebar ? START_PAGE_PROJECT_DIGITS.length : RECENT_PROJECT_LIMIT
+}
+
 type ProjectDigit = (typeof START_PAGE_PROJECT_DIGITS)[number]
 type NewAction = 'search' | 'chat'
 type PendingAction = NewAction | 'chat-then-search'

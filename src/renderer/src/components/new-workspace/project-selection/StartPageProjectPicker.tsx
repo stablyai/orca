@@ -24,6 +24,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   registerStartPageProjectPicker,
   START_PAGE_PROJECT_DIGITS,
+  projectShortcutLimit,
   type StartPageProjectShortcut
 } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -165,9 +166,10 @@ export function StartPageProjectPicker({
   const shortcuts = useCreateShortcuts()
   const modifiers = useShortcutKeyDetails('workspace.selectByIndex').keys.slice(0, -1)
   const ranked = projects?.ranked.length ? projects.ranked : picker.options
+  const ordered = projects?.followSidebar ? ranked : undefined
   const mac = getShortcutPlatform() === 'darwin'
   // A narrow row can move projects into More without changing their shortcuts.
-  const numbered = ranked.slice(0, START_PAGE_PROJECT_DIGITS.length)
+  const numbered = ranked.slice(0, projectShortcutLimit(projects?.followSidebar))
   const { rowRef, sizerRef, fit } = useFittingProjectCount(
     JSON.stringify([Boolean(onChat), ...numbered.map((option) => option.displayName)])
   )
@@ -349,6 +351,8 @@ export function StartPageProjectPicker({
           openSearchRef={openSearchRef}
           menuTrigger={{
             recentIds: projects?.recentIds,
+            sidebarOrder: ordered,
+            onFollowSidebarChange: projects?.onFollowSidebarChange,
             onChat: onChat ? chat : undefined,
             chatSelected,
             label: moreLabel,

@@ -277,8 +277,21 @@ export function projectComboboxSections(
   options: readonly NewWorkspaceProjectOption[],
   query: string,
   recentIds: readonly string[],
-  recentLimit = RECENT_LIMIT
+  recentLimit = RECENT_LIMIT,
+  sidebarOrder?: readonly NewWorkspaceProjectOption[]
 ): ProjectOptionSection[] {
+  if (sidebarOrder && !query.trim()) {
+    // Keep explicitly selected hidden projects available without assigning them a shortcut.
+    const ids = new Set(sidebarOrder.map((option) => option.id))
+    const rows = [...sidebarOrder, ...options.filter((option) => !ids.has(option.id))]
+    return [
+      {
+        key: 'results',
+        heading: null,
+        items: rows.map((option) => ({ option, score: 0, nameHits: [], detailHits: [] }))
+      }
+    ]
+  }
   return sectionProjectOptions(
     rankProjectOptions(options, query, recentIds),
     query,

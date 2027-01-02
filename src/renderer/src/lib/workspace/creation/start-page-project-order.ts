@@ -18,6 +18,8 @@ import {
 export type StartPageProjects = {
   ranked: readonly NewWorkspaceProjectOption[]
   recentIds: readonly string[]
+  followSidebar?: boolean
+  onFollowSidebarChange?: (checked: boolean) => void
 }
 
 type ProjectHistory = Pick<
