@@ -38,7 +38,9 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
         .filter((b) => b.type === 'text')
         .map((b) => b.text)
         .join('\n\n'),
-      refs.visuals
+      refs.visuals,
+      // A move copies without limits, so nothing named has to stay behind.
+      Infinity
     )
   }
   if (namesFiles(body)) {
