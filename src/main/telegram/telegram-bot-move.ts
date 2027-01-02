@@ -81,9 +81,10 @@ export async function keepTelegramBots(
         if (!host.isLive()) {
           throw new Error(BOT_TELEGRAM_OFF)
         }
-        added.push({ credential, undo: await asItWas(host, telegramBotId, before) })
+        const one = { credential, undo: await asItWas(host, telegramBotId, before) }
+        added.push(one)
         await (state && host.stateStore.restoreBot(telegramBotId, state))
-        await host.credentialStore.saveBot(credential)
+        one.credential = await host.credentialStore.saveBot(credential)
       }
       if (added.length > 0) {
         // In one write: with only some of them, the people of the others would lose the bot.
@@ -108,14 +109,8 @@ export async function keepTelegramBots(
         }
       }
     }
-    for (const credential of named) {
-      // Only now does it listen. Everything is on disk, so what fails here starts with Telegram's next start.
-      await host
-        .attachBot(credential)
-        .catch((error: unknown) =>
-          console.warn('[telegram] a moved bot does not listen yet', error)
-        )
-    }
+    // Only now, and without a write: a Telegram that is switched off right then would delete the sign-in.
+    named.forEach((credential) => host.listenWith(credential))
     return [...kept, ...named.map(({ telegramBotId }) => telegramBotId)]
   })
 }

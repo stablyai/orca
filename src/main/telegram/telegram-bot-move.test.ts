@@ -184,6 +184,19 @@ it('takes no Telegram bot that another bot connects to meanwhile, and leaves no 
   expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID])
 })
 
+// The old computer deletes it once it hears that it was kept here.
+it('keeps the sign-in when Telegram is switched off just as it starts to listen', async () => {
+  const next = await computer('new')
+  const live = vi.spyOn(next.host, 'isLive')
+  const update: typeof next.update = async (botId, edit) => {
+    await next.update(botId, edit)
+    live.mockReturnValueOnce(true).mockReturnValueOnce(true).mockReturnValue(false)
+  }
+  const sent = [{ credential: CREDENTIAL }]
+  expect(await keepTelegramBots(next.host, update, next.bot(), sent)).toEqual([ID])
+  expect(await next.host.credentialStore.getBot(ID)).toMatchObject({ botToken: TOKEN })
+})
+
 // Its token would be on neither computer.
 it('stays on the old computer when the bot has no room for it on the new one', async () => {
   const [old, next] = [await computer('old'), await computer('new')]
