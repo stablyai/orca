@@ -237,7 +237,12 @@ function tableTagGap(gap: string, line: string, text: string): string {
   return gap === '\n' ? `${markEnd}\n${ROW_MARK.test(text) ? '\u200A' : ''}` : markEnd || gap
 }
 
-export function stripMobileMarkdownMarkupTags(value: string): string {
+/** Collects the text that is kept, with a gap where a table tag stood between two cells or rows. */
+function createTableSpacedText(): {
+  append: (text: string) => void
+  openTag: (lowerName: string) => void
+  text: () => string
+} {
   let output = ''
   // Why: reading `output` itself flattens the whole string each time.
   let lastChar = ''
@@ -245,123 +250,121 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
   // Without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
   let gap = ''
   let gapSpace = ''
-  const append = (text: string): void => {
-    if (!text) {
-      return
-    }
-    if (gap && !/[\S\n]/.test(text)) {
-      gapSpace += text
-      return
-    }
-    const added = tableTagGap(gap, line, text) + gapSpace + text
-    gap = gapSpace = ''
-    output += added
-    lastChar = added.at(-1) ?? lastChar
-    const lineStart = added.lastIndexOf('\n') + 1
-    // A lone mark is short, so the start of the line is enough. &nbsp; later becomes a space.
-    line = ((lineStart ? '' : line) + added.slice(lineStart))
-      .replace(/^(?:\s|&nbsp;)+/i, '')
-      .slice(0, 16)
+  return {
+    append: (text) => {
+      if (!text) {
+        return
+      }
+      if (gap && !/[\S\n]/.test(text)) {
+        gapSpace += text
+        return
+      }
+      const added = tableTagGap(gap, line, text) + gapSpace + text
+      gap = gapSpace = ''
+      output += added
+      lastChar = added.at(-1) ?? lastChar
+      const lineStart = added.lastIndexOf('\n') + 1
+      // A lone mark is short, so the start of the line is enough. &nbsp; later becomes a space.
+      line = ((lineStart ? '' : line) + added.slice(lineStart))
+        .replace(/^(?:\s|&nbsp;)+/i, '')
+        .slice(0, 16)
+    },
+    openTag: (lowerName) => {
+      if (/\S/.test(lastChar)) {
+        gap = lowerName === 'tr' ? '\n' : gap || (/^t[dh]$/.test(lowerName) ? ' ' : '')
+      }
+    },
+    text: () => output
   }
-  let cursor = 0
+}
+
+/** Whether `<name…>` is text, such as an address, a comparison, a type or a `<placeholder>`, rather than a tag. */
+function isAngleText(value: string, start: number, nameEnd: number, end: number): boolean {
+  const name = value.slice(start + 1, nameEnd)
+  const suffix = value.slice(nameEnd, end)
+  const followsWord = /\w/.test(value[start - 1] ?? '')
+  const isAutolink =
+    nameEnd < end && /^<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>$/.test(value.slice(start, end + 1))
+  const isComparison =
+    name.length === 1 && suffix.startsWith('=') && followsWord && !/\w/.test(value[start - 2] ?? '')
+  if (isAutolink || isComparison) {
+    return true
+  }
+  if (knownMarkupTagNames.has(name.toLowerCase())) {
+    return false
+  }
+  const isGenericDefault =
+    followsWord &&
+    /^[A-Z][A-Za-z0-9]*$/.test(name) &&
+    (/^\s*=/.test(suffix) || /^\s*(?:extends\b|,)[\s\S]*=/.test(suffix)) &&
+    !/\/\s*$/.test(suffix)
+  // Types such as `Array<string>` and `<T>` pass here too.
+  const isPlaceholder =
+    !name.includes(':') &&
+    (!name.includes('-') || suffix.trim().length === 0) &&
+    isPlaceholderSuffix(value, nameEnd, end)
+  return isGenericDefault || isPlaceholder
+}
+
+/** Whether `<name` with another `<` before its `>` opens a nested type, as in `Map<string, Array<T>>`. */
+function opensNestedGeneric(value: string, start: number, nameEnd: number): boolean {
+  const name = value.slice(start + 1, nameEnd)
+  return (
+    /\w/.test(value[start - 1] ?? '') &&
+    !/[-:]/.test(name) &&
+    !knownMarkupTagNames.has(name.toLowerCase())
+  )
+}
+
+export function stripMobileMarkdownMarkupTags(value: string): string {
+  const kept = createTableSpacedText()
   const closingTagNames = closingMarkupTagNames(value)
+  let cursor = 0
   while (cursor < value.length) {
     const start = value.indexOf('<', cursor)
     if (start === -1) {
-      append(value.slice(cursor))
-      return output
+      kept.append(value.slice(cursor))
+      break
     }
-    append(value.slice(cursor, start))
+    kept.append(value.slice(cursor, start))
 
     const isClosing = value[start + 1] === '/'
     const nameStart = start + (isClosing ? 2 : 1)
     if (!isMarkupNameStart(value[nameStart] ?? '')) {
-      append('<')
+      kept.append('<')
       cursor = start + 1
       continue
     }
-
     let nameEnd = nameStart + 1
     while (isMarkupNameChar(value[nameEnd] ?? '')) {
       nameEnd += 1
     }
+    const lowerName = value.slice(nameStart, nameEnd).toLowerCase()
+    // A name that is closed somewhere is a tag's.
+    const mayBeText = !isClosing && !closingTagNames.has(lowerName)
 
-    const previousChar = value[start - 1]
-    const name = value.slice(nameStart, nameEnd)
-    const lowerName = name.toLowerCase()
     const end = findMobileMarkdownMarkupTagEnd(value, nameEnd)
+    if (end === -2) {
+      kept.append(value.slice(start))
+      break
+    }
     if (end < 0) {
-      if (end === -2) {
-        append(value.slice(start))
-        return output
-      }
       const nestedStart = value.indexOf('<', nameEnd)
-      const isNestedGeneric =
-        Boolean(previousChar && /\w/.test(previousChar)) &&
-        !isClosing &&
-        !/[-:]/.test(name) &&
-        !knownMarkupTagNames.has(lowerName) &&
-        !closingTagNames.has(lowerName)
-      if (isNestedGeneric && nestedStart !== -1) {
-        append(value.slice(start, nestedStart))
+      if (mayBeText && nestedStart !== -1 && opensNestedGeneric(value, start, nameEnd)) {
+        kept.append(value.slice(start, nestedStart))
         cursor = nestedStart
-        continue
+      } else {
+        cursor = nextNestedMarkupCursor(value, start)
       }
-      cursor = nextNestedMarkupCursor(value, start)
       continue
     }
 
-    const suffixStart = value[nameEnd] ?? ''
-    const isKnownMarkup = knownMarkupTagNames.has(lowerName)
-    const canPreserveOpening = !isClosing && !closingTagNames.has(lowerName)
-    const isAutolink =
-      /^<[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*>$/.test(value.slice(start, end + 1)) &&
-      nameEnd < end &&
-      canPreserveOpening
-    const isComparisonAngleText =
-      name.length === 1 &&
-      suffixStart === '=' &&
-      Boolean(previousChar && /\w/.test(previousChar)) &&
-      !/\w/.test(value[start - 2] ?? '') &&
-      canPreserveOpening
-    const isGeneric =
-      Boolean(previousChar && /\w/.test(previousChar)) &&
-      canPreserveOpening &&
-      nameEnd === end &&
-      !/[-:]/.test(name) &&
-      !isKnownMarkup
-    const isTypeParameter =
-      canPreserveOpening && nameEnd === end && /^[A-Z]$/.test(name) && !isKnownMarkup
-    const tagSuffix = value.slice(nameEnd, end)
-    const hasGenericDefault =
-      /^\s*=/.test(tagSuffix) || /^\s*(?:extends\b|,)[\s\S]*=/.test(tagSuffix)
-    const isGenericDefault =
-      Boolean(previousChar && /\w/.test(previousChar)) &&
-      canPreserveOpening &&
-      /^[A-Z][A-Za-z0-9]*$/.test(name) &&
-      !isKnownMarkup &&
-      hasGenericDefault &&
-      !/\/\s*$/.test(tagSuffix)
-    const isUnpairedPlaceholder =
-      canPreserveOpening &&
-      !isKnownMarkup &&
-      isPlaceholderSuffix(value, nameEnd, end) &&
-      (!name.includes('-') || tagSuffix.trim().length === 0) &&
-      !name.includes(':')
-
-    if (
-      isAutolink ||
-      isComparisonAngleText ||
-      isGeneric ||
-      isTypeParameter ||
-      isGenericDefault ||
-      isUnpairedPlaceholder
-    ) {
-      append(value.slice(start, end + 1))
-    } else if (!isClosing && /\S/.test(lastChar)) {
-      gap = lowerName === 'tr' ? '\n' : gap || (/^t[dh]$/.test(lowerName) ? ' ' : '')
+    if (mayBeText && isAngleText(value, start, nameEnd, end)) {
+      kept.append(value.slice(start, end + 1))
+    } else if (!isClosing) {
+      kept.openTag(lowerName)
     }
     cursor = end + 1
   }
-  return output
+  return kept.text()
 }

@@ -93,8 +93,13 @@ function isOrcaDataProject(projectPath: string): boolean {
   )
 }
 
+type ImportableAgentMcpServer = DiscoveredAgentMcpServer & {
+  /** Agents left out of `sources` because all of their copies are switched off. */
+  switchedOff: string[]
+}
+
 type ImportRow = {
-  found: DiscoveredAgentMcpServer
+  found: ImportableAgentMcpServer
   /** The copies Move takes out: those of agents Orca's list reaches. */
   removing: AgentMcpConfigSource[]
   row: AgentMcpServerRow
@@ -119,7 +124,7 @@ const agentsOf = (sources: readonly AgentMcpConfigSource[]): string[] =>
 type MappedPath = { path: string; workspace: ReturnType<WorkspaceForPath> }
 
 function importRow(
-  found: DiscoveredAgentMcpServer,
+  found: ImportableAgentMcpServer,
   mapped: MappedPath[] | null,
   listReaches: AgentMcpReach
 ): ImportRow {
@@ -132,9 +137,12 @@ function importRow(
     removing,
     scope: {
       workspaces: mapped ? { later: false, on: keys, off: [] } : null,
-      agentsOff: agents.filter((agent) =>
-        found.sources.every((source) => source.agent !== agent || source.disabled)
-      )
+      agentsOff: [
+        ...agents.filter((agent) =>
+          found.sources.every((source) => source.agent !== agent || source.disabled)
+        ),
+        ...found.switchedOff
+      ]
     },
     row: {
       key: found.key,
@@ -160,7 +168,7 @@ function importRow(
  */
 async function importRows(
   host: AgentMcpImportHost,
-  found: readonly DiscoveredAgentMcpServer[],
+  found: readonly ImportableAgentMcpServer[],
   removals: boolean | readonly string[] = true
 ): Promise<ImportRow[]> {
   const limits = found.map(limitedTo)
@@ -184,8 +192,22 @@ async function importRows(
   )
 }
 
-const discover = (host: AgentMcpImportHost): Promise<DiscoveredAgentMcpServer[]> =>
-  discoverAgentMcpServers(host.context, host.isOrcaProject)
+const importable = (servers: readonly DiscoveredAgentMcpServer[]): ImportableAgentMcpServer[] =>
+  servers.flatMap((server) => {
+    // Antigravity does not load a switched-off entry, but importing another copy still leaves it off.
+    const sources = server.sources.filter(
+      (source) => source.agent !== 'antigravity' || !source.disabled
+    )
+    if (sources.length === 0) {
+      return []
+    }
+    const shown = new Set(agentsOf(sources))
+    const switchedOff = [...new Set(agentsOf(server.sources))].filter((agent) => !shown.has(agent))
+    return [{ ...server, sources, switchedOff }]
+  })
+
+const discover = async (host: AgentMcpImportHost): Promise<ImportableAgentMcpServer[]> =>
+  importable(await discoverAgentMcpServers(host.context, host.isOrcaProject))
 
 export async function listAgentMcpServers(host: AgentMcpImportHost): Promise<AgentMcpServerRow[]> {
   return (await importRows(host, await discover(host))).map(({ row }) => row)

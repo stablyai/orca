@@ -45,7 +45,8 @@ function readSavedRefusals(
 ) {
   return wanted && launchFence < fence
     ? db
-        .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
+        .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model,
+        json_extract(payload_json,'$.body.failure.cliTooOld.cliVersion') AS version
       FROM journal_items INDEXED BY journal_items_kind
       WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
         AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
@@ -197,6 +198,7 @@ export function readJournalDomainLifecycle(
           }
         }),
       refusedModels: [...refusedModels, ...saved.map((row) => String(row.model))],
+      refusedCliVersion: saved.find((row) => row.version)?.version?.toString(),
       newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }

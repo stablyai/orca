@@ -16,12 +16,15 @@ import {
 } from '../creation/structured-agent-session-gate'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
+import { assertConfinedTeammateImageBlocks } from '../attachments/confined-teammate-attachment-admission'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
+import { pausedBotOfChat } from '../../../../../bots/chats/bot-paused-mail'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
 import {
   desktopBrowserBridgeRequesterPeerKey,
   noteDesktopBrowserBridgeInputRequester
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { requirePersonInteractionCaller } from '../../../callers/require-person-caller'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** A send this host recorded replays its answer in `host.send`; the pending-handoff fence only stops first runs. */
@@ -46,24 +49,38 @@ async function sendReceiptRecorded(
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
   params: Parameters<StructuredAgentSessionHost['send']>[1] & {
-    targetSelection?: { agent: string }
+    targetSelection?: { agent: string; permissionMode?: string }
   },
   context: RpcContext
 ): Promise<RpcResultByMethod['agentSession.send']> {
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }
+  if (params.targetSelection?.permissionMode !== undefined) {
+    requirePersonInteractionCaller(context, 'change agent session permission mode')
+  }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // A pick names the agent the chat will run next, so this client must be able to use it.
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
+  await assertConfinedTeammateImageBlocks(context, params.body.blocks)
   const bot = botOfSession(context.runtime.parts.bots.records, params.envelope.sessionId, host)
   if (
     bot &&
     !(await sendReceiptRecorded(host.deps.store, params.envelope.clientOperationId, context.signal))
   ) {
     requireSessionHandoffComplete(bot, params.envelope.sessionId)
+  }
+  // What a person writes here ends the bot's move, as what comes from outside does.
+  const { departures } = context.runtime.parts.bots.records
+  if (departures.leaving().size > 0) {
+    const leavingBot = pausedBotOfChat(context.runtime, params.envelope.sessionId)
+    void (
+      leavingBot &&
+      departures.leaving().has(leavingBot.id) &&
+      departures.turnsAway(leavingBot.id)
+    )
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)

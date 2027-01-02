@@ -33,6 +33,7 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { isOthersBot } from './bots/others-bot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -77,14 +78,16 @@ export function reportOpenedHomeHandoff(result: RpcResultByMethod['bots.chat.ope
 }
 
 const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>
-  activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false,
-    // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
-    providesInitialSurface: true,
-    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
-  })
+  isOthersBot(bot)
+    ? { refused: { reason: 'workspace-missing', failureNotified: false } }
+    : activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
+        executionHostId: bot.hostId,
+        // Bots are not rows of the workspace list, so there is nothing there to reveal.
+        revealInSidebar: false,
+        // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
+        providesInitialSurface: true,
+        ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
+      })
 
 /** False when the home is not in the catalog (or not reachable) yet. `onNotified`: the activation has
  *  already told the person why. */
@@ -203,6 +206,9 @@ export async function openBotWorkspace(
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+  if (isOthersBot(bot)) {
+    return false
+  }
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {

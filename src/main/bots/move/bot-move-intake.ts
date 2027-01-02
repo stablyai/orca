@@ -41,17 +41,20 @@ export function deliveriesToTake(
   if (leaving.size === 0) {
     return raws
   }
-  // A conversation has no chat yet while its start is in the same poll.
+  // A conversation has no chat yet while its start is in the same poll, or still the one from before.
   const started = new Map<string, string | null | undefined>()
   return raws.filter((raw) => {
     const delivery = ConnectorDelivery.safeParse(raw).data
     const conversation = JSON.stringify(delivery?.conversation)
     const named = delivery && botOfDelivery(bots, delivery)
-    const botId = named === undefined ? started.get(conversation) : named
+    const follows = named === undefined || delivery?.kind === 'send'
+    const botId = follows && started.has(conversation) ? started.get(conversation) : named
     if (delivery?.kind === 'start') {
       started.set(conversation, botId)
     }
-    const waiting = botId === undefined ? [...leaving] : leaving.has(botId ?? '') ? [botId!] : []
+    // One that says no bot waits only for a move, which ends: a bot can wait for its new owner for long.
+    const waiting =
+      botId === undefined ? [...departures.moving()] : leaving.has(botId ?? '') ? [botId!] : []
     waiting.forEach(departures.turnsAway)
     return waiting.length === 0
   })

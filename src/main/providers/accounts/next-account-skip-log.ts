@@ -13,7 +13,13 @@ import type { LoginCheck } from './next-account-sign-in'
 
 export type SkippedAccountCandidate = {
   id: string
-  reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked'
+  reason:
+    | 'paused'
+    | 'notSignedIn'
+    | 'coolingDown'
+    | 'couldNotCheck'
+    | 'historyBlocked'
+    | 'missingModel'
   /** Set on `coolingDown`, whose login has not been checked yet. */
   checkLogin?: LoginCheck
 }

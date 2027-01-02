@@ -11,6 +11,9 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+// An API-key gateway's quota sentence; upgrade advice may follow it.
+const QUOTA_LIMIT =
+  /^You have exceeded the 5-hour usage quota\.(?: It will reset at ([\d-]+) ([\d:]+) ([+-]\d{4}|Z)\b)?/i
 // Inside a CLI 429 wrapper, the remainder must read as a named limit sentence, not prose or throttles.
 const WRAPPED_HIT_LINE =
   /^You(?:'|\u2019)ve hit your (?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?limit(?: ?\u00b7 ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?\u00b7 ?\/(?:usage-credits|upgrade)(?: [^\n\u00b7]+)?)?\.?$/i
@@ -99,17 +102,29 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
     .trim()
     .replace(ALLOWANCE_NOTE, '')
     .trim()
-  return LEGACY_LIMIT.test(candidate) || WRAPPED_HIT_LINE.test(candidate) ? candidate : null
+  return LEGACY_LIMIT.test(candidate) ||
+    WRAPPED_HIT_LINE.test(candidate) ||
+    QUOTA_LIMIT.test(candidate)
+    ? candidate
+    : null
 }
 
-/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+/** The meter a limit line names; null when the text is no such line. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
+  if (QUOTA_LIMIT.test(trimmed)) {
+    return 'five_hour'
+  }
   const hit = HIT_LIMIT.exec(trimmed)?.[1]
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
 function claudeResetAt(text: string, now: number): number | undefined {
+  const quota = QUOTA_LIMIT.exec(text)
+  if (quota) {
+    // No reset in the line parses as NaN.
+    return Date.parse(`${quota[1]}T${quota[2]}${quota[3]}`) || undefined
+  }
   const match = RESET.exec(text)
   if (!match) {
     return undefined

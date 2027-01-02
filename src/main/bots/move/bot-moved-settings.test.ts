@@ -19,7 +19,7 @@ describe('moving a bot translates its Home handoff receipts', () => {
     const moved = settingsHere(
       sentWith('old-home'),
       { 'old-home': 'here-old', 'new-home': 'here-new' },
-      0
+      { events: 0, last: 0 }
     )
     expect(moved.homeHandoffs!.someone).toEqual({
       sessionId: 'here-new',
@@ -30,7 +30,11 @@ describe('moving a bot translates its Home handoff receipts', () => {
   })
 
   it('keeps a receipt whose replaced chat stayed behind, with null instead of an unmapped id', () => {
-    const moved = settingsHere(sentWith('cleared-chat'), { 'new-home': 'here-new' }, 0)
+    const moved = settingsHere(
+      sentWith('cleared-chat'),
+      { 'new-home': 'here-new' },
+      { events: 0, last: 0 }
+    )
     expect(moved.homeHandoffs!.someone).toEqual({
       sessionId: 'here-new',
       replaced: null,

@@ -1398,6 +1398,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "archiveTimeoutKept": "The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.",
       "archiveUnreadable": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
       "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
@@ -3237,6 +3238,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "items": "Items",
       "tabsAndFiles": "Tabs and files",
       "notPaired": "Not paired",
@@ -7039,7 +7042,6 @@
       "deleteFailed": "Something went wrong. Try again.",
       "deleteUnsavedDrafts": "Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.",
       "deleteTitle": "Delete {{name}}?",
-      "deleteDetail": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
       "useWorkers": "Use worker agents",
       "trackTasks": "Track tasks and questions",
@@ -7073,7 +7075,6 @@
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests",
       "onlyYou": "Only you",
-      "deleteDetailNoPath": "Its folder stays on {{host}}, with its soul and memory.",
       "model": "Model",
       "effort": "Effort",
       "backToAgent": "Back to Agent and model",
@@ -7243,6 +7244,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "summary_one": "{{title}}, {{total}} bots, {{attention}} needs you, {{unread}} unread, {{working}} working",
+      "summary_other": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
       "loadingStatus": "Loading bots…",
       "loadingShort": "Loading…",
       "newBot": "New bot",
@@ -7914,6 +7917,8 @@
       "needYou_other": "{{count}} need you",
       "working": "{{count}} working",
       "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "chats": "Chats",
       "files": "Files",
       "backTo": "Back to {{name}}"
@@ -9795,7 +9800,8 @@
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "copiesLeft": "Some chats may still be in {{agents}}."
+      "copiesLeft": "Some chats may still be in {{agents}}.",
+      "botOnly": "This permanently deletes {{name}}. Its chats and files stay."
     },
     "people": {
       "title": "People",
@@ -9806,6 +9812,10 @@
       "invited": "Invited"
     },
     "member": {
+      "sharedBotsNotice": "Shared bots now have permissions. You now see only your own chats. The bot’s owner can give you more access.",
+      "otherChat": "You can’t open this chat",
+      "otherChatAsk": "As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.",
+      "itsOwner": "its owner",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
     }
@@ -10431,7 +10441,8 @@
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       },
       "codex": {

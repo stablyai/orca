@@ -1,3 +1,4 @@
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import { homeHandoff } from '../../../../../bots/workspaces/bot-home-replacement-finalization'
 import { BotChat } from '../../../../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -62,6 +63,9 @@ export const BOT_KICKOFF_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       runtime.parts.bots.records.assertEnabled()
+      if (runtime.parts.bots.records.oldOwners.nameOf(params.botId) !== undefined) {
+        throw new Error(BOT_IS_UNAVAILABLE)
+      }
       const of = callerHomeOf(botShareScopeOf(context))
       const chats = runtimeBotChats(runtime)
       const current = () =>

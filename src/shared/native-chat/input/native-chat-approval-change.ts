@@ -1,3 +1,9 @@
+import { isCommandToolName } from '../tools/native-chat-tool-activity'
+
+export function isCommandApprovalTool(name: string): boolean {
+  return isCommandToolName(name) || name.trim().toLowerCase() === 'shellexec'
+}
+
 type NativeChatApprovalChangeLine = {
   kind: 'add' | 'del'
   text: string
@@ -36,7 +42,16 @@ const OTHER_LABEL = /^(?:add|create|write|delete|remove|move|rename) | -> /
 
 /** The people deciding read this, so anything but one plain edit of one existing file gives null and
  *  the card shows the detail itself. */
-export function readNativeChatApprovalChange(detail: string): NativeChatApprovalChange | null {
+export function readNativeChatApprovalChange(
+  detail: string,
+  approval?: { toolName?: string; isCommand?: boolean }
+): NativeChatApprovalChange | null {
+  if (
+    approval?.isCommand ??
+    (approval?.toolName !== undefined && isCommandApprovalTool(approval.toolName))
+  ) {
+    return null
+  }
   const all = detail.split('\n')
   const first = all.findIndex((line) => HUNK.test(line))
   if (first === -1) {

@@ -10,7 +10,7 @@ import {
   matchLinkDestination,
   matchPlainDestination
 } from './google-docs-markdown-scan'
-import { markdownHardBreaks } from './google-docs-hard-breaks'
+import { markdownHardBreaks, type HardBreak } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
@@ -258,30 +258,41 @@ function frontMatterEndLine(lines: string[]): number {
     : -1
 }
 
-export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  const hardBreaks = await markdownHardBreaks(lines)
-  const frontMatterEnd = frontMatterEndLine(lines)
+/** Follows the lines of a table, which begins at the dashes under its header. */
+function createTableLines() {
+  let inTable = false
+  return {
+    end(): void {
+      inTable = false
+    },
+    next(trimmed: string, above: string | undefined) {
+      const dashRow = inTable && TABLE_DELIMITER.test(trimmed)
+      const delimiter = !inTable && trimmed.includes('-') && startsTable(above, trimmed)
+      if (!dashRow) {
+        inTable = delimiter || (inTable && !TABLE_END.test(trimmed))
+      }
+      const row = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
+      return { inTable, dashRow, delimiter, row }
+    }
+  }
+}
+
+/** The level of an item indented to `column`; `listColumns` then ends with that item. */
+function enterListItem(listColumns: number[], column: number): number {
+  while (listColumns.length > 0 && column < listColumns.at(-1)! + 2) {
+    listColumns.pop()
+  }
+  return listColumns.push(column) - 1
+}
+
+/** Writes the paragraphs. The last one is held until its last line, so a style, link or code span
+ *  can wrap onto the next line; a soft wrap stays `\n` in it until written. */
+function createDocTextWriter(listNumbers: ReturnType<typeof createListNumbers>) {
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
-  // Where the items around the current one are indented, outermost first.
-  const listColumns: number[] = []
-  const listNumbers = createListNumbers()
   let length = 0
-  const fence = createMarkdownFenceTracker()
-  // A fence nested in a list item is indented; its code lines drop that many columns.
-  let fenceIndent = 0
-  // A soft-wrapped line continues the paragraph or list item above it.
-  let open: 'paragraph' | 'item' | false = false
-  let hardBreak: 'spaces' | 'backslash' | undefined
-  // Held until its last line, so a style, link or code span can wrap onto the next line.
-  // A soft wrap stays `\n` in it until written.
-  let pending: { line: string; style: ParagraphStyle } | undefined
-  // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
-  let underlinable = false
-  let inTable = false
-  const quotedLines = createQuotedLines()
+  let held: { line: string; style: ParagraphStyle } | undefined
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? line : inline(line, start, spans)
@@ -293,18 +304,62 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
   }
   const flush = () => {
-    if (pending) {
-      write(pending.line, pending.style, false)
-      pending = undefined
+    if (held) {
+      write(held.line, held.style, false)
+      held = undefined
     }
   }
-  const push = (line: string, style: ParagraphStyle = {}) => {
-    flush()
-    if (style.list !== 'numbered') {
+  return {
+    begin(line: string, style: ParagraphStyle = {}): void {
+      flush()
+      if (style.list !== 'numbered') {
+        listNumbers.interrupt()
+      }
+      held = { line, style }
+    },
+    /** A line under the held paragraph makes it a heading. */
+    makeHeading(level: number): void {
+      if (held) {
+        held.style = { heading: level }
+      }
+    },
+    wrap(line: string, hardBreak: HardBreak | undefined): void {
+      if (held) {
+        // A vertical tab is Docs' line break inside the same paragraph.
+        const above = hardBreak === 'backslash' ? held.line.slice(0, -1) : held.line
+        held.line = `${above}${hardBreak ? '\v' : '\n'}${line}`
+      }
+    },
+    codeLine(line: string): void {
+      flush()
       listNumbers.interrupt()
+      write(line, {}, true)
+    },
+    finish(): MarkdownText {
+      flush()
+      return { text: out.join('\n'), paragraphs, spans }
     }
-    pending = { line, style }
   }
+}
+
+export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const hardBreaks = await markdownHardBreaks(lines)
+  const frontMatterEnd = frontMatterEndLine(lines)
+  // Where the items around the current one are indented, outermost first.
+  const listColumns: number[] = []
+  const listNumbers = createListNumbers()
+  const writer = createDocTextWriter(listNumbers)
+  const fence = createMarkdownFenceTracker()
+  // A fence nested in a list item is indented; its code lines drop that many columns.
+  let fenceIndent = 0
+  // A soft-wrapped line continues the paragraph or list item above it.
+  let open: 'paragraph' | 'item' | false = false
+  let hardBreak: HardBreak | undefined
+  // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
+  let underlinable = false
+  const tableLines = createTableLines()
+  const quotedLines = createQuotedLines()
   for (const [index, line] of lines.entries()) {
     const trimmed = line.trim()
     const inCode = fence.insideFence
@@ -313,7 +368,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
-      inTable = false
+      tableLines.end()
       fenceIndent = indentation(line).column
       listNumbers.endListsAt(fenceIndent)
       open = false
@@ -322,91 +377,75 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     if (inCode) {
       const { at, column } = indentation(line, fenceIndent)
       // A tab that crosses the fence's column keeps the rest of its width as spaces.
-      flush()
-      listNumbers.interrupt()
-      write(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at), {}, true)
+      writer.codeLine(' '.repeat(Math.max(0, column - fenceIndent)) + line.slice(at))
       continue
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const divider = /^([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(trimmed)
-    const dashRow = inTable && TABLE_DELIMITER.test(trimmed)
-    const item = dashRow ? null : /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
-    const tableDelimiter: boolean =
-      !inTable && trimmed.includes('-') && startsTable(lines[index - 1], trimmed)
-    if (!dashRow) {
-      inTable = tableDelimiter || (inTable && !TABLE_END.test(trimmed))
-    }
-    const tableRow = trimmed.startsWith('|') || (inTable && trimmed.includes('|'))
+    const table = tableLines.next(trimmed, lines[index - 1])
+    const item = table.dashRow ? null : /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/.exec(line)
     const quotedLine = quotedLines.next(trimmed)
     const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
     if (
       underline &&
       open === 'paragraph' &&
-      pending &&
       underlinable &&
       // A line outside a list item can't underline a paragraph inside it.
       listColumns.every((column) => column < indentation(line).column)
     ) {
-      pending.style = { heading: underline[1] ? 1 : 2 }
+      writer.makeHeading(underline[1] ? 1 : 2)
       open = false
     } else if (
       !trimmed ||
       quotedLine === 'blank' ||
       divider ||
-      tableDelimiter ||
+      table.delimiter ||
       // A blank table row, like the empty header of a headerless table.
       (TABLE_DELIMITER.test(trimmed) && !trimmed.includes('-'))
     ) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
-      push((heading[2] ?? '').replace(/(?<=^|[ \t])#+$/, '').trimEnd(), {
+      writer.begin((heading[2] ?? '').replace(/(?<=^|[ \t])#+$/, '').trimEnd(), {
         heading: heading[1]?.length ?? 1
       })
       open = false
     } else if (item) {
       const { column } = indentation(line)
-      while (listColumns.length > 0 && column < listColumns.at(-1)! + 2) {
-        listColumns.pop()
-      }
-      const level = listColumns.length
+      const level = enterListItem(listColumns, column)
       const marker = item[2] ?? ''
       const { number, countedByDocs } = listNumbers.next(
         marker,
         level,
         itemTextColumn(line, marker)
       )
-      listColumns.push(column)
       if (countedByDocs) {
         // Nesting goes in as leading tabs, which Docs turns into list levels.
-        push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
+        writer.begin(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
           list: number === undefined ? 'bullet' : 'numbered'
         })
       } else {
         // The Docs API starts every list at 1, so any other number goes in as text.
-        push(`${number}. ${item[3] ?? ''}`, { indentLevel: level })
+        writer.begin(`${number}. ${item[3] ?? ''}`, { indentLevel: level })
       }
       open = item[3] ? 'item' : false
     } else if (
       open &&
-      pending &&
-      !tableRow &&
+      !table.row &&
       !startsTable(trimmed, lines[index + 1]) &&
       // A quote or an empty item under a list item doesn't wrap it.
       !(open === 'item' && /^(?:>|(?:[-*+]|\d+[.)])$)/.test(trimmed)) &&
       (hardBreak || quotedLine !== 'separate')
     ) {
-      // A vertical tab is Docs' line break inside the same paragraph.
-      const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
-      pending.line = `${above}${hardBreak ? '\v' : '\n'}${trimmed.replace(/^>\s?/, '')}`
+      writer.wrap(trimmed.replace(/^>\s?/, ''), hardBreak)
       underlinable &&= !trimmed.startsWith('>')
       hardBreak = hardBreaks.get(index)
       continue
     } else {
-      push(trimmed.replace(/^>\s?/, ''))
-      open = tableRow ? false : 'paragraph'
+      writer.begin(trimmed.replace(/^>\s?/, ''))
+      open = table.row ? false : 'paragraph'
       quotedLines.startParagraph(trimmed)
-      underlinable = isUnderlinable(trimmed, inTable, lines[index - 1])
+      underlinable = isUnderlinable(trimmed, table.inTable, lines[index - 1])
     }
     if (divider || (trimmed && !item)) {
       listNumbers.endListsAt(indentation(line).column)
@@ -417,8 +456,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     hardBreak = hardBreaks.get(index)
   }
-  flush()
-  return { text: out.join('\n'), paragraphs, spans }
+  return writer.finish()
 }
 
 /** The batchUpdate requests that insert `markdown` at `index`, styled, after an optional new line. */

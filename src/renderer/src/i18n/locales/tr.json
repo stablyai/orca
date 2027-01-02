@@ -3839,7 +3839,19 @@
         "targetHost": "Ana makinedeki bağlamalar",
         "checkShort": "Kontrol et",
         "emptyState": "Henüz gizli bilgi yok",
-        "hostUnsupported": "Gizli bilgileri orada yönetmek için {{host}} üzerinde Orca’yı güncelleyin."
+        "hostUnsupported": "Gizli bilgileri orada yönetmek için {{host}} üzerinde Orca’yı güncelleyin.",
+        "saveAgain": "Orca yanıt alamadı. Emin olmak için gizli bilgiyi yeniden kaydedin.",
+        "clearAgain": "Orca yanıt alamadı. Emin olmak için değeri yeniden temizleyin.",
+        "reconnectToRetry": "Bilgisayarı yeniden bağlayıp tekrar deneyin.",
+        "saveFailedHere": "{{name}} bu cihazda kaydedilemedi.",
+        "saveFailedOnHost": "{{name}}, {{host}} üzerinde kaydedilemedi.",
+        "clearFailedHere": "{{name}} bu cihazda temizlenemedi.",
+        "clearFailedOnHost": "{{name}}, {{host}} üzerinde temizlenemedi.",
+        "saveUnsureHere": "{{name}} bu cihazda kaydedilmemiş olabilir.",
+        "saveUnsureOnHost": "{{name}}, {{host}} üzerinde kaydedilmemiş olabilir.",
+        "clearUnsureHere": "{{name}} bu cihazda hâlâ kayıtlı olabilir.",
+        "clearUnsureOnHost": "{{name}}, {{host}} üzerinde hâlâ kayıtlı olabilir.",
+        "updateToRetry": "Oradaki Orca’yı güncelleyip tekrar deneyin."
       },
       "hub": {
         "general": "Genel",
@@ -5304,7 +5316,8 @@
           "antigravityCliTooOld": "Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Kotayı durum çubuğunda görmek için agy CLI'ı güncelleyin.",
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "zcodeUnsupportedRules": "ZCode’daki özel kurallar Orca’nın planınızı okumasını engelliyor. Plan API anahtarını aşağıda kaydedin."
         }
       },
       "clientCreationActionPolicy": {
@@ -10510,20 +10523,13 @@
           "modalTitle": "Linear ticket erişimini etkinleştir",
           "modalPrompt": "Ajanların eklenen Linear ticket'ını okumasını ve düzenlemesini etkinleştirin.",
           "dontShowAgain": "Bir daha gösterme",
-          "missingSkill": "Linear ajan becerisi eksik.",
-          "title": "Linear ajan becerisini kur",
-          "remoteCopy": "Bu, host kurulumunu yükler; uzak ajan ortamlarının ayrı bir kuruluma ihtiyacı olabilir.",
-          "hostCopy": "Bağlı Linear işlerinden host ajanına devir için bunu yükleyin.",
-          "dismiss": "Linear ajan becerisi kurulumunu kapat",
           "setup": "Kur",
-          "recheck": "Yeniden kontrol et",
           "successTitle": "Linear ticket erişimi hazır",
           "successDescription": "Ajanlar artık bu çalışma alanından bağlı Linear ticket'larını okuyup güncelleyebilir.",
           "successDescriptionWsl": "WSL ajanları artık bu çalışma alanından bağlı Linear ticket'larını kullanabilir.",
           "successDescriptionRemote": "Host ajanları artık bağlı Linear ticket'larını kullanabilir. Uzak ajan ortamlarının hâlâ kendi kurulumuna ihtiyacı olabilir.",
           "successStatus": "Linear ticket erişimi hazır",
           "done": "Tamamlandı",
-          "wslCopy": "Bağlı Linear işlerinden WSL ajanına devir için bunu yükleyin.",
           "wslLabel": "WSL varsayılanı",
           "toastMissingSkill": "Linear becerisi eksik",
           "toastInstallSkillDescription": "Ajanlarınızın Orca CLI aracılığıyla Linear görevlerini okuyup düzenleyebilmesi için Linear becerisini yükleyin.",
@@ -29072,7 +29078,8 @@
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
       "saved": "Kaydedilmiş Google hesabı",
-      "remove": "Kaldır",
+      "removeTitle": "Antigravity Hesabı Kaldırılsın mı?",
+      "removeDescription": "Orca, bu hesap için {{host}} üzerinde kaydettiği oturum açma bilgilerini siler. Antigravity CLI oturumunuz korunur. Bu hesap seçiliyse Antigravity'yi bir sonraki kez Google hesabıyla başlattığınızda Antigravity CLI oturumu kullanılır.",
       "searchDescription": "Çalıştırma ana makinesinde agy'nin kullandığı Google hesaplarını kaydedin ve seçin.",
       "title": "Antigravity",
       "keyword": {
@@ -29663,6 +29670,7 @@
       "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. İleride çalışma alanları kaldırılırken çalıştırılması için onaylayın. Yalnızca <repo/> reposuna güveniyorsanız onaylayın.",
       "inspectionFailed": "orca.yaml onay için yüklenemedi.",
       "inspectionFailedDescription": "Repository ana makinesine erişilebildiğini ve orca.yaml dosyasının geçerli olduğunu kontrol edip yeniden deneyin.",
+      "timeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "unreadableKept": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "saveFailed": "orca.yaml onayı kaydedilemedi.",
       "saveFailedDescription": "Repository ana makinesine erişilebildiğini kontrol edip yeniden deneyin."
@@ -32908,6 +32916,8 @@
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
       "noLongerShared": "Artık paylaşılmıyor",
+      "belongsTo": "Sahibi: {{name}}",
+      "notReady": "Henüz hazır değil",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -32921,7 +32931,6 @@
       "waitingFor": "{{label}} bekleniyor",
       "waitingForUntil": "{{label}} bekleniyor · {{time}} saatine kadar",
       "deleteTitle": "{{name}} silinsin mi?",
-      "deleteDescription": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",
       "rename": "Yeniden adlandır",
       "resume": "Botu sürdür",
@@ -32932,8 +32941,7 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor",
-      "deleteDescriptionNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır."
+      "permissionNeeded": "İzin gerekiyor"
     },
     "items": {
       "view": {
@@ -35707,11 +35715,11 @@
       },
       "member": "Üye",
       "level": {
-        "memberLine": "{{agent}} ile kendi sohbetleri.",
-        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "memberLine": "{{agent}} botunu kullanır. Yalnızca kendi sohbetlerini görür.",
+        "adminLine": "Tüm sohbetleri görür ve {{agent}} botunu değiştirebilir.",
         "none": "Erişim yok",
         "admin": "Yönetici",
-        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+        "memberLineShared": "{{agent}} botunu kullanır. Kendi sohbetlerini ve kendisiyle paylaşılanları görür."
       },
       "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
       "addedBy": "Ekleyen: {{name}}",
@@ -36511,6 +36519,10 @@
       }
     },
     "member": {
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
+      "ownChatsOnly": "Yalnızca kendi sohbetlerinizi görürsünüz. Tüm sohbetleri görmek veya {{bot}} botunu değiştirmek için şu kişiden sizi yönetici yapmasını isteyin: {{owner}}.",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
@@ -36526,7 +36538,8 @@
       "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "botOnly": "{{name}} kalıcı olarak silinir. Sohbetleri ve dosyaları kalır."
     },
     "move": {
       "cancel": "Taşımayı iptal et",
@@ -36559,6 +36572,7 @@
         "account": "{{name}} taşınamadı: {{from}} ve {{to}} bilgisayarlarında farklı Orca hesaplarıyla oturum açılmış.",
         "signedOut": "{{name}} taşınamadı: {{computer}} bilgisayarında Orca oturumu açık değil. Orada oturum açın, ardından yeniden deneyin.",
         "absent": "{{name}} taşınamadı: {{file}} dosyası eksik.",
+        "unreadable": "{{name}} taşınamadı. Orca, {{file}} dosyasını okuyamıyor.",
         "size": "{{name}} taşınamadı: klasörü 200 MB'den büyük.",
         "update": "{{name}} taşınamadı: önce {{computer}} bilgisayarında Orca'yı güncelleyin.",
         "offline": "{{name}} taşınamadı: {{computer}} yanıt vermedi.",
@@ -36587,7 +36601,8 @@
         "title": "{{name}} botu {{computer}} bilgisayarına taşınsın mı?",
         "confirm": "Taşı",
         "hostTools": "Botun {{computer}} üzerinden kullandığı araçlar orada kalır.",
-        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir."
+        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir.",
+        "comesAlongGoogle": "{{name}} botunun sohbetleri, belleği, otomasyonları ve Google oturumunun bir kopyası da birlikte taşınır."
       }
     },
     "wish": {
@@ -36634,6 +36649,13 @@
       "share": "Sohbeti paylaş",
       "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
       "ended": "“{{title}}” artık sizinle paylaşılmıyor."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "dismiss": "Kapat",
+      "title": "Paylaşılan botların artık izinleri var",
+      "line": "Tüm sohbetleri kimin görebileceğini ve botu kimin değiştirebileceğini seçin.",
+      "choose": "Seç"
     }
   },
   "plugins": {
@@ -36736,11 +36758,10 @@
     "effortDefault": "Varsayılan",
     "chatChoicesNote": "CLI bayrağı olmayan {{agent}} modeli veya çaba seçimleri sohbetlere uygulanır.",
     "composedChoicesNote": "{{agent}} için çaba ve hız seçimleri model argümanına dahil edilir.",
-    "catalogLoadFailed": "{{agent}} modelleri yüklenemedi.",
+    "catalogLoadFailed": "Modeller yüklenemedi",
     "catalogLoading": "Modeller yükleniyor…",
     "catalogSignInToLoad": "Modelleri yüklemek için {{agent}} oturumunuzu açın.",
     "catalogInstallToLoad": "Modelleri yüklemek için bu ana makineye {{agent}} kurun.",
-    "catalogNotLoaded": "{{agent}} modelleri henüz yüklenmedi.",
     "retryModels": "Yeniden dene",
     "searchAgents": "Ajan ara…",
     "agentNotInstalled": "Bu makinede {{agent}} kurulu değil.",
@@ -37693,9 +37714,6 @@
   "sidebarPill": {
     "avail": "Orca güncellemesi",
     "details": "Ayrıntılar",
-    "dl": "İndiriliyor %{{p}}",
-    "orcaFail": "Orca güncellenemedi",
-    "prep": "Hazırlanıyor…",
     "ready": "Orca hazır",
     "readyTitle": "Orca v{{v}} hazır"
   },
@@ -38346,10 +38364,14 @@
     "checksPassed": "{{count}} geçti",
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "couldNotLoadDescription": "Açıklama yüklenemedi",
+    "couldNotLoadLabels": "Etiketler yüklenemedi",
+    "couldNotUpdateLabels": "Etiketler güncellenemedi",
     "hiddenLines_one": "{{lines}} gizli satır",
     "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
     "loadingChecks": "Kontroller yükleniyor",
+    "loadingDescription": "Açıklama yükleniyor",
     "noChangedFiles": "Değiştirilen dosya yok",
     "noChecksYet": "Henüz kontrol yok",
     "noTextChanges": "Metin değişikliği yok",
@@ -38377,7 +38399,19 @@
     "linkCopied": "Bağlantı kopyalandı",
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
-    "refreshing": "Yenileniyor…"
+    "refreshing": "Yenileniyor…",
+    "searchLabels": "Etiketleri ara",
+    "couldNotLoadReviewers": "İnceleyenler yüklenemedi",
+    "couldNotUpdateReviewers": "İnceleyenler güncellenemedi",
+    "editReviewers": "İnceleyenleri düzenle",
+    "noReviewers": "İnceleyen yok",
+    "reviewRequested": "İnceleme istendi: {{login}}",
+    "reviewerApproved": "{{login}} onayladı",
+    "reviewerAskedChanges": "{{login}} değişiklik istedi",
+    "reviewerCommented": "{{login}} yorum yaptı",
+    "reviewerDismissed": "{{login}} tarafından yapılan inceleme geçersiz kılındı",
+    "searchReviewers": "İnceleyenleri ara",
+    "someReviewersNotListed": "Bazı inceleyenler listelenmedi"
   },
   "announcements": {
     "dismiss": "Kapat",
@@ -38385,5 +38419,74 @@
     "back": "Geri",
     "next": "İleri",
     "gotIt": "Anladım"
+  },
+  "websites": {
+    "edit": "Web sitesini düzenle…",
+    "address": {
+      "invalid": "linear.app gibi bir web sitesi adresi girin.",
+      "blockedScheme": "Yalnızca web adresleri sabitlenebilir. Bu adres “{{scheme}}:” ile başlıyor.",
+      "credentials": "Bu adresten kullanıcı adını ve parolayı kaldırın.",
+      "insecure": "Bu adres güvenli değil.",
+      "useHttps": "Bunun yerine https kullan",
+      "duplicate": "{{name}} zaten sabitlenmiş.",
+      "openIt": "Aç",
+      "label": "Adres",
+      "placeholder": "Bir bağlantı yapıştırın veya adres yazın"
+    },
+    "fromHistory": "Ziyaret ettiğiniz siteler",
+    "icon": "Simge",
+    "iconFromSite": "Sitenin kendi simgesi",
+    "iconLetter": "{{color}} üzerinde harf",
+    "note": {
+      "local": "Bu bilgisayarda açılır. Simgesi ilk ziyaretinizden sonra görünür.",
+      "unreached": "Orca bu sitenin bilgilerini alamadı. Siteyi yine de sabitleyebilirsiniz: oturum açmanız veya VPN'inizi kullanmanız gerekebilir.",
+      "signIn": "Ardından sayfada oturum açın veya oturumunuzu başka bir tarayıcıdan içe aktarın."
+    },
+    "editTitle": "Web sitesini düzenle",
+    "name": "Ad",
+    "defaultLogins": "Tarayıcı sekmeleriniz",
+    "openLinksIn": "Yeni sekme bağlantılarının açılacağı yer",
+    "linksInOrca": "Orca tarayıcı sekmesi",
+    "linksInSystem": "Varsayılan tarayıcınız",
+    "backToPinned": "Sabitlenen sayfaya dön",
+    "linkCopied": "Bağlantı kopyalandı",
+    "copyLink": "Bağlantıyı kopyala",
+    "limit": "En fazla {{count}} web sitesi sabitleyebilirsiniz. Önce birinin sabitlemesini kaldırın.",
+    "iconUpload": "Resim yükle…",
+    "iconCustom": "Resminiz",
+    "iconFailed": "Bu resim kullanılamadı. En fazla 10 MB boyutunda bir PNG, JPEG, WebP, SVG veya ICO dosyası deneyin.",
+    "unpinFromRail": "Uygulama çubuğundan sabitlemeyi kaldır",
+    "pinToRail": "Uygulama çubuğuna sabitle",
+    "pinHost": "Uygulama çubuğuna sabitle: {{host}}",
+    "pinHostDescription": "Herhangi bir çalışma alanından açın",
+    "searchDescription": "Sabitlenmiş web sitesi · {{address}}",
+    "addWebsite": "Web sitesi…",
+    "groupTitle": "Web siteleri",
+    "pinned": "{{name}} sabitlendi",
+    "open": "Aç",
+    "editShort": "Düzenle",
+    "unpin": "Web sitesinin sabitlemesini kaldır",
+    "pinAction": "Web sitesi sabitle…",
+    "saveFailed": "Sabitlenmiş web siteleriniz kaydedilemedi. Yeniden deneyin.",
+    "pinTitle": "Web sitesi sabitle",
+    "pinDescription": "İstediğiniz siteyi her çalışma alanından tek tıklamayla erişilebilir tutun.",
+    "options": "Seçenekler",
+    "signedInAs": "Kullanılacak oturumların kaynağı",
+    "save": "Kaydet",
+    "pin": "Sabitle",
+    "signIn": {
+      "label": "Oturum açma yardımı",
+      "title": "{{name}} oturumunuz açık kalsın.",
+      "onPage": "Aşağıdaki sayfada bir kez oturum açın.",
+      "either": "Aşağıda bir kez oturum açın veya oturumunuzu başka bir tarayıcıdan içe aktarın.",
+      "import": "Oturumu içe aktar…",
+      "dismiss": "Oturum açma yardımını gizle"
+    },
+    "pinThisInstead": "Bunun yerine bu sayfayı sabitle",
+    "unpinned": "{{name}} sabitlemesi kaldırıldı",
+    "undo": "Geri al",
+    "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
+    "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
+    "rename": "Yeniden adlandır"
   }
 }

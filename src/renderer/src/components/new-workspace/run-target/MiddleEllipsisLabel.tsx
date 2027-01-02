@@ -4,27 +4,8 @@ import React, { useLayoutEffect, useRef, useState } from 'react'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { middleEllipsis } from '#shared/text/middle-ellipsis'
 
-let measureContext: CanvasRenderingContext2D | null | undefined
-
-type MeasuredFont = { font: string; letterSpacing: string }
-
-function textWidth(text: string, { font, letterSpacing }: MeasuredFont): number | null {
-  measureContext ??= document.createElement('canvas').getContext('2d')
-  if (!measureContext) {
-    return null
-  }
-  measureContext.font = font
-  // Why: the app's letter-spacing is not part of `font`; without it a long label overflows by a few px.
-  // The context is shared and ignores "normal", so reset it explicitly rather than keep the last value.
-  measureContext.letterSpacing = letterSpacing === 'normal' ? '0px' : letterSpacing
-  return measureContext.measureText(text).width
-}
-
-function measuredFont(style: CSSStyleDeclaration): MeasuredFont {
-  const font =
-    style.font || `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-  return { font, letterSpacing: style.letterSpacing }
-}
+// Layout snaps widths to 1/64px, so equal text can differ by about that much.
+const ROUNDING_PX = 0.05
 
 export function MiddleEllipsisLabel({
   text,
@@ -36,50 +17,48 @@ export function MiddleEllipsisLabel({
 }): React.JSX.Element {
   const locale = useIntlLocale()
   const ref = useRef<HTMLSpanElement>(null)
-  const [box, setBox] = useState<({ width: number } & MeasuredFont) | null>(null)
+  const rulerRef = useRef<HTMLSpanElement>(null)
+  const [fitted, setFitted] = useState<{ text: string; shown: string } | null>(null)
   useLayoutEffect(() => {
     const element = ref.current
-    if (!element) {
+    const ruler = rulerRef.current
+    if (!element || !ruler) {
       return
     }
-    const measure = (width: number): void => {
-      const { font, letterSpacing } = measuredFont(getComputedStyle(element))
-      setBox((previous) =>
-        previous?.width === width &&
-        previous.font === font &&
-        previous.letterSpacing === letterSpacing
-          ? previous
-          : { width, font, letterSpacing }
+    const fit = (): void => {
+      const available = element.getBoundingClientRect().width
+      if (available === 0) {
+        return
+      }
+      const fits = (candidate: string): boolean => {
+        if (ruler.dataset.text !== candidate) {
+          ruler.dataset.text = candidate
+        }
+        return ruler.getBoundingClientRect().width <= available + ROUNDING_PX
+      }
+      const shown = middleEllipsis(text, fits, locale, tailLength)
+      ruler.dataset.text = text
+      setFitted((previous) =>
+        previous?.text === text && previous.shown === shown ? previous : { text, shown }
       )
     }
-    const observer = new ResizeObserver(([entry]) => measure(entry?.contentRect.width ?? 0))
+    // The ruler also resizes when zoom or a loaded font changes the text but not the box.
+    const observer = new ResizeObserver(fit)
     observer.observe(element)
-    // A web font that finishes loading changes glyph widths without resizing the box.
-    let live = true
-    void document.fonts?.ready.then(() => {
-      if (live) {
-        // A fresh object re-renders even when the computed style string is unchanged.
-        setBox((previous) => (previous ? { ...previous } : previous))
-      }
-    })
-    return () => {
-      live = false
-      observer.disconnect()
-    }
-  }, [])
-  const shown =
-    box === null || textWidth('', box) === null
-      ? text
-      : middleEllipsis(
-          text,
-          (candidate) => (textWidth(candidate, box) ?? 0) <= box.width,
-          locale,
-          tailLength
-        )
+    observer.observe(ruler)
+    return () => observer.disconnect()
+  }, [text, locale, tailLength])
   // Plain end truncation stays as the fallback until it is measured.
   return (
-    <span ref={ref} className="block min-w-0 flex-1 truncate whitespace-pre">
-      {shown}
+    <span ref={ref} className="relative block min-w-0 flex-1 truncate whitespace-pre">
+      {fitted?.text === text ? fitted.shown : text}
+      {/* Real text, not a canvas: a canvas ignores page zoom, which changes glyph widths. */}
+      <span
+        ref={rulerRef}
+        aria-hidden="true"
+        data-text={text}
+        className="invisible absolute top-0 left-0 w-max before:content-[attr(data-text)]"
+      />
     </span>
   )
 }

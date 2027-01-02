@@ -27,6 +27,7 @@ import {
 } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { censusHostRelayTerminalsFor } from '../../ssh/legacy-relay/endpoints/ssh-host-relay-census-for-target'
 import { isBridgeableLease } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-leases'
+import type { AnsweringOrcadServer } from './orcad-managed-tunnel-identity'
 import type { OrcadManagedConversionArgs } from './orcad-runtime-conversion'
 
 import {
@@ -35,7 +36,7 @@ import {
 } from '../migration/linking/orcad-server-folder-workspaces'
 
 export function orcadMigrationDestinationFor(
-  environment: KnownRuntimeEnvironment
+  environment: AnsweringOrcadServer
 ): OrcadMigrationDestinationCatalog {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
   const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
@@ -53,7 +54,7 @@ export function orcadMigrationDestinationFor(
 }
 
 export function orcadServerRepositoriesFor(
-  environment: KnownRuntimeEnvironment
+  environment: AnsweringOrcadServer
 ): Promise<OrcadServerRepository[]> {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
   return listRemoteOrcadRepositories(
@@ -63,7 +64,7 @@ export function orcadServerRepositoriesFor(
 }
 
 export function orcadServerFolderCatalogFor(
-  environment: KnownRuntimeEnvironment
+  environment: AnsweringOrcadServer
 ): Promise<OrcadServerFolderCatalog> {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
   return listRemoteOrcadFolderCatalog(

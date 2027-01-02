@@ -1,5 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import { SecondTabTapsContext, type SecondTabTaps } from '../../components/nav-b
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { NavRailTab } from '../../layout/nav-rail-scope'
 import { useSideRailButton } from '../../layout/side-rail-button-size'
+import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -174,13 +175,38 @@ export function HomeTabPane(props: {
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const paneRef = useRef<HostInstance>(null)
+  const shown = useRouteShown() && props.visible
+  const keepLaidOut = Platform.OS === 'web'
+  useLayoutEffect(() => {
+    if (!keepLaidOut) {
+      return
+    }
+    const node: unknown = paneRef.current
+    if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.inert = !props.visible
+    }
+  }, [keepLaidOut, props.visible])
   return (
-    <View style={props.visible ? styles.fill : styles.hidden}>
-      <SecondTabTapsContext value={props.secondTaps}>
-        <AgentSpinnerActiveContext value={props.spinnerActive}>
-          <NavRailTab shown={props.visible}>{props.children}</NavRailTab>
-        </AgentSpinnerActiveContext>
-      </SecondTabTapsContext>
+    <View
+      ref={paneRef}
+      style={
+        keepLaidOut
+          ? [styles.webPane, props.visible ? null : styles.webHidden]
+          : props.visible
+            ? styles.fill
+            : styles.hidden
+      }
+      pointerEvents={keepLaidOut ? (props.visible ? 'auto' : 'none') : undefined}
+      aria-hidden={keepLaidOut ? !props.visible : undefined}
+    >
+      <RouteShownContext value={shown}>
+        <SecondTabTapsContext value={props.secondTaps}>
+          <AgentSpinnerActiveContext value={props.spinnerActive}>
+            <NavRailTab shown={props.visible}>{props.children}</NavRailTab>
+          </AgentSpinnerActiveContext>
+        </SecondTabTapsContext>
+      </RouteShownContext>
     </View>
   )
 }
@@ -272,5 +298,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'flex-start'
   },
   fill: { flex: 1 },
-  hidden: { display: 'none' }
+  hidden: { display: 'none' },
+  webPane: { ...StyleSheet.absoluteFill },
+  // Keep hidden web panes laid out so lists and AutoHeight do not measure as zero on return.
+  webHidden: {
+    opacity: 0,
+    ...Platform.select({ web: { visibility: 'hidden', contentVisibility: 'hidden' } })
+  }
 }))
