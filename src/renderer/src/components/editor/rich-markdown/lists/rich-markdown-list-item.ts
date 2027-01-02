@@ -66,6 +66,12 @@ export const RichMarkdownListItem = ListItem.extend({
   parseMarkdown(token, helpers) {
     const first = token.tokens?.[0]?.type
     let tokens = token.tokens
+    // A tight list uses text tokens for prose after a block. Tiptap only wraps the first one.
+    if (tokens && tokens.length > 1 && tokens.some((child) => child.type === 'text')) {
+      tokens = tokens.map((child) =>
+        child.type === 'text' ? { ...child, type: 'paragraph' } : child
+      )
+    }
     const opening = tokens?.[first === 'space' ? 1 : 0]
     if (opening?.type === 'heading') {
       // Tiptap turns an item's opening heading into plain text, except behind a blank line.
@@ -75,13 +81,7 @@ export const RichMarkdownListItem = ListItem.extend({
     if (first === 'space') {
       tokens = tokens?.slice(1)
     } else if (first !== 'text' && first !== 'paragraph') {
-      return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
-    }
-    // A tight list uses text tokens for prose after a block. Tiptap only wraps the first one.
-    if (tokens && tokens.length > 1 && tokens.some((child) => child.type === 'text')) {
-      tokens = tokens.map((child) =>
-        child.type === 'text' ? { ...child, type: 'paragraph' } : child
-      )
+      return ListItem.config.parseMarkdown?.call(this, { ...token, tokens }, helpers) ?? []
     }
     if (tokens === token.tokens) {
       return ListItem.config.parseMarkdown?.call(this, token, helpers) ?? []
