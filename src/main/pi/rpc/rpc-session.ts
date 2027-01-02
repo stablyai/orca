@@ -160,7 +160,9 @@ export class PiRpcSession {
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) => {
-        if (frame.type !== 'extension_ui_request') {
+        if (frame.type === 'tool_approval_request') {
+          this.dialogs.receive(frame)
+        } else if (frame.type !== 'extension_ui_request') {
           this.turns.receive(frame)
         } else if (!receivePiReloadOutcome(frame, this)) {
           this.dialogs.receive(frame)
