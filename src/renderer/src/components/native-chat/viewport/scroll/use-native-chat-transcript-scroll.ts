@@ -184,8 +184,10 @@ export function useNativeChatTranscriptScroll({
         previousDistanceFromEnd: previousDistanceFromEndRef.current,
         settling
       })
-      if (wasFollowing && !followingRef.current) {
+      if (readerMoved(programmatic, settling, previous, geometry)) {
         readerNavigationRef.current = Symbol()
+      }
+      if (wasFollowing && !followingRef.current) {
         clearForwardedScroll()
         onLeaveEnd?.()
       }
@@ -463,4 +465,20 @@ function useNativeChatToggleEnd(
       onToggleReachesEnd()
     }
   }, [turnToggleRevision, scrollRef])
+}
+
+function readerMoved(
+  programmatic: boolean,
+  settling: boolean,
+  previous: ScrollGeometry | null,
+  geometry: ScrollGeometry
+): boolean {
+  return (
+    !programmatic &&
+    !settling &&
+    previous !== null &&
+    previous.clientHeight === geometry.clientHeight &&
+    previous.scrollHeight === geometry.scrollHeight &&
+    previous.scrollTop !== geometry.scrollTop
+  )
 }
