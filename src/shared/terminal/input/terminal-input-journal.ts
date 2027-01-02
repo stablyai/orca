@@ -50,7 +50,7 @@ type RemoteRuntimeInputJournal = {
   readonly sessionId: string
   /** Assigns the next sequences to `segments` and sends them, after any input `stream` still owes. */
   send: (
-    stream: RemoteRuntimeInputStream,
+    stream: RemoteRuntimeInputStream | null,
     endpoint: RemoteRuntimeInputEndpoint,
     segments: readonly RemoteRuntimeInputSegment[]
   ) => number[]
@@ -63,11 +63,14 @@ type RemoteRuntimeInputJournal = {
   cancel: (seq: number) => void
   /** True while input the host has not applied is still held for a resend. */
   hasUnacknowledgedInput: () => boolean
-  unacknowledgedCodeUnits: () => number
+  /** Typed time (`Date.now()`) of the oldest unconfirmed non-empty entry. */
+  oldestUnacknowledgedAt: () => number | undefined
+  /** True when a caller is waiting for confirmation of `seq`. */
+  isAwaited: (seq: number) => boolean
   discard: () => void
 }
 
-type Entry = { seq: number; text: string }
+type Entry = { seq: number; text: string; at: number }
 
 export function createRemoteRuntimeInputJournal(deps: {
   /** The stream a timed resend goes to, or null while there is none (the next `resume` resends). */
@@ -192,24 +195,29 @@ export function createRemoteRuntimeInputJournal(deps: {
   return {
     sessionId,
     send(stream, endpoint, segments) {
-      // Why one ledger for the whole batch: a failed send retires the stream, which then reports none.
-      const ledgerId = stream.inputLedgerId()
-      if (resumedStream !== stream) {
-        resendOn(stream, endpoint)
+      if (stream) {
+        // Why one ledger for the whole batch: a failed send retires the stream, which then reports none.
+        const ledgerId = stream.inputLedgerId()
+        if (resumedStream !== stream) {
+          resendOn(stream, endpoint)
+        }
+        bind(endpoint, ledgerId)
       }
-      bind(endpoint, ledgerId)
-      let open = resumedStream === stream
+      let open = stream !== null && resumedStream === stream
+      const at = Date.now()
       const seqs = segments.map((segment) => {
         const seq = nextSeq
         nextSeq += 1
         // Why no entry for a query reply: it answers a probe that has timed out by any resend.
         if (!segment.queryReply) {
-          entries.push({ seq, text: segment.text })
+          entries.push({ seq, text: segment.text, at })
           codeUnits += segment.text.length
         }
         // Why keep journaling after a failed send: the next stream resends the rest in order.
         open =
-          open && stream.sendInput(segment.text, seq, segment.flagQueryReply ?? segment.queryReply)
+          open &&
+          stream !== null &&
+          stream.sendInput(segment.text, seq, segment.flagQueryReply ?? segment.queryReply)
         return seq
       })
       if (!open) {
@@ -226,6 +234,10 @@ export function createRemoteRuntimeInputJournal(deps: {
         dropped += 1
       }
       entries = dropped > 0 ? entries.slice(dropped) : entries
+      if (dropped > 0 && !open && deps.onOverBudget) {
+        ackedSeq = nextSeq - 1
+        deps.onOverBudget()
+      }
       armStall()
       return seqs
     },
@@ -273,7 +285,8 @@ export function createRemoteRuntimeInputJournal(deps: {
       })
     },
     hasUnacknowledgedInput,
-    unacknowledgedCodeUnits: () => codeUnits,
+    oldestUnacknowledgedAt: () => entries.find((entry) => entry.text.length > 0)?.at,
+    isAwaited: (seq) => waiters.has(seq),
     cancel(seq) {
       const index = entries.findIndex((entry) => entry.seq === seq)
       if (index !== -1) {

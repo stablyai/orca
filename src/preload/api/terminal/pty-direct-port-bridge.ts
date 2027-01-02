@@ -2,7 +2,6 @@ import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-unty
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { isInputAck } from '#shared/terminal/input/numbered-input'
-import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readWindowKindArgument } from '#shared/window-ownership/window-identity-arguments'
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
@@ -16,15 +15,12 @@ import {
   streamListenerCount
 } from '../../usage/backend-port-client'
 import type { PtyApi } from './pty-api'
-import { endsLine, PtyInputJournals } from './pty-input-journals'
+import { PtyInputJournals } from './pty-input-journals'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
-/** Terminals with an unanswered close: only a refused or failed one announces a loss. */
-const closing = new Set<string>()
 const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
-type TerminalDriverChange = { ptyId: string; driver: RuntimeTerminalDriverState }
 type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
@@ -36,12 +32,22 @@ const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
 // Terminals whose service numbers input. All others keep the counts and line guard below.
-const journals = new PtyInputJournals(() => portOpen, loseInput)
+const journals = new PtyInputJournals(
+  () => portOpen,
+  (id, attached) => loseInput(id, false, attached ? Date.now() + LINE_IDLE_MS : Infinity)
+)
 
-function interruptLine(id: string, ended: boolean): boolean {
+function endsLine(data: string): boolean {
+  return data.endsWith('\r') || data.endsWith('\n') || data.endsWith('\x03')
+}
+
+function interruptLine(
+  id: string,
+  ended: boolean,
+  until = ended ? 0 : Date.now() + LINE_IDLE_MS
+): boolean {
   const line = interrupted.get(id)
   const first = line?.gap !== gap
-  const until = ended ? 0 : Date.now() + LINE_IDLE_MS
   if (line) {
     line.gap = gap
     line.until = until
@@ -49,6 +55,18 @@ function interruptLine(id: string, ended: boolean): boolean {
     interrupted.set(id, { gap, until })
   }
   return first
+}
+
+function attachInterruptedLine(id: string): void {
+  const line = interrupted.get(id)
+  if (!line) {
+    return
+  }
+  if (Date.now() < line.until) {
+    line.until = Date.now() + LINE_IDLE_MS
+  } else {
+    interrupted.delete(id)
+  }
 }
 
 function bindInterruptedLine(previous: string, id: string): void {
@@ -59,19 +77,18 @@ function bindInterruptedLine(previous: string, id: string): void {
   }
 }
 
-function loseInput(id: string, ended: boolean): void {
-  if (interruptLine(id, ended)) {
-    announceLost(id)
+function loseInput(id: string, ended: boolean, until?: number): void {
+  if (interruptLine(id, ended, until)) {
+    droppedReconnectInputPtyIds.add(id)
+    reportDropped()
   }
 }
 
-function announceLost(id: string): void {
-  droppedReconnectInputPtyIds.add(id)
-  reportDropped()
-}
-
 function refuseInterruptedInput(id: string, data: string): boolean {
-  if (!portOpen && (interrupted.has(id) || !journals.has(id))) {
+  if (interrupted.get(id)?.until === Infinity) {
+    return true
+  }
+  if (!portOpen && !journals.has(id)) {
     loseInput(id, endsLine(data))
     return true
   }
@@ -80,23 +97,33 @@ function refuseInterruptedInput(id: string, data: string): boolean {
 
 function refuseLineSuffix(id: string, data: string): boolean {
   const line = interrupted.get(id)
-  if (!portOpen || !line || data === '\x1b') {
+  if (!line) {
+    return false
+  }
+  if (line.until === Infinity) {
+    return true
+  }
+  if (!portOpen || data === '\x1b') {
     return false
   }
   if (data === '\x03' || Date.now() >= line.until) {
     interrupted.delete(id)
     return false
   }
-  loseInput(id, endsLine(data))
+  loseInput(id, !journals.has(id) && endsLine(data))
   return true
 }
 
 function reportDropped(): void {
-  const ids = [...droppedReconnectInputPtyIds].filter((id) => !closing.has(id))
-  if ((!portOpen && gap === 0) || !ids.length || !droppedReconnectInputListeners.size) {
+  if (
+    (!portOpen && gap === 0) ||
+    !droppedReconnectInputPtyIds.size ||
+    !droppedReconnectInputListeners.size
+  ) {
     return
   }
-  ids.forEach((id) => droppedReconnectInputPtyIds.delete(id))
+  const ids = [...droppedReconnectInputPtyIds]
+  droppedReconnectInputPtyIds.clear()
   droppedReconnectInputListeners.forEach((listener) => listener(ids))
 }
 
@@ -126,17 +153,6 @@ function hasPtyId(payload: unknown): payload is { id: string } {
   )
 }
 
-/** A plain close answers false when the terminal stays, a fenced one "refused". */
-function isRefused(outcome: unknown): boolean {
-  return (
-    outcome === false ||
-    (!!outcome &&
-      typeof outcome === 'object' &&
-      'outcome' in outcome &&
-      outcome.outcome === 'refused')
-  )
-}
-
 function forgetInput(payload: unknown): void {
   if (hasPtyId(payload)) {
     progress.delete(payload.id)
@@ -163,6 +179,8 @@ function startPtyDelivery(): void {
       for (const [id, line] of interrupted) {
         if (Date.now() >= line.until) {
           interrupted.delete(id)
+        } else if (journals.has(id)) {
+          line.until = Infinity
         }
       }
       for (const [id, state] of progress) {
@@ -176,18 +194,17 @@ function startPtyDelivery(): void {
     }
   })
   onStream('pty:exit', forgetInput)
-  onStream('pty:detached', (payload) => {
-    if (hasPtyId(payload)) {
-      journals.movedAway(payload.id)
+  globalThis.addEventListener?.('pagehide', () => {
+    const marked: string[] = []
+    for (const [id, line] of interrupted) {
+      if (line.until === Infinity) {
+        marked.push(id)
+      }
     }
+    journals.rememberAtReload(marked)
   })
-  ipcRenderer.on('runtime:terminalDriverChanged', (_event, change: TerminalDriverChange) => {
-    if (change.driver.kind === 'mobile') {
-      journals.letGo(change.ptyId)
-    }
-  })
-  globalThis.addEventListener?.('pagehide', () => journals.rememberAtReload())
   for (const id of PtyInputJournals.takeLostAtReload()) {
+    interrupted.set(id, { gap, until: Infinity })
     droppedReconnectInputPtyIds.add(id)
   }
   onStream('pty:inputSettled', (payload) => {
@@ -213,12 +230,19 @@ function startPtyDelivery(): void {
       settleInput(payload.id, state, payload.ok || paused)
     }
   })
-  onPortOpen((_replacement, restarted) => {
+  onPortOpen((replacement, restarted) => {
     portOpen = true
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
     journals.connectionOpened(restarted)
+    if (replacement && !restarted) {
+      for (const id of interrupted.keys()) {
+        if (journals.has(id)) {
+          attachInterruptedLine(id)
+        }
+      }
+    }
     reportDropped()
     untilInputReturns.splice(0).forEach((run) => run())
   })
@@ -233,6 +257,7 @@ export async function learnInputShell<T>(pending: Promise<T>): Promise<T> {
     if (hasPtyId(terminal)) {
       const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
       journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
+      attachInterruptedLine(terminal.id)
     }
   }
   return reply
@@ -288,7 +313,7 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   }
   if (
     (options?.requireWriteSettlement || options?.requireStartupDialog) &&
-    journals.mustGoFirst(id)
+    journals.isWaiting(id)
   ) {
     return false
   }
@@ -328,27 +353,8 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
   }
-  const closes = channel === 'pty:kill' || channel === 'pty:killFenced'
-  const id = closes && hasPtyId(payload) ? payload.id : undefined
-  if (id) {
-    closing.add(id)
-    journals.letGo(id, true)
-  }
-  const reply = invokeDirect(channel, payload)
-  if (id) {
-    void reply
-      .then(isRefused, () => true)
-      .then((alive) => {
-        closing.delete(id)
-        if (alive) {
-          reportDropped()
-        } else if (droppedReconnectInputPtyIds.delete(id)) {
-          interrupted.delete(id)
-        }
-      })
-  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
-  return reply as Promise<T>
+  return invokeDirect(channel, payload) as Promise<T>
 }
 
 export function subscribeToPty<T>(channel: string, callback: (payload: T) => void): () => void {
