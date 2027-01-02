@@ -217,8 +217,9 @@ export class AgentBrowserPageReadCommands {
                 ? wait
                 : {
                     ...wait,
+                    // A load wait reports its timeout in other words, so it cannot resume.
                     timeout:
-                      isLongSelectorWait && wait.selector
+                      isLongSelectorWait && !wait.load
                         ? Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS)
                         : remaining
                   }
