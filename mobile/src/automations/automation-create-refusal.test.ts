@@ -2,7 +2,10 @@
 import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
-import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
 import { draftTextHash } from '../drafts/durable-draft-rows'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { AutomationDraft } from './automation-draft'
@@ -413,6 +416,47 @@ describe('automation create definitive refusal regressions', () => {
         await s1.update({})
         expect(s1.reconciled).toHaveLength(1)
         expect(s1.reconciled[0]?.initialDraft).toMatchObject({ name: 'N2', prompt: 'P2' })
+      } finally {
+        await s1.unmount()
+      }
+    }
+
+    // Subcase F: another page editing the draft while a create is in flight keeps sent identity so
+    // a definitive refusal still rolls back sent while preserving the other page's prompt edit.
+    vi.resetModules()
+    {
+      const backing = new Map<string, string | null>()
+      const hostId = 'sta-44613-shared-page-edit-host'
+      let notifyPages: ((writing: boolean) => void) | undefined
+      const s1 = await mountAttempt(
+        hostId,
+        backing,
+        { rows: [], creating: true },
+        { followOtherPages: (listener) => void (notifyPages = listener) }
+      )
+      try {
+        const d1 = makeDraft({ name: 'N1', prompt: 'P1' })
+        saveDraft(s1, d1)
+        await expect(
+          submitWith(s1, d1, async () => {
+            const current = decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!)
+            backing.set(
+              `draft:${storeKeyOf(hostId)}`,
+              encodeDeviceStoreValue(
+                current && typeof current === 'object'
+                  ? { ...current, prompt: 'Edited by other page' }
+                  : null
+              )
+            )
+            notifyPages?.(false)
+            await s1.session.loadAutomationEditorDraft(s1.draftKey())
+            return { id: 'req-1', ok: false, error: { code: 'forbidden', message: 'Denied' } }
+          })
+        ).rejects.toThrow()
+
+        const persisted = decodeDeviceStoreValue(backing.get(`draft:${storeKeyOf(hostId)}`)!)
+        expect(readStringField(persisted, 'prompt')).toBe('Edited by other page')
+        expect(readObjectField(persisted, 'sent')).toBeUndefined()
       } finally {
         await s1.unmount()
       }

@@ -326,7 +326,10 @@ function slotFor(key: string): Slot {
           if (kept === undefined || canonicalJson(saved) !== canonicalJson(kept)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
-            created.sent = sentSchema.safeParse(saved).data?.sent
+            const adoptedSent = sentSchema.safeParse(saved).data?.sent
+            if (canonicalJson(adoptedSent) !== canonicalJson(created.sent)) {
+              created.sent = adoptedSent
+            }
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
