@@ -1,4 +1,7 @@
-import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '#shared/updater/automatic-update-mode'
+import {
+  AUTO_UPDATE_CHECK_INTERVAL_MS,
+  AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS
+} from '#shared/updater/automatic-update-mode'
 import { QUIET_BEFORE_RESTART_MS, type OrcadSelfUpdateStep } from './orcad-self-update'
 
 // After startup work, and late enough for a boot-time network to be up.
@@ -14,6 +17,7 @@ export async function runOrcadUpdateSchedule(options: {
   /** False when it got no answer. `keepFailure` leaves a failed update's reason for the client waiting on it. */
   check: (options: { keepFailure: boolean }) => Promise<boolean>
   checksEnabled: () => boolean
+  hasUpdateDelay: () => boolean
   install: () => Promise<OrcadSelfUpdateStep>
   signal: AbortSignal
 }): Promise<void> {
@@ -25,8 +29,10 @@ export async function runOrcadUpdateSchedule(options: {
       const answered =
         !options.checksEnabled() || (await options.check({ keepFailure }).catch(() => false))
       keepFailure = false
-      checkAt =
-        performance.now() + (answered ? AUTO_UPDATE_CHECK_INTERVAL_MS : FAILED_CHECK_RETRY_MS)
+      const intervalMs = options.hasUpdateDelay()
+        ? AUTO_UPDATE_CHECK_INTERVAL_MS
+        : AUTO_UPDATE_HOURLY_CHECK_INTERVAL_MS
+      checkAt = performance.now() + (answered ? intervalMs : FAILED_CHECK_RETRY_MS)
     }
     const step = await options.install().catch((error: unknown): OrcadSelfUpdateStep => {
       console.warn('[orcad] The automatic update stopped:', error)
