@@ -1,86 +1,169 @@
-import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { errorMessage } from '#shared/errors/error-message'
+import { lock } from '#shared/filesystem/file-lock'
 import { runProcess } from '@orca/process-host'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
+import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 import { daemonHostStagingName } from '../executable-host/windows/daemon-host-reclaim'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
+/** The checked file's SHA-256 and the installed file's identity, written once the copy has run. */
 const READY_FILE = 'ready-for'
 const REFUSED_FILE = 'refused-for'
-const COPY_NAME = /^orca-runtime-[0-9a-f]{16}\.exe$/
-const HASH_CHUNK_BYTES = 1024 * 1024
-/** Leaves the main process idle most of the time while it hashes for the next daemon. */
+/** Leaves the disk idle most of the time while the next daemon's copy is made. */
 const BACKGROUND_CHUNK_PAUSE_MS = 10
 /** Lets the window and the first terminals settle before the copy competes for disk and antivirus. */
 const BACKGROUND_START_DELAY_MS = 15_000
+const READ_TIMEOUT_MS = 60_000
 const FIRST_RUN_TIMEOUT_MS = 30_000
 
-let preparing: Promise<string | null> | null = null
-let backgroundScheduled = false
-
 const versionRoot = (): string => join(getDaemonHostRootDir(), getAppEnvironment().getVersion())
+const copyDirectory = (): string => join(versionRoot(), 'bun-aot')
+const copyName = (sha256: string): string => `orca-runtime-${sha256.slice(0, 16)}.exe`
+const readRecord = (file: string): Promise<string> =>
+  readFile(join(copyDirectory(), file), 'utf8').catch(() => '')
 
-/** A rename moves the change time, so `content` leaves it out to match a file before and after one. */
+/** A rename or a first run moves the change time, so `content` leaves it out. */
 async function describeFile(path: string): Promise<{ content: string; full: string }> {
   const { ino, size, mtimeNs, ctimeNs } = await stat(path, { bigint: true })
   const content = `${ino}-${size}-${mtimeNs}`
   return { content, full: `${content}-${ctimeNs}` }
 }
 
-type AotRuntimeCopyGap = 'copy_not_ready' | 'copy_unusable'
-let gap: AotRuntimeCopyGap = 'copy_not_ready'
+const identityOf = async (...paths: string[]): Promise<string> =>
+  (await Promise.all(paths.map(describeFile))).map(({ full }) => full).join('\n')
 
-/** Why the last lookup found no copy: still to be made, or refused for this installed file. */
-export const aotRuntimeCopyGap = (): AotRuntimeCopyGap => gap
+// Synchronous reads on a thread of its own: antivirus can hold one for seconds, which would block main or its I/O pool.
+const readThreadSource = `
+const { parentPort, workerData: { path, target, pauseMs } } = require('node:worker_threads')
+const fs = require('node:fs')
+const hash = require('node:crypto').createHash('sha256')
+const chunk = Buffer.allocUnsafe(1024 * 1024)
+const gate = new Int32Array(new SharedArrayBuffer(4))
+const input = fs.openSync(path, 'r')
+const output = target ? fs.openSync(target, 'wx') : undefined
+for (let size; (size = fs.readSync(input, chunk, 0, chunk.length, null)) > 0; ) {
+  hash.update(chunk.subarray(0, size))
+  for (let done = 0; output !== undefined && done < size; ) {
+    done += fs.writeSync(output, chunk, done, size - done)
+  }
+  if (pauseMs > 0) Atomics.wait(gate, 0, 0, pauseMs)
+}
+fs.closeSync(input)
+if (output !== undefined) fs.closeSync(output)
+parentPort.postMessage(hash.digest('hex'))
+`
 
-/** This version's copy if it and the installed file are untouched since both were checked; a few file reads. */
-export async function findVerifiedAotRuntimeCopy(source: string): Promise<string | null> {
-  gap = 'copy_not_ready'
-  const directory = join(versionRoot(), 'bun-aot')
-  const read = (file: string) => readFile(join(directory, file), 'utf8').catch(() => '')
+/** The file's SHA-256; with a target it is copied there in the same pass. */
+async function hashFile(
+  path: string,
+  options: { target?: string; pauseMs?: number } = {}
+): Promise<string> {
+  const worker = spawnWorkerThread(readThreadSource, {
+    eval: true,
+    name: 'orca-runtime-copy',
+    workerData: { path, ...options }
+  })
+  worker.unref()
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const [sourceNow, record, refused] = await Promise.all([
-      describeFile(source),
-      read(READY_FILE),
-      read(REFUSED_FILE)
-    ])
-    if (refused === sourceNow.full) {
-      gap = 'copy_unusable'
-      return null
-    }
-    const [name = '', installed, copied] = record.split('\n')
-    if (!COPY_NAME.test(name) || sourceNow.full !== installed) {
-      return null
-    }
-    const copy = join(directory, name)
-    return (await describeFile(copy)).full === copied ? copy : null
-  } catch {
-    return null
+    return await new Promise<string>((resolve, reject) => {
+      worker.once('message', resolve)
+      worker.once('error', reject)
+      worker.once('exit', () => reject(new Error('The reading thread ended early')))
+      timer = setTimeout(
+        () => reject(new Error(`Reading ${path} took over ${READ_TIMEOUT_MS} ms`)),
+        READ_TIMEOUT_MS
+      )
+    })
+  } finally {
+    clearTimeout(timer)
+    void worker.terminate()
   }
 }
 
-/** Null when the file changed while it was read. */
-async function hashSettledFile(
-  path: string,
-  pauseMs: number
-): Promise<{ sha256: string; content: string; full: string } | null> {
-  const before = await describeFile(path)
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path, { highWaterMark: HASH_CHUNK_BYTES })) {
-    hash.update(chunk)
-    if (pauseMs > 0) {
-      await delay(pauseMs)
-    }
+type AotRuntimeCopyGap = 'copy_not_ready' | 'copy_check_slow' | 'copy_unusable'
+let gap: AotRuntimeCopyGap = 'copy_not_ready'
+
+/** Why the last lookup found no copy: still to be made, still being checked, or refused for this installed file. */
+export const aotRuntimeCopyGap = (): AotRuntimeCopyGap => gap
+
+type CheckedCopy = { copy: string; identity: string }
+let checked: Promise<CheckedCopy | null> | null = null
+
+/** Reads both files in full, side by side. */
+async function checkCopy(source: string): Promise<CheckedCopy | null> {
+  const [sha256] = (await readRecord(READY_FILE)).split('\n')
+  if (!/^[0-9a-f]{64}$/.test(sha256)) {
+    return null
   }
-  const after = await describeFile(path)
-  return after.full === before.full ? { sha256: hash.digest('hex'), ...after } : null
+  const copy = join(copyDirectory(), copyName(sha256))
+  const identity = await identityOf(source, copy)
+  const hashes = await Promise.all([hashFile(source), hashFile(copy)])
+  if (hashes.some((hash) => hash !== sha256)) {
+    console.warn('[daemon] The Bun runtime copy no longer matches the installed file')
+    await rm(join(copyDirectory(), READY_FILE), { force: true })
+    return null
+  }
+  return (await identityOf(source, copy)) === identity ? { copy, identity } : null
+}
+
+/** Once per app session, or again after either file changed; a launch can start it before it needs the result. */
+export function startAotRuntimeCopyCheck(source: string): Promise<CheckedCopy | null> {
+  checked ??= checkCopy(source).catch(() => null)
+  return checked
+}
+
+/** This version's copy, if this session read both files in full and neither was touched since. */
+export async function findVerifiedAotRuntimeCopy(
+  source: string,
+  waitMs: number
+): Promise<string | null> {
+  const deadline = new AbortController()
+  const late = delay(waitMs, 'late' as const, { signal: deadline.signal, ref: false })
+  late.catch(() => {})
+  try {
+    for (;;) {
+      const found = await Promise.race([startAotRuntimeCopyCheck(source), late])
+      if (found === 'late') {
+        gap = 'copy_check_slow'
+        return null
+      }
+      if (found && (await identityOf(source, found.copy).catch(() => '')) === found.identity) {
+        return found.copy
+      }
+      checked = null
+      if (!found) {
+        const [refused, now] = await Promise.all([
+          readRecord(REFUSED_FILE),
+          identityOf(source).catch(() => null)
+        ])
+        gap = refused === now ? 'copy_unusable' : 'copy_not_ready'
+        return null
+      }
+    }
+  } finally {
+    deadline.abort()
+  }
+}
+
+/** Whether a copy is on record for the installed file as it is now; no proof that either is intact. */
+export async function hasRecordedAotRuntimeCopy(source: string): Promise<boolean> {
+  const [sha256, installed] = (await readRecord(READY_FILE)).split('\n')
+  try {
+    return (
+      installed === (await identityOf(source)) &&
+      (await stat(join(copyDirectory(), copyName(sha256)))).size === (await stat(source)).size
+    )
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -106,57 +189,66 @@ async function firstRunProblem(copy: string): Promise<string | undefined | null>
 }
 
 async function prepareCopy(source: string, pauseMs: number): Promise<string | null> {
-  const installed = await hashSettledFile(source, pauseMs)
-  if (!installed) {
-    return null
-  }
-  const directory = join(versionRoot(), 'bun-aot')
-  const name = `orca-runtime-${installed.sha256.slice(0, 16)}.exe`
-  const copy = join(directory, name)
-  // Not tried again until the installed file changes, or antivirus would report it at every launch.
-  const refuse = async (problem: string): Promise<null> => {
-    if ((await describeFile(source)).full === installed.full) {
-      console.warn(`[daemon] The Bun runtime copy is unusable: ${problem}`)
-      await writeFile(join(directory, REFUSED_FILE), installed.full)
-    }
-    return null
-  }
+  const directory = copyDirectory()
+  await mkdir(directory, { recursive: true })
+  // Another Orca on this profile may be making the same copy; its result serves both.
+  const release = await lock(join(directory, 'prepare'), {
+    realpath: false,
+    retries: 0,
+    // Publishing is a rename of a checked file, so losing the lock is harmless.
+    onCompromised: () => {}
+  })
   // Launches reclaim staging folders whose writer has exited, so quitting mid-copy leaves nothing for good.
   const staging = join(
     versionRoot(),
     daemonHostStagingName(process.pid, randomBytes(4).toString('hex'))
   )
-  await Promise.all([mkdir(directory, { recursive: true }), mkdir(staging, { recursive: true })])
   try {
-    let verified = await hashSettledFile(copy, pauseMs).catch(() => null)
-    if (verified?.sha256 !== installed.sha256) {
-      const staged = join(staging, name)
-      await copyFile(source, staged)
-      verified = await hashSettledFile(staged, pauseMs).catch(() => null)
-      if (verified?.sha256 !== installed.sha256) {
+    await mkdir(staging, { recursive: true })
+    const installed = (await describeFile(source)).full
+    const staged = join(staging, 'copy.exe')
+    const sha256 = await hashFile(source, { target: staged, pauseMs })
+    if ((await describeFile(source)).full !== installed) {
+      return null
+    }
+    // Not tried again until the installed file changes, or antivirus would report it at every launch.
+    const refuse = async (problem: string): Promise<null> => {
+      console.warn(`[daemon] The Bun runtime copy is unusable: ${problem}`)
+      await writeFile(join(directory, REFUSED_FILE), installed)
+      return null
+    }
+    const copy = join(directory, copyName(sha256))
+    if ((await hashFile(copy, { pauseMs }).catch(() => null)) !== sha256) {
+      if ((await hashFile(staged, { pauseMs }).catch(() => null)) !== sha256) {
         return await refuse('it was removed, blocked or changed')
       }
       await renameWithWindowsRetry(staged, copy)
     }
+    const { content } = await describeFile(copy)
     const problem = await firstRunProblem(copy)
     if (problem !== undefined) {
       return problem === null ? null : await refuse(problem)
     }
-    const published = await describeFile(copy).catch(() => null)
-    if (published?.content !== verified.content) {
+    const identity = await identityOf(source, copy).catch(() => null)
+    if (identity === null || (await describeFile(copy)).content !== content) {
       return await refuse('it was removed or changed after its first run')
     }
     const record = join(staging, READY_FILE)
-    await writeFile(record, `${name}\n${installed.full}\n${published.full}`)
+    await writeFile(record, `${sha256}\n${installed}`)
     await renameWithWindowsRetry(record, join(directory, READY_FILE))
     await rm(join(directory, REFUSED_FILE), { force: true })
+    checked = Promise.resolve({ copy, identity })
     return copy
   } finally {
     await rm(staging, { recursive: true, force: true }).catch(() => {})
+    await release().catch(() => {})
   }
 }
 
-/** Hashes both files and publishes the copy; callers that find a run in progress share it. */
+let preparing: Promise<string | null> | null = null
+let backgroundScheduled = false
+
+/** Callers that find a run in progress share it. */
 export function prepareAotRuntimeCopy(source: string, pauseMs = 0): Promise<string | null> {
   preparing ??= prepareCopy(source, pauseMs)
     .catch((error: unknown) => {
@@ -177,7 +269,10 @@ export function scheduleAotRuntimeCopy(source: string): void {
   backgroundScheduled = true
   setTimeout(() => {
     void (async () => {
-      if (!(await findVerifiedAotRuntimeCopy(source)) && gap !== 'copy_unusable') {
+      const isSettled =
+        (await hasRecordedAotRuntimeCopy(source)) ||
+        (await readRecord(REFUSED_FILE)) === (await identityOf(source).catch(() => null))
+      if (!isSettled) {
         const startedAt = performance.now()
         const copy = await prepareAotRuntimeCopy(source, BACKGROUND_CHUNK_PAUSE_MS)
         console.log(

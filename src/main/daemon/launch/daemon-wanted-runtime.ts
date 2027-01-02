@@ -6,7 +6,10 @@ import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { resolveDaemonBunAotRuntimePath } from './daemon-aot-runtime-relocation'
+import {
+  canLaunchTerminalDaemonOnBun,
+  resolveDaemonBunAotRuntimePath
+} from './daemon-aot-runtime-relocation'
 import type { DaemonRuntime } from '../protocol/daemon-hello-protocol'
 import type { DaemonLaunchPolicy } from './daemon-spawner-types'
 
@@ -37,7 +40,11 @@ export async function mayChangeDaemonRuntime(
   const { runtimeDir, socketPath, tokenPath, runtime } = running
   // Daemons that predate the report come from another app version, which already replaces them.
   const wanted = runtime ? await wantedRuntime?.() : null
-  if (!wanted || wanted === runtime) {
+  if (
+    !wanted ||
+    wanted === runtime ||
+    (wanted === 'bun' && !(await canLaunchTerminalDaemonOnBun()))
+  ) {
     return false
   }
   if (await runtimeChangeKeepsLocalNetwork(runtimeDir, { socketPath, tokenPath })) {

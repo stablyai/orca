@@ -34,6 +34,7 @@ export type WorkerThreadRole =
   | 'orca-profile-state-backup'
   | 'orca-profile-state-writer'
   | 'orca-row-cache-checkpoint'
+  | 'orca-runtime-copy'
   | 'orca-screenshot-stitch'
   | 'orca-session-search'
   | 'orca-speech-migration'

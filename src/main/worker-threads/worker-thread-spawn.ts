@@ -55,6 +55,7 @@ const LIGHTWEIGHT_WORKER_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-orchestration-checkpoint',
   'orca-page-metadata',
   'orca-row-cache-checkpoint',
+  'orca-runtime-copy',
   'orca-speech-migration',
   'orca-warp-theme-parser'
 ])

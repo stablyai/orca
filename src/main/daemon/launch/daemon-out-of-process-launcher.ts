@@ -13,6 +13,7 @@ import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemo
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
 import { noteDaemonStartStage } from '../observability/daemon-start-failure-event'
 import { watchBunDaemonCrashes } from './bun-daemon-crash'
+import { startTerminalDaemonRuntimeCheck } from './daemon-aot-runtime-relocation'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import * as generationLaunch from '../executable-host/linux/daemon-appimage-generation-launch'
@@ -93,6 +94,9 @@ export function createOutOfProcessLauncher(
       let movedAside = false
       try {
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
+        if (isTerminalDaemon && !adoptionIdentity) {
+          startTerminalDaemonRuntimeCheck()
+        }
         const noteStage = isTerminalDaemon ? noteDaemonStartStage : () => {}
         const crashes = isTerminalDaemon
           ? await watchBunDaemonCrashes(

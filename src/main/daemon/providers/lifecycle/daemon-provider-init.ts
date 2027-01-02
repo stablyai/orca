@@ -154,7 +154,7 @@ export async function initDaemonPtyProvider(
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
         recheckPinnedDaemonVersions(runtimeDir)
       )
-      void prepareNextTerminalDaemonRuntime()
+      prepareNextTerminalDaemonRuntime()
       handle = newSpawner.getHandle()
       logDaemonMilestone('daemon-current-ready')
       if (isInstallCanceled()) {
