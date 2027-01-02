@@ -64,3 +64,57 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
     rmSync(profileDirectory, { recursive: true, force: true })
   }
 })
+
+it('marks listings incomplete after a failed startup read and recovers once metadata is readable', async () => {
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-profile-list-status-'))
+  const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
+  const orcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
+  const work = {
+    id: '33333333-3333-3333-3333-333333333333',
+    partition: getOrcaProfileBrowserSessionPartition(
+      orcaProfileId,
+      '33333333-3333-3333-3333-333333333333'
+    ),
+    label: 'Work',
+    scope: 'isolated',
+    source: null
+  }
+  const onProfilesChanged = vi.fn()
+  const previousListener = browserSessionRegistry.onProfilesChanged
+  browserSessionRegistry.onProfilesChanged = onProfilesChanged
+  try {
+    // Missing metadata file (fresh profile): conservative startup read returns false, listing is complete.
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(browserSessionRegistry.listProfilesWithStatus()).toEqual({
+      profiles: [expect.objectContaining({ id: 'default' })],
+      complete: true
+    })
+
+    // Unreadable metadata file at startup: listing stays incomplete until disk becomes readable.
+    mkdirSync(path)
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(browserSessionRegistry.listProfilesWithStatus()).toEqual({
+      profiles: [expect.objectContaining({ id: 'default' })],
+      complete: false
+    })
+    expect(onProfilesChanged).not.toHaveBeenCalled()
+
+    // Once the lock/read error clears, listing re-reads metadata and restores profiles + default.
+    rmSync(path, { recursive: true })
+    writeFileSync(path, JSON.stringify({ profiles: [work], defaultProfileId: work.id }))
+    const recovered = browserSessionRegistry.listProfilesWithStatus()
+    expect(recovered.complete).toBe(true)
+    expect(recovered.profiles.map((p) => p.id)).toEqual(['default', work.id])
+    expect(browserSessionRegistry.getDefaultProfileId()).toBe(work.id)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(1)
+
+    // Subsequent calls hit the fast path without firing extra change notifications.
+    expect(browserSessionRegistry.listProfilesWithStatus().complete).toBe(true)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(1)
+  } finally {
+    browserSessionRegistry.onProfilesChanged = previousListener
+    rmSync(profileDirectory, { recursive: true, force: true })
+  }
+})

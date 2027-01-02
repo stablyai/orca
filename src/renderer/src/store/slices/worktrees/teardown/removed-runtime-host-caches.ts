@@ -19,6 +19,7 @@ type RuntimeHostCacheState = Pick<
   Partial<
     Pick<
       AppState,
+      | 'browserSessionProfilesCompleteByHostId'
       | 'workspaceSpaceAnalysis'
       | 'workspaceSpaceScopeKey'
       | 'workspaceSpaceScanProgress'
@@ -75,6 +76,9 @@ export function pruneRemovedRuntimeHostCaches(
     state.browserSessionProfilesByHostId,
     removedHost
   )
+  const browserSessionProfilesCompleteByHostId = state.browserSessionProfilesCompleteByHostId
+    ? omitKeysWhere(state.browserSessionProfilesCompleteByHostId, removedHost)
+    : undefined
   const worktreeCatalogVersionByRepoHost = omitKeysWhere(
     state.worktreeCatalogVersionByRepoHost,
     removedRepoHost
@@ -112,6 +116,9 @@ export function pruneRemovedRuntimeHostCaches(
       : {}),
     ...(browserSessionProfilesByHostId !== state.browserSessionProfilesByHostId
       ? { browserSessionProfilesByHostId }
+      : {}),
+    ...(browserSessionProfilesCompleteByHostId !== state.browserSessionProfilesCompleteByHostId
+      ? { browserSessionProfilesCompleteByHostId }
       : {}),
     ...(worktreeCatalogVersionByRepoHost !== state.worktreeCatalogVersionByRepoHost
       ? { worktreeCatalogVersionByRepoHost }

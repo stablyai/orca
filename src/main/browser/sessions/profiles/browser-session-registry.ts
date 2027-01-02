@@ -67,6 +67,8 @@ class BrowserSessionRegistry {
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
   private defaultProfileId: string | null = null
+  private startupHydrationAttempted = false
+  private persistedProfilesComplete = false
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
   onProfilesChanged: BrowserSessionProfileLifecycleContext['onProfilesChanged'] | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
@@ -83,6 +85,8 @@ class BrowserSessionRegistry {
     this.profiles.clear()
     this.lazyInit.reset(options.allowUnreadKeychain === true)
     this.defaultProfileId = null
+    this.startupHydrationAttempted = false
+    this.persistedProfilesComplete = false
     this.resetDefaultProfile(null)
   }
 
@@ -140,6 +144,8 @@ class BrowserSessionRegistry {
     // Defer default profile partition creation until a restored tab or first browser action needs it.
     this.lazyInit.deferIfUnmaterialized(this.getDefaultProfile().partition)
     this.profiles.invalidateSessionIndex()
+    this.startupHydrationAttempted = true
+    this.persistedProfilesComplete = hydrated && (profilesRead || snapshot.fileMissing === true)
     return hydrated && profilesRead
   }
 
@@ -242,8 +248,10 @@ class BrowserSessionRegistry {
       hydrateProfiles: () => {
         const meta = this.loadPersistedMeta(true)
         this.resetDefaultProfile(meta.defaultSource)
-        this.hydrateFromPersisted(meta.profiles)
+        const hydrated = this.hydrateFromPersisted(meta.profiles)
         this.syncDefaultProfileId(meta.defaultProfileId)
+        this.profiles.invalidateSessionIndex()
+        this.persistedProfilesComplete = hydrated
       },
       persistMeta: (updates) => this.persistMeta(updates, true),
       getDefaultProfileId: () => this.getDefaultProfileId(),
@@ -268,6 +276,47 @@ class BrowserSessionRegistry {
   getProfile = (profileId: string): BrowserSessionProfile | null =>
     this.profiles.get(profileId) ?? null
   listProfiles = (): BrowserSessionProfile[] => [...this.profiles.values()]
+
+  /** Re-reads persisted metadata once disk becomes readable after a failed startup read. */
+  retryHydrateIfIncomplete(): boolean {
+    if (!this.startupHydrationAttempted || this.persistedProfilesComplete) {
+      return false
+    }
+    try {
+      const meta = this.loadPersistedMeta(true)
+      const previousCount = this.profiles.size
+      const previousDefault = this.defaultProfileId
+      const previousDefaultSource = this.getDefaultProfile().source
+      if (meta.defaultSource && previousDefaultSource === null) {
+        this.resetDefaultProfile(meta.defaultSource)
+      }
+      const hydrated = this.hydrateFromPersisted(meta.profiles)
+      if (this.defaultProfileId === null) {
+        this.syncDefaultProfileId(meta.defaultProfileId)
+      }
+      this.profiles.invalidateSessionIndex()
+      this.persistedProfilesComplete = hydrated
+      if (
+        this.profiles.size !== previousCount ||
+        this.defaultProfileId !== previousDefault ||
+        this.getDefaultProfile().source !== previousDefaultSource
+      ) {
+        this.onProfilesChanged?.()
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Lists profiles alongside whether persisted profile metadata was completely read. */
+  listProfilesWithStatus(): { profiles: BrowserSessionProfile[]; complete: boolean } {
+    this.retryHydrateIfIncomplete()
+    return {
+      profiles: this.listProfiles(),
+      complete: this.persistedProfilesComplete
+    }
+  }
 
   listMaterializedProfiles(): BrowserSessionProfile[] {
     return [...this.profiles.values()].filter(

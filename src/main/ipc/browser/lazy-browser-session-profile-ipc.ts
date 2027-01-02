@@ -38,11 +38,17 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
 
 export function registerLazyBrowserSessionProfileHandlers(registrar: IpcHandleRegistrar): void {
   registrar.handle('browser:session:listProfiles', (event) =>
-    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
+    isTrustedBrowserRenderer(event.sender)
+      ? browserSessionRegistry.listProfilesWithStatus()
+      : { profiles: [], complete: false }
   )
-  registrar.handle('browser:session:getDefaultProfile', (event) =>
-    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.getDefaultProfileId() : null
-  )
+  registrar.handle('browser:session:getDefaultProfile', (event) => {
+    if (!isTrustedBrowserRenderer(event.sender)) {
+      return null
+    }
+    browserSessionRegistry.retryHydrateIfIncomplete()
+    return browserSessionRegistry.getDefaultProfileId()
+  })
   registerLazyIpcHandleGroup(
     BROWSER_SESSION_PROFILE_IPC_CHANNELS,
     async (ipc) => {
