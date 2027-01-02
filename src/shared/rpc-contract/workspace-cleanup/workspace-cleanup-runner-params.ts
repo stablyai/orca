@@ -11,6 +11,7 @@ export const WorkspaceCleanupPreviewParams = lazyZodSchema(() =>
   z
     .object({
       rules: WorkspaceCleanupRulesParam.optional(),
+      explain: z.boolean().optional(),
       repoOverride: z
         .object({
           repoId: z.string().min(1).max(4096),

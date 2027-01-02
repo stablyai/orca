@@ -61,7 +61,7 @@ export type WorkspaceCleanupEvaluation =
 
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
-  'reasons' | 'blockers' | 'lastActivityAt' | 'activityUnreadable' | 'git'
+  'reasons' | 'blockers' | 'lastActivityAt' | 'activityUnreadable' | 'git' | 'orchestrationWorker'
 > & {
   /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
   botAssociated?: boolean
@@ -72,11 +72,11 @@ const NOT_REMOVABLE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'folder-repo'
 ])
 
-const BOT_HOLD_KEEP_CAUSES: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
+const BOT_HOLD_KEEP_CAUSES = [
   ['bot-work-active', 'bot-work-active'],
   ['bot-workspace-shared', 'bot-workspace-shared'],
   ['bot-storage-unverified', 'bot-storage-unverified']
-]
+] as const satisfies readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][]
 
 // Priority order: the first present blocker names the keep cause.
 const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause][] = [
@@ -99,7 +99,9 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['wsl-stopped', 'git-unknown']
 ]
 
-type RuleMatch = { reason: WorkspaceCleanupRuleReason } | { waiting: WorkspaceCleanupWaiting }
+type RuleMatch =
+  | { reason: WorkspaceCleanupRuleReason }
+  | { waitingFor: WorkspaceCleanupRuleReason; waiting: WorkspaceCleanupWaiting }
 
 function timeRuleMatch(
   reason: WorkspaceCleanupRuleReason,
@@ -108,7 +110,10 @@ function timeRuleMatch(
 ): RuleMatch {
   return elapsedMs >= afterDays * DAY_MS
     ? { reason }
-    : { waiting: { elapsedDays: Math.floor(Math.max(0, elapsedMs) / DAY_MS), afterDays } }
+    : {
+        waitingFor: reason,
+        waiting: { elapsedDays: Math.floor(Math.max(0, elapsedMs) / DAY_MS), afterDays }
+      }
 }
 
 function matchRules(
@@ -137,6 +142,103 @@ function matchRules(
     matches.push(timeRuleMatch('inactive', rules.inactive.afterDays, elapsedMs))
   }
   return matches
+}
+
+type WorkspaceCleanupRuleCheck =
+  | 'disabled'
+  | 'not-evaluated'
+  | 'matched'
+  | { waiting: WorkspaceCleanupWaiting }
+  | 'no-bot-association'
+  | 'bot-workspace-not-eligible'
+  | 'bot-work-active'
+  | 'bot-workspace-shared'
+  | 'bot-storage-unverified'
+  | 'head-not-confirmed-in-merged-review'
+  | 'review-closed-unmerged'
+  | 'detached-head-without-merge-proof'
+  | 'no-merge-proof'
+  | 'review-open-or-unverified'
+  | 'classified-as-unchanged'
+  | 'classified-as-merged'
+  | 'base-comparison-unavailable'
+  | 'commits-ahead-of-base'
+  | 'eligible-automation-run-not-confirmed'
+  | 'worker-release-not-confirmed'
+  | 'worker-lookup-unavailable'
+  | 'released-worker-head-not-confirmed-landed-or-pushed'
+
+export type WorkspaceCleanupRuleChecks = Record<
+  WorkspaceCleanupRuleReason,
+  WorkspaceCleanupRuleCheck
+>
+
+function missingMerge(input: WorkspaceCleanupEvaluationInput, branch: string) {
+  const { merge } = input.git
+  if (merge?.mergedReview) {
+    return 'head-not-confirmed-in-merged-review'
+  }
+  if (merge?.closedReview) {
+    return 'review-closed-unmerged'
+  }
+  if (input.blockers.includes('open-pr')) {
+    return 'review-open-or-unverified'
+  }
+  if (input.reasons.includes('unchanged')) {
+    return 'classified-as-unchanged'
+  }
+  return branch === 'HEAD' ? 'detached-head-without-merge-proof' : 'no-merge-proof'
+}
+
+export function explainWorkspaceCleanupRules(
+  input: WorkspaceCleanupEvaluationInput,
+  policy: ResolvedWorkspaceCleanupPolicy,
+  now: number,
+  branch: string,
+  cause: WorkspaceCleanupKeepCause
+): WorkspaceCleanupRuleChecks {
+  const { rules } = policy
+  const skipped = ['not-removable', 'project-off', 'rules-off', 'pinned', 'removing'].includes(
+    cause
+  )
+  const check = ({ enabled }: { enabled: boolean }, miss: WorkspaceCleanupRuleCheck) =>
+    !enabled ? 'disabled' : skipped ? 'not-evaluated' : miss
+  const botHold = BOT_HOLD_KEEP_CAUSES.find(([blocker]) => input.blockers.includes(blocker))
+  const checks: WorkspaceCleanupRuleChecks = {
+    'bot-workspace': check(
+      rules.botWorkspaces,
+      botHold?.[1] ?? (input.botAssociated ? 'bot-workspace-not-eligible' : 'no-bot-association')
+    ),
+    merged: check(rules.merged, missingMerge(input, branch)),
+    unchanged: check(
+      rules.unchanged,
+      input.reasons.includes('merged')
+        ? 'classified-as-merged'
+        : input.git.merge && input.git.merge.aheadOfDefault > 0
+          ? 'commits-ahead-of-base'
+          : 'base-comparison-unavailable'
+    ),
+    inactive: check(rules.inactive, 'not-evaluated'),
+    'automation-run': check(rules.automationRuns, 'eligible-automation-run-not-confirmed'),
+    'orchestration-worker': check(
+      rules.orchestrationWorkers,
+      input.orchestrationWorker === 'unverified'
+        ? 'worker-lookup-unavailable'
+        : input.orchestrationWorker === 'released'
+          ? 'released-worker-head-not-confirmed-landed-or-pushed'
+          : 'worker-release-not-confirmed'
+    )
+  }
+  if (!skipped) {
+    for (const match of matchRules(input, policy, now - input.lastActivityAt)) {
+      if ('reason' in match) {
+        checks[match.reason] = 'matched'
+      } else {
+        checks[match.waitingFor] = { waiting: match.waiting }
+      }
+    }
+  }
+  return checks
 }
 
 function closestWaiting(matches: RuleMatch[]): WorkspaceCleanupWaiting | undefined {

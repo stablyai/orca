@@ -103,6 +103,8 @@ export type WorkspaceCleanupCandidate = {
   /** Which checkout was scanned; absent when unread or from an older host. */
   checkoutId?: string
   reasons: WorkspaceCleanupReason[]
+  /** A released worker still needs proof that HEAD landed or was pushed. */
+  orchestrationWorker?: 'released' | 'unverified'
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number
   /** `lastActivityAt` may be too old: the checkout's files could not be read. Absent from older hosts. */

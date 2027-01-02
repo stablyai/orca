@@ -53,14 +53,16 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
       section: 'Workspace Cleanup',
       summary: 'Show what the cleanup rules would remove now'
     },
-    usage: 'orca workspace cleanup preview [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    usage: 'orca workspace cleanup preview [--explain] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'explain'],
+    booleanFlags: ['explain'],
     notes: [
       HOST_NOTE,
       RULES_UNCHANGED_NOTE,
-      'Removes nothing. Text output hides workspaces no rule watches (main workspaces, folder projects, projects with cleanup off); --json prints every row the host returned.'
+      'Removes nothing. Default text output hides main workspaces, folder projects and projects with cleanup off. --json and --explain include all rows returned by the host.',
+      '--explain shows the result of each rule for kept workspaces. With --json, look for ruleChecks on each kept row.'
     ],
-    examples: ['orca workspace cleanup preview', 'orca workspace cleanup preview --json']
+    examples: ['orca workspace cleanup preview', 'orca workspace cleanup preview --explain --json']
   },
   {
     path: ['workspace', 'cleanup', 'run'],
