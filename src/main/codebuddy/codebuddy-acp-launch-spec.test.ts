@@ -16,22 +16,18 @@ import { windowsInstallDirectoriesFromRegistry } from '../windows/windows-regist
 
 type FakeRegistryKeys = Map<string, Record<string, { value: string }>>
 
-// Keyed `HKLM\\<path>`; unset, the real registry answers.
-const fakeRegistry = vi.hoisted((): { keys?: FakeRegistryKeys } => ({}))
+// Keyed `HKLM\\<path>`; empty by default, so Windows tests never read the host's real registry.
+const fakeRegistry = vi.hoisted((): { keys: FakeRegistryKeys } => ({ keys: new Map() }))
 
 vi.mock('../windows/windows-native-registry', async (importOriginal) => {
   const original = await importOriginal<typeof WindowsNativeRegistry>()
   return {
     ...original,
-    loadWindowsNativeRegistry: (): WindowsNativeRegistry.WindowsNativeRegistryModule => {
-      const { keys } = fakeRegistry
-      return keys
-        ? {
-            HK: { CU: 1, LM: 2 },
-            getRegistryKey: (root, path) => keys.get(`${root === 2 ? 'HKLM' : 'HKCU'}\\${path}`)
-          }
-        : original.loadWindowsNativeRegistry()
-    }
+    loadWindowsNativeRegistry: (): WindowsNativeRegistry.WindowsNativeRegistryModule => ({
+      HK: { CU: 1, LM: 2 },
+      getRegistryKey: (root, path) =>
+        fakeRegistry.keys.get(`${root === 2 ? 'HKLM' : 'HKCU'}\\${path}`)
+    })
   }
 })
 
@@ -55,12 +51,13 @@ describe('CodeBuddy chat launch', () => {
   let home: string
 
   beforeEach(() => {
+    fakeRegistry.keys = new Map()
     home = mkdtempSync(join(tmpdir(), 'orca-workbuddy-'))
   })
 
   afterEach(() => {
     setPlatform(originalPlatform)
-    fakeRegistry.keys = undefined
+    fakeRegistry.keys = new Map()
     rmSync(home, { recursive: true, force: true })
   })
 
