@@ -10,7 +10,9 @@ export const BotMoveIdentity = lazyZodSchema(() =>
       moveId: z.uuid(),
       botId: z.uuid(),
       installationId: z.uuid(),
-      targetInstallationId: z.uuid()
+      targetInstallationId: z.uuid(),
+      /** Whose Orca Cloud knows the bot. Neither computer does anything of the move for another account. */
+      account: z.string().min(1)
     })
     .refine((move) => move.installationId !== move.targetInstallationId)
 )
@@ -28,8 +30,6 @@ export type BotMark = { account: string; mark: string; deleted?: true }
 export type BotDeparture = {
   move: BotMoveIdentity
   state: 'locked' | 'open' | 'gone'
-  /** Whose cloud was asked to open it: another account's knows nothing of it. */
-  account?: string
   bot?: Bot
   /** The locks of its chats are over. */
   chatsEnded?: true
@@ -52,9 +52,8 @@ export function departureOf(state: object, botId: string): BotDeparture | undefi
 export type BotArrivalState = {
   move: BotMoveIdentity
   state: 'arriving' | 'arrived' | 'cancelled'
-  /** The cloud account that was asked to give the bot to this computer. From then on only the cloud knows who
-   *  has it. */
-  asked?: string
+  /** The cloud was asked to give the bot to this computer. From then on only the cloud knows who has it. */
+  asked?: true
   /** The move's own folder, here as long as something is left to do: the bot's home and its chats. */
   path?: string
   /** The bot until it is saved as one, which copy of its files is here, and its folder's name among the

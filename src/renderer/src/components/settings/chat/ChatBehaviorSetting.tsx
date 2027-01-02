@@ -25,6 +25,7 @@ import {
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
+import { needsPromptHistory } from '@/components/native-chat/prompt-history/prompt-history-offer'
 import { setPromptHistoryEnabled } from '@/components/native-chat/prompt-history/prompt-history'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -69,6 +70,7 @@ export function ChatBehaviorSetting({
       isAutomaticSwitchingOn(settings, provider)
     )
   const entries = getChatBehaviorEntriesByKey()
+  const promptHistoryOffered = needsPromptHistory(settings)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -88,7 +90,7 @@ export function ChatBehaviorSetting({
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
-    entries.promptHistory,
+    ...(promptHistoryOffered ? [entries.promptHistory] : []),
     entries.composerDetails,
     entries.continueInTerminalButton,
     entries.promptSuggestions,
@@ -366,20 +368,22 @@ export function ChatBehaviorSetting({
           onChange={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
         />
       </SearchableSetting>
-      <SearchableSetting
-        {...entries.promptHistory}
-        id={entries.promptHistory.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.promptHistory.title}
-          description={entries.promptHistory.description}
-          checked={promptHistoryEnabled}
-          ariaLabel={entries.promptHistory.title}
-          onChange={() => void setPromptHistoryEnabled(!promptHistoryEnabled)}
-        />
-      </SearchableSetting>
+      {promptHistoryOffered ? (
+        <SearchableSetting
+          {...entries.promptHistory}
+          id={entries.promptHistory.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <SettingsSwitchRow
+            label={entries.promptHistory.title}
+            description={entries.promptHistory.description}
+            checked={promptHistoryEnabled}
+            ariaLabel={entries.promptHistory.title}
+            onChange={() => void setPromptHistoryEnabled(!promptHistoryEnabled)}
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.composerDetails}
         id={entries.composerDetails.targetSectionId}
