@@ -20,6 +20,7 @@ import {
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
+import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -128,10 +129,12 @@ export class BotShareRoles {
   }
 
   /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
-   *  bot now. For any other bot, only somebody whose team can't be read. */
-  mayOnlyUse(person: Person): boolean {
+   *  bot now. For any other bot, only somebody whose team can't be read.
+   *  `atStart`: the bot's Members when the turn in question started, whose turn it stays. */
+  mayOnlyUse(person: Person, atStart: ReadonlySet<string> = new Set()): boolean {
     const access = this.accessOf(person)
-    return access !== 'full' && (access !== 'none' || this.hasMembers(person.botId))
+    const hadMembers = atStart.size > 0 || this.hasMembers(person.botId)
+    return atStart.has(person.accountId) || (access !== 'full' && (access !== 'none' || hadMembers))
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
@@ -178,10 +181,11 @@ export class BotShareRoles {
     )
   }
 
-  /** Who a Member is sent to: the bot's owner, then the others who decide. */
+  /** Who a Member is sent to: the bot's owner, then the others who decide. Never by a mail address. */
   adminNames(botId: string, ownerName: string | null): string[] {
-    const names = this.deciders(botId).flatMap(({ name }) => name?.trim() || [])
-    return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
+    const known = (name: string | null | undefined) =>
+      (isBotLevelsReleased() ? nameForBot(name) : name?.trim()) || []
+    return [...new Set([ownerName, ...this.deciders(botId).map(({ name }) => name)].flatMap(known))]
   }
 
   teamOf(botId: string): BotTeam | undefined {

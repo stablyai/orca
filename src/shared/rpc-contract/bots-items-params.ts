@@ -192,6 +192,8 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     item: Item,
     /** The bot whose item it is; a teammate's call names its shared bot. */
     botId: OptionalString,
+    /** The bot whose chat or item names it by number, which may be older than the bot's move here. */
+    saidBy: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
     before: OptionalString,

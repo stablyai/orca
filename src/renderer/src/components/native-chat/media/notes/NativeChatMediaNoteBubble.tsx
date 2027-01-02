@@ -101,7 +101,10 @@ function NoteBubble({
       return
     }
     if (direction === 'undo' && adding) {
-      discard()
+      // Discarding would lose the undone words Redo can still bring back.
+      if (!textHistory.canRedo()) {
+        discard()
+      }
       return
     }
     flushSync(() => editor[direction]())

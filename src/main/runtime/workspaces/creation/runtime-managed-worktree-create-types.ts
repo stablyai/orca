@@ -97,6 +97,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   onStartupModelEnv?: (env: Readonly<Record<string, string>>) => void
   /** Main-only completed startup creation; never projected onto the worktree RPC result. */
   onStartupTerminalCreated?: (terminal: RuntimeTerminalCreate) => void
+  /** Main-only receipts for setup, default and primary terminals this create opened. */
+  onProvisionedTerminal?: (handle: string) => void
   /** Per-launch inputs used when `startupAgent` is the created terminal surface. */
   startupAgentArgs?: string | null
   /** Main-internal: an automation's saved extras, merged over the startup agent's arguments. */

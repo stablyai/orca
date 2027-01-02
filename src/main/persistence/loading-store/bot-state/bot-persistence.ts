@@ -17,6 +17,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import type { BotArrivalState } from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -87,6 +88,15 @@ export class BotPersistence {
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
+  /** The moves here that still have something to do. */
+  getBotArrivals(): BotArrivalState[] {
+    return Object.keys(this.runtime.state).flatMap((domain) => {
+      const [kind, key] = domain.split(':')
+      const row = kind === 'botArrival' && key ? this.getBotOfferRow(kind, key) : undefined
+      return row?.path ? [row] : []
+    })
+  }
+
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
@@ -115,6 +125,16 @@ export class BotPersistence {
     const bots = this.getBots()
     const drafts = this.runtime.state.botOfferDrafts
     return drafts ? bots.concat(Object.values(drafts)) : bots
+  }
+
+  /** Also by a saved bot this version can't read, which a later one may bring back. */
+  hasBotId(botId: string): boolean {
+    const { botsUnreadable } = this.runtime.state
+    return (
+      this.getBotsIncludingPending().some((bot) => bot.id === botId) ||
+      (Array.isArray(botsUnreadable) &&
+        botsUnreadable.some((raw) => isPlainRecord(raw) && raw.id === botId))
+    )
   }
 
   getBots(): Bot[] {

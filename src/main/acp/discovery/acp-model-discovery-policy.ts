@@ -194,6 +194,19 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
   )
 }
 
+/** Whether a workspace-scoped custom ACP session listing resolves and spawns in the chat folder. */
+export function acpListingRunsInWorkspace(
+  spec: { custom?: true; modelDiscovery: AcpModelDiscovery },
+  workspace: string
+): boolean {
+  return Boolean(
+    spec.custom &&
+    spec.modelDiscovery.kind === 'session' &&
+    !spec.modelDiscovery.inPrivateFolder &&
+    workspace
+  )
+}
+
 function acpListingSessionInChatFolder(discovery: AcpModelDiscovery): boolean {
   return (
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||

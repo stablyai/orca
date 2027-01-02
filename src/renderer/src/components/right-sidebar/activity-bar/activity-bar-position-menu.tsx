@@ -100,6 +100,11 @@ export function ActivityBarPositionMenu({
   const [disabling, setDisabling] = useState(false)
   const hidTrigger = useRef(false)
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
+  const keptOrder = order.filter(isPluginPageArrangementId)
+  const keptHidden = hidden.filter(isPluginPageArrangementId)
+  // Plugin-page ids share these lists and survive reset, so only right-sidebar entries enable Reset.
+  const canReset =
+    keptOrder.length !== order.length || botOrder.length > 0 || keptHidden.length !== hidden.length
   return (
     <ContextMenuContent
       data-activity-bar-menu=""
@@ -158,11 +163,17 @@ export function ActivityBarPositionMenu({
           </ContextMenuItem>
         ))}
       <ContextMenuItem
-        disabled={order.length === 0 && botOrder.length === 0 && hidden.length === 0}
+        disabled={!canReset}
         onSelect={() => {
-          setOrder(order.filter(isPluginPageArrangementId))
-          setBotOrder([])
-          setHidden(hidden.filter(isPluginPageArrangementId))
+          if (keptOrder.length !== order.length) {
+            setOrder(keptOrder)
+          }
+          if (botOrder.length > 0) {
+            setBotOrder([])
+          }
+          if (keptHidden.length !== hidden.length) {
+            setHidden(keptHidden)
+          }
         }}
       >
         {t('activityBar.reset', 'Reset tab order')}

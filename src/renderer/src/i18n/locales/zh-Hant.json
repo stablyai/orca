@@ -26531,8 +26531,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "終端機分割動畫",
-        "animateSplitsDescription": "分割或關閉終端機時，平順地調整窗格大小。",
+        "animateSplits": "窗格動畫",
+        "animateSplitsDescription": "分割、展開、還原窗格或關閉終端機時，平順地調整窗格大小。",
         "equalizeSplits": "平均分配終端機窗格大小",
         "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
         "balance": "平衡",
@@ -31224,7 +31224,7 @@
       "exportIncompletePreview": "這些專案中的部分已儲存狀態目前還無法移動：",
       "tooLarge": "這些專案的已儲存狀態過多，無法一次移動。請每次移動較少的專案。",
       "pauseFailed": "Orca 無法暫停這些專案中的終端機，因此未移動任何內容。已暫停的終端機會在你開啟時重新啟動。請再試一次。",
-      "terminalsStillOpen": "未移動任何內容，因為這些終端機仍在專案資料夾中開啟：{{names}}。請關閉它們，然後再試一次。",
+      "terminalsStillOpen": "未移動任何內容，因為以下開啟的終端機屬於這些專案，或曾位於專案資料夾中：{{names}}。請先完成或儲存其中的工作，關閉這些終端機，然後再試一次。",
       "unknownTerminalsNamed": "未移動任何內容，因為 Orca 無法判斷這些終端機位於哪個資料夾：{{names}}。請關閉它們，然後再試一次。",
       "unknownTerminals": "未移動任何內容，因為 Orca 無法判斷某些已開啟的終端機位於哪個資料夾。請關閉所有浮動終端機、設定終端機和登入終端機，然後再試一次。",
       "outsideTerminalsNamed": "未移動任何內容，因為 Orca 無法判斷這些終端機位於哪個資料夾：{{names}}。請關閉它們，或重新啟動 Orca 以關閉它們，然後再試一次。",
@@ -31358,7 +31358,7 @@
         "hostUpdate": "需要先更新主機",
         "attemptsExhausted": "多次嘗試後仍未完成"
       },
-      "openAtLastTry": "上次嘗試時，以下終端機在專案的資料夾中處於開啟狀態：{{names}}。請關閉仍開啟的終端機，然後再試一次。",
+      "openAtLastTry": "上次嘗試時，以下開啟的終端機屬於這些專案，或曾位於專案資料夾中：{{names}}。如果仍有終端機開啟，請先完成或儲存其中的工作，將其關閉，然後再試一次。",
       "finishPending": "先前一次移至 {{distro}} 主機的操作已在主機上完成。Orca 會在重新啟動時於這裡完成它，你也可以按一下「重新檢查」立即完成。",
       "pathConflict": "將專案移至 {{distro}} 主機的操作已暫停：{{path}} 已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
       "pathConflictUnnamed": "將專案移至 {{distro}} 主機的操作已暫停：有一個專案已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
@@ -31805,6 +31805,7 @@
         "autoMergeAlreadyMergeable": "此 PR 已可合併。請使用「合併」而非自動合併。",
         "noFailedChecks": "沒有失敗的 GitHub Actions 檢查可重新執行。",
         "noRerunnableChecks": "找不到可重新執行的檢查。",
+        "checksHeadChanged": "PR 已更新為較新的提交。重新執行前請先檢視最新檢查。",
         "stackMergeInvalidResponse": "GitHub 傳回無效的堆疊合併回應。",
         "stackMergePending": "GitHub 仍在合併此堆疊。請重新整理以查看狀態。",
         "rateLimited": "已達 GitHub 速率限制。請稍候幾分鐘再試。",
@@ -35788,7 +35789,8 @@
         "stillTeam": "{{firstName}} 仍可透過團隊再次取得 {{agent}}。",
         "title": "要移除 {{name}} 的存取權限嗎？",
         "body": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在你電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。",
-        "confirm": "移除存取權限"
+        "confirm": "移除存取權限",
+        "bodyOf": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在 {{owner}} 電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。"
       },
       "addPlaceholderOrca": "電子郵件或 Orca 帳戶",
       "namesAnd": " 和 ",
@@ -35803,7 +35805,19 @@
         "titleOne": "要讓 {{person}} 存取你電腦上的 {{name}} 嗎？",
         "titleMany": "要讓 {{count}} 位人員存取你電腦上的 {{name}} 嗎？",
         "confirm": "授予存取權限",
-        "warning": "對方將擁有與你在這台電腦上相同的存取權限。"
+        "warning": "對方將擁有與你在這台電腦上相同的存取權限。",
+        "titleAdmin": "將 {{person}} 設為 {{name}} 的管理員？",
+        "confirmAdmin": "設為管理員",
+        "memberFiles": "向 {{name}} 提問，它可以執行指令並變更你的檔案",
+        "memberAccounts": "取得使用你的帳戶（例如 GitHub 和 Google）產生的回答",
+        "memberChats": "只能看到自己的聊天",
+        "memberWarning": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用這台電腦的人分享。",
+        "memberChatsShared": "能看到自己的聊天，以及分享給他們的聊天",
+        "titleOneOf": "要讓 {{person}} 存取 {{name}} 嗎？",
+        "titleManyOf": "要讓 {{count}} 位人員存取 {{name}} 嗎？",
+        "memberFilesOf": "向 {{name}} 提問，它可以執行指令並變更 {{owner}} 的檔案",
+        "memberAccountsOf": "取得使用 {{owner}} 的帳戶（例如 GitHub 和 Google）產生的回答",
+        "memberWarningOf": "對方將以成員身分使用 {{name}}。請只與你放心讓其使用 {{owner}} 電腦的人分享。"
       },
       "teammate": "隊友",
       "everyone": {
@@ -35817,9 +35831,23 @@
         "unreadable": "Orca 目前無法讀取哪些人透過團隊擁有 {{agent}}。",
         "leftOutOne": "{{team}} 中有 1 人還沒有 {{agent}}。一個 bot 最多可與 {{max}} 人共用。",
         "leftOutMany": "{{team}} 中有 {{people}} 人還沒有 {{agent}}。一個 bot 最多可與 {{max}} 人共用。",
-        "what": "{{team}} 的成員可以使用 {{agent}}。其管理員還可以變更它並使用 {{host}}。"
+        "what": "{{team}} 的成員可以使用 {{agent}}。其管理員還可以變更它並使用 {{host}}。",
+        "titleIn": "{{team}} 的所有人",
+        "whoOne": "1 人，以及之後加入的人",
+        "whoMany": "{{count}} 人，以及之後加入的人"
       },
-      "member": "成員"
+      "member": "成員",
+      "level": {
+        "memberLine": "自己與 {{agent}} 的聊天。",
+        "adminLine": "可變更 {{agent}} 並查看所有聊天。",
+        "none": "無存取權限",
+        "admin": "管理員",
+        "memberLineShared": "自己與 {{agent}} 的聊天，以及分享給他們的聊天。"
+      },
+      "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。",
+      "addedBy": "由 {{name}} 新增",
+      "theOwner": "擁有者",
+      "accessWarningOf": "{{name}} 一律使用 {{owner}} 的方案、檔案和帳戶。"
     },
     "sharingPage": {
       "teammates": "隊友",

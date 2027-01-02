@@ -144,6 +144,7 @@ function reportsAcpOptions(update: SessionUpdate): boolean {
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
   session: Pick<AcpStructuredSession, 'lane' | 'options' | 'permissionModes'> & {
+    connection?: Pick<AcpStructuredSession['connection'], 'kept'> | null
     turns?: Pick<AcpStructuredSession['turns'], 'typedCommandSource' | 'syncQueueBoundary'> | null
   },
   event: AcpSessionEvent,
@@ -177,10 +178,13 @@ export function routeAcpSessionEvent(
   }
   const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
   const update = event.kind === 'known' ? event.notification.update : undefined
-  const command = session.options.contextReport
-  const source = command && session.turns?.typedCommandSource(`/${command.name}`)
+  const replayed = session.connection?.kept?.expectsEarlierOutput
+    ? session.options.contextReport
+    : undefined
+  const restored =
+    replayed !== undefined && session.turns?.typedCommandSource(`/${replayed.name}`) === 'restored'
   const { hidden } = session.lane.translator.context
-  if (reattaching || !hidden.withholds(update, deliver, command, source)) {
+  if (reattaching || !hidden.withholds(update, deliver, replayed, restored)) {
     deliver()
   }
   return steeringChanged

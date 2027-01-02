@@ -150,7 +150,13 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       if (error) {
         throw error
       }
-      return { pluginKey, kind: 'panel', panelId: panel.panelId, title: panel.title }
+      return {
+        pluginKey,
+        kind: 'panel',
+        panelId: panel.panelId,
+        title: panel.title,
+        ...(panel.placement === 'page' ? { placement: 'page' as const } : {})
+      }
     },
 
     shotEditor: (params) => shootPluginEditor(deps, requireContents(), params),

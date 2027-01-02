@@ -30,6 +30,7 @@ export type AcpKeptSessionLike = Pick<
   | 'releaseOutput'
 > & {
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
+  expectsEarlierOutput?: boolean
 }
 
 export type AcpStructuredConnection = Pick<
