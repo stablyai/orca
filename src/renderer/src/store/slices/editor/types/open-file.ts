@@ -33,6 +33,7 @@ export type CommitCompareLike = Pick<
 > & {
   subject?: string
   message?: string
+  repoSubpath?: string
 }
 
 export type PullRequestFileDiffEntry = Pick<GitHubPRFile, 'path' | 'oldPath' | 'status'> & {

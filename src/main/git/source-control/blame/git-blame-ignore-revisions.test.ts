@@ -62,7 +62,10 @@ it('refreshes attribution when ignore files or their configuration change at the
   if (before.kind !== 'ready') {
     throw new Error('Expected a committed blame baseline')
   }
-  expect(await getBlame(repo, 'src/code.js', {}, before.headOid)).toEqual({ kind: 'unchanged' })
+  expect(await getBlame(repo, 'src/code.js', {}, before.headOid)).toEqual({
+    kind: 'unchanged',
+    repoSubpath: ''
+  })
 
   await writeFile(join(repo, 'ignore-first'), `${firstFormat}\n`)
   await writeFile(join(repo, 'ignore-second'), `${secondFormat}\n`)
@@ -167,6 +170,9 @@ it('reuses blame by commit, still ignoring revisions, where the host cannot see 
   if (blame.kind !== 'ready') {
     throw new Error('Expected a committed blame baseline')
   }
-  expect(await getBlame(repo, 'code.js', {}, blame.headOid)).toEqual({ kind: 'unchanged' })
+  expect(await getBlame(repo, 'code.js', {}, blame.headOid)).toEqual({
+    kind: 'unchanged',
+    repoSubpath: ''
+  })
   expect(await getBlame(repo, 'code.js')).toBe(blame)
 })

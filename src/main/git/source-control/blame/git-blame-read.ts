@@ -21,11 +21,20 @@ import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { exitedWithCode1 } from '#shared/git/branches/git-optional-stdout'
-import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import {
+  realpathAcrossWslDriveMount,
+  windowsFsPath
+} from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
 import { resolveGitConfigPath } from '../input-stamps/stamped-git-config-parser'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
+import {
+  containedRelativePath,
+  NON_BARE_PROBE_ARGS,
+  readGitEntryDir,
+  readNonBareProbe
+} from '../nested-repo/resolve-nested-repo-path'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
@@ -168,6 +177,17 @@ export async function getBlame(
     wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
   }
   const repoRoot = resolveWorktreeHostPath(head.root, inputOptions)
+  // Before any other read in the repo: a rejected owner's config is untrusted content.
+  const owner = await resolveRepoOwner(
+    worktreePath,
+    repoRoot,
+    resolveWorktreeHostPath(head.gitDir, inputOptions),
+    options
+  )
+  if (owner.kind === 'rejected') {
+    return UNAVAILABLE
+  }
+  const { repoSubpath } = owner
   const readInputs = (blameDir: string) =>
     Promise.all([
       readAttributionInputs(repoRoot, blameDir, inputOptions),
@@ -186,16 +206,16 @@ export async function getBlame(
   const baseline =
     mailmap === '' ? ignoredBaseline : `${ignoredBaseline}+mailmap:${mailmap ?? 'unverified'}`
   if (baseline === knownHeadOid) {
-    return { kind: 'unchanged' }
+    return { kind: 'unchanged', repoSubpath }
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
   const key = `${head.commonDir}\0${baseline}\0${repoPath}`
   const cached = blameCache.get(key)
   if (cached) {
-    return cached
+    return withRepoSubpath(cached, repoSubpath)
   }
-  return blameReadDedupe.run(key, async () => {
+  const result = await blameReadDedupe.run(key, async () => {
     const read = (cwd: string, name: string, path: string): Promise<GitBlameResult> =>
       readBlame(cwd, name, path, head.oid, options, ignoreIdentity === '')
     let blameDir = fileDir
@@ -217,12 +237,67 @@ export async function getBlame(
     if (result.kind === 'ready') {
       // The renderer also compares ready tokens, so a result whose inputs changed must never match.
       result.headOid = reusable ? baseline : `${committedBaseline}+unstable:${randomUUID()}`
+      result.repoSubpath = repoSubpath
     }
     if (reusable && result.kind !== 'unavailable') {
       blameCache.set(key, result)
     }
     return result
   })
+  return withRepoSubpath(result, repoSubpath)
+}
+
+// Worktrees sharing a repo share cache entries, but each sees the repo at its own subpath.
+function withRepoSubpath(result: GitBlameResult, repoSubpath: string | null): GitBlameResult {
+  return result.kind === 'ready' && result.repoSubpath !== repoSubpath
+    ? { ...result, repoSubpath }
+    : result
+}
+
+type RepoOwner = { kind: 'ok'; repoSubpath: string | null } | { kind: 'rejected' }
+
+/**
+ * The owning repo's root relative to the worktree, '/'-separated. `repoRoot` is Git's physical
+ * toplevel: Git resolves in-tree symlinks itself, including WSL guest links Windows can't follow
+ * over 9P. A null subpath (the commit opens at the root) when the root is outside the worktree or
+ * can't be resolved. The selected root is trusted as before, so its `.git` may be a symlink. Any
+ * other root is rejected unless its own `.git` entry names the gitdir Git found: a tracked bare
+ * repo can fake a worktree via `core.worktree`, which Git < 2.38 allows.
+ */
+async function resolveRepoOwner(
+  worktreePath: string,
+  repoRoot: string | null,
+  gitDir: string | null,
+  options: GitRuntimeOptions
+): Promise<RepoOwner> {
+  if (!repoRoot || !gitDir) {
+    return { kind: 'rejected' }
+  }
+  const [realRoot, realRepoRoot] = await Promise.all([
+    realpathAcrossWslDriveMount(worktreePath).catch(() => null),
+    // Already physical; realpath only matches the root's spelling (case, 8.3 names, drive mounts).
+    realpathAcrossWslDriveMount(repoRoot).catch(() => repoRoot)
+  ])
+  const repoSubpath = realRoot === null ? null : await containedRelativePath(realRoot, realRepoRoot)
+  if (repoSubpath === '') {
+    return { kind: 'ok', repoSubpath }
+  }
+  const entryDir = await readGitEntryDir(realRepoRoot, options)
+  if (!entryDir) {
+    return { kind: 'rejected' }
+  }
+  try {
+    const [realEntryDir, realGitDir] = await Promise.all([
+      realpathAcrossWslDriveMount(entryDir),
+      realpathAcrossWslDriveMount(gitDir)
+    ])
+    if ((await containedRelativePath(realEntryDir, realGitDir)) !== '') {
+      return { kind: 'rejected' }
+    }
+  } catch {
+    return { kind: 'rejected' }
+  }
+  return { kind: 'ok', repoSubpath }
 }
 
 async function resolveHead(
@@ -234,11 +309,14 @@ async function resolveHead(
   prefix: string
   shallow: boolean
   root: string
+  gitDir: string
 } | null> {
   try {
     const { stdout } = await gitExecFileAsync(
       [
-        'rev-parse',
+        // Refuses implicitly discovered bare repos, whose config is tracked content.
+        ...NON_BARE_PROBE_ARGS,
+        '--git-dir',
         '--git-common-dir',
         '--show-prefix',
         '--is-shallow-repository',
@@ -249,24 +327,28 @@ async function resolveHead(
       ],
       gitReadOptionsForWorktree(fileDir, options)
     )
+    const answer = readNonBareProbe(stdout)
+    if (answer === null) {
+      return null
+    }
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, ...rootAndOid] = stdout
+    const [gitDir, commonDir, prefix, shallow, ...rootAndOid] = answer
       .replace(/\r/g, '')
-      .replace(/\n$/, '')
       .split('\n')
     const oid = rootAndOid.pop()
     // A repository folder name can itself contain a newline.
     const root = rootAndOid.join('\n')
-    if (!commonDir || prefix === undefined || !root || !oid) {
+    if (!gitDir || !commonDir || prefix === undefined || !root || !oid) {
       return null
     }
-    const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
+    const isAbsolute = (path: string) => /^([a-zA-Z]:)?[\\/]/.test(path)
     return {
       oid,
       prefix,
       root,
+      gitDir: isAbsolute(gitDir) ? gitDir : `${root}/${prefix}${gitDir}`,
       // Git answers relative to the physical folder, which a symlinked fileDir does not spell.
-      commonDir: isAbsolute ? commonDir : `${root}/${prefix}${commonDir}`,
+      commonDir: isAbsolute(commonDir) ? commonDir : `${root}/${prefix}${commonDir}`,
       shallow: shallow === 'true'
     }
   } catch {

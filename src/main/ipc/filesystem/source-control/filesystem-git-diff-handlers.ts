@@ -3,7 +3,10 @@ import {
   type GitDiffEncodingOptions
 } from '../../../../shared/git/diff/git-diff-encoding'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import type {
+  GitCommitDiffArgs,
+  GitDiffResult
+} from '../../../../shared/git/diff/git-diff-compare-types'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
 import { getCommitDiff } from '../../../git/source-control/comparisons/commit-diff'
 import {
@@ -73,12 +76,8 @@ export function registerFilesystemGitDiffHandlers(
     'git:commitDiff',
     async (
       _event,
-      args: {
+      args: GitCommitDiffArgs & {
         worktreePath: string
-        commitOid: string
-        parentOid?: string | null
-        filePath: string
-        oldPath?: string
         encoding?: GitDiffEncodingOptions
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
@@ -101,7 +100,8 @@ export function registerFilesystemGitDiffHandlers(
               filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
               oldPath: args.oldPath
                 ? validateGitRelativeFilePath(worktreePath, args.oldPath)
-                : undefined
+                : undefined,
+              repoSubpath: args.repoSubpath
             },
             {
               ...gitOptions,
