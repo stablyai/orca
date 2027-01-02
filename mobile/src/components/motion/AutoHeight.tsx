@@ -108,7 +108,10 @@ export function AutoHeight({
           maxHeight === undefined ? null : { maxHeight }
         ]}
         onLayout={(event) => {
-          const next = event.nativeEvent.layout.height
+          const { width, height: next } = event.nativeEvent.layout
+          if (width === 0) {
+            return
+          }
           const known = Math.abs(next - layout.current.height) < 1
           layout.current.height = next
           const shown = Math.min(next, layout.current.room)
