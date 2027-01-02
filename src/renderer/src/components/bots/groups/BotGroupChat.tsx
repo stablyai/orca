@@ -44,6 +44,7 @@ import { botGroupMemberBots, withCurrentBotGroupLooks } from '#shared/bots/group
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
+import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
 import { BotGroupMessageList } from './BotGroupMessageList'
@@ -393,21 +394,23 @@ export function BotGroupChat({
                     />
                   )}
                   {data && pendingRow ? (
-                    <MessageRow
-                      message={botGroupPendingPostMessage(pendingRow)}
-                      expandSignal={false}
-                      structuredAttachments
-                      runtimeContext={roomContext?.runtimeContext ?? null}
-                      onScrollMessageToTop={scrollMessageToTop}
-                      deliveryNotice={
-                        nativeChatUploadDeliveryNotice({
-                          uploadState: pendingRow.upload,
-                          stalled: pendingRow.stalled,
-                          onRetry: retryPendingPost,
-                          onDismiss: discardPendingPost
-                        }) ?? { sending: true }
-                      }
-                    />
+                    <NativeChatBotAnswerContext value>
+                      <MessageRow
+                        message={botGroupPendingPostMessage(pendingRow)}
+                        expandSignal={false}
+                        structuredAttachments
+                        runtimeContext={roomContext?.runtimeContext ?? null}
+                        onScrollMessageToTop={scrollMessageToTop}
+                        deliveryNotice={
+                          nativeChatUploadDeliveryNotice({
+                            uploadState: pendingRow.upload,
+                            stalled: pendingRow.stalled,
+                            onRetry: retryPendingPost,
+                            onDismiss: discardPendingPost
+                          }) ?? { sending: true }
+                        }
+                      />
+                    </NativeChatBotAnswerContext>
                   ) : null}
                 </NativeChatTranscriptColumn>
               </BotGroupTranscriptOwner>
