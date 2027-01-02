@@ -30,6 +30,7 @@ export const authErrorLongHost = defineFixture({
         message: `Sign in to GitHub to load project tasks. Run \`gh auth login --hostname ${LONG_HOST}\`.`
       }}
       host={LONG_HOST}
+      sourceTarget={{ kind: 'local' }}
     />
   )
 })

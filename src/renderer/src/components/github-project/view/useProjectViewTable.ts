@@ -81,7 +81,6 @@ export function useProjectViewTable(
           )
         : null
       setLoadingKey(key)
-      setKeyedError(null)
       try {
         const result: GetProjectViewTableResult = await fetchProjectViewTable(
           sourceTarget,
@@ -98,9 +97,10 @@ export function useProjectViewTable(
         if (!mountedRef.current || fetchRunIdRef.current !== runId) {
           return
         }
-        if (!result.ok) {
-          setKeyedError({ key, error: result.error, totalCount: result.totalCount })
-        }
+        // The last failure stays up until this answer, so a retry does not blink.
+        setKeyedError(
+          result.ok ? null : { key, error: result.error, totalCount: result.totalCount }
+        )
       } finally {
         if (mountedRef.current && fetchRunIdRef.current === runId) {
           setLoadingKey(null)
@@ -135,6 +135,23 @@ export function useProjectViewTable(
     currentCacheKey ? (projectViewCache[currentCacheKey]?.data ?? null) : null,
     sourceTarget
   )
+
+  const refresh = (): void => {
+    if (!activeProject || !viewId) {
+      return
+    }
+    void doFetch(
+      {
+        owner: activeProject.owner,
+        ownerType: activeProject.ownerType,
+        projectNumber: activeProject.number,
+        host: githubProjectHost(activeProject.host),
+        viewId
+      },
+      true,
+      currentAppliedOverride
+    )
+  }
 
   // A failed load also writes to the cache, so depending on the cache itself would refetch forever.
   const hasCachedTable = Boolean(currentCacheKey && projectViewCache[currentCacheKey]?.data)
@@ -291,6 +308,7 @@ export function useProjectViewTable(
     appliedQueryByView,
     setAppliedQueryByView,
     doFetch,
+    refresh,
     switchView
   }
 }

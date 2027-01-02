@@ -6,6 +6,7 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
@@ -16,6 +17,12 @@ import { projectViewErrorMessage } from './project-view-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type AuthErrorKind = 'auth_required' | 'scope_missing'
+
+type GhAuthError = GitHubProjectViewError & { type: AuthErrorKind }
+
+export function isGhAuthError(error: GitHubProjectViewError): error is GhAuthError {
+  return error.type === 'auth_required' || error.type === 'scope_missing'
+}
 
 // Scope commands to the Enterprise host; signing in to github.com cannot repair GHES credentials.
 function enterpriseHost(host: string | null | undefined): string | undefined {
@@ -81,7 +88,7 @@ function unsetEnvVarCommand(
   }
 }
 
-function showCopyError(): void {
+export function showCopyError(): void {
   toast.error(
     translate('auto.components.github.project.GhAuthErrorHelp.8a7f6bf5dc', 'Failed to copy')
   )
@@ -92,9 +99,31 @@ type Remediation = {
   detail?: string
   commands: { label: string; command: string }[]
   docsUrl?: string
+  /** The one-line form under rows that are still on screen; absent until the cause is known. */
+  line?: {
+    message: string
+    reason: string
+    action: { label: string; command: string } | { docsUrl: string }
+  }
 }
 
-function buildRemediation(
+function runThenRetry(t: Translate): string {
+  return t('projectViews.authHelp.runThenRetry', 'Run the command in a terminal, then press Retry.')
+}
+
+function envTokenLine(varName: string, reason: string, t: Translate): Remediation['line'] {
+  return {
+    message: t(
+      'projectViews.authHelp.envTokenNoAccess',
+      "The token in `{{varName}}` doesn't give access to this project.",
+      { varName }
+    ),
+    reason,
+    action: findEnvVarCommand(varName, t)
+  }
+}
+
+export function buildRemediation(
   errorMessage: string,
   kind: AuthErrorKind,
   diag: GhAuthDiagnostic | null,
@@ -118,38 +147,43 @@ function buildRemediation(
   }
 
   // Missing Enterprise credentials outrank token/scope advice for another host.
-  if (diag.requiredHost && diag.requiredHostAuthenticated === false) {
+  if (
+    diag.requiredHost &&
+    enterpriseHost(diag.requiredHost) &&
+    diag.requiredHostAuthenticated === false
+  ) {
+    const summary = t('projectViews.authHelp.hostSignedOut', '`gh` is not signed in to {{host}}.', {
+      host: diag.requiredHost
+    })
+    const login = {
+      label: t('auto.components.github.project.GhAuthErrorHelp.9c2da6353b', 'Copy login command'),
+      command: loginCommandForHost(diag.requiredHost)
+    }
     return {
-      summary: t('projectViews.authHelp.hostSignedOut', '`gh` is not signed in to {{host}}.', {
-        host: diag.requiredHost
-      }),
+      summary,
       detail: t(
         'projectViews.authHelp.hostSignedOutDetail',
         'GitHub Enterprise hosts need their own `gh` login, separate from github.com. Run the login command in a terminal, complete the browser flow on {{host}}, then reload.',
         { host: diag.requiredHost }
       ),
-      commands: [
-        {
-          label: t(
-            'auto.components.github.project.GhAuthErrorHelp.9c2da6353b',
-            'Copy login command'
-          ),
-          command: loginCommandForHost(diag.requiredHost)
-        }
-      ]
+      commands: [login],
+      line: { message: summary, reason: runThenRetry(t), action: login }
     }
   }
 
   if (!diag.ghAvailable) {
+    const summary = t(
+      'projectViews.authHelp.ghMissing',
+      'GitHub CLI (`gh`) is not installed or not on PATH.'
+    )
+    const detail = t(
+      'projectViews.authHelp.ghMissingDetail',
+      'Orca uses `gh` to talk to GitHub Projects. Install it from cli.github.com, then sign in.'
+    )
+    const docsUrl = 'https://cli.github.com/'
     return {
-      summary: t(
-        'projectViews.authHelp.ghMissing',
-        'GitHub CLI (`gh`) is not installed or not on PATH.'
-      ),
-      detail: t(
-        'projectViews.authHelp.ghMissingDetail',
-        'Orca uses `gh` to talk to GitHub Projects. Install it from cli.github.com, then sign in.'
-      ),
+      summary,
+      detail,
       commands: [
         {
           label: t(
@@ -159,7 +193,8 @@ function buildRemediation(
           command: loginCommandForHost(diag.requiredHost ?? requestedHost)
         }
       ],
-      docsUrl: 'https://cli.github.com/'
+      docsUrl,
+      line: { message: summary, reason: detail, action: { docsUrl } }
     }
   }
 
@@ -187,88 +222,98 @@ function buildRemediation(
           "Find where `{{varName}}` is exported (commonly `~/.zshrc`, `~/.zshenv`, `~/.bashrc`, `~/.profile`, or your shell's secrets manager), remove it, then restart Orca so the new environment is picked up.",
           { varName }
         )
+    const detail = `${removal} ${fallback}`
     return {
       summary: t(
         'projectViews.authHelp.envTokenActive',
         "`{{varName}}` is set in your environment, so `gh` is using that token instead of your keyring login. `gh auth refresh` cannot modify env-supplied tokens — that's why running it didn't help.",
         { varName }
       ),
-      detail: `${removal} ${fallback}`,
+      detail,
       commands: [findEnvVarCommand(varName, t), unsetEnvVarCommand(varName, t)],
-      docsUrl: 'https://cli.github.com/manual/gh_help_environment'
+      docsUrl: 'https://cli.github.com/manual/gh_help_environment',
+      line: envTokenLine(varName, detail, t)
     }
   }
 
   // Orca’s inherited token can still shadow credentials refreshed in a separate terminal.
   if (diag.envTokenInProcess && (!active || diag.missingScopes.length > 0)) {
     const varName = diag.envTokenInProcess
+    const detail = IS_WINDOWS
+      ? t(
+          'projectViews.authHelp.envTokenInheritedDetailWindows',
+          'Unset `{{varName}}` in the shell that launches Orca (or in your user environment variables), then restart Orca.',
+          { varName }
+        )
+      : t(
+          'projectViews.authHelp.envTokenInheritedDetailPosix',
+          'Unset `{{varName}}` in the shell that launches Orca (or in your shell rc file), then restart Orca.',
+          { varName }
+        )
     return {
       summary: t(
         'projectViews.authHelp.envTokenInherited',
         "Orca inherited `{{varName}}` from your shell, and `gh` is using that token. `gh auth refresh` doesn't apply to env-supplied tokens.",
         { varName }
       ),
-      detail: IS_WINDOWS
-        ? t(
-            'projectViews.authHelp.envTokenInheritedDetailWindows',
-            'Unset `{{varName}}` in the shell that launches Orca (or in your user environment variables), then restart Orca.',
-            { varName }
-          )
-        : t(
-            'projectViews.authHelp.envTokenInheritedDetailPosix',
-            'Unset `{{varName}}` in the shell that launches Orca (or in your shell rc file), then restart Orca.',
-            { varName }
-          ),
+      detail,
       commands: [findEnvVarCommand(varName, t), unsetEnvVarCommand(varName, t)],
-      docsUrl: 'https://cli.github.com/manual/gh_help_environment'
+      docsUrl: 'https://cli.github.com/manual/gh_help_environment',
+      line: envTokenLine(varName, detail, t)
     }
   }
 
   if (kind === 'auth_required' || !active) {
+    const summary = t('projectViews.authHelp.signedOut', 'You’re not signed in to GitHub via `gh`.')
+    const login = {
+      label: t('auto.components.github.project.GhAuthErrorHelp.9c2da6353b', 'Copy login command'),
+      command: loginCommandForHost(diag.requiredHost)
+    }
     return {
-      summary: t('projectViews.authHelp.signedOut', 'You’re not signed in to GitHub via `gh`.'),
-      commands: [
-        {
-          label: t(
-            'auto.components.github.project.GhAuthErrorHelp.9c2da6353b',
-            'Copy login command'
-          ),
-          command: loginCommandForHost(diag.requiredHost)
-        }
-      ]
+      summary,
+      commands: [login],
+      line: { message: summary, reason: runThenRetry(t), action: login }
     }
   }
 
   if (diag.missingScopes.length > 0) {
+    const summary = t(
+      'projectViews.authHelp.missingScopes',
+      'Your `gh` token is missing scopes needed for GitHub Projects: {{scopes}}.',
+      { scopes: diag.missingScopes.map((scope) => `\`${scope}\``).join(', ') }
+    )
+    const refresh = {
+      label: t('auto.components.github.project.GhAuthErrorHelp.3fefeebde4', 'Copy refresh command'),
+      command: refreshCommandForHost(diag.requiredHost)
+    }
     return {
-      summary: t(
-        'projectViews.authHelp.missingScopes',
-        'Your `gh` token is missing scopes needed for GitHub Projects: {{scopes}}.',
-        { scopes: diag.missingScopes.map((scope) => `\`${scope}\``).join(', ') }
-      ),
+      summary,
       detail: t(
         'projectViews.authHelp.missingScopesDetail',
         'Run the refresh command in a terminal. It will open a browser to authorize the new scopes, then come back here and reload.'
       ),
-      commands: [
-        {
-          label: t(
-            'auto.components.github.project.GhAuthErrorHelp.3fefeebde4',
-            'Copy refresh command'
-          ),
-          command: refreshCommandForHost(diag.requiredHost)
-        }
-      ]
+      commands: [refresh],
+      line: {
+        message: t(
+          'projectViews.authHelp.missingPermission',
+          'Your GitHub login is missing a permission for Projects.'
+        ),
+        reason: `${summary} ${runThenRetry(t)}`,
+        action: refresh
+      }
     }
   }
 
   // Valid scopes can still fail on org visibility or SAML SSO authorization.
+  const detail = t(
+    'projectViews.authHelp.accessDeniedDetail',
+    'Your token has the required scopes but GitHub still denied access. If the project is in an org with SAML SSO, you must authorize this token for the org under Settings → Developer settings → Personal access tokens → Configure SSO.'
+  )
+  const docsUrl =
+    'https://docs.github.com/en/enterprise-cloud@latest/authentication/authenticating-with-saml-single-sign-on/authorizing-a-personal-access-token-for-use-with-saml-single-sign-on'
   return {
     summary: errorMessage,
-    detail: t(
-      'projectViews.authHelp.accessDeniedDetail',
-      'Your token has the required scopes but GitHub still denied access. If the project is in an org with SAML SSO, you must authorize this token for the org under Settings → Developer settings → Personal access tokens → Configure SSO.'
-    ),
+    detail,
     commands: [
       {
         label: t(
@@ -278,38 +323,63 @@ function buildRemediation(
         command: refreshCommandForHost(diag.requiredHost ?? requestedHost)
       }
     ],
-    docsUrl:
-      'https://docs.github.com/en/enterprise-cloud@latest/authentication/authenticating-with-saml-single-sign-on/authorizing-a-personal-access-token-for-use-with-saml-single-sign-on'
+    docsUrl,
+    line: {
+      message: t('projectViews.authHelp.accessDenied', 'GitHub denied access to this project.'),
+      reason: detail,
+      action: { docsUrl }
+    }
   }
+}
+
+/** Diagnoses again for each new failure, keeping the last answer meanwhile so the help does not flicker. */
+export function useGhAuthDiagnostic(
+  error: GhAuthError | null,
+  host: string | undefined,
+  sourceTarget: RuntimeClientTarget
+): GhAuthDiagnostic | null {
+  // This computer's `gh` says nothing about the server that did the read.
+  const readHere = sourceTarget.kind === 'local'
+  const [diag, setDiag] = useState<GhAuthDiagnostic | null>(null)
+  useEffect(() => {
+    if (!error || !readHere) {
+      setDiag(null)
+      return
+    }
+    let cancelled = false
+    const settle = (next: GhAuthDiagnostic | null): void => {
+      if (!cancelled) {
+        setDiag(next)
+      }
+    }
+    // Diagnostic is best-effort; never block the error UI on it.
+    window.api.gh.diagnoseAuth(host ? { host } : undefined).then(
+      // The web client answers with an "unavailable" result instead of a diagnosis.
+      (next) => settle('ghAvailable' in next ? next : null),
+      () => settle(null)
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [host, error, readHere])
+  return diag
 }
 
 export function GhAuthErrorHelp({
   error,
   variant = 'block',
-  host
+  host,
+  sourceTarget
 }: {
-  error: GitHubProjectViewError & { type: AuthErrorKind }
+  error: GhAuthError
   variant?: 'block' | 'banner'
   /** GHES host the failing surface talks to; scopes the diagnosis per host. */
   host?: string
+  /** Where the failed read ran. */
+  sourceTarget: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const [diag, setDiag] = useState<GhAuthDiagnostic | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    window.api.gh
-      .diagnoseAuth(host ? { host } : undefined)
-      .then((d) => {
-        if (!cancelled) {
-          setDiag(d)
-        }
-      })
-      // Diagnostic is best-effort; never block the error UI on it.
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [host])
+  const diag = useGhAuthDiagnostic(error, host, sourceTarget)
 
   const remedy = buildRemediation(
     projectViewErrorMessage(error, { host }, t),

@@ -10,6 +10,7 @@ import {
 } from '#shared/github/projects/project-types'
 
 import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function ProjectPickerSection({
   label,
@@ -199,10 +200,12 @@ export function ProjectPickerPartialFailures({
 
 export function ProjectPickerError({
   error,
-  host
+  host,
+  sourceTarget
 }: {
   error: GitHubProjectViewError
   host: string | undefined
+  sourceTarget: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
   if (error.type === 'auth_required' || error.type === 'scope_missing') {
@@ -211,6 +214,7 @@ export function ProjectPickerError({
         error={error as GitHubProjectViewError & { type: 'auth_required' | 'scope_missing' }}
         variant="banner"
         host={host}
+        sourceTarget={sourceTarget}
       />
     )
   }

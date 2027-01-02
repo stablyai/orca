@@ -29745,7 +29745,11 @@
       "signedOut": "Über `gh` besteht keine Anmeldung bei GitHub.",
       "missingScopes": "Dem `gh`-Token fehlen erforderliche Berechtigungen für GitHub Projects: {{scopes}}.",
       "missingScopesDetail": "Den Aktualisierungsbefehl in einem Terminal ausführen. Zur Autorisierung der neuen Berechtigungen wird ein Browser geöffnet. Anschließend hierher zurückkehren und neu laden.",
-      "accessDeniedDetail": "Der Token hat die erforderlichen Berechtigungen, aber GitHub hat den Zugriff dennoch verweigert. Gehört das Projekt zu einer Organisation mit SAML SSO, muss dieser Token unter Settings → Developer settings → Personal access tokens → Configure SSO für die Organisation autorisiert werden."
+      "accessDeniedDetail": "Der Token hat die erforderlichen Berechtigungen, aber GitHub hat den Zugriff dennoch verweigert. Gehört das Projekt zu einer Organisation mit SAML SSO, muss dieser Token unter Settings → Developer settings → Personal access tokens → Configure SSO für die Organisation autorisiert werden.",
+      "runThenRetry": "Den Befehl in einem Terminal ausführen und anschließend „Erneut versuchen“ drücken.",
+      "envTokenNoAccess": "Der Token in `{{varName}}` gewährt keinen Zugriff auf dieses Projekt.",
+      "missingPermission": "Der GitHub-Anmeldung fehlt eine Berechtigung für Projects.",
+      "accessDenied": "GitHub hat den Zugriff auf dieses Projekt verweigert."
     },
     "picker": {
       "pasteUnparseable": "Projekt-URL oder owner/number erwartet",
@@ -29794,7 +29798,8 @@
     },
     "columns": {
       "type": "Typ"
-    }
+    },
+    "refreshFailed": "Die Daten von GitHub konnten nicht aktualisiert werden."
   },
   "projectField": {
     "updateFailed": "Projektfeld konnte nicht aktualisiert werden"

@@ -24,10 +24,10 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     visibleTable,
     currentProjectViewKey,
     appliedQueryByView,
-    currentAppliedOverride,
     loading,
     viewId,
     doFetch,
+    refresh,
     setAppliedQueryByView,
     sourceTarget,
     sourceScope
@@ -38,22 +38,6 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
   const refreshLabel = loading
     ? t('auto.components.github.project.ProjectViewWrapper.a8fa0d2bf5', 'Refreshing')
     : t('auto.components.github.project.ProjectViewWrapper.71fb69926c', 'Refresh')
-  const refresh = (): void => {
-    if (!activeProject || !viewId) {
-      return
-    }
-    void doFetch(
-      {
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId
-      },
-      true,
-      currentAppliedOverride
-    )
-  }
   return (
     <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
       <ProjectPicker
@@ -147,9 +131,19 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <Button
             variant="outline"
             size="icon"
-            className="h-7 w-7 cursor-pointer disabled:pointer-events-auto disabled:cursor-wait"
-            onClick={refresh}
-            disabled={loading}
+            className="h-7 w-7 cursor-pointer aria-disabled:cursor-wait"
+            // Focus stays in an open cell, whose draft is saved on leave; a typed search still applies on leave.
+            onMouseDown={(event) => {
+              if (!document.activeElement?.matches('[data-github-project-search-input]')) {
+                event.preventDefault()
+              }
+            }}
+            onClick={() => {
+              if (!loading) {
+                refresh()
+              }
+            }}
+            aria-disabled={loading}
             aria-busy={loading}
             aria-label={refreshLabel}
             title={refreshLabel}

@@ -8,6 +8,7 @@ import ProjectBoard from './board/ProjectBoard'
 import ProjectRoadmap from './roadmap/ProjectRoadmap'
 import ProjectItemSlugDialog from './slug-dialog/ProjectItemSlugDialog'
 import { ProjectMissingRepoDialog } from './row-actions/ProjectMissingRepoDialog'
+import { ProjectRefreshFailedNotice } from './view/ProjectRefreshFailedNotice'
 import { ProjectViewToolbar } from './view/ProjectViewToolbar'
 import {
   ProjectTableSkeleton,
@@ -73,6 +74,16 @@ export default function ProjectViewWrapper({
         rowActions={rowActions}
         selectedRepoIds={selectedRepoIds}
       />
+      <ProjectRefreshFailedNotice
+        failure={
+          // An open item page says so in its own notice.
+          tableState.table && !rowActions.resolvedDialogRepoItem ? tableState.error : null
+        }
+        host={githubProjectHost(tableState.activeProject?.host)}
+        sourceTarget={tableState.sourceTarget}
+        retrying={tableState.loading}
+        onRetry={tableState.refresh}
+      />
       <ProjectItemSlugDialog
         projectOrigin={slugOrigin}
         sourceTarget={slugSourceTarget ?? tableState.sourceTarget}
@@ -118,20 +129,18 @@ function ProjectViewBody({
   if (loading && !table) {
     return <ProjectTableSkeleton />
   }
-  if (error) {
+  if (error && !table) {
     return (
       <ProjectViewErrorState
         error={error.error}
         totalCount={error.totalCount}
-        host={activeProject.host}
+        host={githubProjectHost(activeProject.host)}
+        sourceTarget={tableState.sourceTarget}
         onOpenInGitHub={() => {
           // A failed first load has no table to take the address from.
           const ownerPath = `${activeProject.ownerType === 'organization' ? 'orgs' : 'users'}/${activeProject.owner}`
-          const projectUrl =
-            table?.project.url ??
-            `https://${githubProjectHost(activeProject.host)}/${ownerPath}/projects/${activeProject.number}`
-          const viewNumber =
-            table?.selectedView.number ?? views.find((view) => view.id === viewId)?.number
+          const projectUrl = `https://${githubProjectHost(activeProject.host)}/${ownerPath}/projects/${activeProject.number}`
+          const viewNumber = views.find((view) => view.id === viewId)?.number
           openAppHttpLink(
             viewNumber === undefined ? projectUrl : `${projectUrl}/views/${viewNumber}`
           )

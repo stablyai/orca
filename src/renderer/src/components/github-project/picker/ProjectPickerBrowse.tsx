@@ -8,6 +8,7 @@ import type {
   GitHubProjectSummary
 } from '#shared/github/projects/project-types'
 import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isGitHubProjectRefInputTooLarge } from '#shared/github/projects/project-ref-input'
 import {
   githubProjectHost,
@@ -26,6 +27,7 @@ type Props = {
   query: string
   onQueryChange: (query: string) => void
   browseHost: string | undefined
+  sourceTarget: RuntimeClientTarget
   browseError: GitHubProjectViewError | null
   browseLoading: boolean
   browseProjects: GitHubProjectSummary[]
@@ -68,6 +70,7 @@ export function ProjectPickerBrowse(props: Props): React.JSX.Element {
         <ProjectPickerError
           error={props.browseError}
           host={props.browseHost ?? props.browseError.host}
+          sourceTarget={props.sourceTarget}
         />
       ) : null}
       {!props.browseError && props.partialFailures.length > 0 ? (

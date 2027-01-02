@@ -189,7 +189,6 @@ export default function ProjectCell({
     const date = value?.kind === 'date' ? value.date : ''
     return (
       <ProjectDateCell
-        key={date}
         value={date}
         editable={editableValue}
         label={field.name}
