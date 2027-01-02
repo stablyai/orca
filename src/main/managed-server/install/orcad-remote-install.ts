@@ -153,7 +153,7 @@ export async function installOrcadBundle(
   let releaseGate: string | undefined
   let holderLost: AbortSignal | undefined
   let takenOver = false
-  let promotionStarted = false
+  const promotion = { started: false }
   let remotePosixStaged = false
   try {
     const localFence = cleanupConn
@@ -261,9 +261,7 @@ export async function installOrcadBundle(
       isStandaloneSlot,
       skipExecutableChmod: options.skipExecutableChmod,
       startFence: options.startFence,
-      onPromotionStart: () => {
-        promotionStarted = true
-      },
+      promotion,
       signal
     })
     return 'uploaded'
@@ -310,7 +308,7 @@ export async function installOrcadBundle(
           holder,
           takenOver,
           preserveInstallLock,
-          promotionStarted
+          promotionStarted: promotion.started
         })
       ) {
         forgetHeldOrcadFence(token)

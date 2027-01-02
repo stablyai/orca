@@ -111,7 +111,8 @@ type PublishOptions = {
   isStandaloneSlot: boolean
   skipExecutableChmod?: boolean
   startFence?: OrcadFence
-  onPromotionStart?: () => void
+  /** Shared with the caller, whose lock release depends on it. */
+  promotion: { started: boolean }
   signal?: AbortSignal
 }
 
@@ -190,12 +191,11 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
 }
 
 async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
-  const { conn, host, remoteDir, installModel, owner, signal, startFence } = options
+  const { conn, host, remoteDir, installModel, owner, signal, startFence, promotion } = options
   const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
   const stageDir = joinRemotePath(host, remoteDir, stageName)
   const escapedStage = quotePosixShell(stageDir)
   let stageCreated = false
-  let promotionStarted = false
   let promoted = false
   let unconfirmed = false
   try {
@@ -244,8 +244,7 @@ async function publishStagedRemotePosixInstall(options: PublishOptions): Promise
         })
       : upload(options.localOrcadDir))
     await finalizeStagedPayload(options, payload)
-    promotionStarted = true
-    options.onPromotionStart?.()
+    promotion.started = true
     await execWithStealMutexRetry(
       conn,
       promoteStagedRemoteInstallCommand(
@@ -261,12 +260,14 @@ async function publishStagedRemotePosixInstall(options: PublishOptions): Promise
     promoted = true
   } catch (error) {
     unconfirmed = isUnconfirmedSshCommandTermination(error)
-    // The refusal came before the promotion's first change.
-    promotionStarted &&= !(error instanceof OrcadFenceLostError)
+    if (error instanceof OrcadFenceLostError) {
+      // The refusal came before the promotion's first change.
+      promotion.started = false
+    }
     throw error
   } finally {
     // Only remove stageDir when promotion never started; once promotion begins, stageDir may hold `.prev-*` rollback backups.
-    if (stageCreated && !promotionStarted && !promoted && !unconfirmed) {
+    if (stageCreated && !promotion.started && !promoted && !unconfirmed) {
       await execCommand(
         conn,
         `if [ ! -L ${escapedStage} ]; then chmod -R u+w ${escapedStage} 2>/dev/null || true; fi; rm -rf -- ${escapedStage}`,
