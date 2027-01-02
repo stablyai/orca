@@ -6660,7 +6660,8 @@
       "connectLinear": "Linear verbinden",
       "source": "Erstellen in",
       "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
-      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden.",
+      "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"

@@ -6715,7 +6715,8 @@
       "connectLinear": "Conectar Linear",
       "source": "Criar em",
       "linearTeamsEmpty": "Nenhuma equipe do Linear encontrada. Verifique a conexão com o Linear no computador.",
-      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear."
+      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear.",
+      "draftLoadFailed": "Não foi possível carregar seu rascunho"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"
