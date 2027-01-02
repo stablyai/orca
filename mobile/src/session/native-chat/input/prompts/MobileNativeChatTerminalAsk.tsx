@@ -89,13 +89,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.xsm,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.menu,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.floatingCardBorder,
-    padding: spacing.lg,
+    backgroundColor: colors.chatPanel,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    padding: spacing.md,
     gap: spacing.sm
   },
   questions: { flexGrow: 0, flexShrink: 1 },
@@ -119,15 +116,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
   terminalButton: {
-    minHeight: 48,
-    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: 44,
     justifyContent: 'center',
-    backgroundColor: colors.accentBlue,
-    borderRadius: radii.button,
+    backgroundColor: colors.surfaceBright,
+    borderRadius: radii.control,
     paddingHorizontal: spacing.md
   },
   terminalButtonText: {
-    color: colors.onAccent,
-    ...type.button
+    color: colors.bgBase,
+    fontSize: typography.bodySize,
+    fontWeight: '600'
   }
 }))

@@ -310,12 +310,12 @@ function usePageDraft(
 function quickOpenProps(
   { noProject, composer: { cardProps } }: StartPageArgs,
   hasContact: boolean,
-  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+  { workspace, openQuickTab }: ReturnType<typeof useStartPagePlacement>
 ): StartPageComposerProps['quickOpen'] {
   if (!noProject.offered) {
     return undefined
   }
-  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  // Without a chosen workspace, a quick tab needs a host that can make its thread folder.
   const host = parseRoutableExecutionHostId(
     hasContact
       ? noProject.defaultChatHost
@@ -326,7 +326,11 @@ function quickOpenProps(
           : cardProps.selectedRepoExecutionHostId
   )
   return host && host.kind !== 'ssh'
-    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    ? {
+        disabled: false,
+        // A bot or group hides the chosen workspace without clearing it.
+        onOpen: (tab) => openQuickTab(tab, host.id, hasContact ? null : workspace)
+      }
     : undefined
 }
 
@@ -375,7 +379,7 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
-        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement),
         draftScopeKey: taskBox.draftScopeKey,
         showOnlySelectedProject: taskBox.projectStart && !noProject.hasChoice,
         startsThread,
