@@ -42,6 +42,7 @@ export function createWebUiNativeWindowApi() {
     isWindowShown: undefined,
     onWindowShownChanged: undefined,
     isAccessibilitySupportEnabled: undefined,
+    isScreenReaderAccessibilityActive: undefined,
     onAccessibilitySupportChanged: undefined,
     requestClose: () => {},
     popupMenu: () => {},

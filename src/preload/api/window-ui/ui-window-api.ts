@@ -100,6 +100,8 @@ export type UiWindowApi = {
   onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   /** Whether Electron's Chromium accessibility tree is active (e.g. VoiceOver, IME, or AX tools). */
   isAccessibilitySupportEnabled?: () => Promise<boolean>
+  /** Whether Chromium's accessibility mode includes a detected screen reader. */
+  isScreenReaderAccessibilityActive?: () => Promise<boolean>
   onAccessibilitySupportChanged?: (callback: () => void) => () => void
   requestClose: () => void
   popupMenu: () => void

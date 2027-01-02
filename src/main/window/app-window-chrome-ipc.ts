@@ -123,4 +123,11 @@ export function ensureAppWindowChromeIpcInstalled(): void {
       fullSenderWindow(event) !== null &&
       app.getAccessibilitySupportFeatures().includes('webContents')
   )
+  ipcMain.removeHandler?.('ui:isScreenReaderAccessibilityActive')
+  ipcMain.handle(
+    'ui:isScreenReaderAccessibilityActive',
+    (event): boolean =>
+      fullSenderWindow(event) !== null &&
+      app.getAccessibilitySupportFeatures().includes('screenReader')
+  )
 }

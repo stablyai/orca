@@ -261,6 +261,8 @@ export const uiClipboardAndWindowControlsApi = {
   },
   isAccessibilitySupportEnabled: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:isAccessibilitySupportEnabled'),
+  isScreenReaderAccessibilityActive: (): Promise<boolean> =>
+    ipcRenderer.invoke('ui:isScreenReaderAccessibilityActive'),
   onAccessibilitySupportChanged: (callback: () => void): (() => void) =>
     subscribeToIpc('ui:accessibilitySupportChanged', () => callback()),
   requestClose: (): void => {
