@@ -39,13 +39,16 @@ export function usageLimitResetsAt(value: unknown, now: number): number | undefi
     : undefined
 }
 
-/** The model family a per-model limit counts against, from the chat's model (`claude-fable-5-2` is
- *  `Fable`); undefined when the model names no family with its own limit. */
-export function usageLimitModelFamily(model: string | undefined): string | undefined {
-  const family = /(?:^|[-\s])(fable|opus|sonnet|haiku)(?=$|[-\s\d[])/i.exec(
-    model?.trim() ?? ''
-  )?.[1]
-  return family ? family[0].toUpperCase() + family.slice(1).toLowerCase() : undefined
+/** The model family a per-model limit counts against, only when the limit itself says so: Opus and
+ *  Sonnet share a scope, and the chat's own model may have changed since. */
+export function usageLimitModelFamily(
+  limit: Pick<AgentSessionUsageLimit, 'window' | 'blockers'> | undefined
+): string | undefined {
+  return limit?.window === 'weeklyModel' &&
+    limit.blockers?.length &&
+    limit.blockers.every((blocker) => blocker.scope === 'fableWeekly')
+    ? 'Fable'
+    : undefined
 }
 
 function blockerReset(value: unknown): number | undefined {

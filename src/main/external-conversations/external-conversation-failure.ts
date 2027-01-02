@@ -11,7 +11,6 @@ import type {
 } from '#shared/connectors/connector-cloud-contract'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { refused, type Delivery } from './external-conversation-types'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
@@ -65,19 +64,13 @@ export function rejectedSendVerdict(
 
 export function connectorFailure(
   fact: AgentSessionFailureFact | undefined,
-  agent: string,
-  sessionId?: string
+  agent: string
 ): ConnectorFailure {
   const agentName = tuiAgentDisplayName(agent)
   const limit = fact?.kind === 'usageLimitReached' ? fact.usageLimit : undefined
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  // A per-model limit names its model from the chat's, so the thread doesn't read it as the account's.
-  const model =
-    limit?.window === 'weeklyModel' && sessionId
-      ? usageLimitModelFamily(
-          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.options?.model
-        )
-      : undefined
+  // Named when it can be, so the thread doesn't read a per-model limit as the account's.
+  const model = usageLimitModelFamily(limit)
   return {
     category: fact?.modelConfirmedGone
       ? 'model_unavailable'
@@ -104,5 +97,5 @@ export async function rejectedSendRefusal(
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
   const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent
-  return refused('agent_not_reachable', fact && connectorFailure(fact, agent, link.sessionId))
+  return refused('agent_not_reachable', fact && connectorFailure(fact, agent))
 }

@@ -362,7 +362,7 @@ export class ConnectorReplyRecovery {
     submission: AgentJournalSubmission
   ): { failure?: ConnectorFailure } {
     const fact = readAgentSessionFailureFact(submission.rejection)
-    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId), sessionId)
+    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId))
     return failure ? { failure } : {}
   }
 

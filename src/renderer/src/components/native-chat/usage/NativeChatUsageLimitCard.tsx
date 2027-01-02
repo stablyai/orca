@@ -12,7 +12,8 @@ import type { AgentSessionFailureFact } from '#shared/agent-session/failures/age
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   formatUsageLimitResetClock,
-  isUsageLimitResetToday
+  isUsageLimitResetToday,
+  usageLimitModelFamily
 } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
@@ -140,13 +141,7 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const blockers = limit?.blockers
-  // Opus and Sonnet limits reach here as one kind, and the chat's model may have changed since.
-  const modelFamily =
-    blockers?.length &&
-    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
-      ? 'Fable'
-      : undefined
+  const modelFamily = usageLimitModelFamily(limit)
   const words = usageLimitRowWords(
     {
       phase,

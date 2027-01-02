@@ -80,8 +80,7 @@ export async function fillRecoveredTurn(
         ? {
             failure: connectorFailure(
               structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
-              deps.agentOf(sessionId),
-              sessionId
+              deps.agentOf(sessionId)
             )
           }
         : {})
