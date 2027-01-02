@@ -114,6 +114,99 @@ function buildLaunchedInstructions(entry: Given | undefined) {
   }
 }
 
+type BotTurnRawPlanArgs = {
+  sessionId: string
+  id: string | undefined
+  entry: Given
+  home: ReturnType<typeof botTurnHomeUpdate>
+  skillsNow: ReturnType<typeof skillsUpdate>
+  lessonsNow: ReturnType<typeof sharedLessonsTurnUpdate>
+  rules: string | null
+  lists: ReturnType<typeof botTurnListsUpdate> | null
+  work: string | null
+  unanswered: Awaited<ReturnType<BotTurnNoteRead>>
+  sameLaunch: () => boolean
+  isCurrent: () => boolean
+  carry: (sessionId: string, id: string | undefined, sent: Omit<BotTurnCarried, 'id'>) => void
+  update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
+}
+
+function buildBotTurnRawPlan(args: BotTurnRawPlanArgs): TurnPlan | null {
+  const {
+    sessionId,
+    id,
+    entry,
+    home,
+    skillsNow,
+    lessonsNow,
+    rules,
+    lists,
+    work,
+    unanswered,
+    sameLaunch,
+    isCurrent,
+    carry,
+    update
+  } = args
+  const keys = mergeBotTurnContextKeys(
+    home.contextKeys,
+    unanswered,
+    buildTurnExtraContextKeys(lists, lessonsNow)
+  )
+  const text = [
+    rules,
+    ...home.updates,
+    skillsNow?.text,
+    lessonsNow?.text,
+    lists?.text,
+    work,
+    unanswered?.text
+  ]
+  const said = text.filter(Boolean)
+  if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
+    return null
+  }
+  const [soulNow] = home.updates
+  return {
+    text: said.join('\n\n'),
+    ...(soulNow
+      ? {
+          standing: { text: soulNow, rest: said.filter((part) => part !== soulNow).join('\n\n') }
+        }
+      : {}),
+    ...(home.note ? { note: home.note } : {}),
+    ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
+    uncertain: () => {
+      noteBotPromptUpdates(entry, home.carried)
+      const next = sameLaunch() ? buildUncertainTurnUpdate(lists, lessonsNow, isCurrent()) : null
+      if (!next) {
+        return undefined
+      }
+      update(sessionId, next.fields)
+      return next.keys
+    },
+    given: withNoteGiven(unanswered, () => {
+      // Even when stale: the receipt is written either way, and must be taken back with the send.
+      carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, lessonsNow))
+      noteBotPromptUpdates(entry, home.carried)
+      if (!isCurrent()) {
+        if (lessonsNow && sameLaunch()) {
+          update(sessionId, { sharedLessons: null })
+        }
+        return
+      }
+      update(sessionId, {
+        ...home.given(),
+        ...(rules ? { firstRunRulesGiven: true } : {}),
+        ...(lists ? { lists: lists.next } : {}),
+        ...(skillsNow ? { skills: skillsNow.skills } : {}),
+        ...(lessonsNow ? { sharedLessons: lessonsNow.sharedLessons } : {}),
+        ...keys.noteKeys
+      })
+    })
+  }
+}
+
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
     Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'makeDirectory' | 'fileMissing'>>,
@@ -247,11 +340,6 @@ export function createBotTurnContext(
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
     const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
-    const keys = mergeBotTurnContextKeys(
-      home.contextKeys,
-      unanswered,
-      buildTurnExtraContextKeys(lists, lessonsNow)
-    )
     const sameLaunch = () => given.get(sessionId)?.launchedHomeKeys === stored.launchedHomeKeys
     const isCurrent = () => {
       const current = given.get(sessionId)
@@ -261,59 +349,30 @@ export function createBotTurnContext(
         current.lists === entry.lists
       )
     }
-    const text = [
-      rules,
-      ...home.updates,
-      skillsNow?.text,
-      lessonsNow?.text,
-      lists?.text,
-      work,
-      unanswered?.text
-    ]
-    const said = text.filter(Boolean)
-    if (said.length === 0 && !unanswered && !(entry.recovery && home.contextKeys)) {
-      return withOrcaRules(sessionId, entry, held, null, id)
-    }
-    const [soulNow] = home.updates
-    const plan: TurnPlan = {
-      text: said.join('\n\n'),
-      ...(soulNow
-        ? {
-            standing: { text: soulNow, rest: said.filter((part) => part !== soulNow).join('\n\n') }
-          }
-        : {}),
-      ...(home.note ? { note: home.note } : {}),
-      ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
-      uncertain: () => {
-        noteBotPromptUpdates(entry, home.carried)
-        const next = sameLaunch() ? buildUncertainTurnUpdate(lists, lessonsNow, isCurrent()) : null
-        if (!next) {
-          return undefined
-        }
-        update(sessionId, next.fields)
-        return next.keys
-      },
-      given: withNoteGiven(unanswered, () => {
-        // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, lessonsNow))
-        noteBotPromptUpdates(entry, home.carried)
-        if (!isCurrent()) {
-          if (lessonsNow && sameLaunch()) {
-            update(sessionId, { sharedLessons: null })
-          }
-          return
-        }
-        update(sessionId, {
-          ...home.given(),
-          ...(rules ? { firstRunRulesGiven: true } : {}),
-          ...(lists ? { lists: lists.next } : {}),
-          ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...(lessonsNow ? { sharedLessons: lessonsNow.sharedLessons } : {}),
-          ...keys.noteKeys
-        })
+    const buildPlan = (includeLessons: boolean): TurnPlan | null => {
+      const activeLessons = includeLessons ? lessonsNow : null
+      const rawPlan = buildBotTurnRawPlan({
+        sessionId,
+        id,
+        entry,
+        home,
+        skillsNow,
+        lessonsNow: activeLessons,
+        rules,
+        lists,
+        work,
+        unanswered,
+        sameLaunch,
+        isCurrent,
+        carry,
+        update
       })
+      const wrapped = withOrcaRules(sessionId, entry, held, rawPlan, id)
+      return wrapped && activeLessons && activeLessons.sharedLessons !== EMPTY_SHARED_LESSONS_KEY
+        ? { ...wrapped, withoutSharedLessons: () => buildPlan(false) }
+        : wrapped
     }
-    return withOrcaRules(sessionId, entry, held, plan, id)
+    return buildPlan(true)
   }
   const chat: Omit<BotTurnContext, 'workerLaunched'> = {
     starting: mailRule.forget,

@@ -17,6 +17,7 @@ import {
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
+import type { StructuredAgentSessionTurnContextPlan } from './structured-agent-session-turn-context'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
@@ -48,10 +49,20 @@ type StructuredAgentSessionRideAlong = {
   uncertain: () => Promise<void>
 }
 
+type RideAlongJournal =
+  | AgentSessionHandoverContext['journal']
+  | (Pick<AgentSessionHandoverContext['journal'], 'appendItem'> & {
+      reads: Pick<
+        AgentSessionHandoverContext['journal']['reads'],
+        'automationResultNotes' | 'usageLimitedWorkflows'
+      >
+    })
+
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
 export function structuredAgentSessionRideAlong(
-  ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'journal' | 'turnContext'> &
+  ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'turnContext'> &
     Partial<Pick<AgentSessionHandoverContext, 'record' | 'recordRanOptions'>> & {
+      journal: RideAlongJournal
       catchUpFailures?: BoundedMap<string, number>
     },
   submission: AgentJournalSubmission,
@@ -135,7 +146,12 @@ export function structuredAgentSessionRideAlong(
                 return null
               })
       ])
-      plan = read
+      plan = await guardSharedLessonsPlan(
+        read,
+        ctx.record?.() ?? record,
+        context,
+        ctx.recordRanOptions?.instructions
+      )
       mentions = named ?? null
       writer = written ?? null
       mailRule =
@@ -148,7 +164,7 @@ export function structuredAgentSessionRideAlong(
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
     prepareCatchUp: async (signal) => {
-      if (!replacementTarget || signal?.aborted) {
+      if (!replacementTarget || signal?.aborted || !('retainedHandoffs' in ctx.journal)) {
         return
       }
       if (replacementPreparedLinkId === replacementTarget.linkId) {
@@ -280,6 +296,26 @@ export function structuredAgentSessionRideAlong(
       )
     }
   }
+}
+
+/** Persist unknown lesson evidence before delivering a catalog so a failed post-send receipt survives restart. */
+async function guardSharedLessonsPlan(
+  plan: StructuredAgentSessionTurnContextPlan | null,
+  record: AgentSessionRecord | null | undefined,
+  context: string | null,
+  writeReceipt: NonNullable<AgentSessionHandoverContext['recordRanOptions']>['instructions']
+): Promise<StructuredAgentSessionTurnContextPlan | null> {
+  if (
+    !plan?.withoutSharedLessons ||
+    record?.botContextKeys?.sharedLessons === '?' ||
+    !writeReceipt
+  ) {
+    return plan
+  }
+  const marked =
+    context !== null &&
+    (await writeReceipt(undefined, context, { sharedLessons: '?' }).catch(() => false))
+  return marked ? plan : plan.withoutSharedLessons()
 }
 
 /** agy runs a slash command anywhere in a prompt; a bare `/compact` has no words to answer. */
