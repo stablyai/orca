@@ -427,7 +427,8 @@ export async function removeWorktreeLinkedPaths(
 export async function restoreWorktreeLinkedPaths(
   removed: readonly RemovedWorktreeLink[]
 ): Promise<void> {
-  for (const { path, linkText, toDirectory } of removed) {
+  // Removal order is child first, so a parent that is itself a link must come back before it.
+  for (const { path, linkText, toDirectory } of removed.toReversed()) {
     try {
       await symlinkWorktreePath(linkText, path, toDirectory, process.platform)
     } catch (error) {
