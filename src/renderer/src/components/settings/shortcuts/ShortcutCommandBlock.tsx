@@ -158,13 +158,13 @@ export function ShortcutCommandBlock({
       )}
       keywords={[...item.searchKeywords]}
       forceVisible
-      className="@container/shortcut-row flex max-w-none flex-col"
+      className="@container/shortcut-row flex max-w-none flex-col justify-center py-0!"
     >
       <div
         ref={rowSurfaceRef}
-        className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5"
+        className="group/shortcut -mx-5 flex flex-col gap-1 px-5 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40"
       >
-        <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
+        <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
           <ShortcutRowTitle
             title={item.title}
             modified={modified}
@@ -177,8 +177,8 @@ export function ShortcutCommandBlock({
 
           <div
             className={cn(
-              'flex shrink-0 items-center gap-1 @max-[416px]/shortcut-row:w-full @max-[416px]/shortcut-row:min-w-0 @max-[416px]/shortcut-row:shrink @max-[416px]/shortcut-row:flex-nowrap @max-[416px]/shortcut-row:items-start @max-[416px]/shortcut-row:justify-end @max-[416px]/shortcut-row:empty:hidden',
-              !clearOnly && !hasBinding && showAppendSlot && '@max-[416px]/shortcut-row:hidden'
+              'ml-auto flex min-w-0 max-w-full items-center justify-end gap-1 empty:hidden',
+              !clearOnly && !hasBinding && showAppendSlot && 'hidden'
             )}
           >
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
@@ -227,13 +227,13 @@ export function ShortcutCommandBlock({
             ) : null}
 
             {clearOnly ? (
-              <span className="flex min-w-0 flex-col items-end gap-1 px-2">
+              <span className="flex min-w-0 flex-col items-end gap-1 px-2 @max-[240px]/shortcut-row:px-0.5">
                 {effective.map((binding) => (
                   <ShortcutKeyCombo
                     key={binding}
                     keys={formatKeybinding(binding, platform)}
                     doubleTap={isDoubleTapBinding(binding)}
-                    className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end"
+                    size="settings"
                   />
                 ))}
               </span>
