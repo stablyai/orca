@@ -1,7 +1,7 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -70,10 +70,10 @@ export function useNativeChatHostSendGate(
   pausedReason: string | null
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const executionHostId = getRuntimeTargetHostId(target)
-  const agentLabel = recomputeOn([agentsVersion], () =>
-    structuredAgentLabel(agent, executionHostId)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    structuredAgentLabel(agent, executionHostId, statuses)
   )
   const permission = useNativeChatHostPermissionGate(
     target,

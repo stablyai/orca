@@ -3,7 +3,7 @@ import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -46,9 +46,9 @@ function AgentTerminalFrame({
   onBrowserForeground
 }: AgentTerminalFrameProps): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
-  const agentLabel = recomputeOn([agentsVersion], () =>
-    getAgentLabel(card.agentType, card.executionHostId)
+  const { revision, statuses } = useHostAgentCatalogRevision(card.executionHostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    getAgentLabel(card.agentType, card.executionHostId, statuses)
   )
   const reveal = (): void => {
     onReveal({

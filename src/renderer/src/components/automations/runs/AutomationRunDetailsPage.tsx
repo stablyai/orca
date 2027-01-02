@@ -19,7 +19,7 @@ import { sayAutomationRun } from '../../native-chat/automation-run/automation-ru
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
@@ -95,7 +95,7 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const full = useFullAutomationRun(listedRun, history)
   const run = full.run
   const failed = run.status === 'dispatch_failed'
@@ -105,11 +105,11 @@ export function AutomationRunDetailsPage({
     startedAt !== null && Math.abs(startedAt - run.scheduledFor) >= RUN_START_DRIFT_LABEL_MS
   // Why: editing the automation's agent must not relabel runs that already recorded theirs.
   const recordedProvider = run.usage?.provider
-  const agentLabel = recomputeOn([agentsVersion], () =>
+  const agentLabel = recomputeOn([revision, statuses], () =>
     automation
       ? !automation.bot && recordedProvider
-        ? getAgentLabel(recordedProvider, executionHostId)
-        : automationAgentLabel(automation, executionHostId)
+        ? getAgentLabel(recordedProvider, executionHostId, statuses)
+        : automationAgentLabel(automation, executionHostId, statuses)
       : undefined
   )
   const savedError = automationRunErrorText(run, agentLabel)

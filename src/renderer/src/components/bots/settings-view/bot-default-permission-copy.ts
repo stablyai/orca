@@ -11,6 +11,7 @@ import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent
 import type { AgentPickerKeptDefaultPermission } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { BotAgent } from '#shared/bot-types'
 import { botAgentLabel } from '../core/bot-presentation'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { BotHostPermissionState } from './use-bot-new-chat-permission'
 
 export function botDefaultPermissionBadgeLabel(t: Translate): string {
@@ -29,6 +30,7 @@ export function botDefaultPermissionTooltip({
   resolvedLabel,
   hostLabel,
   executionHostId,
+  statuses,
   t
 }: {
   agent: BotAgent
@@ -36,6 +38,7 @@ export function botDefaultPermissionTooltip({
   resolvedLabel: string
   hostLabel: string | null
   executionHostId?: string
+  statuses?: HostStructuredAgentsStatuses
   t: Translate
 }): string {
   if (fellBackFrom) {
@@ -48,7 +51,7 @@ export function botDefaultPermissionTooltip({
         { configured, mode: resolvedLabel }
       )
     }
-    const agentName = botAgentLabel(agent, executionHostId)
+    const agentName = botAgentLabel(agent, executionHostId, statuses)
     return hostLabel
       ? t(
           'settings.bots.permissionDefaultTooltipFallbackOnHost',

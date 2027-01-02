@@ -30,7 +30,7 @@ import {
   runsOnChatAgent
 } from '../authoring/automation-bot-runs-in-chat'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { AutomationDetailHealth } from './AutomationDetailHealth'
 import { AutomationRecentRunsRail } from './AutomationRecentRunsRail'
 import { AutomationsPageTitle } from '../AutomationsPageFrame'
@@ -151,7 +151,8 @@ export function AutomationDetail({
 }: AutomationDetailProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = automationCatalogRefExecutionHostId(hostEntry?.stableRef)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   if (!automation) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -162,10 +163,9 @@ export function AutomationDetail({
       </div>
     )
   }
-  const executionHostId = automationCatalogRefExecutionHostId(hostEntry?.stableRef)
   const onChatAgent = runsOnChatAgent(automation)
-  const agentLabel = recomputeOn([agentsVersion], () =>
-    automationAgentLabel(automation, executionHostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    automationAgentLabel(automation, executionHostId, statuses)
   )
   const runLocationLabel =
     automation.workspaceMode === 'new_per_run'

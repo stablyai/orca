@@ -18,7 +18,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { BOT_MAX_SKILL_PROJECTS, type Bot } from '#shared/bot-types'
 import {
@@ -331,13 +331,15 @@ export function BotSkillsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const allRepos = useUserManagedRepos()
   const repos = useBotHostRepos(bot)
   const linked = bot.skillProjects ?? []
   const views = useBotSkillProjects(bot, linked)
   const own = useBotOwnSkills(bot)
-  const agent = recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId))
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const listsSkills =
     BOT_AGENTS_LISTING_LINKED_SKILLS.includes(bot.agent) &&
     linked.some((id) => (views?.get(id)?.skills.length ?? 0) > 0)

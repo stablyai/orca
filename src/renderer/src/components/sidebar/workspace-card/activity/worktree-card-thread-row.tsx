@@ -16,7 +16,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
@@ -317,8 +317,8 @@ export function ThreadAgentRow({
   archiveRunning: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const executionHostId = look.card.worktree.hostId
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { name, forked } = useAgentRowConversationNaming(agent)
   const now = useNow(30_000)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, true)
@@ -373,8 +373,8 @@ export function ThreadAgentRow({
         <>
           <span
             className="inline-flex size-3.5 shrink-0 items-center justify-center"
-            title={recomputeOn([agentsVersion], () =>
-              getAgentLabel(agent.agentType, executionHostId)
+            title={recomputeOn([revision, statuses], () =>
+              getAgentLabel(agent.agentType, executionHostId, statuses)
             )}
           >
             <AgentMarkIcon

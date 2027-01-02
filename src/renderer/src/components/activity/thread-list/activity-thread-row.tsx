@@ -3,7 +3,7 @@ import { Bell, ExternalLink, X } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -98,14 +98,14 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const executionHostId = getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { taskTitle, statusLine, statusKind, needsAttention, workspaceLabel } =
     activityThreadRowCopy(thread, t)
   const { showProject, showWorkspace } = activityThreadRowIdentity(thread, groupBy)
   const showMarkdownStatus = statusKind === 'message'
-  const agentLabel = recomputeOn([agentsVersion], () =>
-    getAgentLabel(thread.agentType, executionHostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    getAgentLabel(thread.agentType, executionHostId, statuses)
   )
 
   return (

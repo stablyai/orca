@@ -5,7 +5,13 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { isRegisteredCustomAgentId } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -13,9 +19,8 @@ import {
   readHostStructuredAgents,
   readRegisteredAgentIcon
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -77,6 +82,22 @@ function workerAgentMonogram(agent: string): string {
   return word.slice(0, 2).toUpperCase() || '?'
 }
 
+/** Catalog host where a bot item's linked worker ran; fails closed when cross-host ownership is unknown. */
+export function botItemWorkerExecutionHostId(
+  link: Pick<WorkerEntry['link'], 'host' | 'hostEnvironmentId'>,
+  botHostId: ExecutionHostId
+): ExecutionHostId {
+  if (link.hostEnvironmentId) {
+    return botHostId === LOCAL_EXECUTION_HOST_ID
+      ? toRuntimeExecutionHostId(link.hostEnvironmentId)
+      : UNRESOLVED_OWNER_HOST_ID
+  }
+  if (link.host) {
+    return UNRESOLVED_OWNER_HOST_ID
+  }
+  return botHostId
+}
+
 function WorkerStartIcon({
   agent,
   executionHostId
@@ -84,45 +105,48 @@ function WorkerStartIcon({
   agent: unknown
   executionHostId?: string
 }): React.JSX.Element {
-  const agentsVersion = useHostStructuredAgentsVersion()
-  const view = useAppStateView()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   // The desktop renderer does not parse the schema, so a non-string agent must be handled here.
   const trimmed = typeof agent === 'string' ? agent.trim() : undefined
   const knownOrCustom = trimmed && trimmed !== 'unknown' ? trimmed : null
-  const iconAgent = recomputeOn([agentsVersion, knownOrCustom, executionHostId, view], () => {
-    const builtIn = agentTypeToIconAgent(knownOrCustom)
-    if (builtIn) {
-      return builtIn
+  const isLocalCustomConfig = useAppStoreKey('settings', (settings) => {
+    if (!knownOrCustom || parseExecutionHostId(executionHostId)?.kind !== 'local') {
+      return false
     }
-    if (!knownOrCustom) {
-      return null
-    }
-    if (executionHostId !== undefined) {
-      const statuses = readRuntimeStatusesForView(view)
-      if (
-        readHostStructuredAgents(executionHostId, statuses)?.some(
+    return Boolean(
+      settings?.customAcpAgents?.some((entry) => entry.id === knownOrCustom) ||
+      settings?.customCliAgents?.some((entry) => entry.id === knownOrCustom)
+    )
+  })
+  const iconAgent = recomputeOn(
+    [revision, knownOrCustom, executionHostId, statuses, isLocalCustomConfig],
+    () => {
+      const builtIn = agentTypeToIconAgent(knownOrCustom)
+      if (builtIn) {
+        return builtIn
+      }
+      if (!knownOrCustom) {
+        return null
+      }
+      if (executionHostId !== undefined) {
+        if (isLocalCustomConfig) {
+          return knownOrCustom
+        }
+        return readHostStructuredAgents(executionHostId, statuses)?.some(
           (row) => row.agent === knownOrCustom
         )
-      ) {
-        return knownOrCustom
+          ? knownOrCustom
+          : null
       }
-      return parseExecutionHostId(executionHostId)?.kind === 'local' &&
-        isRegisteredCustomAgentId(knownOrCustom)
+      return isRegisteredCustomAgentId(knownOrCustom) ||
+        readRegisteredAgentIcon(knownOrCustom) !== null
         ? knownOrCustom
         : null
     }
-    return isRegisteredCustomAgentId(knownOrCustom) ||
-      readRegisteredAgentIcon(knownOrCustom) !== null
-      ? knownOrCustom
-      : null
-  })
-  const name = recomputeOn([agentsVersion, iconAgent, knownOrCustom, executionHostId, view], () =>
+  )
+  const name = recomputeOn([revision, iconAgent, knownOrCustom, executionHostId, statuses], () =>
     iconAgent
-      ? getAgentLabel(
-          iconAgent,
-          executionHostId,
-          executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
-        )
+      ? getAgentLabel(iconAgent, executionHostId, statuses)
       : knownOrCustom
         ? formatAgentTypeLabel(
             knownOrCustom,
@@ -333,7 +357,13 @@ export function BotItemActivityList({
     }
     if (entry.kind === 'worker') {
       if (entry.phase === 'started') {
-        return <WorkerStartRow entry={entry} actor={bot.name} executionHostId={bot.hostId} />
+        return (
+          <WorkerStartRow
+            entry={entry}
+            actor={bot.name}
+            executionHostId={botItemWorkerExecutionHostId(entry.link, bot.hostId)}
+          />
+        )
       }
       return (
         <BotItemActivityCard

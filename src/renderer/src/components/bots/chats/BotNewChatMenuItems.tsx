@@ -13,7 +13,7 @@ import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-pre
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
 import { botAgentLabel } from '../core/bot-presentation'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { botNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 
@@ -36,7 +36,7 @@ export function BotNewChatMenuItems({
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const { startSideChat } = botNewChatLaunch(bot, workspaceId, groupId)
 
   const entries = offers.agents
@@ -68,7 +68,9 @@ export function BotNewChatMenuItems({
       <AgentPickerResultsScroller>
         <div>
           {entries.map(({ agent, unavailable }) => {
-            const label = recomputeOn([agentsVersion], () => botAgentLabel(agent, bot.hostId))
+            const label = recomputeOn([revision, statuses], () =>
+              botAgentLabel(agent, bot.hostId, statuses)
+            )
             const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
               name: bot.name,
               agent: label

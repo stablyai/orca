@@ -7,7 +7,7 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { jumpToWorktreeFromSidebar } from '@/components/activity/threads/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -72,11 +72,11 @@ export function ActivityThreadHoverCardSummary({
   canJumpToWorkspace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const { worktree, repo } = thread
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const parsedHost = parseExecutionHostId(executionHostId)
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
   // The local machine is the default; only another host is worth naming in the preview.
@@ -109,7 +109,9 @@ export function ActivityThreadHoverCardSummary({
   const { showWorkspace } = activityThreadRowIdentity(thread, 'none')
   const agentLabel =
     facts?.agent ??
-    recomputeOn([agentsVersion], () => getAgentLabel(thread.agentType, executionHostId))
+    recomputeOn([revision, statuses], () =>
+      getAgentLabel(thread.agentType, executionHostId, statuses)
+    )
   // "main" says nothing without the project; in bare-repo layouts that checkout isn't the main worktree.
   const needsProject = worktree.isMainWorktree || /^(main|master)$/i.test(workspaceLabel)
   const projectLabel = needsProject && showWorkspace ? repo?.displayName : null

@@ -33,7 +33,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAutomationCardDetails } from './use-automation-card-details'
 
 function whenLines(automation: Automation): string[] {
@@ -135,9 +135,11 @@ function ReadyDetails({
   onRan: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const hostId = getRuntimeTargetHostId(target)
-  const agentLabel = recomputeOn([agentsVersion], () => automationAgentLabel(automation, hostId))
+  const { revision, statuses } = useHostAgentCatalogRevision(hostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    automationAgentLabel(automation, hostId, statuses)
+  )
   const botName = useBots(useBotsEnabled() && automation.bot !== undefined).find(
     (bot) => bot.id === automation.bot?.botId
   )?.name

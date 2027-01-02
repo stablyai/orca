@@ -1,7 +1,7 @@
 import type { AgentGroupSummary } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
@@ -95,7 +95,7 @@ export function CompactAgentSummaryButton({
   unreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const isUnread = unreadByPaneKey
     ? (agent: DashboardAgentRowData) => unreadByPaneKey[agent.paneKey] ?? false
     : undefined
@@ -129,15 +129,15 @@ export function CompactAgentSummaryButton({
   const hiddenGroupAgentCount = groups
     .slice(visibleGroups.length)
     .reduce((count, group) => count + group.count, 0)
-  const agentIdentitySummary = recomputeOn([agentsVersion], () =>
+  const agentIdentitySummary = recomputeOn([revision, statuses], () =>
     !precomputedGroups
-      ? summarizeAgentIdentities(agents, t)
+      ? summarizeAgentIdentities(agents, t, executionHostId, statuses)
       : groups
           .flatMap((group) =>
             group.identities.flatMap((identity) =>
               Array.from({ length: identity.count }, () =>
                 t('sidebar.agentSummary.agentIdentityState', '{{agent}} {{status}}', {
-                  agent: getAgentLabel(identity.agentType, executionHostId),
+                  agent: getAgentLabel(identity.agentType, executionHostId, statuses),
                   status: formatSummaryStateLabel(group.state, t)
                 })
               )

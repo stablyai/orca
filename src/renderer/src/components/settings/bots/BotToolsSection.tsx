@@ -17,7 +17,7 @@ import { retryToolsFor } from '@/components/bots/tools/bot-tool-reads'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { toolsLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -205,11 +205,11 @@ function InheritedToolsRow(props: {
   tools: readonly BotInheritedTool[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(props.executionHostId)
   const [open, setOpen] = useState(false)
   const panelId = useId()
-  const agent = recomputeOn([agentsVersion], () =>
-    botAgentLabel(props.agent, props.executionHostId)
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(props.agent, props.executionHostId, statuses)
   )
   const count = props.tools.length
   return (
@@ -311,8 +311,10 @@ function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const agentsVersion = useHostStructuredAgentsVersion()
-  const agentLabel = recomputeOn([agentsVersion], () => botAgentLabel(bot.agent, bot.hostId))
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const { view, refreshing } = useBotTools(bot)
   // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
   const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })

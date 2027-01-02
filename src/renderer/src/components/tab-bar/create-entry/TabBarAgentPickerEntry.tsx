@@ -7,7 +7,7 @@ import {
 } from '../../agent/agent-picker-inventory-source'
 import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
 import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
 import type { Bot } from '#shared/bot-types'
@@ -74,7 +74,7 @@ function BotChatPickerEntry({
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const { startSideChat } = botNewChatLaunch(bot, props.worktreeId, props.groupId)
   // The offered agents are a new array on every parent render; keep them until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
@@ -87,10 +87,10 @@ function BotChatPickerEntry({
   }
   const agentOptions = useMemo(
     () =>
-      recomputeOn([agentsVersion], () =>
-        buildBotNewChatSearchOptions(bot, offered.agents, overrides, t)
+      recomputeOn([revision, statuses], () =>
+        buildBotNewChatSearchOptions(bot, offered.agents, overrides, t, statuses)
       ),
-    [agentsVersion, bot, offered.agents, overrides, t]
+    [bot, offered.agents, overrides, revision, statuses, t]
   )
   const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
     if (!option.botChat) {

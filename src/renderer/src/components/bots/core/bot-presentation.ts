@@ -7,6 +7,7 @@ import {
   type BotFailure
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
@@ -26,10 +27,14 @@ import { BOT_MEMORY_NO_FACT } from '../../../../../shared/bot-memory-quick-add'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
-export function botAgentLabel(agent: string, executionHostId?: string): string {
+export function botAgentLabel(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): string {
   return agent === 'claude'
     ? translate('bots.new.agentClaude', 'Claude Code')
-    : getAgentLabel(agent, executionHostId)
+    : getAgentLabel(agent, executionHostId, statuses)
 }
 
 export const botAgentNames = (agents: readonly string[], executionHostId?: string): string =>

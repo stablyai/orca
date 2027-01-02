@@ -3,7 +3,8 @@ import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  UNRESOLVED_OWNER_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import {
@@ -45,6 +46,8 @@ import {
   nativeChatSessionAttachmentNotReadyNotice
 } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { getCompactAgentSecondary } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
+import { summarizeAgentIdentities } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-summary'
+import { botItemWorkerExecutionHostId } from '@/components/bots/items/activity/BotItemActivityList'
 import { translate } from '@/i18n/i18n'
 import type { Bot } from '#shared/bot-types'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -432,38 +435,66 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
       settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
     })
     await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
-      makeRegisteredAgent({
-        agent: CUSTOM_AGENT_ID,
-        displayName: 'Office Bot',
-        iconUrl: 'https://office.example/icon.png'
-      })
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Office Bot' })
     ])
 
     const pairedCatalogHost = automationCatalogRefExecutionHostId({
       authority: { kind: 'runtime', environmentId: PAIRED_ENV_ID }
     })
-    expect(pairedCatalogHost).toBe(PAIRED_HOST_ID)
-    expect(automationCatalogRefExecutionHostId(null)).toBe(LOCAL_EXECUTION_HOST_ID)
-    expect(
-      automationAgentLabel(
-        { agentId: CUSTOM_AGENT_ID, bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' } },
-        pairedCatalogHost
-      )
-    ).toBe('Office Bot')
-    expect(
-      automationAgentLabel(
-        { agentId: CUSTOM_AGENT_ID, bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' } },
-        LOCAL_EXECUTION_HOST_ID
-      )
-    ).toBe('Local Bot')
+    expect([pairedCatalogHost, automationCatalogRefExecutionHostId(null)]).toEqual([
+      PAIRED_HOST_ID,
+      LOCAL_EXECUTION_HOST_ID
+    ])
+    const botAuto = {
+      agentId: CUSTOM_AGENT_ID,
+      bot: { botId: 'b1', runsIn: 'new' as const, resultsTo: 'chat' as const }
+    }
+    expect([
+      automationAgentLabel(botAuto, pairedCatalogHost),
+      automationAgentLabel(botAuto, LOCAL_EXECUTION_HOST_ID)
+    ]).toEqual(['Office Bot', 'Local Bot'])
 
-    const pairedSwitchWords = pendingSwitchWords(translate, {
-      pendingSwitch: { agent: CUSTOM_AGENT_ID },
-      targetModelLabel: undefined,
-      target: { kind: 'environment', environmentId: PAIRED_ENV_ID }
-    })
-    expect(pairedSwitchWords).toContain('Office Bot')
-    expect(pairedSwitchWords).not.toContain('Local Bot')
+    const forkRowAction: NativeChatForkRowAction = {
+      support: { kind: 'known', fork: 'checkpoint' },
+      pendingItemId: null,
+      request: async () => undefined
+    }
+    const pairedCopies = [
+      pendingSwitchWords(translate, {
+        pendingSwitch: { agent: CUSTOM_AGENT_ID },
+        targetModelLabel: undefined,
+        target: { kind: 'environment', environmentId: PAIRED_ENV_ID }
+      }),
+      nativeChatSessionAttachmentNotReadyNotice(CUSTOM_AGENT_ID, true, translate, PAIRED_HOST_ID),
+      nativeChatForkCommand(
+        {
+          fork: {
+            ...forkRowAction,
+            contextFloorSequence: 0,
+            forkableItemIds: new Set(),
+            rowAction: forkRowAction,
+            forkLatest: () => 'none'
+          },
+          sideChat: undefined
+        },
+        true,
+        CUSTOM_AGENT_ID,
+        PAIRED_HOST_ID
+      )?.run() ?? '',
+      botHomeAgentSwitchConfirmCopy('Helper', CUSTOM_AGENT_ID, undefined, PAIRED_HOST_ID).title,
+      botDefaultPermissionTooltip({
+        agent: CUSTOM_AGENT_ID,
+        fellBackFrom: 'full-access',
+        resolvedLabel: 'Ask before edits',
+        hostLabel: 'Office Mac',
+        executionHostId: PAIRED_HOST_ID,
+        t: translate
+      })
+    ]
+    for (const text of pairedCopies) {
+      expect(text).toContain('Office Bot')
+      expect(text).not.toContain('Local Bot')
+    }
 
     const tail = transcriptTailRow(true, null, {
       rows: [
@@ -484,48 +515,6 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     })
     expect(tail.waitingFor).toBe('Office Bot')
 
-    const attachmentNotice = nativeChatSessionAttachmentNotReadyNotice(
-      CUSTOM_AGENT_ID,
-      true,
-      translate,
-      PAIRED_HOST_ID
-    )
-    expect(attachmentNotice).toContain('Office Bot')
-    expect(attachmentNotice).not.toContain('Local Bot')
-
-    const forkRowAction: NativeChatForkRowAction = {
-      support: { kind: 'known', fork: 'checkpoint' },
-      pendingItemId: null,
-      request: async () => undefined
-    }
-    const forkNotice = nativeChatForkCommand(
-      {
-        fork: {
-          ...forkRowAction,
-          contextFloorSequence: 0,
-          forkableItemIds: new Set(),
-          rowAction: forkRowAction,
-          forkLatest: () => 'none'
-        },
-        sideChat: undefined
-      },
-      true,
-      CUSTOM_AGENT_ID,
-      PAIRED_HOST_ID
-    )?.run()
-    expect(forkNotice).toContain('Office Bot')
-    expect(forkNotice).not.toContain('Local Bot')
-
-    const confirmCopy = botHomeAgentSwitchConfirmCopy(
-      'Helper',
-      CUSTOM_AGENT_ID,
-      undefined,
-      PAIRED_HOST_ID
-    )
-    expect(confirmCopy.title).toContain('Office Bot')
-    expect(confirmCopy.title).not.toContain('Local Bot')
-    expect(confirmCopy.confirmLabel).toContain('Office Bot')
-
     const pairedBot: Bot = stampBotHost(PAIRED_HOST_ID, {
       id: 'bot-1',
       hostId: LOCAL_EXECUTION_HOST_ID,
@@ -536,11 +525,7 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
       avatar: null,
       paused: false,
       members: [],
-      notifications: {
-        needsPermission: true,
-        taskComplete: false,
-        couldNotFinish: true
-      },
+      notifications: { needsPermission: true, taskComplete: false, couldNotFinish: true },
       slack: null,
       linear: null,
       github: null,
@@ -548,26 +533,15 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
       createdAt: 1,
       updatedAt: 1
     })
-    const searchOptions = buildBotNewChatSearchOptions(
+    const searchOption = buildBotNewChatSearchOptions(
       pairedBot,
       [{ agent: CUSTOM_AGENT_ID }],
       {},
       translate
-    )
-    expect(searchOptions[0]?.label).toBe('Office Bot')
-    expect(searchOptions[0]?.aliases).toContain('office bot')
-    expect(searchOptions[0]?.aliases).not.toContain('local bot')
-
-    const tooltip = botDefaultPermissionTooltip({
-      agent: CUSTOM_AGENT_ID,
-      fellBackFrom: 'full-access',
-      resolvedLabel: 'Ask before edits',
-      hostLabel: 'Office Mac',
-      executionHostId: PAIRED_HOST_ID,
-      t: translate
-    })
-    expect(tooltip).toContain('Office Bot')
-    expect(tooltip).not.toContain('Local Bot')
+    )[0]
+    expect(searchOption?.label).toBe('Office Bot')
+    expect(searchOption?.aliases).toContain('office bot')
+    expect(searchOption?.aliases).not.toContain('local bot')
 
     const compactRow: DashboardAgentRow = {
       paneKey: 'tab-1:leaf-1',
@@ -594,19 +568,38 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
       }
     }
     expect(
-      getCompactAgentSecondary(compactRow, 10, true, undefined, {}, translate, PAIRED_HOST_ID)
+      getCompactAgentSecondary(compactRow, 10, true, undefined, {}, translate, {
+        executionHostId: PAIRED_HOST_ID
+      })
     ).toBe('Office Bot')
     expect(
-      getCompactAgentSecondary(
-        compactRow,
-        10,
-        true,
-        undefined,
-        {},
-        translate,
-        LOCAL_EXECUTION_HOST_ID
-      )
+      getCompactAgentSecondary(compactRow, 10, true, undefined, {}, translate, {
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
     ).toBe('Local Bot')
+    const identitySummary = summarizeAgentIdentities([compactRow], translate, PAIRED_HOST_ID)
+    expect(identitySummary).toContain('Office Bot')
+    expect(identitySummary).not.toContain('Local Bot')
+
+    expect([
+      botItemWorkerExecutionHostId(
+        { host: null, hostEnvironmentId: PAIRED_ENV_ID },
+        LOCAL_EXECUTION_HOST_ID
+      ),
+      botItemWorkerExecutionHostId({ host: null, hostEnvironmentId: 'other-env' }, PAIRED_HOST_ID),
+      botItemWorkerExecutionHostId(
+        { host: 'Office Mac', hostEnvironmentId: undefined },
+        PAIRED_HOST_ID
+      ),
+      botItemWorkerExecutionHostId({ host: null, hostEnvironmentId: undefined }, PAIRED_HOST_ID),
+      getAgentLabel(CUSTOM_AGENT_ID, UNRESOLVED_OWNER_HOST_ID)
+    ]).toEqual([
+      PAIRED_HOST_ID,
+      UNRESOLVED_OWNER_HOST_ID,
+      UNRESOLVED_OWNER_HOST_ID,
+      PAIRED_HOST_ID,
+      'ACP Shared Bot'
+    ])
   })
 
   it('keeps paired custom agent filters host-scoped across All hosts, host clearing, and built-ins (STA-44185)', async () => {

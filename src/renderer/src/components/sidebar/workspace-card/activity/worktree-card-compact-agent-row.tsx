@@ -13,7 +13,8 @@ import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-sta
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
@@ -82,7 +83,7 @@ export function getCompactAgentSecondary(
   lastAssistantMessageOverride?: string,
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
   t?: Translate,
-  executionHostId?: ExecutionHostId
+  hostScope?: { executionHostId?: ExecutionHostId; statuses?: HostStructuredAgentsStatuses }
 ): string {
   const status = getCompactAgentStatus(agent, now, lastAssistantMessageOverride, presentation, t)
   if (status) {
@@ -96,7 +97,7 @@ export function getCompactAgentSecondary(
   if (agent.rowSource === 'subagent' && agent.entry.prompt?.trim() === agent.agentType.trim()) {
     return ''
   }
-  return getAgentLabel(agent.agentType, executionHostId)
+  return getAgentLabel(agent.agentType, hostScope?.executionHostId, hostScope?.statuses)
 }
 
 function CompactAgentTime({
@@ -175,7 +176,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -213,16 +214,11 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     : getCompactAgentLineOrder(
         agent,
         primary,
-        recomputeOn([agentsVersion], () =>
-          getCompactAgentSecondary(
-            agent,
-            now,
-            hideIcon,
-            stableMessage,
-            presentation,
-            t,
-            executionHostId
-          )
+        recomputeOn([revision, statuses], () =>
+          getCompactAgentSecondary(agent, now, hideIcon, stableMessage, presentation, t, {
+            executionHostId,
+            statuses
+          })
         ),
         t
       )
@@ -357,8 +353,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           {!hideIcon && (
             <span
               className="inline-flex shrink-0"
-              title={recomputeOn([agentsVersion], () =>
-                getAgentLabel(agent.agentType, executionHostId)
+              title={recomputeOn([revision, statuses], () =>
+                getAgentLabel(agent.agentType, executionHostId, statuses)
               )}
             >
               <AgentTypeIcon

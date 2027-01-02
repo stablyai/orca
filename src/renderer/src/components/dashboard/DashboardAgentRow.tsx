@@ -16,7 +16,7 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
@@ -162,7 +162,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
 }: Props) {
   const t = useTranslate()
   const revision = useUiLanguageRevision()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const { revision: agentsRevision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -218,8 +218,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const isLineageChild = lineage?.depth === 1
   const lineageChildCount = lineage?.childCount ?? 0
   const participatesInLineage = isLineageChild || lineageChildCount > 0
-  const agentLabel = recomputeOn([agentsVersion], () =>
-    getAgentLabel(agent.agentType, executionHostId)
+  const agentLabel = recomputeOn([agentsRevision, statuses], () =>
+    getAgentLabel(agent.agentType, executionHostId, statuses)
   )
   const identityTitle =
     lineageChildCount > 0

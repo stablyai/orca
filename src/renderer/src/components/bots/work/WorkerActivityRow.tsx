@@ -12,14 +12,16 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   selectOrchestrationWorkerWorkspaceBranch,
   selectOrchestrationWorkerWorkspaceLabel
 } from '@/components/bots/work/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
@@ -142,8 +144,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
-  const agentExecutionHostId =
-    props.workspaceExecutionHostId ?? getRuntimeTargetHostId(props.target)
+  const agentExecutionHostId = props.workspaceExecutionHostId ?? UNRESOLVED_OWNER_HOST_ID
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
@@ -251,7 +252,6 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           chat={props.chat}
           workspaceId={props.workspaceId}
           workspaceExecutionHostId={props.workspaceExecutionHostId}
-          agentExecutionHostId={agentExecutionHostId}
           origin={props.origin}
         />
       </HoverCardContent>
@@ -288,7 +288,6 @@ export function WorkerActivityDetails({
   chat,
   workspaceId,
   workspaceExecutionHostId,
-  agentExecutionHostId,
   origin
 }: {
   title?: string
@@ -298,11 +297,11 @@ export function WorkerActivityDetails({
   chat?: string
   workspaceId: string | null
   workspaceExecutionHostId: ExecutionHostId | null
-  agentExecutionHostId?: ExecutionHostId
   origin?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = workspaceExecutionHostId ?? UNRESOLVED_OWNER_HOST_ID
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const workspace = useAppStore((state) =>
     workspaceId
       ? selectOrchestrationWorkerWorkspaceLabel(state, workspaceId, workspaceExecutionHostId)
@@ -313,9 +312,8 @@ export function WorkerActivityDetails({
       ? selectOrchestrationWorkerWorkspaceBranch(state, workspaceId, workspaceExecutionHostId)
       : null
   )
-  const executionHostId = workspaceExecutionHostId ?? agentExecutionHostId
-  const agent = recomputeOn([agentsVersion], () =>
-    agentId ? getAgentLabel(agentId, executionHostId) : null
+  const agent = recomputeOn([revision, statuses], () =>
+    agentId ? getAgentLabel(agentId, executionHostId, statuses) : null
   )
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

@@ -8,7 +8,8 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
 import { automationHookId } from '#shared/automation-event-triggers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -39,13 +40,17 @@ function results(saved: AutomationSaved): string {
 }
 
 /** "on Codex · gpt-6.1-terra" for a bot automation on its own agent; nothing on the bot's. */
-function ownAgent(saved: AutomationSaved, executionHostId?: string): string | null {
+function ownAgent(
+  saved: AutomationSaved,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): string | null {
   const setup = saved.agentSetup
   if (!setup) {
     return null
   }
   const name = [
-    botAgentLabel(setup.agent, executionHostId),
+    botAgentLabel(setup.agent, executionHostId, statuses),
     launchModelLabel(setup.agent, setup.launch?.model)
   ]
     .filter(Boolean)
@@ -79,9 +84,9 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const agentsVersion = useHostStructuredAgentsVersion()
   const owner = useNativeChatVisualOwner()
   const executionHostId = owner ? getRuntimeTargetHostId(owner.target) : undefined
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(
     disclosureId === undefined ? undefined : `${AUTOMATION_CARD_DISCLOSURE}${disclosureId}`,
@@ -95,7 +100,9 @@ export function NativeChatAutomationSavedRow({
   const hookId = memberReason ? null : automationHookId(automation)
   const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
-  const ownAgentLabel = recomputeOn([agentsVersion], () => ownAgent(saved, executionHostId))
+  const ownAgentLabel = recomputeOn([revision, statuses], () =>
+    ownAgent(saved, executionHostId, statuses)
+  )
   const facts = [
     when,
     ownAgentLabel,
