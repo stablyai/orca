@@ -10641,6 +10641,7 @@
     "delete": {
       "title": "Diesen Chat löschen?",
       "descriptionHost": "Er wird dauerhaft von {{host}} gelöscht. Dies kann nicht rückgängig gemacht werden.",
+      "historyDescription": "„{{title}}“ wird auf {{host}} aus dem Verlauf und den Suchergebnissen von Orca entfernt. Das eigene Protokoll des Agenten bleibt erhalten. Dies kann nicht rückgängig gemacht werden.",
       "action": "Löschen",
       "failed": "Der Chat konnte nicht gelöscht werden",
       "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",

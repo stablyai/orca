@@ -10631,6 +10631,7 @@
     "delete": {
       "title": "このチャットを削除しますか？",
       "descriptionHost": "{{host}} から完全に削除されます。この操作は元に戻せません。",
+      "historyDescription": "「{{title}}」は {{host}} 上の Orca の履歴と検索結果から削除されます。Agent 自身の会話記録は残ります。この操作は元に戻せません。",
       "action": "削除",
       "failed": "チャットを削除できませんでした",
       "groupRoom": "グループルームのチャットは削除できません",

@@ -47,6 +47,8 @@ import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { useAgentHistoryChatDelete, type HistoryMenu } from './use-agent-history-chat-delete'
 import { AgentHistoryHandoffDrawer } from './AgentHistoryHandoffSheet'
 import { useAgentHistoryHandoff } from './use-agent-history-handoff'
 import { latestSessionConversationTurn } from '#shared/ai-vault/session-display/ai-vault-session-display'
@@ -95,7 +97,8 @@ function MobileAgentSessionHistoryPanelContent({
   const insets = useSafeAreaInsets()
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const pickingHandoff = origin === 'handoff'
-  const [actionSession, setActionSession] = useState<AiVault.AiVaultSession | null>(null)
+  const [menu, setMenu] = useState<HistoryMenu | null>(null)
+  const actionSession = menu?.session
 
   const {
     scope,
@@ -105,6 +108,7 @@ function MobileAgentSessionHistoryPanelContent({
     activeWorktreePath,
     scopeFilterPaths,
     onSelectScope,
+    onChatDeleted,
     onRefresh,
     readAt,
     retry
@@ -168,6 +172,16 @@ function MobileAgentSessionHistoryPanelContent({
     setBusySessionId: resume.setBusySessionId,
     showMessage: setResumeMessage,
     showToast
+  })
+  const deletion = useAgentHistoryChatDelete({
+    hostId,
+    client,
+    connState,
+    menu,
+    isBusy: resume.isBusy,
+    setBusySessionId: resume.setBusySessionId,
+    showToast,
+    onDeleted: onChatDeleted
   })
 
   // A failed scan explains the empty list, so it outranks every other notice.
@@ -278,7 +292,11 @@ function MobileAgentSessionHistoryPanelContent({
               resumingSessionId={resumingSessionId}
               onResume={pickingHandoff ? handoff.open : onResumeSession}
               primaryAction={pickingHandoff ? 'handoff' : 'resume'}
-              onLongPress={pickingHandoff ? undefined : setActionSession}
+              onLongPress={
+                pickingHandoff
+                  ? undefined
+                  : (session) => setMenu({ session, ownership: claimResumeOwnership() })
+              }
               onRefresh={refresh}
               bottomPadding={searchBarHeight}
               list={list}
@@ -308,13 +326,14 @@ function MobileAgentSessionHistoryPanelContent({
       )}
       <TransientToast message={resume.resumeToast} bottomInset={searchBarHeight} />
       <ActionSheetModal
-        visible={actionSession !== null}
+        visible={menu !== null}
+        groupDestructive
         title={actionSession?.title}
         // The last thing said, so a long-press shows where the session left off before resuming it.
         {...(actionSession
           ? { message: latestSessionConversationTurn(actionSession)?.text.trim() || undefined }
           : {})}
-        onClose={() => setActionSession(null)}
+        onClose={() => setMenu(null)}
         actions={
           actionSession
             ? [
@@ -330,11 +349,13 @@ function MobileAgentSessionHistoryPanelContent({
                   icon: MessageSquarePlus,
                   closeBeforePress: true,
                   onPress: () => void handoff.open(actionSession)
-                }
+                },
+                ...(deletion.action ? [deletion.action] : [])
               ]
             : []
         }
       />
+      {deletion.confirm ? <ConfirmModal visible {...deletion.confirm} /> : null}
       {handoff.sheet ? <AgentHistoryHandoffDrawer {...handoff.sheet} /> : null}
     </View>
   )

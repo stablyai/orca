@@ -213,6 +213,26 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     setScope(nextScope)
   }, [])
 
+  const onChatDeleted = useCallback(
+    (sessionId: string) => {
+      // The same chat can appear under several workspaces and scopes on this execution host.
+      const filter = { queryKey: ['orca', hostId, agentHistoryStorage.family, { exec }] }
+      // A scan begun before deletion must not put its old rows back.
+      void queryClient.cancelQueries(filter)
+      queryClient.setQueriesData<AgentHistoryRead>(filter, (read) => {
+        if (read?.kind !== 'ready') {
+          return undefined
+        }
+        const sessions = read.sessions.filter(
+          (row) => row.structuredSession?.sessionId !== sessionId
+        )
+        return sessions.length === read.sessions.length ? undefined : { ...read, sessions }
+      })
+      void queryClient.invalidateQueries(filter)
+    },
+    [exec, hostId, queryClient]
+  )
+
   const reloadScope = useCallback(() => {
     // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
     void queryClient.invalidateQueries({
@@ -336,6 +356,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     activeWorktreePath: shownScan.activeWorktreePath,
     scopeFilterPaths: shownScan.scopeFilterPaths,
     onSelectScope,
+    onChatDeleted,
     onRefresh,
     readAt: result.dataUpdatedAt,
     retry

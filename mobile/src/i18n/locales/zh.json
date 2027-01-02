@@ -10694,6 +10694,7 @@
     "delete": {
       "title": "要删除此聊天吗？",
       "descriptionHost": "它将从 {{host}} 上永久删除。此操作无法撤销",
+      "historyDescription": "“{{title}}”将从 {{host}} 上的 Orca 历史记录和搜索结果中移除。智能体自己的对话记录会保留。此操作无法撤销。",
       "action": "删除",
       "failed": "无法删除聊天",
       "groupRoom": "群组聊天室的聊天无法删除",

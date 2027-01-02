@@ -10851,6 +10851,7 @@
     "delete": {
       "title": "¿Eliminar este chat?",
       "descriptionHost": "Se elimina permanentemente de {{host}}. Esta acción no se puede deshacer.",
+      "historyDescription": "Se eliminará «{{title}}» del historial y de los resultados de búsqueda de Orca en {{host}}. Se conservará la transcripción del agente. Esta acción no se puede deshacer.",
       "action": "Eliminar",
       "failed": "No se pudo eliminar el chat",
       "groupRoom": "El chat de una sala de grupo no se puede eliminar",

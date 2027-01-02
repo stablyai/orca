@@ -10851,6 +10851,7 @@
     "delete": {
       "title": "Supprimer ce chat ?",
       "descriptionHost": "Il est définitivement supprimé de {{host}}. Cette action est irréversible.",
+      "historyDescription": "« {{title}} » sera supprimé de l’historique et des résultats de recherche d’Orca sur {{host}}. L’agent conserve sa propre transcription. Cette action est irréversible.",
       "action": "Supprimer",
       "failed": "Impossible de supprimer le chat",
       "groupRoom": "Le chat d'un salon de groupe ne peut pas être supprimé",

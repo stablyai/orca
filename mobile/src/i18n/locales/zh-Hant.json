@@ -10565,6 +10565,7 @@
     "delete": {
       "title": "要刪除這個聊天嗎？",
       "descriptionHost": "它會從 {{host}} 永久刪除。此動作無法復原。",
+      "historyDescription": "「{{title}}」將從 {{host}} 上的 Orca 歷史記錄和搜尋結果中移除。代理程式本身的對話記錄會保留。此動作無法復原。",
       "action": "刪除",
       "failed": "無法刪除聊天",
       "groupRoom": "無法刪除群組聊天室的聊天",

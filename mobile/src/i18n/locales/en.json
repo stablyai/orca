@@ -10581,6 +10581,7 @@
     "delete": {
       "title": "Delete this chat?",
       "descriptionHost": "It's deleted permanently from {{host}}. This can't be undone.",
+      "historyDescription": "“{{title}}” will be removed from Orca history and search on {{host}}. The agent’s own transcript stays. This can’t be undone.",
       "action": "Delete",
       "failed": "Couldn't delete the chat",
       "groupRoom": "A group room's chat can't be deleted",

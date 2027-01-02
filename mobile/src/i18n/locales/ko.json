@@ -10631,6 +10631,7 @@
     "delete": {
       "title": "이 채팅을 삭제할까요?",
       "descriptionHost": "{{host}}에서 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "historyDescription": "{{host}}의 Orca 기록과 검색 결과에서 ‘{{title}}’ 채팅이 삭제됩니다. 에이전트 자체 대화 기록은 유지됩니다. 이 작업은 되돌릴 수 없습니다.",
       "action": "삭제",
       "failed": "채팅을 삭제하지 못했습니다",
       "groupRoom": "그룹 룸의 채팅은 삭제할 수 없습니다",

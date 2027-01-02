@@ -10431,6 +10431,7 @@
     "delete": {
       "title": "Bu sohbet silinsin mi?",
       "descriptionHost": "Sohbet {{host}} üzerinden kalıcı olarak silinir. Bu işlem geri alınamaz.",
+      "historyDescription": "“{{title}}” sohbeti {{host}} üzerindeki Orca geçmişinden ve arama sonuçlarından kaldırılacak. Ajanın kendi konuşma kaydı korunacak. Bu işlem geri alınamaz.",
       "action": "Sil",
       "failed": "Sohbet silinemedi",
       "groupRoom": "Grup odasının sohbeti silinemez",

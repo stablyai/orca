@@ -10851,6 +10851,7 @@
     "delete": {
       "title": "Excluir este chat?",
       "descriptionHost": "Ele é excluído permanentemente de {{host}}. Isso não pode ser desfeito.",
+      "historyDescription": "“{{title}}” será removido do histórico e dos resultados de busca do Orca em {{host}}. A transcrição do próprio agente será mantida. Isso não pode ser desfeito.",
       "action": "Excluir",
       "failed": "Não foi possível excluir o chat",
       "groupRoom": "O chat de uma sala de grupo não pode ser excluído",
