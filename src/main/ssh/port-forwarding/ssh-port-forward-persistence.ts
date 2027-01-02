@@ -7,6 +7,7 @@ import {
   recordForwardFailure,
   recordForwardStarted
 } from './ssh-port-forward-unrestored'
+import { assertNoLocalServerShadowed } from './local-server-shadow-check'
 import { forwardKey, nextSavedPortForwards, type ForwardMapping } from './saved-port-forward-list'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -56,6 +57,7 @@ export async function restorePortForwards(targetId: string): Promise<void> {
       return
     }
     try {
+      await assertNoLocalServerShadowed(saved.localPort)
       const entry = await portForwardManager!.addForward(
         targetId,
         conn,

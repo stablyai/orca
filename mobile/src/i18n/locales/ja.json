@@ -8904,6 +8904,7 @@
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
       "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAsBots": "orca-bots として GitHub で作業する",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -9419,7 +9420,8 @@
         "issueClosed": "Issue がクローズされたとき",
         "deployFinished": "デプロイが完了したとき",
         "securityAlert": "セキュリティアラート発生時",
-        "workflowFinished": "ワークフローの実行が完了したとき"
+        "workflowFinished": "ワークフローの実行が完了したとき",
+        "releasePublished": "リリースが公開されたとき"
       },
       "linear": {
         "assigned": "Linear でアサインされたとき",

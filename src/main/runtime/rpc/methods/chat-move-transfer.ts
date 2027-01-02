@@ -13,6 +13,7 @@ import {
 } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import { botMoveFault } from '../../../bots/move/bot-move-fault'
 import { packBot, unpackBot } from './bot-move-copy'
 import { getDefaultBaseRefAsync } from '../../../git/refs/resolution/repo-default-base-ref'
 import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
@@ -224,8 +225,12 @@ export async function transferStep(
     if (message === 'chat_move_too_large') {
       return { reason: 'size' }
     }
-    if (message === 'chat_move_busy' || message === 'bot_move_changed') {
+    if (message === 'chat_move_busy') {
       return { reason: 'changed' }
+    }
+    const fault = botMoveFault(error)
+    if (fault) {
+      return { reason: fault, ...(fault === 'disk' && isPack(step) ? { path: 'source' } : {}) }
     }
     return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
   }

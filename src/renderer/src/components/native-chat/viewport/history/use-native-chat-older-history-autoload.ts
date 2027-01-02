@@ -1,7 +1,8 @@
 // Reobserve the prefetch sentinel after each page/reset to keep loading until prepends move it out; the virtualizer preserves position.
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { NativeChatCatchUp } from './native-chat-catch-up'
+import { hasTranscriptSelection } from './use-native-chat-selected-history'
 import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import { NATIVE_CHAT_MAX_FILL_PAGES } from '#shared/native-chat/transcript/folding/native-chat-fill-page-limit'
 import type { ChatFillOutcome } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
@@ -92,6 +93,7 @@ export function useNativeChatOlderHistoryAutoload({
   hasMore,
   autoLoad = true,
   pausesFill = false,
+  selectionRootRef,
   catchUp = null,
   fillsWhileWaiting = false,
   onManualLoad,
@@ -106,6 +108,8 @@ export function useNativeChatOlderHistoryAutoload({
   autoLoad?: boolean
   /** Nothing fills in above text the reader has selected on a short page. */
   pausesFill?: boolean
+  /** Transcript root checked synchronously before committing an in-flight short-page fill. */
+  selectionRootRef?: React.RefObject<HTMLElement | null>
   /** Auto-load waits for the newest rows so older ones never draw first; once that fails, the row offers a manual load. */
   catchUp?: NativeChatCatchUp
   /** A short page fills during a slow wait instead of leaving the pane mostly blank. */
@@ -113,7 +117,7 @@ export function useNativeChatOlderHistoryAutoload({
   onManualLoad?: () => void
   loadingEarlier: boolean
   /** Joins the page already in flight, if any. */
-  loadEarlier: () => Promise<NativeChatOlderPageResult>
+  loadEarlier: (options?: { shouldStop?: () => boolean }) => Promise<NativeChatOlderPageResult>
 }): NativeChatOlderHistoryAutoload {
   const [sentinel, setSentinel] = useState<HTMLElement | null>(null)
   // A swapped transcript must not inherit another history’s failure.
@@ -122,11 +126,15 @@ export function useNativeChatOlderHistoryAutoload({
   const [readFailedHistoryKey, setReadFailedHistoryKey] = useState<string | null>(null)
   // A result for a history that's no longer shown must not touch the current one's state.
   const currentKey = useRef(historyKey)
+  const pausesFillRef = useRef(pausesFill)
   const fillRef = useRef<ShortPageFillState>({ key: '', pages: 0, counted: false })
   const browseStallRef = useRef<BrowseStallState>(EMPTY_BROWSE_STALL)
   useEffect(() => {
     currentKey.current = historyKey
   })
+  useLayoutEffect(() => {
+    pausesFillRef.current = pausesFill
+  }, [pausesFill])
   // Any page load (a retry, a history jump) starts fresh; only a failure brings the error back.
   const [wasLoading, setWasLoading] = useState(loadingEarlier)
   if (loadingEarlier !== wasLoading) {
@@ -156,11 +164,31 @@ export function useNativeChatOlderHistoryAutoload({
     !loadingEarlier
 
   // Let the lane own in-flight state so abandoned reads cannot strand a latch; stop on no progress to prevent endless observer reloads.
-  const loadRecorded = (): Promise<NativeChatOlderPageResult> => {
+  const loadRecorded = (options?: {
+    cancelOnSelection?: boolean
+  }): Promise<NativeChatOlderPageResult> => {
     const key = historyKey
+    let canceledForSelection = false
+    const shouldStop = options?.cancelOnSelection
+      ? () => {
+          if (pausesFillRef.current || hasTranscriptSelection(selectionRootRef?.current ?? null)) {
+            canceledForSelection = true
+            return true
+          }
+          return false
+        }
+      : undefined
     // Cleared now too: a read can settle before the render that commits its loading state.
     setReadFailedHistoryKey(null)
-    return loadEarlier().then((result) => {
+    return (shouldStop ? loadEarlier({ shouldStop }) : loadEarlier()).then((result) => {
+      if (
+        result === 'superseded' &&
+        canceledForSelection &&
+        fillRef.current.key === key &&
+        fillRef.current.pages > 0
+      ) {
+        fillRef.current = { ...fillRef.current, pages: fillRef.current.pages - 1 }
+      }
       // Any caller's failure stops auto-load too, so the row shows the error instead of retrying.
       if (key === currentKey.current && (result === 'failed' || result === 'unchanged')) {
         setManualHistoryKey(key)
@@ -222,7 +250,7 @@ export function useNativeChatOlderHistoryAutoload({
           return 'latched'
         }
       }
-      return loadRecorded()
+      return loadRecorded(onlyFills ? { cancelOnSelection: true } : undefined)
     }
   )
 
