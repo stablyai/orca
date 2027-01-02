@@ -195,8 +195,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   verifyCompanions?: (mounts?: Promise<string[]>) => Promise<void>
   /** The mount list this delete already read for its companions. */
   mounts?: Promise<string[]>
-  /** Runs once the checkout guard is taken, so what it accepts stays pinned until deletion. */
-  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => Promise<void>
+  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
@@ -249,7 +248,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
     )
   }
-  await args.beforeUnlockCheck?.(refreshed)
+  args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
   const guard = reads.guard()

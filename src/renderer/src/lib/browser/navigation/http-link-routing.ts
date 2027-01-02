@@ -32,6 +32,7 @@ import type { WorkspacePortScanResult } from '../../../../../shared/workspace/po
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
 import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
@@ -142,7 +143,7 @@ export async function openSystemHttpLink(url: string): Promise<void> {
  *  has already reported. */
 export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
   try {
-    await window.api.shell.openUrl(url)
+    await window.api.shell.openUrl(redactKagiSessionToken(url))
     return true
   } catch {
     showBrowserOpenFailure(null)

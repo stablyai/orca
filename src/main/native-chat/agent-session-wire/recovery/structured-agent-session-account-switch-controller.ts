@@ -62,8 +62,7 @@ export function createAccountSwitchController(
   const FAILURE_STOPS = new Set<AutomaticSwitchStop>([
     'timeout',
     'switch_failed',
-    'could-not-check',
-    'person_or_newer_work'
+    'could-not-check'
   ])
   type Report = ReturnType<AutomaticSwitchLimitReachedDeduper['batch']>
   const skipped = new Map<
@@ -147,7 +146,12 @@ export function createAccountSwitchController(
         ? verdicts.deferSchedule(id, cut)
         : current
     }
-    const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
+    let deferred = false
+    const isCurrent = (candidate: AutomaticAccountSwitchCut) => {
+      const current = check(candidate)
+      deferred ||= current === 'defer'
+      return current === true
+    }
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const entry = eligibleAccountSwitchCut(
@@ -280,6 +284,7 @@ export function createAccountSwitchController(
             candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
+          deferred = false
           let stopped: AutomaticSwitchStop | undefined
           const stop = (reason: AutomaticSwitchStop): undefined => {
             stopped ??= reason
@@ -318,11 +323,17 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
-            const failurePause = failed || (stopped !== undefined && FAILURE_STOPS.has(stopped))
+            const failurePause =
+              failed ||
+              (stopped !== undefined &&
+                (FAILURE_STOPS.has(stopped) || (!deferred && stopped === 'person_or_newer_work')))
             if (
-              stopped !== 'waiting' &&
               wroteReasons &&
-              (failurePause || (adapter.idle() && adapter.after() === currentAfter))
+              (failurePause ||
+                (!deferred &&
+                  stopped !== 'waiting' &&
+                  adapter.idle() &&
+                  adapter.after() === currentAfter))
             ) {
               const afterNow = context.now()
               const savedStamp = failurePause

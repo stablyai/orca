@@ -51,8 +51,7 @@ export function hostPathKey(value: string, platform: NodeJS.Platform = process.p
 export async function readWorktreeAdminDirectories(
   repoPath: string,
   options: GitAdminReadOptions,
-  requireDirectDirectories = false,
-  concurrency = ADMIN_READ_CONCURRENCY
+  requireDirectDirectories = false
 ): Promise<WorktreeAdminDirectory[]> {
   const rawCommonDir = await resolveGitCommonDirectory(repoPath, options)
   if (!rawCommonDir) {
@@ -83,7 +82,7 @@ export async function readWorktreeAdminDirectories(
   // only after the in-flight ones do, so its caller's checks still cover them.
   const linked = await mapWithConcurrencyUntilFailure(
     entries.filter((entry) => entry.isDirectory()),
-    concurrency,
+    ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
       options.beforeTouch?.()

@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { activeCooldownKeys } from '#shared/settings/account-fallback-cooldowns'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -8,6 +10,10 @@ import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/ac
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { updateSettings } from '../../../persistence/applying-settings/settings-update'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import {
+  createHostAutomaticSwitchAdapters,
+  type HostAutomaticSwitchAdapterDeps
+} from '../../../runtime/agent-session/installation/automatic-switch-host-adapters'
 import {
   usageLimitAccountSources,
   withSavedAccounts,
@@ -346,5 +352,90 @@ export function createPauseSweepRig(
         }
       }
     }
+  }
+}
+
+export function createCodexHostSwitchAdapter(
+  rig: ReturnType<typeof createPauseSweepRig>,
+  root: string,
+  hostSelection: Pick<
+    NonNullable<ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>>,
+    'accountMutationIdle' | 'markAccountSignedOut' | 'selectHostAccountIfIdle'
+  >
+) {
+  type HostAccountSelectionService = NonNullable<
+    ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>
+  >
+  const terminalRuntime: HostAutomaticSwitchAdapterDeps['terminalRuntime'] = {
+    ptysById: new Map(),
+    ptyController: () => null,
+    restartedClaudePanes: new Map(),
+    getClaudeSelectionEpoch: () => 0,
+    agyTerminalNotes: new Map(),
+    agyPanePlans: async () => {},
+    handleByPtyId: new Map(),
+    claudeAgentTeams: { holdsHandle: () => false },
+    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) },
+    store: () => undefined,
+    isReattachedPty: () => false,
+    paneOfPty: () => ({ paneKey: null }),
+    listClaudePanes: () => [],
+    snapshotAgyHostPtys: () => [],
+    claudePaneOf: () => null,
+    getAgentStatusRowsForPane: () => [],
+    agyTerminalOf: () => null,
+    agyInFront: async () => false,
+    forgetAgyInvocation: () => {},
+    codexPaneAccount: () => null,
+    persistedPaneAccounts: {
+      match: () => ({ matched: false, hasRecord: false }),
+      note: () => {},
+      forget: () => {}
+    }
+  }
+  return createHostAutomaticSwitchAdapters({
+    settings: rig.settings,
+    isAgyHost: () => false,
+    stateKey: (provider, extra) => rig.stateKey(provider, extra),
+    cooldownKeys: (provider, at) => activeCooldownKeys(rig.settings(), provider, null, at),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HostAutomaticSwitchAdapterDeps requires a class with private members; this test only exercises the three methods checked by Pick above.
+    hostAccountSelection: () => hostSelection as unknown as HostAccountSelectionService,
+    usageRateLimits: () => null,
+    structuredAgentLaunchEnv: () => ({}),
+    launchHome: async () => rig.home,
+    hostLaunchHome: async () => rig.home,
+    resolveWorkspacePath: async () => root,
+    requireStore: () => ({
+      getSettings: rig.settings,
+      updateSettings: rig.applySettings,
+      flushPendingOrThrowAsync: async () => {}
+    }),
+    onAntigravityAccountSwitched: async () => ({}),
+    terminalRuntime
+  }).get('codex')!
+}
+
+export function createCodexBackupResetRateLimits(t0: number, resetAt: number) {
+  const backupReading: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt: t0,
+    session: null,
+    weekly: {
+      usedPercent: 100,
+      resetsAt: resetAt,
+      resetDescription: null,
+      windowMinutes: 10_080
+    },
+    usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+  }
+  const observations = indexAccountUsageObservations(null, [
+    { accountId: 'b', rateLimits: backupReading }
+  ])
+  return {
+    cachedUsageRevision: () => 1,
+    cachedAntigravityAccounts: () => [],
+    cachedAccountUsage: () => observations
   }
 }

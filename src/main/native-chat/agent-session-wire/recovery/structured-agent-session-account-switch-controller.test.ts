@@ -3,9 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { activeCooldownKeys } from '#shared/settings/account-fallback-cooldowns'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -13,15 +10,13 @@ import {
 } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { HostAccountMutationQueue } from '../../../providers/accounts/host-account-mutation-queue'
-import {
-  createHostAutomaticSwitchAdapters,
-  type HostAutomaticSwitchAdapterDeps
-} from '../../../runtime/agent-session/installation/automatic-switch-host-adapters'
 import { usageLimitAutoContinueSwitchDeps } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
 import type * as telemetryClient from '../../../telemetry/client'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
 import {
+  createCodexBackupResetRateLimits,
+  createCodexHostSwitchAdapter,
   createPauseSweepRig,
   runSweeps
 } from './structured-agent-session-account-switch-pause.test-fixture'
@@ -418,67 +413,14 @@ it('treats a timed-out wait on an in-flight switch as waiting rather than a 60s 
     root,
     now: t0
   })
-  type HostAccountSelectionService = NonNullable<
-    ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>
-  >
-  const hostSelection = {
+  const hostAdapter = createCodexHostSwitchAdapter(rig, root, {
     accountMutationIdle: () => true,
     markAccountSignedOut: async () => {},
     selectHostAccountIfIdle: async (id: string, beforeCommit: (ok: () => boolean) => void) => {
       beforeCommit(() => true)
       return { accounts: [], ...selectCodex(rig, id) }
     }
-  } satisfies Pick<
-    HostAccountSelectionService,
-    'accountMutationIdle' | 'markAccountSignedOut' | 'selectHostAccountIfIdle'
-  >
-  const terminalRuntime: HostAutomaticSwitchAdapterDeps['terminalRuntime'] = {
-    ptysById: new Map(),
-    ptyController: () => null,
-    restartedClaudePanes: new Map(),
-    getClaudeSelectionEpoch: () => 0,
-    agyTerminalNotes: new Map(),
-    agyPanePlans: async () => {},
-    handleByPtyId: new Map(),
-    claudeAgentTeams: { holdsHandle: () => false },
-    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) },
-    store: () => undefined,
-    isReattachedPty: () => false,
-    paneOfPty: () => ({ paneKey: null }),
-    listClaudePanes: () => [],
-    snapshotAgyHostPtys: () => [],
-    claudePaneOf: () => null,
-    getAgentStatusRowsForPane: () => [],
-    agyTerminalOf: () => null,
-    agyInFront: async () => false,
-    forgetAgyInvocation: () => {},
-    codexPaneAccount: () => null,
-    persistedPaneAccounts: {
-      match: () => ({ matched: false, hasRecord: false }),
-      note: () => {},
-      forget: () => {}
-    }
-  }
-  const hostAdapter = createHostAutomaticSwitchAdapters({
-    settings: rig.settings,
-    isAgyHost: () => false,
-    stateKey: (provider, extra) => rig.stateKey(provider, extra),
-    cooldownKeys: (provider, at) => activeCooldownKeys(rig.settings(), provider, null, at),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HostAutomaticSwitchAdapterDeps requires a class with private members; this test only exercises the three methods checked by satisfies above.
-    hostAccountSelection: () => hostSelection as unknown as HostAccountSelectionService,
-    usageRateLimits: () => null,
-    structuredAgentLaunchEnv: () => ({}),
-    launchHome: async () => rig.home,
-    hostLaunchHome: async () => rig.home,
-    resolveWorkspacePath: async () => root,
-    requireStore: () => ({
-      getSettings: rig.settings,
-      updateSettings: rig.applySettings,
-      flushPendingOrThrowAsync: async () => {}
-    }),
-    onAntigravityAccountSwitched: async () => ({}),
-    terminalRuntime
-  }).get('codex')!
+  })
 
   const peer = hostAdapter.switch({
     provider: 'codex',
@@ -632,28 +574,7 @@ it('holds the 60s failure pause while still retrying at an earlier candidate res
   const t0 = 1_800_000_000_000
   const resetAt = t0 + 20_000
   let fail = true
-  const backupReading: ProviderRateLimits = {
-    provider: 'codex',
-    status: 'ok',
-    error: null,
-    updatedAt: t0,
-    session: null,
-    weekly: {
-      usedPercent: 100,
-      resetsAt: resetAt,
-      resetDescription: null,
-      windowMinutes: 10_080
-    },
-    usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
-  }
-  const observations = indexAccountUsageObservations(null, [
-    { accountId: 'b', rateLimits: backupReading }
-  ])
-  const rateLimits = {
-    cachedUsageRevision: () => 1,
-    cachedAntigravityAccounts: () => [],
-    cachedAccountUsage: () => observations
-  }
+  const rateLimits = createCodexBackupResetRateLimits(t0, resetAt)
   const rig = createPauseSweepRig(
     'codex',
     async (request) => {
@@ -707,28 +628,7 @@ it.each([
   async (kind, waitMs) => {
     const t0 = 1_800_000_000_000
     const resetAt = t0 + 5_000
-    const backupReading: ProviderRateLimits = {
-      provider: 'codex',
-      status: 'ok',
-      error: null,
-      updatedAt: t0,
-      session: null,
-      weekly: {
-        usedPercent: 100,
-        resetsAt: resetAt,
-        resetDescription: null,
-        windowMinutes: 10_080
-      },
-      usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
-    }
-    const observations = indexAccountUsageObservations(null, [
-      { accountId: 'b', rateLimits: backupReading }
-    ])
-    const rateLimits = {
-      cachedUsageRevision: () => 1,
-      cachedAntigravityAccounts: () => [],
-      cachedAccountUsage: () => observations
-    }
+    const rateLimits = createCodexBackupResetRateLimits(t0, resetAt)
     let attempt = 0
     const rig = createPauseSweepRig(
       'codex',
@@ -779,3 +679,167 @@ it.each([
     expect(rig.tries()).toBe(3)
   }
 )
+
+function createDeferredLeaseSwitchRig(
+  runSwitch: (
+    request: Parameters<AutomaticSwitchAdapter['switch']>[0],
+    state: { calls: number; moved: string[]; deferLease: () => void }
+  ) => ReturnType<AutomaticSwitchAdapter['switch']>
+) {
+  let now = 1_800_000_000_000
+  const cut = {
+    turnItemId: 'turn-defer',
+    chain: 0,
+    fence: 1,
+    turnEndedAt: now,
+    resetsAt: now + 3_600_000
+  }
+  const accountHome = { variable: 'CODEX_HOME', path: '/A' }
+  let lease: Record<string, unknown> = { runtimeFence: 1 }
+  let attributionOk = true
+  let calls = 0
+  const moved: string[] = []
+  const deferLease = () => {
+    lease = {
+      claimStatus: 'released',
+      handoffStage: null,
+      unreconciled: false,
+      runtimeFence: 2,
+      deathEvidence: { ownerFence: 1 }
+    }
+    attributionOk = false
+  }
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'codex',
+    label: 'Codex',
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'A',
+    hasOtherAccount: () => true,
+    switch: (request) => {
+      calls += 1
+      return runSwitch(request, { calls, moved, deferLease })
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture exposes only fields read by createAccountSwitchController.
+  const context = {
+    now: () => now,
+    sessions: new Set(['s1']),
+    childWorkOpen: () => false,
+    serialize: (_id: string, run: () => Promise<unknown>) => run(),
+    conversation: async () => ({ journal: { appendItem: async () => {} } }),
+    deps: {
+      logger: { warn: () => {}, error: () => {} },
+      store: {
+        hostId: 'local',
+        getConversation: () => ({ currentFence: 1 }),
+        isSessionTabVisible: () => false,
+        isSessionInBackground: () => true,
+        getRecord: () => ({
+          provider: 'codex',
+          location: { executionHostId: 'local', workspaceId: 'w', wslDistro: null },
+          lease,
+          accountHome,
+          launchedAccount: { fence: 1, accountHome },
+          providerHandleChain: []
+        })
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAccountSwitchingEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        automaticSwitchAdapters: new Map([['codex', adapter]])
+      }
+    }
+  } as unknown as StructuredAgentSessionMutationContext
+  const controller = createAccountSwitchController(
+    context,
+    context,
+    async () => cut,
+    () => {}
+  )
+  return {
+    calls: () => calls,
+    moved,
+    advance: (ms: number) => void (now += ms),
+    restore: (resetLease = false) => {
+      if (resetLease) {
+        lease = { runtimeFence: 1 }
+      }
+      attributionOk = true
+    },
+    runSweep: async () => {
+      const sweep = controller.begin(
+        () => false,
+        () => attributionOk
+      )!
+      sweep.collect('s1', cut)
+      await sweep.apply()
+    }
+  }
+}
+
+it('does not remember a deferred lease-release check as an unchanged 5-minute skip', async () => {
+  const rig = createDeferredLeaseSwitchRig(async ({ cuts, isCurrent, commitAtCut }, state) => {
+    if (state.calls === 1) {
+      // Dead-agent lease release lands mid-switch: check() returns 'defer', not a permanent 'no'.
+      state.deferLease()
+    }
+    const handled = cuts.filter(isCurrent)
+    if (!handled.length) {
+      return undefined
+    }
+    return commitAtCut(handled[0], async () => {
+      state.moved.push(handled[0].id)
+      return { ...handled[0], handled, movedTo: 'B' }
+    })
+  })
+
+  await rig.runSweep()
+  expect(rig.calls()).toBe(1)
+  expect(rig.moved).toEqual([])
+
+  // 10s later (well under UNCHANGED_SKIP_MS = 5 min), same stamp must retry immediately.
+  rig.advance(10_000)
+  rig.restore()
+  await rig.runSweep()
+  expect(rig.calls()).toBe(2)
+  expect(rig.moved).toEqual(['s1'])
+})
+
+it('pauses 60s when a deferred check is followed by a throw, and retries immediately when defer causes person_or_newer_work', async () => {
+  const thrown = createDeferredLeaseSwitchRig(async ({ cuts, isCurrent }, state) => {
+    if (state.calls === 1) {
+      state.deferLease()
+    }
+    isCurrent(cuts[0])
+    throw new Error('select failed')
+  })
+  await thrown.runSweep()
+  expect(thrown.calls()).toBe(1)
+  thrown.restore(true)
+  for (let i = 1; i < 30; i += 1) {
+    thrown.advance(10_000)
+    await thrown.runSweep()
+  }
+  expect(thrown.calls()).toBe(5)
+
+  const commitDefer = createDeferredLeaseSwitchRig(async ({ cuts, commitAtCut }, state) => {
+    if (state.calls === 1) {
+      state.deferLease()
+    }
+    // commitAtCut turns !isCurrent into stop('person_or_newer_work') when check() returns 'defer'.
+    return commitAtCut(cuts[0], async () => {
+      state.moved.push(cuts[0].id)
+      return { ...cuts[0], handled: cuts, movedTo: 'B' }
+    })
+  })
+  await commitDefer.runSweep()
+  expect(commitDefer.calls()).toBe(1)
+  expect(commitDefer.moved).toEqual([])
+  commitDefer.advance(10_000)
+  commitDefer.restore(true)
+  await commitDefer.runSweep()
+  expect(commitDefer.calls()).toBe(2)
+  expect(commitDefer.moved).toEqual(['s1'])
+})
