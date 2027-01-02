@@ -39187,6 +39187,7 @@
     "unpinned": "{{name}} désépinglé",
     "undo": "Annuler",
     "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "openInOrcaNeedsLocalWorkspace": "Sélectionnez un espace de travail local pour ouvrir ceci dans un onglet du navigateur.",
     "rename": "Renommer"
   }
 }
