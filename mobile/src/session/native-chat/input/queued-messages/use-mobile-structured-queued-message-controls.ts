@@ -7,6 +7,7 @@ import {
 import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -129,10 +130,11 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const failureItems = returned ? args.journalItems : undefined
   const statedFailures = useMemo(() => failureFacts(failureItems), [failureFacts, failureItems])
   const hostUpdate = useHostUpdateToast().message
+  const agentLabel = useMobileTuiAgentLabels()
   const { chatAgent, nextWhileMonitoring, queueing } = args
   const queueFacts = useMemo(
-    () => ({ agentWorking, chatAgent, nextWhileMonitoring, queuePaused }),
-    [agentWorking, chatAgent, nextWhileMonitoring, queuePaused]
+    () => ({ agentWorking, chatAgent, nextWhileMonitoring, queuePaused, agentLabel }),
+    [agentWorking, chatAgent, nextWhileMonitoring, queuePaused, agentLabel]
   )
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {

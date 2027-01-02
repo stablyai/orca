@@ -22,7 +22,9 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { mobileAgentHostKey, useMobileAgentHostScope } from '../../agents/mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from '../../agents/mobile-tui-agents'
+import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
 import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
@@ -144,13 +146,19 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
       ...(emptyChatAgents(item) ?? [])
     ])
   ]
+  const contextHost = useMobileAgentHostScope()
+  const agentHost = mobileAgentHostKey(
+    props.computerId ?? contextHost,
+    view.hostContextHostId ?? item.hostId
+  )
+  useMobileRegisteredAgentLabelsVersion(agentHost)
   const latest = agents[0]
-  const latestTitle = latest ? agentListTitle(latest) : null
+  const latestTitle = latest ? agentListTitle(latest, agentHost) : null
   const session =
     props.showChat &&
     latestTitle &&
     latestTitle !== name &&
-    latestTitle !== formatAgentTypeLabel(latest?.agentType ?? null)
+    latestTitle !== formatMobileAgentTypeLabel(latest?.agentType ?? null, agentHost)
       ? latestTitle
       : null
   const failed = status === 'failed'
@@ -315,7 +323,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} hostId={agentHost} size={14} />
                         </View>
                       </View>
                     ))}
