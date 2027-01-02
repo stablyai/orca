@@ -60,7 +60,11 @@ import {
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import { useBotAgentLabels } from '../../../../bots/core/mobile-bot-sheet-copy'
-import { MobileBotOfferRunMetadata, MobileRemoteBotOfferCard } from './MobileBotOfferRunMetadata'
+import {
+  MobileBotOfferAccess,
+  MobileBotOfferRunMetadata,
+  MobileRemoteBotOfferCard
+} from './MobileBotOfferRunMetadata'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
@@ -358,7 +362,9 @@ function MobileSameHostBotOfferCard({
         settled={settled}
         fontScale={fontScale}
         testID={testID}
-      />
+      >
+        <MobileBotOfferAccess proposal={proposal} fontScale={fontScale} onCard />
+      </MobileNativeChatCard>
       <MobileNativeChatDetailsSheet
         sheet={sheet}
         title={view.title}
@@ -377,6 +383,7 @@ function MobileSameHostBotOfferCard({
           runs={runs}
           fontScale={1}
         />
+        <MobileBotOfferAccess proposal={proposal} fontScale={1} />
         {teammate ? null : (
           <MobileNativeChatSheetButton label={say('edit')} onPress={() => sheet.close(edit)} />
         )}

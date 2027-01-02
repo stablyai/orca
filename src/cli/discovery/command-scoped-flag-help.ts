@@ -29,6 +29,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     request:
       '--request <id>         Send a new version of the request, by the id in the answer you got'
   },
+  'bot create': {
+    permission:
+      '--permission <mode>    What the new bot may do without asking: ask, accept-edits, auto or full-access',
+    project: "--project <id-or-name> Project on this chat's computer that the new bot works in"
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

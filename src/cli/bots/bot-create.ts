@@ -2,6 +2,12 @@
 // they press Create bot. Creating a bot is the owner's, in Orca.
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
+  AGENT_CHAT_PERMISSION_MODES,
+  isAgentChatPermissionMode,
+  type AgentChatPermissionMode
+} from '#shared/agent-launch/permissions/agent-chat-permission-values'
+import {
+  BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
@@ -44,8 +50,19 @@ function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
   return result
 }
 
+function permissionFlag(value: string | undefined): AgentChatPermissionMode | undefined {
+  if (value !== undefined && !isAgentChatPermissionMode(value)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--permission is one of: ${AGENT_CHAT_PERMISSION_MODES.join(', ')}`
+    )
+  }
+  return value
+}
+
 function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOffer'>) {
-  if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
+  const access = params.permissionMode !== undefined || params.project !== undefined
+  if (!access && !params.agent && !params.launch && params.on === undefined) {
     return callBots(client, 'bots.createOffer', params)
   }
   return client.call('bots.createOffer', params, {
@@ -85,6 +102,12 @@ function createOffer(client: RuntimeClient, params: RpcSendParams<'bots.createOf
             'This Orca can’t put an agent on a card yet. Update Orca, or leave out --agent.'
           )
         }
+        if (access && !capabilities.includes(BOTS_CREATE_OFFER_ACCESS_RUNTIME_CAPABILITY)) {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca can’t put a permission or project on a card yet. Update Orca, or leave out --permission and --project.'
+          )
+        }
         return params
       }
     }
@@ -108,6 +131,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
       ? applyBotAgentSetupEdit({ agent }, { kind: 'set', model, effort })?.launch
       : undefined
   const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
+  const permissionMode = permissionFlag(getPresentStringFlag(flags, 'permission'))
+  const project = getPresentStringFlag(flags, 'project')
   const templateId = getOptionalStringFlag(flags, 'template')
   const template = templateId === undefined ? null : botTemplate(templateId)
   if (templateId !== undefined && !template) {
@@ -147,6 +172,8 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(worktrees.length ? { worktrees } : {}),
     ...(agent ? { agent } : {}),
     ...(launch ? { launch } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
+    ...(project ? { project } : {}),
     ...(on !== undefined ? { on } : {})
   })
   printResult(result, json, (value) => value.message)

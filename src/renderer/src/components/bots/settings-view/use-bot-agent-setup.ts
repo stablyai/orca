@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotAgentChatDefault, BotAgentSetup } from '../chats/BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { savedChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { newBotAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import { offerAgentUnpicked } from '#shared/bots/create/bot-offer-access'
 import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
@@ -72,7 +75,7 @@ function nextIntent(
 /** A new bot's agent, model and permissions on `hostId`. Follows that computer's default agent (else
  *  by priority) on its defaults, until the owner picks one it has; a pick made for another computer
  *  starts over, since its model and options may not be offered there.
- *  With `keptPermission` (a bot from a link), the owner's permission is kept apart from the agent:
+ *  With `keptPermission` (from a link or a card), the owner's permission is kept apart from the agent:
  *  it starts there and follows every agent that offers it, until the owner picks another. */
 export function useBotAgentSetup(
   { choices, defaultAgent }: Pick<BotAgentMenu, 'choices' | 'defaultAgent'>,
@@ -83,6 +86,7 @@ export function useBotAgentSetup(
    *  isn't picked at first (the owner can still pick it). */
   runnable?: readonly BotAgent[]
 ) {
+  const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   // `chat-default`: the owner chose Chat default, so it follows each computer's default agent.
   const [picked, setPicked] = useState<
     { hostId: ExecutionHostId; setup: BotAgentSetup } | 'chat-default' | null
@@ -112,10 +116,16 @@ export function useBotAgentSetup(
       : initialHere
         ? ('kept' as const)
         : ('swapped' as const)
-  const setup = intent === undefined ? followed : withIntent(followed, intent, hostId)
+  // The team's rule must feed `setup`: the compiler caches it by its inputs, in an open dialog too.
+  const shown = intent === 'full-access' && fullAccessBlocked ? 'ask' : intent
+  const setup = shown === undefined ? followed : withIntent(followed, shown, hostId)
+  // The kept permission would change on an agent the owner didn't pick.
+  const unpicked = offerAgentUnpicked(setup.agent, ownPick ? own.agent : initialAgent, intent)
   return {
     setup,
-    initial,
+    unpicked,
+    initial: (by?: string) =>
+      by && initialAgent && initial ? { by, agent: initialAgent, on: initial } : undefined,
     chatDefault: {
       /** Nothing chosen: the computer's default agent on the owner's chat defaults. An agent a
        *  card asked for is a choice, shown by name, even when it is that default. */
@@ -139,7 +149,8 @@ export function useBotAgentSetup(
     dirty: picked !== null,
     /** `permissionPicked` when the owner chose the permission, even the one already shown. */
     setSetup: (next: BotAgentSetup, permissionPicked = false) => {
-      if (intent !== undefined) {
+      // Confirming the agent it moved to says nothing about the permission.
+      if (intent !== undefined && (permissionPicked || !unpicked)) {
         setIntent(nextIntent(intent, setup, next, permissionPicked, hostId))
       }
       setPicked({ hostId, setup: next })
@@ -149,4 +160,16 @@ export function useBotAgentSetup(
       setPicked(null)
     }
   }
+}
+
+/** Edit on a card that named a permission: what the bot will run as, null while none is named.
+ *  Create waits for a named one, since this computer can't know another's default for certain. */
+export function offeredBotAccess(
+  { setup, unpicked }: Pick<ReturnType<typeof useBotAgentSetup>, 'setup' | 'unpicked'>,
+  hostId: ExecutionHostId
+) {
+  const mode = offersPermissions(setup.agent, hostId)
+    ? (setup.permissionMode ?? null)
+    : 'full-access'
+  return { unpicked, mode, blocked: unpicked || !mode }
 }

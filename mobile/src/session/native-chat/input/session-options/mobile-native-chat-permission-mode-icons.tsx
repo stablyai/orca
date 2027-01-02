@@ -30,12 +30,13 @@ export function permissionModeIcon(value: string): LucideIcon | undefined {
 
 export function permissionChoiceLeading(
   colors: MobilePalette,
-  value: string
+  value: string,
+  size = 18
 ): React.JSX.Element | null {
   const Icon = permissionModeIcon(value)
   return Icon ? (
     <Icon
-      size={18}
+      size={size}
       color={permissionChoiceColor(colors, value) ?? colors.textSecondary}
       strokeWidth={2.2}
     />

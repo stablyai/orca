@@ -175,12 +175,14 @@ const trimmedDraft = (draft: NewBotProposalDraft): NewBotProposalDraft => ({
 /** What the new bot is made from: the proposal as edited, or a typed purpose on its own. Either seeds
  *  SOUL.md; a cleared purpose keeps the proposal's, which its other lines need. */
 export function editedProposal(
-  proposal: BotProposal | undefined,
+  proposed: BotProposal | undefined,
   draft: NewBotDraft,
   name: string,
   t: Translate
 ): BotProposal | null {
   const purpose = draft.purpose.trim()
+  // The dialog's own pickers hold these two, so one the owner cleared can't come back from the card.
+  const proposal = proposed && { ...proposed, permissionMode: undefined, project: undefined }
   if (proposal && templateIdentity(proposal) !== undefined) {
     // Untouched, the template's own lines seed SOUL.md; edited, the identity text replaces them.
     return identityUntouched(proposal, purpose, t)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
+import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '#shared/bot-avatar'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
@@ -136,6 +137,7 @@ export function NewBotRunsOnRow(props: {
 /** Agent: the chosen agent, which opens the computer's choices; null when the computer has none. */
 export function NewBotAgentRow(props: {
   agent: BotAgent | null
+  unpicked: boolean
   /** The computer hasn't said which agents it has yet: the row waits, as the desktop's picker does. */
   loading: boolean
   busy: boolean
@@ -145,11 +147,16 @@ export function NewBotAgentRow(props: {
   const t = useMobileTranslation()
   const agentLabel = useBotAgentLabels()
   const { agent } = props
+  const choose = props.unpicked && t('session.quickCommandEditorForm.chooseAgent', 'Choose agent')
   return (
     <ListRow
       title={t('bots.new.agent', 'Agent')}
-      value={props.loading ? undefined : agent ? agentLabel(agent) : t('bots.new.noAgent', 'None')}
-      {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
+      value={
+        props.loading
+          ? undefined
+          : choose || (agent ? agentLabel(agent) : t('bots.new.noAgent', 'None'))
+      }
+      {...(agent && !choose ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
       accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
       picker={agent !== null}
       busy={props.loading || props.busy}
@@ -352,6 +359,11 @@ export type NewBotSeed = {
   takingOver?: true
   /** "Proposed by …" under the title. */
   origin: string
+}
+
+export function seedAvatar(seed: NewBotSeed | undefined): string {
+  const mascot = seed?.proposal.mascot
+  return mascot && isBotMascotId(mascot) ? mascotAvatar(mascot) : randomMascotAvatar(null)
 }
 
 /** Under Agent, until the owner picks one (`picked`): the agent a bot's card asked for (`askedBy`), and when
