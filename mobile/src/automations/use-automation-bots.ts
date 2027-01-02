@@ -18,7 +18,7 @@ export function useRowsWithBots(
   rows: MobileAutomationRow[],
   executionHost?: ExecutionHostId
 ): MobileAutomationRow[] {
-  useAutomationsAgentNames(client, rows)
+  useAutomationsAgentNames(client, rows, executionHost !== undefined)
   const key = hostBotsKey(hostId, executionHost)
   const anyBot = rows.some((row) => row.automation.bot)
   const source = useMemo(() => (client ? botListSource(client) : undefined), [client])

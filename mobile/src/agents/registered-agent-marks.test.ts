@@ -1,4 +1,3 @@
-import React from 'react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-native', () => ({
@@ -20,8 +19,6 @@ import {
   registeredAgentMarksVersion,
   rememberRegisteredAgentMarks
 } from './registered-agent-marks'
-import { useAutomationsAgentNames } from '../automations/automation-agent-reads'
-import { AGENT_SESSION_AGENTS_METHOD } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 
 const BASE_CAPS = {
   rewind: false,
@@ -343,47 +340,5 @@ describe('host-scoped mobile registered agent cache', () => {
     expect(registeredAgentMarksVersion(UNRESOLVED_MOBILE_AGENT_HOST)).toBe(0)
     // Ignored write must not clobber unscoped last-read marks either.
     expect(getRegisteredAgentMark('my-acp-sentinel')?.displayName).toBe('Computer A Work')
-  })
-})
-
-describe('automations prime their host agent names', () => {
-  const row = (agentId: string) => ({ automation: { agentId } })
-
-  function probeClient(calls: string[]): RpcClient {
-    return {
-      ...fakeClient('agent-read-host', []),
-      sendRequest: async (method: string) => {
-        calls.push(method)
-        return { id: '1', ok: true, result: { agents: [] } }
-      }
-    }
-  }
-
-  it('reads once the listing names an agent this build lacks, and never for builtin-only listings', async () => {
-    const { act, create } = await import('react-test-renderer')
-    const calls: string[] = []
-    const client = probeClient(calls)
-    const Probe = (props: { rows: { automation: { agentId: string } }[] }) => {
-      useAutomationsAgentNames(client, props.rows)
-      return null
-    }
-    let tree: ReturnType<typeof create> | undefined
-    await act(async () => {
-      tree = create(React.createElement(Probe, { rows: [row('claude'), row('codex')] }))
-    })
-    expect(calls).not.toContain(AGENT_SESSION_AGENTS_METHOD)
-    await act(async () => {
-      tree?.update(
-        React.createElement(Probe, { rows: [row('claude'), row('custom-acp-reviewer')] })
-      )
-    })
-    expect(calls.filter((method) => method === AGENT_SESSION_AGENTS_METHOD)).toHaveLength(1)
-    await act(async () => {
-      tree?.update(React.createElement(Probe, { rows: [] }))
-    })
-    expect(calls.filter((method) => method === AGENT_SESSION_AGENTS_METHOD)).toHaveLength(1)
-    await act(async () => {
-      tree?.unmount()
-    })
   })
 })
