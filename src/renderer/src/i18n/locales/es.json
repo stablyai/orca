@@ -31267,7 +31267,10 @@
     "addedTitle": "{{name}} se ejecuta en Windows",
     "pinnedBody": "Orca ya no ejecuta en WSL los proyectos guardados en unidades de Windows, por lo que Git, las terminales y los agentes de este proyecto se ejecutan en Windows. Para ejecutar agentes también en {{distro}}, añade también la carpeta a {{distro}}.",
     "leaveProject": "WSL no se puede volver a seleccionar; puedes añadir el proyecto en su host de WSL en su lugar.",
-    "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
+    "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL.",
+    "hintHostsOff": "Para ejecutar agentes en WSL, activa los hosts de WSL y luego añade el proyecto en su host de WSL.",
+    "leaveProjectHostsOff": "WSL no se puede volver a seleccionar. Para usar WSL en este proyecto más adelante, activa los hosts de WSL y luego añade el proyecto en su host de WSL.",
+    "leaveDefaultHostsOff": "WSL no se puede volver a seleccionar. Para usar WSL más adelante, activa los hosts de WSL y luego añade proyectos en su host de WSL. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
   },
   "wslDriveUnc": {
     "opensThroughWsl": "Por ahora, Orca vuelve a abrir este proyecto a través de WSL.",

@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { getRuntimeSessionWarning, hasActiveRuntimeSessions } from './runtime-session-warning'
+import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectRuntimeRepairSentence } from '#shared/execution-host/project-runtime-repair-message'
@@ -56,6 +57,7 @@ export function ProjectWindowsRuntimeSetting({
     null
   )
   const retired = useWslRuntimeRetired()
+  const hostsOn = useWslHostsSettingOn()
 
   if (!project || !isLocalWindowsProject) {
     return null
@@ -194,7 +196,7 @@ export function ProjectWindowsRuntimeSetting({
         }
       />
       {choices.has('wsl') ? null : (
-        <p className="text-xs text-muted-foreground">{wslRuntimeRetiredHint(t)}</p>
+        <p className="text-xs text-muted-foreground">{wslRuntimeRetiredHint(t, hostsOn)}</p>
       )}
       <p className="text-xs text-muted-foreground">
         {t(
@@ -209,7 +211,7 @@ export function ProjectWindowsRuntimeSetting({
         <RuntimeChangeConfirm
           message={
             leavesWsl(pendingPreference)
-              ? wslRuntimeLeaveCopy('project', t)
+              ? wslRuntimeLeaveCopy('project', t, hostsOn)
               : t(
                   'auto.components.settings.ProjectWindowsRuntimeSetting.pendingRuntimeChange',
                   'Runtime change pending. New project work will use the selected runtime after you apply.'

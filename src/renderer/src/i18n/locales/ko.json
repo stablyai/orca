@@ -30687,7 +30687,10 @@
     "addedTitle": "{{name}}은(는) Windows에서 실행됩니다",
     "pinnedBody": "Orca는 더 이상 Windows 드라이브에 저장된 프로젝트를 WSL에서 실행하지 않으므로, 이 프로젝트의 Git, 터미널 및 에이전트는 Windows에서 실행됩니다. {{distro}}에서도 에이전트를 실행하려면 폴더를 {{distro}}에도 추가하세요.",
     "leaveProject": "WSL은 다시 선택할 수 없습니다. 대신 해당 WSL 호스트에 프로젝트를 추가할 수 있습니다.",
-    "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
+    "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다.",
+    "hintHostsOff": "WSL에서 에이전트를 실행하려면 WSL 호스트를 켠 다음 해당 WSL 호스트에 프로젝트를 추가하세요.",
+    "leaveProjectHostsOff": "WSL은 다시 선택할 수 없습니다. 나중에 이 프로젝트에서 WSL을 사용하려면 WSL 호스트를 켠 다음 해당 WSL 호스트에 프로젝트를 추가하세요.",
+    "leaveDefaultHostsOff": "WSL은 다시 선택할 수 없습니다. 나중에 WSL을 사용하려면 WSL 호스트를 켠 다음 각 프로젝트를 WSL 호스트에 추가하세요. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
   },
   "wslDriveUnc": {
     "opensThroughWsl": "당분간 Orca가 이 프로젝트를 다시 WSL을 통해 엽니다.",

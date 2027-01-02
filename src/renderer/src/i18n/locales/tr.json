@@ -30735,7 +30735,10 @@
     "addedTitle": "{{name}} Windows üzerinde çalışıyor",
     "pinnedBody": "Orca artık Windows sürücülerinde depolanan projeleri WSL içinde çalıştırmadığından, bu projenin Git, terminal ve ajanları Windows üzerinde çalışır. Ajanları {{distro}} içinde de çalıştırmak için klasörü {{distro}} dağıtımına da ekleyin.",
     "leaveProject": "WSL yeniden seçilemez; bunun yerine projeyi WSL ana makinesine ekleyebilirsiniz.",
-    "leaveDefault": "WSL yeniden seçilemez; bunun yerine projeleri WSL ana makinelerine ekleyebilirsiniz. Varsayılanı kullanan projeler de WSL’den ayrılır."
+    "leaveDefault": "WSL yeniden seçilemez; bunun yerine projeleri WSL ana makinelerine ekleyebilirsiniz. Varsayılanı kullanan projeler de WSL’den ayrılır.",
+    "hintHostsOff": "WSL içinde ajan çalıştırmak için WSL ana makinelerini açın, ardından projeyi WSL ana makinesine ekleyin.",
+    "leaveProjectHostsOff": "WSL yeniden seçilemez. Bu projede daha sonra WSL kullanmak için WSL ana makinelerini açın, ardından projeyi WSL ana makinesine ekleyin.",
+    "leaveDefaultHostsOff": "WSL yeniden seçilemez. Daha sonra WSL kullanmak için WSL ana makinelerini açın, ardından projeleri WSL ana makinelerine ekleyin. Varsayılanı kullanan projeler de WSL’den ayrılır."
   },
   "native": {
     "about": {

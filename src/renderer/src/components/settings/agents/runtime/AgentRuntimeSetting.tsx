@@ -15,6 +15,7 @@ import {
 } from '../../general/project-runtime/wsl-runtime-retired-choices'
 import { useWslRuntimeRetired } from '../../general/project-runtime/use-wsl-runtime-retired'
 import { RuntimeChangeConfirm } from '../../general/project-runtime/RuntimeChangeConfirm'
+import { useWslHostsSettingOn } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -50,6 +51,7 @@ export function AgentRuntimeSetting({
 }: AgentRuntimeSettingProps): React.JSX.Element | null {
   const t = useTranslate()
   const retired = useWslRuntimeRetired()
+  const hostsOn = useWslHostsSettingOn()
   const [confirmingLeave, setConfirmingLeave] = useState(false)
   if (!wslSupportedPlatform) {
     return null
@@ -89,6 +91,7 @@ export function AgentRuntimeSetting({
           wslAvailable,
           wslCapabilitiesLoading,
           retired,
+          hostsOn,
           t
         )}
         control={
@@ -163,7 +166,7 @@ export function AgentRuntimeSetting({
       />
       {confirmingLeave ? (
         <RuntimeChangeConfirm
-          message={wslRuntimeLeaveCopy('default', t)}
+          message={wslRuntimeLeaveCopy('default', t, hostsOn)}
           onApply={() => {
             setConfirmingLeave(false)
             updateAgentRuntime({ localWindowsRuntimeDefault: { kind: 'windows-host' } })
@@ -205,6 +208,7 @@ function getDescription(
   wslAvailable: boolean,
   wslCapabilitiesLoading: boolean,
   retired: boolean,
+  hostsOn: boolean,
   t: Translate = translate
 ): string {
   if (runtimeDefault.kind === 'windows-host') {
@@ -212,7 +216,7 @@ function getDescription(
       'auto.components.settings.AgentRuntimeSetting.windowsDescription',
       'Use Windows unless a project specifies another runtime.'
     )
-    return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
+    return retired ? `${windows} ${wslRuntimeRetiredHint(t, hostsOn)}` : windows
   }
   if (!wslAvailable && !wslCapabilitiesLoading) {
     return t(

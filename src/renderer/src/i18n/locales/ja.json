@@ -30673,7 +30673,10 @@
     "addedTitle": "{{name}} は Windows で実行されます",
     "pinnedBody": "Orca では Windows ドライブに保存されたプロジェクトを WSL で実行できなくなったため、このプロジェクトの Git、ターミナル、Agent は Windows で実行されます。{{distro}} でも Agent を実行するには、このフォルダーを {{distro}} にも追加してください。",
     "leaveProject": "WSL は再選択できません。代わりにその WSL ホストにプロジェクトを追加できます。",
-    "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
+    "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。",
+    "hintHostsOff": "WSL で Agent を実行するには、WSL ホストをオンにしてから、その WSL ホストにプロジェクトを追加してください。",
+    "leaveProjectHostsOff": "WSL は再選択できません。後でこのプロジェクトで WSL を使用するには、WSL ホストをオンにしてから、その WSL ホストにプロジェクトを追加してください。",
+    "leaveDefaultHostsOff": "WSL は再選択できません。後で WSL を使用するには、WSL ホストをオンにしてから、各プロジェクトを WSL ホストに追加してください。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
   },
   "wslDriveUnc": {
     "opensThroughWsl": "当面、Orca はこのプロジェクトを再び WSL 経由で開きます。",

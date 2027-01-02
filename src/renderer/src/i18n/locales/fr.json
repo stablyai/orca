@@ -31267,7 +31267,10 @@
     "addedTitle": "{{name}} s’exécute sous Windows",
     "pinnedBody": "Orca n’exécute plus dans WSL les projets stockés sur des lecteurs Windows ; Git, les terminaux et les agents de ce projet s’exécutent donc sous Windows. Pour exécuter aussi des agents dans {{distro}}, ajoutez également le dossier à {{distro}}.",
     "leaveProject": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter le projet sur son hôte WSL.",
-    "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
+    "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL.",
+    "hintHostsOff": "Pour exécuter des agents dans WSL, activez les hôtes WSL, puis ajoutez le projet sur son hôte WSL.",
+    "leaveProjectHostsOff": "WSL ne peut plus être sélectionné. Pour utiliser WSL plus tard pour ce projet, activez les hôtes WSL, puis ajoutez le projet sur son hôte WSL.",
+    "leaveDefaultHostsOff": "WSL ne peut plus être sélectionné. Pour utiliser WSL plus tard, activez les hôtes WSL, puis ajoutez des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
   },
   "wslDriveUnc": {
     "opensThroughWsl": "Pour l’instant, Orca ouvre à nouveau ce projet via WSL.",

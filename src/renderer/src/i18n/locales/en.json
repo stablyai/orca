@@ -31282,7 +31282,10 @@
     "addedTitle": "{{name}} runs on Windows",
     "pinnedBody": "Orca doesn't run projects stored on Windows drives in WSL anymore, so this project's Git, terminals and agents run on Windows. To run agents in {{distro}} too, add the folder to {{distro}} as well.",
     "leaveProject": "WSL can't be selected again; you can add the project on its WSL host instead.",
-    "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
+    "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL.",
+    "hintHostsOff": "To run agents in WSL, turn on WSL hosts, then add the project on its WSL host.",
+    "leaveProjectHostsOff": "WSL can't be selected again. To use WSL for this project later, turn on WSL hosts, then add the project on its WSL host.",
+    "leaveDefaultHostsOff": "WSL can't be selected again. To use WSL later, turn on WSL hosts, then add projects on their WSL host. Projects that use the default also leave WSL."
   },
   "wslDriveUnc": {
     "opensThroughWsl": "Orca opens this project through WSL again for now.",

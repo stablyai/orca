@@ -30732,7 +30732,10 @@
     "addedTitle": "{{name}} 在 Windows 上运行",
     "pinnedBody": "Orca 不再在 WSL 中运行存储在 Windows 驱动器上的项目，因此该项目的 Git、终端和智能体都在 Windows 上运行。如果也要在 {{distro}} 中运行智能体，请将该文件夹也添加到 {{distro}}。",
     "leaveProject": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加该项目。",
-    "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
+    "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。",
+    "hintHostsOff": "要在 WSL 中运行智能体，请开启 WSL 主机，然后在对应的 WSL 主机上添加该项目。",
+    "leaveProjectHostsOff": "无法再次选择 WSL。之后要在此项目中使用 WSL，请开启 WSL 主机，然后在对应的 WSL 主机上添加该项目。",
+    "leaveDefaultHostsOff": "无法再次选择 WSL。之后要使用 WSL，请开启 WSL 主机，然后在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
   },
   "runtime": {
     "health": {

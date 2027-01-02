@@ -1,7 +1,8 @@
-// Once WSL hosts take new work, Orca no longer offers WSL as a runtime for Windows projects: the
+// Where WSL hosts can take new work, Orca no longer offers WSL as a runtime for Windows projects: the
 // bridge that served it is going away, and agents in WSL run on a WSL host instead. A project or
 // default already on WSL keeps showing it and keeps working; leaving it is one-way, so the pickers
-// confirm first. Stored values never change on their own. With hosts off, nothing here changes.
+// confirm first. Stored values never change on their own. With the user's WSL hosts switch
+// off the pickers do the same and say to turn it on.
 import type {
   GlobalWindowsRuntimeDefault,
   LocalWindowsRuntimePreference
@@ -61,18 +62,32 @@ export function projectLeavesWslForGood(
 }
 
 /** Where WSL went: shown wherever the WSL choice is no longer offered. */
-export function wslRuntimeRetiredHint(t: Translate = translate): string {
-  return t(
-    'wslRuntimeRetired.hint',
-    'To run agents in WSL, add the project on its WSL host instead.'
-  )
+export function wslRuntimeRetiredHint(t: Translate = translate, hostsOn = true): string {
+  return hostsOn
+    ? t('wslRuntimeRetired.hint', 'To run agents in WSL, add the project on its WSL host instead.')
+    : t(
+        'wslRuntimeRetired.hintHostsOff',
+        'To run agents in WSL, turn on WSL hosts, then add the project on its WSL host.'
+      )
 }
 
 /** The confirm before leaving WSL; the global default's also names the projects that inherit it. */
 export function wslRuntimeLeaveCopy(
   scope: 'project' | 'default',
-  t: Translate = translate
+  t: Translate = translate,
+  hostsOn = true
 ): string {
+  if (!hostsOn) {
+    return scope === 'project'
+      ? t(
+          'wslRuntimeRetired.leaveProjectHostsOff',
+          "WSL can't be selected again. To use WSL for this project later, turn on WSL hosts, then add the project on its WSL host."
+        )
+      : t(
+          'wslRuntimeRetired.leaveDefaultHostsOff',
+          "WSL can't be selected again. To use WSL later, turn on WSL hosts, then add projects on their WSL host. Projects that use the default also leave WSL."
+        )
+  }
   return scope === 'project'
     ? t(
         'wslRuntimeRetired.leaveProject',
