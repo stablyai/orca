@@ -13,7 +13,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
 import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
-import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
+import { ElapsedTime, SheetClock, StateAge } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import { backgroundTaskRowStopId } from '#shared/agent-status/presentation/background-tasks/background-task-roster'
@@ -24,7 +24,9 @@ import {
   liveRailWorkerName
 } from './mobile-native-chat-live-rail-copy'
 import {
+  liveRailNotAllRunning,
   liveRailOnlyFinished,
+  liveRailOpenWorkers,
   liveRailPlanDone,
   liveRailWorkerFailed,
   type LiveRailTask,
@@ -107,7 +109,7 @@ function RunningSheetContent(): React.JSX.Element {
   const t = useMobileTranslation()
   const say = mobileBackgroundTaskSay(t)
   const failed = work.workers.filter(liveRailWorkerFailed)
-  const workers = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const workers = liveRailOpenWorkers(work)
   const taskRow = (task: LiveRailTask, depth: number): ReactNode[] => [
     <TaskRow
       key={task.row.id}
@@ -120,18 +122,21 @@ function RunningSheetContent(): React.JSX.Element {
       taskRow({ row: owned, stopId: backgroundTaskRowStopId(owned, supportsTaskStop) }, depth + 1)
     )
   ]
-  const workerRow = (worker: LiveRailWorker, settled: boolean) => (
-    <WorkerRow key={worker.id} worker={worker} settled={settled} onOpenWorker={onOpenWorker} />
+  const workerRow = (worker: LiveRailWorker) => (
+    <WorkerRow key={worker.id} worker={worker} onOpenWorker={onOpenWorker} />
   )
   const plan = work.plan
   const onlyFinished = liveRailOnlyFinished(work)
+  const notAllRunning = liveRailNotAllRunning(work)
   return (
     <>
       <SheetHeader
         title={
           onlyFinished
             ? t('chat.liveRail.endedTitle', 'Finished')
-            : t('chat.liveRail.title', 'Running now')
+            : notAllRunning
+              ? t('chat.liveRail.workersSection', 'Workers')
+              : t('chat.liveRail.title', 'Running now')
         }
         onClose={onClose}
       />
@@ -140,7 +145,7 @@ function RunningSheetContent(): React.JSX.Element {
           <>
             <SectionHeader first title={t('chat.liveRail.failedSection', 'Failed')} />
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
-              {failed.map((worker) => workerRow(worker, true))}
+              {failed.map(workerRow)}
             </ListGroup>
           </>
         ) : null}
@@ -197,9 +202,13 @@ function RunningSheetContent(): React.JSX.Element {
         ) : null}
         {workers.length ? (
           <>
-            <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
+            {notAllRunning && !plan?.tasks.length && !work.workflows.length ? (
+              <View style={styles.gap} />
+            ) : (
+              <SectionHeader title={t('chat.liveRail.workersSection', 'Workers')} />
+            )}
             <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
-              {workers.map((worker) => workerRow(worker, false))}
+              {workers.map(workerRow)}
             </ListGroup>
           </>
         ) : null}
@@ -268,26 +277,45 @@ function TaskRow({
 
 function WorkerRow({
   worker,
-  settled,
   onOpenWorker
 }: {
   worker: LiveRailWorker
-  settled: boolean
   onOpenWorker: SheetContent['onOpenWorker']
 }) {
   const t = useMobileTranslation()
   const { dispatchId, name } = worker
+  const failed = liveRailWorkerFailed(worker)
   return (
     <Row
       glyph={<MobileAgentIcon agentId={worker.agent ?? 'unknown'} size={18} />}
       title={liveRailWorkerName(worker)}
       detail={liveRailWorkerDetail(t, worker)}
-      detailTone={worker.question ? 'amber' : settled ? 'red' : null}
-      time={worker.startedAt && !settled ? <ElapsedTime startedAt={worker.startedAt} /> : null}
+      detailTone={worker.question ? 'amber' : failed ? 'red' : null}
+      time={
+        failed ? null : (
+          <WorkerTime
+            state={worker.state}
+            startedAt={worker.startedAt}
+            changedAt={worker.changedAt}
+          />
+        )
+      }
       onPress={onOpenWorker && !worker.question ? () => onOpenWorker(dispatchId, name) : undefined}
       button={null}
     />
   )
+}
+
+/** Only a running worker's clock runs. A failed one shows no time: the host doesn't say when it stopped. */
+function WorkerTime({
+  state,
+  startedAt,
+  changedAt
+}: Pick<LiveRailWorker, 'state' | 'startedAt' | 'changedAt'>): ReactNode {
+  if (state === 'running') {
+    return startedAt ? <ElapsedTime startedAt={startedAt} /> : null
+  }
+  return changedAt ? <StateAge at={changedAt} /> : null
 }
 
 /** A live task's clock runs; a finished one's stops where it settled. */
@@ -374,6 +402,7 @@ function Row({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { flexGrow: 0 },
+  gap: { height: spacing.lg },
   // The drawer already holds its content on the 16 pt edges.
   content: { paddingBottom: spacing.xl },
   row: {
