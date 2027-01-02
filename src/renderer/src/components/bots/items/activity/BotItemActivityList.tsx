@@ -287,12 +287,7 @@ export function BotItemActivityList({
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useBotItemNow(
-    bot,
-    item,
-    current && !offline,
-    pending?.shown.some((comment) => !comment.failed) ?? false
-  )
+  const nowLine = useBotItemNow(bot, item, current, pending)
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -466,11 +461,7 @@ export function BotItemActivityList({
             />
           </div>
         ) : null}
-        {nowLine ? (
-          <div className={cn(lastAt >= 0 && BOT_ITEM_RAIL_OVER)}>
-            <BotItemNowRow line={nowLine} />
-          </div>
-        ) : null}
+        <BotItemNowRow line={nowLine} first={lastAt < 0} />
       </div>
       {/* Only an empty timeline says so: event and worker rows already show what is going on. */}
       {shown.length > 0 || wait || nowLine || pending?.shown.length ? null : (
