@@ -5,7 +5,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
-import { skillMatchesAgent } from './skill-agent-filter'
+import { skillMatchesAgent, type SkillAgentOption } from './skill-agent-filter'
 
 export type SkillsFilterState = {
   query: string
@@ -15,6 +15,7 @@ export type SkillsFilterState = {
 }
 
 const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 function isSkillsFilterQueryTooLarge(
   query: string,
@@ -37,8 +38,9 @@ export function filterSkills(
     return []
   }
   const query = normalize(filters.query)
+  // Why per word: the searched fields have a fixed order, and a person may type them in any other.
   // Why: macOS can store names and paths decomposed (NFD) while typed text is composed (NFC).
-  const searchQuery = toComposedSearchQuery(query)
+  const words = query ? query.split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery) : []
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -46,7 +48,7 @@ export function filterSkills(
     if (!skillMatchesAgent(skill, filters.agent, agentByRootPath)) {
       return false
     }
-    if (!query) {
+    if (words.length === 0) {
       return true
     }
     const haystack = foldSearchText(
@@ -59,7 +61,7 @@ export function filterSkills(
         skill.providers.join(' ')
       ].join(' ')
     )
-    return includesComposedSearchText(haystack, searchQuery)
+    return words.every((word) => includesComposedSearchText(haystack, word))
   })
 }
 
@@ -73,4 +75,14 @@ export function countSkillsBySource(
     },
     { home: 0, repo: 0, bundled: 0, plugin: 0 }
   )
+}
+
+/** An agent whose last skill is gone has no menu option, so it cannot stay the active filter. */
+export function activeSkillsFilters(
+  filters: SkillsFilterState,
+  agentOptions: readonly SkillAgentOption[]
+): SkillsFilterState {
+  return filters.agent === 'all' || agentOptions.some((option) => option.id === filters.agent)
+    ? filters
+    : { ...filters, agent: 'all' }
 }

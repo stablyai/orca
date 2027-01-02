@@ -27,6 +27,9 @@ export function StarNagCardBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
+  useEffect(() => {
+    void window.api.starNag.displayed().catch(console.error)
+  }, [])
 
   const handleClose = useCallback((): void => {
     if (busy) {

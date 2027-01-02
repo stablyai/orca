@@ -8,6 +8,7 @@ import { triggerError, triggerSelection, triggerSuccess } from '../../platform/h
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
 import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
+import type { RecoveredCommit, SentCommit } from '../commits/use-sent-commit'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
@@ -26,8 +27,8 @@ import type {
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
 import { runMobileGitSteps } from '../git/use-mobile-git-requests'
-
-type GitStep = { method: string; params?: Record<string, unknown> }
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useForcePushConfirm, type GitStep } from './use-force-push-confirm'
 
 type Params = {
   client: RpcClient | null
@@ -41,12 +42,15 @@ type Params = {
   router: RouteHandoff
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
+  recoverCommitRequest: (clientWriteId: string) => Promise<RecoveredCommit>
+  unansweredCommit: SentCommit | null
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
-  setActionError: (next: string | null) => void
+  /** `lostAction` is the action whose answer the connection took. */
+  setActionError: (next: string | null, lostAction?: string) => void
   /** The last action's error, without the refused files' own. */
   setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -74,6 +78,8 @@ export function useMobileSourceControlRunners(params: Params) {
     router,
     sendGitRequest,
     sendCommitRequest,
+    recoverCommitRequest,
+    unansweredCommit,
     runGitSyncSteps,
     loadStatus,
     mountedRef,
@@ -132,7 +138,11 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : text))
+        const lost = lostWriteText(err)
+        setActionError(
+          lost ?? (err instanceof Error ? err.message : text),
+          lost === null ? undefined : actionId
+        )
         if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
@@ -225,6 +235,8 @@ export function useMobileSourceControlRunners(params: Params) {
     stagedEntries,
     sendGitRequest,
     sendCommitRequest,
+    recoverCommitRequest,
+    unansweredCommit,
     cancelGenerateCommitMessage,
     runGitSyncSteps,
     runGitWorkflow,
@@ -306,6 +318,11 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitWorkflow, sendGitRequest, setShowBranchPicker]
   )
 
+  const { forcePushQuestion, confirmForcePush, answerForcePush } = useForcePushConfirm(
+    status,
+    useMobileTranslation()
+  )
+
   const actionSheetRunners = useMobileSourceControlActionSheetRunners({
     client,
     sendGitRequest,
@@ -315,6 +332,7 @@ export function useMobileSourceControlRunners(params: Params) {
     commit,
     runCommitSequence,
     runCommitSyncSequence,
+    confirmForcePush,
     setShowActionSheet
   })
 
@@ -333,6 +351,8 @@ export function useMobileSourceControlRunners(params: Params) {
     loadLocalBranches,
     openHistory,
     checkoutBranch,
+    forcePushQuestion,
+    answerForcePush,
     ...conflictRunners,
     ...actionSheetRunners
   }

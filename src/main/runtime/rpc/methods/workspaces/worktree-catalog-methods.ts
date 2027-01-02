@@ -28,6 +28,7 @@ import {
   WorktreeListParams,
   WorktreePsParams
 } from '#shared/rpc-contract/workspaces/worktree-params'
+import { agentsSeenBy } from '../../../../bots/team-share/bot-share-chats'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
@@ -148,7 +149,9 @@ export const WORKTREE_CATALOG_METHODS = [
             undefined,
             {
               viewer: callerTabPerson(context.callerScope),
+              seesAgent: agentsSeenBy(context),
               includeEmptyChats: true,
+              includeAgentObservation: params.includeAgentObservation,
               hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),

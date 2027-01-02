@@ -74,7 +74,7 @@ export function AccountSwitchSection({
   return (
     <>
       {readings ? (
-        <AccountUsageList readings={readings} display={display} listed={rosterKnown}>
+        <AccountUsageList readings={readings} display={display}>
           {unlisted}
           {rosterKnown ? children : null}
         </AccountUsageList>

@@ -13,6 +13,7 @@
     "test:mvp": "tsx test/mvp.ts",
     "ingress-cidrs": "tsx scripts/ingress-source-cidrs.ts",
     "test:slots": "tsx test/slots-workerd.ts",
+    "test:mvp-object": "tsx test/mvp-object.ts",
     "test:g1": "tsx test/g1-front-door.ts",
     "test:g1-local": "tsx test/g1-local.ts",
     "test:ingress-e2e": "tsx test/ingress-e2e.ts"

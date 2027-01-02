@@ -183,6 +183,15 @@ async function sameJob(
   return current?.pid === job.pid && current.launchNonce === job.launchNonce
 }
 
+/** Whether Restart would leave this retired service running to protect the terminals in its host. */
+export async function retiredMacDaemonHoldsTerminalHost(
+  pid: number,
+  runtimeDir: string
+): Promise<boolean> {
+  const snapshot = await captureDescendantSnapshot(pid)
+  return !!snapshot && snapshotContainsDetachedTerminalHost(runtimeDir, snapshot.descendants)
+}
+
 export type MacRecoveryApproval = {
   owner: DaemonEndpointIdentity
   isCanceled: () => boolean

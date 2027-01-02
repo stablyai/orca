@@ -32,7 +32,7 @@ function repoNameFromUrl(url: string): string {
   return last || 'repo'
 }
 
-/** Losslessly collapse a legacy Cloud environment and/or CloudApiProject into one unified Project. */
+/** Losslessly collapse a legacy Cloud environment and/or API project into one unified Project. */
 export function unifyLegacyCloudProject(args: {
   environment?: LegacyCloudEnvironmentInput
   apiProject?: LegacyCloudApiProjectInput

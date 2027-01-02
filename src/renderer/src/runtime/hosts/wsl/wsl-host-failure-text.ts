@@ -95,6 +95,37 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
           detail
         })
   },
+  restartChatsRunning: ({ count: readCount }) => {
+    const count = readCount('count')
+    return count === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.restartChatsRunning',
+          DETAIL.restartChatsRunning.other,
+          {
+            count,
+            defaultValue_one: DETAIL.restartChatsRunning.one
+          }
+        )
+  },
+  restartCountUnanswered: () =>
+    translate(
+      'sidebar.wslHosts.statusDetails.restartCountUnanswered',
+      DETAIL.restartCountUnanswered
+    ),
+  removeChatsRunning: ({ count: readCount }) => {
+    const count = readCount('count')
+    return count === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.removeChatsRunning',
+          DETAIL.removeChatsRunning.other,
+          {
+            count,
+            defaultValue_one: DETAIL.removeChatsRunning.one
+          }
+        )
+  },
   installLockWait: ({ count: readCount }) => {
     const count = readCount('count')
     return count === null

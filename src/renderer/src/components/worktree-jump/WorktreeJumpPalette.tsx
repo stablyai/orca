@@ -3,6 +3,7 @@ import { loadLazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
+import { HostMessageSearch } from './results/use-palette-message-search'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
 import {
   useWorktreeJumpPaletteController,
@@ -123,6 +124,9 @@ function WorktreeJumpPaletteContent({
         settingsStatus={controller.settingsStatus}
         setSettingsState={controller.setSettingsState}
       />
+      {controller.messageSearch.searches.map(({ key, ...search }) => (
+        <HostMessageSearch key={key} {...search} />
+      ))}
       <WorktreeJumpPaletteSurface controller={controller} revealResultsNow={revealResultsNow} />
     </>
   )

@@ -16,7 +16,7 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { verifyRuntimePairingIdentity } from '../../runtime/hosts/identity/runtime-environment-identity-verification'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { orcadBoundPort } from './orcad-managed-bound-port'
+import { orcadBoundPort } from '../install/orcad-endpoint-port'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { OrcadManagedPairingRepairFailedError } from './orcad-managed-pairing-repair-failure'
 import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
@@ -199,6 +199,17 @@ export function verifyManagedOrcadTunnelIdentity(
   return verifyOrcadPairingIdentity(getPreferredPairedRuntimeConnection(environment), {
     runtimeId: null
   })
+}
+
+/** `environment` under the id of the server answering now, for a move to hold to: the saved id may be a stopped one's. */
+export async function answeringManagedOrcadServer(
+  environment: KnownRuntimeEnvironment
+): Promise<KnownRuntimeEnvironment> {
+  const { verifiedRuntimeId } = await verifyRuntimePairingIdentity(
+    getPreferredPairedRuntimeConnection(environment),
+    { runtimeId: null }
+  )
+  return { ...environment, runtimeId: verifiedRuntimeId }
 }
 
 /** Fresh deploys have no saved pairing; reread readiness after foreign answers to follow port changes. */

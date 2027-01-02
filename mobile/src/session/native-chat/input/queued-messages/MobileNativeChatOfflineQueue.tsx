@@ -17,18 +17,21 @@ const PAUSED = { reason: 'failed' } as const
 export function MobileNativeChatOfflineQueue({
   queue,
   agent,
-  sessionId
+  sessionId,
+  told
 }: {
   queue: Queue
   agent?: string | null
   sessionId: string | null
+  /** The card under it says when these send. */
+  told: boolean
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
-  const { offline } = queue.composerLock
+  const waits = queue.composerLock.offline && !told
   const cards = useMemo(() => {
     let prior = agent ?? undefined
     let pausedAhead = false
@@ -65,7 +68,7 @@ export function MobileNativeChatOfflineQueue({
                   ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
                       agent: mobileTuiAgentLabel(switchesTo)
                     })
-                  : offline
+                  : waits
                     ? hostName
                       ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
                           host: hostName
@@ -92,7 +95,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, hostName, member, offline, queue.sends, ready, t])
+  }, [agent, hostName, member, waits, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

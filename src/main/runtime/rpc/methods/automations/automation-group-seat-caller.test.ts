@@ -141,7 +141,7 @@ describe('group room seat automation caller authorization', () => {
       records: {
         enabled: () => true,
         list: () => [BOT_A, BOT_B],
-        shareRoles: { teamOf: () => undefined }
+        shareRoles: { readable: () => true, teamOf: () => undefined }
       }
     }
     const bare = { listRuns: () => [], ownerPrecondition: () => null }

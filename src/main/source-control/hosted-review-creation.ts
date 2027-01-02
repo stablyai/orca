@@ -317,6 +317,10 @@ export async function createHostedReview(
   if (result.ok) {
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)
+    // Why: cards and phones read the branch under the project's path, not the worktree's.
+    if (options.projectPath && options.projectPath !== repoPath) {
+      invalidateHostedReviewBranchCache(options.projectPath, executionHostId)
+    }
   }
   return result
 }

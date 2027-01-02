@@ -196,6 +196,7 @@ it.each([
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
   const { host, journal, cut, fence, whileAdmitting } = await dueChat()
+  let sent = ''
   const report = () =>
     journal.appendLifecycleBatch({
       settlementId: 'report',
@@ -242,6 +243,10 @@ it.each([
     // Hold the chat lane while seeding a historical submission and its settlement so the live
     // delivery loop cannot wake on the transient pending row and race the test setup.
     const settled = await host.serialize(SESSION, async () => {
+      // Watched while the lane is held: the host's own sweep can send the retry before the tick below.
+      whileAdmitting('host', (id) => {
+        sent = id
+      })
       await journal.write({
         kind: 'submission',
         input: {
@@ -255,9 +260,11 @@ it.each([
       })
       expect(await journal.reads.usageLimitSweepCut()).toBeNull()
       if (replaced) {
-        await journal.write({
-          kind: 'handover',
-          input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
+        await journal.resolveDispatch({
+          clientMessageId,
+          state: 'pending',
+          fence,
+          turnScope: { kind: 'thread' }
         })
       }
       if (retry && scenario === 'limited') {
@@ -306,13 +313,10 @@ it.each([
     if (scenario === 'long' || scenario === 'short') {
       const reopened = await journal.reads.usageLimitSweepCut()
       expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
-      let sent = ''
-      whileAdmitting('host', (id) => {
-        sent = id
-      })
       await host.usageLimitContinue.tick()
-      expect((await journal.reads.item(agentJournalSubmissionKey(sent)))?.body).toMatchObject({
-        blocks: body.blocks
+      await eventually(async () => {
+        const retry = await journal.reads.item(agentJournalSubmissionKey(sent))
+        expect(retry?.body).toMatchObject({ blocks: body.blocks })
       })
       return
     }

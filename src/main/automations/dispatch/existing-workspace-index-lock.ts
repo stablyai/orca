@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import type { Automation } from '#shared/automations/automation-definition'
 import {
@@ -17,6 +18,8 @@ import { automationRunPlaces, type AutomationRunPlace } from './automation-run-p
 
 // Covers the shared lock wait (up to 1 s) and a slow disk; past it the run launches unchecked.
 const INDEX_LOCK_CHECK_LIMIT_MS = 3_000
+// Git writes the lock in seconds; one this old was left by a killed Git, and waiting never clears it.
+const ABANDONED_INDEX_LOCK_MS = 10 * 60_000
 
 async function indexLockPersists({
   path: folder,
@@ -28,7 +31,8 @@ async function indexLockPersists({
     return false
   }
   const lockPath = path.join(checkout.gitDir, 'index.lock')
-  if (!(await pathExists(lockPath))) {
+  const lock = await stat(lockPath).catch(() => null)
+  if (!lock || Date.now() - lock.mtimeMs > ABANDONED_INDEX_LOCK_MS) {
     return false
   }
   await waitForIndexLockRelease(checkout.worktreeRoot, { wslDistro })

@@ -21,13 +21,24 @@ function caller(scope: PluginHostCallScope): number {
   return scope.callerWebContentsId
 }
 
-export async function createPluginWindowActions(call: PluginDesktopCall, store: Store) {
-  const [{ setPluginHostRendererRequest }, { pluginHostWindowKey }, { pluginViewReplySchema }] =
-    await Promise.all([
-      import('../plugins/view/plugin-host-renderer-actions'),
-      import('../plugins/view/plugin-host-window-key'),
-      import('../plugins/view/plugin-view-reply-schema')
-    ])
+export async function createPluginWindowActions(
+  call: PluginDesktopCall,
+  store: Store,
+  userDataPath: string
+) {
+  const [
+    { setPluginHostRendererRequest },
+    { pluginHostWindowKey },
+    { pluginViewReplySchema },
+    { createDesktopPluginWslHosts },
+    { setPluginWslHosts }
+  ] = await Promise.all([
+    import('../plugins/view/plugin-host-renderer-actions'),
+    import('../plugins/view/plugin-host-window-key'),
+    import('../plugins/view/plugin-view-reply-schema'),
+    import('../plugins/runtime/plugin-desktop-wsl-hosts'),
+    import('../plugins/workers/host-api/plugin-wsl-hosts')
+  ])
   async function ask(action: PluginWindowAction, scope: PluginHostCallScope) {
     scope.assertActive()
     const reply = await call(action, scope.signal)
@@ -39,6 +50,7 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
         message: z.string(),
         retryAfterMs: z.number().optional()
       })
+      .strict()
       .safeParse(reply)
     if (failure.success) {
       const { code, message, retryAfterMs } = failure.data
@@ -98,15 +110,14 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
   ) => {
     registerRollback(() => setPluginHostRendererRequest(null))
     registerRollback(() => setPluginViewForRpc(null))
+    registerRollback(() => setPluginWslHosts(null))
+    setPluginWslHosts(createDesktopPluginWslHosts(userDataPath))
     setPluginViewForRpc(async () =>
       (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
     )
     setPluginHostRendererRequest(async (body, pluginKey, scope) => {
       const key = pluginHostWindowKey(runtime, body)
-      scope.assertActive()
-      const reply = await call({ kind: 'view', pluginKey, key, body }, scope.signal)
-      scope.assertActive()
-      return pluginViewReplySchema.parse(reply)
+      return pluginViewReplySchema.parse(await ask({ kind: 'view', pluginKey, key, body }, scope))
     })
   }
   return { frames, bindHostViews }

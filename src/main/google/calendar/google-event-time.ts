@@ -7,7 +7,7 @@ import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 /** An event's length when only its start is given. */
 export const DEFAULT_EVENT_MINUTES = 30
 
-type EventTime = { kind: 'day'; date: string } | { kind: 'time'; ms: number }
+export type EventTime = { kind: 'day'; date: string } | { kind: 'time'; ms: number }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 

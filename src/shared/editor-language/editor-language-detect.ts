@@ -127,7 +127,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.ps1': 'powershell',
   '.yaml': 'yaml',
   '.yml': 'yaml',
-  '.toml': 'ini',
+  '.toml': 'toml',
   '.ini': 'ini',
   '.cfg': 'ini',
   '.conf': 'ini',
@@ -155,6 +155,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.erl': 'erlang',
   '.hrl': 'erlang',
   '.hs': 'haskell',
+  // Monaco lists .ml and .mli under F#, whose // comments are not valid OCaml.
+  '.ml': 'ocaml',
+  '.mli': 'ocaml',
   '.clj': 'clojure',
   // Why: Monaco registers Solidity under the id 'sol'; 'solidity' is only an alias.
   '.sol': 'sol',
@@ -175,9 +178,19 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
-  '.tsv': 'tsv'
+  '.tsv': 'tsv',
+  // Ignore files with # comments, shown like .gitignore; also web.dockerignore and the like.
+  '.dockerignore': 'ini',
+  '.containerignore': 'ini',
+  '.npmignore': 'ini',
+  '.prettierignore': 'ini',
+  '.eslintignore': 'ini',
+  '.stylelintignore': 'ini',
+  '.helmignore': 'ini',
+  '.gcloudignore': 'ini',
+  '.vscodeignore': 'ini'
 }
 
 const FILENAME_TO_LANGUAGE: Record<string, string> = {
@@ -197,11 +210,11 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Appfile: 'ruby',
   'pubspec.lock': 'yaml',
   'Podfile.lock': 'yaml',
-  // Package files that are TOML (shown as ini, like .toml) or JSON under another name.
-  'Cargo.lock': 'ini',
-  'poetry.lock': 'ini',
-  'uv.lock': 'ini',
-  Pipfile: 'ini',
+  // Package files that are TOML or JSON under another name.
+  'Cargo.lock': 'toml',
+  'poetry.lock': 'toml',
+  'uv.lock': 'toml',
+  Pipfile: 'toml',
   'Pipfile.lock': 'json',
   'composer.lock': 'json',
   'deno.lock': 'json',
@@ -293,12 +306,8 @@ export function detectLanguage(filePath: string, content?: string): string {
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerFilename.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    // Build variants like Dockerfile.dev; *.dockerignore/*.containerignore are ignore files.
-    (/^(docker|container)file\./.test(lowerFilename) &&
-    ext !== '.dockerignore' &&
-    ext !== '.containerignore'
-      ? 'dockerfile'
-      : undefined) ??
+    // Build variants like Dockerfile.dev.
+    (/^(docker|container)file\./.test(lowerFilename) ? 'dockerfile' : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {

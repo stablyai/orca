@@ -1,5 +1,9 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
-import { createAgyHarness, tracked } from './automatic-antigravity-account-switch.test-support'
+import {
+  createAgyHarness,
+  root,
+  tracked
+} from './automatic-antigravity-account-switch.test-support'
 import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -34,8 +38,20 @@ import {
   DESTINATION,
   RESET,
   SOURCE,
+  switchDuringShellRefresh,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
+
+it.each([
+  ['/bin', 'b', [], 0],
+  ['/other', 'a', ['person_or_newer_work'], 1]
+] as const)(
+  'checks a shell refresh during selection with PATH %s',
+  async (path, selected, stops, delta) => {
+    const result = await switchDuringShellRefresh(root, path)
+    expect(result).toEqual({ selected, stops, delta })
+  }
+)
 
 const MODEL = 'gemini-4-neon-high'
 it('moves past a spent selection without charging it for the late chat', async () => {
@@ -44,6 +60,21 @@ it('moves past a spent selection without charging it for the late chat', async (
   await h.runSwitch([{ ...cut, spentHost: () => true }])
   expect(h.vault().selectedAccountId).toBe('c')
   expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+})
+
+it.each([
+  ['takes the unread account before one read full before its login was renewed', false, 'c'],
+  ['still tries the first one when every old reading was full', true, 'b']
+] as const)('%s', async (_, cFull, selected) => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  for (const id of cFull ? ['b', 'c'] : ['b']) {
+    await saveAgyReading(h, id, agyReading(NOW - 1, 0, 100, NOW + HOUR, NOW + 6 * DAY))
+  }
+  const now = NOW + 2 * HOUR
+  const cut = await h.makeCut(THREAD, 'a', MODEL, NOW + 5 * DAY)
+  cut.cut.turnEndedAt = now - 1
+  await h.runSwitch([cut], now)
+  expect(h.vault().selectedAccountId).toBe(selected)
 })
 
 type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
