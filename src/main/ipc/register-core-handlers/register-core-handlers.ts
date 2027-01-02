@@ -50,8 +50,10 @@ import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
-import { isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
+import { registerDictationScreenAwakeHandler } from '../dictation-screen-awake'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
 import { registerDesktopOrcaProfileHandlers } from '../profiles/orca-profiles'
@@ -61,6 +63,7 @@ import { tagAgentStatusSnapshotForSender } from '../runtime-client/backend-core-
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
+import { isHostWindowDocument } from '../runtime-environments/host-window-document'
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
@@ -141,7 +144,20 @@ export async function registerCoreHandlers({
         }
       }
     })
-    registerBunAotRuntimeHandlers(store)
+    registerBunAotRuntimeHandlers(
+      store,
+      {
+        handle(channel, handler) {
+          ipcMain.handle(channel, (event) => {
+            if (!isFullTrustUIRenderer(event.sender)) {
+              throw new Error('Unauthorized renderer')
+            }
+            return handler(event)
+          })
+        }
+      },
+      sendToAllFullWindows
+    )
     registerWslDistroUnregisteredHandler(ipcMain)
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
@@ -279,15 +295,24 @@ export async function registerCoreHandlers({
         runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
-      const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
-        await Promise.all([
-          import('../wsl/wsl-move-driver-wiring'),
-          import('../wsl/lazy-wsl-drive-project-handlers')
-        ])
-      registerWslMoveWiring(store, runtime, {
-        list: () => lifecycleOptions.getPairedDevices?.() ?? null,
-        settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
-      })
+      const [
+        { registerWslMoveWiring },
+        { wslMoveMainPorts },
+        { registerLazyWslDriveProjectHandlers }
+      ] = await Promise.all([
+        import('../wsl/wsl-move-driver-wiring'),
+        import('../wsl/wsl-move-main-ports'),
+        import('../wsl/lazy-wsl-drive-project-handlers')
+      ])
+      registerWslMoveWiring(
+        store,
+        runtime,
+        {
+          list: () => lifecycleOptions.getPairedDevices?.() ?? null,
+          settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
+        },
+        wslMoveMainPorts()
+      )
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
@@ -315,6 +340,7 @@ export async function registerCoreHandlers({
     registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
+      isHostWindowDocument,
       localChatAttachmentStore: async () => {
         const [
           { ensureStructuredAgentSessionHostUnlessRefused },
@@ -331,6 +357,7 @@ export async function registerCoreHandlers({
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
+    registerDictationScreenAwakeHandler()
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

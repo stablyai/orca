@@ -3,10 +3,11 @@ import {
   retainBrowserMemoryPageForAgent,
   waitForBrowserPageReady
 } from '../../../browser/guest-lifecycle/browser-page-memory'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import { BrowserError } from '../../../browser/browser-error'
+import { browserSignInOrigin } from '../../../browser/guest-lifecycle/prompts/browser-http-auth-credentials'
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { liveBrowserGuest } from '../../../browser/guest-lifecycle/live-browser-guest'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
@@ -23,7 +24,7 @@ import {
   waitForWorktreeTabRegistration
 } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { whenBrowserMainWindowReady } from '../../../browser/guest-lifecycle/browser-main-window-readiness'
-import type { BrowserSnapshotResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserSnapshotResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserCommandTargetParams,
   BrowserAnswerAdmission,
@@ -69,7 +70,7 @@ export class RuntimeBrowserCommandTargets {
       params: BrowserCommandTargetParams,
       admitAnswer?: BrowserAnswerAdmission
     ) => Promise<T>,
-    mode: 'ordinary' | 'recover' | 'answer' = 'ordinary',
+    mode: 'ordinary' | 'recover' | 'replace' | 'sign-in' | 'answer' = 'ordinary',
     signal?: AbortSignal
   ): Promise<T> {
     let release = params.page ? claimBrowserMemoryPage(params.page, 'operation') : null
@@ -129,7 +130,11 @@ export class RuntimeBrowserCommandTargets {
       )
       const target = this.resolveBrowserPageWebContents(worktreeId, browserPageId)
       retainBrowserMemoryPageForAgent(browserPageId)
-      await until(waitForBrowserPageReady(browserPageId, target.webContents, mode === 'recover'))
+      if (mode !== 'sign-in') {
+        await until(waitForBrowserPageReady(browserPageId, target.webContents, mode))
+      } else if (!browserSignInOrigin(target.webContents, browserManager)) {
+        await until(waitForBrowserPageReady(browserPageId, target.webContents))
+      }
       throwIfAdmissionAborted(signal)
       return await execute(effectiveParams)
     } finally {

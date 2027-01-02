@@ -1,8 +1,5 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  authorityKey,
-  type HostAuthority
-} from '../../../../../shared/execution-host/host-authority'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { authorityKey, type HostAuthority } from '#shared/execution-host/host-authority'
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   getEnvironmentSshStateGeneration,
@@ -27,7 +24,7 @@ import {
 
 type OperationRouteState = Parameters<typeof resolveWorktreeOperationRoute>[0]
 
-export type WorktreeOperationGenerationGuard = {
+type WorktreeOperationGenerationGuard = {
   /** `provenRuntimeId`: the runtime this operation's own call proved; a move to it is held to. */
   assertCurrent: (provenRuntimeId?: string) => WorktreeOperationRoute
 }
@@ -110,7 +107,7 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
   return snapshot.route
 }
 
-export type WorktreeOperationMachineContinuity = {
+type WorktreeOperationMachineContinuity = {
   registered: boolean
   isProven: () => boolean
 }

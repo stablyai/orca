@@ -242,6 +242,33 @@ export const markerRowBeforeAfter = defineFixture({
   )
 })
 
+export const markerRowPaused = defineFixture({
+  width: 300,
+  setup: () => {
+    stubDesktopOwnershipBridge()
+    setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+    publishBotGroups([])
+    publishBots([layoutOwner], { threadReplies: false, webhooks: undefined })
+    installPoppedOutOwnership()
+  },
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="flex w-[276px] flex-col gap-0.5 bg-worktree-sidebar py-1 pr-1.5 text-worktree-sidebar-foreground">
+        {[false, true].map((paused) => (
+          <BotRow
+            key={String(paused)}
+            bot={{ ...layoutOwner, paused }}
+            home={makeHome(layoutOwner)}
+            isActive={false}
+            windowMarkerKey={POPPED_OUT_WINDOW_KEY}
+            onOpen={() => {}}
+          />
+        ))}
+      </div>
+    </ConfirmationDialogProvider>
+  )
+})
+
 function contextMenuFixture(poppedOut: boolean) {
   return defineFixture({
     width: 340,

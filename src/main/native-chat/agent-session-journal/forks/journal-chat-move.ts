@@ -160,6 +160,7 @@ export function applyChatMove(
     move: {
       ...identity,
       label: command.label,
+      cut: command.cut,
       state: 'locked',
       minimumNextFence: raw.lease.minimumNextFence
     },

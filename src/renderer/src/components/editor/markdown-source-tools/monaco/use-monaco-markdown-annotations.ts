@@ -3,7 +3,7 @@ import {
   diffCommentOwnerKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   useDiffCommentView,
@@ -21,7 +21,7 @@ import {
   type SetStateAction
 } from 'react'
 import type { editor } from 'monaco-editor'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -43,6 +43,7 @@ import {
 } from './monaco-markdown-selection-annotation'
 import { findNearestQuotedLines } from './nearest-quoted-lines'
 import { appStoreActions } from '@/store/actions'
+import { useNoteBoxInUseRef } from '@/components/diff-comments/use-note-box-in-use'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
@@ -50,6 +51,8 @@ export type MarkdownCommentPopoverState = Omit<
 > & {
   selectedText?: string
   body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
   onBodyChange?: (body: string) => void
 }
 
@@ -68,6 +71,7 @@ function useMarkdownCommentTarget(
   const [popover, show, ownerRef] = target
   const bodyRef = useRef('')
   const savingRef = useRef(0)
+  const inUseRef = useNoteBoxInUseRef(editorContainerRef)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
   const startLine = popover?.startLine ?? popover?.lineNumber
   useEffect(() => {
@@ -76,7 +80,12 @@ function useMarkdownCommentTarget(
   const keepNote = useEffectEvent(() => {
     const captured = ownerRef.current
     if (popover && captured && !savingRef.current && bodyRef.current.trim()) {
-      const draft = { ...popover, owner: captured, body: bodyRef.current }
+      const draft = {
+        ...popover,
+        owner: captured,
+        body: bodyRef.current,
+        inUse: inUseRef.current
+      }
       keptNotes.set(noteKey(viewStateKey, captured), draft)
     }
   })
@@ -108,7 +117,7 @@ function useMarkdownCommentTarget(
   return { target, bodyRef, savingRef }
 }
 
-export type MonacoMarkdownAnnotations = {
+type MonacoMarkdownAnnotations = {
   shouldShowMarkdownAnnotations: boolean
   shouldShowMarkdownAnnotationsRef: MutableRefObject<boolean>
   commentPopover: MarkdownCommentPopoverState | null

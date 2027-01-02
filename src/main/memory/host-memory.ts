@@ -3,11 +3,8 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import type {
-  HostAvailableMemorySource,
-  HostMemory
-} from '../../shared/diagnostics/process-stats-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { HostAvailableMemorySource, HostMemory } from '#shared/diagnostics/process-stats-types'
 
 const MEMORY_PRESSURE_TIMEOUT_MS = 1_000
 const MEMORY_PRESSURE_MAX_BUFFER = 64 * 1024
@@ -59,7 +56,7 @@ async function readHostMemory(): Promise<{
   }
 }
 
-export function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
+function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
   const match = /System-wide memory free percentage:\s*(\d+)%/.exec(stdout)
   const percentage = Number.parseInt(match?.[1] ?? '', 10)
   if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100 || total <= 0) {

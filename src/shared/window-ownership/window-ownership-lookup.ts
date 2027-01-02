@@ -101,7 +101,7 @@ export function ownerWindowKeyOfWorkspaceIdentity(
   return lookup.snapshot.ownerByWorkspace[identity] ?? MAIN_WINDOW_KEY
 }
 
-function ownerWindowKeyOfProjectIdentity(
+export function ownerWindowKeyOfProjectIdentity(
   lookup: WindowOwnershipLookup,
   hostId: ExecutionHostId,
   repoId: string

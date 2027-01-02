@@ -70,8 +70,10 @@ export function boundWorkerChildOutputAfterExit(
       }, EXIT_DRAIN_QUIET_MS)
     }
     const deadline = setTimeout(() => {
-      // Another launch may have blocked this thread past the deadline; poll once for an EOF it held back.
-      finalClose = setImmediate(closeOutput)
+      // Other work may have blocked this thread past the deadline; poll once for held-back data and once for its EOF.
+      finalClose = setImmediate(() => {
+        finalClose = setImmediate(closeOutput)
+      })
     }, EXIT_DRAIN_MAX_MS)
     for (const stream of streams) {
       stream?.on('data', arm)

@@ -4,19 +4,38 @@ type Rect = { x: number; y: number; width: number; height: number }
 type Size = { width: number; height: number }
 
 /** Chrome's action popup limits. */
-export const BROWSER_EXTENSION_POPUP_MIN: Size = { width: 25, height: 25 }
+const BROWSER_EXTENSION_POPUP_MIN: Size = { width: 25, height: 25 }
 export const BROWSER_EXTENSION_POPUP_MAX: Size = { width: 800, height: 600 }
 const ANCHOR_GAP_PX = 2
+/** Without it a page as tall as its window (100vh) grows by a pixel on every measurement. */
+const ZOOM_ROUNDING_ERROR_PX = 0.01
 
-export function clampBrowserExtensionPopupSize(size: Size): Size {
-  const clamp = (value: number, min: number, max: number): number =>
-    Math.round(Math.min(max, Math.max(min, Number.isFinite(value) ? value : min)))
+/**
+ * The window size that shows a page of `pageSize` CSS pixels at `zoomFactor`. Chrome's maximum
+ * grows with the zoom, so a page that fits at 100% still fits, but never past the work area.
+ */
+export function browserExtensionPopupWindowSize(
+  pageSize: Size,
+  zoomFactor: number,
+  workArea: Size
+): Size {
+  const maxScale = Math.max(1, zoomFactor)
+  const fit = (cssPx: number, min: number, max: number, available: number): number => {
+    const length = Math.min(max * maxScale, Math.max(min, cssPx * zoomFactor))
+    return Math.min(available, Math.ceil(length - ZOOM_ROUNDING_ERROR_PX))
+  }
   return {
-    width: clamp(size.width, BROWSER_EXTENSION_POPUP_MIN.width, BROWSER_EXTENSION_POPUP_MAX.width),
-    height: clamp(
-      size.height,
+    width: fit(
+      pageSize.width,
+      BROWSER_EXTENSION_POPUP_MIN.width,
+      BROWSER_EXTENSION_POPUP_MAX.width,
+      workArea.width
+    ),
+    height: fit(
+      pageSize.height,
       BROWSER_EXTENSION_POPUP_MIN.height,
-      BROWSER_EXTENSION_POPUP_MAX.height
+      BROWSER_EXTENSION_POPUP_MAX.height,
+      workArea.height
     )
   }
 }

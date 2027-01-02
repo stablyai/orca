@@ -107,7 +107,7 @@ export const PLUGIN_RESERVED_CONTRIBUTION_POINTS = {
   sidebarCards: 'sidebar cards'
 } as const
 
-export type PluginReservedContributionPoint = keyof typeof PLUGIN_RESERVED_CONTRIBUTION_POINTS
+type PluginReservedContributionPoint = keyof typeof PLUGIN_RESERVED_CONTRIBUTION_POINTS
 
 /** The intended shape of each reserved point. */
 export const PLUGIN_PLANNED_CONTRIBUTION_POINTS: Readonly<
@@ -158,7 +158,7 @@ export const pluginContributesFields = {
   panels: contributionList(
     pluginPanelContributionSchema,
     PLUGIN_PANEL_LIMIT,
-    'Sidebar panels.',
+    'Sidebar panels and full pages.',
     V1
   ),
   commands: contributionList(

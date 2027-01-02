@@ -30,7 +30,7 @@ function windowsRoamingConfigPaths(): string[] {
     : []
 }
 
-export function getGhosttyConfigPaths(): string[] {
+function getGhosttyConfigPaths(): string[] {
   const home = homedir()
   const plat = platform()
 

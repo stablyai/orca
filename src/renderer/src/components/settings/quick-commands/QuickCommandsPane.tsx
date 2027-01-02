@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { getTerminalQuickCommandScope } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { getTerminalQuickCommandScope } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { TerminalQuickCommandDialog } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
-import { searchTerminalQuickCommands } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-search'
+import { searchTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-command-search'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '../../../store/index'
@@ -20,16 +20,16 @@ import { QuickCommandsToolbar } from './QuickCommandsToolbar'
 import { QUICK_COMMANDS_SETTINGS_TARGET_ID } from './quick-commands-search'
 import { GLOBAL_SCOPE_KEY } from './QuickCommandsScopeFilter'
 import {
-  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getTerminalQuickCommandHostOptions,
   shouldShowTerminalQuickCommandHostOwnership
 } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { appStoreActions } from '@/store/actions'
+import { getQuickCommandScopeRepos } from '@/lib/terminal/quick-commands/quick-command-scope-repos'
 
 type QuickCommandsPaneProps = {
   settings: GlobalSettings
@@ -58,7 +58,7 @@ export function shouldOpenQuickCommandAddIntent(
   return Boolean(addCommandIntentSignal && consumedAddIntentSignal !== addCommandIntentSignal)
 }
 
-export function getAvailableQuickCommandHostId(
+function getAvailableQuickCommandHostId(
   selectedHostId: ExecutionHostId,
   hostOptions: readonly { id: ExecutionHostId }[]
 ): ExecutionHostId {
@@ -80,7 +80,7 @@ function getQuickCommandHostPairingRevision(
     : undefined
 }
 
-export function shouldShowQuickCommandsRefreshError(
+function shouldShowQuickCommandsRefreshError(
   commandsAreCurrent: boolean,
   runtimeCommands: { error: string | null; ready: boolean } | undefined
 ): boolean {
@@ -151,11 +151,8 @@ export function QuickCommandsPane({
   }
 
   const hostRepos = useMemo(
-    () =>
-      selectedEnvironmentId
-        ? repos.filter((repo) => getRepoExecutionHostId(repo) === selectedHostId)
-        : repos,
-    [repos, selectedEnvironmentId, selectedHostId]
+    () => getQuickCommandScopeRepos(repos, selectedHostId),
+    [repos, selectedHostId]
   )
   const repoById = useMemo(() => new Map(hostRepos.map((repo) => [repo.id, repo])), [hostRepos])
 

@@ -7,11 +7,8 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { withFrontMatterAsCode } from '../markdown/mobile-markdown-front-matter'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { invalidAttachmentReply } from './mobile-chat-attachment-errors'
@@ -26,9 +23,9 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { triggerError } from '../../platform/haptics/haptics'
-import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
-import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
-import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/attachment-text-source'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { createAttachmentTextPreviewHook } from '#shared/attachment-text/use-attachment-text-preview'
+import type { AttachmentTextRead } from '#shared/attachment-text/attachment-text-source'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
@@ -373,7 +370,8 @@ export function MobileChatAttachmentDocumentPreview({
           trailing={
             canCopy ? (
               <NavBarButton
-                icon={copied ? Check : Copy}
+                icon={Copy}
+                swap={{ icon: Check, shown: copied }}
                 accessibilityLabel={copied ? copiedLabel : t('common.copy', 'Copy')}
                 onPress={copy}
               />

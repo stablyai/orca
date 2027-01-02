@@ -60,6 +60,15 @@ export function shouldSkipCodexResumePrep(args: {
   ) {
     return true
   }
+  return reattachesLivePty(args)
+}
+
+export function reattachesLivePty(
+  args: Pick<
+    Parameters<typeof shouldSkipCodexResumePrep>[0],
+    'reattachCandidate' | 'sessionId' | 'provider'
+  >
+): boolean | Promise<boolean> {
   if (!args.reattachCandidate || !args.sessionId) {
     return false
   }

@@ -1,6 +1,7 @@
+import type { AgentUsageLimits } from '../../runtime/agent-session/agent-usage-limits-contract'
 import type { EnrichedAgentHookEventPayload } from '../server/rows/status-row-types'
 import { toAgentStatusIpcPayload } from '../server/rows/status-ipc-payload'
-import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentAwakeStatus } from '../../power/agent-awake-status-lease'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
@@ -15,6 +16,7 @@ export type AgentStatusWindowPushRuntime = OwnerWindowAgentStatusRuntime & {
       PaneAgentsPart,
       'getAgentStatusOrchestrationContextForPaneKey' | 'getAgentStatusTerminalHandleForPaneKey'
     >
+    usageLimits: Pick<AgentUsageLimits, 'terminalUsageLimit'>
     launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'>
   }
 }
@@ -61,6 +63,7 @@ export function buildAgentStatusWindowPush(
   }
   const launchConfig = runtime?.parts.launches.getLaunchStatementForPaneKey(paneKey, {
     agentType: payload.agentType,
+    harness: payload.harness,
     launchToken: row.launchToken,
     providerSession: row.providerSession
   })
@@ -89,7 +92,7 @@ export function buildAgentStatusWindowPush(
     worktreeId,
     connectionId,
     statusEvent: {
-      ...base,
+      ...(runtime?.parts.usageLimits.terminalUsageLimit.withLimitSwitch(base) ?? base),
       ...(row.authorityRestartId &&
         row.isReplay !== true && { authorityRestartId: row.authorityRestartId }),
       ...(launchConfig !== undefined && { launchConfig }),

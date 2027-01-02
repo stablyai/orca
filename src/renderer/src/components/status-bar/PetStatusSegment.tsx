@@ -213,7 +213,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
           </DropdownMenuSubTrigger>
           {/* Portal the submenu out of the parent content’s scroll clipping. */}
           <DropdownMenuPortal>
-            <DropdownMenuSubContent className="min-w-[220px]">
+            <DropdownMenuSubContent scrollable className="min-w-[220px]">
               {BUNDLED_PETS.map((pet) => {
                 const selected = pet.id === petId
                 return (

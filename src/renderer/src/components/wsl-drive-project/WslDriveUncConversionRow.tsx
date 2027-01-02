@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
 import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
-import { useWslBridgeOfflineSubject } from '../wsl-move/use-wsl-bridge-offline-distro'
-import { wslBridgeOfflineProjectRepoIds } from '../wsl-move/wsl-bridge-offline'
+import { useWslBridgeOfflineSubject } from '../wsl-move/distro-offline/use-wsl-bridge-offline-distro'
+import { wslBridgeOfflineProjectRepoIds } from '../wsl-move/distro-offline/wsl-bridge-offline'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /**

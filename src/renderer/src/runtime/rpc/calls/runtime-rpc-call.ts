@@ -1,18 +1,18 @@
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type {
   RuntimeRpcResponse,
   RuntimeRpcSuccess
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   TypedCallRest,
   TypedReplyMethod,
   UntypedReplyMethod
 } from '#shared/rpc-contract/rpc-typed-call'
 import { gitWriteRpcResponseTimeoutMs } from '#shared/git/commands/git-write-rpc-timeout'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { withBrowserPaneUiRuntimeRpcSource } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 import { createRuntimeRpcAbortError } from './abortable-runtime-environment-call'
 import { callLocalRuntime } from './local-runtime-call'
 import { callRuntimeEnvironmentWithRevision } from './runtime-rpc-environment-call'
@@ -30,10 +30,10 @@ import {
   runtimeRequestGuard,
   type RuntimeRpcTarget
 } from '../environment-revisions/runtime-target-pairing'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
 import { invalidateRuntimeCompatibilityStatusIfStale } from '../compatibility/runtime-compatibility-cache'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   relistRelayedWslHostAfterRefusal,
   relistRelayedWslHostAfterWake
@@ -58,7 +58,8 @@ export type RuntimeRpcCallOptions = {
   expectedEnvironmentRuntimeId?: string
   /** Opt-in: refresh a stale cached compatibility status once when an explicit pin disagrees. */
   refreshStaleCompatibilityOnPinMismatch?: boolean
-  /** Pin the wire request and `beforeSend` to the runtime proved by compatibility admission. */
+  /** Pin the wire request and `beforeSend` to the runtime proved by compatibility admission.
+   *  Defaults to true with `paramsForStatus`. */
   pinCompatibilityRuntimeId?: boolean
   beforeSend?: (provenRuntimeId?: string) => void
   paramsForStatus?: (status: RuntimeStatus | null) => unknown
@@ -333,7 +334,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     : selectedParams
   const pinnedRuntimeId =
     options.expectedEnvironmentRuntimeId ??
-    (options.paramsForStatus || options.pinCompatibilityRuntimeId
+    ((options.pinCompatibilityRuntimeId ?? options.paramsForStatus)
       ? compatibilityStatus?.runtimeId
       : undefined)
   target[runtimeRequestGuard]?.assertCurrent()

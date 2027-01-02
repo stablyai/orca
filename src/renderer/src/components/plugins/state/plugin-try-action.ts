@@ -29,7 +29,7 @@ function fromSettingsToWorkspace(act: () => void): void {
 }
 
 /** The first file extension a plugin's grammars declare, which a blank file can show off. */
-export function firstSyntaxExtension(
+function firstSyntaxExtension(
   syntaxes: readonly { extensions: readonly string[] }[]
 ): string | null {
   return syntaxes.find((syntax) => syntax.extensions.length > 0)?.extensions[0] ?? null
@@ -115,7 +115,9 @@ export function pluginTryAction(
   if (contributes.panels.length > 0) {
     return () => {
       const panel = livePlugins(pluginKey)[0]?.panels[0]
-      if (panel) {
+      if (panel?.placement === 'page') {
+        openPluginPanelFromSettings(panel)
+      } else if (panel) {
         fromSettingsToWorkspace(() => openPluginPanelFromSettings(panel))
       }
     }

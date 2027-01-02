@@ -179,7 +179,13 @@ it('preserves a pending send, interrupted turn, waiting card and CI delivery unt
   const view = store.getConversation()
   const { session } = await openStructuredAgentSessionConversationJournal(deps, {
     ...view,
-    chatMove: { state: 'locked', label: 'studio-server' }
+    chatMove: {
+      state: 'locked',
+      label: 'studio-server',
+      workspaceId: 'repo::/work',
+      installationId: 'studio',
+      sessionId: 'arrived'
+    }
   })
   try {
     expect(session.journal.cursor()).toEqual(before)

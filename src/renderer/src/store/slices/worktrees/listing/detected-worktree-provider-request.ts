@@ -1,22 +1,22 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../../../runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getEnvironmentSshStateGeneration } from '../../ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '../../runtime-status/runtime-status-connection-generation'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   BackgroundRuntimeRefreshOptions,
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
-import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
+import { isWorktreeScanFailureKind } from '#shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
 export function detectedWorktreeTarget(executionHostId: ExecutionHostId): RuntimeClientTarget {
@@ -80,7 +80,7 @@ export function isDetectedWorktreeListResult(value: unknown): value is DetectedW
   )
 }
 
-export function rejectedDetectedWorktreeProviderResult(
+function rejectedDetectedWorktreeProviderResult(
   request: ListDetectedWorktreesArgs
 ): HostQualifiedDetectedWorktreeResult {
   return {

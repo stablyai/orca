@@ -3,18 +3,18 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
+import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '#shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
   type PairingCreateOfferParams,
   type PairingCreateOfferResult
-} from '../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+} from '#shared/remote-runtime/pairing/pairing-create-offer-contract'
 import {
   PAIRING_LIST_DEVICES_METHOD,
   PAIRING_REVOKE_DEVICE_METHOD,
   type PairingListDevicesResult
-} from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+} from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(
@@ -40,7 +40,7 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
     if (offer.qr) {
       lines.push(offer.qr.trimEnd(), '')
     }
-    lines.push('Scan with Orca Mobile (Pair), or paste this link:', offer.pairingUrl)
+    lines.push('Scan with Orca Mobile, or paste this link:', offer.pairingUrl)
   } else {
     lines.push(
       'Paste this link in Orca: Settings → Remote Orca Servers → Add Server.',

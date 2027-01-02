@@ -25,7 +25,7 @@ const LAUNCHER_MARKER = '# orca-appimage-stable-launcher'
 const LAUNCHER_WAIT_SECONDS = 5
 const LAUNCHER_MAX_BYTES = 16 * 1024
 
-export type AppImageLauncherEndpoint = 'live' | 'installed'
+type AppImageLauncherEndpoint = 'live' | 'installed'
 
 export function resolveAppImageStableLauncherPath(cacheRootPath: string): string {
   return join(resolve(cacheRootPath), LAUNCHER_DIRECTORY_NAME, LINUX_CLI_COMMAND_NAME)

@@ -14,21 +14,18 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
-import { wslDistroNotInstalled } from '@/components/wsl-move/wsl-bridge-offline'
+import { wslDistroNotInstalled } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { unsavedFilesLine } from './removal-unsaved-files'
 import { useRemovalLostTextLines } from './use-removal-lost-texts'
-import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
@@ -121,7 +118,8 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId: forgetResolutionHostId(resolution)
+    executionHostId: forgetResolutionHostId(resolution),
+    checkoutId: null
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.

@@ -6,14 +6,15 @@ import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/or
 import { wslHostNotAtFault } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { WSL_MOVE_WINDOW_UNAVAILABLE } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
-import { wslHostFailureReason } from '../../wsl/host-lifecycle/wsl-host-failure-reason'
-import { confirmedRunning } from '../../wsl/host-lifecycle/wsl-host-setup-distro-checks'
+import { wslHostFailureReason } from '../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
+import { confirmedRunning } from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-distro-checks'
 import {
   noteWslMoveOpenWork,
   noteWslUserMoveFailed,
   wslBridgeHeldThisRunOnly,
-  wslHostFailureHolds
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+  wslHostFailureHolds,
+  wslMoveChecksPassed
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import {
   wslMoveIsLeftToUser,
   wslMoveOpenWorkDetails,
@@ -26,13 +27,6 @@ const NEVER_HOLDS: ReadonlySet<string> = new Set([
   'wsl_move_finished_earlier_move',
   'wsl_move_scope_changed',
   'wsl_move_distro_unverified'
-])
-
-/** Always refused before anything ran, so a later check that passes ends these even after Move. */
-const CHECK_TELLS: ReadonlySet<string> = new Set([
-  'wsl_move_already_in_flight',
-  'wsl_move_host_unavailable',
-  'wsl_move_host_update_required'
 ])
 
 /** Passes by itself for a set-up, but Orca may never ask again after the user's own try. */
@@ -58,15 +52,18 @@ async function failed(distro: string, result: WslMovePreview | WslMoveResult): P
     : outcome.next === 'transient' && !outcome.excused && !NEVER_HOLDS.has(outcome.reason)
 }
 
-/** `started`: from Move, not from the dialog's check. */
+/**
+ * `started`: from Move, not from the dialog's check; only a finished move ends its hold, however
+ * early it was refused. `counts`: asked right before the hold is saved.
+ */
 export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
-  started: boolean
+  started: boolean,
+  counts: () => boolean | Promise<boolean> = () => true
 ): Promise<void> {
-  if (await failed(distro, result)) {
-    const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
-    await noteWslUserMoveFailed(distro, ran)
+  if ((await failed(distro, result)) && (await counts())) {
+    await noteWslUserMoveFailed(distro, started)
   }
 }
 
@@ -78,19 +75,23 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
   distro: string,
   started: boolean,
   run: () => Promise<T>,
-  stillWanted: () => boolean = () => true
+  stillWanted: () => boolean | Promise<boolean> = () => true
 ): Promise<T> {
+  const passed = wslMoveChecksPassed(distro)
+  // A newer check that passed ended what this check would hold for, never a move that failed since.
+  const counts = async (): Promise<boolean> =>
+    (await stillWanted()) && (started || wslMoveChecksPassed(distro) === passed)
   let result: T
   try {
     result = await run()
   } catch (error) {
-    if (stillWanted() && (await threwByItself(distro, error))) {
-      await noteWslUserMoveFailed(distro, false)
+    if ((await stillWanted()) && (await threwByItself(distro, error)) && (await counts())) {
+      await noteWslUserMoveFailed(distro, started)
     }
     throw error
   }
-  if (stillWanted()) {
-    await noteUserMoveResult(distro, result, started)
+  if (await stillWanted()) {
+    await noteUserMoveResult(distro, result, started, counts)
   }
   return result
 }
@@ -107,8 +108,17 @@ export function notingUsersPreview(preview: Ports['preview']): Ports['preview'] 
 
 export function notingUsersStart(start: Ports['start']): Ports['start'] {
   return (distro, stillWanted, fromPreview, initiator, prepare) => {
-    const run = () => start(distro, stillWanted, fromPreview, initiator, prepare)
-    return initiator === 'user' ? notingUserMove(distro, true, run) : run()
+    // Withdrawn while the window was asked; once it goes on, its failure counts whatever is chosen.
+    let goesOn = false
+    const mayGoOn = async (): Promise<boolean> => {
+      const wanted = await stillWanted()
+      goesOn ||= wanted
+      return wanted
+    }
+    const run = () => start(distro, mayGoOn, fromPreview, initiator, prepare)
+    return initiator === 'user'
+      ? notingUserMove(distro, true, run, () => goesOn || stillWanted())
+      : run()
   }
 }
 

@@ -1,5 +1,5 @@
-import { NATIVE_CHAT_APPROVAL_COPY as COPY } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
-import type { NativeChatApprovalJournalSay } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { NATIVE_CHAT_APPROVAL_COPY as COPY } from '#shared/native-chat/input/native-chat-interactive-prompt'
+import type { NativeChatApprovalJournalSay } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The phone's words for the approval copy Orca writes into a chat's journal. */

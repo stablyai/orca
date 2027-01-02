@@ -34,7 +34,7 @@ const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
 
 /** "Looked 4:12 PM" today, "Looked yesterday 4:12 PM", then "Looked Oct 29". */
-export function lookedText(at: number, now = Date.now()): string {
+function lookedText(at: number, now = Date.now()): string {
   const day = lookedDay(at, now)
   if (day === 'earlier') {
     return translate('bots.upNext.looked', 'Looked {{time}}', {
@@ -47,22 +47,24 @@ export function lookedText(at: number, now = Date.now()): string {
     : translate('bots.upNext.lookedYesterday', 'Looked yesterday {{time}}', { time })
 }
 
-/** Looking from the click on, before the host's next Activity says the look is running. */
+/** Looking from the click on, before the host's next Activity says the look is running. A teammate's
+ *  Activity never says, so for them only until the host answers the click. */
 export function useLooking(
   bot: Bot,
-  state: UpNextState
+  state: UpNextState | undefined
 ): { looking: boolean; lookNowClicked: () => void } {
   const [askedAt, setAskedAt] = useState<number | null>(null)
-  if (askedAt !== null && state.running) {
+  if (askedAt !== null && state?.running) {
     setAskedAt(null)
   }
-  const starting = askedAt !== null && !state.running && (state.lastLookedAt ?? 0) < askedAt
+  const running = state?.running === true
+  const starting = askedAt !== null && !running && (state?.lastLookedAt ?? 0) < askedAt
   return {
-    looking: state.running || starting,
+    looking: running || starting,
     lookNowClicked: () => {
       setAskedAt(Date.now())
       void lookNow(bot).then((started) => {
-        if (!started) {
+        if (!started || !state) {
           setAskedAt(null)
         }
       })

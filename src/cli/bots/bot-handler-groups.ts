@@ -25,6 +25,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-set.js')).BOT_SET_HANDLERS
   },
   {
+    name: 'bot-change',
+    keys: ['bot change'],
+    load: async () => (await import('./bot-change.js')).BOT_CHANGE_HANDLERS
+  },
+  {
     name: 'bot-look-around',
     keys: ['bot suggest', 'bot look-around set'],
     load: async () => (await import('./bot-look-around.js')).BOT_LOOK_AROUND_HANDLERS
@@ -191,6 +196,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'lark post',
       'lark attach',
       'lark react',
+      'lark pin',
       'lark edit',
       'lark delete'
     ],
@@ -198,7 +204,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   },
   {
     name: 'telegram',
-    keys: ['telegram find', 'telegram read', 'telegram post'],
+    keys: ['telegram find', 'telegram read', 'telegram post', 'telegram attach'],
     load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
   },
   {

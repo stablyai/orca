@@ -8,9 +8,9 @@ import type {
   GmailModifyView,
   GmailSendView,
   GmailTrashDraftView
-} from '../../shared/google/google-write-types'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
+} from '#shared/google/google-write-types'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { accountFlag, calendarClock, eventLine } from './google-read-format'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** The mail's subject and people, as Google holds them, fenced. */
@@ -91,6 +91,7 @@ export function formatGmailModify(
 const ANSWERED = { accepted: 'Accepted', declined: 'Declined', tentative: 'Answered maybe to' }
 
 export function formatCalendarWrite(view: CalendarWriteView): string {
+  const clock = calendarClock(view)
   const scope = view.series ? ' (every occurrence)' : ''
   const head =
     view.action === 'responded' && view.response
@@ -101,12 +102,12 @@ export function formatCalendarWrite(view: CalendarWriteView): string {
           : `Took off ${view.calendar.id}${scope}:`
         : `${view.action === 'created' ? 'Created' : 'Updated'}${scope} on ${view.calendar.id} for ${view.account}:`
   return [
-    formatNow(view.now, view.timeZone),
+    clock.nowLine,
     head,
     untrustedContent(
       'the event as its organizer wrote it',
       [
-        eventLine(view.event, view.timeZone),
+        eventLine(view.event, clock),
         ...(view.notified.length > 0 ? [`Invites emailed to: ${view.notified.join(', ')}`] : [])
       ].join('\n')
     )
@@ -114,13 +115,14 @@ export function formatCalendarWrite(view: CalendarWriteView): string {
 }
 
 export function formatCalendarSuggest(view: CalendarSuggestView, serverFlag?: string): string {
+  const clock = calendarClock(view)
   const who = view.people.length > 0 ? `you and ${view.people.join(', ')}` : 'you'
   const unknown = view.unknown.map(
     (entry) => `Unknown: ${entry.email} (${inlineUntrusted(entry.reason)}); they may be busy.`
   )
   const head = [
-    formatNow(view.now, view.timeZone),
-    `Free ${view.durationMinutes} min for ${who}, weekdays ${view.hours.from}–${view.hours.to} ${view.timeZone}, ${formatWhen(Date.parse(view.from), view.timeZone)} – ${formatWhen(Date.parse(view.to), view.timeZone)}:`
+    clock.nowLine,
+    `Free ${view.durationMinutes} min for ${who}, weekdays ${view.hours.from}–${view.hours.to} ${view.timeZone}, ${clock.window(view.from, view.to)}:`
   ]
   if (view.slots.length === 0) {
     return [
@@ -131,10 +133,7 @@ export function formatCalendarSuggest(view: CalendarSuggestView, serverFlag?: st
   }
   return [
     ...head,
-    ...view.slots.map((slot, index) => {
-      const end = formatWhen(Date.parse(slot.end), view.timeZone).split(' ').at(-1)
-      return `${index + 1}. ${formatWhen(Date.parse(slot.start), view.timeZone)}–${end}`
-    }),
+    ...view.slots.map((slot, index) => `${index + 1}. ${clock.range(slot.start, slot.end)}`),
     ...unknown,
     `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration ${view.durationMinutes}m${view.people.length ? ' --with …' : ''}${accountFlag(view.account, serverFlag)}`
   ].join('\n')

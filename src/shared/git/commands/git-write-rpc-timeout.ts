@@ -3,6 +3,8 @@
 export const GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS = 10 * 60_000
 
 export const GIT_NETWORK_RPC_METHODS: ReadonlySet<string> = new Set([
+  // The host polls GitHub for up to 3 minutes while a stacked pull request merges.
+  'github.mergePR',
   'git.fetch',
   'git.pull',
   'git.fastForward',
