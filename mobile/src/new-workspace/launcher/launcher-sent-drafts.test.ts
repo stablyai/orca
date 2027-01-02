@@ -166,15 +166,164 @@ it('brings a task back at once when the app was closed before the computer was a
 
 it('keeps a task typed on another screen when a start that outlived its launcher is answered', async () => {
   const app = await launchApp()
-  const { reserveLauncherStartId } = await import('./launcher-start-id')
+  const { launcherStartKey, reserveLauncherStartId, stopAwaitingLauncherStart } =
+    await import('./launcher-start-id')
   app.type('prompt', text.prompt)
   const { id } = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
   const sent = app.sendLauncherDraft(row, { ...text, note: '' })
   await sent.ask()
-  expect(saved()).toHaveProperty('start')
+  expect(saved()).not.toHaveProperty('start')
+  expect(store.get(launcherStartKey(row.key))).toHaveProperty('start')
   store.set(row.key, { ...Object(saved()), prompt: 'next task' })
+  stopAwaitingLauncherStart(id)
   await sent.finish({ spentStartId: id })
   expect(saved()).toEqual({ prompt: 'next task' })
+  expect(store.get(launcherStartKey(row.key))).toBeNull()
+})
+
+it('keeps a near-limit prompt and reuses its start id across app restart', async () => {
+  const { DEVICE_STORE_MAX_VALUE_LENGTH, encodeDeviceStoreValue } =
+    await import('../../device-store/device-store-value-codec')
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+  let state = 0x12345678
+  const nearLimitPrompt = Array.from({ length: 508_420 }, () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return alphabet[(state >>> 0) & 63]!
+  }).join('')
+  expect(encodeDeviceStoreValue({ prompt: nearLimitPrompt }).length).toBeLessThanOrEqual(
+    DEVICE_STORE_MAX_VALUE_LENGTH
+  )
+  expect(
+    encodeDeviceStoreValue({
+      prompt: nearLimitPrompt,
+      start: JSON.stringify({
+        id: 'op-1234567890-abcdef',
+        target: 'workspace',
+        textHash: '0123456789abcdef'
+      })
+    }).length
+  ).toBeGreaterThan(DEVICE_STORE_MAX_VALUE_LENGTH)
+
+  const app = await launchApp()
+  app.type('prompt', nearLimitPrompt)
+  await app.save()
+  expect(saved()).toEqual({ prompt: nearLimitPrompt })
+
+  const { launcherStartKey, reserveLauncherStartId } = await import('./launcher-start-id')
+  const startKey = launcherStartKey(row.key)
+  const first = await reserveLauncherStartId(row.key, 'workspace', nearLimitPrompt)
+  expect(first.again).toBe(false)
+  expect(saved()).toEqual({ prompt: nearLimitPrompt })
+  expect(store.get(startKey)).toHaveProperty('start')
+
+  // Reopen the app mid-start: both the near-limit prompt and the reserved start id survive.
+  await launchApp()
+  const { readDurableDraftFields } = await import('../../drafts/durable-draft-fields')
+  const { releaseLauncherStartId, reserveLauncherStartId: reserveAgain } =
+    await import('./launcher-start-id')
+  expect(readDurableDraftFields(row.key).prompt).toBe(nearLimitPrompt)
+  const second = await reserveAgain(row.key, 'workspace', nearLimitPrompt)
+  expect(second).toEqual({ id: first.id, again: true })
+
+  // Releasing a spent start clears the sibling row without touching the prompt row,
+  // unless the same id is still actively awaiting a reply.
+  await releaseLauncherStartId(row.key, first.id)
+  expect(store.get(startKey)).toHaveProperty('start')
+  const { stopAwaitingLauncherStart } = await import('./launcher-start-id')
+  stopAwaitingLauncherStart(first.id)
+  await releaseLauncherStartId(row.key, first.id)
+  expect(store.get(startKey)).toBeNull()
+  expect(saved()).toEqual({ prompt: nearLimitPrompt })
+
+  // A transient mount read failure on the sibling row does not block retry reuse or clear.
+  const third = await reserveAgain(row.key, 'workspace', nearLimitPrompt)
+  expect(third.again).toBe(false)
+  expect(store.get(startKey)).toHaveProperty('start')
+  await launchApp()
+  const draftsAfterFail = await import('../../drafts/durable-draft-fields')
+  storage.readable = false
+  try {
+    expect(await draftsAfterFail.loadDurableDraftFields(startKey, row.hostId)).toBe(false)
+  } finally {
+    storage.readable = true
+  }
+  const recovered = await import('./launcher-start-id')
+  expect(await recovered.reserveLauncherStartId(row.key, 'workspace', nearLimitPrompt)).toEqual({
+    id: third.id,
+    again: true
+  })
+  recovered.stopAwaitingLauncherStart(third.id)
+
+  // Clearing a prompt or sending another task after cold restart clears the sibling row even before it loaded.
+  const reopened = await launchApp()
+  reopened.type('prompt', '')
+  const restarted = await import('./launcher-start-id')
+  restarted.forgetClearedLauncherStart(row.key)
+  await restarted.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toBeNull()
+
+  const fourth = await restarted.reserveLauncherStartId(row.key, 'workspace', 'another task')
+  restarted.stopAwaitingLauncherStart(fourth.id)
+  expect(store.get(startKey)).toHaveProperty('start')
+  await launchApp()
+  const afterRestart = await import('./launcher-start-id')
+  afterRestart.forgetEarlierLauncherStart(row.key)
+  await afterRestart.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toBeNull()
+
+  // Legacy start saved inside the prompt row is migrated to the sibling row on reuse and flushed on release.
+  const { draftTextHash } = await import('../../drafts/durable-draft-rows')
+  const { structuredSessionOperationId } =
+    await import('../../session/native-chat/agent-session/structured-session-operation-id')
+  const legacyId = structuredSessionOperationId()
+  store.set(row.key, {
+    prompt: 'legacy task',
+    start: JSON.stringify({
+      id: legacyId,
+      target: 'workspace',
+      textHash: draftTextHash('legacy task')
+    })
+  })
+  await launchApp()
+  const migratedStart = await import('./launcher-start-id')
+  expect(await migratedStart.reserveLauncherStartId(row.key, 'workspace', 'legacy task')).toEqual({
+    id: legacyId,
+    again: true
+  })
+  expect(saved()).toEqual({ prompt: 'legacy task' })
+  expect(store.get(startKey)).toHaveProperty('start')
+  migratedStart.stopAwaitingLauncherStart(legacyId)
+  await migratedStart.releaseLauncherStartId(row.key, legacyId)
+  expect(saved()).toEqual({ prompt: 'legacy task' })
+  expect(store.get(startKey)).toBeNull()
+
+  // Clearing a prompt also clears a start id written by another screen after the sibling row loaded empty.
+  store.set(startKey, {
+    start: JSON.stringify({
+      id: structuredSessionOperationId(),
+      target: 'workspace',
+      textHash: draftTextHash('legacy task')
+    })
+  })
+  const draftsNow = await import('../../drafts/durable-draft-fields')
+  draftsNow.updateDurableDraftField(row.key, 'prompt', '', row.hostId)
+  migratedStart.forgetClearedLauncherStart(row.key)
+  await migratedStart.flushLauncherStart(row.key)
+  expect(store.get(startKey)).toBeNull()
+
+  // Reserving flushes pending debounced typing and stays intact across a concurrent release of an earlier id.
+  draftsNow.updateDurableDraftField(row.key, 'prompt', 'debounced edit', row.hostId)
+  const fifth = await migratedStart.reserveLauncherStartId(row.key, 'workspace', 'debounced edit')
+  expect(saved()).toEqual({ prompt: 'debounced edit' })
+  migratedStart.stopAwaitingLauncherStart(fifth.id)
+  const [, sixth] = await Promise.all([
+    migratedStart.releaseLauncherStartId(row.key, fifth.id),
+    migratedStart.reserveLauncherStartId(row.key, 'workspace', 'concurrent next')
+  ])
+  expect(sixth.again).toBe(false)
+  expect(JSON.parse(String(Object(store.get(startKey)).start))).toMatchObject({ id: sixth.id })
 })
 
 it('merges a failed send with newer saved text after an unreadable row recovers', async () => {
