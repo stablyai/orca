@@ -9,6 +9,7 @@ type KeyedTask = { url: string; identifier: string }
 export type BotTask =
   | ({ provider: 'github' } & NumberedTask)
   | ({ provider: 'gitlab'; kind: 'issue' | 'mr' } & NumberedTask)
+  | ({ provider: 'gitea'; kind: 'issue' | 'pr' } & NumberedTask)
   | ({ provider: 'linear' } & KeyedTask)
   | ({ provider: 'jira' } & KeyedTask)
 
@@ -19,8 +20,7 @@ export function botTaskAttachment(task: BotTask): WorkspaceAttachment {
   if ('identifier' in task) {
     return { provider: task.provider, type: 'issue', number: 0, identifier: task.identifier }
   }
-  const type =
-    task.provider === 'gitlab' ? task.kind : (parseGitHubIssueOrPRLink(task.url)?.type ?? 'issue')
+  const type = 'kind' in task ? task.kind : (parseGitHubIssueOrPRLink(task.url)?.type ?? 'issue')
   return { provider: task.provider, type, number: task.number }
 }
 

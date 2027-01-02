@@ -6543,7 +6543,8 @@
       "resolvedReviewThread": "Fil de revue résolu",
       "review": "Revue",
       "reviewThread": "Fil de revue",
-      "topLevelComment": "Commentaire principal"
+      "topLevelComment": "Commentaire principal",
+      "openInGitea": "Ouvrir dans Gitea"
     },
     "listState": {
       "loading": "Chargement des tâches…"
@@ -7023,6 +7024,9 @@
     "setUpGitHub": {
       "title": "Configurer GitHub sur {{computer}}",
       "steps": "Installez-y la GitHub CLI, puis exécutez gh auth login."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Impossible de charger les tâches Gitea"
     }
   },
   "terminal": {

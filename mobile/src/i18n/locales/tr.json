@@ -6628,7 +6628,8 @@
       "resolvedReviewThread": "Çözümlenmiş inceleme dizisi",
       "review": "İnceleme",
       "reviewThread": "İnceleme dizisi",
-      "topLevelComment": "Üst düzey yorum"
+      "topLevelComment": "Üst düzey yorum",
+      "openInGitea": "Gitea'da aç"
     },
     "listState": {
       "loading": "Görevler yükleniyor…"
@@ -6786,6 +6787,9 @@
     "setUpGitHub": {
       "title": "{{computer}} üzerinde GitHub’ı kurun",
       "steps": "GitHub CLI’yi oraya kurun, ardından gh auth login komutunu çalıştırın."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea görevleri yüklenemedi"
     }
   },
   "terminal": {

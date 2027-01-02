@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+import { readGiteaRepoTasks } from '../providers/gitea/mobile-gitea-task-source'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
 import {
@@ -11,9 +12,16 @@ import {
 import { throwLinearReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { GITHUB_REPO_CONCURRENCY, GITLAB_PER_PAGE, LINEAR_LIMIT } from './mobile-tasks-options'
 import type { GitLabWorkItem, RepoSummary } from '../mobile-tasks-provider-detail-types'
-import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../../../src/shared/linear/issue-attribute-filter'
-import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView, LinearFilter } from '../mobile-tasks-view-state-types'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '#shared/linear/issue-attribute-filter'
+import type { JiraIssueFilter } from '#shared/jira/jira-types'
+import type { GiteaWorkItemFilter } from '#shared/gitea/gitea-types'
+import type {
+  GiteaView,
+  GitLabFilter,
+  GitLabView,
+  LinearFilter
+} from '../mobile-tasks-view-state-types'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import {
   createGitLabTask,
@@ -45,6 +53,8 @@ export type TaskListReadInput = Pick<
   | 'selectedLinearWorkspaceId'
 > & {
   client: RpcClient
+  giteaFilter?: GiteaWorkItemFilter
+  giteaView?: GiteaView
   gitlabFilter?: GitLabFilter
   gitlabView?: GitLabView
   jiraFilter?: JiraIssueFilter
@@ -196,6 +206,19 @@ export async function readTaskListRows(
     )
     return githubPageSnapshot(page, repos.length)
   }
+  if (provider === 'gitea') {
+    const list = {
+      view: input.giteaView ?? 'all',
+      filter: input.giteaFilter ?? 'all',
+      query: appliedQuery.trim()
+    }
+    return readEachRepo(
+      repos,
+      live,
+      translate('tasks.taskListRead.giteaLoadFailed', 'Failed to load Gitea tasks'),
+      async (repo) => ({ items: await readGiteaRepoTasks(client, repo, list) })
+    )
+  }
   if (input.gitlabView === 'todos') {
     const repo = repos[0]!
     const reply = await gitlabTodoListRead.request(client, {
@@ -210,11 +233,11 @@ export async function readTaskListRows(
         .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
     }
   }
-  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
-    if (!live()) {
-      return { items: [] }
-    }
-    try {
+  return readEachRepo(
+    repos,
+    live,
+    translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks'),
+    async (repo) => {
       const reply = await gitlabWorkItemSearchRead.request(client, {
         repo: `id:${repo.id}`,
         state: input.gitlabFilter ?? 'opened',
@@ -235,15 +258,28 @@ export async function readTaskListRows(
           ? envelope.error.message
           : undefined
       return { items, error }
+    }
+  )
+}
+
+type ListedRepoTask = Extract<TaskItem, { provider: 'gitlab' | 'gitea' }>
+
+/** Reads every repo, newest first; fails only when every repo failed with no rows, else notes how many did. */
+async function readEachRepo(
+  repos: RepoSummary[],
+  live: () => boolean,
+  failedMessage: string,
+  readRepo: (repo: RepoSummary) => Promise<{ items: ListedRepoTask[]; error?: string }>
+): Promise<TaskListSnapshot> {
+  const results = await mapWithConcurrency(repos, GITHUB_REPO_CONCURRENCY, async (repo) => {
+    if (!live()) {
+      return { items: [] }
+    }
+    try {
+      return await readRepo(repo)
     } catch (err) {
-      console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
-      return {
-        items: [],
-        error:
-          err instanceof Error
-            ? err.message
-            : translate('tasks.listErrors.loadGitLabTasksFailed', 'Failed to load GitLab tasks')
-      }
+      console.warn('[mobile tasks] failed to fetch work items', repo.id, err)
+      return { items: [], error: err instanceof Error ? err.message : failedMessage }
     }
   })
   const unread = repos.flatMap<UnreadRepo>(({ id: repoId }, index) => {

@@ -6954,7 +6954,8 @@
       "resolvedReviewThread": "Закрытое обсуждение проверки",
       "review": "Проверка",
       "reviewThread": "Обсуждение проверки",
-      "topLevelComment": "Комментарий верхнего уровня"
+      "topLevelComment": "Комментарий верхнего уровня",
+      "openInGitea": "Открыть в Gitea"
     },
     "listState": {
       "loading": "Загрузка задач…"
@@ -7116,6 +7117,9 @@
     "setUpGitHub": {
       "title": "Настройте GitHub на {{computer}}",
       "steps": "Установите там GitHub CLI, затем выполните gh auth login."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Не удалось загрузить задачи Gitea"
     }
   },
   "terminal": {

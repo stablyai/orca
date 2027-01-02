@@ -10,6 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { readTaskDetailAhead } from '../item-detail/task-detail-read-ahead'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
 import { useListTouched } from './use-list-touched'
@@ -23,6 +24,7 @@ const entryKey = (entry: TaskListEntry) => entry.key
 type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
   tabLists: TaskTabLists
 }
 
@@ -159,6 +161,7 @@ function Tasks({ restarts = 0, ...props }: TasksListProps & Waiting) {
 function TaskRows({
   model,
   bottomBarHeight,
+  openWorkspaceCreate,
   tabLists,
   paused,
   listId
@@ -177,6 +180,7 @@ function TaskRows({
     githubTotalPages,
     handleGitHubPageChange,
     insets,
+    giteaItemDetailSupported,
     keptListPending,
     listsGitHub,
     loadMoreTaskStreams,
@@ -242,11 +246,16 @@ function TaskRows({
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
         void openExternalLink(item.source.targetUrl)
+      } else if (item.provider === 'gitea' && !giteaItemDetailSupported) {
+        // Older hosts have no Gitea detail read for phones.
+        if (taskUiReady) {
+          openWorkspaceCreate(item)
+        }
       } else {
         setActionItem(item)
       }
     },
-    [setActionItem]
+    [giteaItemDetailSupported, openWorkspaceCreate, setActionItem, taskUiReady]
   )
   const { client } = model
   const readItemAhead = useCallback(

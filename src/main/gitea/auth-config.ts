@@ -156,13 +156,10 @@ function giteaInstanceBasePath(pathname: string): string {
 }
 
 // Require a configured Gitea server URL (ORCA_GITEA_API_BASE_URL or Settings) matching both origin and base-path prefix so untrusted remotes cannot harvest ORCA_GITEA_TOKEN.
-export function giteaAuthHeadersForBaseUrl(
-  baseUrl: string,
-  config: GiteaAuthConfig
-): Record<string, string> {
+export function giteaTokenForBaseUrl(baseUrl: string, config: GiteaAuthConfig): string | null {
   // Node's fetch quotes a header value with a line break in its error, and that error is logged.
   if (!config.token || /[\r\n]/.test(config.token) || !config.apiBaseUrl) {
-    return {}
+    return null
   }
   try {
     const target = new URL(baseUrl)
@@ -174,7 +171,7 @@ export function giteaAuthHeadersForBaseUrl(
       target.password !== '' ||
       hasEncodedPathTraversal(target.pathname)
     ) {
-      return {}
+      return null
     }
     const configuredBase = giteaInstanceBasePath(configured.pathname)
     const targetBase = giteaInstanceBasePath(target.pathname)
@@ -182,8 +179,8 @@ export function giteaAuthHeadersForBaseUrl(
       configuredBase === '' ||
       targetBase === configuredBase ||
       targetBase.startsWith(`${configuredBase}/`)
-    return pathMatches ? { Authorization: `token ${config.token}` } : {}
+    return pathMatches ? config.token : null
   } catch {
-    return {}
+    return null
   }
 }

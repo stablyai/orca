@@ -15,6 +15,7 @@ import {
   LazyRuntimeGitLabMutationCommands,
   LazyRuntimeGitLabQueryCommands
 } from '../integrations/gitlab/lazy-runtime-gitlab-commands'
+import { LazyRuntimeGiteaCommands } from '../integrations/gitea/lazy-runtime-gitea-commands'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import {
   LazyRuntimeGitHubRepositoryQueryCommands,
@@ -33,12 +34,13 @@ type RuntimeReviewCommandHost = {
   getPRCache: () => HostPRCache | null
 }
 
-/** The GitHub and GitLab commands this host serves: reviews, issues, projects and their comments. */
+/** The GitHub, GitLab and Gitea commands this host serves: reviews, issues, projects and their comments. */
 export class RuntimeReviewCommands {
   readonly hostedReviews: LazyRuntimeHostedReviewCommands
   readonly gitHubRepositoryQueries: LazyRuntimeGitHubRepositoryQueryCommands
   readonly gitLabQueries: LazyRuntimeGitLabQueryCommands
   readonly gitLabMutations: LazyRuntimeGitLabMutationCommands
+  readonly gitea: LazyRuntimeGiteaCommands
   readonly gitHubReviewQueries: LazyRuntimeGitHubReviewQueryCommands
   readonly gitHubReviewMutations: LazyRuntimeGitHubReviewMutationCommands
   readonly gitHubIssueComments: LazyRuntimeGitHubIssueCommentCommands
@@ -78,6 +80,7 @@ export class RuntimeReviewCommands {
       }
     })
     this.gitLabMutations = new LazyRuntimeGitLabMutationCommands(repo)
+    this.gitea = new LazyRuntimeGiteaCommands(repo)
     this.gitHubReviewQueries = new LazyRuntimeGitHubReviewQueryCommands(repo)
     this.gitHubReviewMutations = new LazyRuntimeGitHubReviewMutationCommands(repo)
     this.gitHubIssueComments = new LazyRuntimeGitHubIssueCommentCommands({ ...repo, resolveTarget })

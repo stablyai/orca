@@ -6528,7 +6528,8 @@
       "resolvedReviewThread": "解決済みのレビュースレッド",
       "review": "レビュー",
       "reviewThread": "レビュースレッド",
-      "topLevelComment": "トップレベルコメント"
+      "topLevelComment": "トップレベルコメント",
+      "openInGitea": "Gitea で開く"
     },
     "listState": {
       "loading": "タスクを読み込み中…"
@@ -6851,6 +6852,9 @@
     "setUpGitHub": {
       "title": "{{computer}} で GitHub を設定",
       "steps": "そこに GitHub CLI をインストールし、gh auth login を実行してください。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea のタスクを読み込めませんでした"
     }
   },
   "terminal": {

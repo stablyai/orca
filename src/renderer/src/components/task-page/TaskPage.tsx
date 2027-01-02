@@ -16,6 +16,7 @@ import { useTaskPageJiraListState } from './jira/use-task-page-jira-list-state'
 import { useTaskPageResumeRestoration } from './use-task-page-resume-restoration'
 import { useTaskPageProviderMetadata } from './use-task-page-provider-metadata'
 import { useTaskPageGitLabLoading } from './gitlab/use-task-page-gitlab-loading'
+import { useTaskPageGiteaList } from './gitea/use-task-page-gitea-list'
 import { useTaskPageLinearListSelection } from './linear/issues/use-task-page-linear-list-selection'
 import { useTaskPageLinearFilterSelection } from './linear/issues/use-task-page-linear-filter-selection'
 import { useTaskPageLinearListProjection } from './linear/issues/use-task-page-linear-list-projection'
@@ -149,6 +150,7 @@ function useTaskPageGroups(): TaskPageGroups {
     jiraSearch
   })
   const gitlabList = useTaskPageGitLabLoading({ ...source, gitlabFetch, githubLoad })
+  const giteaList = useTaskPageGiteaList({ ...source, githubLoad })
   const { linearTeamPicker, activeLinearList } = useTaskPageLinearListSelection({
     ...source,
     linearTeamChoice,
@@ -313,6 +315,7 @@ function useTaskPageGroups(): TaskPageGroups {
   })
   const { listChrome, composerActions } = useTaskPageComposerActions({
     ...source,
+    giteaList,
     codeHostDetail,
     jiraDetail,
     linearDetail,
@@ -358,6 +361,7 @@ function useTaskPageGroups(): TaskPageGroups {
     linearTeams,
     jiraProjectList,
     gitlabList,
+    giteaList,
     linearTeamPicker,
     activeLinearList,
     linearFilters,

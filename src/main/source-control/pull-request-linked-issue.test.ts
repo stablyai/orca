@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import { setMainHttpClient } from '../network/http-client'
 import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
 import { loadPullRequestLinkedIssue } from './pull-request-linked-issue'
 
@@ -18,6 +19,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setMainHttpClient(null)
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   rmSync(checkout, { recursive: true, force: true })
 })
@@ -79,4 +82,36 @@ it('names the linked GitLab issue so that a merge request cannot close another o
     undefined,
     undefined
   ])
+})
+
+it("keeps another repository's Gitea issue out of the generated details", async () => {
+  // Set so that nothing reads the login shell; without a server URL it is never sent.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture')
+  vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
+  const origin = 'https://git.example/forge/team/app.git'
+  execFileSync('git', ['-C', checkout, 'remote', 'set-url', 'origin', origin])
+  setMainHttpClient({
+    fetch: async () =>
+      Response.json({
+        id: 1,
+        number: 12,
+        title: 'Title of team/app',
+        body: 'Body of team/app',
+        html_url: 'https://git.example/forge/team/app/issues/12'
+      }),
+    proxySession: () => null
+  })
+  const describe = async (url: string) =>
+    (
+      await loadPullRequestLinkedIssue({
+        meta: {
+          linkedWorkItem: { provider: 'gitea', type: 'issue', number: 12, title: 'Linked', url }
+        },
+        provider: 'gitea',
+        repoPath: checkout
+      })
+    )?.description
+
+  expect(await describe('https://git.example/forge/team/app/issues/12')).toBe('Body of team/app')
+  expect(await describe('https://git.example/forge/team/private/issues/12')).toBeUndefined()
 })

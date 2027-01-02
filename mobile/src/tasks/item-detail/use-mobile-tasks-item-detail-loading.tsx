@@ -15,6 +15,10 @@ import {
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import {
+  readGiteaItemDetail,
+  withFreshGiteaState
+} from '../providers/gitea/mobile-gitea-item-detail'
+import {
   createJiraTask,
   createLinearTask,
   jiraDetail,
@@ -58,6 +62,7 @@ type ItemDetailLoadingInput = Pick<
   | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
+  | 'giteaItemDetailSupported'
   | 'unaskedItem'
 >
 
@@ -92,6 +97,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     savingItems,
     setItems,
     tasksSupported,
+    giteaItemDetailSupported,
     unaskedItem
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
@@ -100,7 +106,13 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       // Closing ends the open; reopening the same item is a new one.
       lastLoadedItem.current = null
     }
-    if (!tasksSupported || !actionItem || !client) {
+    // Older hosts have no Gitea detail read for phones; their Gitea rows open the workspace form.
+    if (
+      !tasksSupported ||
+      !actionItem ||
+      !client ||
+      (actionItem.provider === 'gitea' && !giteaItemDetailSupported)
+    ) {
       setDetailLoading(false)
       setDetailError('')
       return
@@ -228,6 +240,29 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           setItems((rows) =>
             updateRows(rows, (row) =>
               row.provider === 'gitlab' && isSame(row) ? refreshed(row) : row
+            )
+          )
+        }
+        return
+      }
+
+      if (actionItem.provider === 'gitea') {
+        const { payload, fresh } = await readGiteaItemDetail(client, actionItem)
+        if (!stale) {
+          showDetail(payload)
+          if (isSaving()) {
+            return
+          }
+          hydrateHostedTask(model, (current) =>
+            current.provider === 'gitea' && current.key === actionItem.key
+              ? withFreshGiteaState(current, fresh)
+              : current
+          )
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'gitea' && row.key === actionItem.key
+                ? withFreshGiteaState(row, fresh)
+                : row
             )
           )
         }
@@ -376,6 +411,6 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     return () => {
       stale = true
     }
-  }, [actionItem, client, detailRefreshSeq, tasksSupported])
+  }, [actionItem, client, detailRefreshSeq, tasksSupported, giteaItemDetailSupported])
   return model
 }

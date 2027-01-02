@@ -6459,7 +6459,8 @@
       "resolvedReviewThread": "已解决的评审主题",
       "review": "评审",
       "reviewThread": "评审主题",
-      "topLevelComment": "顶层评论"
+      "topLevelComment": "顶层评论",
+      "openInGitea": "在 Gitea 中打开"
     },
     "listState": {
       "loading": "正在加载任务…"
@@ -6782,6 +6783,9 @@
     "setUpGitHub": {
       "title": "在 {{computer}} 上设置 GitHub",
       "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "加载 Gitea 任务失败"
     }
   },
   "terminal": {

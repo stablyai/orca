@@ -10,6 +10,15 @@ import {
   type SourceRepo,
   urlScope
 } from './task-workspace-project'
+import { indexGiteaTask, workspaceForGiteaTask } from './gitea-task-workspaces'
+import {
+  isBetter,
+  pickBetter,
+  putBest,
+  type RankedWorkspace,
+  type RepoTaskBucket,
+  type WorkspaceMatch
+} from './task-workspace-ranking'
 import { hostRepoId, taskRepoId } from '../repositories/twin-repo-ids'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
@@ -98,22 +107,6 @@ export function linkedTaskWorkspaces(rows: readonly Worktree[]): TaskWorkspace[]
 // Within an agent state an exact link beats a verified identity, then a number alone.
 const AGENT_RANK = { 'needs-you': 6, working: 3 } as const
 
-type RankedWorkspace = {
-  workspace: TaskWorkspace
-  rank: number
-  index: number
-  numberOnly?: boolean
-}
-
-type WorkspaceMatch = RankedWorkspace | undefined
-
-type RepoTaskBucket = {
-  byUrlScope?: Map<string, RankedWorkspace>
-  byRepoWithoutUrl?: Map<string, RankedWorkspace>
-  byRepoAny: Map<string, RankedWorkspace>
-  mounted?: Map<string, { scope: string; best?: RankedWorkspace } | null>
-}
-
 type LinearTaskBucket = {
   any: RankedWorkspace
   withoutWorkspace?: RankedWorkspace
@@ -123,24 +116,6 @@ type LinearTaskBucket = {
 type JiraTaskBucket = {
   withoutSite?: RankedWorkspace
   bySite?: Map<string, RankedWorkspace>
-}
-
-function isBetter(candidate: RankedWorkspace, current: WorkspaceMatch): boolean {
-  return (
-    !current ||
-    candidate.rank > current.rank ||
-    (candidate.rank === current.rank && candidate.index < current.index)
-  )
-}
-
-function pickBetter(left: WorkspaceMatch, right: WorkspaceMatch) {
-  return right && isBetter(right, left) ? right : left
-}
-
-function putBest(map: Map<string, RankedWorkspace>, key: string, candidate: RankedWorkspace): void {
-  if (isBetter(candidate, map.get(key))) {
-    map.set(key, candidate)
-  }
 }
 
 // GitLab may resolve origin even when the checkout's primary remote names a different forge.
@@ -394,7 +369,11 @@ export function indexTaskWorkspaces(
       index
     }
     for (const attachment of workspace.attachments) {
-      if (attachment.provider === 'github' || attachment.provider === 'gitlab') {
+      if (
+        attachment.provider === 'github' ||
+        attachment.provider === 'gitlab' ||
+        attachment.provider === 'gitea'
+      ) {
         const taskKey = `${attachment.provider}:${attachment.type}:${attachment.number}`
         let bucket = repoTasks.get(taskKey)
         if (!bucket) {
@@ -402,6 +381,10 @@ export function indexTaskWorkspaces(
           repoTasks.set(taskKey, bucket)
         }
         const repoId = registeredId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
+        if (attachment.provider === 'gitea') {
+          indexGiteaTask(bucket, repoId, attachment, ranked)
+          continue
+        }
         const identity = attachment.taskSourceContext?.providerIdentity
         const { scope, mount } = pageScope(repoId, attachment.provider, attachment)
         const owner =
@@ -483,10 +466,13 @@ export function indexTaskWorkspaces(
   }
 
   return (item: TaskItem): TaskWorkspace | null => {
-    if (item.provider === 'github' || item.provider === 'gitlab') {
+    if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
       const bucket = repoTasks.get(`${item.provider}:${item.source.type}:${item.source.number}`)
       if (!bucket) {
         return null
+      }
+      if (item.provider === 'gitea') {
+        return workspaceForGiteaTask(bucket, item)
       }
       const { scope } = pageScope(item.source.repoId, item.provider, item.source)
       return workspaceForRepositoryTask(

@@ -107,8 +107,8 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     selectedCreateTeam?.name ??
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
-  // List filters don't disconnect the board or the open draft. Jira issues are filed on its site.
-  const createSources = shownSources.filter((source) => source !== 'jira')
+  // List filters don't disconnect the board or the open draft. Jira and Gitea issues are filed on the web.
+  const createSources = shownSources.filter((source) => source !== 'jira' && source !== 'gitea')
   if (
     provider === 'linear' &&
     model.connectedSources.includes('linear') &&
@@ -119,6 +119,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   if (
     model.showCreateTask &&
     createSource !== 'jira' &&
+    createSource !== 'gitea' &&
     model.connectedSources.includes(createSource) &&
     !createSources.includes(createSource)
   ) {

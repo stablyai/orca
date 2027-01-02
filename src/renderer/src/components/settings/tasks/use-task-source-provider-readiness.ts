@@ -66,6 +66,10 @@ export function useTaskSourceProviderReadiness(
     reviewReadyForConnection &&
     preflightStatus?.glab?.installed === true &&
     preflightStatus.glab.authenticated === true
+  const giteaStatus = useAppStoreKey('giteaStatus')
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
+  const giteaChecking = !giteaStatusLoaded
+  const giteaConnected = !giteaChecking && giteaStatus?.connected === true
   const jiraChecking = jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
   const jiraConnected = !jiraChecking && hasUsableJiraAccess(jiraStatus)
   const linearChecking =
@@ -100,9 +104,16 @@ export function useTaskSourceProviderReadiness(
         connected: jiraConnected,
         checking: jiraChecking,
         visible: visible.has('jira')
+      },
+      gitea: {
+        connected: giteaConnected,
+        checking: giteaChecking,
+        visible: visible.has('gitea')
       }
     }
   }, [
+    giteaChecking,
+    giteaConnected,
     githubConnected,
     gitlabConnected,
     jiraChecking,

@@ -51,6 +51,7 @@ import { useTaskDetail } from './use-open-task-item'
 import { useTaskAge } from './use-task-age'
 import { useCommentBoxOverKeyboard } from './use-comment-box-over-keyboard'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
+import { authorOf, navSubtitle, navTitle } from './task-item-heading'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { StartWorkspaceBar, useStartWorkspaceBarHeight } from './start-workspace-bar'
 import { TaskPageHeading } from './task-page-heading'
@@ -73,35 +74,6 @@ export function TaskItemToast({ model }: { model: ConnectionPresentationModel })
       lift={lift}
     />
   )
-}
-
-function navTitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-      return `#${item.source.number}`
-    case 'gitlab':
-      return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`
-    case 'linear':
-      return item.source.identifier
-    case 'jira':
-      return item.source.key
-  }
-}
-
-function navSubtitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-    case 'gitlab':
-      return item.source.repoName
-    case 'linear':
-      return item.source.team.name
-    case 'jira':
-      return item.source.project.name || item.source.project.key
-  }
-}
-
-function authorOf(item: ActionableTaskItem): string | null {
-  return item.provider === 'github' || item.provider === 'gitlab' ? item.source.author : null
 }
 
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
@@ -418,7 +390,7 @@ function ChecksList({ detail }: { detail: DetailPayload }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if (detail.provider !== 'github') {
+  if (detail.provider !== 'github' && detail.provider !== 'gitea') {
     return null
   }
   return (

@@ -4,9 +4,13 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
 import type {
   ActionableTaskItem,
-  HostedReviewItem,
+  HostedTaskItem,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
+import {
+  giteaOrStoredStatusLabel,
+  giteaStatusLabel
+} from '../providers/gitea/mobile-gitea-status-label'
 import type { JiraIssue } from '#shared/jira/jira-types'
 import type {
   DetailPayload,
@@ -158,10 +162,7 @@ export function createGitLabTask(
 export type HostedItemState = 'open' | 'closed' | 'merged'
 
 /** The open item as a change just left it, before any list has read it again. */
-export function withHostedItemState(
-  item: HostedReviewItem,
-  state: HostedItemState
-): HostedReviewItem
+export function withHostedItemState(item: HostedTaskItem, state: HostedItemState): HostedTaskItem
 export function withHostedItemState(
   item: ActionableTaskItem,
   state: HostedItemState
@@ -177,6 +178,10 @@ export function withHostedItemState(
   if (item.provider === 'gitlab') {
     const source = { ...item.source, state: state === 'open' ? ('opened' as const) : state }
     return { ...item, source, status: gitLabStatusLabel(source, englishStatusFallback) }
+  }
+  if (item.provider === 'gitea') {
+    const source = { ...item.source, state }
+    return { ...item, source, status: giteaStatusLabel(source, englishStatusFallback) }
   }
   return item
 }
@@ -229,7 +234,7 @@ export function taskStatusLabel(item: TaskItem, t: Translate = translate): strin
       ? gitLabStatusLabel(item.source, t)
       : item.provider === 'gitlabTodo'
         ? gitLabTodoActionLabel(item.source.actionName, t)
-        : item.status
+        : giteaOrStoredStatusLabel(item, t)
 }
 
 function gitLabTodoTargetRef(todo: Pick<GitLabTodo, 'targetType' | 'targetIid'>): string {
@@ -346,7 +351,8 @@ export function jiraDetail(issue: JiraIssue): Extract<DetailPayload, { provider:
 export function isReviewItem(item: ActionableTaskItem): boolean {
   return (
     (item.provider === 'github' && item.source.type === 'pr') ||
-    (item.provider === 'gitlab' && item.source.type === 'mr')
+    (item.provider === 'gitlab' && item.source.type === 'mr') ||
+    (item.provider === 'gitea' && item.source.type === 'pr')
   )
 }
 
@@ -370,6 +376,16 @@ export function rowDetail(item: ActionableTaskItem): DetailPayload {
         labels: item.source.labels,
         assignees: [],
         pipelineJobs: []
+      }
+    case 'gitea':
+      return {
+        provider: 'gitea',
+        targetKey: item.key,
+        body: '',
+        comments: [],
+        labels: [],
+        assignees: [],
+        checks: []
       }
     case 'linear':
       return linearDetail(item.source)

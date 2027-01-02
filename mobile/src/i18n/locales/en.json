@@ -6758,7 +6758,8 @@
       "review": "Review",
       "resolvedReviewThread": "Resolved review thread",
       "reviewThread": "Review thread",
-      "topLevelComment": "Top-level comment"
+      "topLevelComment": "Top-level comment",
+      "openInGitea": "Open in Gitea"
     },
     "listState": {
       "loading": "Loading tasks…"
@@ -6916,6 +6917,9 @@
     "setUpGitHub": {
       "title": "Set up GitHub on {{computer}}",
       "steps": "Install the GitHub CLI there, then run gh auth login."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Failed to load Gitea tasks"
     }
   },
   "terminal": {

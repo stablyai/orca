@@ -1,3 +1,4 @@
+import type { SmartWorkspaceGiteaItem } from '#shared/gitea/gitea-workspace-source-item'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type {
@@ -133,6 +134,7 @@ export type NewWorkspaceComposerCardProps = {
   activeFolderWorkspaceId?: string | null
   onSmartGitHubItemSelect: SmartWorkspaceNameFieldProps['onGitHubItemSelect']
   onSmartGitLabItemSelect: (item: GitLabWorkItem) => void
+  onSmartGiteaItemSelect?: (item: SmartWorkspaceGiteaItem) => void
   onSmartBranchSelect: (refName: string, localBranchName: string) => void
   onSmartNameModeChange?: (mode: SmartNameMode) => void
   smartNameMode?: SmartNameMode

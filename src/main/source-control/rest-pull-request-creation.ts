@@ -65,7 +65,8 @@ export async function resolvePullRequestFields(
 export function postPullRequest<T>(
   url: URL,
   authHeaders: Record<string, string>,
-  requestBody: object
+  requestBody: object,
+  redirect: RequestRedirect = 'follow'
 ): Promise<T> {
   return requestHostedReviewJson<T>(
     url,
@@ -76,6 +77,7 @@ export function postPullRequest<T>(
         'Content-Type': 'application/json',
         ...authHeaders
       },
+      redirect,
       body: JSON.stringify(requestBody)
     },
     CREATE_REQUEST_TIMEOUT_MS

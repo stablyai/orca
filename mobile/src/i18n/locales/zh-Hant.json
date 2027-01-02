@@ -6310,7 +6310,8 @@
       "review": "審查",
       "resolvedReviewThread": "已解決的審查討論串",
       "reviewThread": "審查討論串",
-      "topLevelComment": "頂層留言"
+      "topLevelComment": "頂層留言",
+      "openInGitea": "在 Gitea 中開啟"
     },
     "listState": {
       "loading": "正在載入任務…"
@@ -6782,6 +6783,9 @@
     "setUpGitHub": {
       "title": "在 {{computer}} 上設定 GitHub",
       "steps": "在那台電腦上安裝 GitHub CLI，然後執行 gh auth login。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "無法載入 Gitea 任務"
     }
   },
   "terminal": {

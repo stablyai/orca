@@ -10,12 +10,13 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
 import { scheduleMobileTaskCopyFeedbackReset } from '../screen/mobile-task-copy-feedback-timer'
 import { useCallback, useMemo, useRef } from 'react'
-import type { ActionableTaskItem, HostedReviewItem } from '../mobile-tasks-project-workspace-types'
+import type { ActionableTaskItem, HostedTaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   githubIssueCommentWrite,
   gitlabIssueCommentWrite,
   gitlabMergeRequestCommentWrite
 } from './mobile-task-item-comment-operations'
+import { writeGiteaComment } from '../providers/gitea/mobile-gitea-item-writes'
 import { useMobileTaskCommentSend } from './use-mobile-task-comment-send-outcome'
 
 type HostedCommentReviewActionsInput = Pick<
@@ -46,13 +47,17 @@ export function useMobileTasksHostedCommentReviewActions<
   const commentSend = useMobileTaskCommentSend(model)
   const { sendComment } = commentSend
   const addHostedItemComment = useCallback(
-    async (item: HostedReviewItem): Promise<void> => {
+    async (item: HostedTaskItem): Promise<void> => {
       if (!client) {
         return
       }
       const repo = `id:${item.source.repoId}`
       const options = { timeoutMs: 30_000 }
       await sendComment(item, async (body) => {
+        if (item.provider === 'gitea') {
+          await writeGiteaComment(client, item, body)
+          return undefined
+        }
         const written =
           item.provider === 'github'
             ? githubIssueCommentWrite.interpret(

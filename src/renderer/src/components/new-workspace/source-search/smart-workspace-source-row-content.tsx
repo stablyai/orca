@@ -57,7 +57,7 @@ function RowTitle({
 }
 
 function rowReference(row: RowEntry): { id: string; updatedAt: string } | null {
-  if (row.kind === 'github') {
+  if (row.kind === 'github' || row.kind === 'gitea') {
     return { id: `#${row.item.number}`, updatedAt: row.item.updatedAt }
   }
   if (row.kind === 'gitlab') {
@@ -123,6 +123,13 @@ export function RowIcon({
       className: cn('size-3.5 shrink-0', tone)
     })
   }
+  if (row.kind === 'gitea') {
+    return row.item.type === 'pull' ? (
+      <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
+    ) : (
+      <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
+    )
+  }
   if (row.kind === 'branch') {
     return <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
   }
@@ -137,13 +144,13 @@ export function SelectionIcon({
 }: {
   kind: SmartWorkspaceNameSelection['kind']
 }): React.JSX.Element {
-  if (kind === 'github-pr') {
+  if (kind === 'github-pr' || kind === 'gitea-pr') {
     return <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
   }
   if (kind === 'gitlab-mr') {
     return <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
   }
-  if (kind === 'github-issue' || kind === 'gitlab-issue') {
+  if (kind === 'github-issue' || kind === 'gitlab-issue' || kind === 'gitea-issue') {
     return <CircleDot className="size-3.5 shrink-0 text-muted-foreground" />
   }
   if (kind === 'branch') {
@@ -199,7 +206,7 @@ export function RowLabel({
       </span>
     )
   }
-  if (row.kind === 'github' || row.kind === 'gitlab') {
+  if (row.kind === 'github' || row.kind === 'gitlab' || row.kind === 'gitea') {
     return (
       <span className="min-w-0 truncate">
         <RowTitle row={row} title={row.item.title} startPage={startPage} />
