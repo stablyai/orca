@@ -571,7 +571,7 @@ describe('who has the bot', () => {
         { ...row, shareId: 'mia', accountId: 'usr_mia', email: 'mia@example.com', level: 'member' }
       ]
     }))
-    const mia = { accountId: 'usr_mia', role: 'member' as const }
+    const mia = { accountId: 'usr_mia', email: 'mia@acme.example', role: 'member' as const }
     await saveTeam(r, { ...team(null), people: [ann, mia] })
     const listing = JSON.stringify(await mate.call('bots.list'))
     expect(listing).toContain('"teamHasToo":["mia"]')

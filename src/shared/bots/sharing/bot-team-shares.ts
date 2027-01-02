@@ -285,8 +285,11 @@ export function withBotShareResolved(
       entry.kind === 'account' && entry.accountId === resolved.accountId
   )
   const membersByAdmin = share.addedBy !== undefined && botShareOwnLevel(share) === 'member'
-  const inTeam = team?.people.some(({ accountId }) => accountId === resolved.accountId)
-  if (!theirs && membersByAdmin && inTeam) {
+  // Without an address the team can't offer them the bot.
+  const offered = team?.people.some(
+    ({ accountId, email }) => accountId === resolved.accountId && email
+  )
+  if (!theirs && membersByAdmin && offered) {
     return shares.filter((entry) => entry !== share)
   }
   if (theirs && (botShareOwnLevel(theirs) || membersByAdmin)) {

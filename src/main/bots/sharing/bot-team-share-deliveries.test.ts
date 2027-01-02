@@ -273,6 +273,11 @@ describe('invite resolved on the host', () => {
     const host = hostWith([asked], [asked], team)
     await expect(resolveBotShareInvite(host.bots, resolved, async () => true)).resolves.toBe(true)
     expect(host.writes).toEqual([[]])
+    // Somebody the team has no address of is offered nothing, so theirs stays.
+    const noAddress = { ...team, people: [{ accountId: 'acct-carol', role: 'member' as const }] }
+    const kept = hostWith([asked], [asked], noAddress)
+    await resolveBotShareInvite(kept.bots, resolved, async () => true)
+    expect(kept.writes).toMatchObject([[{ kind: 'account', shareId: asked.shareId }]])
   })
 })
 

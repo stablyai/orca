@@ -127,7 +127,7 @@ function peopleForAdmin(
   team: BotTeam | undefined
 ): Pick<NonNullable<Bot['shareViewer']>, 'people' | 'teamHasToo'> {
   const people = sharesForAdmin(bot)
-  const inTeam = new Set(team?.people.map(({ accountId }) => accountId))
+  const inTeam = new Set(team?.people.flatMap(({ accountId, email }) => (email ? accountId : [])))
   return {
     people,
     teamHasToo: people.flatMap((share) =>
