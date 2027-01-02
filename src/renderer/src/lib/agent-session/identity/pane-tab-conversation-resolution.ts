@@ -1,16 +1,20 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalPaneLayoutNode,
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -194,6 +198,29 @@ function once<T>(read: () => T): () => T {
   return () => (result ??= { value: read() }).value
 }
 
+/** The repo row registered for `worktreeId` on `hostId`, never another host's same-id row. */
+export function findWorktreeRepoForHost(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): Repo | undefined {
+  const worktree = findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId)
+  if (!worktree) {
+    return undefined
+  }
+  const runtimeOwner = worktree.runtimeOwnerEnvironmentId?.trim()
+  const repo =
+    findIndexedRepoOwnerForHost(state.repos, worktree.repoId, hostId) ??
+    (runtimeOwner
+      ? findIndexedRepoOwnerForHost(
+          state.repos,
+          worktree.repoId,
+          toRuntimeExecutionHostId(runtimeOwner)
+        )
+      : null)
+  return repo ?? undefined
+}
+
 /** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
 export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   state: AppState,
@@ -211,10 +238,7 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   const onlyPane = options.paneKey ? [options.paneKey] : null
 
   const hostId = once(() => getExecutionHostIdForWorktree(state, worktreeId))
-  const repo = once(() => {
-    const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-    return worktree && getIndexedRepoMap(state.repos).get(worktree.repoId)
-  })
+  const repo = once(() => findWorktreeRepoForHost(state, worktreeId, hostId()))
   // Without a repo, as in a folder workspace, any connection counts.
   const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean =>
     identity.executionHostId === hostId() &&
