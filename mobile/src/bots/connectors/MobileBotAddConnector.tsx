@@ -27,7 +27,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useComposioCatalog } from './use-composio-catalog'
@@ -342,16 +341,10 @@ export function MobileBotAddConnector(props: {
                   leading={null}
                   title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
                   wrapTitle
-                  accessory={
-                    catalog.retry ? (
-                      <MobileBotTextButton
-                        label={t('bots.composio.checkAgain', 'Check again')}
-                        accent
-                        disabled={props.disabled}
-                        onPress={catalog.retry}
-                      />
-                    ) : undefined
-                  }
+                  subtitle={t('bots.composio.checkAgain', 'Check again')}
+                  subtitleColor={colors.accentBlue}
+                  disabled={props.disabled}
+                  onPress={catalog.retry ?? undefined}
                 />
               ) : catalog.more ? (
                 <ListRow
