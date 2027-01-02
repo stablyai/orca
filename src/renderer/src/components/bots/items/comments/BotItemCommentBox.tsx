@@ -278,7 +278,7 @@ function BotItemCommentField({
       sent.map((image) => image.id)
     ).trim()
     const paths = sent.map((image) => image.path)
-    const skills = commentSkills(text, submitted.document)
+    const skills = commentSkills(text, submitted)
     if (!skills) {
       return
     }
