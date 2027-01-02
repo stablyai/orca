@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -9,6 +10,7 @@ import {
   normalizeCodexRuntimeSelection
 } from '../../account-management/runtime-selection'
 import { resolveHostCodexManagedHomeVerdict } from '../../managed-homes/host-codex-managed-home-ownership'
+import { writeCodexProfilePointer } from '../codex-profile-pointer'
 import type { SharedMirrorBaseline } from '../credentials/shared-mirror-baseline'
 import type { CodexSelfContainedManagedHomeResolution } from '../runtime-home-service-types'
 import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
@@ -135,5 +137,20 @@ export class HostAccountSelection {
         wsl: normalizeCodexRuntimeSelection(settings).wsl
       }
     })
+    this.publishPointer('')
+  }
+
+  /** Tells open terminals the selected home. A failed write must not fail the switch; the next sync retries. */
+  publishPointer(home: string): void {
+    const accounts = this.store.getSettings().codexManagedAccounts
+    const hasHostAccount = accounts.some((account) => !getWslManagedHomePath(account))
+    try {
+      writeCodexProfilePointer(
+        getAppEnvironment().getPath('userData'),
+        hasHostAccount ? home : null
+      )
+    } catch (error) {
+      console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+    }
   }
 }

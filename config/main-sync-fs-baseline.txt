@@ -98,6 +98,7 @@
 6 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
+3 src/main/codex-accounts/runtime-home/codex-profile-pointer.ts # account selection pointer: rewritten only when the selection changed; stays sync, like the Claude pointer, so switches cannot interleave (#82754)
 8 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts # +1 stat only before deleting a mirror login on a system logout, so an unreadable auth.json is not taken for one (#45264)
 4 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts # +1 readFileSync in persist to skip unchanged atomic writes/renames; stays sync so account switches cannot interleave (#55403)
 21 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts

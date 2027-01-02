@@ -50,6 +50,7 @@ export class HostSelectionSync {
       this.syncSelfContainedAccount(selfContainedAccount)
       return
     }
+    selection.publishPointer('')
     const settings = this.deps.store.getSettings()
     if (baseline.isSelfContainedHomeInUse) {
       baseline.leaveSelfContainedHome()
@@ -119,6 +120,7 @@ export class HostSelectionSync {
     const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
     if (perAccountHome) {
       this.deps.baseline.adoptSelfContainedAccount(account.id)
+      this.deps.selection.publishPointer(perAccountHome)
       // Link history at selection so the next launch finds it done.
       void this.deps.history.prepare(perAccountHome)
       this.deps.history.importInBackground()

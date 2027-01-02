@@ -29,6 +29,8 @@ import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook
 import type { BuildPtyHostEnvOptions } from './types'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
+import { codexProfilePointerPath } from '../../codex-accounts/runtime-home/codex-profile-pointer'
 import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
@@ -283,6 +285,11 @@ export function buildPtyHostEnv(
     }
   }
 
+  if (opts.isWsl || opts.skipCodexHomeEnv) {
+    delete baseEnv[CODEX_PROFILE_POINTER_ENV]
+  } else {
+    baseEnv[CODEX_PROFILE_POINTER_ENV] = codexProfilePointerPath(opts.userDataPath)
+  }
   // Keep managed Codex home selection PTY-scoped across dev/prod instances.
   if (opts.skipCodexHomeEnv) {
     delete baseEnv.CODEX_HOME

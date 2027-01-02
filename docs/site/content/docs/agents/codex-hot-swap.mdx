@@ -41,6 +41,27 @@ Don't copy `.credentials.json` between accounts. Some servers replace the refres
 
 For managed Codex accounts, Orca mirrors settings from your real `~/.codex/config.toml` into the active runtime home. If that source file is missing, empty (e.g. cloud-sync still downloading), or unreadable, Accounts shows a warning: Codex keeps the **last successfully synced** settings until the source is healthy again. Fix the file at the path named in the banner, then relaunch or reselect the account. See [Mirrored Codex home files](/docs/agents/codex#mirrored-codex-home-files) for everything Orca mirrors.
 
+## Reading the active account from running terminals
+
+A terminal inherits `CLAUDE_CONFIG_DIR` and `CODEX_HOME` as they were when the pane was created. Tools, shell wrappers, or scripts running inside an already-open Orca terminal that need the **current** account selection without running `orca account list` can read Orca's selection pointer files directly:
+
+- `ORCA_CLAUDE_PROFILE_POINTER` — path to the active host Claude account pointer file.
+- `ORCA_CODEX_PROFILE_POINTER` — path to the active host Codex account pointer file.
+
+Orca exports both variables to host terminals and rewrites each pointer file atomically whenever the account selection changes (including via `orca account select`):
+
+- **Non-empty file**: UTF-8 path to the selected managed account home (`CLAUDE_CONFIG_DIR` for Claude, `CODEX_HOME` for Codex), with no trailing newline.
+- **Empty or absent file**: **System default** is selected (`~/.claude` / `~/.codex`, or your own configured home).
+
+```bash
+# Example: resolve the currently selected Codex home inside an already-open Orca terminal
+current_codex_home=""
+if [[ -n "${ORCA_CODEX_PROFILE_POINTER:-}" && -r "$ORCA_CODEX_PROFILE_POINTER" ]]; then
+  current_codex_home="$(cat "$ORCA_CODEX_PROFILE_POINTER")"
+  # Empty means System default (~/.codex); non-empty is the selected managed CODEX_HOME.
+fi
+```
+
 ## Rules & gotchas
 
 - Swapping does not re-authenticate; Orca launches new sessions in the selected account's home.
