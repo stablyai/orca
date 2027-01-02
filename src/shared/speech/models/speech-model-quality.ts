@@ -31,6 +31,11 @@ function localeLanguage(locale: string | undefined): string | undefined {
   return (language && LOCALE_LANGUAGE_ALIASES[language]) || language || undefined
 }
 
+/** The language Orca's own text is in, when the user picked a built-in one. */
+export function appSpeechLanguage(uiLanguage: UiLanguage | undefined): string | undefined {
+  return localeLanguage(SUPPORTED_UI_LOCALES.find((locale) => locale === uiLanguage))
+}
+
 /**
  * The language ratings follow: the dictation language, or the system's when that is Auto-detect.
  * English is many systems' default, so there a built-in app language the user picked decides.
@@ -47,17 +52,18 @@ export function speechModelRatingLanguage(
   if (system && system !== 'en') {
     return system
   }
-  return localeLanguage(SUPPORTED_UI_LOCALES.find((locale) => locale === uiLanguage)) ?? system
+  return appSpeechLanguage(uiLanguage) ?? system
 }
 
-/** The one language a language-specific model is told to expect. */
+/** The one language a language-specific model is told to expect: the first candidate it knows. */
 export function expectedSpeechLanguage(
   model: Pick<SpeechModelManifest, 'languages'>,
-  ratingLanguage: string | undefined
+  ...candidates: readonly (string | undefined)[]
 ): string {
-  return ratingLanguage && model.languages.includes(ratingLanguage)
-    ? ratingLanguage
-    : model.languages[0]
+  return (
+    candidates.find((language) => language && model.languages.includes(language)) ??
+    model.languages[0]
+  )
 }
 
 export function speechModelQuality(

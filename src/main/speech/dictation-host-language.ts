@@ -1,5 +1,7 @@
 import type { DictationTextSettings } from '#shared/speech/dictation/dictation-text-pipeline'
+import { DICTATION_LANGUAGE_AUTO } from '#shared/speech/models/dictation-language'
 import {
+  appSpeechLanguage,
   expectedSpeechLanguage,
   speechModelRatingLanguage
 } from '#shared/speech/models/speech-model-quality'
@@ -14,12 +16,11 @@ export function hostDictationLanguage(
   if (!model?.languageSpecific) {
     return settings?.dictationLanguage
   }
+  const { dictationLanguage, uiLanguage } = settings ?? {}
+  const detecting = !dictationLanguage || dictationLanguage === DICTATION_LANGUAGE_AUTO
   return expectedSpeechLanguage(
     model,
-    speechModelRatingLanguage(
-      settings?.dictationLanguage,
-      getSpeechHostSystemLocale(),
-      settings?.uiLanguage
-    )
+    speechModelRatingLanguage(dictationLanguage, getSpeechHostSystemLocale(), uiLanguage),
+    detecting ? appSpeechLanguage(uiLanguage) : undefined
   )
 }

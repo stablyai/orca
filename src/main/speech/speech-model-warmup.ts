@@ -69,7 +69,8 @@ export function startSpeechModelWarmup(store: SpeechWarmupStore): () => void {
     })
   }
   store.onSettingsChanged?.((updates) => {
-    if ('voice' in updates) {
+    // Auto-detect can follow the app language.
+    if ('voice' in updates || 'uiLanguage' in updates) {
       sync(true)
     }
   })

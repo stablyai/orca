@@ -377,7 +377,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'speechLocale') {
-    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
+    return (await import('../../i18n/system-language')).getSystemLanguageTag()
   }
   if (parsed.op === 'resolveProxy') {
     // A fixed rule omits credentials. Let the core use its original proxy URL.

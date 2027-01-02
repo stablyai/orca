@@ -150,6 +150,10 @@ export class SttService {
       return
     }
     const { modelId, language } = engine
+    // TinyASR downloads its own.
+    if (getCatalogModel(modelId)?.type === 'tinyasr') {
+      return
+    }
     const unloaded = this.unloadModelWhenIdle()
     const generation = this.state.prewarmGeneration
     await unloaded

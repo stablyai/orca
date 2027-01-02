@@ -197,7 +197,8 @@ export function VoiceSpeechModelRow({
             variant="ghost"
             size="icon-xs"
             aria-label={t('auto.components.settings.VoicePane.6fa734ed95', 'Delete {{value0}}', {
-              value0: modelLabel
+              // TinyASR models share a name.
+              value0: manifest.languageSpecific ? `${modelLabel} (${description})` : modelLabel
             })}
             disabled={deletePending}
             onClick={() => onDelete(manifest.id)}
