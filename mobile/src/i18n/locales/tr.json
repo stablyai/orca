@@ -498,7 +498,6 @@
     },
     "composer": {
       "addToMessage": "Mesaja ekle",
-      "attachImage": "Görsel ekle",
       "askAnything": "İstediğinizi sorun",
       "cancelEditing": "Düzenlemeyi iptal et",
       "saveEditedMessage": "Düzenlenen mesajı kaydet",
@@ -508,6 +507,7 @@
       "sendSteerQueued": "Sıradakini yönlendir",
       "sendQueueHint": "Geçerli tur bittikten sonra çalışır",
       "sendSteerHint": "Ajanın şu anda yaptığı işe katılır",
+      "attachImage": "Görsel ekle",
       "promptSuggestionHint": "Öneriyi kabul etmek için sağa kaydırın",
       "acceptPromptSuggestion": "Öneriyi kabul et",
       "draftNotSaved": "Taslak kaydedilemedi. Uygulamayı kapatırsanız kaybolabilir."
@@ -1081,7 +1081,8 @@
       "imageCountLimit": "Mesaj başına en fazla {{max}} görsel eklenebilir. Diğer görselleri kaldırın veya ekran görüntüsünü bölün.",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
-      "permissionDenied": "Fotoğraf erişim izni reddedildi"
+      "permissionDenied": "Fotoğraf erişim izni reddedildi",
+      "cameraPermissionDenied": "Kamera izni reddedildi"
     },
     "textAttachmentPreview": {
       "unreadableReply": "Ek yanıtı okunamıyor. Tekrar deneyin.",
@@ -4694,12 +4695,13 @@
     },
     "nativeChatAttachActions": {
       "commands": "Komutlar",
-      "files": "Dosyalar",
-      "photos": "Fotoğraflar",
       "skills": "Beceriler",
       "workspaceFile": "Çalışma alanı dosyası",
       "plan": "Önce planla",
-      "goal": "Hedef belirle"
+      "goal": "Hedef belirle",
+      "takePhoto": "Fotoğraf çek",
+      "files": "Dosyalar",
+      "photos": "Fotoğraflar"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Terminalde bir kopya aç"
@@ -4992,7 +4994,8 @@
       "attachFailed": "Eklenemedi",
       "disconnected": "Eklenemedi (bağlantı kesildi)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
-      "permissionDenied": "Fotoğraflara erişim izni reddedildi"
+      "permissionDenied": "Fotoğraflara erişim izni reddedildi",
+      "cameraPermissionDenied": "Kamera izni reddedildi"
     },
     "useMarkdownActions": {
       "copyFailed": "Kopyalanamadı",
@@ -5218,6 +5221,12 @@
       "unsupported": "{{agent}} ajanının sohbetini yeniden açmak için Orca’yı güncelleyin.",
       "unreachable": "{{agent}} ajanının sohbeti henüz kullanılamıyor. Birazdan tekrar deneyin.",
       "paneUnavailable": "Ajanın bölmesi artık kullanılamıyor."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "Ekle ({{count}})",
+      "choosePhotos": "Fotoğraf seç",
+      "recentPhoto": "Son fotoğraf",
+      "recentPhotos": "Son fotoğraflar"
     },
     "nativeChatView": {
       "linkedMessageMissing": "Bu mesaj bulunamadı.",

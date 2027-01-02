@@ -2,8 +2,10 @@ import { useRef, useState, type RefObject } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, type TextInputInstance } from 'react-native'
 import {
   AtSign,
+  Camera,
   Goal,
   Image,
+  Images,
   Package,
   Paperclip,
   PencilRuler,
@@ -21,6 +23,12 @@ import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/l
 import { useRailButtonStyle } from '../../../../components/nav-bar/NavBarButton'
 import { NavRailButton } from '../../../../components/nav-bar/NavRailButton'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
+import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
+import type {
+  MobileComposerImagePick,
+  MobileRecentPhotoPick
+} from '../../../../platform/media-picking/media-picker-contract'
+import { MobileRecentPhotosSheet } from './MobileRecentPhotosSheet'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   composerInputStylesSheet as inputStylesSheet
@@ -37,6 +45,29 @@ type AddSheet = {
   openFileMenu: () => void
   openSlashMenu: (kind: 'skill' | 'command') => void
   skillCount: number
+}
+
+// Opens the shell's sheet only when the upload reads it, so the draft destination is held from the press.
+function deferredRecentPhotoPick(
+  pickRecentPhotos: () => Promise<MobileRecentPhotoPick | null>
+): MobileRecentPhotoPick {
+  let picking: Promise<MobileRecentPhotoPick | null> | null = null
+  return {
+    recentPhotos: {
+      async *[Symbol.asyncIterator]() {
+        const pick = await (picking ??= pickRecentPhotos())
+        if (pick) {
+          yield* pick.recentPhotos
+        }
+      }
+    },
+    release: (kept) => {
+      void picking?.then(
+        (pick) => pick?.release(kept),
+        () => {}
+      )
+    }
+  }
 }
 
 type AttachPressProps = {
@@ -73,7 +104,7 @@ function AttachPress({ label, isAttaching, disabled, onPress }: AttachPressProps
 
 /** The composer's + button: the add-to-message sheet in a structured chat, else the photo library. */
 export function MobileNativeChatComposerAttachButton({
-  onAttachImage,
+  onAttachImages,
   onAttachFiles,
   structured,
   isAttaching,
@@ -84,7 +115,8 @@ export function MobileNativeChatComposerAttachButton({
   onGoal,
   rail = false
 }: {
-  onAttachImage: (() => void) | undefined
+  /** Photos, Camera and recent photos from the sheet; a terminal-backed chat's + opens the library. */
+  onAttachImages: ((pick: MobileComposerImagePick) => void) | undefined
   onAttachFiles: (() => void) | undefined
   structured: boolean
   isAttaching: boolean
@@ -100,11 +132,26 @@ export function MobileNativeChatComposerAttachButton({
   rail?: boolean
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
+  const picker = useMediaPicker()
   const [attachOpen, setAttachOpen] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(false)
   const hadFocus = useRef(false)
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
   const sheet = structured ? menu : undefined
-  const open = sheet ? () => setAttachOpen(true) : onAttachImage
+  const open = sheet
+    ? () => setAttachOpen(true)
+    : onAttachImages && (() => onAttachImages('library'))
+  // The app's own screens show the strip here; the served page asks the shell to show it.
+  const library = onAttachImages ? picker.recentPhotos : null
+  const pickRecentPhotos = picker.pickRecentPhotos
+  const onRecentPhotos = !onAttachImages
+    ? undefined
+    : library
+      ? () => setRecentOpen(true)
+      : pickRecentPhotos
+        ? // The upload's own error toast explains a refused pick, such as an oversized photo.
+          () => onAttachImages(deferredRecentPhotoPick(pickRecentPhotos))
+        : undefined
   if (!open) {
     return null
   }
@@ -138,10 +185,22 @@ export function MobileNativeChatComposerAttachButton({
             }
           }}
           sheet={sheet}
-          onPhotos={onAttachImage}
+          onPhotos={onAttachImages && (() => onAttachImages('library'))}
+          onCamera={
+            onAttachImages && picker.canTakePhoto ? () => onAttachImages('camera') : undefined
+          }
+          onRecentPhotos={onRecentPhotos}
           onFiles={onAttachFiles}
           plan={plan}
           onGoal={onGoal}
+        />
+      ) : null}
+      {library && onAttachImages ? (
+        <MobileRecentPhotosSheet
+          visible={recentOpen}
+          library={library}
+          onClose={() => setRecentOpen(false)}
+          onAttach={(ids) => onAttachImages(library.pick(ids))}
         />
       ) : null}
     </>
@@ -154,6 +213,8 @@ function AddToMessageSheet({
   onDismissed,
   sheet,
   onPhotos,
+  onCamera,
+  onRecentPhotos,
   onFiles,
   plan,
   onGoal
@@ -164,6 +225,9 @@ function AddToMessageSheet({
   onDismissed: () => void
   sheet: AddSheet
   onPhotos: (() => void) | undefined
+  onCamera: (() => void) | undefined
+  /** Absent where neither the app nor the shell can show recent photos. */
+  onRecentPhotos: (() => void) | undefined
   onFiles: (() => void) | undefined
   plan: MobileNativeChatPlanSwitch | undefined
   onGoal: (() => void) | undefined
@@ -219,7 +283,7 @@ function AddToMessageSheet({
       dragContentToDismiss
     >
       <SheetHeader title={t('chat.composer.addToMessage', 'Add to message')} />
-      {onPhotos || onFiles ? (
+      {onPhotos || onCamera || onRecentPhotos || onFiles ? (
         <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
           {onPhotos ? (
             <ListRow
@@ -227,6 +291,23 @@ function AddToMessageSheet({
               title={t('session.nativeChatAttachActions.photos', 'Photos')}
               leading={icon(Image)}
               onPress={closeThen(onPhotos, afterCloseRef)}
+            />
+          ) : null}
+          {onCamera ? (
+            <ListRow
+              key="camera"
+              title={t('session.nativeChatAttachActions.takePhoto', 'Take a photo')}
+              leading={icon(Camera)}
+              onPress={closeThen(onCamera, afterCloseRef)}
+            />
+          ) : null}
+          {onRecentPhotos ? (
+            <ListRow
+              key="recentPhotos"
+              title={t('session.nativeChatAddContext.recentPhotos', 'Recent photos')}
+              leading={icon(Images)}
+              navigates
+              onPress={closeThen(onRecentPhotos, afterCloseRef)}
             />
           ) : null}
           {onFiles ? (

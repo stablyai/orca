@@ -403,7 +403,7 @@ export function MobileBotGroupRoom({
                 'Message the group, @ to mention a bot'
               )}
               disabled={!steady}
-              onAttachImage={attachPhotos}
+              onAttachImages={attachPhotos}
               {...{ attachments: [...photos.images], imageSource }}
               onRemoveAttachment={photos.remove}
               isAttaching={photos.uploading}
