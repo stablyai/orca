@@ -124,13 +124,11 @@ export function MobileBotEditToolPage(props: {
       subtitle={`${agentName} · ${props.hostName}`}
       leading={{
         label: t('common.cancel', 'Cancel'),
-        symbol: 'close',
         onPress: cancel,
         disabled: saving
       }}
       trailing={{
         label: t('bots.tools.save', 'Save'),
-        symbol: 'check',
         onPress: save,
         disabled: !draft || Boolean(invalid) || !props.online,
         busy: saving

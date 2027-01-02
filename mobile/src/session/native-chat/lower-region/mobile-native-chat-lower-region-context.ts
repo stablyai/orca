@@ -32,3 +32,6 @@ export const MobileNativeChatQueueAbovePromptContext = createContext(false)
 export function useMobileNativeChatLowerGeometry() {
   return useContext(MobileNativeChatLowerGeometryContext)
 }
+
+/** Floats over the transcript's end, just above the lower region; null where a screen has no such layer. */
+export const MobileNativeChatSelectionBarHostContext = createContext<unknown>(null)

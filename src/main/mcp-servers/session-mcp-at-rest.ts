@@ -113,7 +113,7 @@ async function knownRows(
     : new Map()
   const orca = await orcaRows(
     launch,
-    new Set([...config.names, ...ompNames]),
+    new Set([...(directBridged ? config.enabledNames : config.names), ...ompNames]),
     new Set(directBridged ? [] : config.bridged),
     status,
     suppressed

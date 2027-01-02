@@ -1,5 +1,4 @@
 import type { ClipboardEvent, KeyboardEvent } from 'react'
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import type { CsvCellPosition, CsvCellSelection } from './csv-cell-selection'
 
 export type CsvCellEditSession = {
@@ -11,8 +10,6 @@ export type CsvCellEditSession = {
   originSource: string
   /** Previous `document.source` while React has not yet committed a staged edit. */
   stagedFromSource?: string
-  /** `source`, parsed, while the file holds a version in which this cell has no certain place. */
-  detachedDocument?: CsvTextDocument
   wasDirty: boolean
 }
 

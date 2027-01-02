@@ -221,6 +221,39 @@ describe('installPluginFromLocalPath', () => {
   })
 })
 
+describe('reinstalling the same files from another source', () => {
+  it('follows the new source once it is published and the old one when publication fails', async () => {
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const stagingDir = await tempRoot('orca-plugin-source-')
+    await writePluginSource(stagingDir)
+    const commit = 'c'.repeat(40)
+    const branch = { kind: 'git', url: 'https://git.example.test/samples/demo.git', ref: 'main' }
+    const pin = { ...branch, ref: commit }
+    const install = (source: typeof branch) =>
+      installStagedPluginTree({
+        pluginsDir,
+        stagingDir,
+        hostVersion: '1.4.0',
+        source: { ...source, kind: 'git' },
+        resolvedCommit: commit,
+        identity: { pluginKey: 'samples.demo' }
+      })
+    const recordedSource = async () =>
+      (await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.source
+    await expect(install(branch)).resolves.toMatchObject({ ok: true })
+
+    const lockPath = join(pluginsDir, 'plugins.lock.json')
+    await rm(lockPath)
+    await mkdir(lockPath)
+    await expect(install(pin)).resolves.toMatchObject({ ok: false })
+    await rm(lockPath, { recursive: true })
+    expect(await recordedSource()).toEqual(branch)
+
+    await expect(install(pin)).resolves.toMatchObject({ ok: true })
+    expect(await recordedSource()).toEqual(pin)
+  })
+})
+
 describe('updatePluginFromCli', () => {
   it('refuses to install a different plugin when an update source changes its id', async () => {
     const userDataPath = await tempRoot('orca-plugin-update-')

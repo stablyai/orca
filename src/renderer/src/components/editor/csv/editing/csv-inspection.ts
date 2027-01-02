@@ -4,7 +4,7 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
@@ -48,9 +48,9 @@ function csvAmount(cell: string): {
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
   }
-  // Scientific notation bypasses AMOUNT. Normalize both signs before decimal separator detection.
-  if (/[eE][-+−－]?\d+$/.test(cell)) {
-    return { text: cell.replace(/[−－]/g, '-'), unit: '' }
+  // Swedish scientific notation uses ×10^ in place of the exponent marker.
+  if (/(?:[eE]|×10\^)[-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace('×10^', 'E').replace(/[−－]/g, '-'), unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
@@ -333,17 +333,18 @@ export function csvInspectionRows(
   kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
-  if (!filter && !sort) {
+  const searchWords = toSearchWords(filter)
+  if (searchWords.length === 0 && !sort) {
     return null
   }
-  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
-      !query ||
       (marks.length === rows.length && marks[row]) ||
-      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+      searchWords.every((word) =>
+        rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+      )
     ) {
       result.push(row)
     }
@@ -399,27 +400,9 @@ function rowOfSameCsvRecord(
   return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
-/** Where an open cell's row is now; -1 when more than one row or column could be meant. */
-export function csvRowOfOpenCell(
-  before: CsvTextDocument,
-  after: CsvTextDocument,
-  row: number,
-  column: number
-): number {
-  if (before.delimiter !== after.delimiter) {
-    return -1
-  }
-  if (before.source === after.source) {
-    return row
-  }
-  const header = before.rows[0] ?? []
-  if (header.filter((label) => label === header[column]).length !== 1) {
-    return -1
-  }
-  const now = rowOfSameCsvRecord(before, after, row)
-  const isOnly = ({ rows }: CsvTextDocument): boolean =>
-    rows.filter((cells, at) => at > 0 && sameCells(cells, before.rows[row])).length === 1
-  return now <= 0 || (isOnly(before) && isOnly(after)) ? now : -1
+/** Whether no other row has the same cells, so that the record can be told apart. */
+export function isOnlyCsvRecord({ rows }: CsvTextDocument, index: number): boolean {
+  return index === 0 || rows.every((row, at) => at === index || !sameCells(row, rows[index]))
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -489,19 +472,14 @@ export function remapCsvInspectionSelection(
   return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
 }
 
-/** The view row that shows a source row; -1 when it is not in view. */
-export function csvViewRow(source: number, inspectionRows: readonly number[] | null): number {
-  // The header is the first row of every view.
-  return source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
-}
-
 /** The same cells in the view row that shows a source row; null when it is not in view. */
 function selectCsvSourceRow(
   selection: CsvCellSelection,
   source: number,
   inspectionRows: readonly number[] | null
 ): CsvCellSelection | null {
-  const row = csvViewRow(source, inspectionRows)
+  // The header is the first row of every view.
+  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
   return row < 0
     ? null
     : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }

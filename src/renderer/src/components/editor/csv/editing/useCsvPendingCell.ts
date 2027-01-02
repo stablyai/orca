@@ -17,7 +17,7 @@ import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { useAppStore } from '@/store'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
-import { csvRowOfOpenCell, csvViewRow, type CsvRowChange } from './csv-inspection'
+import type { CsvRowChange } from './csv-inspection'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   editorModelDraftHolder,
@@ -48,43 +48,11 @@ export function pendingCsvCellEdit(
   const currentValue =
     document && document.source === draft.source
       ? (document.rows[row]?.[column] ?? '')
-      : draft.source === draft.originSource && !draft.detachedDocument
+      : draft.source === draft.originSource
         ? (document?.rows[row]?.[column] ?? '')
         : draft.baseValue
   // A short row shows blank cells without storing the extra separators.
   return value === currentValue ? null : { row, column, value }
-}
-
-/** After the file changed, an open cell goes on in the new version, or is detached when its place there is not certain. */
-export function followCsvDocument(
-  draft: CsvCellEditSession,
-  previous: CsvTextDocument | null,
-  document: CsvTextDocument | null,
-  inspectionRows: readonly number[] | null
-): CsvCellEditSession {
-  if (!draft.detachedDocument && isCsvSessionAlignedToDocument(draft, document?.source)) {
-    return draft
-  }
-  const before =
-    draft.detachedDocument ?? (previous?.source === draft.source ? previous : undefined)
-  if (!before) {
-    return draft
-  }
-  const row = document
-    ? csvRowOfOpenCell(before, document, draft.sourceRow, draft.position.column)
-    : -1
-  if (!document || row < 0) {
-    return { ...draft, detachedDocument: before }
-  }
-  return {
-    ...draft,
-    position: { ...draft.position, row: csvViewRow(row, inspectionRows) },
-    sourceRow: row,
-    source: document.source,
-    // Escape and undo must not bring back the version before the change.
-    originSource: document.source,
-    detachedDocument: undefined
-  }
 }
 
 export function cancelCsvCellEdit({
@@ -105,10 +73,13 @@ export function cancelCsvCellEdit({
   if (!previous) {
     return
   }
-  if (
-    previous.originSource !== previous.source &&
-    isCsvSessionAlignedToDocument(previous, documentSource)
-  ) {
+  if (!isCsvSessionAlignedToDocument(previous, documentSource)) {
+    if (!previous.wasDirty) {
+      onDirtyStateHint?.(false)
+    }
+    return
+  }
+  if (previous.originSource !== previous.source) {
     onSelectionSource(previous.originSource)
     onContentChange(previous.originSource)
     onRowsRestore({ kind: 'edit', rows: [previous.sourceRow] }, previous.originSource)
@@ -195,6 +166,7 @@ export function useCsvPendingCell({
   commit,
   document,
   currentSourceRef,
+  editedDocumentRef,
   onContentChange,
   onPreserveContentChange,
   onStructureChange,
@@ -209,6 +181,8 @@ export function useCsvPendingCell({
   commit: () => boolean
   document: CsvTextDocument | null
   currentSourceRef: RefObject<CsvTextDocument | null>
+  /** The table that the open cell belongs to. */
+  editedDocumentRef: RefObject<CsvTextDocument | null>
   onContentChange?: (content: string) => void
   onPreserveContentChange?: (content: string, originSource?: string) => void
   onStructureChange: (mutation: CsvTableMutation, changedSource: string) => unknown
@@ -285,7 +259,7 @@ export function useCsvPendingCell({
         }
       },
       () => pendingCsvCellEdit(latest.current.document, editingRef.current) !== null,
-      () => preservePendingCell(fileId, editingRef, latest.current),
+      () => preservePendingCell(fileId, editingRef, editedDocumentRef.current, latest.current),
       {
         flush: () => {
           if (!appSwitchedRef.current) {
@@ -343,14 +317,14 @@ export function useCsvPendingCell({
       unregister()
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, saved)
     }
-  }, [fileId, editingRef, currentSourceRef])
+  }, [fileId, editingRef, currentSourceRef, editedDocumentRef])
   const setRootRef = useCallback(
     (node: HTMLDivElement | null): void => {
       if (!node) {
-        preservePendingCell(fileId, editingRef, latest.current)
+        preservePendingCell(fileId, editingRef, editedDocumentRef.current, latest.current)
       }
     },
-    [fileId, editingRef]
+    [fileId, editingRef, editedDocumentRef]
   )
   return { setRootRef, onAppSwitch, clearAppSwitch }
 }
@@ -359,6 +333,7 @@ export function useCsvPendingCell({
 function preservePendingCell(
   fileId: string | undefined,
   editingRef: RefObject<CsvCellEditSession | null>,
+  editedDocument: CsvTextDocument | null,
   snapshot: {
     document: CsvTextDocument | null
     onPreserveContentChange?: (content: string, originSource?: string) => void
@@ -367,17 +342,17 @@ function preservePendingCell(
   }
 ): void {
   const draft = editingRef.current
-  if (draft?.detachedDocument && fileId) {
-    if (keepDetachedCell(fileId, draft, draft.detachedDocument, snapshot.onPreserveContentChange)) {
-      snapshot.onSessionChange(null)
-    }
+  if (!draft) {
     return
   }
-  if (
-    !draft ||
-    !snapshot.document ||
-    !isCsvSessionAlignedToDocument(draft, snapshot.document.source)
-  ) {
+  if (!snapshot.document || !isCsvSessionAlignedToDocument(draft, snapshot.document.source)) {
+    if (
+      fileId &&
+      editedDocument?.source === draft.source &&
+      keepCellOfChangedFile(fileId, draft, editedDocument, snapshot.onPreserveContentChange)
+    ) {
+      snapshot.onSessionChange(null)
+    }
     return
   }
   const baseDocument =
@@ -396,32 +371,33 @@ function preservePendingCell(
   editingRef.current = null
 }
 
-export function csvFileHasDraft(fileId: string | undefined): boolean {
+function hasStoredDraft(fileId: string): boolean {
   const state = useAppStore.getState()
-  const file = fileId === undefined ? undefined : firstOpenFileById(state.openFiles, fileId)
+  const file = firstOpenFileById(state.openFiles, fileId)
   return file !== undefined && editorModelDraftHolder(state, file) !== undefined
 }
 
 /** Keeps the version that was typed in, as a conflict with the file on disk. False when that would
  *  replace unsaved edits of another view. */
-function keepDetachedCell(
+function keepCellOfChangedFile(
   fileId: string,
   draft: CsvCellEditSession,
-  document: CsvTextDocument,
+  editedDocument: CsvTextDocument,
   onContentChange: ((content: string, originSource?: string) => void) | undefined
 ): boolean {
-  const edit = pendingCsvCellEdit(document, draft)
-  if (!edit || !onContentChange) {
-    return true
-  }
-  if (csvFileHasDraft(fileId)) {
+  if (hasStoredDraft(fileId)) {
     return false
   }
-  onContentChange(editCsvTextCells(document, [edit], true), document.source)
+  const edit = pendingCsvCellEdit(editedDocument, draft)
+  if (!edit) {
+    useAppStore.getState().markFileDirty(fileId, false)
+    return true
+  }
+  onContentChange?.(editCsvTextCells(editedDocument, [edit], true), editedDocument.source)
   // No draft means that the file now holds this very text.
-  if (csvFileHasDraft(fileId)) {
+  if (hasStoredDraft(fileId)) {
     const state = useAppStore.getState()
-    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(document.source))
+    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(editedDocument.source))
     setModelExternalMutation(state, fileId, 'changed')
   }
   return true

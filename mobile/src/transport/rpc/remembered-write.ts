@@ -99,14 +99,17 @@ export async function recoverRememberedWrite(
   return null
 }
 
+// Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
+export const rememberedWriteHost = (client: RpcClient, repo: string | undefined): RpcClient =>
+  client.requestRoute?.({ repo }).client ?? client
+
 /** Sends a write once. After a lost reply it asks for the answer, and rejects with the lost reply when there is none. */
 export async function sendRememberedWrite(
   client: RpcClient,
   write: RememberedWrite,
   send: (host: RpcClient, clientWriteId: string) => Promise<RpcResponse>
 ): Promise<RememberedReply> {
-  // Fixed before the write: a client that routes by repo forgets its servers when the connection drops.
-  const host = client.requestRoute?.({ repo: write.repo }).client ?? client
+  const host = rememberedWriteHost(client, write.repo)
   const clientWriteId = randomV4Uuid()
   try {
     return { reply: await send(host, clientWriteId), recovered: false }

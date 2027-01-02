@@ -88,13 +88,18 @@ export function updateTaskCreateText(
   if (!title && !body) {
     updateDurableDraftField(key, 'source', '')
     updateDurableDraftField(key, 'repo', '')
+    updateDurableDraftField(key, 'team', '')
   } else if (source) {
     updateDurableDraftField(key, 'source', source)
   }
 }
 
 // A keystroke may just have added the first character or removed the last one.
-function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', value: string) {
+function keepTaskCreateTarget(
+  key: string | null,
+  field: 'repo' | 'team' | 'source',
+  value: string
+) {
   if (!key) {
     return
   }
@@ -109,6 +114,7 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
   const [createTitle] = useDurableDraftField(key, 'title')
   const [createBody] = useDurableDraftField(key, 'body')
   const [repoId] = useDurableDraftField(key, 'repo')
+  const [teamId] = useDurableDraftField(key, 'team')
   const [source] = useDurableDraftField(key, 'source')
   const [lastKey, setLastKey] = useState<string | null>(key)
   const [loadResult, setLoadResult] = useState<{
@@ -149,6 +155,10 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
     (repo: string) => keepTaskCreateTarget(key, 'repo', repo),
     [key]
   )
+  const setCreateDraftTeamId = useCallback(
+    (team: string) => keepTaskCreateTarget(key, 'team', team),
+    [key]
+  )
   const hasText = createTitle || createBody
   return {
     createDraftPending,
@@ -163,6 +173,8 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
     createDraftSource: hasText && isTaskProvider(source) && source !== 'jira' ? source : undefined,
     setCreateDraftSource: (tracker: TaskProvider) => keepTaskCreateTarget(key, 'source', tracker),
     createDraftRepoId: hasText ? repoId : '',
-    setCreateDraftRepoId
+    setCreateDraftRepoId,
+    createDraftTeamId: hasText ? teamId : '',
+    setCreateDraftTeamId
   }
 }

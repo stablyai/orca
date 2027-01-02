@@ -1,5 +1,6 @@
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { shellRunsGeneration } from '../host-gates/mobile-web-shell-gates'
+import { fetchAndStageGeneration } from '../generations/generation-download'
 import type { ActiveGeneration, GenerationStore } from '../generations/generation-store'
 import { generationDirectoryPath } from '../generations/generation-store-file-system'
 import { routeViewOf } from '../routing/page-route-policy'
@@ -148,15 +149,28 @@ export async function installNewestAppPage(
   const { client, manifest, opened } = newest
   const slot = slotToWrite(record, shown)
   const key = APP_PAGE_SLOT_KEY[slot]
-  const reusable = await store.openReusableAssets(key, manifest)
-  // It is shown for every computer, so its own languages must come with it.
-  const files = await fetchMobileWebBundle({ client, opened, reusable, signal, asAppPage: true })
-  // Later launches go by the key ids alone, so an entry that did not verify must not be kept.
-  const checked = {
-    ...files,
-    manifest: { ...files.manifest, signatures: validSignatures(files.manifest) }
-  }
-  await store.commitGeneration(await store.stageGeneration(key, checked, signal, reusable))
+  const staged = await fetchAndStageGeneration({
+    store,
+    hostKey: key,
+    manifest,
+    signal,
+    fetch: async (reusable) => {
+      // It is shown for every computer, so its own languages must come with it.
+      const files = await fetchMobileWebBundle({
+        client,
+        opened,
+        reusable,
+        signal,
+        asAppPage: true
+      })
+      // Later launches go by the key ids alone, so an entry that did not verify must not be kept.
+      return {
+        ...files,
+        manifest: { ...files.manifest, signatures: validSignatures(files.manifest) }
+      }
+    }
+  })
+  await store.commitGeneration(staged)
   return { installed: { slot, buildId: manifest.buildId }, answered }
 }
 

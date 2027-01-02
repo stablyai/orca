@@ -46,6 +46,8 @@ type PointerSubmitDependencies = {
   readTypedInputRevision: (ptyId: string) => number
   verifyDeferredPointerInComposer: (ptyId: string, pointer: string) => DeferredPointerComposerState
   armDeliveryRecheck: (ptyId: string) => void
+  retryFailedWrite: (ptyId: string, error: unknown) => void
+  waitsForLock: (ptyId: string) => boolean
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   readSubmitInput: (ptyId: string) => Promise<string>
   settle: (
@@ -250,6 +252,17 @@ function deferEnter(
   outcome: PointerSubmitOutcome,
   unreadableResumes = input.unreadableResumes ?? 0
 ): void {
+  holdEnter(deps, input, outcome, unreadableResumes)
+  deps.armDeliveryRecheck(input.ptyId)
+}
+
+/** Keeps the flight, so the next offer to this terminal decides its Enter again. */
+function holdEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome,
+  unreadableResumes = input.unreadableResumes
+): void {
   deps.state.deferFlightUntilIdle(input.ptyId)
   input.flight.submitEnter = () =>
     submitOrchestrationMailboxPointer(deps, {
@@ -258,7 +271,6 @@ function deferEnter(
       unreadableResumes
     })
   outcome.deferredUntilIdle = true
-  deps.armDeliveryRecheck(input.ptyId)
 }
 
 function deferUnreadableEnter(
@@ -281,12 +293,25 @@ function claimEnter(
   input: PointerSubmitInput,
   outcome: PointerSubmitOutcome
 ): boolean {
-  outcome.preserveAmbiguousDelivery = true
+  if (deps.waitsForLock(input.ptyId)) {
+    holdEnter(deps, input, outcome)
+    return false
+  }
   const db = deps.getDb()
   const messageIds = messageIdsOf(input)
-  if (
-    db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTargetOf(input))
-  ) {
+  let recorded: boolean | undefined
+  try {
+    recorded = db?.mailboxPointers.markMailboxPointerEnterAttempted(
+      messageIds,
+      reservationTargetOf(input)
+    )
+  } catch (error) {
+    holdEnter(deps, input, outcome)
+    deps.retryFailedWrite(input.ptyId, error)
+    return false
+  }
+  outcome.preserveAmbiguousDelivery = true
+  if (recorded) {
     outcome.expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
     return true
   }
@@ -304,9 +329,10 @@ function finishPointerSubmit(
   }
   const { mailboxHandle, ptyId, flight } = input
   let released = false
-  let rollbackPersisted = true
   if (outcome.finalizeReservation) {
-    rollbackPersisted = settleReservation(deps, input, outcome)
+    if (!settleReservation(deps, input, outcome)) {
+      return
+    }
     if (outcome.submitted && !outcome.releaseWithoutRedrive) {
       deps.holds.take(
         ptyId,
@@ -322,17 +348,12 @@ function finishPointerSubmit(
         : deps.state.deactivateWatermark(mailboxHandle, input.newestSequence, ptyId, flight)
   }
   deps.settle(ptyId, flight, outcome.clear === 'without-redrive' ? mailboxHandle : undefined)
-  if (
-    released &&
-    rollbackPersisted &&
-    !outcome.releaseWithoutRedrive &&
-    outcome.clear !== 'without-redrive'
-  ) {
+  if (released && !outcome.releaseWithoutRedrive && outcome.clear !== 'without-redrive') {
     deps.redrive(mailboxHandle, outcome.clear === 'redrive')
   }
 }
 
-/** False when a release could not be saved, so the mail must not be offered again yet. */
+/** False when a release could not be saved: settled now, the mail would count as shown. */
 function settleReservation(
   deps: PointerSubmitDependencies,
   input: PointerSubmitInput,
@@ -348,8 +369,11 @@ function settleReservation(
           reservationTargetOf(input),
           [expectedPhase]
         )
-    } catch {
-      // Runtime teardown can close the DB while this delayed submit is settling.
+    } catch (error) {
+      if (deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        holdEnter(deps, input, outcome)
+        deps.retryFailedWrite(input.ptyId, error)
+      }
       return false
     }
   } else if (submitted || releaseWithoutRedrive) {

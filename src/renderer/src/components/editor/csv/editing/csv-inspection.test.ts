@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import {
   csvInspectionRows,
   csvRowChange,
-  csvRowOfOpenCell,
   keepCsvRows,
   keepCsvSortOrder,
   remapCsvInspectionSelection,
@@ -34,6 +33,13 @@ it('sorts scientific notation with a Unicode minus in the coefficient or exponen
   // Finnish exports use a decimal comma and U+2212 for both signs.
   const rows = [['reading'], ['−2,5E−4'], ['1E−5'], ['−5E−3'], ['2E−3']]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'fi-FI', ';')).toEqual([
+    3, 1, 2, 4
+  ])
+})
+
+it('sorts Swedish scientific readings with a multiplication sign and power of ten', () => {
+  const rows = [['reading'], ['−2,5×10^−4'], ['1×10^−5'], ['−5×10^−3'], ['2×10^−3']]
+  expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' }, 'sv-SE', ';')).toEqual([
     3, 1, 2, 4
   ])
 })
@@ -229,23 +235,4 @@ it('keeps a record selected after another program changed the file, or nothing',
   expect(rowIn('guest,paid\nNoah,no\nMia,no\nNoah,no\n')).toBeUndefined()
   // The same cells under other headings are other fields.
   expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
-})
-
-it('puts text typed in a cell only into the same cell after another program changed the file', () => {
-  const parse = (source: string) => parseCsvTextDocument(source, ',')
-  const rowIn = (after: string, before = 'guest,paid\nMia,no\nNoah,no\n') => {
-    return csvRowOfOpenCell(parse(before), parse(after), 2, 1)
-  }
-
-  expect(rowIn('guest,paid\nMia,no\nNoah,no\nIda,no\n')).toBe(2)
-  expect(rowIn('guest,paid\nIda,no\nMia,no\nNoah,no\n')).toBe(3)
-  // The cell itself, its row or its column changed.
-  expect(rowIn('guest,paid\nMia,no\nNoah,maybe\n')).toBe(-1)
-  expect(rowIn('guest,paid\nMia,no\n')).toBe(-1)
-  expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBe(-1)
-  // Equal rows or headings: the same place can now be another one.
-  expect(rowIn('guest,paid\nNoah,no\nNoah,no\nNoah,no\n', 'guest,paid\nNoah,no\nNoah,no\n')).toBe(
-    -1
-  )
-  expect(rowIn('day,day\nno,no\nyes,no\n', 'day,day\nno,no\nyes,no')).toBe(-1)
 })

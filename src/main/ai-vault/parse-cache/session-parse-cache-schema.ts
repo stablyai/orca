@@ -150,6 +150,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   ['hermes_steer_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
   // Image turns cached with Hermes' model notes in the user's prompt.
   ['hermes_image_prompt_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
+  // Old Hermes previews and titles can contain the expanded manual of a slash skill.
+  [
+    'hermes_skill_prompt_rows_version',
+    `instr(rows.session, '"agent":"hermes"') > 0 AND instr(rows.session, '[IMPORTANT: The user has invoked the ') > 0`
+  ],
   // Claude sessions titled with a teammate's status JSON.
   [
     'claude_teammate_status_title_rows_version',

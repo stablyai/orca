@@ -13,8 +13,10 @@ import {
   typedPathForHost,
   typedPathForHostOrRefuse
 } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { useTranslate } from '@/i18n/use-translate'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
+import { withTrailingSpaceKept } from '@/components/sidebar/host-path-browser/remote-file-browser-entry-actions'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption
@@ -187,7 +189,7 @@ function SetProjectLocationDialogBody({
     if (!setupPath.trim()) {
       return
     }
-    const path = typedPathForHostOrRefuse(setupPath.trim(), option.hostId)
+    const path = typedPathForHostOrRefuse(setupPath.trimStart(), option.hostId)
     if (path === null) {
       return
     }
@@ -196,7 +198,10 @@ function SetProjectLocationDialogBody({
       const result = await setupProjectExistingFolder({
         projectId: option.projectId,
         hostId: option.hostId,
-        path,
+        path: await withoutStrayTrailingSpaceOnHost(
+          remoteHost?.kind === 'runtime' ? remoteHost.environmentId : null,
+          path
+        ),
         kind: setupKind,
         displayName: projectName
       })
@@ -240,7 +245,9 @@ function SetProjectLocationDialogBody({
         sshTargetId={remoteHost.kind === 'ssh' ? remoteHost.targetId : null}
         runtimeEnvironmentId={remoteHost.kind === 'runtime' ? remoteHost.environmentId : null}
         createParent={pathFields[browseField].value}
-        onParentChange={pathFields[browseField].set}
+        onParentChange={(path) =>
+          pathFields[browseField].set(browseField === 'clone' ? withTrailingSpaceKept(path) : path)
+        }
         onClose={() => setView(browseField)}
       />
     )

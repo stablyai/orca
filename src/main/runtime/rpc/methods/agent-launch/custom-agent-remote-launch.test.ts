@@ -400,6 +400,18 @@ it('focuses mirrored tabs on the forwarding host for focused remote custom ACP a
     },
     acpCtx.context
   )
+  expect(acpCtx.callOrchestrationWorkerServer).toHaveBeenCalledWith(
+    'env-1',
+    'customAcpAgent.launch',
+    {
+      agent: 'remote-acp',
+      worktree: 'id:repo-1::/remote/app',
+      presentation: 'background'
+    },
+    expect.any(Number),
+    undefined,
+    { expectedEnvironmentPairingRevision: 7 }
+  )
   expect(acpCtx.revealPane).toHaveBeenCalledWith(
     {
       worktreeId: 'repo-1::/remote/app',
@@ -407,8 +419,16 @@ it('focuses mirrored tabs on the forwarding host for focused remote custom ACP a
       leafId: null,
       executionHostId: 'runtime:env-1'
     },
-    { signal: expect.any(AbortSignal) }
+    { signal: expect.any(AbortSignal), timeoutMs: expect.any(Number) }
   )
+  const acpRevealOpts: unknown = acpCtx.revealPane.mock.calls[0]?.[1]
+  const timeoutMs =
+    acpRevealOpts && typeof acpRevealOpts === 'object' && 'timeoutMs' in acpRevealOpts
+      ? acpRevealOpts.timeoutMs
+      : undefined
+  expect(timeoutMs).toEqual(expect.any(Number))
+  expect(Number(timeoutMs)).toBeGreaterThan(0)
+  expect(Number(timeoutMs)).toBeLessThanOrEqual(9_000)
   expect(acpFocused.warning).toBeUndefined()
 
   const headlessAcpCtx = makeContext({
@@ -453,6 +473,18 @@ it('focuses mirrored tabs on the forwarding host for focused remote custom ACP a
     },
     cliCtx.context
   )
+  expect(cliCall).toHaveBeenCalledWith(
+    'env-ssh-1',
+    'customCliAgent.launch',
+    {
+      agent: 'remote-cli',
+      worktree: 'id:repo-1::/srv/app',
+      presentation: 'background'
+    },
+    expect.any(Number),
+    undefined,
+    { expectedEnvironmentPairingRevision: 7 }
+  )
   expect(cliCtx.revealPane).toHaveBeenCalledWith(
     {
       worktreeId: 'repo-1::/srv/app',
@@ -460,7 +492,7 @@ it('focuses mirrored tabs on the forwarding host for focused remote custom ACP a
       leafId: LEAF_SSH,
       executionHostId: 'runtime:env-ssh-1'
     },
-    { signal: expect.any(AbortSignal) }
+    { signal: expect.any(AbortSignal), timeoutMs: expect.any(Number) }
   )
   expect(cliFocused.warning).toBe('prompt delayed')
 
