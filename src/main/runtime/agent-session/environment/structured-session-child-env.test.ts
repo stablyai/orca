@@ -35,7 +35,12 @@ it('blocks scrubbed case-variants in mergeSessionEnvironment without deleting ag
 })
 
 it('keeps GitHub tokens out of external Claude and Pi children without losing provider auth', async () => {
-  const inheritedEnv = { GH_TOKEN: 'fixture-gh', GitHub_Token: 'fixture-github' }
+  const inheritedEnv = {
+    GH_TOKEN: 'fixture-gh',
+    GitHub_Token: 'fixture-github',
+    GH_ENTERPRISE_TOKEN: 'fixture-enterprise-gh',
+    GitHub_Enterprise_Token: 'fixture-enterprise-github'
+  }
   const platform = process.platform
   Object.defineProperty(process, 'platform', { value: 'win32' })
   try {
@@ -74,8 +79,15 @@ it('keeps GitHub tokens out of external Claude and Pi children without losing pr
           },
           async () => ({
             launch: {},
-            env: { GITHUB_TOKEN: 'fixture-overlay-github', [auth]: 'fixture-provider-auth' },
-            commandEnv: { GitHub_Token: 'fixture-command-github' },
+            env: {
+              GITHUB_TOKEN: 'fixture-overlay-github',
+              GITHUB_ENTERPRISE_TOKEN: 'fixture-overlay-enterprise-github',
+              [auth]: 'fixture-provider-auth'
+            },
+            commandEnv: {
+              GitHub_Token: 'fixture-command-github',
+              Gh_Enterprise_Token: 'fixture-command-enterprise-gh'
+            },
             inheritedEnvToDelete: []
           })
         )({ identity, spawnToken: 'fixture-spawn' })
@@ -86,12 +98,16 @@ it('keeps GitHub tokens out of external Claude and Pi children without losing pr
       const launch = await resolve(true)
       const external = childEnv(launch)
       for (const env of [launch.env, launch.commandEnv ?? {}, external]) {
-        expect.soft(Object.keys(env).filter((key) => /^(gh|github)_token$/i.test(key))).toEqual([])
+        expect
+          .soft(Object.keys(env).filter((key) => /^(gh|github)(_enterprise)?_token$/i.test(key)))
+          .toEqual([])
       }
       expect.soft(external[auth]).toBe('fixture-provider-auth')
       expect.soft(childEnv(await resolve(false))).toMatchObject({
         gh_token: 'fixture-project-gh',
         GITHUB_TOKEN: 'fixture-overlay-github',
+        GH_ENTERPRISE_TOKEN: 'fixture-enterprise-gh',
+        GITHUB_ENTERPRISE_TOKEN: 'fixture-overlay-enterprise-github',
         [auth]: 'fixture-provider-auth'
       })
     }

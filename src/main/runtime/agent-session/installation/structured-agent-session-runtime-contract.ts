@@ -74,6 +74,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatClaudeArtifactTool?: () => boolean
   /** This host's opt-in to background compaction while an agent works where supported. */
   nativeChatBackgroundCompaction?: () => boolean
+  /** This host's choice to keep every new Codex chat out of the Codex and ChatGPT apps' lists. */
+  hideCodexChatsFromCodexApp?: () => boolean
   /** How this host delivers Pi Chat subagent status. */
   piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */

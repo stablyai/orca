@@ -26,7 +26,12 @@ import type { GitHubEnvResolver, SessionEnvResolver } from './structured-session
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 
-const EXTERNAL_A2A_ENV_TO_DELETE = ['GH_TOKEN', 'GITHUB_TOKEN'] as const
+const EXTERNAL_A2A_ENV_TO_DELETE = [
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'GH_ENTERPRISE_TOKEN',
+  'GITHUB_ENTERPRISE_TOKEN'
+] as const
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
