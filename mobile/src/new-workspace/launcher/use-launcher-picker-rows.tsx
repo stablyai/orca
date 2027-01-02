@@ -109,9 +109,8 @@ export function useLauncherPickerRows(args: {
     }
     return [
       ...bots
-        .filter(
-          (bot) =>
-            matchBotSearchText(bot.name, query) || matchBotSearchText(bot.computer ?? '', query)
+        .filter((bot) =>
+          matchBotSearchText(bot.computer ? `${bot.name}\n${bot.computer}` : bot.name, query)
         )
         .map(botRow),
       ...agents.filter((agent) => named(agent.label)).map((agent) => agentRow(agent)),
