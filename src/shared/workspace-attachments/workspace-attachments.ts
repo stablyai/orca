@@ -110,12 +110,14 @@ export function getWorkspaceAttachments(
 }
 
 function synchronizeSelection(
+  existing: WorkspaceAttachmentMetadata | undefined,
   meta: WorkspaceAttachmentMetadata,
   items: WorkspaceAttachment[],
   updates: WorkspaceAttachmentMetadata
 ): WorkspaceAttachmentMetadata {
   const result: WorkspaceAttachmentMetadata = { linkedItems: items }
   const reviews = items.filter((item) => item.type !== 'issue')
+  const previousItems = getWorkspaceAttachments(existing)
   const selectionCleared = WORKSPACE_ATTACHMENT_NUMBER_SLOTS.filter(
     ([, , type]) => type !== 'issue'
   ).every(([slot]) => updates[slot] === null)
@@ -139,7 +141,15 @@ function synchronizeSelection(
             meta[slot] === item.number
         )
       ) ??
-      reviews[0])
+      // A review attached earlier may belong to a branch the user left, so only a new one is picked.
+      reviews.find(
+        (item) =>
+          !previousItems.some(
+            (previous) =>
+              matchesLegacyWorkspaceAttachment(item, previous) ||
+              matchesWorkspaceAttachmentIdentity(previous, item)
+          )
+      ))
   for (const [slot, provider, type] of WORKSPACE_ATTACHMENT_NUMBER_SLOTS) {
     const selected =
       type !== 'issue'
@@ -210,14 +220,19 @@ export function normalizeWorkspaceAttachmentUpdate(
           )
     const normalized = {
       ...requested,
-      ...synchronizeSelection(merged, items, requested)
+      ...synchronizeSelection(existing, merged, items, requested)
     }
+    const deselected = reviewSlots.some(
+      ([slot]) => existing?.[slot] != null && normalized[slot] !== existing[slot]
+    )
     if (
-      preserveSelection &&
-      Object.hasOwn(updates, 'pushTarget') &&
-      reviewSlots.some(([slot]) => (normalized[slot] ?? null) !== (updates[slot] ?? null))
+      Object.hasOwn(updates, 'pushTarget')
+        ? preserveSelection &&
+          reviewSlots.some(([slot]) => (normalized[slot] ?? null) !== (updates[slot] ?? null))
+        : deselected
     ) {
-      normalized.pushTarget = existing?.pushTarget
+      // A saved target goes with its review, or Push would still follow the removed one.
+      normalized.pushTarget = deselected ? undefined : existing?.pushTarget
     }
     return normalized
   }
