@@ -484,6 +484,18 @@ it('reports a chat turn end with its whole last message after a reply, once per 
   await finishTurn('t2', 'Still here.')
   expect(worker.escalations()).toHaveLength(1)
 
+  // Woken by its own background job, it replies again: still no second notice.
+  const wake = worker.db.messages.insertMessage({
+    from: 'orca:background-tasks',
+    to: `dispatch:${worker.dispatch.id}`,
+    subject: 'Your background task finished',
+    type: 'status',
+    runId: worker.run.id
+  })
+  worker.db.inbox.markAsReadAndDelivered([wake.id], { kind: 'orca' })
+  await finishTurn('t2-wake', 'CI is still running.', () => worker.report('CI is still running'))
+  expect(worker.escalations()).toHaveLength(1)
+
   // Coordinator sends mail -> worker asks a question -> held while waiting for its answer.
   const mail1 = worker.db.messages.insertMessage({
     from: 'term_coordinator',
@@ -541,7 +553,7 @@ it('reports a chat turn end with its whole last message after a reply, once per 
   expect(worker.escalations()).toHaveLength(2)
 })
 
-it('sends the last message whole when a tool call follows it, and never part of a dispatch capability at the cut', async () => {
+it('sends the last message whole when a tool call and a background task follow it, and never part of a dispatch capability at the cut', async () => {
   const worker = await startWorker()
   const finishTurn = async (turn: string, text: string) => {
     await worker.apply({ type: 'turn.open', turn, at: worker.now() })
@@ -556,6 +568,16 @@ it('sends the last message whole when a tool call follows it, and never part of 
       item: `tool_${turn}`,
       join: { turn },
       body: { kind: 'tool-call', name: 'Bash', state: 'completed', input: {} }
+    })
+    await worker.apply({
+      type: 'item.close',
+      item: `task_${turn}`,
+      join: { turn },
+      body: {
+        kind: 'message',
+        role: 'system',
+        blocks: [{ type: 'text', text: 'Background command "gh pr checks" finished' }]
+      }
     })
     await worker.apply({
       type: 'turn.end',

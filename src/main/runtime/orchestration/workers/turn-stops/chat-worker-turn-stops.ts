@@ -38,7 +38,7 @@ type ChatStop = {
   promptId?: string
 }
 
-// Tool calls can follow a worker's last words, such as the command that sends its reply.
+// Tool calls and background-task rows can follow a worker's last words.
 const LAST_MESSAGE_READ_ENTRIES = 50
 
 /** A chat's whole last assistant message, unless the read fails or a newer message follows it. */
@@ -54,7 +54,10 @@ export async function readChatWorkerLastMessage(
       sessionId,
       LAST_MESSAGE_READ_ENTRIES
     )
-    const last = page?.entries.findLast((entry) => entry.kind === 'message')
+    // Background tasks and subagents show as system rows; a shortened one stands for a message too large to read.
+    const last = page?.entries.findLast(
+      (entry) => entry.kind === 'message' && (entry.role !== 'system' || entry.shortened === true)
+    )
     return last?.kind === 'message' && last.role === 'assistant'
       ? last.text.trim() || undefined
       : undefined

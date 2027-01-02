@@ -1,6 +1,8 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
+import { latestConsumedCoordinatorMessage } from '../../db/messages/dispatch-read-mail'
+import { isBackgroundWakeSender } from '#shared/orchestration/mailbox/background-wake-sender'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
 import { shortHash } from '../../db/messages/short-hash'
 import type {
@@ -204,7 +206,11 @@ export function isDeliberateRest(
   ) {
     return runWait ?? true
   }
-  if (!stop.chat && hasOutboundCoordinatorReport(db, target, stop)) {
+  // A turn the worker's own background job woke brings its coordinator nothing it has not heard in a reply.
+  const reportsReplies =
+    stop.chat &&
+    !isBackgroundWakeSender(latestConsumedCoordinatorMessage(db, dispatchId, stop)?.from)
+  if (!reportsReplies && hasOutboundCoordinatorReport(db, target, stop)) {
     return 'reported'
   }
   return runWait ?? rejectedReportInTurn(db, dispatchId, stop.turnStartedAt)
