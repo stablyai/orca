@@ -1,6 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HOST_LOST_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { agentHookRuntimeDeps } from '../../../../agent-hooks/runtime/agent-hook-runtime-deps'
+import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { releaseAbsentPaneOwner } from '../../../../ipc/pty/pane/absent-pane-owner'
 import { bindProviderListeners } from '../../../../ipc/pty/provider/bind-listeners'
 import type { PtyIpcSession } from '../../../../ipc/pty/session'
@@ -8,7 +10,8 @@ import type { IPtyProvider } from '../../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../../providers/pty/registry'
 import {
   bindPaneFirst,
-  committingSpawn
+  committingSpawn,
+  registerBoundPty
 } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -353,5 +356,155 @@ it.each([
 
     await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledOnce())
     expect(sendPrompt.mock.calls[0][1].split(',')[0]).toBe(told)
+  }
+)
+
+it.each([
+  ['working', { presence: 'working', state: 'working', origin: 'quit' }],
+  ['resting', { presence: 'resting', state: 'done', origin: 'live' }]
+] as const)(
+  'reopens a %s worker adopted across an Orca restart once when its terminal host crashes later',
+  async (_label, { presence, state, origin }) => {
+    const dispatchId = openWorker()
+    if (presence !== 'resting') {
+      db.db
+        .prepare('UPDATE worker_presence SET presence = ? WHERE dispatch_id = ?')
+        .run(presence, dispatchId)
+    }
+    const hooks = new AgentHookServer()
+    const hookDeps = agentHookRuntimeDeps(
+      hooks,
+      { read: () => ({ kind: 'unobserved' }) },
+      () => ({})
+    )
+    hooks.recordLaunchResumeIdentity({
+      paneKey: PANE_KEY,
+      worktreeId: WORKTREE_ID,
+      agentType: 'codex',
+      providerSession: SESSION,
+      launchedAt: 1_000
+    })
+
+    const before = (await createRuntime(db, { agentHookDeps: hookDeps })).runtime
+    const store = before.parts.host.store!
+    const settings = { ...store.getSettings(), nativeChatResumeWorkOnRestart: true }
+    store.getSettings = () => settings
+    store.parts.sessionSnapshots.setWorkspaceSession(
+      {
+        ...store.getWorkspaceSession('local'),
+        sleepingAgentSessionsByPaneKey: {
+          [PANE_KEY]: {
+            paneKey: PANE_KEY,
+            tabId: TAB_ID,
+            worktreeId: WORKTREE_ID,
+            agent: 'codex',
+            providerSession: SESSION,
+            prompt: '',
+            state,
+            origin,
+            capturedAt: 1,
+            updatedAt: 1
+          }
+        }
+      },
+      'local'
+    )
+
+    const { runtime } = await createRuntime(db, { restartOf: before, agentHookDeps: hookDeps })
+    runtime.parts.ptyHost.ptyController!.listProcesses = async () => [
+      {
+        id: PTY_ID,
+        cwd: '/tmp/mailbox',
+        title: 'Codex',
+        terminalHandle: TERMINAL_HANDLE,
+        incarnationId: INCARNATION
+      }
+    ]
+    const starts: unknown[] = []
+    runtime.parts.ptyHost.ptyController!.spawn = committingSpawn(runtime, async (args) => {
+      starts.push([args.tabId, args.leafId, args.resumeProviderSession])
+      registerBoundPty(runtime, `pty-reopened-${starts.length}`, WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        paneKey: PANE_KEY,
+        incarnationId: `reopened-${starts.length}`
+      })
+      return {
+        id: `pty-reopened-${starts.length}`,
+        incarnationId: `reopened-${starts.length}`,
+        resumeProviderSession: args.resumeProviderSession
+      }
+    })
+
+    const recovered = await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
+    expect(recovered.adoptedDispatchIds).toEqual([dispatchId])
+
+    let reportExit: Parameters<IPtyProvider['onExit']>[0] = () => {}
+    const host: Pick<IPtyProvider, 'onData' | 'onExit'> = {
+      onData: () => () => {},
+      onExit: (listener) => {
+        reportExit = listener
+        return () => {}
+      }
+    }
+    const previous = getLocalPtyProvider()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding subscribes to these two events only.
+    setLocalPtyProvider(host as IPtyProvider)
+    const listening: Pick<
+      PtyIpcSession,
+      'runtime' | 'consumeSyntheticKillExit' | 'sendPtyExitToRenderer'
+    > = { runtime, consumeSyntheticKillExit: () => false, sendPtyExitToRenderer: () => {} }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exit path reads these three members only.
+    bindProviderListeners(listening as PtyIpcSession)
+    setLocalPtyProvider(previous)
+
+    // Coming back to the pane while the adopted terminal still runs must not start a second copy.
+    expect(
+      await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: WORKTREE_ID,
+        tabId: TAB_ID,
+        leafId: LEAF_ID
+      })
+    ).toMatchObject({ id: PTY_ID })
+    await runtime.parts.resume.resumeSleptWorkspaceAgents(WORKTREE_ID)
+    expect(starts).toHaveLength(0)
+
+    const deps = runtime.restartResume['deps']
+    const sendPrompt = vi.spyOn(deps, 'sendPrompt').mockResolvedValue(true)
+    vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
+
+    reportExit({
+      id: PTY_ID,
+      code: -1,
+      incarnationId: INCARNATION,
+      cause: HOST_LOST_EXIT_CAUSE,
+      hostLost: true
+    })
+    await vi.waitFor(() => expect(starts).toEqual([[TAB_ID, LEAF_ID, SESSION]]))
+    await vi.waitFor(() => {
+      runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION.id }])
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
+        'pty-reopened-1:reopened-1'
+      )
+    })
+    if (presence === 'working') {
+      await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledOnce())
+      expect(sendPrompt.mock.calls[0][1].split(',')[0]).toBe('Your terminal was restarted')
+    } else {
+      expect(sendPrompt).not.toHaveBeenCalled()
+    }
+
+    // A second host crash must not start the agent in a loop.
+    reportExit({
+      id: 'pty-reopened-1',
+      code: -1,
+      incarnationId: 'reopened-1',
+      cause: HOST_LOST_EXIT_CAUSE,
+      hostLost: true
+    })
+    await vi.waitFor(() =>
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
+    )
+    expect(starts).toHaveLength(1)
   }
 )

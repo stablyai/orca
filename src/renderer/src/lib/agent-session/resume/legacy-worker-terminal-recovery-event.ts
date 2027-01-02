@@ -17,8 +17,11 @@ type LegacyWorkerTerminalRecoveryAction =
 export function resolveLegacyWorkerTerminalRecoveryAction(
   event: LegacyWorkerTerminalRecoveryEvent
 ): LegacyWorkerTerminalRecoveryAction {
-  if (event.resolution !== 'rolled_back') {
+  if (event.resolution === 'exited') {
     return { kind: 'clear-sleeping', paneKey: event.paneKey }
+  }
+  if (event.resolution === 'adopted') {
+    return { kind: 'ignore' }
   }
   const pane = parsePaneKey(event.paneKey)
   return pane && event.ptyId
