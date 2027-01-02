@@ -66,11 +66,16 @@ export function createStructuredAgentSessionStatusReader(
       isBotGroupMemberSession(sessionId) ||
       (workspaceId !== undefined && deps.isBotHome?.(workspaceId) === true)
     const turnEnd =
-      botSession || workspaceId !== undefined || deps.quietTurnEnd !== undefined
+      botSession ||
+      workspaceId !== undefined ||
+      deps.quietTurnEnd !== undefined ||
+      deps.askedOwnerInTurn !== undefined
         ? {
             botSession,
-            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) =>
-              deps.quietTurnEnd?.(sessionId, outcome, usageLimited, turnId) === true
+            quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) =>
+              deps.quietTurnEnd?.(sessionId, outcome, usageLimited) === true,
+            askedOwner: (turnId: string, startedAt?: number) =>
+              deps.askedOwnerInTurn?.(sessionId, turnId, startedAt) === true
           }
         : undefined
     return projections.readSql(

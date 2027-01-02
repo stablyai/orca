@@ -32,6 +32,7 @@ import {
   askingMove,
   notifyBotItemQuestion
 } from '../../../../../bots/items/bot-item-question-notice'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { runtimeBotOwnerNotice } from '../../../../../bots/automations/bot-could-not-finish'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -125,6 +126,21 @@ export async function resolveItem(
   return item
 }
 
+function readActiveTurnIdentity(
+  work:
+    | Awaited<
+        ReturnType<NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['currentWork']>
+      >
+    | undefined
+): { turnId: string; startedAt?: number } | null {
+  const active = work?.activeTurn()
+  if (!active) {
+    return null
+  }
+  const turn = readAgentJournalTurn(active.item.body)
+  return { turnId: active.turnId, startedAt: turn?.startedAt ?? turn?.requestedAt }
+}
+
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
@@ -139,6 +155,18 @@ export async function writeResult(
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  // Capture the originating turn before async item work so a slow write never marks a later turn.
+  const originatingTurn =
+    outcome.eventId !== null &&
+    record.status === 'needs_you' &&
+    record.ownerBotId === writer.bot.id &&
+    writer.actsForAccounts == null
+      ? readActiveTurnIdentity(
+          await getStructuredAgentSessionHost()
+            ?.currentWork(writer.sessionId)
+            .catch(() => null)
+        )
+      : null
   runtime.parts.bots.botItems.numbers.saw(record.number)
   runtime.parts.bots.botItems.changed([record])
   if (outcome.asked) {
@@ -166,15 +194,12 @@ export async function writeResult(
         write,
         record.actsForAccounts
       )
-      if (notified && owner?.id === writer.bot.id) {
-        const turnId = (
-          await getStructuredAgentSessionHost()
-            ?.currentWork(writer.sessionId)
-            .catch(() => null)
-        )?.activeTurn()?.turnId
-        if (turnId) {
-          runtime.parts.bots.botItems.noteAskedOwnerInTurn?.(writer.sessionId, turnId)
-        }
+      if (notified && originatingTurn) {
+        runtime.parts.bots.botItems.noteAskedOwnerInTurn(
+          writer.sessionId,
+          originatingTurn.turnId,
+          originatingTurn.startedAt
+        )
       }
     }
   }

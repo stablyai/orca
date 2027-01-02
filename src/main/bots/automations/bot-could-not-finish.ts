@@ -14,7 +14,7 @@ type BotOwnerNotice = Pick<OwnerNotice, 'title' | 'body' | 'phone'>
 
 export type BotOwnerNoticeDeps = {
   /** The runtime's owner notice: a banner and a phone push, under the notifications switch. */
-  notify(notice: OwnerNotice): void
+  notify(notice: OwnerNotice): unknown
   /** Takes an item's earlier question down before a newer one is announced. */
   withdrawReplacedQuestion?: (itemUid: string) => void
   isOwnerAutomation?: (target: Automation['bot']) => boolean
@@ -36,9 +36,9 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
         notice.worktreeId &&
         runtime.parts.catalog.isWorkspaceNotificationMuted(notice.worktreeId)
       ) {
-        return
+        return false
       }
-      runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
+      return runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
         notice,
         runtime.parts.host.requireStore().getSettings().notifications
       )

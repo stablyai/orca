@@ -31,6 +31,8 @@ export type AgentSessionTurnCompletion = {
   withoutAssistantMessage?: true
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
+  /** This bot turn already notified its owner on a Needs-you item. Absent otherwise, and from older hosts. */
+  askedOwner?: true
 }
 
 /** Emit one host-commit edge per newly pending prompt, usually mid-turn; pending revisions retain identity and emit nothing. */

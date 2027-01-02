@@ -19,4 +19,6 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   lastAssistantItemId?: string
   /** Set by the host: the latest request ended in a way its host keeps quiet. */
   quiet?: true
+  /** Set by the host: this bot turn already notified its owner on a Needs-you item. */
+  askedOwner?: true
 }

@@ -148,7 +148,8 @@ function wireBotSessions(
     chats: botChatJournal(),
     work: bots.botWork,
     lookAround: bots.lookAround,
-    askedOwnerInTurn: (sessionId, turnId) => bots.botItems.askedOwnerInTurn(sessionId, turnId),
+    askedOwnerInTurn: (sessionId, turnId, startedAt) =>
+      bots.botItems.askedOwnerInTurn(sessionId, turnId, startedAt),
     requestTurnEnded: (sessionId, turnId, ended) =>
       bots.botSessions.turnEnded(sessionId, turnId, ended),
     turnReplied: (sessionId, turnId, placed) =>

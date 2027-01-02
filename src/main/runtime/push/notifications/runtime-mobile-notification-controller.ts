@@ -348,14 +348,15 @@ export class RuntimeMobileNotificationController {
    * A banner here and a push to phones, under the notifications switch, once per cooldown for each id.
    * Phones get the 'plugin' source, which every gateway takes and which carries no agent state.
    */
-  dispatchOwnerNotice(notice: OwnerNotice, settings: NotificationSettings | undefined): void {
+  dispatchOwnerNotice(notice: OwnerNotice, settings: NotificationSettings | undefined): boolean {
     const now = Date.now()
     if (
       settings?.enabled === false ||
       !reserveNotificationCooldown(this.ownerNoticeCooldown, notice.id, now)
     ) {
-      return
+      return false
     }
+    let notified = false
     const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false && !mutesThisComputer(settings)) {
       const sound = settings && {
@@ -364,12 +365,13 @@ export class RuntimeMobileNotificationController {
       }
       try {
         void getRuntimeDesktopSurface().showNotification({ ...notice, sound })
+        notified = true
       } catch {
         // Headless runtimes still relay the notice to phones.
       }
     }
     if (notice.phone === false) {
-      return
+      return notified
     }
     this.dispatch({
       type: 'notification',
@@ -382,5 +384,6 @@ export class RuntimeMobileNotificationController {
       notificationId: id,
       attentionKey: id
     })
+    return true
   }
 }

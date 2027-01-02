@@ -143,6 +143,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   reportSessionLinkedSkills?: (sessionId: string, linkedSkills: string | null) => void
   /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
   quietTurnEnd?: StructuredAgentSessionHostDeps['quietTurnEnd']
+  /** See `StructuredAgentSessionHostDeps.askedOwnerInTurn`. */
+  askedOwnerInTurn?: StructuredAgentSessionHostDeps['askedOwnerInTurn']
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: StructuredAgentSessionHostDeps['isBotHome']
   /** See `StructuredAgentSessionHostDeps.teammateListsChat`. */

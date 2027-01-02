@@ -234,6 +234,14 @@ export function createStructuredAttentionMobileDelivery(
         summary?.lastAssistantMessage
       )
       if (
+        edge.type === 'completion' &&
+        edge.completion.askedOwner === true &&
+        news.agentState === 'done' &&
+        news.outcome === 'success'
+      ) {
+        return
+      }
+      if (
         isBotSession &&
         edge.type === 'completion' &&
         news.agentState === 'done' &&

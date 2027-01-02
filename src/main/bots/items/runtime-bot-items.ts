@@ -44,10 +44,12 @@ export function runtimeBotItems(runtime: {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
-  noteAskedOwnerInTurn: (sessionId: string, turnId: string) => void
-  askedOwnerInTurn: (sessionId: string, turnId: string) => boolean
+  noteAskedOwnerInTurn: (sessionId: string, turnId: string, startedAt?: number) => void
+  askedOwnerInTurn: (sessionId: string, turnId: string, startedAt?: number) => boolean
 } {
-  const askedOwnerTurns = new BoundedMap<string, string>({ maxEntries: 512 })
+  const askedOwnerTurns = new BoundedMap<string, { turnId: string; startedAt?: number }>({
+    maxEntries: 512
+  })
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -131,11 +133,13 @@ export function runtimeBotItems(runtime: {
   }
   const withdrawReplacedQuestion = (uid: string): void =>
     withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
-  const noteAskedOwnerInTurn = (sessionId: string, turnId: string): void => {
-    askedOwnerTurns.set(sessionId, turnId)
+  const noteAskedOwnerInTurn = (sessionId: string, turnId: string, startedAt?: number): void => {
+    askedOwnerTurns.set(sessionId, { turnId, ...(startedAt !== undefined ? { startedAt } : {}) })
   }
-  const askedOwnerInTurn = (sessionId: string, turnId: string): boolean =>
-    askedOwnerTurns.get(sessionId) === turnId
+  const askedOwnerInTurn = (sessionId: string, turnId: string, startedAt?: number): boolean => {
+    const recorded = askedOwnerTurns.get(sessionId)
+    return recorded !== undefined && recorded.turnId === turnId && recorded.startedAt === startedAt
+  }
   return Object.assign(host, {
     numbers,
     refreshPrState,

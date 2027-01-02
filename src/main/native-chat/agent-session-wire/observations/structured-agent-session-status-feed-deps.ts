@@ -17,6 +17,7 @@ import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
   StructuredAgentSessionProviderChild,
+  AskedOwnerInTurn,
   QuietTurnEnd
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -56,6 +57,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
   replacedRuntime?: (sessionId: string) => { fence: number } | undefined
   /** See `StructuredAgentSessionHostDeps.quietTurnEnd`. */
   quietTurnEnd?: QuietTurnEnd
+  /** See `StructuredAgentSessionHostDeps.askedOwnerInTurn`. */
+  askedOwnerInTurn?: AskedOwnerInTurn
   /** See `StructuredAgentSessionHostDeps.isBotHome`. */
   isBotHome?: (workspaceId: string) => boolean
   readUsageLimitContinue?: (

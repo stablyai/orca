@@ -252,6 +252,16 @@ function dispatchStructuredAttention(
       ) {
         return
       }
+      // Local host already showed the owner banner and pushed phones via the Needs-you item notice.
+      if (
+        subscriptionTarget?.kind === 'local' &&
+        edge.type === 'completion' &&
+        edge.completion.askedOwner === true &&
+        news.agentState === 'done' &&
+        news.outcome === 'success'
+      ) {
+        return
+      }
       // The receiving subscription identifies the paired source even when tab ownership is ambiguous.
       const owner =
         subscriptionTarget?.kind === 'environment'

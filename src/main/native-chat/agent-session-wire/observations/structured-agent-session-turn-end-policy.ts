@@ -33,24 +33,37 @@ export type StructuredAgentSessionJournalProjection = {
  *  are no news. */
 export type StructuredAgentSessionTurnEndPolicy = {
   botSession: boolean
-  quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) => boolean
+  quietEnd: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean
+  askedOwner?: (turnId: string, startedAt?: number) => boolean
 }
 
 /** Whether its alert stays quiet: a turn that succeeded on a bot's quiet marker, or one that ended
- *  in a way its host keeps quiet (a look-around, or a turn that already asked on a Needs-you item). */
+ *  in a way its host keeps quiet (a look-around that already failed last time). Also marks turns
+ *  that already notified the owner on a Needs-you item. */
 export function withHostTurnEnd(
   state: StructuredAgentSessionStatusState,
-  quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean, turnId?: string) => boolean,
-  usageLimited = false
+  quietEnd?: (outcome: 'success' | 'failure', usageLimited?: boolean) => boolean,
+  usageLimited = false,
+  askedOwner?: (turnId: string, startedAt?: number) => boolean
 ): StructuredAgentSessionStatusState {
   const outcome = state.summary.turnOutcome
   const request = state.latestRequest
-  const turnId = request?.kind === 'turn' ? request.id : undefined
   const quiet =
     outcome === 'failure'
-      ? quietEnd?.('failure', usageLimited, turnId) === true || state.repeatedMailRefusal === true
+      ? quietEnd?.('failure', usageLimited) === true || state.repeatedMailRefusal === true
       : request?.kind === 'turn' &&
         request.outcome === 'success' &&
-        (state.quietAnswer === true || quietEnd?.('success', false, turnId) === true)
-  return quiet ? { ...state, quiet: true } : state
+        (state.quietAnswer === true || quietEnd?.('success') === true)
+  const asked =
+    request?.kind === 'turn' &&
+    request.outcome === 'success' &&
+    askedOwner?.(request.id, request.startedAt) === true
+  if (!quiet && !asked) {
+    return state
+  }
+  return {
+    ...state,
+    ...(quiet ? { quiet: true as const } : {}),
+    ...(asked ? { askedOwner: true as const } : {})
+  }
 }

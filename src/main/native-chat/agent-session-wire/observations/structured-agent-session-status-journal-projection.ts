@@ -98,9 +98,10 @@ export class StructuredAgentSessionJournalProjections {
     const nextState = withHostTurnEnd(
       entry.rawState,
       turnEnd?.quietEnd,
-      prior.usageLimitCut !== null
+      prior.usageLimitCut !== null,
+      turnEnd?.askedOwner
     )
-    if (nextState.quiet === prior.state.quiet) {
+    if (nextState.quiet === prior.state.quiet && nextState.askedOwner === prior.state.askedOwner) {
       return prior
     }
     entry.projection = { ...prior, state: nextState }
@@ -291,7 +292,12 @@ export class StructuredAgentSessionJournalProjections {
         stopRevision: authority.stopRevision,
         usageLimitCut: result.usageLimitCut,
         signedOutContinue: result.signedOutContinue ?? null,
-        state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
+        state: withHostTurnEnd(
+          result.state,
+          turnEnd?.quietEnd,
+          result.usageLimitCut !== null,
+          turnEnd?.askedOwner
+        ),
         ...result.indicators,
         authority,
         work: result.work
