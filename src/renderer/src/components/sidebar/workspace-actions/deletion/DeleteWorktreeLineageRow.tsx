@@ -116,33 +116,43 @@ export function StatusSegmentList({
 }
 
 type RowFindings = {
-  changedFileCount: number
-  /** Git reports changes but could not list them. */
+  /** Git reports changes but could not count them. */
   uncountedChanges: boolean
+  hasUnsaved: boolean
   gitUnavailable: boolean
   localOnlyFiles: WorktreeAtRiskLocalFiles | undefined
+  localOnlyCount: number
   localOnlyUnknown: boolean
   checking: boolean
   gitChecked: boolean
+  changedFileCount: number
+  hasFileList: boolean
 }
 
-/** What the checks found in a workspace that will be deleted. A folder has no git state to check. */
-function rowFindings({
-  isFolder,
-  changeCount,
-  checkState,
-  preview,
-  ignored
-}: WorktreeReviewRow): RowFindings {
+/** What the checks found. A kept workspace loses nothing and a folder has no git state to check. */
+function rowFindings(row: WorktreeReviewRow): RowFindings {
+  const { kept, checkState, ignored } = row
+  const needsGitCheck = !kept && !row.isFolder
   const localOnlyFiles = ignored?.status === 'complete' ? ignored.files : undefined
+  const localOnlyCount = localOnlyFiles?.count ?? 0
+  const hasUnsaved = !kept && row.unsaved.length > 0
+  // A damaged reply can lack `complete`, which means not checked.
+  const localOnlyUnknown =
+    needsGitCheck &&
+    ((localOnlyFiles !== undefined && !localOnlyFiles.complete) ||
+      ignored?.status === 'unsupported')
+  const changedFileCount = row.preview?.files.length ?? 0
   return {
-    changedFileCount: preview?.files.length ?? 0,
-    uncountedChanges: changeCount === 0,
-    gitUnavailable: !isFolder && checkState === 'unavailable',
+    uncountedChanges: row.changeCount === 0,
+    hasUnsaved,
+    gitUnavailable: needsGitCheck && checkState === 'unavailable',
     localOnlyFiles,
-    localOnlyUnknown: localOnlyFiles?.complete === false || ignored?.status === 'unsupported',
-    checking: !isFolder && (checkState === 'checking' || ignored?.status === 'checking'),
-    gitChecked: !isFolder && checkState === 'complete'
+    localOnlyCount,
+    localOnlyUnknown,
+    checking: needsGitCheck && (checkState === 'checking' || ignored?.status === 'checking'),
+    gitChecked: needsGitCheck && checkState === 'complete',
+    changedFileCount,
+    hasFileList: changedFileCount > 0 || row.unsaved.length > 0 || localOnlyCount > 0
   }
 }
 
@@ -159,26 +169,27 @@ function rowStatusSegments(
   if (uncommitted) {
     segments.push({ text: uncommitted, tone: 'danger' })
   }
-  const unsaved =
-    row.unsaved.length > 0 ? deleteWorktreeUnsavedLossText(row.unsaved.length, t) : null
+  const unsaved = findings.hasUnsaved ? deleteWorktreeUnsavedLossText(row.unsaved.length, t) : null
   if (unsaved) {
     segments.push({ text: unsaved, tone: 'warning' })
   }
-  if (findings.gitUnavailable || (!row.isFolder && findings.localOnlyUnknown)) {
+  if (findings.gitUnavailable || findings.localOnlyUnknown) {
     segments.push({
       text: t('worktree.delete.notCheckedShort', 'Not checked'),
       tone: 'warning'
     })
   }
-  const { localOnlyFiles } = findings
-  if (localOnlyFiles && localOnlyFiles.count > 0) {
-    const count = localOnlyFiles.count
+  const { localOnlyFiles, localOnlyCount: count } = findings
+  if (count > 0) {
     segments.push({
-      text: localOnlyFiles.complete
-        ? t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', { count })
-        : t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
-            count
-          }),
+      text:
+        localOnlyFiles?.complete === false
+          ? t('components.workspace.delete.localOnlyFiles.shortPlus', '{{count}}+ local-only', {
+              count
+            })
+          : t('components.workspace.delete.localOnlyFiles.short', '{{count}} local-only', {
+              count
+            }),
       tone: 'muted'
     })
   }
@@ -219,12 +230,16 @@ function DeletedRowDetails({
   findings: RowFindings
 }): React.JSX.Element {
   const t = useTranslate()
-  const { changedFileCount, gitUnavailable, localOnlyFiles, localOnlyUnknown } = findings
+  const { changedFileCount, gitUnavailable, localOnlyFiles } = findings
   const unlistedChanges = findings.uncountedChanges && changedFileCount === 0
-  const hasChangedFiles = changedFileCount > 0 || row.unsaved.length > 0
-  const hasLocalOnlyList = localOnlyFiles && (localOnlyFiles.count > 0 || localOnlyUnknown)
+  const localOnlyIncomplete = localOnlyFiles && !localOnlyFiles.complete
+  const localOnlyUnsupported = row.ignored?.status === 'unsupported'
   const nothingFound =
-    unlistedChanges || hasChangedFiles || gitUnavailable || hasLocalOnlyList || localOnlyUnknown
+    findings.hasFileList ||
+    unlistedChanges ||
+    gitUnavailable ||
+    localOnlyIncomplete ||
+    localOnlyUnsupported
       ? null
       : nothingFoundText(findings, t)
   return (
@@ -234,7 +249,7 @@ function DeletedRowDetails({
           {t('worktree.delete.uncountedDirtyDetail', 'Uncommitted changes (file list unavailable)')}
         </p>
       ) : null}
-      {hasChangedFiles ? (
+      {changedFileCount > 0 || row.unsaved.length > 0 ? (
         <DeleteWorktreeChangesFileList preview={row.preview} unsavedFiles={row.unsaved} />
       ) : null}
       {gitUnavailable ? (
@@ -242,9 +257,9 @@ function DeletedRowDetails({
           {t('components.workspace.delete.changes.unavailable', 'Changes could not be checked')}
         </p>
       ) : null}
-      {hasLocalOnlyList ? (
+      {localOnlyFiles && (localOnlyFiles.count > 0 || localOnlyIncomplete) ? (
         <DeleteWorktreeLocalFilesList files={localOnlyFiles} />
-      ) : localOnlyUnknown ? (
+      ) : localOnlyUnsupported ? (
         <p className="text-muted-foreground">
           {t(
             'components.workspace.delete.localOnlyFiles.unavailable',
@@ -274,14 +289,16 @@ export function DeleteWorktreeLineageRow({
   const findings = rowFindings(row)
   const statusSegments = rowStatusSegments(row, findings, t)
   const statusText =
-    statusSegments.length === 0 && findings.gitChecked
-      ? t('components.workspace.delete.changes.none', 'No uncommitted changes')
-      : statusSegments.map((s) => s.text).join(' · ')
+    statusSegments.length > 0
+      ? statusSegments.map((s) => s.text).join(' · ')
+      : findings.gitChecked
+        ? t('components.workspace.delete.changes.none', 'No uncommitted changes')
+        : undefined
 
   return (
     <li className="min-w-0">
       <span className="sr-only" aria-live="polite">
-        {statusText ? `${row.worktree.displayName}: ${statusText}` : ''}
+        {statusText === undefined ? '' : `${row.worktree.displayName}: ${statusText}`}
       </span>
       <button
         type="button"
