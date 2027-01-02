@@ -3,7 +3,7 @@
 // the bot, so it works here again only when the cloud has said that the move is called off. Every state is on
 // disk before anything follows from it.
 import type { Bot } from '#shared/bot-types'
-import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { BotDeparture, BotMoveIdentity, MovedAwayBot } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
@@ -119,14 +119,19 @@ export function botDepartures(
     endChats(botId).catch((error: unknown) =>
       console.warn('[bots] could not end the chats of a bot that moved away', error)
     )
-  const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
+  const leave = async (botId: string, { move, label }: BotDeparture): Promise<Ended> => {
     const compare = async () => (await deps().changedInDepartingBot?.(move)) ?? null
     const left = await compare().catch((error: unknown) => {
       console.warn('[bots] could not compare a bot that moved away with its copy', error)
       return null
     })
     const isWhole = left && left.files.length + left.records.length === 0
-    await save(botId, { move, state: 'gone', ...(isWhole ? {} : { left }) })
+    await save(botId, {
+      move,
+      state: 'gone',
+      ...(label ? { label } : {}),
+      ...(isWhole ? {} : { left })
+    })
     await endedChats(botId)
     return 'gone'
   }
@@ -220,6 +225,12 @@ export function botDepartures(
       (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
         state === 'gone' || !label ? [] : [[id, label]]
       ),
+    /** The bots that another computer has now, and what it is called. The last to go first, as another one can
+     *  have had its name before. */
+    movedAway: (): MovedAwayBot[] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? [])
+        .flatMap(([, { label, bot }]) => (bot ? [{ id: bot.id, name: bot.name, label }] : []))
+        .toReversed(),
     /** The homes here of the bots that another computer has now. */
     movedHomes: (): string[] =>
       (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([, { state, bot }]) =>

@@ -10,6 +10,8 @@ import {
 } from '../../../shared/bot-roster'
 import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '#shared/text/display-text-safety'
+import type { MovedAwayBot } from '#shared/bots/move/bot-move'
+import type { BotController } from '../core/bot-controller'
 import type { CachedPairedBotRoster } from '../hosts/paired-bot-rosters'
 
 /** A bot takes these kinds of mail from outside itself; status is information, with no job in it. */
@@ -37,13 +39,25 @@ export function isBotRequestPurpose(type: string | undefined): type is BotReques
   return BOT_REQUEST_PURPOSES.some((purpose) => purpose === type)
 }
 
+/** `botNotFound` for this computer's own bots. */
+export const botNotHere = (
+  name: string,
+  records: Pick<BotController, 'list' | 'departures'>,
+  paired?: readonly CachedPairedBotRoster[]
+): BotRequestRefusal => botNotFound(name, records.list(), paired, records.departures.movedAway())
+
 /** Why an address names no one here, listing who is. Given `paired`, a send's miss also names the
  *  paired computers last read to have that name, with the `--on` that reaches each. */
 export function botNotFound(
   name: string,
   bots: readonly Pick<Bot, 'name'>[],
-  paired?: readonly CachedPairedBotRoster[]
+  paired?: readonly CachedPairedBotRoster[],
+  moved: readonly MovedAwayBot[] = []
 ): BotRequestRefusal {
+  const gone = botOfAddress(moved, name)
+  if (gone) {
+    return { code: 'bot_not_found', message: movedAwayText(gone, paired) }
+  }
   const elsewhere = paired ? pairedSendsTo(name, paired) : null
   if (elsewhere) {
     return { code: 'bot_not_found', message: elsewhere }
@@ -58,6 +72,20 @@ export function botNotFound(
   }
 }
 
+function movedAwayText(
+  { id, name, label }: MovedAwayBot,
+  paired: readonly CachedPairedBotRoster[] = []
+) {
+  const there = paired.find(({ bots }) => bots.some((bot) => bot.id === id))
+  const moved = `${safeLine(name, id)} moved to ${safeLine(label ?? '', 'another computer')}`
+  return there
+    ? `${moved}: use ${botSendTarget(pairedBotAddressArgument({ id, name }), there.server)}.`
+    : `${moved}. \`orca bot list\` shows how to reach it if that computer is paired with this one. If not, do the work yourself or tell the asker where ${safeLine(name, id)} is.`
+}
+
+const safeLine = (text: string, otherwise: string): string =>
+  toSafeDisplayLine(stripAnsiEscapeSequences(text)) || otherwise
+
 // Read from the cache only: a send never waits on a paired computer to refuse.
 function pairedSendsTo(name: string, paired: readonly CachedPairedBotRoster[]): string | null {
   const matches = paired.flatMap(({ server, bots }) => {
@@ -68,10 +96,7 @@ function pairedSendsTo(name: string, paired: readonly CachedPairedBotRoster[]): 
     return null
   }
   const sends = matches.map((match) => {
-    const safeName = toSafeDisplayLine(stripAnsiEscapeSequences(match.name)) || match.id
-    const safeServer =
-      toSafeDisplayLine(stripAnsiEscapeSequences(match.server.name)) || match.server.on
-    return `${safeName} is on ${safeServer}: use ${botSendTarget(pairedBotAddressArgument(match), match.server)}`
+    return `${safeLine(match.name, match.id)} is on ${safeLine(match.server.name, match.server.on)}: use ${botSendTarget(pairedBotAddressArgument(match), match.server)}`
   })
   return `There is no bot named ${name} on this computer. ${sends.join('; ')}.`
 }
