@@ -1461,6 +1461,7 @@
       "weeklyHasReset": "{{agent}} 주간 한도가 초기화되었습니다",
       "weeklyModelHasReset": "{{agent}} 모델별 주간 한도가 초기화되었습니다",
       "creditsHasReset": "{{agent}} 추가 사용량 한도가 초기화되었습니다",
+      "canContinueNow": "{{agent}}이(가) 지금 계속할 수 있습니다",
       "limitHasReset": "{{agent}} 한도가 초기화되었습니다",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -9179,16 +9180,21 @@
       },
       "tab": "항목",
       "field": {
-        "doneMeansLower": "완료 기준",
-        "description": "설명",
-        "title": "제목",
         "status": "상태",
         "chat": "채팅",
         "doneMeans": "완료 기준",
         "snoozed": "다시 알림 예정"
       },
       "activity": {
-        "changed": "· {{field}} 변경함",
+        "edited": "· 이 항목을 수정함",
+        "titleChanged": "· 제목 변경함",
+        "renamed": "· 제목 변경함: {{value}}",
+        "descriptionSet": "· 설명 설정함: {{value}}",
+        "descriptionChanged": "· 설명 변경함",
+        "descriptionRemoved": "· 설명 삭제함",
+        "doneMeansSet": "· 완료 기준 설정함: {{value}}",
+        "doneMeansChanged": "· 완료 기준 변경함",
+        "doneMeansRemoved": "· 완료 기준 삭제함",
         "closed": "· 이 항목을 완료로 표시함",
         "canceled": "· 이 항목을 취소함",
         "reopened": "· 이 항목을 다시 열었음",
@@ -9458,6 +9464,7 @@
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
       "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAsBots": "GitHub에서 orca-bots 계정으로 작업",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",
@@ -10004,7 +10011,8 @@
         "issueClosed": "이슈가 닫힐 때",
         "deployFinished": "배포가 끝날 때",
         "securityAlert": "보안 알림이 올 때",
-        "workflowFinished": "워크플로 실행이 끝날 때"
+        "workflowFinished": "워크플로 실행이 끝날 때",
+        "releasePublished": "릴리스가 게시될 때"
       },
       "linear": {
         "assigned": "Linear에서 할당될 때",

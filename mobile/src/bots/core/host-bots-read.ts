@@ -76,6 +76,8 @@ export type HostBotsRead =
       threadReplies?: boolean
       /** Whether its Orca account has Microsoft Teams, where the host knows. */
       teams?: boolean
+      /** The folders here of the bots that another computer has now. */
+      movedHomes?: readonly string[]
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }
