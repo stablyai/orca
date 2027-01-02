@@ -122,3 +122,17 @@ export function mayTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
   const scope = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
   return !typingFocusTarget() && !scope?.contains(active)
 }
+
+/** A saved note can also come back by scrolling, so outside its document only its own tab gives the focus up. */
+export function mayCardTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
+  const active = document.activeElement
+  if (closestTrackedDocument(active)) {
+    return mayTakeFocusBack(textarea)
+  }
+  const viewId = textarea
+    .closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+    ?.getAttribute(EDITOR_PARK_SCOPE_ATTR)
+  return (
+    active === document.body || (viewId != null && active?.getAttribute('data-tab-id') === viewId)
+  )
+}
