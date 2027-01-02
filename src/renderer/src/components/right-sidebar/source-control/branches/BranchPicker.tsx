@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react'
+import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ClipboardCheck, Copy, GitBranch, Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -45,6 +45,12 @@ export function BranchPicker({
   }, [picker.open, showCopyBranch, branch, picker.rows])
   // Use the same keyed list so a pending copy survives discovery of the current branch.
   const rows = fallbackCurrentRow ? [fallbackCurrentRow, ...picker.rows] : picker.rows
+  // A full remote name can resolve to the current branch. Until discovery settles,
+  // keep Enter off prefix matches unless the user navigates to one.
+  const possibleRemote =
+    picker.branchQuery.endsWith(`/${branch}`) && rows.some((row) => row.searching)
+  const currentRemote = rows.find((row) => row.current && (row.exact || possibleRemote))
+  const [selection, setSelection] = useState<{ row: BranchPickerRow; value: string }>()
   return (
     <Popover open={picker.open} onOpenChange={picker.setOpen}>
       <PopoverTrigger asChild>
@@ -65,11 +71,24 @@ export function BranchPicker({
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80">
-        <Command shouldFilter={false}>
+        <Command
+          shouldFilter={false}
+          value={
+            currentRemote
+              ? selection?.row.target === currentRemote.target
+                ? selection.value
+                : `local:${currentRemote.label}`
+              : undefined
+          }
+          onValueChange={(value) => currentRemote && setSelection({ row: currentRemote, value })}
+        >
           <CommandInput
             placeholder={t('sourceControl.branchPicker.search', 'Search branches')}
             value={picker.query}
-            onValueChange={picker.setQuery}
+            onValueChange={(query) => {
+              setSelection(undefined)
+              picker.setQuery(query)
+            }}
           />
           {[blocker, picker.error ?? picker.discoveryError].map(
             (reason) =>
@@ -97,7 +116,7 @@ export function BranchPicker({
                 exactCurrentMatch={
                   row.current === true &&
                   picker.branchQuery !== '' &&
-                  picker.branchQuery === row.label
+                  (picker.branchQuery === row.label || row === currentRemote)
                 }
                 showCopy={row.current && showCopyBranch && (!searched || searched === row.label)}
               />
