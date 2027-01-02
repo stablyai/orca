@@ -14,6 +14,7 @@ export type NativeSettingsProjection = {
   getSettings(): Readonly<GlobalSettings>
   getUI(): Readonly<PersistedUIState>
   getReleaseChannelOverride?(): PersistedUIState['releaseChannelOverride']
+  getPendingUpdateNudgeId(): string | null
   onSettingsChanged(
     listener: (
       updates: Readonly<Partial<GlobalSettings>>,
@@ -31,6 +32,8 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
     getSettings: () => store.getSettings(),
     getUI: () => store.getUI(),
     getReleaseChannelOverride: () => store.getReleaseChannelOverride(),
+    // Raw: `getUI()` normalizes every per-worktree map.
+    getPendingUpdateNudgeId: () => store.getRawUI().pendingUpdateNudgeId || null,
     onSettingsChanged: (listener) => store.onSettingsChanged(listener),
     onUIChanged: (listener) => store.onUIChanged(listener),
     requestCoreWrite: (request) => {
@@ -107,6 +110,7 @@ export function createDetachedNativeSettingsProjection(
     },
     getUI: () => ui,
     getReleaseChannelOverride: () => ui.releaseChannelOverride,
+    getPendingUpdateNudgeId: () => ui.pendingUpdateNudgeId || null,
     onSettingsChanged: (listener) => {
       settingsListeners.add(listener)
       return () => settingsListeners.delete(listener)

@@ -211,11 +211,14 @@ export class UpdaterSetup {
     return this.updater.chosenBuilds.list(channel, options)
   }
 
-  dismissNudge(): void {
-    this.updater.nudges.dismiss()
+  dismissNudge(expectedNudgeId?: string): void {
+    this.updater.nudges.dismiss(expectedNudgeId)
   }
 
   dismissAvailableUpdate(): void {
+    if (this.updater.downloads.isCheckingLinuxInstallabilityForAvailableOffer()) {
+      return
+    }
     this.updater.chosenBuilds.dismiss()
     this.updater.status.dismissError()
   }

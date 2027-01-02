@@ -5,6 +5,7 @@ import {
   normalizeBrowserPageZoomLevel
 } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
 import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import {
@@ -98,30 +99,34 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
       void window.api.ui.set({ releaseChannelOverride: channel }).catch(console.error)
       set({ releaseChannelOverride: channel })
     },
-    dismissUpdate: (versionOverride?: string) => {
+    dismissUpdate: (versionOverride?: string, closedStatus?: UpdateStatus) => {
       const { updateStatus, setUpdateStatus } = get()
-      if (isDismissibleUpdateError(updateStatus)) {
+      const dismissedStatus = closedStatus ?? updateStatus
+      if (isDismissibleUpdateError(dismissedStatus)) {
         // An error is not an offer, so neither a version nor a nudge counts as dismissed.
-        setUpdateStatus({ state: 'idle' })
-        void window.api.updater.dismissAvailableUpdate().catch(console.error)
+        if (updateStatus === dismissedStatus) {
+          setUpdateStatus({ state: 'idle' })
+          void window.api.updater.dismissAvailableUpdate().catch(console.error)
+        }
         return
       }
-      set((s) => {
-        // Why: the 'error' variant has no version field, so the card passes it via versionOverride.
-        const dismissedUpdateVersion =
-          versionOverride ?? ('version' in s.updateStatus ? (s.updateStatus.version ?? null) : null)
-        const activeNudgeId =
-          'activeNudgeId' in s.updateStatus ? (s.updateStatus.activeNudgeId ?? null) : null
-        // Why: persist dismissal so relaunch doesn't immediately re-show the same card until a newer release.
-        void window.api.ui.set({ dismissedUpdateVersion }).catch(console.error)
-        // Why: main can't otherwise tell an offered update was abandoned, which keeps a local-build session pinned and stalls background checks.
-        void window.api.updater.dismissAvailableUpdate().catch(console.error)
-        // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
-        if (activeNudgeId) {
-          void window.api.updater.dismissNudge().catch(console.error)
-        }
-        return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
-      })
+      const dismissedUpdateVersion =
+        versionOverride ?? ('version' in dismissedStatus ? dismissedStatus.version : undefined)
+      if (!dismissedUpdateVersion) {
+        // A notice without a version, such as "Checking for updates", offered nothing to dismiss.
+        return
+      }
+      const activeNudgeId =
+        'activeNudgeId' in dismissedStatus ? (dismissedStatus.activeNudgeId ?? null) : null
+      // Why: persist dismissal so relaunch doesn't immediately re-show the same card until a newer release.
+      void window.api.ui.set({ dismissedUpdateVersion }).catch(console.error)
+      // Why: main can't otherwise tell an offered update was abandoned, which keeps a local-build session pinned and stalls background checks.
+      void window.api.updater.dismissAvailableUpdate().catch(console.error)
+      // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
+      if (activeNudgeId) {
+        void window.api.updater.dismissNudge(activeNudgeId).catch(console.error)
+      }
+      set({ dismissedUpdateVersion, updateUserInitiatedCycle: false })
     },
     updateCardCollapsed: false,
     setUpdateCardCollapsed: (collapsed) => set({ updateCardCollapsed: collapsed }),

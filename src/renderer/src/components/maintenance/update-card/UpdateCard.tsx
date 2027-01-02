@@ -182,7 +182,7 @@ export function UpdateCard(): React.JSX.Element | null {
     void window.api.updater.download()
   }
   const handleClose = (): void => {
-    dismissUpdate()
+    dismissUpdate(undefined, status)
   }
   const handleEnableHttp1Compatibility = (): void => {
     if (compatibilityRelaunching) {
@@ -247,6 +247,10 @@ export function UpdateCard(): React.JSX.Element | null {
     dismissAnimationTimerRef.current = window.setTimeout(() => {
       dismissAnimationTimerRef.current = null
       handleClose()
+      // A replacement error keeps the same phase, so nothing else brings the card back.
+      if (isDismissibleUpdateError(status)) {
+        setExiting(false)
+      }
     }, 150)
   }
   const handleCollapseWithAnimation = (): void => {

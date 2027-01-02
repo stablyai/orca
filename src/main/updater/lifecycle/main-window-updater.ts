@@ -87,7 +87,7 @@ function buildUpdaterSetupOptions(
         updates: { lastUpdateCheckAt: timestamp }
       })
     },
-    getPendingUpdateNudgeId: () => nativeSettings.getUI().pendingUpdateNudgeId ?? null,
+    getPendingUpdateNudgeId: () => nativeSettings.getPendingUpdateNudgeId(),
     getDismissedUpdateNudgeId: () => nativeSettings.getUI().dismissedUpdateNudgeId ?? null,
     setPendingUpdateNudgeId: (id) => {
       // Applying a new campaign clears the hidden card; clearing a campaign must preserve dismissal.

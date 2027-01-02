@@ -113,6 +113,10 @@ export class UpdateDownloads {
     return this.activeDownload !== null && !this.activeDownload.waitingForPriorTransfer
   }
 
+  isCheckingLinuxInstallabilityForAvailableOffer(): boolean {
+    return this.checkingLinuxInstallabilityGeneration === this.updater.available.offerGeneration
+  }
+
   publishDownloadProgress(version: string, percent: number, transferred: number): void {
     this.publishProgress({ state: 'downloading', percent, version }, transferred)
   }
@@ -370,10 +374,7 @@ export class UpdateDownloads {
 
   download(automatic = false): void {
     const { available, check, feed, status, teamRules } = this.updater
-    if (
-      this.isDownloadBusy(automatic) ||
-      this.checkingLinuxInstallabilityGeneration === available.offerGeneration
-    ) {
+    if (this.isDownloadBusy(automatic) || this.isCheckingLinuxInstallabilityForAvailableOffer()) {
       return
     }
     // Retain the available version after errors so Retry Download still works.

@@ -180,3 +180,23 @@ it('closing an old error leaves a starting check and its nudge alone', async () 
   expect(st).toMatchObject({ nudge: 'nudge-1', dismissed: null })
   u.check.finish()
 })
+it('closing an older offer late leaves a newer deferred campaign to be shown', () => {
+  const { u, st } = makeHarness({ state: 'idle' })
+  const offer = (version: string): void =>
+    u.status.send({ state: 'available', version, changelog: null })
+  u.nudges.start('nudge-a')
+  u.nudges.setActive('nudge-a')
+  offer('1.6.0')
+  expect(u.status.current).toMatchObject({ version: '1.6.0', activeNudgeId: 'nudge-a' })
+
+  u.nudges.start('nudge-b')
+  u.nudges.setActive('nudge-b')
+  u.check.setFeedFallbacks(null, '1.7.0')
+  offer('1.7.0')
+  expect(u.status.current).not.toHaveProperty('activeNudgeId')
+  u.nudges.dismiss('nudge-a')
+  expect(st).toMatchObject({ nudge: 'nudge-b', dismissed: null })
+
+  u.nudges.dismiss('nudge-b')
+  expect(st).toMatchObject({ nudge: null, dismissed: 'nudge-b' })
+})

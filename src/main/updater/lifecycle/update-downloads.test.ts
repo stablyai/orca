@@ -256,6 +256,35 @@ it('handles repo-managed Linux offers, pinned retries after errors, and stale ch
   expect(st()).toMatchObject({ state: 'downloading', version: '1.4.400' })
 })
 
+it('does not drop a Linux retry when dismissAvailableUpdate arrives during the installability check', async () => {
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  let resolveInstallability: ((externallyManaged: boolean) => void) | null = null
+  let deferCheck = false
+  linuxExternallyManagedHandler = async () =>
+    deferCheck
+      ? new Promise<boolean>((resolve) => {
+          resolveInstallability = resolve
+        })
+      : false
+
+  updater.checkForUpdatesFromMenu()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.325' })
+
+  await failDownload('net::ERR_CONNECTION_RESET')
+
+  deferCheck = true
+  updater.downloadUpdate()
+  expect(resolveInstallability).not.toBeNull()
+
+  updater.dismissAvailableUpdate()
+  resolveInstallability!(false)
+  await flushAsync()
+
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+})
+
 it('reveals a suppressed offer when switching automatic updates to off after first failure', async () => {
   jsUpdater.removeAllListeners()
   let mode: 'auto' | 'off' = 'auto'

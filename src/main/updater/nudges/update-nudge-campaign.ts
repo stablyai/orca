@@ -43,8 +43,13 @@ export class UpdateNudgeCampaign {
     this.awaitingOutcome = false
   }
 
-  dismiss(): void {
-    const id = this.activeId ?? this.getPendingId()
+  dismiss(expectedId?: string): void {
+    const pendingId = this.getPendingId()
+    // A late close of an older offer must not use up a newer campaign the user has not seen.
+    if (expectedId && expectedId !== (pendingId ?? this.activeId)) {
+      return
+    }
+    const id = expectedId ?? this.activeId ?? pendingId
     if (id) {
       this.store.setDismissedUpdateNudgeId?.(id)
       this.clearPending()
