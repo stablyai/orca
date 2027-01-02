@@ -7,6 +7,7 @@ let pending:
       key: string
       controller: AbortController
       result: Promise<void>
+      opensItem?: boolean
       chat?: ThreadChat
       currentHost?: () => boolean
       hoveredPane?: { tabId: string; leafId: string }
@@ -87,10 +88,17 @@ export function cancelPendingBotThreadChatClose(chat: ThreadChat): void {
   }
 }
 
+/** Picking a sidebar panel supersedes an item lookup, but not an unrelated chat open. */
+export function cancelPendingBotItemOpen(): void {
+  if (pending?.opensItem) {
+    cancelPendingBotThreadOpen()
+  }
+}
+
 export function runBotThreadOpen(
   key: string,
   open: (signal: AbortSignal) => Promise<void>,
-  options?: { supersede?: boolean }
+  options?: { supersede?: boolean; opensItem?: boolean }
 ): Promise<void> {
   if (!options?.supersede && pending?.key === key && pending.currentHost?.() !== false) {
     return pending.result
@@ -103,6 +111,6 @@ export function runBotThreadOpen(
       pending = undefined
     }
   })
-  pending = { key, controller, result }
+  pending = { key, controller, result, opensItem: options?.opensItem }
   return result
 }

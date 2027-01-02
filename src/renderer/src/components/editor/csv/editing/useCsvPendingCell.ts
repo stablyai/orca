@@ -4,7 +4,7 @@ import {
   registerPendingEditorFlush
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
-import { isEditorSavedEventFor } from '../../save/commands/editor-saved-event-view'
+import { isEditorSavedEventFor } from '@/lib/editor/autosave/editor-saved-event-view'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,

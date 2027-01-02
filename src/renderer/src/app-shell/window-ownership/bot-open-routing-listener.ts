@@ -143,6 +143,35 @@ export async function applyBotOpenRequest(
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
+  if (target.kind === 'itemNumber') {
+    return runBotItemLinkOpen(
+      [request.hostId, request.botId, 'item', target.number, target.preferPanel ? 'panel' : 'page'],
+      async (signal, openPage) => {
+        // Observe user navigation while the owner restores its initial workspace.
+        await waitForWorkspaceSessionReady()
+        if (signal.aborted) {
+          return
+        }
+        const bot = await resolveTargetBot(request)
+        if (!bot || signal.aborted) {
+          return
+        }
+        // A panel belongs to the visible workspace. Reveal its home if this window is elsewhere.
+        const state = useAppStore.getState()
+        const inHome =
+          state.activeView === 'terminal' &&
+          state.activeWorkspaceExecutionHostId === bot.hostId &&
+          state.activeWorktreeId === folderWorkspaceKey(bot.folderWorkspaceId)
+        const outcome = await openBotItemNumber({ bot, group: false }, target.number, openPage, {
+          always: target.preferPanel && inHome ? undefined : bot,
+          fromOwnerRouting: true,
+          signal
+        })
+        sayBotItemNotOpened(outcome, bot.hostId)
+      },
+      { ignoreAutomaticSelection: true }
+    )
+  }
   if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
@@ -207,16 +236,6 @@ export async function applyBotOpenRequest(
     case 'home':
       runFromOwnerRouting(() => openBotHome(bot))
       return
-    case 'itemNumber': {
-      const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
-        always: bot,
-        fromOwnerRouting: true
-      })
-      if (outcome !== 'opened' && outcome !== 'cancelled') {
-        sayBotItemNotOpened(outcome, bot.hostId)
-      }
-      return
-    }
     case 'settings':
       runFromOwnerRouting(() => openBotSettings(bot, target.place))
       return

@@ -3,8 +3,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
-import type { BotItemNumberOpen } from '@/lib/bot-link-open-feedback'
-import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { sayBotItemNotOpened, type BotItemNumberOpen } from '@/lib/bot-link-open-feedback'
+import {
+  cancelPendingBotItemOpen,
+  runBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { beginLinkOpenRequest, subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
@@ -87,7 +91,10 @@ export async function openBotItemNumber(
 ): Promise<BotItemNumberOpen> {
   if (!options.fromOwnerRouting && !home.group) {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
-    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
+    if (
+      homeBot &&
+      routeBotOpen(homeBot, { kind: 'itemNumber', number, preferPanel: !options.always })
+    ) {
       return 'opened'
     }
   }
@@ -153,6 +160,28 @@ export async function openBotItemNumber(
     : openLocally()
 }
 
+export function openBotItemReference(home: BotItemLinkHome, number: number, always?: Bot): void {
+  void runBotItemLinkOpen(
+    // Only Activity asks to open the page even when the item belongs to the home bot.
+    [home.bot.hostId, home.bot.id, 'item', number, always ? 'page' : 'panel'],
+    async (signal, openPage) => {
+      // Join file-link ordering after deduplication so a repeat click shares the pending lookup.
+      beginLinkOpenRequest()
+      const unsubscribe = subscribeLinkOpenRequests(() => cancelPendingBotItemOpen())
+      signal.addEventListener('abort', unsubscribe, { once: true })
+      try {
+        sayBotItemNotOpened(
+          await openBotItemNumber(home, number, openPage, { signal, always }),
+          home.bot.hostId
+        )
+      } finally {
+        unsubscribe()
+        signal.removeEventListener('abort', unsubscribe)
+      }
+    }
+  )
+}
+
 /** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
  *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it.
  *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
@@ -170,7 +199,7 @@ export function runBotItemLinkOpen(
           open(signal, (bot, onNotified) => navigate(() => openBotHome(bot, onNotified))),
         options
       ),
-    options
+    { ...options, opensItem: true }
   )
 }
 

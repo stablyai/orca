@@ -49,7 +49,7 @@ export type BotOpenTarget =
       readonly followChat?: true
       readonly forwardedClickAt?: number
     }
-  | { readonly kind: 'itemNumber'; readonly number: number }
+  | { readonly kind: 'itemNumber'; readonly number: number; readonly preferPanel?: boolean }
   | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
@@ -156,9 +156,17 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
         ...(raw.forwardedClickAt !== undefined ? { forwardedClickAt: raw.forwardedClickAt } : {})
       }
     case 'itemNumber':
-      return typeof raw.number === 'number' && Number.isSafeInteger(raw.number) && raw.number > 0
-        ? { kind: 'itemNumber', number: raw.number }
-        : null
+      if (
+        !isPositiveSafeInteger(raw.number) ||
+        (raw.preferPanel !== undefined && typeof raw.preferPanel !== 'boolean')
+      ) {
+        return null
+      }
+      return {
+        kind: 'itemNumber',
+        number: raw.number,
+        ...(raw.preferPanel !== undefined ? { preferPanel: raw.preferPanel } : {})
+      }
     case 'settings': {
       if (raw.place !== undefined && !isBotOpenSettingsPlace(raw.place)) {
         return null
