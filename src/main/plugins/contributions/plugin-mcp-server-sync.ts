@@ -44,6 +44,8 @@ type PluginSource = {
 class UnreadablePlugins {
   private readonly keyByFolder = new Map<string, string>()
   private readonly seenKeys = new Set<string>()
+  /** Plugins last approved from a development folder: an installed copy must not hold their entries. */
+  private readonly devKeys = new Set<string>()
   /** Development folders that were never readable since Orca started. */
   private unnamedFolders: string[] = []
   private unnamedFolderUnloaded = false
@@ -52,11 +54,18 @@ class UnreadablePlugins {
 
   /** Call for every discovery: the one before a folder broke is what names its plugin. */
   observe(discovered: readonly DiscoveredPlugin[]): void {
+    const consents = this.options.getPluginConsents()
     for (const plugin of discovered) {
       if (plugin.pluginKey) {
         this.seenKeys.add(plugin.pluginKey)
         if (plugin.isDev) {
           this.keyByFolder.set(plugin.rootDir, plugin.pluginKey)
+        }
+        if (
+          !isInvalidDiscoveredPlugin(plugin) &&
+          consents[plugin.pluginKey] === plugin.consentFingerprint
+        ) {
+          this.devKeys[plugin.isDev ? 'add' : 'delete'](plugin.pluginKey)
         }
       }
     }
@@ -78,10 +87,10 @@ class UnreadablePlugins {
     if (!this.unnamedFolderUnloaded && this.unnamedFolders.some((folder) => loaded.has(folder))) {
       devKeys.push(...Object.keys(consents).filter((key) => !this.seenKeys.has(key)))
     }
-    const keys = [
-      ...unreadable.flatMap(({ isDev, pluginKey }) => (isDev ? [] : (pluginKey ?? []))),
-      ...devKeys.filter((key) => !teamDevelopmentPluginError(key))
-    ]
+    const installedKeys = unreadable.flatMap(({ isDev, pluginKey }) =>
+      isDev || !pluginKey || this.devKeys.has(pluginKey) ? [] : pluginKey
+    )
+    const keys = [...installedKeys, ...devKeys.filter((key) => !teamDevelopmentPluginError(key))]
     const readable = new Set(
       discovered.flatMap((plugin) => (isInvalidDiscoveredPlugin(plugin) ? [] : plugin.pluginKey))
     )

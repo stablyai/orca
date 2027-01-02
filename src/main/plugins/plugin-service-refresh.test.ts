@@ -7,6 +7,7 @@ import {
   setAppEnvironment,
   type AppEnvironment
 } from '#shared/app-lifecycle/app-environment'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   commitBotToolOAuth,
@@ -18,6 +19,7 @@ import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
 import { readHostEntries } from '../mcp-servers/mcp-host-list'
 import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { applyPluginEnablement } from './activation/plugin-enablement'
 import { installPluginMcpServerSync } from './contributions/plugin-mcp-server-sync'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
 import { PluginService } from './plugin-service'
@@ -422,6 +424,8 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
   it('keeps the sign-in and switches, but drops the server of a broken folder on unload', async () => {
     await addApprovedPlugin('alpha')
     await addApprovedPlugin('bravo')
+    // A damaged installed copy must not hold what the development folder signed in to.
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
     await service.initialize()
 
     const written = nextWrite()
@@ -445,8 +449,18 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
     expect(await servers()).toEqual([{ name: 'alpha', agentsOff: ['codex'], token: 'made-up' }])
 
     const written = nextWrite()
-    disabled = ['samples.alpha']
-    await service.reconcileActivationState()
+    await applyPluginEnablement({
+      store: {
+        getSettings: () => ({ ...getDefaultSettings(userDataPath), disabledPlugins: disabled }),
+        updateSettings: (updates) => {
+          disabled = updates.disabledPlugins ?? disabled
+          return { ...getDefaultSettings(userDataPath), disabledPlugins: disabled }
+        }
+      },
+      pluginService: service,
+      pluginKey: 'samples.alpha',
+      enabled: false
+    })
     await written
     expect(await servers()).toEqual([])
   })
