@@ -39,6 +39,7 @@ const OWNER: TeamShareOwner = { name: 'Jinwoo Hong', email: 'jinwoo@stably.ai' }
 
 const PEOPLE = {
   alice: { kind: 'account', key: 'alice', name: 'Alice Chen', email: 'alice@stably.ai' },
+  ben: { kind: 'account', key: 'ben', name: 'Ben Ode', email: 'ben@fernwood.example' },
   bo: { kind: 'account', key: 'bo', name: 'Bo Park', email: 'bo@stably.ai' },
   dana: { kind: 'invite', key: 'dana', email: 'dana@example.com', emailed: false },
   danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@example.com' },
@@ -66,6 +67,14 @@ const PEOPLE = {
     name: 'Kai',
     email: 'kai@example.com',
     level: 'admin'
+  },
+  zoe: {
+    kind: 'account',
+    key: 'zoe',
+    name: 'Zoe Hart',
+    email: 'zoe@example.com',
+    level: 'admin',
+    blocked: true
   },
   eli: {
     kind: 'account',
@@ -257,11 +266,13 @@ export const people = scene(['alice', 'bo', 'dana'])
 /** A typed email offers an invite. */
 export const inviteEmail = scene(['alice', 'bo'], { query: 'priya@stably.ai' })
 
-/** Somebody outside a team that only shares bots with its members: the pick stays, and the field says why. */
-export const outsideTeam = scene(['alice', 'bo'], {
+/** A team that only shares bots with its members: an outside pick stays and the field says why.
+ *  Who was added before the rule stands there as blocked. */
+export const outsideTeam = scene(['ben', 'zoe'], {
+  levels: true,
   staged: ['dana'],
   refusal: 'Your team only shares bots with its members.',
-  owner: { name: 'Nora Lind', email: 'nora@stably.ai' }
+  owner: { name: 'Nora Lind', email: 'nora@fernwood.example' }
 })
 
 /** Picked people wait in the field as chips; nothing is saved until Share. */
