@@ -44,7 +44,7 @@ export default function GrabConfirmationSheet({
       {/* Header */}
       <div className="flex items-center justify-between border-b border-border/70 px-4 py-3">
         <div className="flex items-center gap-2">
-          <div className="rounded-md bg-indigo-500/10 px-2 py-0.5 text-xs font-medium text-indigo-400">
+          <div className="rounded-md bg-callout-note/10 px-2 py-0.5 text-xs font-medium text-callout-note">
             {t('auto.components.browser.pane.GrabConfirmationSheet.f3575229df', 'Grab')}
           </div>
           <span className="text-sm text-muted-foreground">
