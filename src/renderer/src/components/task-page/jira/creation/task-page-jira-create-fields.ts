@@ -57,10 +57,51 @@ export function getJiraCreateAllowedValueLabel(
   return value.name ?? value.value ?? value.id ?? 'Option'
 }
 
+export function isJiraMultiSelectCreateField(field: JiraCreateField): boolean {
+  return (
+    field.schema?.type === 'array' &&
+    Boolean(field.allowedValues?.some((option) => option.id ?? option.value ?? option.name))
+  )
+}
+
 export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: string) {
   return field.allowedValues?.find((value) => {
     return value.id === draftValue || value.value === draftValue || value.name === draftValue
   })
+}
+
+/** Returns offered options matching a JSON array of keys stored by the multi-select picker. */
+export function getSelectedJiraCreateOptions(
+  field: JiraCreateField,
+  draftValue: string
+): NonNullable<JiraCreateField['allowedValues']> {
+  if (!draftValue || !isJiraMultiSelectCreateField(field)) {
+    return []
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(draftValue)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed)) {
+    return []
+  }
+  const selectedKeys = new Set(parsed.filter((entry): entry is string => typeof entry === 'string'))
+  return (field.allowedValues ?? []).filter((option) => {
+    const key = option.id ?? option.value ?? option.name ?? ''
+    return key !== '' && selectedKeys.has(key)
+  })
+}
+
+export function hasValidJiraCreateFieldValue(field: JiraCreateField, draftValue: string): boolean {
+  if (isJiraMultiSelectCreateField(field)) {
+    return getSelectedJiraCreateOptions(field, draftValue).length > 0
+  }
+  if (field.schema?.type === 'array') {
+    return draftValue.split(',').some((part) => part.trim().length > 0)
+  }
+  return draftValue.trim().length > 0
 }
 
 /** Values of fields the new type does not show are dropped too: a user picker forgets the name when it unmounts. */
@@ -78,12 +119,15 @@ export function keepOfferedJiraChoices(
       kept[field.key] = value
       continue
     }
-    if (field.schema?.type === 'array') {
-      const parts = value.split(',')
-      kept[field.key] = parts
-        .filter((part) => findJiraCreateAllowedValue(field, part.trim()))
-        .join(',')
-        .trim()
+    if (isJiraMultiSelectCreateField(field)) {
+      const keys = getSelectedJiraCreateOptions(field, value).map(
+        (option) => option.id ?? option.value ?? option.name ?? ''
+      )
+      if (keys.length > 0) {
+        kept[field.key] = JSON.stringify(keys)
+      }
+    } else if (field.schema?.type === 'array') {
+      kept[field.key] = value
     } else {
       const choice = findJiraCreateAllowedValue(field, value.trim())
       kept[field.key] = choice?.id ?? choice?.value ?? choice?.name ?? ''
@@ -120,17 +164,20 @@ function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): 
   if (field.schema?.type === 'issuelink') {
     return { key: trimmed }
   }
+  if (isJiraMultiSelectCreateField(field)) {
+    const selected = getSelectedJiraCreateOptions(field, trimmed)
+    return selected.length > 0
+      ? selected.map((option) =>
+          getJiraCreateOptionPayload(option, option.id ?? option.value ?? option.name ?? '')
+        )
+      : undefined
+  }
   if (field.schema?.type === 'array') {
     const parts = trimmed
       .split(',')
       .map((part) => part.trim())
       .filter(Boolean)
-    if (field.allowedValues?.length) {
-      return parts.map((part) =>
-        getJiraCreateOptionPayload(findJiraCreateAllowedValue(field, part), part)
-      )
-    }
-    return parts
+    return parts.length > 0 ? parts : undefined
   }
   if (field.allowedValues?.length) {
     return getJiraCreateOptionPayload(findJiraCreateAllowedValue(field, trimmed), trimmed)
