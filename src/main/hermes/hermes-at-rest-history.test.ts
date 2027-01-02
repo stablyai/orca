@@ -526,6 +526,30 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps simultaneous legacy tool results separate when a carried copy is removed', async () => {
+    const chat = await adoptedChat('parallel-results', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const result = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    // Older rows have neither a display slot nor a message UID.
+    const add = (id: string, active: number, compacted: number) =>
+      result.run(chat.providerSessionId, 'ok', id, BASE_TS + 2, active, compacted)
+    add('left', 1, 0)
+    add('right', 0, 1)
+    add('right', 1, 0)
+    add('rewound', 0, 1)
+    add('rewound', 0, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'left', output: 'ok' }] },
+      { blocks: [{ type: 'tool-result', callId: 'right', output: 'ok' }] }
+    ])
+  })
+
   // Rows 3 and 4 are stored again as 5 and 6, then as 7 and 8; a journal may hold any of them.
   it.each([
     [3, 4],
