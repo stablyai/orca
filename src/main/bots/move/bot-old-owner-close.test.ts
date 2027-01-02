@@ -18,12 +18,26 @@ import { botHomeFolder } from '../workspaces/bot-home'
 import { composioUserOfBot } from '#shared/composio/composio-apps'
 import { saveComposioKey } from '../../composio/composio-key-store'
 import { setMainHttpClient } from '../../network/http-client'
+import { readGhSignIn } from '../connectors/bot-local-sign-ins'
 import { closeForOldOwner } from './bot-old-owner-close'
 
-const gh: { login: string | null } = vi.hoisted(() => ({ login: 'maya-gh' }))
-vi.mock('../connectors/bot-local-sign-ins', async (load) => ({
+const gh: { login: string | null } = vi.hoisted(() => ({ login: null }))
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  ghLoginNow: async () => gh.login
+  ghExecFileAsync: async ([what]: string[]) => {
+    if (gh.login === null) {
+      throw Object.assign(new Error('gh'), { stderr: 'You are not logged in' })
+    }
+    return { stdout: what === 'auth' ? `token-${gh.login}` : gh.login, stderr: '' }
+  }
+}))
+const codex = vi.hoisted(() => ({ code: 0, ran: [] as string[] }))
+vi.mock('../tools/bot-tools-host', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  runBotToolsCli: async (_cli: unknown, args: string[]) => {
+    codex.ran.push(args.slice(0, 3).join(' '))
+    return { code: codex.code, signal: null, stdout: '', stderr: '', timedOut: false }
+  }
 }))
 
 let root: string
@@ -31,6 +45,8 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'orca-bot-old-owner-close-'))
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
+  vi.stubEnv('GH_TOKEN', '')
+  vi.stubEnv('GITHUB_TOKEN', '')
   installFakeAppEnvironment({ getPath: () => root })
   initOrcaProfilePaths()
   useBotToolCredentialsRoot(join(root, 'tool-credentials'))
@@ -78,6 +94,10 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   )
   expect(readBotToolCredential(folder, credential)?.headers.authorization).toBe('mayas-token')
 
+  // Read a moment before somebody signed in.
+  gh.login = null
+  expect(await readGhSignIn()).toBe('signed-out')
+  gh.login = 'maya-gh'
   await closeForOldOwner(runtime, bot.id, OLD)
   const closed = async () => {
     expect(readBotToolCredential(folder, credential)).toBeNull()
@@ -91,6 +111,21 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   await closeForOldOwner(runtime, bot.id, OLD)
   await closed()
   expect(now().pastOwners?.[0]?.gh).toBe('maya-gh')
+})
+
+// Codex keeps a sign-in by a tool's name and address, and only the bot's entry says which that is.
+it('keeps a tool of the bot until it is signed out of it', async () => {
+  const { runtime, bots, bot, folder } = await office()
+  await bots.records.update(bot.id, () => ({ agent: 'codex' }))
+  const tool = { name: 'notes', url: 'https://tools.example/mcp' }
+  await changeBotToolServers(folder, () => [tool])
+  codex.code = 1
+  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow('notes')
+  expect(await readBotToolServers(folder)).toEqual([tool])
+  codex.code = 0
+  codex.ran = []
+  await closeForOldOwner(runtime, bot.id, OLD)
+  expect([codex.ran, await readBotToolServers(folder)]).toEqual([['mcp logout notes'], []])
 })
 
 it('ends the bot’s own connections at Composio, whose user stays the same, and no other bot’s', async () => {
