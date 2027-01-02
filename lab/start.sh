@@ -22,7 +22,8 @@ sudo sh -c "echo 0 > $G/events/filemap/mm_filemap_add_to_page_cache/enable"
 one() { # tag round kind how cold|warm limits...
   n=$1-$2-$3-$4; k=$3 how=$4 temp=$5; shift 5; a=(); for p in "$@"; do a+=(-p "${p//DISK//dev/$B}"); done; x=$N; [ $k = bun ] && x=$T
   if [ $temp = cold ]; then python3 -I lab/forget.py $PKG $x > /dev/null; else cat $x $H > /dev/null; fi
-  sudo systemd-run --scope -q -p IOAccounting=1 "${a[@]}" sudo -u $USER env "HOME=$HOME" "PATH=$PATH" PKG=$PKG ENTRY=$ENTRY W=$W N=$N T=$T X=$x K=$k HOW=$how SAMPLES=$O/s/$n.json TMPDIR=/tmp STARTONLY=1 WAIT=60000 bash lab/run.sh $k /tmp/wrap.sh $n > /dev/null 2> $O/s/$n.err || echo "FAILED $n $(head -c 300 $O/s/$n.err)"
+  E=$(jq -cn --arg W "$W" --arg N $N --arg T $T --arg X $x --arg K $k --arg HOW $how --arg SAMPLES $O/s/$n.json --arg ENTRY $ENTRY '$ARGS.named')
+  sudo systemd-run --scope -q -p IOAccounting=1 "${a[@]}" sudo -u $USER env "HOME=$HOME" "PATH=$PATH" PKG=$PKG ENTRY=$ENTRY "EXTRA=$E" TMPDIR=/tmp STARTONLY=1 WAIT=60000 bash lab/run.sh $k /tmp/wrap.sh $n > /dev/null 2> $O/s/$n.err || echo "FAILED $n $(head -c 300 $O/s/$n.err)"
   python3 -I - $n $O/s/$n.json <<'P' | tee -a $O/rows.txt
 import json,os,sys
 n,f=sys.argv[1:]
