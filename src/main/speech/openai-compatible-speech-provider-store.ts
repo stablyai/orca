@@ -1,4 +1,5 @@
 import { ApiKeyFileUnreadableError } from '../credentials/api-key-file-unreadable-error'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
@@ -23,8 +24,14 @@ const store = createEncryptedApiKeyFileStore({
 })
 
 export const hasOpenAiCompatibleSpeechProvider = store.has
-export const clearOpenAiCompatibleSpeechProvider = store.clear
+export const clearOpenAiCompatibleSpeechProvider = (): Promise<void> =>
+  inOpenAiCompatibleSpeechProviderOrder(store.clear)
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
+
+/** An edit holds its turn through the network check, so it can't put an older key back over a newer one. */
+export function inOpenAiCompatibleSpeechProviderOrder<T>(run: () => Promise<T>): Promise<T> {
+  return inCredentialFileOrder(`${store.envelopeFile().path}.mutation`, run)
+}
 
 const providerSchema = lazyZodSchema(
   () =>

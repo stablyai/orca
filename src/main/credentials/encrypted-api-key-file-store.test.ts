@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +17,19 @@ vi.mock('node:os', async (importOriginal) => {
   return {
     ...actual,
     homedir: () => homeState.dir
+  }
+})
+
+const fsFailure = vi.hoisted((): { readFile?: Error; rename?: Error } => ({}))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    readFile: (...args: Parameters<typeof actual.readFile>) =>
+      fsFailure.readFile ? Promise.reject(fsFailure.readFile) : actual.readFile(...args),
+    rename: (...args: Parameters<typeof actual.rename>) =>
+      fsFailure.rename ? Promise.reject(fsFailure.rename) : actual.rename(...args)
   }
 })
 
@@ -55,6 +69,8 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     vi.useRealTimers()
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
+    delete fsFailure.readFile
+    delete fsFailure.rename
     rmSync(homeState.dir, { recursive: true, force: true })
   })
 
@@ -148,5 +164,214 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     errorSpy.mockRestore()
+  })
+})
+
+describe('a saved dictation provider key', () => {
+  const PREFIX = 'orca-openai-compatible-speech:v1:'
+  const saved = { baseUrl: 'https://one.example/v1', model: 'one', apiKey: 'made-up-key' }
+  const blankEdit = { ...saved, model: 'two', apiKey: '' }
+  const sealed = (value: unknown): string =>
+    `${PREFIX}encrypted:${Buffer.from(`sealed:${JSON.stringify(value)}`).toString('base64')}`
+
+  async function setup() {
+    const { openAiCompatibleSpeechProviderEnvelopeFile, ...store } =
+      await import('../speech/openai-compatible-speech-provider-store')
+    const { saveVerifiedOpenAiCompatibleSpeechProvider: save } =
+      await import('../speech/openai-api-key-verification')
+    const sessionFetch = await import('../network/main-session-fetch')
+    const verify = vi
+      .spyOn(sessionFetch, 'cloudSessionFetch')
+      .mockImplementation(async () => new Response(null, { status: 400 }))
+    await store.saveOpenAiCompatibleSpeechProvider(saved)
+    const path = openAiCompatibleSpeechProviderEnvelopeFile().path
+    return {
+      save,
+      verify,
+      path,
+      onDisk: () => readFileSync(path, 'utf8'),
+      clear: store.clearOpenAiCompatibleSpeechProvider,
+      read: store.readOpenAiCompatibleSpeechProvider
+    }
+  }
+
+  beforeEach(() => {
+    homeState.dir = mkdtempSync(join(tmpdir(), 'orca-key-store-'))
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (plaintext) => Buffer.from(`sealed:${plaintext}`, 'utf8'),
+      decryptString: (ciphertext) => {
+        const text = ciphertext.toString('utf8')
+        if (!text.startsWith('sealed:')) {
+          throw new Error('foreign ciphertext')
+        }
+        return text.slice('sealed:'.length)
+      },
+      describeProtectionGap: () => null
+    })
+  })
+
+  afterEach(() => {
+    _resetSecretStoreForTests()
+    vi.restoreAllMocks()
+    delete fsFailure.readFile
+    delete fsFailure.rename
+    rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it.each([
+    [
+      'access refused',
+      () =>
+        void vi.spyOn(getSecretStore(), 'decryptString').mockImplementation(() => {
+          throw new Error('denied')
+        })
+    ],
+    [
+      'locked in backend mode',
+      () =>
+        setSecretStore({
+          ...getSecretStore(),
+          isEncryptionAvailable: () => false,
+          refreshStatus: async () => ({ encryptionAvailable: false, electronSyncAvailable: false })
+        })
+    ],
+    [
+      'locked after the status check',
+      () =>
+        setSecretStore({
+          ...getSecretStore(),
+          refreshStatus: async () => ({ encryptionAvailable: true, electronSyncAvailable: true }),
+          decryptStringAsync: async () => {
+            throw new Error('secrets_unavailable: locked')
+          }
+        })
+    ],
+    [
+      'sealed by another Windows user',
+      (path: string) =>
+        writeFileSync(path, `${PREFIX}encrypted:${Buffer.from('other-user').toString('base64')}`)
+    ],
+    ['damaged', (path: string) => writeFileSync(path, 'not an envelope')],
+    [
+      'half written',
+      (path: string) => writeFileSync(path, readFileSync(path, 'utf8').slice(0, 80))
+    ],
+    ['empty', (path: string) => writeFileSync(path, '')],
+    [
+      'held by another program',
+      () => {
+        fsFailure.readFile = Object.assign(new Error('busy'), { code: 'EBUSY' })
+      }
+    ]
+  ])('survives a blank-key save when it cannot be read: %s', async (_name, breakKey) => {
+    const { save, path, onDisk } = await setup()
+    breakKey(path)
+    const before = onDisk()
+    await expect(save(blankEdit)).rejects.toThrow(/could not be (decrypted|read)/)
+    expect(onDisk()).toBe(before)
+  })
+
+  it('never goes to another address, and a second blank save keeps it', async () => {
+    const { save, verify, onDisk } = await setup()
+    await save(blankEdit)
+    await save(blankEdit)
+    expect(onDisk()).toBe(sealed({ ...blankEdit, apiKey: 'made-up-key' }))
+
+    verify.mockClear()
+    await save({ ...blankEdit, baseUrl: 'https://two.example/v1' })
+    expect(JSON.stringify(verify.mock.calls)).not.toContain('made-up-key')
+    expect(onDisk()).toBe(sealed({ ...blankEdit, baseUrl: 'https://two.example/v1' }))
+  })
+
+  it('is not put back over a newer key typed in another window', async () => {
+    const { save, verify, read } = await setup()
+    const answer = Promise.withResolvers<Response>()
+    verify.mockReturnValueOnce(answer.promise)
+    const first = save(blankEdit)
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
+    const typed = { ...saved, model: 'three', apiKey: 'newer-key' }
+    const second = save(typed)
+    // Lets an unordered second save finish first.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    answer.resolve(new Response(null, { status: 400 }))
+    await Promise.all([first, second])
+    expect(await read()).toEqual(typed)
+  })
+
+  it('does not come back when it is removed during a save', async () => {
+    const { save, verify, clear, read } = await setup()
+    const answer = Promise.withResolvers<Response>()
+    verify.mockReturnValueOnce(answer.promise)
+    const saving = save(blankEdit)
+    await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
+    const clearing = clear()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    answer.resolve(new Response(null, { status: 400 }))
+    await Promise.all([saving, clearing])
+    expect(await read()).toBeNull()
+  })
+
+  it('survives a save that stops before the new file is in place', async () => {
+    const { save, path, onDisk } = await setup()
+    writeFileSync(`${path}.1.tmp`, PREFIX)
+    const before = onDisk()
+    fsFailure.rename = Object.assign(new Error('stopped'), { code: 'EIO' })
+    await expect(save({ ...saved, apiKey: 'newer-key' })).rejects.toThrow('stopped')
+    expect(onDisk()).toBe(before)
+    expect(
+      readdirSync(homeState.dir, { recursive: true }).filter((name) =>
+        String(name).includes('.tmp')
+      )
+    ).toHaveLength(1)
+  })
+
+  it('keeps the v1.4.330 file format in both directions', async () => {
+    const { save, onDisk, path } = await setup()
+    // Bytes written by v1.4.330 with this stand-in key store.
+    const old =
+      'orca-openai-compatible-speech:v1:encrypted:c2VhbGVkOnsiYmFzZVVybCI6Imh0dHBzOi8vb25lLmV4YW1wbGUvdjEiLCJtb2RlbCI6Im9uZSIsImFwaUtleSI6Im1hZGUtdXAta2V5In0='
+    expect(onDisk()).toBe(old)
+    writeFileSync(path, old)
+    await save({ ...saved, apiKey: '' })
+    expect(onDisk()).toBe(old)
+  })
+
+  it('stays readable without a key store and is sealed once there is one', async () => {
+    const { save, onDisk } = await setup()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const available = vi.spyOn(getSecretStore(), 'isEncryptionAvailable').mockReturnValue(false)
+    await save(saved)
+    await save(blankEdit)
+    const kept = { ...blankEdit, apiKey: 'made-up-key' }
+    expect(onDisk()).toBe(
+      `${PREFIX}plaintext:${Buffer.from(JSON.stringify(kept)).toString('base64')}`
+    )
+    available.mockReturnValue(true)
+    await save(blankEdit)
+    expect(onDisk()).toBe(sealed(kept))
+  })
+
+  it('of a usage provider opens after an unlock that follows startup', async () => {
+    const { saveMiniMaxSessionCookie } = await import('../minimax/minimax-cookie-store')
+    const { saveZcodePlanApiKey } = await import('../zcode/zcode-plan-api-key-store')
+    await saveMiniMaxSessionCookie('_token=made-up')
+    await saveZcodePlanApiKey('made-up-plan-key')
+    // A fresh copy of each store holds no key in memory, like a restart.
+    vi.resetModules()
+    let available = false
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => available,
+      refreshStatus: async () => {
+        available = true
+        return { encryptionAvailable: true, electronSyncAvailable: true }
+      }
+    })
+    const minimax = await import('../minimax/minimax-cookie-store')
+    expect(await minimax.readMiniMaxSessionCookie()).toBe('_token=made-up')
+    available = false
+    const zcode = await import('../zcode/zcode-plan-api-key-store')
+    expect(await zcode.readZcodePlanApiKey()).toBe('made-up-plan-key')
   })
 })
