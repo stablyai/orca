@@ -14,7 +14,7 @@ import {
   type BotToolsHome
 } from './bot-tools-host'
 
-/** The CLI may still hold the sign-in of `tool`. */
+/** The CLI may still hold the sign-in of `tool`. Exported for the bot's row, which names that tool. */
 export class BotToolSignOutError extends Error {
   constructor(
     readonly tool: string,
