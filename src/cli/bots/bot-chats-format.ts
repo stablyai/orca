@@ -66,16 +66,32 @@ const CLOSED_AS = {
 
 /** `orca bot chats close` as text: a line for each chat, then how a closed one opens again. */
 export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {
+  let showPinHint = false
   const lines = chats.map((chat) => {
     const title = oneLine(chat.title)
     const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
-    return chat.status === 'refused'
-      ? `Left open: ${name}  ${chat.reason}`
-      : `${CLOSED_AS[chat.status]}: ${name}`
+    if (chat.status === 'refused') {
+      return `Left open: ${name}  ${chat.reason}`
+    }
+    const line = `${CLOSED_AS[chat.status]}: ${name}`
+    if (chat.status === 'already-closed' || !chat.unpinnedWorktreeIds?.length) {
+      return line
+    }
+    showPinHint = true
+    return [
+      line,
+      '  Worktrees created here may leave the sidebar when idle:',
+      ...chat.unpinnedWorktreeIds.map((id) => `    ${JSON.stringify(id)}`)
+    ].join('\n')
   })
   const botFlag = `--bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
   return [
     ...lines,
+    ...(showPinHint
+      ? [
+          'Reopen the closed chat and right-click a worktree. Choose Pin to keep it under Home Chat after closing.'
+        ]
+      : []),
     ...(chats.some((chat) => chat.status === 'tab-closed')
       ? [`A chat with only its tab closed is still in Chats and in: orca bot chats ${botFlag}`]
       : []),
