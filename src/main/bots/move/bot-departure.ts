@@ -241,6 +241,7 @@ export function botDepartures(
         const row = rowOf(move.botId)
         if (row?.move.moveId === move.moveId && row.state === 'locked') {
           // Asked again, as the answer got lost.
+          begun.add(move.moveId)
           return
         }
         if (row || store().parts.bots.getBotOfferRow('botOldOwner', move.botId)) {

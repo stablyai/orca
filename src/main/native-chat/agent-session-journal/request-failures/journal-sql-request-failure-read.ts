@@ -12,9 +12,12 @@ import { SEND_ANSWERED_TURN_SQL } from '../database/journal-submission-window-in
 import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readUsageLimitChain } from '../journal-sql-status-cuts'
+import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
+import { sameAccountHome } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import * as failures from '#shared/agent-session/failures/agent-session-failure'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
-  quotaStop?: { resetsAt?: number; retries: string[] }
+  quotaStop?: { resetsAt?: number; retries: string[]; refused?: true }
 }
 export type JournalRequestFailureResult =
   | { kind: 'request-failure'; snapshot: JournalRequestFailureSnapshot }
@@ -109,44 +112,77 @@ export function readJournalSqlRequestFailure(
         const row = scope.decode<AgentJournalRenderItem>(scope.examined(last).payload_json)
         items.push(row)
         const limit = last === scoped ? nativeChatUsageLimitOfRow(row) : null
-        if (limit && readAgentJournalTurn(items[0]?.body)?.outcome === 'failure') {
+        const lifecycle = last === scoped ? readAgentJournalTurn(items[0]?.body) : null
+        if (lifecycle?.outcome === 'failure') {
           const position = {
             sequence: Number(turn.sequence),
             sequenceIndex: Number(turn.sequence_index),
             ordinal: Number(turn.ordinal)
           }
-          const retries: string[] = []
-          quotaStop = { resetsAt: limit.resetsAt, retries }
-          if (limit.resetsAt !== undefined) {
-            const state = new JournalSqlStatusContext(scope)
-            const payerKey = (id: string) => {
-              const payer = state.itemLaunchAccount(id)
-              const account =
-                payer?.accountId ?? (payer?.route === 'system' ? payer.fence : undefined)
-              return account === undefined
-                ? null
-                : JSON.stringify([payer?.route, payer?.accountHome, account])
-            }
-            readUsageLimitChain(
-              state,
-              operation.id,
-              position,
-              { budget: { remaining: 64 } },
-              (id, previous, prior) => {
-                const payer = payerKey(id)
-                if (
-                  readAgentJournalTurn(previous.item.body)?.outcome !== 'failure' ||
-                  !payer ||
-                  payer !== payerKey(previous.item.itemId) ||
-                  prior.resetsAt !== limit.resetsAt ||
-                  prior.window !== limit.window
-                ) {
-                  return false
-                }
-                retries.push(previous.item.itemId)
-                return true
+          if (limit) {
+            const retries: string[] = []
+            quotaStop = { resetsAt: limit.resetsAt, retries }
+            if (limit.resetsAt !== undefined) {
+              const state = new JournalSqlStatusContext(scope)
+              const payerKey = (id: string) => {
+                const payer = state.itemLaunchAccount(id)
+                const account =
+                  payer?.accountId ?? (payer?.route === 'system' ? payer.fence : undefined)
+                return account === undefined
+                  ? null
+                  : JSON.stringify([payer?.route, payer?.accountHome, account])
               }
+              readUsageLimitChain(
+                state,
+                operation.id,
+                position,
+                { budget: { remaining: 64 } },
+                (id, previous, prior) => {
+                  const payer = payerKey(id)
+                  if (
+                    readAgentJournalTurn(previous.item.body)?.outcome !== 'failure' ||
+                    !payer ||
+                    payer !== payerKey(previous.item.itemId) ||
+                    prior.resetsAt !== limit.resetsAt ||
+                    prior.window !== limit.window
+                  ) {
+                    return false
+                  }
+                  retries.push(previous.item.itemId)
+                  return true
+                }
+              )
+            }
+          } else if (
+            row.body.kind === 'status' &&
+            failures.failureRefusesLogin(failures.readAgentSessionFailureFact(row.body.failure))
+          ) {
+            const state = new JournalSqlStatusContext(scope)
+            const cut = readJournalSqlSignedOutContinue(
+              state,
+              0,
+              { kind: 'turn', verdict: 'failure', item: items[0]!, position, lifecycle },
+              null
             )
+            const launchAccount = (id: string) => {
+              const a = state.itemLaunchAccount(id)
+              return a &&
+                a.route !== 'unknown' &&
+                (a.accountId !== undefined || a.route === 'system')
+                ? a
+                : null
+            }
+            const from = cut && !cut.switchOnly ? launchAccount(cut.turnItemId) : null
+            const here = from ? launchAccount(operation.id) : null
+            const moved =
+              from !== null &&
+              here !== null &&
+              (from.accountId !== undefined || here.accountId !== undefined
+                ? from.accountId !== here.accountId
+                : !sameAccountHome(from.accountHome, here.accountHome))
+            if (cut && moved) {
+              quotaStop = { retries: [cut.turnItemId], refused: true }
+            }
           }
         }
       }

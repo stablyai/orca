@@ -6608,7 +6608,8 @@
           "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
           "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
-          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização"
+          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização",
+          "zcodeUnsupportedRules": "Regras personalizadas no ZCode impedem o Orca de ler seu plano. Salve a chave de API do plano abaixo."
         }
       },
       "executionHostFacts": {
@@ -31600,11 +31601,10 @@
     "effortDefault": "Padrão",
     "chatChoicesNote": "As escolhas de modelo ou esforço de {{agent}} sem uma flag de CLI se aplicam aos chats.",
     "composedChoicesNote": "As escolhas de esforço e velocidade de {{agent}} estão incluídas no argumento do modelo.",
-    "catalogLoadFailed": "Não foi possível carregar os modelos de {{agent}}.",
+    "catalogLoadFailed": "Não foi possível carregar os modelos",
     "catalogLoading": "Carregando modelos…",
     "catalogSignInToLoad": "Entre no {{agent}} para carregar os modelos.",
     "catalogInstallToLoad": "Instale {{agent}} neste host para carregar os modelos.",
-    "catalogNotLoaded": "Os modelos de {{agent}} não foram carregados.",
     "retryModels": "Tentar novamente",
     "searchAgents": "Pesquisar agentes…",
     "agentNotInstalled": "{{agent}} não está instalado nesta máquina.",
@@ -34033,6 +34033,8 @@
     "row": {
       "runsOn": "Em execução em {{host}}",
       "noLongerShared": "Não está mais compartilhado",
+      "belongsTo": "Pertence a {{name}}",
+      "notReady": "Ainda não está pronto",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
@@ -39081,6 +39083,8 @@
     "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
     "couldNotLoadDescription": "Não foi possível carregar a descrição",
+    "couldNotLoadLabels": "Não foi possível carregar os rótulos",
+    "couldNotUpdateLabels": "Não foi possível atualizar os rótulos",
     "hiddenLines_one": "{{lines}} linha oculta",
     "hiddenLines_other": "{{lines}} linhas ocultas",
     "hiddenLines_many": "{{lines}} linhas ocultas",
@@ -39114,7 +39118,8 @@
     "linkCopied": "Link copiado",
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
-    "refreshing": "Atualizando…"
+    "refreshing": "Atualizando…",
+    "searchLabels": "Buscar rótulos"
   },
   "announcements": {
     "dismiss": "Dispensar",

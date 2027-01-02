@@ -326,7 +326,10 @@ function slotFor(key: string): Slot {
           if (kept === undefined || canonicalJson(saved) !== canonicalJson(kept)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
-            created.sent = sentSchema.safeParse(saved).data?.sent
+            const adoptedSent = sentSchema.safeParse(saved).data?.sent
+            if (canonicalJson(adoptedSent) !== canonicalJson(created.sent)) {
+              created.sent = adoptedSent
+            }
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
@@ -379,14 +382,27 @@ export function saveAutomationEditorDraft(
   slot.row.save(edits ? 'deferred' : 'immediate')
 }
 
-/** Saved before the new automation goes out, so the same form can't make a second one after a restart. */
-export async function keepSentAutomation(key: string, sent: SentAutomationInput): Promise<void> {
+/** Saved before the new automation goes out, so the same form can't make a second one after a restart. Returns a rollback for definitive pre-creation refusals. */
+export async function keepSentAutomation(
+  key: string,
+  sent: SentAutomationInput
+): Promise<() => Promise<void>> {
   const slot = slotFor(key)
+  const previous = slot.sent
   // Sent again under the same key, earlier sent forms stay: the computer may have made any of them,
   // while `form` tracks the latest retry so reverting to an earlier form still counts as an edit.
-  slot.sent = normalizeSentAutomation(sent, slot.sent)
+  const next = normalizeSentAutomation(sent, previous)
+  slot.sent = next
   slot.row.save('immediate')
   await slot.row.load()
+  return async () => {
+    if (slot.closed || slot.sent !== next) {
+      return
+    }
+    slot.sent = previous
+    slot.row.save('immediate')
+    await slot.row.load()
+  }
 }
 
 /** What the form went out as, also before the app was closed; known once the row is loaded. */
