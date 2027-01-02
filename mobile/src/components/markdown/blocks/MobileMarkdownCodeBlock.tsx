@@ -1,5 +1,5 @@
-import { TextWrap } from 'lucide-react-native'
-import { memo, useContext, useMemo } from 'react'
+import { Maximize2, TextWrap } from 'lucide-react-native'
+import { memo, useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { NATIVE_CHAT_CODE_DATASET } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -19,6 +19,8 @@ import {
 import { scaledMarkdownText, stylesSheet } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
 import { MobileMarkdownEdgeFadeScroll } from './MobileMarkdownEdgeFadeScroll'
+import { MobileMarkdownCodeViewer } from './MobileMarkdownCodeViewer'
+import { MobileMarkdownCodeViewerOpenContext } from './MobileMarkdownCodeViewerHost'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 const CODE_PROPS = { dataSet: NATIVE_CHAT_CODE_DATASET }
@@ -47,8 +49,12 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [fullscreen, setFullscreen] = useState(false)
+  const openViewer = useContext(MobileMarkdownCodeViewerOpenContext)
+  const label = language || t('components.markdownBlocks.codeLabel', 'Code')
   // In chat the transcript keeps the wrap choice, never persisted; elsewhere it is local.
   const rowKey = useContext(MobileNativeChatMarkdownRowKeyContext)
+  const viewerSourceKey = rowKey && sourceLine !== undefined ? `${rowKey}:${sourceLine}` : undefined
   const [wrapped, setWrapped] = useMobileNativeChatDisclosure(
     rowKey && sourceLine !== undefined ? `code-wrap:${rowKey}:${sourceLine}` : undefined,
     false
@@ -58,6 +64,15 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
       !streaming && language ? highlightMobileCode(code, language.toLowerCase()).segments : null,
     [code, language, streaming]
   )
+  const viewerContent = useMemo(
+    () => ({ code, label, segments, codeText, textScale }),
+    [code, label, segments, codeText.fontSize, codeText.lineHeight, textScale]
+  )
+  useEffect(() => {
+    if (openViewer && viewerSourceKey) {
+      openViewer.update(viewerSourceKey, viewerContent)
+    }
+  }, [openViewer, viewerSourceKey, viewerContent])
   const metrics = [styles.codeText, codeText, scaledMarkdownText(codeText, textScale)]
   const lines = (
     <MarkdownText
@@ -77,7 +92,7 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
     <View style={styles.codeBlock}>
       <View style={styles.codeHeader}>
         <Text numberOfLines={1} style={[styles.codeLanguage, { fontSize: languageSize }]}>
-          {language || t('components.markdownBlocks.codeLabel', 'Code')}
+          {label}
         </Text>
         {/* An open fence keeps its buttons from its first line, so the header never grows. */}
         {code || streaming ? (
@@ -102,9 +117,41 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
               padded
               accessibilityLabel={t('components.markdownBlocks.copyCode', 'Copy code')}
             />
+            {code ? (
+              <Pressable
+                style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  'chat.nativeChatVisual.openFullscreen',
+                  'Open {{title}} full screen',
+                  {
+                    title: label
+                  }
+                )}
+                onPress={() => {
+                  if (openViewer && viewerSourceKey) {
+                    openViewer.open(viewerSourceKey, viewerContent)
+                  } else {
+                    setFullscreen(true)
+                  }
+                }}
+              >
+                <Maximize2 {...chatActionIcon} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
       </View>
+      {fullscreen ? (
+        <MobileMarkdownCodeViewer
+          code={code}
+          label={label}
+          segments={segments}
+          codeText={codeText}
+          textScale={textScale}
+          onClose={() => setFullscreen(false)}
+        />
+      ) : null}
       <View style={styles.codeBody}>
         {wrapped ? (
           lines
