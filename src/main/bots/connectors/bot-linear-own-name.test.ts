@@ -51,7 +51,7 @@ const { insertStartingDispatchContextRow } =
 const { structuredWorkerProcessIncarnation } =
   await import('../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation')
 const { runWithActiveRpcCaller } = await import('../../runtime/rpc/callers/active-call')
-const { underLinearOwnName } = await import('./bot-linear-own-name')
+const { inBotsLinearWorkspace, underLinearOwnName } = await import('./bot-linear-own-name')
 const { setMainHttpClient } = await import('../../network/http-client')
 const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
 const { LINEAR_AGENT_ACCESS_METHODS } =
@@ -497,4 +497,42 @@ it('begins no change late, and answers before the command line gives up', async 
     works: ['issue', 'comment'],
     data: { writeId: expect.any(String) }
   })
+})
+
+// Else a question in one workspace is answered with what stands in another.
+it('reads where the bot was woken, not in the workspace its owner has selected', async () => {
+  const other = { workspaceId: 'org-3', workspaceName: 'Initech' }
+  const signInTo = (id: string) =>
+    keepConnectedLinearLogin(
+      { accessToken: id, refreshToken: 'r', expiresAt: 4_000_000_000_000, clientId: 'c' },
+      {
+        identity: { userId: 'u1', name: 'Maya', handle: 'maya' },
+        workspace: { id, name: id, urlKey: id }
+      }
+    )
+  const readsIn = async (workspaceId?: string, chat?: string) =>
+    (
+      await runWithActiveRpcCaller(
+        { kind: 'local-cli' },
+        () => inBotsLinearWorkspace({ runtime: mail.runtime, signal: undefined }, { workspaceId }),
+        chat ?? RANGER_CHAT
+      )
+    ).workspaceId
+  features = new Set()
+  await signInTo(other.workspaceId)
+  expect(await readsIn()).toBeUndefined()
+  await signInTo(ACME.workspaceId)
+  expect(await readsIn()).toBe('org-1')
+  expect(await readsIn('org-3')).toBe('org-3')
+  expect(await readsIn('all')).toBe('all')
+  expect(await readsIn(undefined, WORKER)).toBeUndefined()
+
+  Object.assign(mail.bots[0]!, { linearWorkspaces: [other, ACME] })
+  expect(await readsIn()).toBeUndefined()
+  const seam = mail.runtime.parts.bots.getExternalConversationSeam()
+  const key = { source: 'linear', externalId: 'org-1:session-1' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the reply target is read.
+  const inAcme = { ...seam, replyTarget: () => ({ key, turnId: 1 }) } as never
+  vi.spyOn(mail.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(inAcme)
+  expect(await readsIn()).toBe('org-1')
 })
