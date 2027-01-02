@@ -35354,7 +35354,13 @@
     "items": {
       "activity": {
         "canceled": "canceled this",
-        "changed": "changed {{field}}",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
@@ -35466,9 +35472,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Done means",
-        "title": "title",
         "assignee": "Assignee"
       },
       "filter": {

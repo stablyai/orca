@@ -34403,7 +34403,13 @@
       },
       "activity": {
         "canceled": "· Elemento cancelado",
-        "changed": "· Cambio en «{{field}}»",
+        "renamed": "· Nuevo título: {{value}}",
+        "descriptionSet": "· Nueva descripción: {{value}}",
+        "descriptionChanged": "· Descripción modificada",
+        "descriptionRemoved": "· Descripción eliminada",
+        "doneMeansSet": "· Nuevo criterio de finalización: {{value}}",
+        "doneMeansChanged": "· Criterio de finalización modificado",
+        "doneMeansRemoved": "· Criterio de finalización eliminado",
         "closed": "· Elemento marcado como hecho",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "En respuesta a: {{question}}. Ir a la pregunta",
@@ -34515,9 +34521,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "descripción",
         "doneMeans": "Criterio de finalización",
-        "title": "título",
         "assignee": "Asignado"
       },
       "filter": {

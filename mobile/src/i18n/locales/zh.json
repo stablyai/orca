@@ -8468,16 +8468,19 @@
       },
       "tab": "事项",
       "field": {
-        "doneMeansLower": "完成标准",
-        "description": "描述",
-        "title": "标题",
         "status": "状态",
         "chat": "聊天",
         "doneMeans": "完成标准",
         "snoozed": "已暂缓"
       },
       "activity": {
-        "changed": "更改了“{{field}}”",
+        "renamed": "将标题改为 {{value}}",
+        "descriptionSet": "将描述设为 {{value}}",
+        "descriptionChanged": "更改了描述",
+        "descriptionRemoved": "移除了描述",
+        "doneMeansSet": "将完成标准设为 {{value}}",
+        "doneMeansChanged": "更改了完成标准",
+        "doneMeansRemoved": "移除了完成标准",
         "closed": "将此事项标记为已完成",
         "canceled": "取消了此事项",
         "reopened": "重新打开了此事项",

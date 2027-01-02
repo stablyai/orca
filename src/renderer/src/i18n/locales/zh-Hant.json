@@ -33547,7 +33547,13 @@
       },
       "activity": {
         "canceled": "取消了這個項目",
-        "changed": "變更了 {{field}}",
+        "renamed": "將標題改為 {{value}}",
+        "descriptionSet": "將說明設為 {{value}}",
+        "descriptionChanged": "變更了說明",
+        "descriptionRemoved": "移除了說明",
+        "doneMeansSet": "將完成的定義設為 {{value}}",
+        "doneMeansChanged": "變更了完成的定義",
+        "doneMeansRemoved": "移除了完成的定義",
         "closed": "將這個項目標為完成",
         "commentLabel": "{{name}}，{{time}}",
         "replyingTo": "回覆：{{question}}。前往該問題",
@@ -33659,9 +33665,7 @@
       },
       "field": {
         "chat": "聊天",
-        "description": "說明",
         "doneMeans": "完成的定義",
-        "title": "標題",
         "assignee": "負責人"
       },
       "filter": {

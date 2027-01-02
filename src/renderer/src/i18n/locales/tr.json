@@ -32965,7 +32965,13 @@
         "linked": "bağlantı ekledi: {{links}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
-        "changed": "{{field}} alanını değiştirdi",
+        "renamed": "başlığı değiştirdi: {{value}}",
+        "descriptionSet": "açıklamayı ayarladı: {{value}}",
+        "descriptionChanged": "açıklamayı değiştirdi",
+        "descriptionRemoved": "açıklamayı kaldırdı",
+        "doneMeansSet": "tamamlanma ölçütünü ayarladı: {{value}}",
+        "doneMeansChanged": "tamamlanma ölçütünü değiştirdi",
+        "doneMeansRemoved": "tamamlanma ölçütünü kaldırdı",
         "closed": "bunu tamamlandı olarak işaretledi",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Yanıtlanan soru: {{question}}. Soruya git",
@@ -33167,9 +33173,7 @@
       },
       "field": {
         "chat": "Sohbet",
-        "description": "açıklama",
         "doneMeans": "Tamamlanma ölçütü",
-        "title": "başlık",
         "assignee": "Atanan kişi"
       },
       "filter": {
