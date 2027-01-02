@@ -74,13 +74,7 @@ export function admitInitialization(
     return 'joined-existing'
   }
   const operation = record?.operation
-  if (
-    operation &&
-    operation.admission.state === state &&
-    operation.admission.connectionToken === state.connectionToken &&
-    !input.replace &&
-    !operation.controller.signal.aborted
-  ) {
+  if (operation && !input.replace && servesConnection(operation, state)) {
     record!.observer = owner.observer(state, input)
     return 'joined-existing'
   }
@@ -98,12 +92,7 @@ export function admitInitialization(
   )
   if (!record) {
     record = {
-      browserPageId: input.browserPageId,
-      browserProfileId: input.browserProfileId,
-      workspaceId: input.workspaceId,
-      expected: input.expected,
-      pairedDeviceId: state.lease.pairedDeviceId,
-      browserHostClientId: state.lease.browserHostClientId,
+      ...initializationRecordIdentity(state, input),
       closed: false,
       authorityRetired: false,
       scope: state,
@@ -113,18 +102,7 @@ export function admitInitialization(
   }
   record.releaseCleanup ??= owner.placements.claimClientPageCleanup(input.browserPageId)
   owner.join(state, record)
-  const owned = record
-  const abort = (): void => {
-    if (owned.successor === admission) {
-      owned.successor = undefined
-      owner.releaseAdmission(admission)
-    }
-    if (owned.operation?.admission === admission) {
-      owner.cancelOperation(owned.operation)
-    }
-  }
-  admission.removeAbort = () => input.signal?.removeEventListener('abort', abort)
-  input.signal?.addEventListener('abort', abort, { once: true })
+  releaseAdmissionOnAbort(owner, record, admission)
   record.observer = admission
   record.stopped = false
   try {
@@ -143,6 +121,59 @@ export function admitInitialization(
     owner.resume(state)
     return 'successor-pending'
   }
+  startInitialization(owner, record, admission)
+  input.changed?.()
+  return 'queued'
+}
+
+function servesConnection(operation: Initialization, state: BrowserHostLeaseState): boolean {
+  return (
+    operation.admission.state === state &&
+    operation.admission.connectionToken === state.connectionToken &&
+    !operation.controller.signal.aborted
+  )
+}
+
+function initializationRecordIdentity(
+  state: BrowserHostLeaseState,
+  input: BrowserHostPageInitializationInput
+) {
+  return {
+    browserPageId: input.browserPageId,
+    browserProfileId: input.browserProfileId,
+    workspaceId: input.workspaceId,
+    expected: input.expected,
+    pairedDeviceId: state.lease.pairedDeviceId,
+    browserHostClientId: state.lease.browserHostClientId
+  }
+}
+
+/** The caller's abort ends this request, whether it still waits or already runs. */
+function releaseAdmissionOnAbort(
+  owner: InitializationAdmissionOwner,
+  record: InitializationRecord,
+  admission: InitializationAdmission
+): void {
+  const { signal } = admission.input
+  const abort = (): void => {
+    if (record.successor === admission) {
+      record.successor = undefined
+      owner.releaseAdmission(admission)
+    }
+    if (record.operation?.admission === admission) {
+      owner.cancelOperation(record.operation)
+    }
+  }
+  admission.removeAbort = () => signal?.removeEventListener('abort', abort)
+  signal?.addEventListener('abort', abort, { once: true })
+}
+
+function startInitialization(
+  owner: InitializationAdmissionOwner,
+  record: InitializationRecord,
+  admission: InitializationAdmission
+): void {
+  const { state, input } = admission
   if (record.authorityRetired) {
     record.target = undefined
   }
@@ -151,8 +182,6 @@ export function admitInitialization(
   record.target ??= input.previous
   record.targetExecutionHostKey ??= input.previous?.executionHostKey
   owner.enqueue(record, admission)
-  input.changed?.()
-  return 'queued'
 }
 
 export function retireUnpublishedInitialization(
@@ -163,12 +192,7 @@ export function retireUnpublishedInitialization(
 ): void {
   const placement = input.expected
   const record: InitializationRecord = {
-    browserPageId: input.browserPageId,
-    browserProfileId: input.browserProfileId,
-    workspaceId: input.workspaceId,
-    expected: placement,
-    pairedDeviceId: state.lease.pairedDeviceId,
-    browserHostClientId: state.lease.browserHostClientId,
+    ...initializationRecordIdentity(state, input),
     closed: true,
     authorityRetired: false,
     scope: state,

@@ -43,7 +43,7 @@ function keepBoxInSight(column: HTMLElement): () => void {
       return
     }
     const { box, list, above, under } = now
-    // What runs on under a glass bar is out of sight.
+    // What runs on under a bar is out of sight.
     const top = Number.parseFloat(getComputedStyle(list).scrollPaddingTop) || 0
     const fits = box.clientHeight + ROOM_UNDER_BOX <= list.clientHeight - top
     const room = fits ? ROOM_UNDER_BOX : -BOX_PADDING

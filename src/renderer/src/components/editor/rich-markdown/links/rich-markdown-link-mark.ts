@@ -19,7 +19,7 @@ import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
-import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
+import { createBareLinkSyncPlugin, createCodeUrlPlugin } from './rich-markdown-bare-link-sync'
 import { createRichMarkdownLinkEdgePlugin } from './rich-markdown-link-edge'
 
 function isFileUri(href: unknown): href is string {
@@ -306,7 +306,8 @@ export const RichMarkdownLink = Link.extend({
     return [
       ...[
         ...(this.parent?.() ?? []),
-        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink })
+        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink }),
+        createCodeUrlPlugin({ type, defaultProtocol, shouldAutoLink })
       ].map(skipAutolinkAfterBulkPaste),
       createRichMarkdownLinkEdgePlugin(type),
       new Plugin({

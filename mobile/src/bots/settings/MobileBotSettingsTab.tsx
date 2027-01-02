@@ -31,6 +31,7 @@ import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
 import { MobileBotComputerPage } from './MobileBotComputerPage'
+import { useMobileBotPeopleSettings } from '../access/MobileBotPeople'
 import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { ensureBotHomeChat } from '../core/host-bots-read'
 import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors'
@@ -61,6 +62,7 @@ export function MobileBotSettingsTab(props: {
   /** The host answers, a short drop aside: off, every setting is read-only. */
   online: boolean
   hostName: string
+  hostNameKnown: boolean
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
   home: { folderPath: string | null; onDeleted: () => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
@@ -167,9 +169,15 @@ export function MobileBotSettingsTab(props: {
         />
       ) : null
   }
-  // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
+  const people = useMobileBotPeopleSettings(bot, {
+    banner: offlineBanner,
+    page,
+    setPage,
+    back: backToSettings
+  })
+  // In the desktop's order within each group: Access is People, Connectors, Who can ask, Tools, then Skills.
   const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
-  const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
+  const features = [sharedFrom, schedule, people, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
     if (!props.client) {

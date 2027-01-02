@@ -24,6 +24,7 @@ import {
   isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
   refreshFallbackCard,
+  refreshGitHubSidebarCaches,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -255,6 +256,7 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
+            void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
             await loadRefreshedPullRequestDetails(
               groups,
               repo,

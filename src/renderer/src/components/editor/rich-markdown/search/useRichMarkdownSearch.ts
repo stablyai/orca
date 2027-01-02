@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
+import type { EditorEvents } from '@tiptap/core'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -10,12 +11,31 @@ import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } fro
 import {
   createRichMarkdownSearchPlugin,
   findRichMarkdownSearchMatches,
-  richMarkdownSearchPluginKey
+  richMarkdownSearchPluginKey,
+  type RichMarkdownSearchMatch
 } from './rich-markdown-search'
+import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import { createRichMarkdownSearchMatchesCache } from './rich-markdown-search-matches-cache'
 import { useRichMarkdownSearchHighlights } from './useRichMarkdownSearchHighlights'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+
+// One past the match's start, so text inserted right before the match moves it too.
+// Matches inside one read-only atom share their range; `ordinal` tells them apart.
+type ActiveMatch = { position: number; ordinal: number }
+
+const FIRST_MATCH: ActiveMatch = { position: 0, ordinal: 0 }
+
+function matchIndexAt(
+  matches: RichMarkdownSearchMatch[],
+  { position, ordinal }: ActiveMatch
+): number {
+  const first = Math.max(
+    0,
+    matches.findIndex((match) => match.to > position || match.from + 1 === position)
+  )
+  return matches[first + ordinal]?.from === matches[first]?.from ? first + ordinal : first
+}
 
 export function useRichMarkdownSearch({
   editor,
@@ -42,7 +62,7 @@ export function useRichMarkdownSearch({
   // Persist match options across find sessions, matching the source editor.
   const [matchCase, setMatchCase] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
-  const [rawActiveMatchIndex, setRawActiveMatchIndex] = useState(-1)
+  const [active, setActive] = useState(FIRST_MATCH)
   const [navigationRequest, setNavigationRequest] = useState({ revision: 0, selectMatch: false })
   const [, setSearchRevision] = useState(0)
   // Debounce full-document match scans to keep typing from freezing large documents.
@@ -94,14 +114,8 @@ export function useRichMarkdownSearch({
   const replaceDisabled =
     isReplaceMode && getLiveMatches().some((match) => match.touchesReadOnlyAtom)
 
-  const activeMatchIndex =
-    !isSearchOpen || matchCount === 0
-      ? -1
-      : rawActiveMatchIndex >= 0 && rawActiveMatchIndex < matchCount
-        ? rawActiveMatchIndex
-        : matchCount > 0
-          ? 0
-          : -1
+  const activeMatchIndex = !isSearchOpen || matchCount === 0 ? -1 : matchIndexAt(matches, active)
+  const activeMatch = matches[activeMatchIndex]
 
   const openSearch = useCallback(() => {
     if (isSearchOpen) {
@@ -133,7 +147,7 @@ export function useRichMarkdownSearch({
     setSearchQuery('')
     setReplaceQuery('')
     setDebouncedQuery('')
-    setRawActiveMatchIndex(-1)
+    setActive(FIRST_MATCH)
   }, [editor])
 
   const toggleMatchCase = useCallback(() => setMatchCase((value) => !value), [])
@@ -162,20 +176,18 @@ export function useRichMarkdownSearch({
     if (liveMatches.length === 0) {
       return
     }
-    const liveActiveMatchIndex =
-      activeMatchIndex >= 0 && activeMatchIndex < liveMatches.length ? activeMatchIndex : 0
-    const match = liveMatches[liveActiveMatchIndex]
+    const match = liveMatches[matchIndexAt(liveMatches, active)]
     if (!match || liveMatches.some((candidate) => candidate.touchesReadOnlyAtom)) {
       return
     }
     replaceRange(match.from, match.to)
     // Skip matches inside the replacement, including when it still contains the query.
     const replacementEnd = match.from + replaceQuery.length
-    const nextIndex = getLiveMatches().findIndex((candidate) => candidate.from >= replacementEnd)
-    setRawActiveMatchIndex(Math.max(0, nextIndex))
+    const next = getLiveMatches().find((candidate) => candidate.from >= replacementEnd)
+    setActive(next ? { position: next.from + 1, ordinal: 0 } : FIRST_MATCH)
     setDebouncedQuery(searchQuery)
     setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
-  }, [activeMatchIndex, getLiveMatches, replaceQuery, replaceRange, searchQuery])
+  }, [active, getLiveMatches, replaceQuery, replaceRange, searchQuery])
 
   const replaceAllMatches = useCallback(() => {
     if (!editor) {
@@ -205,14 +217,17 @@ export function useRichMarkdownSearch({
 
   const moveToMatch = useCallback(
     (direction: 1 | -1) => {
-      const liveMatchCount = getLiveMatches().length
-      if (liveMatchCount === 0) {
+      const liveMatches = getLiveMatches()
+      if (liveMatches.length === 0) {
         return
       }
 
-      setRawActiveMatchIndex((currentIndex) => {
-        const baseIndex = currentIndex >= 0 && currentIndex < liveMatchCount ? currentIndex : 0
-        return (baseIndex + direction + liveMatchCount) % liveMatchCount
+      setActive((current) => {
+        const index =
+          (matchIndexAt(liveMatches, current) + direction + liveMatches.length) % liveMatches.length
+        const { from } = liveMatches[index]
+        const ordinal = index - liveMatches.findIndex((match) => match.from === from)
+        return { position: from + 1, ordinal }
       })
       setDebouncedQuery(searchQuery)
       setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
@@ -220,9 +235,27 @@ export function useRichMarkdownSearch({
     [getLiveMatches, searchQuery]
   )
 
-  const handleEditorUpdate = useCallback(() => {
-    setSearchRevision((current) => current + 1)
-  }, [])
+  const handleEditorTransaction = useCallback(
+    ({ editor: changed, transaction, appendedTransactions }: EditorEvents['transaction']) => {
+      if (changed.state.doc === transaction.before) {
+        return
+      }
+      setActive((current) => {
+        // Keep a position whose match is broken for now; retyping or undo brings it back.
+        const start =
+          current.position ||
+          (activeMatch && searchDocument === transaction.before ? activeMatch.from + 1 : 0)
+        const position = positionAfterTransactions(
+          [transaction, ...appendedTransactions],
+          start,
+          -1
+        )
+        return { ...current, position }
+      })
+      setSearchRevision((current) => current + 1)
+    },
+    [activeMatch, searchDocument]
+  )
 
   useEffect(() => {
     if (!editor) {
@@ -242,11 +275,12 @@ export function useRichMarkdownSearch({
       return
     }
 
-    editor.on('update', handleEditorUpdate)
+    // A reload from disk or another view emits no 'update'.
+    editor.on('transaction', handleEditorTransaction)
     return () => {
-      editor.off('update', handleEditorUpdate)
+      editor.off('transaction', handleEditorTransaction)
     }
-  }, [editor, handleEditorUpdate, isSearchOpen])
+  }, [editor, handleEditorTransaction, isSearchOpen])
 
   useEffect(() => {
     if (!isSearchOpen) {
@@ -293,9 +327,12 @@ export function useRichMarkdownSearch({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note, bubble, or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         isSearchOpen &&
+        !(target instanceof HTMLTextAreaElement) &&
         (targetInsideEditor || target === searchInputRef.current)
       ) {
         event.preventDefault()

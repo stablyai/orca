@@ -193,7 +193,10 @@ export const BROWSER_PROFILE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileClearGoogleCookies,
-    handler: async (params, { runtime }) => runtime.browserProfileClearGoogleCookies(params)
+    handler: async (params, context) => {
+      refuseAgentCookieClear(context)
+      return context.runtime.browserProfileClearGoogleCookies(params)
+    }
   }),
   defineMethod({
     name: 'browser.profileClearDefaultCookies',

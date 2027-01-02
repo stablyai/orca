@@ -88,6 +88,24 @@ export function nativeChatLiveBarHoldsLine(slots: readonly NativeChatTranscriptS
   return last !== undefined && isLiveBar(last)
 }
 
+// Waiting messages draw after live activity and must be split off before this check.
+export function nativeChatMessageFollowsRun(slots: readonly NativeChatTranscriptSlot[]): boolean {
+  let followUp = false
+  for (let i = slots.length - 1; i >= 0; i--) {
+    const slot = slots[i]!
+    if (slot.kind !== 'message') {
+      continue
+    }
+    if (slot.trailingRun) {
+      return followUp
+    }
+    if (slot.drawsMessage && slot.message.role === 'user') {
+      followUp = true
+    }
+  }
+  return false
+}
+
 type WaitingInputs = readonly unknown[]
 
 type WaitingSplit = {

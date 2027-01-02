@@ -113,6 +113,10 @@ function visibleMounts(mounts: readonly MountEntry[]): MountEntry[] {
   )
 }
 
+export function visibleMountPoints(mountInfo: string): string[] {
+  return visibleMounts(parseMountInfo(mountInfo)).map((mount) => mount.mountPoint)
+}
+
 /**
  * The visible drive mounts, plus the visible Linux mounts at or inside one (`windowsRoot: null`),
  * whose files aren't on the drive.

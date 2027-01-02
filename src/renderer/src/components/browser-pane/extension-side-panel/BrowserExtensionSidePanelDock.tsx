@@ -129,8 +129,8 @@ function SidePanelResizeHandle({
       }
       const cleanup = (): void => {
         handle.removeEventListener('pointermove', onMove)
-        handle.removeEventListener('pointerup', cleanup)
-        handle.removeEventListener('pointercancel', cleanup)
+        handle.removeEventListener('lostpointercapture', cleanup)
+        window.removeEventListener('blur', cleanup)
         releasePassthrough()
         cleanupRef.current = null
         // Why only after a move: the rendered width may be capped by a narrow pane.
@@ -139,8 +139,9 @@ function SidePanelResizeHandle({
         }
       }
       handle.addEventListener('pointermove', onMove)
-      handle.addEventListener('pointerup', cleanup)
-      handle.addEventListener('pointercancel', cleanup)
+      // Also follows pointerup and pointercancel.
+      handle.addEventListener('lostpointercapture', cleanup)
+      window.addEventListener('blur', cleanup)
       cleanupRef.current = cleanup
     },
     [readMaxWidth, root, setWidth, slotRoot]

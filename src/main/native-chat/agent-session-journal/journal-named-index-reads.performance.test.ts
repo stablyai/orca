@@ -15,11 +15,18 @@ import { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { applyJournalDomainContextCommand } from './context-epochs/journal-domain-context-command'
 import { journalDomainContextHead } from './continuation/journal-sql-continuation-context'
 import { runJournalTransaction } from './database/journal-database'
-import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
+import {
+  JOURNAL_ASYNC_QUESTION_INDEXES,
+  JOURNAL_ASYNC_QUESTION_ROWS
+} from './database/journal-async-question-index'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { readJournalDomainClaudeIdentities } from './provider-history/journal-sql-claude-identities'
+import { readJournalSqlOpenAsyncQuestion } from './status/journal-sql-status-async-questions'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
-import { readJournalSqlRequestStatus } from './status/journal-sql-status-requests'
+import {
+  readJournalSqlRequestStatus,
+  readJournalSqlTurnFailure
+} from './status/journal-sql-status-requests'
 
 let db: Database.Database
 
@@ -396,6 +403,18 @@ it('skips tool rows when reading an outline on an upgraded journal', async () =>
   expect(await planOf('SELECT outline_source_json', read)).toContain('journal_items_send_place')
 })
 
+it('reads scoped turn statuses by turn instead of walking the chat', async () => {
+  const read = () => {
+    const scope = new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch)
+    return readJournalSqlTurnFailure(new JournalSqlStatusContext(scope), 0, null, {
+      itemId: 'turn-1'
+    })
+  }
+  expect(await planOf("kind='status' AND turn_item_id=?", read, 'turn-1', 128)).toContain(
+    'journal_items_stop_turn (session_id=? AND epoch=? AND turn_item_id=?)'
+  )
+})
+
 // Bot status reads skip agent mail via journal_items_person_prompt instead of walking prompts.
 it('reads bot latest request from journal_items_person_prompt without agent mail', async () => {
   db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
@@ -472,4 +491,113 @@ it('reads bot latest request from journal_items_person_prompt without agent mail
   const mailOnly = botStatusRead()
   expect(mailOnly.status.botLatestRequest).toBeNull()
   expect(mailOnly.rows).toBeLessThanOrEqual(12)
+})
+
+// Upgraded databases already carry sqlite_stat1 before additive partial indexes are created.
+it('pins async-question and person-prompt indexes when sqlite_stat1 predates them', async () => {
+  runJournalTransaction(db, () => {
+    const insertState = db.prepare(
+      `INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES(?,'workspace','e')`
+    )
+    const insertItem = db.prepare(
+      `INSERT INTO journal_items(session_id,epoch,item_id,ordinal,revision,sequence,sequence_index,owner_fence,
+        hidden,root,kind,message_role,prompt,command_entry,payload_json) VALUES(?,'e',?,?,1,?,0,1,0,1,'message',?,?,0,'{}')`
+    )
+    for (let i = 0; i < 20; i++) {
+      const sid = `seed-${i}`
+      insertState.run(sid)
+      insertItem.run(sid, 'u1', 1, 1, 'user', 1)
+      insertItem.run(sid, 'a1', 2, 2, 'assistant', 0)
+    }
+    writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+      item: {
+        itemId: 'u-person',
+        sequence: 1,
+        revision: 1,
+        observedAt: 1,
+        turnScope: { kind: 'thread' },
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'deploy status' }] }
+      },
+      ordinal: 1,
+      hidden: false,
+      ownerFence: 1
+    })
+    for (let i = 1; i <= 5; i++) {
+      writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+        item: {
+          itemId: `mail-${i}`,
+          sequence: i + 1,
+          revision: 1,
+          observedAt: i + 1,
+          turnScope: { kind: 'thread' },
+          body: {
+            kind: 'message',
+            role: 'user',
+            from: { kind: 'agent', senders: [], orchestration: null },
+            blocks: [{ type: 'text', text: `mail ${i}` }]
+          }
+        },
+        ordinal: i + 1,
+        hidden: false,
+        ownerFence: 1
+      })
+    }
+    writeJournalDomainCurrentItem(db, PREVIEW_TARGET, {
+      item: {
+        itemId: 't-6',
+        sequence: 7,
+        revision: 1,
+        observedAt: 7,
+        turnScope: { kind: 'thread' },
+        body: {
+          kind: 'turn',
+          turnId: 't-6',
+          userItemId: 'mail-5',
+          state: 'completed',
+          outcome: 'success',
+          completedAt: 7
+        }
+      },
+      ordinal: 7,
+      hidden: false,
+      ownerFence: 1
+    })
+  })
+  db.exec('ANALYZE')
+  db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
+
+  const asyncQuestionPlan = await planOf(
+    JOURNAL_ASYNC_QUESTION_ROWS,
+    () =>
+      readJournalSqlOpenAsyncQuestion(
+        new JournalSqlStatusContext(
+          new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch)
+        ),
+        0
+      ),
+    128
+  )
+  expect(asyncQuestionPlan).toContain('journal_items_async_question (session_id=? AND epoch=?)')
+  expect(asyncQuestionPlan).not.toContain('journal_items_status_assistant')
+  expect(asyncQuestionPlan).not.toContain('journal_items_visible_position')
+
+  const personPromptPlan = await planOf(
+    "json_extract(payload_json,'$.body.from')",
+    () =>
+      readJournalSqlRequestStatus(
+        new JournalSqlStatusContext(
+          new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch)
+        ),
+        1,
+        true
+      ),
+    6,
+    0,
+    6,
+    1
+  )
+  expect(personPromptPlan).toContain(
+    'journal_items_person_prompt (session_id=? AND epoch=? AND (sequence,sequence_index,ordinal)<(?,?,?))'
+  )
+  expect(personPromptPlan).not.toContain('journal_items_status_prompt')
 })

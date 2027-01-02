@@ -20,7 +20,7 @@ import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -94,8 +94,8 @@ export function MobileBotWhoCanAskPicker(props: {
   const { connector } = props
   const [query, setQuery] = useState('')
   const [pressed, setPressed] = useState<BotMemberTicks>(props.initialTicks)
-  const needle = toComposedSearchQuery(foldSearchText(memberSearchText(query)))
-  const idle = needle.lower === '' ? connector.idleHint : undefined
+  const searchWords = toSearchWords(memberSearchText(query))
+  const idle = searchWords.length === 0 ? connector.idleHint : undefined
   const { search, seen, retry } = useMemberSearch(connector, query, idle !== undefined)
   const { listed } = connector
   const [opened] = useState(listed)
@@ -110,8 +110,8 @@ export function MobileBotWhoCanAskPicker(props: {
   const everyone = [...seen.values(), ...listed, ...changes.added]
   const { cap, full } = memberTickRoom(props.members.length, listed.length, connector.max, changes)
 
-  const found =
-    search.status === 'ready' && !idle ? tellNamesakesApart(search.found.members, everyone) : []
+  const answer = search.status === 'ready' ? search.found : null
+  const found = answer && !idle ? tellNamesakesApart(answer.members, everyone) : []
   const handles = new Map(found.map((person) => [person.id, person.handle]))
   const rows = memberTickRows({
     opened,
@@ -119,7 +119,10 @@ export function MobileBotWhoCanAskPicker(props: {
     ticks,
     found,
     isOwner: (id) => connector.ownerIds.includes(id),
-    matches: (member) => includesComposedSearchText(foldSearchText(whoCanAskName(member)), needle)
+    matches: (member) => {
+      const name = foldSearchText(whoCanAskName(member))
+      return searchWords.every((word) => includesComposedSearchText(name, word))
+    }
   })
   const shown = [
     ...rows.first,
@@ -154,37 +157,49 @@ export function MobileBotWhoCanAskPicker(props: {
       </>
     ) : null
 
-  const findsColleagues = search.status === 'ready' && search.found.findsColleagues === true
-  const partFailed = search.status === 'ready' && search.found.searchFailed === true
-  const searchError =
-    search.status === 'failed' ? search.error : partFailed ? connector.errorMessage('') : null
-  const people = idle ? (
-    <MobileStateView title={idle.title} message={idle.detail} />
-  ) : search.status === 'loading' ? (
-    <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
-  ) : searchError ? (
-    <MobileStateView
-      title={searchError}
-      action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
-    />
-  ) : needle.lower === '' && rows.found.length === 0 && connector.emptyHint && !findsColleagues ? (
-    <NoMatch {...connector.emptyHint} />
-  ) : shown.length === 0 && found.length > 0 ? (
-    // Only the owner was found, who isn't in the list.
-    <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
-  ) : needle.lower === '' ||
+  const findsColleagues = answer?.findsColleagues === true
+  const partFailed = answer?.searchFailed === true
+  const belowRows = () => {
+    if (idle) {
+      return <MobileStateView title={idle.title} message={idle.detail} />
+    }
+    if (search.status === 'loading') {
+      return <MobileStateView loading title={t('bots.whoCanAsk.searching', 'Searching…')} />
+    }
+    const searchError =
+      search.status === 'failed' ? search.error : partFailed ? connector.errorMessage('') : null
+    if (searchError) {
+      return (
+        <MobileStateView
+          title={searchError}
+          action={{ label: t('bots.whoCanAsk.retry', 'Try again'), onPress: retry }}
+        />
+      )
+    }
+    const typed = searchWords.length > 0
+    if (!typed && rows.found.length === 0 && connector.emptyHint && !findsColleagues) {
+      return <NoMatch {...connector.emptyHint} />
+    }
+    if (shown.length === 0 && found.length > 0) {
+      // Only the owner was found, who isn't in the list.
+      return <MobileStateView title={t('bots.whoCanAsk.allAdded', 'They can already ask')} />
+    }
     // One that finds only exact usernames says so, whoever else a part of a name fits.
-    (shown.length > 0 && (found.length > 0 || !connector.idleHint)) ? null : (
-    <NoMatch
-      {...connector.noMatch(query.trim())}
-      // Its advice is for an app that knows only who it met.
-      {...(findsColleagues ? { detail: undefined } : {})}
-    />
-  )
+    if (!typed || (shown.length > 0 && (found.length > 0 || !connector.idleHint))) {
+      return null
+    }
+    return (
+      <NoMatch
+        {...connector.noMatch(query.trim())}
+        // Its advice is for an app that knows only who it met.
+        {...(findsColleagues ? { detail: undefined } : {})}
+      />
+    )
+  }
   // One line under the list: why rows stopped taking ticks, or that the list is cut short.
   const note = full
     ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
-    : search.status === 'ready' && !idle && !partFailed && !search.found.complete
+    : answer && !idle && !partFailed && !answer.complete
       ? t('bots.whoCanAsk.incomplete', 'Not everyone is listed. Search by name to find someone.')
       : null
   const differs = changes.added.length + changes.removed.length > 0
@@ -194,16 +209,11 @@ export function MobileBotWhoCanAskPicker(props: {
       <SheetHeader
         title={t('bots.whoCanAsk.addPeople', 'Add people')}
         subtitle={connector.title}
-        leading={{
-          label: t('bots.whoCanAsk.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onCancel
-        }}
+        leading={{ label: t('bots.whoCanAsk.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={
           differs
             ? {
                 label: t('common.save', 'Save'),
-                symbol: 'check',
                 onPress: () =>
                   props.onSave(
                     { ...changes, added: tellNamesakesApart(changes.added, everyone) },
@@ -222,7 +232,7 @@ export function MobileBotWhoCanAskPicker(props: {
       {pickGroup(roles, connector.rolesHeading)}
       {pickGroup(groups, connector.groupsHeading)}
       {pickGroup(individuals)}
-      {people}
+      {belowRows()}
       {note ? <SettingsNote>{note}</SettingsNote> : null}
     </>
   )

@@ -5,6 +5,7 @@ import {
   type LinuxPackageTypeTelemetry
 } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
+  knownLinuxPackageType,
   readLinuxPackageType,
   type LinuxPackageType
 } from '../updater/linux-package/linux-update-package-type'
@@ -27,6 +28,14 @@ let memoizedRead: Promise<LinuxAppOpenedProps> | undefined
 
 export const mapLinuxPackageTypeTelemetry = (t: LinuxPackageType): LinuxPackageTypeTelemetry =>
   t === 'non-root' ? 'appimage' : t
+
+/** Empty off Linux and until the package type has been read. */
+export const linuxPackageTypeProps = (): Partial<
+  Pick<LinuxAppOpenedProps, 'linux_package_type'>
+> => {
+  const known = process.platform === 'linux' ? knownLinuxPackageType() : undefined
+  return known ? { linux_package_type: mapLinuxPackageTypeTelemetry(known) } : {}
+}
 
 /** Parses /etc/os-release text without executing it, mapping ID and ID_LIKE to the closed allowlist. */
 export function parseLinuxOsRelease(raw: string): LinuxDistroId {

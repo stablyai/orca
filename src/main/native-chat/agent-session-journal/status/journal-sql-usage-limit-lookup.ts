@@ -13,7 +13,7 @@ import {
   JOURNAL_TURN_WORK_KIND_SQL,
   JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
 } from '../database/journal-submission-window-indexes'
-import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
+import { hasJournalLookupIndex, hasJournalTableIndex } from '../database/journal-sql-index-presence'
 
 export * from '../continuation/journal-sql-continuation-boundary'
 
@@ -305,7 +305,10 @@ export function readJournalSqlRunningRootChats(
   if (sessionIds.length === 0) {
     return []
   }
-  if (!hasJournalLookupIndex(db, 'journal_items_unsettled')) {
+  if (
+    !hasJournalLookupIndex(db, 'journal_items_unsettled') ||
+    !hasJournalTableIndex(db, 'journal_submission_attempts', 'journal_submission_sending')
+  ) {
     return null
   }
   return db
@@ -322,6 +325,13 @@ export function readJournalSqlRunningRootChats(
           AND lifecycle_state='running'
           AND root=1
           AND kind='turn'
+      ) OR EXISTS (
+        SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_sending
+        WHERE session_id=c.session_id AND epoch=c.epoch AND current=1 AND dispatch_state='pending'
+          AND length(message_id)=46 AND json_valid(payload_json)
+          AND json_extract(payload_json,'$.origin')='host'
+          AND json_extract(payload_json,'$.source') IS NULL
+          AND json_extract(payload_json,'$.handedOverAt') IS NULL
       )`
     )
     .all(JSON.stringify(sessionIds))

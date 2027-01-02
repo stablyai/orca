@@ -99,6 +99,20 @@ export function readBrowserPasswordCapture(value: unknown): BrowserPasswordGuest
   }
 }
 
+export function readBrowserPasswordNavigationInput(
+  value: unknown
+): { username: string | null; action: string | null; formSignature: string | null } | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const { username, action, formSignature = null } = value
+  return isOptionalText(username, MAX_SECRET_TEXT) &&
+    isOptionalText(action, MAX_SHORT_TEXT) &&
+    isOptionalText(formSignature, MAX_SHORT_TEXT)
+    ? { username, action, formSignature: formSignature || null }
+    : null
+}
+
 export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGuestSubmitted | null {
   const capture = readBrowserPasswordCapture(value)
   if (!capture || !isPlainRecord(value)) {

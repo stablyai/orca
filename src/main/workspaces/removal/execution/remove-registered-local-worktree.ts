@@ -65,7 +65,6 @@ type RegisteredLocalWorktreeRemoval = {
   >
   preloadedLinkedPaths?: string[]
   checkoutGuard?: { gitdir: string | undefined }
-  assertShown: () => Promise<void>
 }
 
 export async function removeRegisteredLocalWorktree({
@@ -82,13 +81,12 @@ export async function removeRegisteredLocalWorktree({
   prelistedWorktrees,
   archiveHookOutcome,
   preloadedLinkedPaths,
-  checkoutGuard,
-  assertShown
+  checkoutGuard
 }: RegisteredLocalWorktreeRemoval): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
-  const verifyCompanions = () =>
-    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId)
+  const verifyCompanions = (mounts?: Promise<string[]>) =>
+    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId, mounts)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
@@ -101,12 +99,9 @@ export async function removeRegisteredLocalWorktree({
     checkoutGuard,
     linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo, 'remove')),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
-    beforeUnlockCheck: async (refreshed) => {
-      if (expectedCheckout) {
-        assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
-      }
-      await assertShown()
-    }
+    beforeUnlockCheck: expectedCheckout
+      ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
+      : undefined
   })
   const cleanupPushTarget = () =>
     cleanupUnusedWorktreePushTargetRemote(
@@ -161,8 +156,10 @@ export async function removeRegisteredLocalWorktree({
     localWorktreeGitOptions
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+    const removalGate = prepared.restoreLinksOnRefusal(
+      await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+      )
     )
     let accepted = false
     try {

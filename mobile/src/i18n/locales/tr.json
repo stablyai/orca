@@ -1053,7 +1053,12 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "metaReset": "Sıfırlandı",
+      "sessionHasReset": "{{agent}} oturum sınırı sıfırlandı",
+      "weeklyHasReset": "{{agent}} haftalık sınırı sıfırlandı",
+      "weeklyModelHasReset": "{{agent}} haftalık model sınırı sıfırlandı",
+      "creditsHasReset": "{{agent}} ek kullanım sınırı sıfırlandı",
+      "canContinueNow": "{{agent}} şimdi devam edebilir",
+      "limitHasReset": "{{agent}} sınırı sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
@@ -1180,7 +1185,9 @@
     },
     "selectionQuote": {
       "action": "Alıntıla",
-      "hint": "Seçili metni mesaja alıntı olarak ekler"
+      "hint": "Seçili metni mesaja alıntı olarak ekler",
+      "reply": "Yanıtla",
+      "replyHint": "Seçili metni mesajda alıntılar ve klavyeyi açar"
     },
     "messageTime": {
       "today": "Bugün {{time}}",
@@ -1326,7 +1333,6 @@
         "notConnected": "Bağlı değildi",
         "declined": "Reddedildi",
         "waitingOn": "{{computer}} üzerinde onay bekleniyor",
-        "couldNotReach": "{{name}} ile iletişim kurulamadı",
         "waiting": "Yanıt bekleniyor"
       },
       "offer": {
@@ -1895,6 +1901,12 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "paused": "{{bot}}, siz devam ettirene kadar mesaj almaz.",
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2448,6 +2460,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {
@@ -3574,7 +3587,8 @@
       "useAppHostList": "Bu ana makineyi Orca uygulamasındaki ana makine listesinden kaldırın."
     },
     "routeNotice": {
-      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil."
+      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil.",
+      "botMoved": "Bu bot artık başka bir bilgisayarda."
     }
   },
   "hostScreen": {
@@ -3751,6 +3765,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
+      "archiveTimeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "archiveUnreadable": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
       "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
@@ -4446,6 +4461,7 @@
       "hostDiskFull": "{{agent}}, bu sohbeti çalıştıran bilgisayardaki disk dolduğu için durdu.",
       "accountSwitchInProgress": "Bu ana makinede {{agent}} yapılandırması değiştiriliyor. İşlem tamamlandıktan sonra yeniden deneyin.",
       "agentCommandNotRunnable": "Ayarlar → Ajanlar bölümünde {{agent}} için girilen Komut, Orca'nın bulabileceği bir programla başlamalıdır. Değişkenler, boru işleçleri (|) ve diğer kabuk sözdizimi öğeleri desteklenmez; değişkenler için Ortam ayarını kullanın. Komutu değiştirin veya sıfırlayın.",
+      "agentCommandNotPlain": "Ayarlar → Ajanlar bölümünde {{agent}} için Komut, boru işleci (|) veya değişken içermeyen düz bir program olmalıdır. Değişkenler Ortam bölümüne yazılır.",
       "agentCommandFailed": "Ayarlar → Ajanlar bölümündeki {{agent}} Komut ayarı {{agent}} uygulamasını başlatmadı: {{detail}}. Değiştirin veya sıfırlayın.",
       "antigravityAccountTypeUnsupported": "Antigravity seçilen hesap türünü desteklemiyor. Antigravity'yi güncelleyin veya Ayarlar bölümünde hesap türünü değiştirin.",
       "antigravityCloudProjectMissing": "Google Agent Platform için bir Google Cloud projesi gerekir. `gcloud config set project <id>` komutunu çalıştırın veya Ayarlar bölümünde bir proje girin.",
@@ -4558,6 +4574,7 @@
       "providerRetrying": "{{agent}} geçici bir sorunla karşılaştı ve yeniden deniyor.",
       "providerRetryingQuoted": "{{agent}} yeniden deniyor: {{detail}}.",
       "providerStartFailed": "{{agent}}, başlatılması tamamlanmadan durdu.",
+      "providerStoppedWhileStarting": "{{agent}} başlatılırken durdu.",
       "savedConversationMissing": "{{agent}} bu sohbetin kayıtlı konuşmasını bulamadı.",
       "claudeBackgroundSessionOwned": "Claude bu konuşmayı zaten bir arka plan oturumunda yürütüyor; burada devam etmek için `claude agents` ile bu oturumu bulup durdurun (bu, yürüttüğü işi yarıda keser).",
       "queueFull": "Ajana iletilmeyi bekleyen çok fazla mesaj olduğu için bu mesaj gönderilmedi.",
@@ -4616,12 +4633,16 @@
       "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
       "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
       "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+      "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
-      "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
+      "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
-      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
+      "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı.",
+      "promptAnswerInvalidDate": "\"{{field}}\" için geçerli bir tarih (YYYY-MM-DD) gerekiyor.",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" için saat dilimi farkı içeren geçerli bir tarih ve saat (YYYY-MM-DDTHH:MM:SSZ) gerekiyor.",
+      "promptAnswerInvalidValue": "\"{{field}}\" geçerli bir yanıt değil."
     },
     "fileReader": {
       "copyReviewNotes": "İnceleme notlarını kopyala",
@@ -4655,7 +4676,9 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi",
+      "limitReached": "Sınıra ulaşıldı"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
@@ -5076,7 +5099,7 @@
       "historyUnusable": "Bu sohbet yüklenemiyor.",
       "hostReconciling": "Orca yeniden başlatma sonrasında bu sohbeti hâlâ kontrol ediyor.",
       "messageNotSaved": "Mesajınız kaydedilemedi.",
-      "messageTooLarge": "Tek mesaj için 256 KB sınırını aşıyor.",
+      "messageTooLarge": "Mesaj çok uzun.",
       "messagesUnsettled": "Daha önce gönderdiğiniz bir mesajın iletildiği henüz doğrulanmadı.",
       "notAvailable": "Bu özellik bu sohbette kullanılamıyor.",
       "notDoneAnswer": "Yanıtınız gönderilemedi.",
@@ -5110,7 +5133,7 @@
       "savedByNewerOrca": "Sohbetler daha yeni bir Orca sürümüyle kaydedildi.",
       "sendOutcomeLost": "Orca mesajınızın ajana ulaştığını doğrulayamadı. Sohbeti kontrol edip gerekirse yeniden gönderin.",
       "settleEarlierMessage": "Önceki mesajınızın iletilmesini bekleyin veya yeniden deneyin.",
-      "shortenMessage": "Kısaltın veya bölün, ardından yeniden gönderin.",
+      "shortenMessage": "Kısaltın veya bölün.",
       "shrinkQueue": "Kuyruktaki bir mesajı silin veya birinin gönderilmesini bekleyin, ardından yeniden deneyin.",
       "startNewChat": "Devam etmek için yeni bir sohbet başlatın.",
       "terminalAgentHoldsChat": "Bu sohbet bir terminal ajanında hâlâ açık.",
@@ -5131,7 +5154,8 @@
       "pickDropsApprovals": "Bu ajan işlem yapmadan önce onay isteyemiyor ve bu sohbet onay gerektiriyor; bu nedenle sohbet kendi ajanıyla devam ediyor.",
       "pickUnavailable": "Bu ajan, sohbetin çalıştığı bilgisayarda kullanılamıyor; bu nedenle sohbet kendi ajanıyla devam ediyor. Ajanı o bilgisayara yükleyin veya başka bir ajan seçin.",
       "workerTaskOpen": "Bu sohbette hâlâ açık bir çalışan görevi var.",
-      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin."
+      "waitForWorkerTask": "Bu görev bittikten sonra tekrar deneyin.",
+      "promptAnswerInvalid": "Bu yanıt geçerli değil."
     },
     "workerAutoClose": {
       "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
@@ -5546,8 +5570,12 @@
     },
     "nativeChatText": {
       "heading": "Metin",
-      "footer": "Sohbette iki parmakla metin boyutunu değiştirin.",
+      "footer": "Metin boyutu her sohbetin menüsünde de var.",
       "size": "Metin boyutu",
+      "smaller": "Daha küçük metin",
+      "larger": "Daha büyük metin",
+      "sizeReset": "Sıfırla",
+      "sizeEverywhere": "Tüm sohbetlerinize uygulanır.",
       "sizeDefault": "Varsayılan",
       "sizePoints": "{{size}} nk",
       "sizeSpoken": "{{size}} nokta",
@@ -6484,7 +6512,8 @@
       "connectLinear": "Linear’ı bağla",
       "source": "Oluşturulacak yer",
       "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
-      "linearTeamsFailed": "Linear takımları yüklenemedi."
+      "linearTeamsFailed": "Linear takımları yüklenemedi.",
+      "draftLoadFailed": "Taslağınız yüklenemedi"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -7043,6 +7072,10 @@
       "discardChangesMessage": "Bu otomasyondaki kaydedilmemiş düzenlemeler kaybolacak.",
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
+      "replaceUnsavedEditsTitle": "Kaydedilmemiş düzenlemeler değiştirilsin mi?",
+      "replaceUnsavedEditsMessage": "“{{name}}” zaten oluşturuldu ve kaydedilmemiş başka düzenlemeler içeriyor. Yeni taslağınızı açmak çakışan düzenlemeleri değiştirecek.",
+      "replaceEdits": "Düzenlemeleri değiştir",
+      "openExistingEdits": "Mevcut düzenlemeleri aç",
       "on": "Açık",
       "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
@@ -7437,7 +7470,7 @@
           "kimiSessionExpiredWsl": "Kimi oturumunun süresi doldu. kimi komutunu WSL ({{distro}}) içinde çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiSessionExpiredWslDefault": "Kimi oturumunun süresi doldu. kimi komutunu varsayılan WSL dağıtımında çalıştırın, ardından kullanım bilgilerini yeniden almayı deneyin.",
           "kimiUsageUnauthorizedHttp": "Kimi kullanım isteği için yetki yok (HTTP {{status}})",
-          "kimiUsageFailedHttp": "Kimi kullanım isteği başarısız oldu (HTTP {{status}})",
+          "kimiUsageFailedHttp": "Kimi kullanım bilgisi alınamadı (HTTP {{status}})",
           "grokNotSignedIn": "Grok’ta oturum açılmamış. grok login komutunu çalıştırın.",
           "grokAuthInvalid": "Grok kimlik doğrulama dosyası geçersiz",
           "grokAuthUnreadable": "Grok kimlik doğrulama dosyası okunamadı",
@@ -7445,7 +7478,7 @@
           "grokBillingConfigMissing": "Grok faturalandırma yanıtında yapılandırma bilgisi yok",
           "grokBillingUsageMissing": "Grok faturalandırma yanıtında kredi kullanımı bilgisi yok",
           "grokUsageUnauthorizedHttp": "Grok kullanım isteği için yetki yok (HTTP {{status}})",
-          "grokUsageFailedHttp": "Grok kullanım isteği başarısız oldu (HTTP {{status}})",
+          "grokUsageFailedHttp": "Grok kullanım bilgisi alınamadı (HTTP {{status}})",
           "geminiOauthDisabled": "Gemini CLI için OAuth ayarlarda kapalı",
           "geminiCredentialsNotFound": "Gemini CLI kimlik bilgileri bulunamadı",
           "geminiProjectIdNotFound": "Gemini proje kimliği bulunamadı",
@@ -7476,11 +7509,11 @@
           "minimaxInvalidUsageResponse": "MiniMax geçersiz bir kullanım yanıtı döndürdü",
           "minimaxUnknownUsageError": "MiniMax kullanım bilgisi alınırken bilinmeyen bir hata oluştu",
           "kimiCredentialsUnreadable": "Kimi kimlik bilgileri okunamadı",
-          "kimiUsageRequestFailed": "Kimi kullanım isteği başarısız oldu",
-          "grokUsageRequestFailed": "Grok kullanım isteği başarısız oldu",
+          "kimiUsageRequestFailed": "Kimi kullanım bilgisi alınamadı",
+          "grokUsageRequestFailed": "Grok kullanım bilgisi alınamadı",
           "grokBuild2UsageUnsupported": "Grok Build 2.0 ile açılan oturumlarda Grok kullanım bilgisi henüz gösterilemiyor",
           "rpcTimeout": "RPC zaman aşımına uğradı",
-          "rpcFailed": "RPC işlemi başarısız oldu",
+          "rpcFailed": "RPC işlemi tamamlanamadı",
           "signInWithChatgpt": "ChatGPT ile oturum aç",
           "codexCliNotFound": "Codex CLI bulunamadı",
           "codexCliCannotRun": "Codex CLI bulundu ancak çalıştırılamadı. Node.js, PATH değişkeninde olmayabilir",
@@ -7506,16 +7539,16 @@
           "copilotCachedRefreshFailed": "GitHub CLI, Copilot CLI'nin önbelleğe alınmış kullanımını yenileyemedi.",
           "copilotCachedWslGhSetup": "Copilot CLI'nin WSL ({{distro}}) kaynaklı önbelleğe alınmış kullanımı gösteriliyor. Yenilemek için Windows'taki GitHub CLI'de @{{login}} olarak oturum açın.",
           "grokRefreshCancelled": "Grok kullanım yenilemesi iptal edildi.",
-          "grokCapabilityCheckFailed": "Grok CLI yetenek kontrolü başarısız oldu",
+          "grokCapabilityCheckFailed": "Grok CLI yetenek denetimi tamamlanamadı",
           "grokUsageTimedOut": "Grok kullanım isteği zaman aşımına uğradı",
           "grokUsageUnparseable": "Grok kullanım yanıtı ayrıştırılamadı",
           "museApiKeySignIn": "Muse kullanımı kullanılamıyor. Muse bir abonelikle değil API anahtarıyla oturum açmış.",
           "museNoAllowance": "Muse kullanımı kullanılamıyor. Bu hesabın Muse abonelik kotası yok.",
           "museAllowanceNotReported": "Muse kullanımı kullanılamıyor. Muse bir abonelik kotası bildirmedi.",
           "museUsageNotReported": "Muse bu pencerede henüz kullanım bildirmedi. Kullanım, Muse'u bir sonraki kullanımınızdan sonra görünür.",
-          "opencodeGoFailedStatus": "OpenCode Go kullanım isteği başarısız oldu ({{status}})",
-          "opencodeGoFailedNetwork": "OpenCode Go kullanım isteği başarısız oldu (ağ hatası)",
-          "opencodeGoFailedErrorName": "OpenCode Go kullanım isteği başarısız oldu ({{errorName}})",
+          "opencodeGoFailedStatus": "OpenCode Go kullanım bilgisi alınamadı ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode Go kullanım bilgisi alınamadı (ağ hatası)",
+          "opencodeGoFailedErrorName": "OpenCode Go kullanım bilgisi alınamadı ({{errorName}})",
           "opencodeGoUnparseable": "OpenCode Go kullanım yanıtı ayrıştırılamadı",
           "opencodeGoNoSubscription": "Bu OpenCode hesabında OpenCode Go aboneliği yok. Go kullanımını görmek için opencode.ai üzerinden abone olun.",
           "opencodeConsoleSignInRejected": "OpenCode Console kayıtlı oturumu reddetti. OpenCode’u açıp /connect çalıştırın veya Ayarlar’da bir OpenCode Go anahtarı ekleyin.",
@@ -7542,7 +7575,8 @@
           "antigravityCliTooOld": "Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Kotayı durum çubuğunda görmek için agy CLI'ı güncelleyin.",
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "zcodeUnsupportedRules": "ZCode’daki özel kurallar Orca’nın planınızı okumasını engelliyor. Plan API anahtarını aşağıda kaydedin."
         }
       },
       "codex": {
@@ -7682,6 +7716,7 @@
       "reachSlack": "Slack'te {{name}} olarak mesaj gönderme",
       "reachGitHub": "GitHub’da sizin adınıza yorum yapma, değişiklikleri inceleme ve kod gönderme",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma",
       "reachGoogleEmail": "E-postalarınızı okuma ve sizin adınıza e-posta gönderme",
       "reachGoogleCalendar": "Takviminizi kullanma",
       "reachGoogleDrive": "Drive dosyalarınızı kullanma",
@@ -8159,6 +8194,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "newCode": "Yeni kod alın",
         "useTitle": "@{{login}} olarak oturum açıldı",
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
@@ -8315,7 +8351,6 @@
       "nameTaken": "Bu ad başka bir bot tarafından kullanılıyor.",
       "deleteFailed": "Bir sorun oluştu. Tekrar deneyin.",
       "deleteTitle": "{{name}} silinsin mi?",
-      "deleteDetail": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",
       "useWorkers": "Worker ajanları kullan",
       "trackTasks": "Görevleri ve soruları takip et",
@@ -8357,7 +8392,6 @@
       "computerFoot": "Bağlayıcıları, araçları ve dosyaları {{host}} üzerinde.",
       "computerDetail": "Bu botun sohbetlerini, araçlarını ve otomasyonlarını çalıştırır",
       "copyFailed": "Kopyalanamadı",
-      "deleteDetailNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır.",
       "backToAgent": "Ajan ve model bölümüne dön",
       "useChatDefaults": "Sohbet varsayılanlarını kullan",
       "declineName": "{{name}} isteğini reddet",
@@ -9006,7 +9040,15 @@
         "retry": "Yeniden dene",
         "discard": "Vazgeç",
         "mayHaveArrived": "Ulaşmış olabilir.",
-        "changed": "{{field}} alanını değiştirdi",
+        "edited": "· Öğe düzenlendi",
+        "titleChanged": "· Başlık değişti",
+        "renamed": "· Yeni başlık: {{value}}",
+        "descriptionSet": "· Yeni açıklama: {{value}}",
+        "descriptionChanged": "· Açıklama değişti",
+        "descriptionRemoved": "· Açıklama kaldırıldı",
+        "doneMeansSet": "· Yeni tamamlanma ölçütü: {{value}}",
+        "doneMeansChanged": "· Tamamlanma ölçütü değişti",
+        "doneMeansRemoved": "· Tamamlanma ölçütü kaldırıldı",
         "closed": "bunu tamamlandı olarak işaretledi",
         "canceled": "bunu iptal etti",
         "reopened": "bunu yeniden açtı",
@@ -9145,9 +9187,6 @@
       "homeChat": "Ana sohbet",
       "chatFallback": "Sohbet",
       "field": {
-        "doneMeansLower": "tamamlanma ölçütü",
-        "description": "açıklama",
-        "title": "başlık",
         "status": "Durum",
         "chat": "Sohbet",
         "doneMeans": "Tamamlanma ölçütü",
@@ -9463,41 +9502,20 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin."
     },
     "firstScreen": {
-      "settingUp": "{{name}} ayarlanıyor",
-      "fewMoments": "Bu işlem kısa sürer.",
-      "stepCreate": "Bot oluştur",
-      "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
+      "starting": "{{agent}} başlatılıyor…",
+      "importing": "İçe aktarma hazırlanıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
-      "reading": "Kurulumunuz tanınıyor…",
-      "read": "Kurulumunuz tanınıyor",
-      "namesMore": "{{names}} ve {{count}} tane daha",
-      "projectsReading": "Projeler: Orca'da neleriniz olduğuna bakılıyor…",
-      "projectsDone": "Projelerinize bakıldı",
-      "projectsNone": "Orca'da henüz proje yok",
-      "projectsOne": "1 proje bulundu: {{names}}",
-      "projectsMany": "{{count}} proje bulundu: {{names}}",
-      "githubReading": "GitHub: açık PR'larınız okunuyor…",
-      "githubDone": "GitHub: çalışmalarınıza bakıldı",
-      "githubOne": "GitHub: 1 açık PR'ınız",
-      "githubMany": "GitHub: {{count}} açık PR'ınız",
-      "linearReading": "Linear: açık sorunlarınız okunuyor…",
-      "linearDone": "Linear: sorunlarınıza bakıldı",
-      "linearMore": "Linear: size atanmış {{count}}+ açık sorun",
-      "linearOne": "Linear: size atanmış 1 açık sorun",
-      "linearMany": "Linear: size atanmış {{count}} açık sorun",
-      "workspacesReading": "Çalışma alanları: ajanlarınızın ne yaptığına bakılıyor…",
-      "workspacesDone": "Çalışma alanlarınıza bakıldı",
-      "workspacesNone": "Ajanı açık çalışma alanı yok",
-      "workspacesOne": "Çalışma alanları: ajanı açık 1 tane",
-      "workspacesMany": "Çalışma alanları: ajanı açık {{count}} tane",
-      "toolsReading": "Araçlarınız: MCP sunucuları…",
-      "toolsDone": "MCP sunucularınıza bakıldı",
-      "toolsNone": "Henüz MCP sunucusu yok",
-      "toolsOne": "1 MCP sunucusu: {{names}}",
-      "toolsMany": "{{count}} MCP sunucusu: {{names}}",
-      "startAgent": "{{agent}} ajanını başlat"
+      "namesMore": "{{names}} ve {{count}} tane daha"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}} üzerine taşınıyor…"
+      },
+      "phone": {
+        "moving": "{{name}}, {{computer}} üzerine taşınıyor. Birazdan bota orada yazabilirsiniz."
+      }
     },
     "accessRequest": {
       "review": "İncele"
@@ -10244,7 +10262,8 @@
         "issueClosed": "Bir sorun kapatıldığında",
         "deployFinished": "Dağıtım tamamlandığında",
         "securityAlert": "Güvenlik uyarısı geldiğinde",
-        "workflowFinished": "İş akışının çalışması sona erdiğinde"
+        "workflowFinished": "İş akışının çalışması sona erdiğinde",
+        "releasePublished": "Bir sürüm yayımlandığında"
       },
       "linear": {
         "assigned": "Linear’da size görev atandığında",
@@ -10339,6 +10358,7 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
+      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",
@@ -10396,7 +10416,24 @@
       "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir.",
+      "botOnly": "{{name}} kalıcı olarak silinir. Sohbetleri ve dosyaları kalır."
+    },
+    "people": {
+      "title": "Kişiler",
+      "admin": "Yönetici",
+      "member": "Üye",
+      "declined": "Reddedildi",
+      "emailNotSent": "E-posta gönderilmedi",
+      "invited": "Davet edildi"
+    },
+    "member": {
+      "sharedBotsNotice": "Paylaşılan botların artık izinleri var. Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }
   },
   "sidebar": {

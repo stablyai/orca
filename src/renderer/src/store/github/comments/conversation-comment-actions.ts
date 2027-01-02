@@ -7,7 +7,6 @@ import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
 import { inflightCommentsRequests } from '../requests/request-coordination'
 import {
@@ -84,11 +83,18 @@ export const createConversationCommentActions = (
       }
       set((s) => {
         const entry = s.commentsCache[cacheKey]
+        // Never create a partial cache entry when no full list is loaded.
+        if (!entry?.data) {
+          return s
+        }
         return {
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: mergePRCommentIntoList(entry?.data, result.comment),
-            fetchedAt: Date.now()
-          })
+          commentsCache: {
+            ...s.commentsCache,
+            [cacheKey]: {
+              ...entry,
+              data: mergePRCommentIntoList(entry.data, result.comment)
+            }
+          }
         }
       })
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(result.comment)

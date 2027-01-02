@@ -268,7 +268,7 @@ export function mapGhosttyToOrca(
   for (const [key, rawValue] of Object.entries(parsed)) {
     const value = Array.isArray(rawValue) ? (rawValue.at(-1) ?? '') : rawValue
 
-    const parser = fieldParsers[key]
+    const parser = Object.hasOwn(fieldParsers, key) ? fieldParsers[key] : undefined
     const isBlank = !value.trim() && !GHOSTTY_BLANK_RESETS_TO_DEFAULT.has(key)
     const result = parser && !isBlank ? parser(value, rawValue) : null
     if (result === null) {
