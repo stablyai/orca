@@ -120,6 +120,9 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, owner)
       expect(mode()).toBe('full-access')
 
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'dont-ask' } }, owner)
+      expect(mode()).toBe('dont-ask')
+
       // Reset to default: the Home chat takes the mode a new chat would get from Settings.
       await updateBot({ botId: 'bot-1', updates: { permissionMode: null } }, owner)
       expect(mode()).toBe('auto')

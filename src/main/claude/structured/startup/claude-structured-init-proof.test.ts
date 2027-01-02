@@ -1,5 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { claudeForeignFrameRefusesStartup } from './claude-structured-init-proof'
+import {
+  claudeForeignFrameRefusesStartup,
+  readClaudePermissionMode,
+  readClaudeReportedPermissionMode
+} from './claude-structured-init-proof'
+
+describe('readClaudePermissionMode', () => {
+  it.each([
+    ['default', 'ask'],
+    ['acceptEdits', 'accept-edits'],
+    ['auto', 'auto'],
+    ['dontAsk', 'dont-ask'],
+    ['bypassPermissions', 'full-access'],
+    ['plan', 'plan'],
+    ['unknown', null]
+  ] as const)('maps %s to %s', (wire, expected) => {
+    expect(readClaudePermissionMode(wire)).toBe(expected)
+  })
+
+  it('reports dontAsk on init and status frames', () => {
+    expect(
+      readClaudeReportedPermissionMode({
+        type: 'system',
+        subtype: 'init',
+        permissionMode: 'dontAsk'
+      })
+    ).toBe('dont-ask')
+    expect(
+      readClaudeReportedPermissionMode({
+        type: 'system',
+        subtype: 'status',
+        permissionMode: 'dontAsk'
+      })
+    ).toBe('dont-ask')
+  })
+})
 
 // Frames as Claude CLI 2.1.117 writes them for `--resume <id>`: the SessionStart hook runs while
 // the transcript loads, before the CLI switches from its boot id to the resumed one.

@@ -13,6 +13,7 @@ export const BOT_ACCESS_COPY = {
   whatTheyCanDo: 'What {{person}} can do',
   confirmComputer: 'Run commands and change files',
   confirmNoApprovals: 'Acts without asking first',
+  confirmAllowListOnly: 'Acts only within its allowed tools; denies the rest',
   confirmMaySkipApprovals: 'May act without asking first',
   confirmApproveOne: '{{person}} can approve its prompts',
   confirmApproveMany: 'They can approve its prompts',

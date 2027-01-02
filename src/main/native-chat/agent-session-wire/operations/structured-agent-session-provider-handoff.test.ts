@@ -67,7 +67,10 @@ it.each([
   ['full-access', 'ask', 'full-access', 'ask'],
   ['full-access', 'own', 'auto', 'auto'],
   ['own', 'ask', undefined, 'ask'],
-  ['own', 'full-access', undefined, 'full-access']
+  ['own', 'full-access', undefined, 'full-access'],
+  ['dont-ask', 'own', undefined, 'ask'],
+  ['dont-ask', 'ask', undefined, 'ask'],
+  ['ask', 'dont-ask', undefined, 'ask']
 ])(
   'caps %s at the target override %s, including an explicit pick of %s',
   (mode, cap, picked, expected) => {
@@ -105,4 +108,55 @@ it('keeps a saved full access through an agent switch while a team blocks it, an
       permissionMode: 'full-access'
     })
   ).toBeNull()
+})
+
+it("caps a switch onto Claude at Don't ask and never widens a Don't ask chat", () => {
+  const permissionAgents = claudeAndCodexAgents()
+  expect(
+    queuedPickPermissionMode('claude', undefined, leaving('codex', 'ask'), {
+      agents: permissionAgents,
+      configuredPermissionMode: () => ({ mode: 'dont-ask', agentOverride: true })
+    })
+  ).toBe('dont-ask')
+  expect(
+    queuedPickPermissionMode('claude', 'ask', leaving('claude', 'dont-ask'), {
+      agents: permissionAgents
+    })
+  ).toBe('dont-ask')
+  // An unset mode runs as Ask, so a target's Don't ask cap still applies to a queued pick.
+  expect(
+    queuedPickPermissionMode('claude', 'ask', leaving('codex'), {
+      agents: permissionAgents,
+      configuredPermissionMode: () => ({ mode: 'dont-ask', agentOverride: true })
+    })
+  ).toBe('dont-ask')
+  expect(
+    queuedPickPermissionMode('claude', undefined, leaving('codex'), {
+      agents: permissionAgents,
+      configuredPermissionMode: () => ({ mode: 'full-access', agentOverride: true })
+    })
+  ).toBe('ask')
+  expect(
+    queuedPickPermissionMode('codex', undefined, leaving('claude', 'dont-ask'), {
+      agents: permissionAgents,
+      configuredPermissionMode: () => ({ mode: 'ask', agentOverride: false })
+    })
+  ).toBe('ask')
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only presence is read.
+  const agents = { definition: () => ({}) } as unknown as Parameters<
+    typeof structuredAgentSessionImmediatePermission
+  >[0]['agents']
+  expect(structuredAgentSessionImmediatePermission({ agents }, leaving('claude', 'dont-ask'))).toBe(
+    'dont-ask'
+  )
+  expect(structuredAgentSessionImmediatePermission({ agents }, leaving('codex', 'dont-ask'))).toBe(
+    'ask'
+  )
+  expect(
+    structuredAgentSessionOptionOverridesRefusal(agents, 'claude', { permissionMode: 'dont-ask' })
+  ).toBeNull()
+  expect(
+    structuredAgentSessionOptionOverridesRefusal(agents, 'codex', { permissionMode: 'dont-ask' })
+  ).not.toBeNull()
 })

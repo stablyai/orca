@@ -86,6 +86,8 @@ export function readClaudePermissionMode(mode: unknown): string | null {
       return 'accept-edits'
     case 'auto':
       return 'auto'
+    case 'dontAsk':
+      return 'dont-ask'
     case 'plan':
       return 'plan'
     case 'bypassPermissions':

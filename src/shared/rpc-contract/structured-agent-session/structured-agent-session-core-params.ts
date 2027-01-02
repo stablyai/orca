@@ -20,6 +20,7 @@ import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../agent-session/requests/
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-values'
 
 export const ProviderHandle = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
@@ -98,7 +99,7 @@ export const PickedAgent = lazyZodSchema(() =>
   z
     .object({
       agent: StructuredAgent,
-      permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
+      permissionMode: z.enum(['own', ...AGENT_CHAT_PERMISSION_MODES]).optional()
     })
     .strict()
 )

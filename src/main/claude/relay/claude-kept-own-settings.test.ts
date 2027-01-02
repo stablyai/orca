@@ -12,8 +12,15 @@ import {
 } from './claude-relay-kept-mode'
 import { requiresAcquisition } from './claude-kept-permission'
 
-const LAUNCHES: AgentChatPermissionChoice[] = ['own', 'ask', 'accept-edits', 'auto', 'full-access']
-const MODES = ['default', 'acceptEdits', 'auto', 'bypassPermissions', 'plan']
+const LAUNCHES: AgentChatPermissionChoice[] = [
+  'own',
+  'dont-ask',
+  'ask',
+  'accept-edits',
+  'auto',
+  'full-access'
+]
+const MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions', 'plan']
 
 /** The CLI arguments a launch choice puts on Claude's command line (the SDK's flag forms). */
 function launchArgs(choice: AgentChatPermissionChoice): string[] {
@@ -59,7 +66,7 @@ function sequences(length: number): string[][] {
 describe('a kept Claude agent and "your Claude settings"', () => {
   it('keeps the agent only when it runs the mode its own settings gave it, else owes a fresh one', () => {
     for (const choice of LAUNCHES) {
-      for (const settings of ['default', 'acceptEdits', 'bypassPermissions']) {
+      for (const settings of ['default', 'acceptEdits', 'dontAsk', 'bypassPermissions']) {
         for (const reports of [0, 1, 2].flatMap(sequences)) {
           for (const permissionPick of [undefined, 1]) {
             const { mode, current } = reattach(choice, settings, reports)

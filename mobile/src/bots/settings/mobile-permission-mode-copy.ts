@@ -5,6 +5,8 @@ import type { Translate } from '../../i18n/mobile-i18n'
 
 export function mobilePermissionModeLabel(mode: AgentChatPermissionMode, t: Translate): string {
   switch (mode) {
+    case 'dont-ask':
+      return t('components.native-chat.composer.permissionDontAsk', "Don't ask")
     case 'ask':
       return t('components.native-chat.composer.permissionAsk', 'Ask for approval')
     case 'accept-edits':
@@ -22,6 +24,16 @@ function mobilePermissionModeDescription(
   t: Translate
 ): string {
   switch (mode) {
+    case 'dont-ask':
+      return agent === 'claude'
+        ? t(
+            'components.native-chat.composer.permissionDontAskDescription',
+            "Denies anything your settings don't allow; never asks"
+          )
+        : t(
+            'components.native-chat.composer.permissionDontAskSharedDescription',
+            'Denies anything not explicitly allowed; never asks'
+          )
     case 'ask':
       if (agent === 'minimax-code') {
         return t(

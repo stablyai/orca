@@ -1,7 +1,7 @@
 // @protected-copy scope=file
 // A permission's name and description: a language pack must never make Full access read as Ask.
 import type { LucideIcon } from 'lucide-react'
-import { FilePenLine, Hand, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { FilePenLine, Hand, ShieldAlert, ShieldBan, ShieldCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -14,10 +14,12 @@ const ICONS_BY_NAME: Record<AgentChatPermissionModeIconName, LucideIcon> = {
   Hand,
   FilePenLine,
   ShieldCheck,
-  ShieldAlert
+  ShieldAlert,
+  ShieldBan
 }
 
 export const NATIVE_CHAT_PERMISSION_MODE_ICONS = {
+  'dont-ask': ICONS_BY_NAME[AGENT_CHAT_PERMISSION_MODE_ICON_NAMES['dont-ask']],
   ask: ICONS_BY_NAME[AGENT_CHAT_PERMISSION_MODE_ICON_NAMES.ask],
   'accept-edits': ICONS_BY_NAME[AGENT_CHAT_PERMISSION_MODE_ICON_NAMES['accept-edits']],
   auto: ICONS_BY_NAME[AGENT_CHAT_PERMISSION_MODE_ICON_NAMES.auto],
@@ -29,6 +31,8 @@ export function nativeChatPermissionModeLabel(
   t: Translate = translate
 ): string {
   switch (mode) {
+    case 'dont-ask':
+      return t('components.native-chat.composer.permissionDontAsk', "Don't ask")
     case 'ask':
       return t('components.native-chat.composer.permissionAsk', 'Ask for approval')
     case 'accept-edits':
@@ -47,6 +51,17 @@ export function nativeChatPermissionModeDescription(
   t: Translate = translate
 ): string {
   switch (mode) {
+    case 'dont-ask':
+      if (agent !== 'claude') {
+        return t(
+          'components.native-chat.composer.permissionDontAskSharedDescription',
+          'Denies anything not explicitly allowed; never asks'
+        )
+      }
+      return t(
+        'components.native-chat.composer.permissionDontAskDescription',
+        "Denies anything your settings don't allow; never asks"
+      )
     case 'ask':
       if (agent === 'minimax-code') {
         return t(
