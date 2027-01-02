@@ -23,6 +23,7 @@ import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import {
   claudeKeptLaunchOutgrown,
   claudeKeptLaunchSparesTasks,
+  claudeKeptPromptSuggestions,
   feedClaudeKeptModeLines
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
@@ -48,6 +49,8 @@ export type ClaudeKeptAgentRelay = {
   reportsMessageStates?: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
+  /** Whether its first launch enabled native prompt suggestions; absent for earlier builds. */
+  promptSuggestions: boolean | undefined
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -305,6 +308,7 @@ export async function openKeptClaudeAgentConnection(
       workCarried:
         child.attachResult?.openWork !== undefined && child.attachResult.openWorkTracked === true,
       sparesTasks: claudeKeptLaunchSparesTasks(child),
+      promptSuggestions: claudeKeptPromptSuggestions(child),
       ...mode,
       launchOutgrown
     },

@@ -25,6 +25,8 @@ type PromptSuggestionContextInput = {
   items: readonly AgentJournalRenderItem[]
   threadGoal?: string | null
   workspaceLabel?: string | null
+  /** Include a completed turn sent by another agent, for a Claude process started without native suggestions. */
+  allowAgentAuthoredPrompt?: boolean
 }
 
 type CompiledPromptSuggestionContext = {
@@ -75,7 +77,9 @@ function summarizeEarlierTurn(turn: TurnBucket, index: number): string {
 export function compilePromptSuggestionContext(
   input: PromptSuggestionContextInput
 ): CompiledPromptSuggestionContext | null {
-  const { turns, activePlanSteps, hasPendingInteraction } = buildTurnBuckets(input.items)
+  const { turns, activePlanSteps, hasPendingInteraction } = buildTurnBuckets(input.items, {
+    allowAgentAuthoredPrompt: input.allowAgentAuthoredPrompt === true
+  })
   const humanTurns = turns.filter((turn) => turn.userText.length > 0)
   const latest = humanTurns.at(-1)
   if (!latest) {
@@ -190,7 +194,11 @@ export function compilePromptSuggestionContext(
 
 export async function readAndCompilePromptSuggestionContext(
   reads: Pick<AgentSessionJournalReads, 'continuationContext' | 'threadGoalSource'>,
-  options?: { workspaceLabel?: string | null; signal?: AbortSignal }
+  options?: {
+    workspaceLabel?: string | null
+    signal?: AbortSignal
+    allowAgentAuthoredPrompt?: boolean
+  }
 ): Promise<CompiledPromptSuggestionContext | null> {
   const [continuation, goalSource] = await Promise.all([
     reads.continuationContext(
@@ -209,6 +217,7 @@ export async function readAndCompilePromptSuggestionContext(
   return compilePromptSuggestionContext({
     items: continuation.items,
     threadGoal,
-    workspaceLabel: options?.workspaceLabel
+    workspaceLabel: options?.workspaceLabel,
+    ...(options?.allowAgentAuthoredPrompt ? { allowAgentAuthoredPrompt: true } : {})
   })
 }

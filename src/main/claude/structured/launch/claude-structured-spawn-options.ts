@@ -125,6 +125,7 @@ export function adoptClaudeStructuredSpawnOptions(
     | 'cliFlag'
     | 'flagSettingsControl'
     | 'promptSuggestionPause'
+    | 'nativePromptSuggestions'
     | 'backgroundCompactionApplied'
   > & { connection?: ClaudeSession['connection'] },
   spawn: ClaudeStructuredSpawnOptions
@@ -142,11 +143,18 @@ export function adoptClaudeStructuredSpawnOptions(
   session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
-  const reattached = session.connection ? keptClaudeAgentRelay(session.connection) !== null : false
+  const kept = session.connection ? keptClaudeAgentRelay(session.connection) : null
+  const reattached = kept !== null
   if (!reattached && spawn.backgroundCompactionApplied !== undefined) {
     session.backgroundCompactionApplied = spawn.backgroundCompactionApplied
   }
-  session.promptSuggestionPause = spawn.suggestionsAllowed
+  // Earlier builds kept no note of this; leave those agents on the native path so a sidecar
+  // cannot duplicate suggestions a process may already emit.
+  const nativePromptSuggestions = kept
+    ? kept.promptSuggestions !== false
+    : spawn.suggestionsAllowed === true
+  session.nativePromptSuggestions = nativePromptSuggestions
+  session.promptSuggestionPause = nativePromptSuggestions
     ? claudePromptSuggestionPause()
     : undefined
   const fastMode = spawn.options.get('fastMode')

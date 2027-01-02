@@ -18,11 +18,18 @@ export function extractUserMessagePlainText(message: AgentJournalMessageItem): s
   return parts.join('\n').trim()
 }
 
-export function isHumanPromptMessage(message: AgentJournalMessageItem): boolean {
+export function isHumanPromptMessage(
+  message: AgentJournalMessageItem,
+  allowAgentAuthored = false
+): boolean {
   if (message.role !== 'user') {
     return false
   }
-  if (message.from !== undefined || message.command !== undefined || message.sentAs === 'goal') {
+  if (
+    (!allowAgentAuthored && message.from !== undefined) ||
+    message.command !== undefined ||
+    message.sentAs === 'goal'
+  ) {
     return false
   }
   const text = extractUserMessagePlainText(message)
@@ -39,8 +46,10 @@ export function isEligibleSidecarSuggestionTurn(input: {
   userMessage: AgentJournalMessageItem | null
   hasPendingInteraction: boolean
   hasRunningBackgroundWork: boolean
+  /** A native-suggestion provider started without suggestions uses the fallback, including after an agent-sent message. */
+  fallbackForNative?: boolean
 }): boolean {
-  if (!providerUsesSidecarPromptSuggestions(input.provider)) {
+  if (!input.fallbackForNative && !providerUsesSidecarPromptSuggestions(input.provider)) {
     return false
   }
   if (input.recovered || input.turn.state !== 'completed') {
@@ -52,7 +61,10 @@ export function isEligibleSidecarSuggestionTurn(input: {
   if (input.hasPendingInteraction || input.hasRunningBackgroundWork) {
     return false
   }
-  if (!input.userMessage || !isHumanPromptMessage(input.userMessage)) {
+  if (
+    !input.userMessage ||
+    !isHumanPromptMessage(input.userMessage, input.fallbackForNative === true)
+  ) {
     return false
   }
   return true

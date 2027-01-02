@@ -19,7 +19,10 @@ export function createHostSidecarPromptSuggestions(
     logger?: StructuredAgentSessionLogger
   },
   store: { getRecord: StructuredPromptSuggestionControllerDeps['getRecord'] },
-  adapter: { generateText?: StructuredPromptSuggestionControllerDeps['generateNativeText'] },
+  adapter: {
+    generateText?: StructuredPromptSuggestionControllerDeps['generateNativeText']
+    nativePromptSuggestions?: StructuredPromptSuggestionControllerDeps['nativePromptSuggestions']
+  },
   getHost: () => {
     hasChildWorkOpen: (sessionId: string) => boolean
     publishPromptSuggestion: StructuredPromptSuggestionControllerDeps['publishPromptSuggestion']
@@ -32,6 +35,7 @@ export function createHostSidecarPromptSuggestions(
         resolveWorkspacePath: deps.resolveWorkspacePath,
         stateDirectory: deps.stateDirectory,
         hasChildWorkOpen: (id) => getHost()?.hasChildWorkOpen(id) ?? false,
+        nativePromptSuggestions: (id) => adapter.nativePromptSuggestions?.(id),
         publishPromptSuggestion: (id, s) => getHost()?.publishPromptSuggestion(id, s),
         generateNativeText: adapter.generateText
           ? (input) => adapter.generateText!(input)

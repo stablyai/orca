@@ -128,6 +128,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     }
   }
 
+  nativePromptSuggestions = (sessionId: string): boolean | undefined =>
+    this.liveOwnerOrNull(sessionId)?.nativePromptSuggestions?.(sessionId)
+
   renameProviderSession: NonNullable<Adapter['renameProviderSession']> = (input) =>
     this.capabilityOwner(
       input.record.sessionId,

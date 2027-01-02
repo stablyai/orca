@@ -199,6 +199,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
   flagSettingsControl?: ClaudeCliFlagFact
   promptSuggestionPause?: ClaudePromptSuggestionPause
+  /** Whether this chat's running agent was started with native prompt suggestions enabled. */
+  nativePromptSuggestions?: boolean
   /** CLI-advertised protocol capabilities from init; gates interrupt-receipt handling. */
   capabilities: readonly string[]
   backgroundTasks: ClaudeBackgroundTaskTracker

@@ -23,6 +23,7 @@ export type StructuredSidecarPromptSuggestionsHostHook = {
 
 export type StructuredPromptSuggestionControllerSettings =
   SidecarPromptSuggestionRunInput['settings'] & {
+    nativeChatPromptSuggestions?: boolean
     nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   }
 
@@ -34,6 +35,8 @@ export type StructuredPromptSuggestionControllerDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   stateDirectory?: string
   hasChildWorkOpen: (sessionId: string) => boolean
+  /** Whether the session's running provider emits its own suggestions; false means it started with them off. */
+  nativePromptSuggestions?: (sessionId: string) => boolean | undefined
   publishPromptSuggestion: (
     sessionId: string,
     suggestion: AgentSessionPromptSuggestion | null

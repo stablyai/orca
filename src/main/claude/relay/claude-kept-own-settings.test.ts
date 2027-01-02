@@ -6,6 +6,7 @@ import type { RelayedProviderChild } from '../../provider-relay/relayed-provider
 import {
   CLAUDE_RELAY_KEEP,
   claudeKeptLaunchOutgrown,
+  claudeKeptPromptSuggestions,
   claudeLaunchToolsKey,
   claudeRelayKeepFor,
   feedClaudeKeptModeLines
@@ -105,5 +106,21 @@ describe("a kept Claude agent an earlier build let read every chat's attachments
 
     const replacement = await outgrown(claudeRelayKeepFor([], toolsKey, true).note)
     expect(await replacement(false, async () => false)).toBeUndefined()
+  })
+})
+
+describe('a kept Claude agent’s original prompt suggestion launch', () => {
+  it('is remembered on the launch note, and stays unknown for earlier launches', () => {
+    const kept = (launchNote: string | undefined) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only attachResult
+      ({ attachResult: { launchNote } }) as unknown as RelayedProviderChild
+
+    expect(
+      claudeKeptPromptSuggestions(kept(claudeRelayKeepFor([], undefined, undefined, true).note))
+    ).toBe(true)
+    expect(
+      claudeKeptPromptSuggestions(kept(claudeRelayKeepFor([], undefined, undefined, false).note))
+    ).toBe(false)
+    expect(claudeKeptPromptSuggestions(kept(claudeRelayKeepFor([]).note))).toBeUndefined()
   })
 })

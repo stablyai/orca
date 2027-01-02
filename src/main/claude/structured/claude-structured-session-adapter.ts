@@ -126,6 +126,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
 
   promptSuggestionReaderExpected = (id: string) => this.suggestionReaders.createdByReader(id)
 
+  nativePromptSuggestions = (sessionId: string): boolean | undefined =>
+    this.sessions.get(sessionId)?.nativePromptSuggestions
+
   promptSuggestionInterestChanged(sessionId: string, wanted: boolean): void {
     this.suggestionReaders.setSubscribed(sessionId, wanted)
     const session = this.sessions.get(sessionId)
