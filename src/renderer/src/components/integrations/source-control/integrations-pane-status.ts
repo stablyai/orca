@@ -10,6 +10,7 @@ export type PreflightRefreshProvider = 'gh' | 'glab' | 'bitbucket' | 'azureDevOp
 export type PreflightIntegrationStatuses = {
   ghStatus: GhStatus
   glabStatus: GlabStatus
+  glabHosts: readonly string[]
   bitbucketStatus: BitbucketStatus
   bitbucketAccount: string | null
   azureDevOpsStatus: AzureDevOpsStatus
@@ -101,6 +102,7 @@ export function getPreflightIntegrationStatuses(
     return {
       ghStatus: 'checking',
       glabStatus: 'checking',
+      glabHosts: [],
       bitbucketStatus: 'checking',
       bitbucketAccount: null,
       azureDevOpsStatus: 'checking',
@@ -124,6 +126,7 @@ export function getPreflightIntegrationStatuses(
       refreshingProviders,
       glabStatusFromPreflight(preflightStatus.glab)
     ),
+    glabHosts: preflightStatus.glab?.authenticatedHosts ?? [],
     bitbucketStatus: maybeChecking(
       'bitbucket',
       refreshingProviders,

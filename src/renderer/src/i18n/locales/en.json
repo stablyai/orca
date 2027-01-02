@@ -3609,6 +3609,9 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "For self-hosted Azure DevOps Server, also set ORCA_AZURE_DEVOPS_API_BASE_URL."
+      },
+      "gitlab": {
+        "signedInHosts": "{{hosts}} · Merge requests, issues, todos, and pipelines"
       }
     },
     "deleteAccount": {
