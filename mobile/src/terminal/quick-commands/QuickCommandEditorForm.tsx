@@ -46,7 +46,7 @@ function ToggleGroup<T extends string>({
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.toggleGroup}>
+    <View style={styles.toggleGroup} accessibilityRole="radiogroup">
       {options.map((option) => {
         const selected = value === option.value
         return (
@@ -60,8 +60,10 @@ function ToggleGroup<T extends string>({
               pressed && !selected && styles.pressed
             ]}
             onPress={() => onChange(option.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected, disabled: option.disabled === true }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected, disabled: option.disabled === true }}
+            // The page reads only the aria form.
+            aria-checked={selected}
           >
             <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>
               {option.label}

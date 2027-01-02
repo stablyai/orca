@@ -4,6 +4,7 @@ import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-ses
 import type { AgentSessionRewindConfirmAnswer } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
@@ -70,6 +71,8 @@ function MobileNativeChatFileRewindSheet({
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
+  // The check can finish under the finger, and then the button does more.
+  const wasRead = useReadBeforePress(`${isChecking}:${willRestoreFiles}`)
   const toggleLabel = t('chat.rewind.restoreFilesLabel', 'Also rewind workspace files')
   const toggleNote = isChecking
     ? t('chat.rewind.checkingSnapshot', 'Checking file snapshot...')
@@ -114,6 +117,9 @@ function MobileNativeChatFileRewindSheet({
           }
           disabled={isChecking}
           onPress={() => {
+            if (!wasRead()) {
+              return
+            }
             triggerMediumImpact()
             onClose({ confirmed: true, restoreFiles: willRestoreFiles })
           }}

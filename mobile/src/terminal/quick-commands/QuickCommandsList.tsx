@@ -177,7 +177,7 @@ export function QuickCommandAgentPicker({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.group}>
+    <View style={styles.group} accessibilityRole="radiogroup">
       {QUICK_COMMAND_SUPPORTED_AGENTS.map((agent, index) => (
         <Pressable
           key={agent.id}
@@ -187,8 +187,9 @@ export function QuickCommandAgentPicker({
             pressed && styles.pressed
           ]}
           onPress={() => onSelect(agent.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: selected === agent.id }}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected === agent.id }}
+          aria-checked={selected === agent.id}
         >
           <View style={styles.rowIcon}>
             <MobileAgentIcon agentId={agent.id} size={16} />

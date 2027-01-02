@@ -82,7 +82,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
       disabled={disabled}
       onPress={onActivate}
       style={({ pressed }) => [
-        styles.backButton,
+        styles.textButton,
         disabled && styles.saveButtonDisabled,
         pressed && pressedStyle
       ]}
