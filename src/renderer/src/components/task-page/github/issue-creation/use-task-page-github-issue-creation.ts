@@ -261,12 +261,11 @@ export function useTaskPageGitHubIssueCreation(
             state.taskPageData.openGitHubWorkItem === stub &&
             state.githubTaskDrawerWorkItem === stub
           ) {
-            // Why: cast through unknown — spreading the discriminated union loses the discriminant, so { ...full, repoId } won't typecheck.
-            const withRepoId = {
+            const withRepoId: GitHubWorkItem = {
               ...full,
               repoId: stub.repoId,
               repoHostId: stub.repoHostId
-            } as unknown as GitHubWorkItem
+            }
             setDialogWorkItem(withRepoId)
           }
         })
