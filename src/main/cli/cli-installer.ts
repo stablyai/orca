@@ -199,22 +199,14 @@ export class CliInstaller {
       : this.getStatus()
   }
 
-  /** False while the folder is missing from PATH: one Register then writes the file and PATH. */
-  async canRefreshOlderWindowsForwarder(status: CliInstallStatus): Promise<boolean> {
-    const { state, pathConfigured, commandPath, launcherPath } = status
-    return (
-      state === 'stale' &&
-      pathConfigured !== false &&
-      commandPath !== null &&
-      launcherPath !== null &&
-      this.isOlderWindowsForwarderFile(commandPath, launcherPath)
-    )
-  }
-
   /** Rewrites only an unchanged command file from an older Orca; PATH stays as it is. */
   async refreshOlderWindowsForwarder(status: CliInstallStatus): Promise<void> {
     const { commandPath, launcherPath } = status
-    if (!commandPath || !launcherPath || !(await this.canRefreshOlderWindowsForwarder(status))) {
+    if (
+      !commandPath ||
+      !launcherPath ||
+      !(await this.isOlderWindowsForwarderFile(commandPath, launcherPath))
+    ) {
       return
     }
     const temporaryPath = `${commandPath}.${process.pid}.${randomUUID()}.tmp`

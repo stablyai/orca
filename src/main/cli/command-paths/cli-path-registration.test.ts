@@ -138,9 +138,6 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
       return installer.getStatus()
     }
     writeFileSync(commandPath, legacyForwarder, 'utf8')
-    expect(await refresh()).toMatchObject({ ...older, pathConfigured: false })
-    expect(readFileSync(commandPath, 'utf8')).toBe(legacyForwarder)
-    expect(registryPath).toBe('C:\\Tools')
     expect(await installer.install()).toMatchObject({ state: 'installed', pathConfigured: true })
     expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
     expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
@@ -155,7 +152,6 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
 
     await installer.remove()
     expect(existsSync(commandPath)).toBe(false)
-    expect(await refresh()).toMatchObject({ state: 'not_installed' })
     expect(readdirSync(commandDir)).toEqual([])
 
     registryPath = `${commandDir};C:\\Tools`
