@@ -32,11 +32,11 @@ type EncryptedApiKeyFileStore = {
   save: (
     key: string,
     liveAvailable?: boolean,
-    options?: { requireSealed?: boolean }
+    options?: { requireSealed?: boolean; beforeWrite?: () => void; afterWrite?: () => void }
   ) => Promise<void>
   read: (liveAvailable?: boolean) => Promise<string | null>
   readForUpdate: (liveAvailable?: boolean) => Promise<{ value: string; sealed: boolean } | null>
-  clear: () => Promise<void>
+  clear: (afterClear?: () => void) => Promise<void>
 }
 
 export function createEncryptedApiKeyFileStore({
@@ -191,12 +191,13 @@ export function createEncryptedApiKeyFileStore({
   async function save(
     key: string,
     liveAvailable?: boolean,
-    options?: { requireSealed?: boolean }
+    options?: { requireSealed?: boolean; beforeWrite?: () => void; afterWrite?: () => void }
   ): Promise<void> {
     const trimmed = key.trim()
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
+    options?.beforeWrite?.()
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
     const prepared = options?.requireSealed
@@ -212,6 +213,7 @@ export function createEncryptedApiKeyFileStore({
       encodeApiKeyEnvelope(prepared.kind, prepared.payload),
       { durable: true, createDirectory: true }
     )
+    options?.afterWrite?.()
   }
 
   // Dictation can use a cached key. Before replacing it, check the actual file and key store.
@@ -309,9 +311,10 @@ export function createEncryptedApiKeyFileStore({
     return null
   }
 
-  async function clear(): Promise<void> {
+  async function clear(afterClear?: () => void): Promise<void> {
     cachedApiKey = null
     await rm(getApiKeyPath(), { force: true })
+    afterClear?.()
   }
 
   return {
@@ -321,7 +324,7 @@ export function createEncryptedApiKeyFileStore({
     read: (liveAvailable) => inCredentialFileOrder(getApiKeyPath(), () => read(liveAvailable)),
     readForUpdate: (liveAvailable) =>
       inCredentialFileOrder(getApiKeyPath(), () => readForUpdate(liveAvailable)),
-    clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
+    clear: (afterClear) => inCredentialFileOrder(getApiKeyPath(), () => clear(afterClear)),
     protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
   }

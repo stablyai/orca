@@ -46,6 +46,21 @@ export function createSpeechCatalogLoader(): (key: string) => Promise<Model[]> {
   }
 }
 
+export const keptOrSaved = (typed: string | null, saved?: string): string => typed ?? saved ?? ''
+
+export const nextCloudModel = (
+  current: string,
+  previous: string,
+  pending: string | null
+): Partial<VoiceSettings> => (pending && current === previous ? { sttModel: pending } : {})
+
+export const clearRemovedCloudModel = (
+  current: string,
+  catalog: readonly Model[] | null,
+  provider: Model['provider']
+): Partial<VoiceSettings> =>
+  catalog?.find((m) => m.id === current)?.provider === provider ? { sttModel: '' } : {}
+
 export async function setUpDictation(options: FirstRunOptions): Promise<void> {
   const { readVoice, updateVoiceSettings, downloadId, refreshModelStates } = options
   const initial = readVoice()

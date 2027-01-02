@@ -17,12 +17,14 @@ import {
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ensureOrcaUserDir, orcaUserDir } from '../credentials/orca-user-directory'
+import { createSpeechSaveOrder, type SpeechSaveTurn } from './speech-save-order'
 
 type StoredOpenAiKey = {
   encryptedKeyBase64: string
 }
 
 const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
+export const openAiSpeechSaveOrder = createSpeechSaveOrder()
 let cachedOpenAiSpeechApiKey: string | null = null
 
 export function getOpenAiKeyPath(): string {
@@ -78,13 +80,16 @@ export async function getOpenAiSpeechApiKeyProtection(): Promise<SecretAtRestPro
 
 export async function saveOpenAiSpeechApiKey(
   apiKey: string,
-  liveAvailable?: boolean
+  liveAvailable?: boolean,
+  turn?: SpeechSaveTurn
 ): Promise<void> {
+  const order = turn ?? openAiSpeechSaveOrder.take()
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
     const trimmed = apiKey.trim()
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
+    order.assertCurrent()
     const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
     await ensureOrcaUserDir()
     const sealed = await sealElectronSyncSecretOrPlaintext(trimmed, undefined, available)
@@ -95,6 +100,7 @@ export async function saveOpenAiSpeechApiKey(
     }
     await stageCredentialFile(getOpenAiKeyPath(), sealed.payload)
     cachedOpenAiSpeechApiKey = trimmed
+    order.land()
   })
 }
 
@@ -150,8 +156,10 @@ async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
 }
 
 export async function clearOpenAiSpeechApiKey(): Promise<void> {
+  const order = openAiSpeechSaveOrder.take()
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
     cachedOpenAiSpeechApiKey = null
     await rm(getOpenAiKeyPath(), { force: true })
+    order.land()
   })
 }

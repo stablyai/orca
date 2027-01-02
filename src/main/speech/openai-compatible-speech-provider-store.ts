@@ -10,6 +10,7 @@ import type {
   OpenAiCompatibleSpeechProviderSummary
 } from '../../shared/speech/speech-types'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import { createSpeechSaveOrder, type SpeechSaveTurn } from './speech-save-order'
 
 // URL, model and key are sealed together so a key can never be sent to a host it wasn't saved for.
 const store = createEncryptedApiKeyFileStore({
@@ -19,8 +20,10 @@ const store = createEncryptedApiKeyFileStore({
   logScope: 'speech'
 })
 
+export const compatibleSpeechSaveOrder = createSpeechSaveOrder()
 export const hasOpenAiCompatibleSpeechProvider = store.has
-export const clearOpenAiCompatibleSpeechProvider = store.clear
+export const clearOpenAiCompatibleSpeechProvider = (): Promise<void> =>
+  store.clear(compatibleSpeechSaveOrder.take().land)
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
 
 const providerSchema = lazyZodSchema(
@@ -132,7 +135,7 @@ async function savedKeyFor(
     throw new Error(
       isSecretUnavailableError(error)
         ? 'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable'
-        : 'OpenAI-compatible speech provider API key could not be decrypted. Enter the key again or remove the provider.',
+        : 'OpenAI-compatible speech provider could not be read. Enter the key again or remove the provider.',
       { cause: error }
     )
   }
@@ -141,11 +144,12 @@ async function savedKeyFor(
 export async function saveOpenAiCompatibleSpeechProvider(
   provider: OpenAiCompatibleSpeechProvider,
   liveAvailable?: boolean,
-  options?: { requireSealed?: boolean }
+  options?: { requireSealed?: boolean; turn?: SpeechSaveTurn }
 ): Promise<void> {
+  const order = options?.turn ?? compatibleSpeechSaveOrder.take()
   await store.save(
     JSON.stringify(provider),
     liveAvailable ?? (await liveElectronSyncEncryptionAvailable()),
-    options
+    { ...options, beforeWrite: order.assertCurrent, afterWrite: order.land }
   )
 }
