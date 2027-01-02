@@ -25,6 +25,7 @@ import {
   translatePluginRpcError,
   type PluginMethod
 } from '../plugin-runtime'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 /** The host did not answer: Orca quit, or the network to a remote server dropped. */
 export class PluginHostUnreachableError extends Error {}
@@ -51,12 +52,13 @@ function approvalOf(error: unknown): PluginDevWatchApproval | null {
   return fingerprint && command ? { message: error.message, fingerprint, command } : null
 }
 
-/** Why classify before translating: any reply, even an error, proves the host is still there. */
-function pollHost<Method extends PluginMethod>(
+/** Why classify before translating: any reply, even an error, proves the host is still there.
+ *  `Arm` names the reply these params ask for, where a method has several. */
+function pollHost<Method extends PluginMethod, Arm = unknown>(
   ctx: HandlerContext,
   method: Method,
   ...rest: ParamsThen<RpcSendParams<Method>>
-): Promise<RpcResultByMethod[Method]>
+): Promise<Extract<RpcResultByMethod[Method], Arm>>
 async function pollHost<Method extends PluginMethod>(
   ctx: HandlerContext,
   method: Method,
@@ -132,7 +134,7 @@ export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): Plugi
         approvalFingerprint:
           approvalFingerprint ?? (typeof approve === 'string' ? approve : undefined)
       }),
-    list: () => pollHost(ctx, 'plugins.list'),
+    list: () => pollHost<'plugins.list', PluginHostListEntry[]>(ctx, 'plugins.list'),
     logs: (pluginKey, after) =>
       pollHost(ctx, 'plugins.getLogs', { pluginKey, ...(after ? { after } : {}) }),
     approvalNeeded: async () => {

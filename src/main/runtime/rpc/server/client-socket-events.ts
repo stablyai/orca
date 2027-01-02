@@ -6,6 +6,7 @@ import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { TerminalViewsPart } from '../../terminal/view/terminal-views-part'
+import { revokeRuntimePanelOwner } from '../methods/plugins/plugin-rpc-slots'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { AuthenticatedSourceRecorder } from './network-source-policy-store'
 import type { AccountPhoneSessions } from './pairing/account-phone-sessions'
@@ -81,6 +82,7 @@ export class ClientSocketEvents {
     host.binaryStreams.closeChannels(socket.connectionId)
     // Stream cleanup is socket-scoped; disconnect state spans all transports for that device.
     host.runtime.parts.events.subscriptions.cleanupForConnection(socket.connectionId)
+    revokeRuntimePanelOwner(socket.connectionId)
     // Optional: runtime stand-ins without staged saves must still close cleanly.
     void host.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
     host.binaryStreams.dropHandlers(socket.connectionId)

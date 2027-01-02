@@ -10,7 +10,7 @@ import type {
   PluginCliUpdateAllResult,
   PluginCliUpdateOutcome
 } from '../../plugins/installation/plugin-cli-replies'
-import type { PluginHostListEntry } from '../../plugins/plugin-list-entry'
+import type { PluginHostListEntry, PluginPhoneListEntry } from '../../plugins/plugin-list-entry'
 import type {
   PluginChromeShotResult,
   PluginEditorShotResult,
@@ -40,7 +40,8 @@ export type PluginRpcResults = {
     cursor?: string
   }
   'plugins.install': PluginCliInstallOutcome & WithListEntry
-  'plugins.list': PluginHostListEntry[]
+  /** A phone (`callerScope` mobile) gets only the panels it may open; every other caller, every plugin. */
+  'plugins.list': PluginHostListEntry[] | PluginPhoneListEntry[]
   'plugins.open': PluginViewOpenResult
   'plugins.refresh': PluginHostListEntry[]
   'plugins.restart': { pluginKey: string } & WithListEntry

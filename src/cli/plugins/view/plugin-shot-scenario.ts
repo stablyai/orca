@@ -19,6 +19,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { callPlugins } from '../plugin-runtime'
 import { enclosingPluginFolder } from './plugin-shot-default-dir'
 import type { PluginShotSaved } from './plugin-view'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 type PluginShotScenarioRequest = {
   target: string
@@ -90,7 +91,7 @@ async function resolveFolder(
     const manifest = await readManifest(asPath)
     return { dir: asPath, manifest, pluginKey: folderKey(manifest) }
   }
-  const plugins = await callPlugins(ctx, 'plugins.list')
+  const plugins = await callPlugins<'plugins.list', PluginHostListEntry[]>(ctx, 'plugins.list')
   const entry = plugins.find((plugin) => plugin.pluginKey === target)
   if (!entry) {
     throw refuse('plugin_not_found', `Orca has no plugin ${target}.`, [

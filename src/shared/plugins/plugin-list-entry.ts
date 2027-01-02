@@ -20,6 +20,8 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** The html panel's manifest set `mobile: true`: Orca Mobile lists it. Absent otherwise and on older hosts. */
+  mobile?: true
   /** A full-width page instead of a right-sidebar tab. Absent for tabs, and on older hosts. */
   placement?: 'page'
 }
@@ -151,4 +153,10 @@ export type PluginHostListEntry = {
     /** `ref` is the catalog's ref, so a client can join to the exact catalog source. */
     marketplace?: { reference: string; ref?: string; resolvedCommit: string }
   }
+}
+
+/** What `plugins.list` tells a phone: only plugins with a panel it may open, and only what its
+ *  Plugins screen draws (no paths, repository, capabilities or other panels). */
+export type PluginPhoneListEntry = Pick<PluginHostListEntry, 'pluginKey' | 'name' | 'status'> & {
+  panels: { id: string; title: string; mobile: true }[]
 }

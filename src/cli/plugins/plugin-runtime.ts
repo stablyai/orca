@@ -212,7 +212,7 @@ async function setSystemEnabled(ctx: HandlerContext, enabled: boolean): Promise<
 
 export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
   'plugin list': async (ctx) => {
-    const plugins = await callPlugins(ctx, 'plugins.list')
+    const plugins = await callPlugins<'plugins.list', PluginHostListEntry[]>(ctx, 'plugins.list')
     printPluginResult(
       ctx,
       { plugins },

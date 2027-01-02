@@ -110,6 +110,12 @@ const DECLARED_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
     optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
   },
+  // Plugins needs navigate/storage/externalLink for Back and the shared layout wall; panels run in the chat visual frame.
+  {
+    pathname: '/h/[hostId]/plugins',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
   // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants. Its mic dictates as a chat's.
   {
     pathname: '/h/[hostId]/new-workspace',
