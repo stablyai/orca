@@ -347,16 +347,14 @@ export const CARD_IDENTITY_PARTS = {
     ) : null
   ),
   SshControl: part(['iconOnly'], (props, _children, card) => sshControl(props, card)),
-  RuntimeHostMark: part(['narrowOnly'], (props, _children, card) => (
+  RuntimeHostMark: part(['quiet', 'narrowOnly'], (props, _children, card) => (
     <WorktreeCardRuntimeHostMark
       hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
-      // A bot's row already shows its own computer, so its lines there mark only trouble.
-      hideWhenConnected={card.runtimeHostId === card.lineOwnerHostId}
-      className={
-        props.narrowOnly === true ? 'hidden @max-[260px]/card-body:inline-flex' : undefined
-      }
+      // The host is already named on this card or above it, so the mark shows only trouble.
+      hideWhenConnected={props.quiet === true || card.runtimeHostId === card.lineOwnerHostId}
+      narrowWhenConnected={props.narrowOnly === true}
     />
   )),
   RenameError: part([], (_props, _children, card) =>

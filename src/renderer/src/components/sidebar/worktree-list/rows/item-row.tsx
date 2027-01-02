@@ -164,6 +164,7 @@ export function renderWorktreeItemRow(
         }
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
+        lineOwnerHostId={itemRow.hostContextLabel ? undefined : resolvedHostId}
         showProjectName={itemRow.showProjectName}
         showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
         inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
