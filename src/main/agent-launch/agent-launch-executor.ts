@@ -187,7 +187,9 @@ export async function openAgentLaunch(
       ) {
         throw new AgentLaunchSurfaceUnavailableError(
           structuredAgentSessionRefusalMessage(error.refusal, null)?.message ?? error.message,
-          error.code
+          error.code,
+          undefined,
+          error.refusal
         )
       }
       if (!isDefinitiveAgentSessionCreateRefusal(error.code)) {
