@@ -47,12 +47,17 @@ function labelsInDetails({ item, labels }: SidebarReviewersData): HostedReviewLa
 }
 
 /**
- * Null unless the details name everyone. They say that a team was asked but not which one, and a
- * limited read leaves out the past reviews, or the word on teams next to requests it kept from before.
+ * Null when a team was asked, as the details don't say which one. Undefined when a limited read left
+ * out the past reviews, or the word on teams next to requests it kept from before.
  */
-function reviewersInDetails(item: GitHubWorkItemDetails['item']): HostedReviewReviewer[] | null {
+function reviewersInDetails(
+  item: GitHubWorkItemDetails['item']
+): HostedReviewReviewer[] | null | undefined {
   const { reviewRequests, latestReviews } = item
-  if (!reviewRequests || !latestReviews || item.hasTeamReviewRequests !== false) {
+  if (!reviewRequests || !latestReviews || item.hasTeamReviewRequests === undefined) {
+    return undefined
+  }
+  if (item.hasTeamReviewRequests) {
     return null
   }
   const people = new Map<string, HostedReviewReviewer>()
@@ -79,8 +84,9 @@ function reviewersInDetails(item: GitHubWorkItemDetails['item']): HostedReviewRe
 }
 
 /**
- * The newest answer that names everyone wins: the permissions read, a landed save or the details. One
- * that can't replaces nothing, but a row that shows no one stays out (null) rather than say "none".
+ * Without a whole list from the permissions read, details newer than what the row shows decide: a list
+ * is shown, and one that can't be named (null) leaves the row out. Without an answer (undefined) the
+ * row keeps the people or labels it shows, but never an empty "none".
  */
 function overviewProperty<T>(
   permissions: Permissions,
@@ -88,7 +94,7 @@ function overviewProperty<T>(
   canEdit: boolean,
   known: Known,
   details: DetailsCopy,
-  inDetails: (data: SidebarReviewersData) => T[] | null
+  inDetails: (data: SidebarReviewersData) => T[] | null | undefined
 ): OverviewProperty<T> | null {
   const { access, readAt, error, errorMessage } = permissions
   const readOnly = { readAt: details.readAt, canEdit: false, fromDetails: true }
@@ -105,15 +111,15 @@ function overviewProperty<T>(
     details.state.status === 'loaded' && (!known || details.readAt >= known.at)
       ? details.state.data
       : null
-  const copy = newest?.item ? inDetails(newest) : null
+  const copy = newest?.item ? inDetails(newest) : undefined
   if (copy) {
     return { ...readOnly, state: loaded(copy) }
   }
-  if (known && !(known.empty && newest)) {
+  if (known && !known.empty && copy === undefined) {
     // The row keeps what it shows while it is given nothing.
     return { ...readOnly, state: { status: 'loading' } }
   }
-  return details.state.status === 'loaded' ? null : { ...readOnly, state: details.state }
+  return known || details.state.status === 'loaded' ? null : { ...readOnly, state: details.state }
 }
 
 export function overviewLabels(

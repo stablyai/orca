@@ -84,6 +84,7 @@ const detailsSaying = (item: Partial<GitHubWorkItemDetails['item']>): Details =>
     empty: false
   }
 })
+const NO_DETAILS = { item: null, decision: null, rows: [], labels: [] }
 const asked = (...logins: string[]) => ({
   reviewRequests: logins.map((login) => ({ login, name: null, avatarUrl: '' })),
   latestReviews: [],
@@ -249,6 +250,32 @@ describe('saving from the Overview tab', () => {
     await show({ ...view, details: detailsSaying(asked()) })
     expect(page.textContent).toContain('No reviewers')
     await show({ ...view, details: detailsSaying({ ...asked(), ...missing }) })
+    expect(page.textContent).not.toContain('No reviewers')
+  })
+
+  it('drops the row when a newer answer says a team was asked, even after a save', async () => {
+    await show({ review: PR })
+    const { reviewers: _, ...limited } = ACCESS
+    read.mockResolvedValue(limited)
+    await pickReviewer('bo', 2)
+    expect(reviewers()).toEqual(['ann', 'bo'])
+    const team = detailsSaying({ ...asked('ann'), hasTeamReviewRequests: true })
+    await show({ review: PR, details: team, detailsReadAt: Date.now() })
+    expect(page.querySelector('[aria-label="Reviewers"]')).toBeNull()
+    expect(page.querySelector('[aria-label="Labels"]')).not.toBeNull()
+  })
+
+  it.each([
+    [PR, LOADING.reviewers],
+    [MR, { status: 'loaded', data: NO_DETAILS, empty: true } as const]
+  ])('never says "No reviewers" on $provider once the list is missing', async (review, state) => {
+    const details = { ...LOADING, reviewers: state }
+    read.mockResolvedValue({ ...ACCESS, reviewers: [] })
+    await show({ review, details })
+    expect(page.querySelector('[aria-label="Reviewers"]')).not.toBeNull()
+    const { reviewers: _, ...limited } = ACCESS
+    read.mockResolvedValue(limited)
+    await show({ review: { ...review, updatedAt: '2026-12-16T10:05:00Z' }, details })
     expect(page.textContent).not.toContain('No reviewers')
   })
 
