@@ -58,11 +58,14 @@ export class ConnectorGitHubInstallations {
   }
 
   /** The state as the cloud has it now, so a right just approved or taken back counts; null where it
-   *  can't say. */
+   *  can't say, or a read sent after this one answered first. */
   async latest(): Promise<ConnectorGitHubState | null> {
     const account = this.deps.account()
-    const result = await this.track(account, this.deps.fetchState)
-    return result.ok && account !== null && account === this.deps.account() ? result.value : null
+    const reading = this.track(account, this.deps.fetchState)
+    const request = this.sent
+    const result = await reading
+    const newest = account !== null && account === this.deps.account() && this.applied === request
+    return result.ok && newest ? result.value : null
   }
 
   /** The app's own user, as the cloud last named it to the signed-in account. */
