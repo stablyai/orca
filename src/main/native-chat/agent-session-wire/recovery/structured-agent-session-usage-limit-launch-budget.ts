@@ -42,7 +42,7 @@ export function pruneUsageLimitRestarts(
 
 /** Takes one of this pass's sends and, for a chat with no live agent or one moving to another
  *  agent (`replacesAgent`), a restart slot; false leaves the chat for a later pass. */
-export function takeUsageLimitLaunch(
+function takeUsageLimitLaunch(
   deps: UsageLimitLaunchDeps,
   restarts: Map<string, UsageLimitRestart>,
   budget: UsageLimitLaunchBudget,
