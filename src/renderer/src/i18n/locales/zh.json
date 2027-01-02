@@ -857,6 +857,10 @@
       "agentStatusHooks": {
         "wslDescription": "显示智能体正在工作、等待或已完成的状态。关闭后会停止此 WSL 主机上的 Orca 状态钩子；与 Windows 桥接共享的钩子条目仍会保留。"
       },
+      "codexAppVisibility": {
+        "title": "在 ChatGPT 应用中隐藏 Codex 聊天",
+        "description": "新的 Codex 聊天不会出现在 Codex 和 ChatGPT 应用的聊天列表中，bot 聊天和工作者聊天已是如此。需要 Codex 0.169 或更高版本"
+      },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
         "description": "跨 Codex 账户继续聊天，包括 ~/.codex。关闭后，已共享的历史记录仍会保留。",
@@ -6012,8 +6016,8 @@
             "b4cdd9314e": "清屏",
             "resetTerminal": "重置终端",
             "8c17d6786d": "关闭窗格",
-            "copyTerminalId": "复制终端 ID",
-            "2cf85a6a55": "复制窗格 ID",
+            "copyTerminalId": "终端 ID",
+            "2cf85a6a55": "窗格 ID",
             "06c2b0f043": "均衡窗格大小",
             "98bccf4fa2": "向下拆分窗格",
             "20e565d865": "向右拆分窗格",
@@ -6425,9 +6429,7 @@
             "cb3eadefd2": "蓝色",
             "20baa43c05": "无",
             "60f958ec75": "固定标签",
-            "417722e9c2": "取消固定标签",
-            "splitTerminalRight": "向右拆分窗格",
-            "splitTerminalDown": "向下拆分窗格"
+            "417722e9c2": "取消固定标签"
           },
           "TabBar": {
             "b1a132357f": "新标签页",
@@ -6530,13 +6532,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "将标签页移至拆分"
+            "moveToPaneColumn": "拆分"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "关闭选项卡"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "拆分终端"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未读的智能体完成"
@@ -22346,7 +22345,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
         "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
-        "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
+        "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。",
+        "promptAnswerInvalidDate": "“{{field}}”需要有效日期（YYYY-MM-DD）。",
+        "promptAnswerInvalidDateTime": "“{{field}}”需要带时区偏移的有效日期和时间（YYYY-MM-DDTHH:MM:SSZ）。",
+        "promptAnswerInvalidValue": "“{{field}}”不是有效的回答。"
       },
       "writeNotice": {
         "notDoneReadHistory": "无法加载此聊天的历史记录",
@@ -22434,7 +22436,8 @@
         "pickDropsApprovals": "该智能体无法在操作前请求批准，而此聊天要求批准，因此将继续使用当前智能体。",
         "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
         "workerTaskOpen": "此对话仍有未完成的工作任务。",
-        "waitForWorkerTask": "请在该任务结束后重试。"
+        "waitForWorkerTask": "请在该任务结束后重试。",
+        "promptAnswerInvalid": "此回答无效。"
       },
       "composer": {
         "planMode": "规划",
@@ -23706,7 +23709,11 @@
         "titleLimitHit": "账户已达用量上限",
         "titleModelLimitHit": "{{model}} 已达用量上限",
         "titleUnnamedModelLimitHit": "模型已达用量上限",
-        "titleIsBack": "{{agent}} 已恢复",
+        "titleSessionReset": "{{agent}} 的会话上限已重置",
+        "titleWeeklyReset": "{{agent}} 的每周上限已重置",
+        "titleWeeklyModelReset": "{{agent}} 的模型每周上限已重置",
+        "titleCreditsReset": "{{agent}} 的额外用量上限已重置",
+        "titleLimitReset": "{{agent}} 的上限已重置",
         "backAt": "{{time}} 恢复",
         "backOn": "{{time}} 恢复",
         "autoAt": "{{time}} 自动继续",
@@ -24737,8 +24744,7 @@
         "BrowserTab": {
           "closeOthers": "关闭其他",
           "muteTab": "静音",
-          "unmuteTab": "取消静音",
-          "moveToSplit": "移至拆分"
+          "unmuteTab": "取消静音"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他"
@@ -25008,11 +25014,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "复制会话 ID",
+        "copySessionId": "会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
         "copySessionIdError": "复制会话 ID 失败",
         "copySessionIdUnavailable": "没有可复制的会话 ID",
-        "copyOrcaSessionId": "复制 Orca 会话 ID",
+        "copyOrcaSessionId": "Orca 会话 ID",
         "orcaSessionIdTooltip": "Orca 为此智能体分配的 ID，与智能体 CLI 自身的会话 ID 不同，智能体之间通过 Orca 用它来指代彼此",
         "orcaSessionIdCopied": "已复制 Orca 会话 ID",
         "orcaSessionIdCopyFailed": "复制 Orca 会话 ID 失败",
@@ -25362,7 +25368,11 @@
         "bareGitHubReferencesCopy": "打开项目的议题和 PR。owner/repo#123 和完整 URL 始终会保留链接",
         "bareGitHubReferencesSearchNumber": "议题编号",
         "bareGitHubReferencesSearchAutolink": "自动链接",
-        "bareGitHubReferencesSearchPreview": "预览"
+        "bareGitHubReferencesSearchPreview": "预览",
+        "promptHistoryTitle": "提示词历史",
+        "promptHistoryCopy": "在此设备上保留新聊天中最近发送的 50 条提示词。关闭后会将其删除。",
+        "promptHistorySearchRecent": "最近的提示词",
+        "promptHistorySearchPrivacy": "隐私"
       },
       "voice": {
         "setupFailed": "无法设置听写",
@@ -27780,6 +27790,11 @@
         "settingPath": "设置 › 实验性 › 统一侧边栏",
         "close": "关闭",
         "failed": "无法保存新侧边栏设置。请重试"
+      },
+      "statusTip": {
+        "title": "按状态分组对话",
+        "body": "一眼看清哪些需要你处理、哪些已完成。你可以随时在“对话选项”中更改。",
+        "accept": "按状态分组"
       }
     },
     "agentElsewhere": "在 {{workspace}} 中"
@@ -36663,7 +36678,7 @@
       }
     },
     "member": {
-      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
       "teamOwnerLeft": "{{owner}} 已不在 {{team}} 团队中，因此你目前无法使用 {{bot}}。"
@@ -37006,6 +37021,7 @@
     "noMatches": "没有与“{{query}}”匹配的语言",
     "managePacks": "在插件中浏览",
     "builtIn": "内置",
+    "officialPacks": "官方语言包",
     "coverage": "已翻译 {{percent}}%",
     "installing": "正在安装…",
     "changing": "正在切换…",
@@ -37687,8 +37703,8 @@
     "claimFailed": "无法将浮动终端移至此窗口。"
   },
   "tabWindow": {
-    "moveToNewWindow": "移至新窗口",
-    "moveToWindow": "移至窗口",
+    "moveToNewWindow": "新窗口",
+    "moveToWindow": "窗口",
     "moveGroupToNewWindow": "将分组移至新窗口",
     "moveGroupToWindow": "将分组移至窗口",
     "busy": "此工作区正在窗口间移动。",
@@ -38240,16 +38256,33 @@
       "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
     },
     "alwaysStartNew": "始终从新工作区开始？",
-    "alwaysStartLast": "始终从上次工作区开始？"
+    "alwaysStartLast": "始终从上次工作区开始？",
+    "promptHistory": {
+      "clear": "清除提示词历史",
+      "turnOff": "关闭提示词历史",
+      "label": "最近的提示词",
+      "search": "搜索最近的提示词",
+      "noMatches": "没有匹配的提示词",
+      "copy": "复制提示词",
+      "remove": "从历史中移除",
+      "cleared": "提示词历史已清除",
+      "undo": "撤销",
+      "turnedOff": "提示词历史已关闭",
+      "turnedOffDetail": "已保存的提示词已删除。可在 设置 > 聊天与语音 > 聊天界面 中重新开启。",
+      "options": "提示词历史选项",
+      "changeFailed": "无法更改提示词历史",
+      "removed": "提示词已从历史中移除"
+    }
   },
   "tabMove": {
+    "moveTo": "移至…",
     "busy": "此标签页仍在启动。请稍后重试。",
     "stays": "此标签页属于其所在的工作区，无法移动。",
     "unsaved": "请先保存此文件，再将其移到其他窗口。",
     "alreadyOpen": "此文件已在该工作区中打开。",
     "failed": "无法将标签页移到该工作区。",
     "otherHost": "标签页只能在同一主机上的工作区之间移动。",
-    "menuItem": "移至工作区"
+    "menuItem": "工作区"
   },
   "pullRequestSidebar": {
     "changes": "更改",

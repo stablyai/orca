@@ -110,19 +110,14 @@ const CALLERS_28: RpcMethodCallers = {
 }
 const CALLERS_29: RpcMethodCallers = { phone: 'default-scope-host', teammate: 'refused' }
 const CALLERS_30: RpcMethodCallers = {
-  phone: 'refused',
-  teammate: 'refused',
-  viewWindow: 'own-fact'
-}
-const CALLERS_31: RpcMethodCallers = {
   phone: 'paired-desktop',
   teammate: { class: 'own', hostWindow: 'none', member: true }
 }
-const CALLERS_32: RpcMethodCallers = {
+const CALLERS_31: RpcMethodCallers = {
   phone: 'execution-host',
   teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
 }
-const CALLERS_33: RpcMethodCallers = {
+const CALLERS_32: RpcMethodCallers = {
   phone: 'refused',
   teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
 }
@@ -333,6 +328,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bitbucket.connect': CALLERS_0,
   'bitbucket.disconnect': CALLERS_0,
   'bitbucket.status': CALLERS_0,
+  'botMove.step': CALLERS_0,
   'botShare.provisionPhone': CALLERS_7,
   'botShare.revokePhone': CALLERS_7,
   'bots.access.decide': CALLERS_1,
@@ -1245,7 +1241,11 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'orchestration.send': CALLERS_0,
   'orchestration.sessionActiveRuns': CALLERS_0,
   'orchestration.sessionAddress': CALLERS_11,
-  'orchestration.sessionWorkers': CALLERS_30,
+  'orchestration.sessionWorkers': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true },
+    viewWindow: 'own-fact'
+  },
   'orchestration.taskCreate': CALLERS_0,
   'orchestration.taskList': CALLERS_0,
   'orchestration.taskUpdate': CALLERS_0,
@@ -1281,14 +1281,14 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'own', hostWindow: 'none' }
   },
   'pairing.getDirectEndpoints': CALLERS_2,
-  'pairing.getEndpoints': CALLERS_31,
+  'pairing.getEndpoints': CALLERS_30,
   'pairing.listDevices': CALLERS_0,
   'pairing.pairedDesktop.createMobileOffer': CALLERS_0,
   'pairing.pairedDesktop.listMobile': CALLERS_0,
   'pairing.pairedDesktop.revokeMobile': CALLERS_0,
-  'pairing.provisionRelay': CALLERS_31,
-  'pairing.registerDeviceKey': CALLERS_31,
-  'pairing.renewPhonePass': CALLERS_31,
+  'pairing.provisionRelay': CALLERS_30,
+  'pairing.registerDeviceKey': CALLERS_30,
+  'pairing.renewPhonePass': CALLERS_30,
   'pairing.revokeDevice': CALLERS_0,
   'plugins.catalogAdd': CALLERS_0,
   'plugins.catalogList': CALLERS_0,
@@ -1377,20 +1377,20 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'repo.update': CALLERS_9,
   'runtime.automaticWork.resume': CALLERS_0,
   'runtime.automaticWork.status': CALLERS_0,
-  'runtime.clientCapabilities.update': CALLERS_31,
+  'runtime.clientCapabilities.update': CALLERS_30,
   'runtime.clientEvents.claimLegacyJournalRetirement': CALLERS_0,
   'runtime.clientEvents.subscribe': {
     phone: 'paired-desktop',
     teammate: { class: 'filtered', hostWindow: 'none', member: true }
   },
-  'runtime.clientEvents.unsubscribe': CALLERS_31,
+  'runtime.clientEvents.unsubscribe': CALLERS_30,
   'runtimeEnvironment.reconnectWslHost': CALLERS_0,
   'runtimeEnvironment.unsavedFiles': CALLERS_0,
   'runtimeEnvironment.wakeRecipeVm': CALLERS_0,
   'session.readTerminalScrollback': CALLERS_9,
   'session.tabs.activate': CALLERS_10,
   'session.tabs.close': CALLERS_10,
-  'session.tabs.closeLifecycle': CALLERS_32,
+  'session.tabs.closeLifecycle': CALLERS_31,
   'session.tabs.createTerminal': CALLERS_9,
   'session.tabs.list': CALLERS_10,
   'session.tabs.listAll': CALLERS_5,
@@ -1404,13 +1404,13 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   },
   'session.tabs.openFile': CALLERS_9,
   'session.tabs.reopenClosed': CALLERS_1,
-  'session.tabs.setTabProps': CALLERS_33,
+  'session.tabs.setTabProps': CALLERS_32,
   'session.tabs.subscribe': CALLERS_10,
   'session.tabs.subscribeAll': CALLERS_5,
   'session.tabs.terminalShellChoices': CALLERS_9,
   'session.tabs.unsubscribe': CALLERS_10,
   'session.tabs.unsubscribeAll': CALLERS_6,
-  'session.tabs.updatePaneLayout': CALLERS_33,
+  'session.tabs.updatePaneLayout': CALLERS_32,
   'settings.get': CALLERS_3,
   'settings.getAgentLaunch': CALLERS_28,
   'settings.getTerminalQuickCommands': CALLERS_3,
@@ -1476,7 +1476,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'stats.summary': CALLERS_2,
   'status.get': CALLERS_5,
   'terminal.ackOutput': CALLERS_23,
-  'terminal.adoptOrphans': CALLERS_32,
+  'terminal.adoptOrphans': CALLERS_31,
   'terminal.agentId': CALLERS_11,
   'terminal.agentStatus': CALLERS_9,
   'terminal.clearBuffer': CALLERS_9,
@@ -1583,7 +1583,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'workspaceCleanup.scanStream': CALLERS_0,
   'workspacePorts.kill': CALLERS_11,
   'workspacePorts.killHost': CALLERS_11,
-  'workspacePorts.probePage': CALLERS_30,
+  'workspacePorts.probePage': { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
   'workspacePorts.scan': CALLERS_11,
   'workspacePorts.scanHost': CALLERS_11,
   'workspaceSpace.analyze': CALLERS_0,
@@ -1623,7 +1623,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'worktree.runApprovedSetup': CALLERS_9,
   'worktree.set': CALLERS_9,
   'worktree.show': CALLERS_9,
-  'worktree.sleep': CALLERS_32,
+  'worktree.sleep': CALLERS_31,
   'worktree.teardownMissingTerminals': CALLERS_11
 }
 
@@ -1638,6 +1638,7 @@ export const STREAMING_RPC_METHODS: readonly string[] = [
   'agentSession.subscribeStatus',
   'agentSession.subscribeTurnCompletions',
   'agentSessionAttachment.uploadStream',
+  'botMove.step',
   'browser.clientHost.attach',
   'browser.downloadCopyStream',
   'browser.grab.watch',

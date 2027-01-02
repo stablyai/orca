@@ -859,6 +859,10 @@
       "agentStatusHooks": {
         "wslDescription": "Agent の作業中、待機中、完了を表示します。オフにすると、この WSL ホストでの Orca の状態フックが停止します。Windows ブリッジと共有しているフックエントリはそのまま残ります。"
       },
+      "codexAppVisibility": {
+        "title": "ChatGPT アプリに Codex チャットを表示しない",
+        "description": "ボットやワーカーのチャットと同様に、新しい Codex チャットを Codex アプリと ChatGPT アプリのチャット一覧に表示しません。Codex 0.169 以降が必要です。"
+      },
       "codexHistorySharing": {
         "title": "アカウント間で Codex の履歴を共有する",
         "description": "~/.codex を含め、Codex アカウント間でチャットを再開できます。オフにしても共有履歴は残ります。",
@@ -6011,8 +6015,8 @@
             "b4cdd9314e": "画面をクリア",
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
-            "copyTerminalId": "ターミナル ID をコピー",
-            "2cf85a6a55": "ペイン ID をコピー",
+            "copyTerminalId": "ターミナル ID",
+            "2cf85a6a55": "ペイン ID",
             "06c2b0f043": "ペインのサイズを均等にする",
             "98bccf4fa2": "ペインを下に分割",
             "20e565d865": "ペインを右に分割",
@@ -6424,9 +6428,7 @@
             "cb3eadefd2": "青",
             "20baa43c05": "なし",
             "60f958ec75": "タブを固定する",
-            "417722e9c2": "タブの固定を解除する",
-            "splitTerminalRight": "ペインを右に分割",
-            "splitTerminalDown": "ペインを下に分割"
+            "417722e9c2": "タブの固定を解除する"
           },
           "TabBar": {
             "b1a132357f": "新規タブ",
@@ -6529,13 +6531,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "タブを分割ペインに移動"
+            "moveToPaneColumn": "分割ペイン"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "タブを閉じる"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "ターミナルを分割"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
@@ -22463,7 +22462,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} は実行前に承認を求められないため、承認が必要な設定の間はこのチャットで引き続き {{agent}} を使用します。",
         "agentSwitchFailed": "Agent を切り替えられなかったため、このチャットでは引き続き {{agent}} を使用します。",
         "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
-        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。"
+        "antigravityAuthUnreachable": "Antigravity が Google に接続できなかったため、サインインを確認できませんでした。",
+        "promptAnswerInvalidDate": "「{{field}}」には有効な日付（YYYY-MM-DD）が必要です。",
+        "promptAnswerInvalidDateTime": "「{{field}}」にはタイムゾーンオフセット付きの有効な日時（YYYY-MM-DDTHH:MM:SSZ）が必要です。",
+        "promptAnswerInvalidValue": "「{{field}}」の回答は無効です。"
       },
       "writeNotice": {
         "notDoneReadHistory": "このチャットの履歴を読み込めませんでした。",
@@ -22551,7 +22553,8 @@
         "pickDropsApprovals": "その Agent は実行前に承認を求められず、このチャットでは承認が必要なため、現在の Agent を使い続けます。",
         "pickUnavailable": "このチャットを実行しているコンピュータでは選んだ Agent を利用できないため、現在の Agent を使い続けます。そのコンピュータにインストールするか、別の Agent を選んでください。",
         "workerTaskOpen": "このチャットには実行中のワーカータスクが残っています。",
-        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
+        "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。",
+        "promptAnswerInvalid": "この回答は無効です。"
       },
       "composer": {
         "planMode": "計画",
@@ -23868,7 +23871,11 @@
         "titleLimitHit": "アカウントの上限に達しました",
         "titleModelLimitHit": "{{model}} の上限に達しました",
         "titleUnnamedModelLimitHit": "モデルの上限に達しました",
-        "titleIsBack": "{{agent}} の利用枠が回復しました",
+        "titleSessionReset": "{{agent}} のセッションの上限がリセットされました",
+        "titleWeeklyReset": "{{agent}} の週間の上限がリセットされました",
+        "titleWeeklyModelReset": "{{agent}} のモデル別の週間上限がリセットされました",
+        "titleCreditsReset": "{{agent}} の追加使用量の上限がリセットされました",
+        "titleLimitReset": "{{agent}} の上限がリセットされました",
         "backAt": "{{time}} に利用可能",
         "backOn": "{{time}} に利用可能",
         "autoAt": "{{time}} に自動続行",
@@ -24854,8 +24861,7 @@
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
           "muteTab": "ミュート",
-          "unmuteTab": "ミュート解除",
-          "moveToSplit": "分割ペインに移動"
+          "unmuteTab": "ミュート解除"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "その他を閉じる"
@@ -25121,11 +25127,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "ID をコピー",
-        "copySessionId": "セッション ID をコピー",
+        "copySessionId": "セッション ID",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",
         "copySessionIdUnavailable": "コピーできるセッション ID がありません",
-        "copyOrcaSessionId": "Orca セッション ID をコピー",
+        "copyOrcaSessionId": "Orca セッション ID",
         "orcaSessionIdTooltip": "この Agent に対する Orca の ID です。Agent CLI 独自のセッション ID とは別のものです。Agent は Orca を通じて互いを指すときにこれを使います。",
         "orcaSessionIdCopied": "Orca セッション ID をコピーしました",
         "orcaSessionIdCopyFailed": "Orca セッション ID をコピーできませんでした"
@@ -25354,7 +25360,11 @@
         "mcpAppsSearchMcp": "MCP Apps",
         "mcpAppsTitle": "ツールのアプリ",
         "showMcpApp": "表示",
-        "showMcpAppLabel": "{{server}} のアプリを表示"
+        "showMcpAppLabel": "{{server}} のアプリを表示",
+        "promptHistoryTitle": "プロンプト履歴",
+        "promptHistoryCopy": "新しいチャットで送信した直近 50 件のプロンプトをこのデバイスに保存します。オフにすると削除されます。",
+        "promptHistorySearchRecent": "最近のプロンプト",
+        "promptHistorySearchPrivacy": "プライバシー"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",
@@ -27761,6 +27771,11 @@
         "settingPath": "設定 › 実験的機能 › 統合サイドバー",
         "close": "閉じる",
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。"
+      },
+      "statusTip": {
+        "title": "スレッドを状態別にグループ化",
+        "body": "対応が必要なものと完了したものがひと目でわかります。スレッドのオプションからいつでも変更できます。",
+        "accept": "状態別にグループ化"
       }
     },
     "agentElsewhere": "{{workspace}} 内"
@@ -36978,6 +36993,7 @@
     "noMatches": "「{{query}}」に一致する言語はありません。",
     "managePacks": "プラグインで参照",
     "builtIn": "組み込み",
+    "officialPacks": "公式言語パック",
     "coverage": "{{percent}}% 翻訳済み",
     "installing": "インストール中…",
     "changing": "変更中…",
@@ -37659,8 +37675,8 @@
     "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
   },
   "tabWindow": {
-    "moveToNewWindow": "新規ウィンドウへ移動",
-    "moveToWindow": "ウィンドウへ移動",
+    "moveToNewWindow": "新規ウィンドウ",
+    "moveToWindow": "ウィンドウ",
     "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",
     "moveGroupToWindow": "グループをウィンドウへ移動",
     "busy": "このワークスペースはすでにウィンドウ間で移動中です。",
@@ -38208,16 +38224,33 @@
       "notSent": "{{host}} の Orca は更新されましたが、タスクは送信されませんでした。下の選択肢を確認してから送信してください。"
     },
     "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
-    "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
+    "alwaysStartLast": "常に前回のワークスペースで開始しますか？",
+    "promptHistory": {
+      "clear": "プロンプト履歴を消去",
+      "turnOff": "プロンプト履歴をオフにする",
+      "label": "最近のプロンプト",
+      "search": "最近のプロンプトを検索",
+      "noMatches": "一致するプロンプトはありません",
+      "copy": "プロンプトをコピー",
+      "remove": "履歴から削除",
+      "cleared": "プロンプト履歴を消去しました",
+      "undo": "元に戻す",
+      "turnedOff": "プロンプト履歴はオフです",
+      "turnedOffDetail": "保存されていたプロンプトを削除しました。[設定] > [チャットと音声] > [チャット UI] で再びオンにできます。",
+      "options": "プロンプト履歴のオプション",
+      "changeFailed": "プロンプト履歴を変更できませんでした",
+      "removed": "プロンプトを履歴から削除しました"
+    }
   },
   "tabMove": {
+    "moveTo": "移動先…",
     "busy": "このタブはまだ起動中です。しばらくしてからもう一度お試しください。",
     "stays": "このタブは元のワークスペースから移動できません。",
     "unsaved": "別のウィンドウに移動する前に、このファイルを保存してください。",
     "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
     "failed": "タブをそのワークスペースに移動できませんでした。",
     "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。",
-    "menuItem": "ワークスペースへ移動"
+    "menuItem": "ワークスペース"
   },
   "pullRequestSidebar": {
     "changes": "変更点",

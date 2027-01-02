@@ -9,7 +9,7 @@ import {
   type CorrelatedPane,
   type CorrelatedSession,
   type SessionOwnership
-} from '#shared/agent-hook-listener/opencode-session-correlation'
+} from '#shared/agent-hook-listener/providers/opencode-family/opencode-session-correlation'
 import type {
   BinderSessionRow,
   OpenCodeSessionCursor

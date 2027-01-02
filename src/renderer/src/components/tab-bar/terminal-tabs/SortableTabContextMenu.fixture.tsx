@@ -60,15 +60,12 @@ function makeMenuFixture(
             executionHostId={isNativeChat ? 'local' : undefined}
             unifiedTabId="tab-1"
             groupId="group-1"
-            isActive
             tabCount={3}
             hasTabsToRight
             hasTabsToLeft={false}
             isPinned={false}
-            canSplitTerminal={!isNativeChat}
             canContinueInTerminal={!isNativeChat}
             nativeChat={isNativeChat ? { sessionId: 'chat-1', agent: 'claude' } : undefined}
-            onActivate={noop}
             onClose={noop}
             onCloseOthers={noop}
             onCloseToRight={noop}

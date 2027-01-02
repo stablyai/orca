@@ -31,6 +31,7 @@ import {
   type CodexSandboxPolicy
 } from '../launch/codex-structured-sandbox-policy'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { codexThreadIsHidden, startHiddenCodexThread } from './codex-hidden-thread'
 
 export type CodexOpenedThread = {
   threadId: string
@@ -171,7 +172,7 @@ function shellEnvironmentSetConfig(
 type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated' | 'abandon'>,
   launch: {
     cwd: string
     /** null is the user's own home. */
@@ -185,6 +186,8 @@ export async function openCodexThread(
     commandEnv?: Record<string, string>
     developerInstructions?: string
     ephemeral?: boolean
+    hideFromCodexApp?: boolean
+    codexVersion?: string
     resumeEvidence?: CodexResumeEvidence
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
@@ -203,8 +206,30 @@ export async function openCodexThread(
   const { model: selectedModel, provider: selectedModelProvider } = launch.model
     ? parseCodexModelId(launch.model)
     : {}
-  const startThread = (): Promise<unknown> => {
+  const modelSelection = {
+    ...(selectedModel ? { model: selectedModel } : {}),
+    ...(selectedModelProvider ? { modelProvider: selectedModelProvider } : {})
+  }
+  const startThread = async (): Promise<unknown> => {
     throwIfSignalAborted(signal)
+    if (codexThreadIsHidden(launch)) {
+      const hidden = await startHiddenCodexThread(
+        connection,
+        {
+          settings: { cwd: launch.cwd, ...launch.permissionPolicy, ...modelSelection },
+          config,
+          ...(launch.developerInstructions
+            ? { developerInstructions: launch.developerInstructions }
+            : {})
+        },
+        timeoutMs,
+        () => throwIfSignalAborted(signal)
+      )
+      if (hidden) {
+        return hidden
+      }
+      throwIfSignalAborted(signal)
+    }
     return connection.request(
       'thread/start',
       {
@@ -212,8 +237,7 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(selectedModel ? { model: selectedModel } : {}),
-        ...(selectedModelProvider ? { modelProvider: selectedModelProvider } : {})
+        ...modelSelection
       },
       { timeoutMs }
     )

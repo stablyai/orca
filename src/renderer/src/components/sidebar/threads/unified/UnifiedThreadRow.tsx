@@ -120,7 +120,7 @@ export function UnifiedThreadRow({
   const busy = !archived && (running || pane === 'waiting' || !!thread.waitingWorkers)
   const snoozable = isThread && !closing && !thread.plainTerminal && !unbound
   const quiet = !selected && !menuOpen && !thread.unread
-  const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
+  const receded = quiet && (isSettled(facts.mark) || archived || snoozed)
   const recedingBusy =
     quiet && !archived && (facts.mark === 'working' || facts.mark === 'monitoring')
   const namesProject = archived || snoozed || view.threadGroupBy !== 'repo'
@@ -157,8 +157,9 @@ export function UnifiedThreadRow({
           title={facts.forked ? <ForkMarkedName name={facts.title} /> : facts.title}
           titleClassName={cn(
             // Colour alone: a change of weight would wrap the title anew; hover and focus match selection.
+            receded && (recedingBusy ? 'text-foreground/85' : 'text-foreground/65'),
             receded &&
-              'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
+              'can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
           marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
