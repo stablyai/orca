@@ -236,6 +236,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: olderOpen }}
+        aria-expanded={olderOpen}
         onPress={() => setOlderOpen(!olderOpen)}
       >
         {({ pressed }) => (

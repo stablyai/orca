@@ -373,6 +373,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: !view.lineageCollapsed }}
+              aria-expanded={!view.lineageCollapsed}
               accessibilityLabel={[childLabel, needYou].filter(Boolean).join(', ')}
               hitSlop={CHILDREN_HIT_SLOP}
               onPress={guardDragRelease(() => onToggleLineage({ row: item, view }))}
