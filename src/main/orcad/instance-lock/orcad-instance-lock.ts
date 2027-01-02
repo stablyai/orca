@@ -21,14 +21,15 @@ import {
 import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
-import type { OrcadReclaimHintRuntime } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import type { OrcadReclaimHintRuntime } from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { reclaimedUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
-import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { OrcadUnexpectedExit } from '#shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isSameBootForeignLinuxPidNamespace,
   orcadLockHolderLocality,
-  orcadLockHolderUnverifiableError
+  orcadLockHolderUnverifiableError,
+  type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
 import {
   orcadLockPeer,
@@ -53,7 +54,7 @@ import {
   pathIsOnRootDevice,
   type OrcadEndedPidNamespaceHooks
 } from './orcad-lock-ended-pid-namespace'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
@@ -100,18 +101,8 @@ export function acquireOrcadInstanceLock(
   hooks: OrcadInstanceLockHooks = {}
 ): OrcadInstanceLock {
   const identity = (hooks.identity ?? defaultIdentity)()
-  const isAlive = hooks.processIsAlive ?? isProcessAlive
   const readStartedAt = hooks.startedAtMs ?? readOrcadProcessStartedAtMs
   const readIncarnation = hooks.incarnation ?? readOrcadProcessIncarnation
-  const holderIdentity =
-    hooks.holderIdentity ??
-    ((holder: OrcadLockRecord) =>
-      compareOrcadProcessIdentity(holder.pid, holder, {
-        startedAtMs: readStartedAt,
-        incarnation: readIncarnation,
-        ownerUid: hooks.ownerUid,
-        platform: hooks.platform
-      }))
 
   try {
     mkdirSync(dataRoot, { recursive: true, mode: 0o700 })
@@ -141,7 +132,6 @@ export function acquireOrcadInstanceLock(
     host: hostname()
   }
   const serialized = JSON.stringify(record)
-  const platform = hooks.platform ?? process.platform
   const self = orcadLockSelf(record, Date.parse(record.acquiredAt), hooks.bootStartedAtMs?.())
 
   // Stage then hard-link so canonical records are always complete and never overwrite a holder.
@@ -182,59 +172,16 @@ export function acquireOrcadInstanceLock(
         : undefined,
       onExclusivityLost: hooks.onExclusivityLost ?? (() => {})
     })
-  let existingContents: string | null = null
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (publish()) {
-      return lockFor()
-    }
-    const entry = readLockEntry(lockPath)
-    if (entry.state === 'present') {
-      existingContents = entry.record
-      break
-    }
-    if (entry.state === 'unreadable') {
-      throw new OrcadInstanceLockError(
-        'orcad_instance_lock_unreadable',
-        `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`
-      )
-    }
-  }
+  const existingContents = publishOrReadHolder(lockPath, publish)
   if (existingContents === null) {
-    throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `The orcad instance lock at ${lockPath} changed hands during acquisition. Retry.`
-    )
+    return lockFor()
   }
-
-  const dataRootIsLocal = (): boolean =>
-    (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
-  const judgedHere = (holder: OrcadLockRecord, role: 'holder' | 'recovery-owner'): boolean => {
-    const peer = orcadLockPeer(holder, role === 'holder' ? lockPath : null)
-    const locality = orcadLockHolderLocality(peer, self, dataRootIsLocal, platform)
-    return (
-      locality === 'local' || (locality === 'unknown' && !!hooks.reclaimConfirmed?.(holder, role))
-    )
-  }
-  // A WSL distro restarted on the same kernel leaves its old namespace's records behind.
-  const namespaceEnded = (holder: OrcadLockRecord, role: 'holder' | 'recovery-owner'): boolean =>
-    orcadLockHolderPidNamespaceEnded(
-      orcadLockPeer(holder, role === 'holder' ? lockPath : null),
-      self,
-      dataRootIsLocal,
-      platform,
-      { dataRootOnRootDevice: () => pathIsOnRootDevice(dataRoot), ...hooks }
-    )
+  const judge = createLockHolderJudge({ dataRoot, lockPath, self, hooks })
   const recoveryOwner: OrcadLockRecoveryOwner = {
     record: serialized,
     exited: (ownerRecord) => {
       const owner = parseOrcadInstanceLockRecord(ownerRecord)
-      return Boolean(
-        owner &&
-        owner.identity === identity &&
-        ((judgedHere(owner, 'recovery-owner') &&
-          (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')) ||
-          namespaceEnded(owner, 'recovery-owner'))
-      )
+      return owner?.identity === identity && judge.recoveryOwnerExited(owner)
     }
   }
   const existing = parseOrcadInstanceLockRecord(existingContents)
@@ -257,20 +204,79 @@ export function acquireOrcadInstanceLock(
         'root corrupts it. Give each its own ORCA_USER_DATA.'
     )
   }
-  const holder = orcadLockPeer(existing, lockPath)
-  // A confirmed holder in another namespace is proven dead already; its PID means nothing in this one.
-  const provenDead =
-    isSameBootForeignLinuxPidNamespace(holder, self, platform) && judgedHere(existing, 'holder')
-  if (provenDead || namespaceEnded(existing, 'holder')) {
-    reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-    return lockFor(
-      reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs),
-      existingContents
+  judge.assertHolderGone(existing)
+  reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
+  return lockFor(reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs), existingContents)
+}
+
+/** Takes a free lock and answers null, or answers with the record of whoever holds it. */
+function publishOrReadHolder(lockPath: string, publish: () => boolean): string | null {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (publish()) {
+      return null
+    }
+    const entry = readLockEntry(lockPath)
+    if (entry.state === 'present') {
+      return entry.record
+    }
+    if (entry.state === 'unreadable') {
+      throw new OrcadInstanceLockError(
+        'orcad_instance_lock_unreadable',
+        `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`
+      )
+    }
+  }
+  throw new OrcadInstanceLockError(
+    'orcad_instance_lock_held',
+    `The orcad instance lock at ${lockPath} changed hands during acquisition. Retry.`
+  )
+}
+
+type JudgedRole = 'holder' | 'recovery-owner'
+
+/** Decides whether the process that a lock record names is gone, so the lock may be taken over. */
+function createLockHolderJudge({
+  dataRoot,
+  lockPath,
+  self,
+  hooks
+}: {
+  dataRoot: string
+  lockPath: string
+  self: ReturnType<typeof orcadLockSelf>
+  hooks: OrcadInstanceLockHooks
+}) {
+  const platform = hooks.platform ?? process.platform
+  const isAlive = hooks.processIsAlive ?? isProcessAlive
+  const holderIdentity =
+    hooks.holderIdentity ??
+    ((holder: OrcadLockRecord) =>
+      compareOrcadProcessIdentity(holder.pid, holder, {
+        startedAtMs: hooks.startedAtMs ?? readOrcadProcessStartedAtMs,
+        incarnation: hooks.incarnation ?? readOrcadProcessIncarnation,
+        ownerUid: hooks.ownerUid,
+        platform: hooks.platform
+      }))
+  const dataRootIsLocal = (): boolean =>
+    (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
+  const peerOf = (record: OrcadLockRecord, role: JudgedRole) =>
+    orcadLockPeer(record, role === 'holder' ? lockPath : null)
+
+  const judgedHere = (record: OrcadLockRecord, role: JudgedRole): boolean => {
+    const locality = orcadLockHolderLocality(peerOf(record, role), self, dataRootIsLocal, platform)
+    return (
+      locality === 'local' || (locality === 'unknown' && !!hooks.reclaimConfirmed?.(record, role))
     )
   }
-  if (!judgedHere(existing, 'holder')) {
-    // Foreign/unverifiable PIDs prove neither absence nor reuse here.
-    throw orcadLockHolderUnverifiableError({
+  // A WSL distro restarted on the same kernel leaves its old namespace's records behind.
+  const namespaceEnded = (record: OrcadLockRecord, role: JudgedRole): boolean =>
+    orcadLockHolderPidNamespaceEnded(peerOf(record, role), self, dataRootIsLocal, platform, {
+      dataRootOnRootDevice: () => pathIsOnRootDevice(dataRoot),
+      ...hooks
+    })
+
+  const unverifiableHolderError = (existing: OrcadLockRecord, holder: OrcadPeerMachine) =>
+    orcadLockHolderUnverifiableError({
       holder: `${describeLockHolder(existing)} (pid ${existing.pid}, started ${existing.acquiredAt})`,
       foreign: orcadLockHolderLocality(holder, self, dataRootIsLocal, platform) === 'foreign',
       ...(orcadPeerIsLiveCloneMachine(holder, self, dataRootIsLocal, platform)
@@ -285,23 +291,42 @@ export function acquireOrcadInstanceLock(
             ? null
             : { execPath: process.execPath, entry: process.argv[1] }
     })
+
+  return {
+    recoveryOwnerExited: (owner: OrcadLockRecord): boolean =>
+      (judgedHere(owner, 'recovery-owner') &&
+        (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')) ||
+      namespaceEnded(owner, 'recovery-owner'),
+
+    /** Throws unless the holder is proven gone: one that lives or cannot be judged keeps its lock. */
+    assertHolderGone: (existing: OrcadLockRecord): void => {
+      const holder = orcadLockPeer(existing, lockPath)
+      // A confirmed holder in another namespace is proven dead already; its PID means nothing in this one.
+      const provenDead =
+        isSameBootForeignLinuxPidNamespace(holder, self, platform) && judgedHere(existing, 'holder')
+      if (provenDead || namespaceEnded(existing, 'holder')) {
+        return
+      }
+      if (!judgedHere(existing, 'holder')) {
+        // Foreign/unverifiable PIDs prove neither absence nor reuse here.
+        throw unverifiableHolderError(existing, holder)
+      }
+      // Electron’s already-held lock proves other desktop instances absent despite PID reuse.
+      const staleDesktopRecord = hooks.role === 'desktop' && existing.role === 'desktop'
+      const verdict = staleDesktopRecord || !isAlive(existing.pid) ? null : holderIdentity(existing)
+      if (verdict === 'unproven' && !existing.bootId) {
+        throw possiblyReusedPidError(lockPath, existing, hooks.processName ?? readOrcadProcessName)
+      }
+      if (verdict !== null && verdict !== 'differs') {
+        throw new OrcadInstanceLockError(
+          'orcad_instance_lock_held',
+          `${describeLockHolder(existing)} (pid ${existing.pid}, started ` +
+            `${existing.acquiredAt || 'unknown'}) already owns the data root ${dataRoot}. Stop it ` +
+            'before starting another, or use a different ORCA_USER_DATA.'
+        )
+      }
+    }
   }
-  // Electron’s already-held lock proves other desktop instances absent despite PID reuse.
-  const staleDesktopRecord = hooks.role === 'desktop' && existing.role === 'desktop'
-  const verdict = staleDesktopRecord || !isAlive(existing.pid) ? null : holderIdentity(existing)
-  if (verdict === 'unproven' && !existing.bootId) {
-    throw possiblyReusedPidError(lockPath, existing, hooks.processName ?? readOrcadProcessName)
-  }
-  if (verdict !== null && verdict !== 'differs') {
-    throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `${describeLockHolder(existing)} (pid ${existing.pid}, started ` +
-        `${existing.acquiredAt || 'unknown'}) already owns the data root ${dataRoot}. Stop it ` +
-        'before starting another, or use a different ORCA_USER_DATA.'
-    )
-  }
-  reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-  return lockFor(reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs), existingContents)
 }
 
 function possiblyReusedPidError(

@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { checkCloneTarget } from './clone-target-check'
-import { getSavedProjectPathKeys } from './repo-clone-path'
+import { cloneUrlFromPaste, getSavedProjectPathKeys } from './repo-clone-path'
 import { reuseSavedCloneTarget } from './saved-clone-target'
 
 const url = 'https://github.com/stablyai/orca.git'
@@ -75,6 +75,28 @@ it('checks the repository folder for a GitLab README anchor', async () => {
       LOCAL_EXECUTION_HOST_ID
     )
   ).resolves.toMatchObject({ status: 'taken', folderName: 'cli', reason: 'not-empty' })
+})
+
+it('reads a pasted clone command and a forge address without https, but never replaces a local folder', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-saved-clone-target-'))
+  roots.push(root)
+  mkdirSync(join(root, 'github.com/me/local'), { recursive: true })
+  mkdirSync(join(root, 'github.com/me/bare.git'))
+  const expected = {
+    'git clone https://github.com/stablyai/orca.git': 'https://github.com/stablyai/orca.git',
+    'git clone git@github.com:stablyai/orca.git': 'git@github.com:stablyai/orca.git',
+    'github.com/stablyai/orca': 'https://github.com/stablyai/orca',
+    'gitlab.com/group/sub/cli': 'https://gitlab.com/group/sub/cli',
+    'github.com/me/local': 'github.com/me/local',
+    'github.com/me/bare': 'github.com/me/bare',
+    'git clone --depth 1 https://github.com/stablyai/orca':
+      'git clone --depth 1 https://github.com/stablyai/orca',
+    'github.com.example.org/stablyai/orca': 'github.com.example.org/stablyai/orca'
+  }
+  const read = await Promise.all(
+    Object.keys(expected).map(async (pasted) => [pasted, await cloneUrlFromPaste(pasted, root)])
+  )
+  expect(Object.fromEntries(read)).toEqual(expected)
 })
 
 describe('reuseSavedCloneTarget', () => {

@@ -3,7 +3,7 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import type { AutomationsPageController } from './use-automations-page-controller'
 
-export const LazyAutomationsPageEditorDialogComponent = lazyWithPreload(() =>
+const LazyAutomationsPageEditorDialogComponent = lazyWithPreload(() =>
   loadAfterMonacoUiLocale(() => import('./AutomationsPageEditorDialog')).then((module) => ({
     default: module.AutomationsPageEditorDialog
   }))

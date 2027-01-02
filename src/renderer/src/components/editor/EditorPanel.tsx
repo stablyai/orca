@@ -27,7 +27,7 @@ import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
 import { useMarkdownPreviewShortcut } from './view-mode/useMarkdownPreviewShortcut'
 import { useUntitledFileRename } from './panel/untitled-rename/useUntitledFileRename'
-import { extractFrontMatter } from '../../../../shared/markdown/markdown-front-matter'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
 import {
   selectEditorPanelGitBranchEntries,
@@ -35,6 +35,7 @@ import {
 } from './loading/editor-panel-git-entry-selector'
 import { createEditorPanelDraftSelector } from './loading/editor-panel-draft-selector'
 import {
+  copyCurrentEditorMarkdown,
   createCurrentEditorArtifactRequest,
   editorArtifactContentType
 } from './panel/editor-artifact-upload'
@@ -149,6 +150,7 @@ function EditorPanelInner({
     renameDialogFile,
     renameError,
     requestRenameForFile,
+    clearRenameError,
     closeRenameDialog,
     handleRenameConfirm
   } = useUntitledFileRename({ openFiles, clearUntitled: appStoreActions.clearUntitled })
@@ -263,16 +265,28 @@ function EditorPanelInner({
     (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
   )
   const activeMarkdownDocumentStateFileId = markdownDocumentStateFileId ?? activeFile.id
+  const activeFileContent = fileContents[activeFile.id]
+  const loadedActiveFileContent =
+    activeFileContent && !activeFileContent.isBinary && !activeFileContent.loadError
+      ? activeFileContent.content
+      : null
   let activeDocumentContent: string | null = null
   if (activeFile.mode === 'markdown-preview') {
     activeDocumentContent =
-      editorDrafts[activeMarkdownDocumentStateFileId] ??
-      fileContents[activeFile.id]?.content ??
-      null
+      editorDrafts[activeMarkdownDocumentStateFileId] ?? loadedActiveFileContent
   } else if (activeFile.mode === 'edit') {
-    activeDocumentContent =
-      editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? null
+    activeDocumentContent = editorDrafts[activeFile.id] ?? loadedActiveFileContent
   }
+  const handleCopyMarkdown =
+    !model.isDiffSurface && model.isMarkdown && activeDocumentContent !== null
+      ? () => {
+          void copyCurrentEditorMarkdown(
+            activeFile,
+            activeMarkdownDocumentStateFileId,
+            activeDocumentContent
+          )
+        }
+      : undefined
   const canShowMarkdownFrontmatterToggle = Boolean(
     model.isMarkdown &&
     (activeFile.mode === 'markdown-preview' || model.mdViewMode !== 'source') &&
@@ -326,6 +340,7 @@ function EditorPanelInner({
             renameError={renameError}
             disableRenameBrowse={disableRenameBrowse}
             onCopyPath={() => void handleCopyPath()}
+            onCopyMarkdown={handleCopyMarkdown}
             onOpenDiffTargetFile={handleOpenDiffTargetFile}
             onOpenPreview={handleOpenPreview}
             onOpenMarkdownPreview={handleOpenMarkdownPreview}
@@ -364,6 +379,7 @@ function EditorPanelInner({
                 false
               )
             }
+            onClearRenameError={clearRenameError}
             onCloseRenameDialog={closeRenameDialog}
             onRenameConfirm={handleRenameConfirm}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}

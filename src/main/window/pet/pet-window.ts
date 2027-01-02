@@ -24,7 +24,7 @@ import {
 const MAX_CRASHES = 3
 const CRASH_WINDOW_MS = 60_000
 
-export type PetWindowOptions = {
+type PetWindowOptions = {
   readAnchor: () => PetWindowAnchor | null
   saveAnchor: (anchor: PetWindowAnchor) => void
   /** The page keeps failing; the caller should put the pet back inside Orca. */

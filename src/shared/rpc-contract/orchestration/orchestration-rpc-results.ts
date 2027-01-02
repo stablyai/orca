@@ -49,6 +49,9 @@ type OrchestrationTask = {
   status: string
   assignee_handle?: string | null
   dispatch_id?: string | null
+  /** Set only when the latest attempt failed; absent from older hosts. */
+  failed_attempt_status?: 'failed' | 'circuit_broken'
+  last_failure?: string | null
   spec_truncated?: boolean
   deps?: string
   parent_id?: string | null
@@ -141,7 +144,7 @@ export type OrchestrationRpcResults = {
   'orchestration.federationShow': FederationWorkerShowResult
   'orchestration.gateCreate': { gate: GateSummary }
   'orchestration.gateList': {
-    gates: (GateSummary & { question: string; options?: string })[]
+    gates: (GateSummary & { question: string; options?: string; resolution?: string | null })[]
     count: number
     runId?: string
   }

@@ -36,7 +36,7 @@ function isWellFormedLocaleId(value: string): boolean {
 
 // Locale IDs become filenames/i18next keys; a bounded BCP 47 subset excludes path syntax.
 // Intl rejects shape-valid, ill-formed tags (`en-US-US`) at install, not silently when formatting.
-export const pluginLocaleIdSchema = lazyZodSchema(() =>
+const pluginLocaleIdSchema = lazyZodSchema(() =>
   z
     .string()
     .min(2)

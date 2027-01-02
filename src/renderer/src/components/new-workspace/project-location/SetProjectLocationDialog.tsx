@@ -13,14 +13,16 @@ import {
   typedPathForHost,
   typedPathForHostOrRefuse
 } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { useTranslate } from '@/i18n/use-translate'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
+import { withTrailingSpaceKept } from '@/components/sidebar/host-path-browser/remote-file-browser-entry-actions'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption
 } from '@/lib/workspace/creation/project-host-setup-options'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RepoKind } from '../../../../../shared/repository/repo-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RepoKind } from '#shared/repository/repo-types'
 import { pickLocalProjectLocationFolder } from './pick-local-project-folder'
 import { CloneForm, ExistingFolderForm, LocationActionButton } from './SetProjectLocationForms'
 import { ExistingCheckoutSuggestionList } from './ExistingCheckoutSuggestionList'
@@ -69,6 +71,7 @@ export function SetProjectLocationDialog({
     >
       <DialogContent
         data-testid="set-project-location-dialog"
+        scrollable
         className="sm:max-w-lg"
         onInteractOutside={(event) => {
           // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
@@ -191,7 +194,7 @@ function SetProjectLocationDialogBody({
   }
 
   const submitExistingFolder = async (typed: string, kind: RepoKind): Promise<void> => {
-    if (!typed) {
+    if (!typed.trim()) {
       return
     }
     const path = typedPathForHostOrRefuse(typed, option.hostId)
@@ -203,7 +206,10 @@ function SetProjectLocationDialogBody({
       const result = await setupProjectExistingFolder({
         projectId: option.projectId,
         hostId: option.hostId,
-        path,
+        path: await withoutStrayTrailingSpaceOnHost(
+          remoteHost?.kind === 'runtime' ? remoteHost.environmentId : null,
+          path
+        ),
         kind,
         displayName: projectName
       })
@@ -247,7 +253,9 @@ function SetProjectLocationDialogBody({
         sshTargetId={remoteHost.kind === 'ssh' ? remoteHost.targetId : null}
         runtimeEnvironmentId={remoteHost.kind === 'runtime' ? remoteHost.environmentId : null}
         createParent={pathFields[browseField].value}
-        onParentChange={pathFields[browseField].set}
+        onParentChange={(path) =>
+          pathFields[browseField].set(browseField === 'clone' ? withTrailingSpaceKept(path) : path)
+        }
         onClose={() => setView(browseField)}
       />
     )
@@ -321,7 +329,7 @@ function SetProjectLocationDialogBody({
           onPathChange={setSetupPath}
           onKindChange={option.folderLink ? undefined : setSetupKind}
           onBrowse={() => openHostBrowser('existing')}
-          onSubmit={() => void submitExistingFolder(setupPath.trim(), setupKind)}
+          onSubmit={() => void submitExistingFolder(setupPath.trimStart(), setupKind)}
         />
       ) : null}
       {view === 'clone' ? (

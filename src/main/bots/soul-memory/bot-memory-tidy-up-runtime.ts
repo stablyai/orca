@@ -1,4 +1,5 @@
 // The runtime's one Tidy-up runner, ticked with Look around's on the automation scheduler.
+import { outsideActiveRpcCall } from '../../runtime/rpc/callers/active-call'
 import { open, readdir, readFile } from 'node:fs/promises'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { join } from 'node:path'
@@ -24,6 +25,8 @@ import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failur
 import {
   chatsSpokenInSince,
   ownerChatLines,
+  teamMemberItems,
+  tidyUpChatTitle,
   TIDY_UP_ARCHIVE,
   TIDY_UP_CHATS,
   TIDY_UP_MEMORY_FILES,
@@ -116,12 +119,15 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   }
   const store = runtime.parts.bots.lookAround
   const runner = new BotTidyUpRunner({
-    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    bots: () =>
+      runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.restingHere() : [],
     unsettled: runtime.parts.bots.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
+      const { shareRoles } = runtime.parts.bots.records
       const chats: TidyUpChat[] = []
+      let leftOut = false
       // Newest first, and no more than the prompt reads.
       for (const record of chatsSpokenInSince(botSessions(bot), since)) {
         if (chats.length === TIDY_UP_CHATS.max) {
@@ -131,10 +137,24 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
         if (isBotBackgroundRun(store, record)) {
           continue
         }
-        const lines = ownerChatLines(await reads.messagesSince(sessionId, since), since)
-        if (lines.some(({ by }) => by === 'owner')) {
-          chats.push({ title: record.conversationName ?? null, lines })
+        const journal = await reads.messagesSince(sessionId, since)
+        if (!journal) {
+          console.warn('[bots] tidy-up left out a chat too large to read', sessionId)
+          leftOut = true
+          continue
         }
+        const lines = ownerChatLines(
+          journal,
+          since,
+          teamMemberItems(journal, shareRoles, bot.id, since)
+        )
+        if (lines.some(({ by }) => by === 'owner')) {
+          chats.push({ title: tidyUpChatTitle(bot, record.conversationName, journal), lines })
+        }
+      }
+      // With nothing read the run fails, so its chats are read again instead of passed over.
+      if (leftOut && chats.length === 0) {
+        throw new Error('every new chat is too large to read')
       }
       return chats
     },
@@ -163,10 +183,12 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
       let turnedOff = false
-      const off = await runtime.parts.bots.records.update(bot.id, (current) => {
-        turnedOff = stillNeeded(current)
-        return turnedOff ? { tidyUp: { on: false } } : null
-      })
+      const off = await outsideActiveRpcCall(() =>
+        runtime.parts.bots.records.update(bot.id, (current) => {
+          turnedOff = stillNeeded(current)
+          return turnedOff ? { tidyUp: { on: false } } : null
+        })
+      )
       if (turnedOff) {
         writeInChat(
           off.chatSessionId ?? undefined,

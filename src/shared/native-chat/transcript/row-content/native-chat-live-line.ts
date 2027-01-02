@@ -22,6 +22,17 @@ export type NativeChatLiveLine = {
   startedAt?: number | null
   /** When its turn ended, on a line that only fades out: its clock stands. */
   endedAt?: number
+  /** No line, only the room a working turn keeps for one. */
+  space?: true
+}
+
+export const NATIVE_CHAT_LIVE_LINE_SPACE: NativeChatLiveLine = {
+  thinking: true,
+  stopping: false,
+  activityText: null,
+  waitingFor: null,
+  reasoning: null,
+  space: true
 }
 
 export function nativeChatLiveLine(input: {
@@ -34,6 +45,8 @@ export function nativeChatLiveLine(input: {
   waitingFor?: string | null
   delivering?: boolean
   startedAt?: number | null
+  /** Too early to draw the pause: the line keeps its room and its thoughts. */
+  space?: boolean
   /** The thoughts the line stands for; read only where it discloses them. */
   reasoning: () => NativeChatLiveReasoning | null
 }): NativeChatLiveLine | null {
@@ -50,6 +63,7 @@ export function nativeChatLiveLine(input: {
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
     ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    ...(input.space && !stopping && retry === null && !input.waitingFor ? { space: true } : {}),
     // What stops or holds up the turn stands alone, except as the headline of a thought still open.
     reasoning:
       !stopping && retry === null && (input.thinking || !input.activityText)

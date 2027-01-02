@@ -3,8 +3,8 @@ import * as z from 'zod'
 import {
   EXCHANGE_PAIRING_TICKET_METHOD,
   PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/pairing/ticket-exchange-capability'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+} from '#shared/remote-runtime/pairing/ticket-exchange-capability'
+import { errorMessage } from '#shared/errors/error-message'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import type { PairingCandidateClient } from './mobile-relay-physical-client'
 import type { MobileRelayPairingJournal } from './mobile-relay-pairing-journal'
@@ -12,7 +12,7 @@ import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
-export const pairingTicketExchange = bindDeferredRpcOperation(
+const pairingTicketExchange = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'pairing.exchange-ticket',
     method: EXCHANGE_PAIRING_TICKET_METHOD,

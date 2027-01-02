@@ -1,4 +1,4 @@
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type {
   StructuredAgentSessionAttachContext,
@@ -12,7 +12,7 @@ import { openConversationForWrite } from '../operations/structured-agent-session
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE } from '../../../runtime/terminal/stop/terminal-update-admission'
-import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Ordinary recovery observes the old death proof before reservation can replace it. */
 export async function prepareStructuredAgentSessionAttach(

@@ -4,7 +4,7 @@ import {
   isWslMoveCutoverFinished,
   parseWslMoveCutover,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import { assertOrcadMigrationManifestDigest } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
   createMigrationJournalDirectory,
@@ -19,7 +19,7 @@ import {
   wslMoveFinishedMoveOf,
   type WslMoveFinishedMove
 } from '../quiescence/wsl-move-moved-distro-check'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export class WslMoveJournalUnreadableError extends Error {
   constructor(detail: string) {

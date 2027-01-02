@@ -13,7 +13,7 @@ import {
 import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
 import { botItemAnswerWords } from '#shared/bots/items/bot-item-answer-lines'
 import { botItemEventId } from '#shared/bots/items/bot-items'
-import type { ConnectorItemAnswerDelivery } from '#shared/connector-item-ask-contract'
+import type { ConnectorItemAnswerDelivery } from '#shared/connectors/connector-item-ask-contract'
 import { eventViewOf } from './bot-items-rows'
 import { botItemQuestionPostId } from './bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'
@@ -55,11 +55,9 @@ function askerOf(overrides: Partial<ConnectorAsker> = {}): ConnectorAsker {
 function makeFixture(
   botId = 'b1',
   link: ExternalConversationLink = THREAD_LINK,
-  options: { withSlackOrigin?: boolean; slackIntentsEnabled?: boolean } = {}
+  options: { withSlackOrigin?: boolean } = {}
 ) {
-  const store = BotItemsStore.open(':memory:', {
-    slackIntentsEnabled: options.slackIntentsEnabled ?? true
-  })
+  const store = BotItemsStore.open(':memory:')
   stores.push(store)
   const slackOrigin =
     options.withSlackOrigin === false
@@ -119,7 +117,6 @@ function makeFixture(
     ]
   }
   const deps: BotItemAskPressDeps = {
-    enabled: true,
     linkOfChat: async (linkBotId, chatId) =>
       linkBotId === botId && chatId === 'chat-1' ? link : null,
     viewRows: async (uids) => store.viewRows(uids),

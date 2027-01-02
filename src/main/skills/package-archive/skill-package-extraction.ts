@@ -23,7 +23,7 @@ import {
 import { SKILL_INSTALL_CANCELLED_FAILURE } from '#shared/skills/installation/skill-install-failure'
 import { SkillInstallOperationError } from '../install/skill-install-operation-error'
 
-export type SkillPackageExtractionResult = {
+type SkillPackageExtractionResult = {
   manifest: SkillPackageManifestV1
   skillDirectory: string
   archiveSha256: string

@@ -12,8 +12,8 @@ import {
 } from './line-editor-ready-output-scanner'
 import { basename } from 'node:path'
 
-export const SHELL_PROMPT_PROBE_SETTLE_MS = 50
-export const MAX_SHELL_PROMPT_PROBES = 4
+const SHELL_PROMPT_PROBE_SETTLE_MS = 50
+const MAX_SHELL_PROMPT_PROBES = 4
 
 export type ShellPromptReadinessProbe = {
   notifyOutput(data: string): void

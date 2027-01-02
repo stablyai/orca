@@ -7,7 +7,8 @@ import {
 import { carriedFor, reattachedChildren, relayOf, track } from './provider-relay-attached-agents'
 import {
   KeptProviderRelayEndedError,
-  KeptProviderRelayUnreachableError
+  KeptProviderRelayUnreachableError,
+  noteKeptProviderRelayAttach
 } from './provider-relay-kept-rebind'
 import { relayedManagedProcess } from './relayed-managed-process'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
@@ -15,7 +16,7 @@ import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
 import type { RelayedProviderChild } from './relayed-provider-child'
 
-export type CreateRelayedChild = (
+type CreateRelayedChild = (
   channel: ProviderRelayChannel,
   relayId: string,
   pid: number,
@@ -41,12 +42,13 @@ export async function attachSharedProviderRelay(
     throw new KeptProviderRelayUnreachableError(launch.chatKey)
   }
   const child = createChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
+  noteKeptProviderRelayAttach(info.relayId)
   const settled = await child.start(info.ackedSeq).then(
     (attach) => ({ attach, notFound: false }),
-    (error: unknown) => ({
-      attach: null,
-      notFound: readProviderRelayErrorCode(error) === 'relay_not_found'
-    })
+    (error: unknown) => {
+      noteKeptProviderRelayAttach(info.relayId, error)
+      return { attach: null, notFound: readProviderRelayErrorCode(error) === 'relay_not_found' }
+    }
   )
   if (
     !settled.attach ||

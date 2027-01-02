@@ -101,7 +101,7 @@ export function isAntigravityHostAccountHome(home: AgentSessionAccountHome): boo
 
 /** What `agy acp` answered: serving sessions, a compatible server asking to sign in, a binary
  *  that can't serve Orca's chats, or no answer (hung or crashed). */
-export type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
+type AntigravityHostAcpAnswer = 'ready' | 'signedOut' | 'incompatible' | 'unanswered'
 // Keyed by the binary's identity so an upgrade or reinstall is checked again.
 type HostCheck = {
   invocationKey: string

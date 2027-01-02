@@ -71,7 +71,7 @@ function pruneObsoleteBotItemQueries(
   })
 }
 
-export type ActivityBotItemsOptions = {
+type ActivityBotItemsOptions = {
   /** Cap on uncleared bots whose item lists are read; bots matching `alwaysRead` still read too. */
   maxItemBots?: number
   alwaysRead?: (bot: ActivityBotRow) => boolean

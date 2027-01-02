@@ -10,7 +10,7 @@ import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-d
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
@@ -21,7 +21,7 @@ import {
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
-import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
+import { buildInlineReviewComments } from '@/components/diff-comments/github-review-diff-comments'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { PRFilesCombinedDiffBody } from './pr-files-combined-diff-body'
 import { getPRFilesCombinedDiffSignature } from './pr-files-combined-diff-signature'

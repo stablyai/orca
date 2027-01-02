@@ -1,14 +1,27 @@
 import type { ProfileLoadFindings } from '../loading-store/profile-loading/profile-load-findings'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleZone } from './automation-schedule-operations'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
+
+/** The moment when this computer's clock shows what a clock at UTC shows at `time`, also on the day it is
+ *  put forward or back. */
+function sameHourHere(time: number): number {
+  const at = new Date(time)
+  return new Date(
+    at.getUTCFullYear(),
+    at.getUTCMonth(),
+    at.getUTCDate(),
+    at.getUTCHours(),
+    at.getUTCMinutes()
+  ).getTime()
+}
 
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
@@ -20,7 +33,9 @@ const HOUR_MS = 60 * MINUTE_MS
 export function reseedOffZoneNextRuns(
   automations: readonly Automation[],
   authority: AutomationStorageAuthority,
-  now = Date.now()
+  now = Date.now(),
+  /** By automation, the offset from UTC in minutes of the clock it was saved on, where it is known. */
+  clocks: Readonly<Record<string, number>> = {}
 ): { automations: Automation[]; changed: boolean } {
   let changed = false
   const next = automations.map((automation) => {
@@ -41,13 +56,14 @@ export function reseedOffZoneNextRuns(
       if (occurrence === nextRunAt) {
         return automation
       }
-      // The saved slot on this clock: old zones from UTC-10 to UTC+13 all fit in this one day.
+      // The saved slot on this clock: unknown old zones from UTC-10 to UTC+13 all fit in this one day.
+      const savedOffset = clocks[automation.id] ?? 10 * 60
       const sameSlot =
         timezone === undefined
           ? nextAutomationOccurrenceAfter(
               rrule,
               dtstart,
-              nextRunAt - 10 * HOUR_MS + new Date(nextRunAt).getTimezoneOffset() * MINUTE_MS - 1
+              sameHourHere(nextRunAt - savedOffset * MINUTE_MS) - 1
             )
           : upcoming
       // With several runs a day the saved one can't be told apart: it keeps its time.

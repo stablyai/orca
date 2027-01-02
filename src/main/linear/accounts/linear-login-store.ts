@@ -14,6 +14,7 @@ import { ensureWorkspaceTokenDir, getWorkspaceLoginPath } from './linear-credent
 import {
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
+  saveLoginEnd,
   workspaceLoginFileCache
 } from './linear-workspace-registry'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
@@ -60,14 +61,27 @@ export async function saveWorkspaceLogin(
 /** The saved login, or null when there is none or it can't be read. */
 export async function readWorkspaceLogin(workspaceId: string): Promise<LinearLogin | null> {
   const raw = await workspaceLoginFileCache.read(workspaceId)
-  if (raw === null) {
-    return null
-  }
+  return raw === null ? null : parseLogin(raw)
+}
+
+function parseLogin(raw: string): LinearLogin | null {
   try {
     return ConnectLoginSchema.safeParse(JSON.parse(raw)).data ?? null
   } catch {
     return null
   }
+}
+
+export async function setWorkspaceLoginError(
+  workspaceId: string,
+  accessToken: string,
+  error: string | undefined
+): Promise<void> {
+  await workspaceLoginFileCache.setError(
+    workspaceId,
+    (raw) => parseLogin(raw)?.accessToken === accessToken,
+    error
+  )
 }
 
 export async function hasWorkspaceLogin(workspaceId: string): Promise<boolean> {
@@ -94,6 +108,12 @@ export async function clearWorkspaceLogin(
   })
 }
 
+/** The person unlinked Linear: unlike a login Linear ended, nothing of it is kept. */
+export async function disconnectLinearLogin(workspaceId: string): Promise<void> {
+  await clearWorkspaceLogin(workspaceId)
+  await saveLoginEnd(workspaceId, null)
+}
+
 /** Keeps the login Connect Linear handed over, for the workspace the person signed in to. */
 export async function keepConnectedLinearLogin(
   login: LinearLogin,
@@ -105,11 +125,10 @@ export async function keepConnectedLinearLogin(
   }
   await inWorkspaceRegistryOrder(async (upsert) => {
     await saveWorkspaceLogin(workspace.id, login)
-    if ((await getWorkspaceFile()).workspaces.some((entry) => entry.id === workspace.id)) {
-      return
-    }
+    const saved = (await getWorkspaceFile()).workspaces.find((entry) => entry.id === workspace.id)
+    // An entry already there still gets a new revision, so open Linear lists read again.
     await upsert(
-      {
+      saved ?? {
         id: workspace.id,
         organizationId: workspace.id,
         organizationName: workspace.name,
@@ -117,7 +136,7 @@ export async function keepConnectedLinearLogin(
         displayName: identity.handle,
         email: identity.email ?? null
       },
-      { keepActive: true }
+      { keepActive: true, loginName: identity.name }
     )
   })
 }

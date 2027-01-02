@@ -235,6 +235,15 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 
 /** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, isNativeChatDirectiveLine)
+}
+
+/** Keeps the visuals, for a place that draws pages but no webhook cards. */
+export function withoutNativeChatWebhookDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, (line) => parseNativeChatWebhookDirectiveLine(line) !== null)
+}
+
+function withoutDirectiveLines(text: string, drops: (line: string) => boolean): string {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text
   }
@@ -256,7 +265,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       kept.push(line)
       continue
     }
-    if (isNativeChatDirectiveLine(line)) {
+    if (drops(line)) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0
@@ -272,18 +281,36 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/\r$/, '')
 }
 
-/** Collect visual filenames referenced outside fenced code blocks in message text. */
-export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+/** The lines that name a visual, outside fenced code blocks. */
+export function nativeChatVisualDirectiveLines(text: string): string[] {
+  let fence: string | null = null
+  return text.split('\n').filter((line) => {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    return !step.code && parseNativeChatVisualDirectiveLine(line) !== null
+  })
+}
+
+/** Collect the visual filenames one message shows, least recently shown first. */
+export function collectNativeChatVisualFiles(
+  text: string,
+  out: Set<string>,
+  maxPerMessage = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const step = fenceStep(fence, line.replace(/\r$/, ''))
-    fence = step.fence
-    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+  let counted = 0
+  for (const line of nativeChatVisualDirectiveLines(text)) {
+    if (counted >= maxPerMessage) {
+      return
+    }
+    const parsed = parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
+      out.delete(parsed.file)
       out.add(parsed.file)
+      // Desktop doesn't count one nested in a list, so an indented line must not displace a shown one.
+      counted += line.startsWith(' ') ? 0 : 1
     }
   }
 }

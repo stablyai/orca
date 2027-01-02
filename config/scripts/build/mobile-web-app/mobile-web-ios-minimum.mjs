@@ -340,11 +340,7 @@ function calleeName(node) {
   return undefined
 }
 
-/**
- * Every feature in one built script that WebKit before `minimum` lacks: syntax that stops the chunk
- * parsing, regex features in literals and in the strings RegExp is built from, and static built-ins.
- */
-export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
+function parseBuiltScript(source, assetPath) {
   const sourceFile = ts.createSourceFile(
     assetPath,
     source,
@@ -358,6 +354,81 @@ export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
       `${assetPath} could not be parsed: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`
     )
   }
+  return sourceFile
+}
+
+/** A literal no parser accepts fails; a built pattern may only read oddly with its substitutions. */
+function literalRegexFeatures(node, assetPath) {
+  const end = node.text.lastIndexOf('/')
+  const pattern = node.text.slice(1, end)
+  const flags = node.text.slice(end + 1)
+  try {
+    return regexFeatures(pattern, flags)
+  } catch (error) {
+    throw new Error(
+      `${assetPath} has a regex no engine accepts: /${pattern}/${flags}: ${error.message}`
+    )
+  }
+}
+
+function constructedRegexFeatures({ text, flags }) {
+  // A pattern built at runtime still shows its flags.
+  if (text === undefined) {
+    return flagFeatures(flags)
+  }
+  try {
+    return regexFeatures(text, flags)
+  } catch {
+    return [...flagFeatures(flags), ...(LOOKBEHIND_IN_TEXT.test(text) ? ['regex lookbehind'] : [])]
+  }
+}
+
+/** The dated feature this node itself is, apart from regex literals and RegExp calls. */
+function featureOfNode(node) {
+  if (
+    (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
+    LOOKBEHIND_IN_TEXT.test(node.text)
+  ) {
+    // Patterns assembled from parts reach RegExp through variables, so any lookbehind text counts.
+    return 'regex lookbehind'
+  }
+  if (ts.isClassStaticBlockDeclaration(node)) {
+    return 'class static block'
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.InKeyword &&
+    ts.isPrivateIdentifier(node.left)
+  ) {
+    return 'private #name in object'
+  }
+  if (
+    (ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node)) &&
+    ts.isPrivateIdentifier(node.name)
+  ) {
+    return 'private method'
+  }
+  if (
+    (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) &&
+    ts.findAncestor(node.parent, isFunctionBoundary) === undefined
+  ) {
+    return 'top-level await'
+  }
+  if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
+    return 'using declaration'
+  }
+  if (ts.isCallExpression(node)) {
+    const name = calleeName(node)
+    return Object.hasOwn(IOS_FEATURE_SINCE, name) && !isFeatureTested(node, name) ? name : undefined
+  }
+  return undefined
+}
+
+/**
+ * Every feature in one built script that WebKit before `minimum` lacks: syntax that stops the chunk
+ * parsing, regex features in literals and in the strings RegExp is built from, and static built-ins.
+ */
+export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
   const found = []
   const report = (feature, node) => {
     const since = IOS_FEATURE_SINCE[feature]
@@ -365,22 +436,7 @@ export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
       found.push({ feature, since, text: node.getText().slice(0, 120) })
     }
   }
-  // A literal no parser accepts fails; a built pattern may only read oddly with its substitutions.
-  const reportRegex = (pattern, flags, node, literal) => {
-    let features
-    try {
-      features = regexFeatures(pattern, flags)
-    } catch (error) {
-      if (literal) {
-        throw new Error(
-          `${assetPath} has a regex no engine accepts: /${pattern}/${flags}: ${error.message}`
-        )
-      }
-      features = [
-        ...flagFeatures(flags),
-        ...(LOOKBEHIND_IN_TEXT.test(pattern) ? ['regex lookbehind'] : [])
-      ]
-    }
+  const reportAll = (features, node) => {
     for (const feature of features) {
       report(feature, node)
     }
@@ -392,8 +448,7 @@ export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
       return
     }
     if (ts.isRegularExpressionLiteral(node)) {
-      const end = node.text.lastIndexOf('/')
-      reportRegex(node.text.slice(1, end), node.text.slice(end + 1), node, true)
+      reportAll(literalRegexFeatures(node, assetPath), node)
     } else if (
       (ts.isNewExpression(node) || ts.isCallExpression(node)) &&
       calleeName(node) === 'RegExp'
@@ -402,50 +457,18 @@ export function findFeaturesPastIosMinimum(source, assetPath, minimum) {
       for (const part of pattern.parts) {
         readPatterns.add(part)
       }
-      // A probe may use what it tests for; a pattern built at runtime still shows its flags.
+      // A probe may use what it tests for.
       if (!isRegexProbe(node)) {
-        if (pattern.text === undefined) {
-          for (const feature of flagFeatures(pattern.flags)) {
-            report(feature, node)
-          }
-        } else {
-          reportRegex(pattern.text, pattern.flags, node, false)
-        }
+        reportAll(constructedRegexFeatures(pattern), node)
       }
-    } else if (
-      (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
-      LOOKBEHIND_IN_TEXT.test(node.text)
-    ) {
-      // Patterns assembled from parts reach RegExp through variables, so any lookbehind text counts.
-      report('regex lookbehind', node)
-    } else if (ts.isClassStaticBlockDeclaration(node)) {
-      report('class static block', node)
-    } else if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.InKeyword &&
-      ts.isPrivateIdentifier(node.left)
-    ) {
-      report('private #name in object', node)
-    } else if (
-      (ts.isMethodDeclaration(node) || ts.isGetAccessor(node) || ts.isSetAccessor(node)) &&
-      ts.isPrivateIdentifier(node.name)
-    ) {
-      report('private method', node)
-    } else if (
-      (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier)) &&
-      ts.findAncestor(node.parent, isFunctionBoundary) === undefined
-    ) {
-      report('top-level await', node)
-    } else if (ts.isVariableDeclarationList(node) && (node.flags & ts.NodeFlags.Using) !== 0) {
-      report('using declaration', node)
-    } else if (ts.isCallExpression(node)) {
-      const name = calleeName(node)
-      if (Object.hasOwn(IOS_FEATURE_SINCE, name) && !isFeatureTested(node, name)) {
-        report(name, node)
+    } else {
+      const feature = featureOfNode(node)
+      if (feature !== undefined) {
+        report(feature, node)
       }
     }
     ts.forEachChild(node, visit)
   }
-  visit(sourceFile)
+  visit(parseBuiltScript(source, assetPath))
   return found
 }

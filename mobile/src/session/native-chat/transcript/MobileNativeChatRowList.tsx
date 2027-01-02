@@ -7,12 +7,12 @@ import {
   type ReactElement
 } from 'react'
 import { FlatList, Platform } from 'react-native'
-import type { LegacyComposedGesture } from 'react-native-gesture-handler'
-import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
+import { MobileNativeChatLeaveTailContext } from './viewport/mobile-native-chat-leave-tail-context'
 import {
   createMobileNativeChatRowVisibilityStore,
+  MobileNativeChatRowOnScreenContext,
   MobileNativeChatRowVisibilityContext
 } from './viewport/mobile-native-chat-row-visibility'
 import {
@@ -44,6 +44,8 @@ type Props = Pick<
   | 'runs'
   | 'resolveRow'
   | 'layoutKey'
+  | 'turnEnds'
+  | 'onStepsLeft'
   | 'contentContainerStyle'
   | 'header'
   | 'footer'
@@ -56,7 +58,6 @@ type Props = Pick<
   rowKeys: MobileNativeChatRowKeys
   /** With a header, the row below it anchors the native list's visible content. */
   hasHeader: boolean
-  pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
 }
@@ -64,7 +65,9 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileNativeChatLeaveTailContext value={props.tail.onRowToggle}>
+        <MobileNativeChatRows {...props} />
+      </MobileNativeChatLeaveTailContext>
     </MobileNativeChatPromptCardStateContext>
   )
 }
@@ -73,6 +76,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
   const { tail, rowKeys, rows, renderItem, contentContainerStyle, onScroll, footer } = props
   const { header, emptyStateView } = props
   const [visibility] = useState(createMobileNativeChatRowVisibilityStore)
+  const [onScreen] = useState(createMobileNativeChatRowVisibilityStore)
   const listRef = useRef({ rows, keyOf: rowKeys.keyOf })
   useLayoutEffect(() => {
     listRef.current = { rows, keyOf: rowKeys.keyOf }
@@ -97,6 +101,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
           }
         }
       }
+      onScreen.setVisible(next)
       if (anchor && maxIndex >= minIndex) {
         const { rows: currentRows, keyOf } = listRef.current
         const matched = currentRows[anchor.index]
@@ -114,32 +119,33 @@ function MobileNativeChatRows(props: Props): ReactElement {
       }
       visibility.setVisible(next)
     },
-    [visibility]
+    [visibility, onScreen]
   )
   if (Platform.OS === 'web') {
     const { roots, runs, resolveRow, layoutKey, onNearTop, onUnderfilled, itemJump } = props
+    const { turnEnds, onStepsLeft } = props
     return (
-      <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
-        <MobileNativeChatPageList
-          {...tail.pageListProps}
-          {...{
-            rows,
-            rowKeys,
-            roots,
-            renderItem,
-            runs,
-            resolveRow,
-            contentContainerStyle,
-            layoutKey
-          }}
-          {...{ header, footer, emptyStateView, onScroll, onNearTop, onUnderfilled, itemJump }}
-        />
-      </MobileNativeChatPinchZoom>
+      <MobileNativeChatPageList
+        {...tail.pageListProps}
+        {...{
+          rows,
+          rowKeys,
+          roots,
+          renderItem,
+          runs,
+          resolveRow,
+          contentContainerStyle,
+          layoutKey,
+          turnEnds,
+          onStepsLeft
+        }}
+        {...{ header, footer, emptyStateView, onScroll, onNearTop, onUnderfilled, itemJump }}
+      />
     )
   }
   return (
     <MobileNativeChatRowVisibilityContext value={visibility}>
-      <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
+      <MobileNativeChatRowOnScreenContext value={onScreen}>
         <FlatList
           {...tail.listProps}
           data={rows}
@@ -168,7 +174,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
           ListFooterComponent={footer ?? undefined}
           ListEmptyComponent={emptyStateView ?? undefined}
         />
-      </MobileNativeChatPinchZoom>
+      </MobileNativeChatRowOnScreenContext>
     </MobileNativeChatRowVisibilityContext>
   )
 }

@@ -3,7 +3,7 @@ import { hasNativeChatPendingAttachment } from '@/store/native-chat/attachments/
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { NativeChatAttachmentFocusOptions } from '../uploads/native-chat-resolved-path-ownership'
 import {
   nativeChatAttachFailedNotice,
@@ -24,7 +24,7 @@ import {
   recordRemoteUploadOutcome,
   remoteUploadRefusalCategory
 } from '@/diagnostics/telemetry/remote-outcome-telemetry'
-import type { RemoteUploadFailureCategory } from '../../../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
+import type { RemoteUploadFailureCategory } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
   insertReferences?:

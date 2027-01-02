@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -460,6 +460,37 @@ describe('window list persistence and sequenced restore', () => {
     expect(readFileSync(file, 'utf-8')).toBe(`${initialDocument}\n`)
   })
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'keeps the saved windows when the list cannot be read at launch',
+    async () => {
+      const file = windowListFilePath(profileDir)
+      const window = { bounds: null, display: null }
+      const saved = JSON.stringify({
+        version: PERSISTED_WINDOW_LIST_VERSION,
+        windows: [
+          { ...window, windowKey: 'main', kind: 'main' },
+          { ...window, windowKey: 'proj-1', kind: 'project' }
+        ]
+      })
+      writeFileSync(file, saved, 'utf-8')
+      chmodSync(file, 0o000)
+      coordinator = new AppWindowListCoordinator({ saveDebounceMs: 0, firstPaintFallbackMs: 0 })
+      await coordinator.initialize(profileDir)
+      registerFakeWindow({ kind: 'main', restore: 'window-list' })
+      registerFakeWindow({ kind: 'project', restore: 'window-list', windowKey: 'proj-2' })
+
+      coordinator.freezeAndFlushForQuit()
+      chmodSync(file, 0o600)
+      expect(readFileSync(file, 'utf-8')).toBe(saved)
+
+      coordinator.resumeAfterQuitAborted()
+      await vi.waitFor(async () => {
+        const persisted = await new WindowListPersistence(file).read()
+        expect(persisted.map(({ windowKey }) => windowKey)).toEqual(['main', 'proj-2', 'proj-1'])
+      })
+    }
+  )
+
   it('preserves the window list across macOS update restarts where windows close before before-quit, and resumes after an abort', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({
@@ -503,6 +534,114 @@ describe('window list persistence and sequenced restore', () => {
     const persisted = await new WindowListPersistence(file).read()
     expect(persisted.map((entry) => entry.windowKey)).toEqual(['main', 'proj-update'])
     expect(persisted[1]?.payload).toEqual({ project: 'repo-update' })
+  })
+
+  it.each([
+    { moveSaved: false, expected: { x: 2020, y: 80, width: 1100, height: 750 } },
+    { moveSaved: true, expected: { x: 2100, y: 90, width: 1100, height: 750 } }
+  ])(
+    'keeps a window on the display it was maximized on (move saved: $moveSaved)',
+    async ({ moveSaved, expected }) => {
+      coordinator = new AppWindowListCoordinator({
+        saveDebounceMs: 10,
+        yieldAfterPaint: () => Promise.resolve(),
+        platform: 'darwin'
+      })
+      await coordinator.initialize(profileDir)
+      const createdBounds = { x: 100, y: 80, width: 1100, height: 750 }
+      const window = registerFakeWindow({
+        kind: 'workspace',
+        restore: 'window-list',
+        windowKey: 'ws-moved',
+        bounds: createdBounds
+      })
+
+      vi.useFakeTimers()
+      try {
+        window.bounds = { x: 2100, y: 90, width: 1100, height: 750 }
+        window.emit('move')
+        if (moveSaved) {
+          vi.advanceTimersByTime(10)
+        }
+        // A user zoom on macOS leaves getNormalBounds() at the creation frame.
+        window.maximized = true
+        window.getNormalBounds = () => ({ ...createdBounds })
+        window.bounds = { ...DISPLAY_SECONDARY.workArea }
+        window.emit('maximize')
+        coordinator.freezeAndFlushForQuit()
+      } finally {
+        vi.useRealTimers()
+      }
+
+      const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      const record = persisted.find((entry) => entry.windowKey === 'ws-moved')
+      expect(record?.bounds).toEqual(expected)
+      expect(record?.display?.id).toBe(2)
+      expect(record?.maximized).toBe(true)
+    }
+  )
+
+  it('follows an already maximized window across displays without shrinking it', async () => {
+    const small = { x: 1920, y: 0, width: 1024, height: 700 }
+    screenState.displays = [
+      DISPLAY_PRIMARY,
+      { id: 2, bounds: small, workArea: small, scaleFactor: 1 }
+    ]
+    coordinator = new AppWindowListCoordinator({ yieldAfterPaint: () => Promise.resolve() })
+    await coordinator.initialize(profileDir)
+    const created = { x: 100, y: 80, width: 1300, height: 760 }
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-followed',
+      bounds: created
+    })
+    window.maximized = true
+    window.emit('maximize')
+    const savedAfterMoveTo = async (bounds: typeof small): Promise<unknown> => {
+      window.bounds = { ...bounds }
+      window.emit('move')
+      coordinator?.freezeAndFlushForQuit()
+      coordinator?.resumeAfterQuitAborted()
+      const [record] = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      return { bounds: record?.bounds, display: record?.display?.id }
+    }
+
+    expect(await savedAfterMoveTo(small)).toEqual({ bounds: small, display: 2 })
+    const displays = screenState.displays
+    screenState.displays = [DISPLAY_PRIMARY]
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: small, display: 2 })
+    screenState.displays = displays
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: created, display: 1 })
+  })
+
+  it('reopens a window wider than its new display on that display', async () => {
+    const wide = { x: 0, y: 0, width: 3440, height: 1440 }
+    const small = { x: -1280, y: 0, width: 1280, height: 800 }
+    screenState.displays = [
+      { id: 1, bounds: wide, workArea: wide, scaleFactor: 1 },
+      { id: 2, bounds: small, workArea: small, scaleFactor: 2 }
+    ]
+    coordinator = new AppWindowListCoordinator({
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-wide',
+      bounds: { x: 100, y: 80, width: 2800, height: 900 }
+    })
+    window.maximized = true
+    window.bounds = { ...small }
+    window.emit('maximize')
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+    const [restored] = planWindowRestore(persisted, { platform: 'darwin' }).secondaries
+    expect(restored?.bounds).toEqual(small)
+    expect(restored?.display?.id).toBe(2)
   })
 
   it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {

@@ -32,7 +32,7 @@ function commitMessageModelsFromHostCatalog(
 }
 
 /** True when structured Claude sessions apply settings overrides that commit/PR generation omits. */
-export function hasStructuredClaudeEnvOverlay(
+function hasStructuredClaudeEnvOverlay(
   settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
 ): boolean {
   return Boolean(

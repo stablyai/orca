@@ -3,6 +3,11 @@ import { normalizeGitHubPRSuppressionUpdate } from '#shared/worktree/hosted-revi
 import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import {
+  hostedReviewClearUpdates,
+  savedHostedReviewOwner
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
+import { HOSTED_REVIEW_LINK_KEYS } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitPushTarget, Worktree } from '#shared/worktree/types'
@@ -11,7 +16,7 @@ import { hasChangedHostedReviewLinkUpdates } from './hosted-review-link-mutation
 import { getHostedReviewPushTargetLookup } from './hosted-review-push-target'
 
 /** The head branch of a pull request the user linked by number, as looked up for one checkout. */
-export type LinkedPullRequestTarget = {
+type LinkedPullRequestTarget = {
   prNumber: number
   /** The branch checked out when the lookup started. */
   branch: string
@@ -98,6 +103,16 @@ function pushTargetFields(
     return branch && !requested.pushTarget.localBranchName
       ? { pushTarget: { ...requested.pushTarget, localBranchName: branch } }
       : {}
+  }
+  const linksNewReview = HOSTED_REVIEW_LINK_KEYS.some(
+    (key) => requested[key] != null && requested[key] !== worktree[key]
+  )
+  // Beside the previous branch's target, the new link would be cleared as that branch's.
+  if (
+    linksNewReview &&
+    hostedReviewClearUpdates(savedHostedReviewOwner(worktree), worktree.branch, worktree) !== null
+  ) {
+    return { pushTarget: undefined }
   }
   const currentReview = getHostedReviewPushTargetLookup(worktree)
   const nextReview = getHostedReviewPushTargetLookup({ ...worktree, ...requested })

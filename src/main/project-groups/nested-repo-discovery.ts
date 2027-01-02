@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../shared/project/groups/project-group-types'
+} from '#shared/project/groups/project-group-types'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'

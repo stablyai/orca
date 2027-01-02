@@ -1,23 +1,47 @@
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import {
   BOT_GROUP_CONTEXT_MAX,
+  botGroupRemoteKey,
+  botGroupRoom,
   fitBotGroupContext,
+  type BotGroup,
   type BotGroupMessage,
+  type BotGroupRemoteMember,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { readMarkdownProse } from '../../../shared/markdown/blank-markdown'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliverTurn } from './bot-group-delivery'
 import { quotedWords } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
+import { deliverRemoteAsks } from './bot-group-remote'
+import { otherMemberNames } from './bot-group-remote-members'
+import { remoteHandOffAsk, type RemoteQuestion } from './bot-group-remote-question'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import type { BotGroupRemoteHandOffIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
 type GroupMemberReply = { full: string; text: string }
+
+/** Who wrote a reply that names members: a local bot by its id, a remote member by its key. */
+type Speaker = {
+  id: string
+  name: string
+  /** As room history names it, when that says more than `name`. */
+  quotedAs?: string
+  /** The turn, or remote answer, the reply ended. */
+  operationId: string
+  /** What the room row showing that reply answers to. */
+  shownAs: string
+}
+
+type HandOffs = { lines: BotGroupMessage[]; questions: Map<string, RemoteQuestion> }
 
 /** Wakes each member `reply` names, on a line of its own under the post `message` serves; mail
  *  turns (peer replies, worker reports) follow mentions too, and a person's Stop ends the chain. */
@@ -28,27 +52,26 @@ export async function handOffGroupMentions(
   reply: GroupMemberReply,
   isCurrent: () => boolean
 ): Promise<void> {
-  const { rootRequestId, rootSequence } = rootOf(message)
+  const { rootSequence } = rootOf(message)
   const { groupId, threadId } = message
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
     if (!isCurrent()) {
-      return []
+      return null
     }
     // A turn's hand-offs are reserved once; a replayed end finds them marked and wakes no one.
     const speaking = groups.store
       .message(message.id)
       ?.turns.find((candidate) => candidate.operationId === turn.operationId)
-    const root = groups.store.message(rootRequestId)
-    if (!speaking || speaking.handedOff || !root || !startsBotGroupRequest(root)) {
-      return []
+    if (!speaking || speaking.handedOff) {
+      return null
     }
-    const room = groups.store.room(groupId, threadId)
-    // A person's Stop after the post holds every member; the speaker must be the same member session.
-    const active = (botId: string, sessionId?: string) =>
-      room.members.some(
+    // The speaker must be the same member session, not stopped since the post.
+    const speakerActive = groups.store
+      .room(groupId, threadId)
+      .members.some(
         (member) =>
-          member.botId === botId &&
-          (sessionId === undefined || member.sessionId === sessionId) &&
+          member.botId === turn.botId &&
+          member.sessionId === turn.sessionId &&
           (member.stoppedThroughSequence ?? 0) < rootSequence
       )
     // A member this turn already mailed (a peer request, or its answer to the requester) wakes on
@@ -58,83 +81,265 @@ export async function handOffGroupMentions(
     if (speaking.answer !== undefined && requester) {
       mailed.add(requester.id)
     }
-    const bots = groups.runtime.parts.bots.records.list()
-    const speakerActive = active(turn.botId, turn.sessionId)
-    const { prose, linkData } = await readMarkdownProse(speakerActive ? reply.full : '')
-    const named = botGroupReplyMentions(prose, room, bots, turn.botId, linkData).filter(
-      ({ id }) => active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-    )
-    if (!isCurrent()) {
-      return []
-    }
-    const targets = named.map(({ id }) => id)
-    if (targets.length === 0) {
-      // Saved empty too: a replay after a named member resumes or joins still wakes no one.
-      markHandedOff(groups, message.id, turn.operationId, [])
-      return []
-    }
-    const { turns, contexts } = await reserveGroupTurns(
+    return reserveHandOffs(
       groups,
-      room,
-      threadId,
-      bots,
-      targets,
-      undefined,
+      message,
+      {
+        id: turn.botId,
+        name: turn.botName,
+        operationId: turn.operationId,
+        shownAs: turn.operationId
+      },
+      speakerActive ? reply : { full: '', text: '' },
+      mailed,
+      (targets) => markHandedOff(groups, message.id, turn.operationId, targets),
       isCurrent
     )
-    if (!isCurrent()) {
+  })
+  deliverHandOffs(groups, woken)
+}
+
+/** The same for a remote member's answer, kept in its outbox until its hand-offs commit. */
+export async function handOffRemoteAnswerMentions(
+  groups: BotGroupRuntime,
+  intent: BotGroupRemoteHandOffIntent,
+  isCurrent: () => boolean
+): Promise<void> {
+  const { groupId, messageId, requestId, mailId } = intent
+  const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
+    if (
+      !isCurrent() ||
+      groups.pendingHomes.has(groupId) ||
+      !groups.store.hasRemoteHandOff(mailId)
+    ) {
+      return null
+    }
+    const record = groups.db.botGroups.records.readBotGroupRecord(groupId)
+    if (record === 'unreadable') {
+      return null
+    }
+    if (record === 'missing') {
+      groups.store.deleteRemoteHandOff(mailId)
+      return null
+    }
+    const message = groups.store.message(messageId)
+    const ask = message?.remoteAsks?.find((candidate) => candidate.requestId === requestId)
+    if (!message || !ask || ask.reply?.kind !== 'answer') {
+      groups.store.deleteRemoteHandOff(mailId)
+      return null
+    }
+    const { threadId } = message
+    const id = botGroupRemoteKey(ask)
+    const room = botGroupRoom(record, threadId)
+    if (!remoteMemberActive(groups, room, threadId, id, rootOf(message))) {
+      groups.store.deleteRemoteHandOff(mailId)
+      return null
+    }
+    const answer = quietBotResultText(
+      groups.db.inbox.getMessageById(mailId)?.body ?? ask.reply.text
+    )
+    const done = { marked: false }
+    const result = await reserveHandOffs(
+      groups,
+      message,
+      {
+        id,
+        name: ask.name,
+        quotedAs: `${ask.name} (${ask.computer})`,
+        operationId: ask.requestId,
+        shownAs: message.id
+      },
+      { full: answer, text: sliceTailAtCodeUnitLimit(answer, 16_000) },
+      new Set(),
+      () => {
+        groups.store.deleteRemoteHandOff(mailId)
+        done.marked = true
+      },
+      isCurrent
+    )
+    if (!done.marked && isCurrent()) {
+      groups.store.deleteRemoteHandOff(mailId)
+    }
+    return result
+  })
+  deliverHandOffs(groups, woken)
+}
+
+/** Stop can't reach another computer, so a remote member counts as stopped once the whole room was,
+ *  or once a question it was asked for this request was stopped. */
+function remoteMemberActive(
+  groups: BotGroupRuntime,
+  room: BotGroup,
+  threadId: string | undefined,
+  key: string,
+  { rootRequestId, rootSequence }: ReturnType<typeof rootOf>
+): boolean {
+  return (
+    (room.remoteMembers ?? []).some((member) => botGroupRemoteKey(member) === key) &&
+    room.members.some((member) => (member.stoppedThroughSequence ?? 0) < rootSequence) &&
+    !linesSince(groups, room.id, threadId, rootSequence).some(
+      (line) =>
+        rootOf(line).rootRequestId === rootRequestId &&
+        line.remoteAsks?.some((ask) => ask.stopped && botGroupRemoteKey(ask) === key)
+    )
+  )
+}
+
+function linesSince(
+  groups: BotGroupRuntime,
+  groupId: string,
+  threadId: string | undefined,
+  sequence: number
+): BotGroupMessage[] {
+  const lines: BotGroupMessage[] = []
+  let before: number | undefined
+  do {
+    const page = groups.store.roomMessages(groupId, threadId, 40, before)
+    lines.push(...page)
+    before = page[0]?.sequence
+  } while (before !== undefined && before > sequence)
+  return lines
+}
+
+/** In the room's queue: a line for each member `reply` names that can take a turn now. */
+async function reserveHandOffs(
+  groups: BotGroupRuntime,
+  message: BotGroupMessage,
+  speaker: Speaker,
+  reply: GroupMemberReply,
+  skipped: ReadonlySet<string>,
+  /** Saved with the lines, and empty too: a replay after a named member resumes or joins still
+   *  wakes no one. */
+  mark: (targets: string[]) => void,
+  isCurrent: () => boolean
+): Promise<HandOffs | null> {
+  const { rootRequestId, rootSequence } = rootOf(message)
+  const { groupId, threadId } = message
+  const original = groups.store.message(rootRequestId)
+  if (!original || !startsBotGroupRequest(original)) {
+    return null
+  }
+  const room = groups.store.room(groupId, threadId)
+  const bots = groups.runtime.parts.bots.records.list()
+  const { prose, linkData } = await readMarkdownProse(reply.full)
+  const named = botGroupReplyMentions(prose, room, bots, speaker.id, linkData).filter(
+    ({ id }) =>
+      !skipped.has(id) &&
+      (room.members.some(
+        // A person's Stop after the post holds every member.
+        (member) => member.botId === id && (member.stoppedThroughSequence ?? 0) < rootSequence
+      )
+        ? bots.some((bot) => bot.id === id && !bot.paused)
+        : remoteMemberActive(groups, room, threadId, id, { rootRequestId, rootSequence }))
+  )
+  if (!isCurrent()) {
+    return null
+  }
+  const targets = named.map(({ id }) => id)
+  if (targets.length === 0) {
+    mark([])
+    return null
+  }
+  const { turns, contexts, history, completed } = await reserveGroupTurns(
+    groups,
+    room,
+    threadId,
+    bots,
+    targets,
+    undefined,
+    isCurrent
+  )
+  if (!isCurrent()) {
+    return null
+  }
+  const author = { kind: 'bot' as const, id: speaker.id, name: speaker.name }
+  // Each woken member sees the part of the reply that named it, however long the reply or late
+  // its history was taken.
+  const withReplyNaming = (id: string) => (context: string) =>
+    withNamingReply(
+      context,
+      { ...author, name: speaker.quotedAs ?? speaker.name },
+      reply,
+      named.find((member) => member.id === id)?.start ?? 0
+    )
+  for (const woken of turns) {
+    const context = contexts.get(woken.operationId)
+    if (context !== undefined) {
+      contexts.set(woken.operationId, withReplyNaming(woken.botId)(context))
+    }
+  }
+  const view = {
+    groupName: groups.store.get(groupId).name,
+    peerNames: (member: BotGroupRemoteMember) =>
+      otherMemberNames(room, bots, botGroupRemoteKey(member)),
+    history,
+    completed,
+    postOf: (id: string) => groups.store.message(id)
+  }
+  const questions = new Map<string, RemoteQuestion>()
+  const asks = (room.remoteMembers ?? []).flatMap((member) => {
+    const key = botGroupRemoteKey(member)
+    if (!targets.includes(key)) {
       return []
     }
-    // Each woken member sees the part of the reply that named it, however long the reply or late
-    // its history was taken.
-    for (const woken of turns) {
-      const start = named.find(({ id }) => id === woken.botId)?.start ?? 0
-      const context = contexts.get(woken.operationId)
-      if (context !== undefined) {
-        contexts.set(woken.operationId, withNamingReply(context, turn, reply, start))
-      }
-    }
-    const place = {
-      groupId,
-      ...(threadId ? { threadId } : {}),
-      ...rootOf(message),
-      serves: {
-        id: rootRequestId,
-        text: quotedWords(reply.full),
-        from: { id: turn.botId, name: turn.botName, operationId: turn.operationId }
-      }
-    }
-    const speaker = { kind: 'bot' as const, id: turn.botId, name: turn.botName }
-    const stored: BotGroupMessage[] = []
-    // The marker and each woken line with its owed delivery commit together.
-    groups.store.transaction(() => {
-      markHandedOff(groups, message.id, turn.operationId, targets)
-      for (const woken of turns) {
-        stored.push(
-          groups.store.append(
-            {
-              ...place,
-              id: `handoff:${turn.operationId}:${woken.botId}`,
-              author: speaker,
-              // Room history for the other members; the room line renders from `requester`.
-              text: `${turn.botName} asked ${woken.botName}`,
-              createdAt: Date.now(),
-              requester: { id: turn.botId, name: turn.botName },
-              parentOperationIds: [turn.operationId],
-              mentioned: true,
-              turns: [woken]
-            },
-            contexts
-          )
-        )
-      }
-    })
-    groups.changed(groupId)
-    return stored
+    const { ask, question } = remoteHandOffAsk(
+      member,
+      original,
+      speaker.name,
+      view,
+      withReplyNaming(key)
+    )
+    questions.set(ask.requestId, question)
+    return [ask]
   })
-  for (const line of woken) {
-    for (const wokenTurn of line.turns) {
-      void deliverTurn(groups, line, wokenTurn)
+  const line = (id: string, name: string) => ({
+    groupId,
+    ...(threadId ? { threadId } : {}),
+    rootRequestId,
+    rootSequence,
+    serves: {
+      id: rootRequestId,
+      text: quotedWords(reply.full),
+      from: { id: speaker.id, name: speaker.name, operationId: speaker.shownAs }
+    },
+    id: `handoff:${speaker.operationId}:${id}`,
+    author,
+    // Room history for the other members; the room line renders from `requester`.
+    text: `${speaker.name} asked ${name}`,
+    createdAt: Date.now(),
+    requester: { id: speaker.id, name: speaker.name },
+    parentOperationIds: [speaker.operationId],
+    mentioned: true as const
+  })
+  const lines: BotGroupMessage[] = []
+  // The marker and each woken line with its owed delivery commit together.
+  groups.store.transaction(() => {
+    mark(targets)
+    for (const woken of turns) {
+      lines.push(
+        groups.store.append({ ...line(woken.botId, woken.botName), turns: [woken] }, contexts)
+      )
+    }
+    for (const ask of asks) {
+      lines.push(
+        groups.store.append({
+          ...line(botGroupRemoteKey(ask), ask.name),
+          turns: [],
+          remoteAsks: [ask]
+        })
+      )
+    }
+  })
+  return { lines, questions }
+}
+
+function deliverHandOffs(groups: BotGroupRuntime, woken: HandOffs | null): void {
+  for (const line of woken?.lines ?? []) {
+    // Marks its ask in flight before any reader can see the line.
+    void deliverRemoteAsks(groups, line, woken?.questions ?? null)
+    groups.changed(line.groupId)
+    for (const turn of line.turns) {
+      void deliverTurn(groups, line, turn)
     }
   }
 }
@@ -216,12 +421,11 @@ const EXCERPT_AFTER = 3_000
  *  first to fit the rest. */
 function withNamingReply(
   context: string,
-  speaker: BotGroupTurn,
+  author: { kind: 'bot'; id: string; name: string },
   reply: GroupMemberReply,
   mentionAt: number
 ): string {
   const lines: unknown[] = JSON.parse(context)
-  const author = { kind: 'bot', id: speaker.botId, name: speaker.botName }
   const savedFrom = reply.full.length - reply.text.length
   const inSaved = mentionAt >= savedFrom
   const source = inSaved ? reply.text : reply.full
@@ -234,18 +438,34 @@ function withNamingReply(
     after = Math.floor(after / 2)
     text = excerpt(source, at, before, after)
   }
-  const index = lines.findIndex(
-    (line) =>
-      typeof line === 'object' &&
-      line !== null &&
-      'text' in line &&
-      line.text === text &&
-      'author' in line &&
-      JSON.stringify(line.author) === JSON.stringify(author)
+  const saidBySpeaker = (line: unknown, matches: (text: string) => boolean): boolean =>
+    typeof line === 'object' &&
+    line !== null &&
+    'text' in line &&
+    typeof line.text === 'string' &&
+    matches(line.text) &&
+    'author' in line &&
+    JSON.stringify(line.author) === JSON.stringify(author)
+  const index = lines.findIndex((line) => saidBySpeaker(line, (said) => said === text))
+  if (index !== -1) {
+    return fitBotGroupContext(lines, lines.length - index)
+  }
+  // Only the oldest line can be shortened; the kept line replaces it.
+  const others = saidBySpeaker(lines[0], (said) => isShortened(said, reply.text))
+    ? lines.slice(1)
+    : lines
+  return fitBotGroupContext([...others, { author, text }], 1)
+}
+
+/** Whether `text` is `full` with its middle cut out around an ellipsis. */
+function isShortened(text: string, full: string): boolean {
+  const cut = text.indexOf('…', Math.floor(text.length / 2) - 2)
+  return (
+    cut !== -1 &&
+    text.length < full.length &&
+    full.startsWith(text.slice(0, cut)) &&
+    full.endsWith(text.slice(cut + 1))
   )
-  return index === -1
-    ? fitBotGroupContext([...lines, { author, text }], 1)
-    : fitBotGroupContext(lines, lines.length - index)
 }
 
 /** `source` from `before` units ahead of `at` to `after` units past it, marked where cut. */

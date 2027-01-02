@@ -1,13 +1,13 @@
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
   expiresAgentModelListing,
   scopesListedModelsByWorkspace
-} from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
-import { mergeDiscoveredCatalogModels } from '../../../../../../../shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { CatalogModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { mergeDiscoveredCatalogModels } from '#shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
 import type {
   CancelNativeChatModelDiscovery,
   NativeChatModelDiscoveryCallbacks

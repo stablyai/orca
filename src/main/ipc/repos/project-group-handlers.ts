@@ -6,7 +6,10 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
-import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
+import {
+  ProjectGroupDelete,
+  ProjectGroupHooksCheck
+} from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
@@ -72,7 +75,7 @@ export function registerProjectGroupHandlers(
       readonly projects: {
         readonly projectGroups: Pick<
           RuntimeProjectGroupController,
-          'assertGroupHasNoLiveChildWorker'
+          'assertGroupHasNoLiveChildWorker' | 'assertGroupWorkspacesDeleted'
         >
       }
       readonly window: {
@@ -140,10 +143,13 @@ export function registerProjectGroupHandlers(
 
   ipc.handle('projectGroups:delete', (_event, rawArgs: unknown): boolean => {
     const args = parseProjectGroupIpcArgs(
-      ProjectGroupSelectorArgs,
+      ProjectGroupDelete,
       rawArgs,
       'invalid_project_group_delete_args'
     )
+    if (args.workspacesDeletedFirst) {
+      runtime.parts.projects.projectGroups.assertGroupWorkspacesDeleted(args.groupId)
+    }
     runtime.parts.projects.projectGroups.assertGroupHasNoLiveChildWorker(args.groupId)
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
