@@ -36982,6 +36982,7 @@
     "noMatches": "「{{query}}」に一致する言語はありません。",
     "managePacks": "プラグインで参照",
     "builtIn": "組み込み",
+    "officialPacks": "公式言語パック",
     "coverage": "{{percent}}% 翻訳済み",
     "installing": "インストール中…",
     "changing": "変更中…",

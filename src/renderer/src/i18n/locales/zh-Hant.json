@@ -37010,6 +37010,7 @@
     "noMatches": "沒有符合「{{query}}」的語言。",
     "managePacks": "在外掛中瀏覽",
     "builtIn": "內建",
+    "officialPacks": "官方語言套件",
     "coverage": "已翻譯 {{percent}}%",
     "installing": "正在安裝…",
     "changing": "正在變更…",
