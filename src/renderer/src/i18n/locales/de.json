@@ -38395,7 +38395,18 @@
     "linkCopied": "Link kopiert",
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
-    "refreshing": "Wird aktualisiert…"
+    "refreshing": "Wird aktualisiert…",
+    "couldNotLoadReviewers": "Prüfer konnten nicht geladen werden",
+    "couldNotUpdateReviewers": "Prüfer konnten nicht aktualisiert werden",
+    "editReviewers": "Prüfer bearbeiten",
+    "noReviewers": "Keine Prüfer",
+    "reviewRequested": "Review bei {{login}} angefordert",
+    "reviewerApproved": "{{login}} hat genehmigt",
+    "reviewerAskedChanges": "{{login}} hat Änderungen angefordert",
+    "reviewerCommented": "{{login}} hat kommentiert",
+    "reviewerDismissed": "Review von {{login}} verworfen",
+    "searchReviewers": "Prüfer suchen",
+    "someReviewersNotListed": "Einige Prüfer nicht aufgelistet"
   },
   "announcements": {
     "dismiss": "Ausblenden",

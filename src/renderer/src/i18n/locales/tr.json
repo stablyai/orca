@@ -38395,7 +38395,18 @@
     "linkCopied": "Bağlantı kopyalandı",
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
-    "refreshing": "Yenileniyor…"
+    "refreshing": "Yenileniyor…",
+    "couldNotLoadReviewers": "İnceleyenler yüklenemedi",
+    "couldNotUpdateReviewers": "İnceleyenler güncellenemedi",
+    "editReviewers": "İnceleyenleri düzenle",
+    "noReviewers": "İnceleyen yok",
+    "reviewRequested": "İnceleme istendi: {{login}}",
+    "reviewerApproved": "{{login}} onayladı",
+    "reviewerAskedChanges": "{{login}} değişiklik istedi",
+    "reviewerCommented": "{{login}} yorum yaptı",
+    "reviewerDismissed": "{{login}} tarafından yapılan inceleme geçersiz kılındı",
+    "searchReviewers": "İnceleyenleri ara",
+    "someReviewersNotListed": "Bazı inceleyenler listelenmedi"
   },
   "announcements": {
     "dismiss": "Kapat",

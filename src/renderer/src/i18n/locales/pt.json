@@ -39115,7 +39115,18 @@
     "linkCopied": "Link copiado",
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
-    "refreshing": "Atualizando…"
+    "refreshing": "Atualizando…",
+    "couldNotLoadReviewers": "Não foi possível carregar os revisores",
+    "couldNotUpdateReviewers": "Não foi possível atualizar os revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Nenhum revisor",
+    "reviewRequested": "Revisão solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprovou",
+    "reviewerAskedChanges": "{{login}} solicitou alterações",
+    "reviewerCommented": "{{login}} comentou",
+    "reviewerDismissed": "Revisão de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Alguns revisores não estão listados"
   },
   "announcements": {
     "dismiss": "Dispensar",

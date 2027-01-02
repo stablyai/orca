@@ -38372,7 +38372,18 @@
     "linkCopied": "링크를 복사했습니다",
     "notLinked": "이 {{review}}은 이 워크스페이스에 연결되어 있지 않습니다.",
     "openedAt": "{{date}}에 열림",
-    "refreshing": "새로고침 중…"
+    "refreshing": "새로고침 중…",
+    "couldNotLoadReviewers": "리뷰어를 불러오지 못했습니다",
+    "couldNotUpdateReviewers": "리뷰어를 업데이트하지 못했습니다",
+    "editReviewers": "리뷰어 편집",
+    "noReviewers": "리뷰어 없음",
+    "reviewRequested": "{{login}}님에게 리뷰 요청됨",
+    "reviewerApproved": "{{login}}님이 승인함",
+    "reviewerAskedChanges": "{{login}}님이 변경을 요청함",
+    "reviewerCommented": "{{login}}님이 댓글을 작성함",
+    "reviewerDismissed": "{{login}}님의 리뷰가 해제됨",
+    "searchReviewers": "리뷰어 검색",
+    "someReviewersNotListed": "일부 리뷰어가 목록에 표시되지 않음"
   },
   "announcements": {
     "dismiss": "닫기",

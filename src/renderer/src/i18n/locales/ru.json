@@ -39805,7 +39805,18 @@
     "linkCopied": "Ссылка скопирована",
     "notLinked": "Этот {{review}} не связан с этим рабочим пространством.",
     "openedAt": "Открыт: {{date}}",
-    "refreshing": "Обновление…"
+    "refreshing": "Обновление…",
+    "couldNotLoadReviewers": "Не удалось загрузить рецензентов",
+    "couldNotUpdateReviewers": "Не удалось обновить рецензентов",
+    "editReviewers": "Изменить рецензентов",
+    "noReviewers": "Нет рецензентов",
+    "reviewRequested": "Запрошена проверка у {{login}}",
+    "reviewerApproved": "{{login}}: одобрено",
+    "reviewerAskedChanges": "{{login}}: запрошены изменения",
+    "reviewerCommented": "{{login}}: оставлен комментарий",
+    "reviewerDismissed": "Проверка от {{login}} отозвана",
+    "searchReviewers": "Поиск рецензентов",
+    "someReviewersNotListed": "Показаны не все рецензенты"
   },
   "announcements": {
     "dismiss": "Скрыть",
