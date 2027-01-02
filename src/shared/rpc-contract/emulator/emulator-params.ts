@@ -47,6 +47,8 @@ export const TypeParams = lazyZodSchema(() =>
     paste: z.boolean().optional(),
     /** Fail instead of letting the text reach a process's arguments or the device's clipboard. */
     sensitive: z.boolean().optional(),
+    /** Tap the keys of the device's visible keyboard, or fail. */
+    onScreen: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()

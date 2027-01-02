@@ -81,12 +81,21 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Type any text (Android without a stream: US ASCII)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<text>' },
     usage:
-      'orca emulator type (<text> [--device <id>] | --text-stdin --device <udid|serial>) [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'text-stdin', 'device', 'emulator', 'worktree'],
+      'orca emulator type (<text> [--device <id>] | --text-stdin --device <udid|serial>) [--on-screen] [--worktree <selector>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'text',
+      'text-stdin',
+      'on-screen',
+      'device',
+      'emulator',
+      'worktree'
+    ],
     positionalArgs: ['text'],
     notes: [
       "Use --text-stdin for a password. Orca keeps the text out of process arguments, Orca's own output and logs, and the clipboard. Screenshots, `orca emulator ax` and live viewers still show whatever the field shows.",
       '--text-stdin needs the exact UDID or serial of a running device, takes US keyboard text only, and on Android needs a live stream. One trailing newline is dropped.',
+      '--on-screen (iOS simulators) taps the visible keyboard, so it stays open and nothing is pasted. iOS autocorrect applies as it does to a person typing.',
       'Success means the keys were sent, not that a field took them. Check with `orca emulator ax`.'
     ],
     examples: ['pass show test-app/login | orca emulator type --text-stdin --device <udid> --json']

@@ -73,6 +73,12 @@ export type EmulatorBackend = {
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
   // `sensitive` fails rather than use a clipboard or a process argument.
   type(deviceId: string, text: string, paste?: boolean, sensitive?: boolean): Promise<void>
+  /** Taps the keys of the visible keyboard. */
+  typeOnScreen?(
+    deviceId: string,
+    text: string,
+    options: { sensitive: boolean; axUrl?: string }
+  ): Promise<void>
   key(deviceId: string, key: EmulatorKeyName): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>

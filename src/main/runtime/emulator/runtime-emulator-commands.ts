@@ -82,6 +82,7 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     text: string
     paste?: boolean
     sensitive?: boolean
+    onScreen?: boolean
     device?: string
     emulator?: string
     worktree?: string
@@ -89,7 +90,9 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     const target = { device: params.device ?? params.emulator, worktreeId }
-    await bridge.type(params.text, target, params.paste === true, params.sensitive === true)
+    await (params.onScreen === true
+      ? bridge.typeOnScreen(params.text, target, params.sensitive === true)
+      : bridge.type(params.text, target, params.paste === true, params.sensitive === true))
     return RuntimeEmulatorCommands.OK
   }
 

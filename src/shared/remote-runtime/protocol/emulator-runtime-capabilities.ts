@@ -13,6 +13,8 @@ export const EMULATOR_TABS_CAPABILITY = 'emulator.tabs.v1' as const
 export const EMULATOR_KEY_CAPABILITY = 'emulator.key.v1' as const
 /** emulator.type honours sensitive; older servers drop it and put the text in a process's arguments. */
 export const EMULATOR_SENSITIVE_TEXT_CAPABILITY = 'emulator.sensitive-text.v1' as const
+/** emulator.type honours onScreen; older servers drop it and paste or press hardware keys. */
+export const EMULATOR_ON_SCREEN_TEXT_CAPABILITY = 'emulator.on-screen-text.v1' as const
 /** Every ax node has a 0..1 frame and emulator.tap honours axOrientation; older servers would tap the wrong spot. */
 export const EMULATOR_AX_FRAME_TAP_CAPABILITY = 'emulator.ax-frame-tap.v1' as const
 /** emulator.openUrl, emulator.screenshot, and the `shake` button. */
@@ -31,6 +33,7 @@ export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_TABS_CAPABILITY,
   EMULATOR_KEY_CAPABILITY,
   EMULATOR_SENSITIVE_TEXT_CAPABILITY,
+  EMULATOR_ON_SCREEN_TEXT_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,
   EMULATOR_DEVICE_ACTIONS_CAPABILITY,
   EMULATOR_KEYBOARD_CONTROLS_CAPABILITY,
