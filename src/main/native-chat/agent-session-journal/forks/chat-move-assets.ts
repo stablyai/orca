@@ -2,22 +2,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, open, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
-import { z } from 'zod'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
-import {
-  sanitizeAgentSessionAttachmentName,
-  AGENT_SESSION_ATTACHMENTS_DIR_NAME
-} from '#shared/agent-session/agent-session-attachments'
-import { isNativeChatVisualFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
-import { isLocalNativeChatVisualImagePath } from '#shared/native-chat/visuals/native-chat-visual-image-source'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readFileHandleBytes } from '../../../filesystem/local-file-io/local-regular-file-read'
-import {
-  agentSessionAttachmentStoreRoot,
-  isAgentSessionAttachmentUploadId
-} from '../../agent-session-attachments/agent-session-attachment-references'
+import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { writeContent } from '../../agent-session-attachments/agent-session-attachment-folder-ownership'
 import {
   nativeChatScratchFolderFor,
@@ -26,36 +15,13 @@ import {
 } from '../../conversation-files/native-chat-scratch-folder'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../conversation-files/native-chat-visual-file-read'
 import { copyNativeChatScratchFolder } from '../../conversation-files/native-chat-scratch-folder-copy'
+import { check, fits, readMoveManifest, type Entry } from './chat-move-manifest'
 import type { MovePaths, MoveReferences } from './chat-move-paths'
-
-const safeName = (name: string) => sanitizeAgentSessionAttachmentName(name) === name
-const Entry = lazyZodSchema(() =>
-  z.strictObject({
-    uploadId: z.string().refine(isAgentSessionAttachmentUploadId).optional(),
-    name: z.string(),
-    size: z.number().int().min(0).max(CHAT_MOVE_LIMIT)
-  })
-)
-type Entry = z.infer<typeof Entry>
-const Manifest = lazyZodSchema(() =>
-  z.strictObject({
-    root: z.string().endsWith(AGENT_SESSION_ATTACHMENTS_DIR_NAME),
-    windows: z.boolean(),
-    rowBytes: z.number().int().positive(),
-    entries: z.array(Entry)
-  })
-)
 
 export type IncomingAssets = {
   paths: MovePaths
   rowBytes: number
   files: { path: string; uploadId?: string; size: number }[]
-}
-
-function check(value: unknown): asserts value {
-  if (!value) {
-    throw new Error('chat_move_invalid_file')
-  }
 }
 
 async function directory(path: string) {
@@ -86,17 +52,6 @@ async function hashFile(path: string) {
     hash.update(chunk)
   }
   return hash.digest('hex')
-}
-
-/** What the other computer can store. The rest is left out, as a fork leaves out what it can't copy. */
-function fits(name: string, uploadId?: string) {
-  const parts = name.split('/')
-  return (
-    parts.every(safeName) &&
-    (uploadId
-      ? parts.length === 1
-      : isNativeChatVisualFileName(name) || isLocalNativeChatVisualImagePath(name))
-  )
 }
 
 /** Nothing there, or nothing this person may read. */
@@ -197,27 +152,10 @@ async function receive(
     )
     const size = (await readFileHandleBytes(input, end, 4)).readUInt32LE()
     check(size < end)
-    const { root, windows, rowBytes, entries } = Manifest.parse(
-      JSON.parse((await readFileHandleBytes(input, end - size, size)).toString())
-    )
+    const index = (await readFileHandleBytes(input, end - size, size)).toString()
+    const { root, windows, rowBytes, names, places } = readMoveManifest(index, end - size)
     const uploads = agentSessionAttachmentStoreRoot(state)
     const visuals = join(nativeChatScratchRootFor(state), nativeChatScratchFolderName(id))
-    const names = new Map<string, string[]>()
-    let offset = rowBytes
-    const places = entries.map((entry) => {
-      const { uploadId, name } = entry
-      check(fits(name, uploadId))
-      if (uploadId) {
-        names.set(uploadId, [...(names.get(uploadId) ?? []), name])
-      }
-      const at = offset
-      offset += entry.size
-      return { ...entry, offset: at }
-    })
-    check(offset === end - size)
-    for (const list of names.values()) {
-      list.sort((a, b) => b.length - a.length)
-    }
     // An agent may have changed its copy. The one here stays, for whoever else shows it.
     const ids = new Map<string, string>()
     for (const { uploadId, name, size, offset } of places) {
