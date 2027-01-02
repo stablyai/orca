@@ -94,227 +94,326 @@ export type InstallLockWait = {
   holderGone?: boolean
 }
 
+type AcquireInstallLockOptions = {
+  signal?: AbortSignal
+  lockName?: string
+  /** False for a lock whose directory is not a relay version dir, so no GC claim can name it. */
+  relayGcClaim?: boolean
+  /** False when a held lock is a fence whose age cannot prove its owner's work is finished. */
+  allowStaleTakeover?: boolean
+  waitTimeoutMs?: number
+  /** Atomic owner writes let holders prove continued ownership. */
+  owner?: InstallLockOwnerFile
+  /** Take a lock that already holds our token, until INSTALL_LOCK_STALE_MS: past it, a create
+   * frozen before its owner write could have put our token on a successor's lock. */
+  acceptOwn?: boolean
+  /** Proven-exited owner token permits early takeover. */
+  exitedOwner?: InstallLockExitedOwnerProof
+  /** Keep waiting until the held lock turns stale rather than timing out just before takeover. */
+  waitThroughStaleTakeover?: boolean
+  /** Reported at each stale recheck while another holder keeps the lock. */
+  onWait?: (wait: InstallLockWait) => void
+  /** POSIX: take over a flock-backed lock whose holder and fenced commands are all gone. */
+  probeExitedHolder?: boolean
+  /** When `waitTimeoutMs === 0`, wait once (~6 s) to confirm a holder the first probe saw gone. */
+  waitToConfirmExitedHolder?: boolean
+}
+
+/** One acquireInstallLock call: what it was asked, then what its passes have seen so far. */
+type InstallLockAttempt = {
+  readonly conn: RemoteInstallTransport
+  readonly remoteRelayDir: string
+  readonly host: RemoteHostPlatform
+  readonly options: AcquireInstallLockOptions
+  readonly lockDir: string
+  readonly relayGcClaim: boolean
+  /** Our owner file when this attempt may probe for a holder that exited. */
+  readonly probedOwner: InstallLockOwnerFile | undefined
+  readonly startedAt: number
+  deadline: number
+  /** Busy means a holder answered; a lock command that only ever failed reports its own error. */
+  sawHolder: boolean
+  lastCommandError: unknown
+  /** The last pass lost its lock to a cleanup claim, so a deadline now must not read as reusable. */
+  lostToGcClaim: boolean
+  lastStaleCheckAt: number
+  lastAbandonedRevision: number
+  lastWaitLogAt: number
+  lastHolderProbeAt: number
+  extendedForHolderConfirm: boolean
+  readonly holderTakeover: HolderTakeoverState
+  reportedHolderGone: boolean
+  /** Age as last read, so a probe-driven report can still count down to the stale takeover. */
+  lastAge: { ms: number; at: number } | null
+}
+
 /** Exclusive host-native creation preserves lock markers older Windows clients recognize. */
 export async function acquireInstallLock(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
   host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
-  options?: {
-    signal?: AbortSignal
-    lockName?: string
-    /** False for a lock whose directory is not a relay version dir, so no GC claim can name it. */
-    relayGcClaim?: boolean
-    /** False when a held lock is a fence whose age cannot prove its owner's work is finished. */
-    allowStaleTakeover?: boolean
-    waitTimeoutMs?: number
-    /** Atomic owner writes let holders prove continued ownership. */
-    owner?: InstallLockOwnerFile
-    /** Take a lock that already holds our token, until INSTALL_LOCK_STALE_MS: past it, a create
-     * frozen before its owner write could have put our token on a successor's lock. */
-    acceptOwn?: boolean
-    /** Proven-exited owner token permits early takeover. */
-    exitedOwner?: InstallLockExitedOwnerProof
-    /** Keep waiting until the held lock turns stale rather than timing out just before takeover. */
-    waitThroughStaleTakeover?: boolean
-    /** Reported at each stale recheck while another holder keeps the lock. */
-    onWait?: (wait: InstallLockWait) => void
-    /** POSIX: take over a flock-backed lock whose holder and fenced commands are all gone. */
-    probeExitedHolder?: boolean
-    /** When `waitTimeoutMs === 0`, wait once (~6 s) to confirm a holder the first probe saw gone. */
-    waitToConfirmExitedHolder?: boolean
-  }
+  options: AcquireInstallLockOptions = {}
 ): Promise<void> {
-  const lockDir = joinRemotePath(host, remoteRelayDir, options?.lockName ?? RELAY_INSTALL_LOCK_NAME)
-  const waitTimeoutMs = options?.waitTimeoutMs ?? INSTALL_LOCK_TIMEOUT_MS
+  const attempt = startInstallLockAttempt(conn, remoteRelayDir, host, options)
+  while (true) {
+    await waitOutGcClaim(attempt)
+    options.signal?.throwIfAborted()
+    await execHostCommand(conn, host, acquireInstallLockParentCommand(host, remoteRelayDir), {
+      signal: options.signal
+    })
+    if (
+      (await tryCreateLock(attempt)) ||
+      (await tryTakeOverGoneHolder(attempt)) ||
+      (await tryTakeOverStaleLock(attempt))
+    ) {
+      return
+    }
+    logStillWaiting(attempt)
+    throwIfOutOfTime(attempt)
+    await waitForInstallLockPoll(options.signal)
+  }
+}
+
+function startInstallLockAttempt(
+  conn: RemoteInstallTransport,
+  remoteRelayDir: string,
+  host: RemoteHostPlatform,
+  options: AcquireInstallLockOptions
+): InstallLockAttempt {
+  const waitTimeoutMs = options.waitTimeoutMs ?? INSTALL_LOCK_TIMEOUT_MS
   if (!Number.isSafeInteger(waitTimeoutMs) || waitTimeoutMs < 0) {
     throw new Error('Install lock wait timeout must be a non-negative integer.')
   }
-  const relayGcClaim = options?.relayGcClaim ?? true
-  const isClaimed = (): Promise<boolean> =>
-    relayGcClaim
-      ? isRelayGcClaimed(conn, remoteRelayDir, host, options?.signal)
-      : Promise.resolve(false)
-  // GC can claim between our probe and lock acquisition; recheck under the lock so one side backs off.
-  // The last pass lost its lock to a cleanup claim, so a deadline now must not read as reusable.
-  let lostToGcClaim = false
-  const keptAfterGcRecheck = async (): Promise<boolean> => {
-    if (!(await unlessUnconfirmed(isClaimed(), true)) && !options?.signal?.aborted) {
+  const startedAt = Date.now()
+  return {
+    conn,
+    remoteRelayDir,
+    host,
+    options,
+    lockDir: joinRemotePath(host, remoteRelayDir, options.lockName ?? RELAY_INSTALL_LOCK_NAME),
+    relayGcClaim: options.relayGcClaim ?? true,
+    probedOwner:
+      options.probeExitedHolder && !isWindowsRemoteHost(host) ? options.owner : undefined,
+    startedAt,
+    deadline: startedAt + waitTimeoutMs,
+    sawHolder: false,
+    lastCommandError: undefined,
+    lostToGcClaim: false,
+    lastStaleCheckAt: Number.NEGATIVE_INFINITY,
+    lastAbandonedRevision: options.exitedOwner?.abandonedRevision?.() ?? 0,
+    lastWaitLogAt: Number.NEGATIVE_INFINITY,
+    lastHolderProbeAt: Number.NEGATIVE_INFINITY,
+    extendedForHolderConfirm: false,
+    holderTakeover: { gone: null },
+    reportedHolderGone: false,
+    lastAge: null
+  }
+}
+
+/** Recovers crashed GC claims rather than polling them forever. */
+async function waitOutGcClaim(attempt: InstallLockAttempt): Promise<void> {
+  const { conn, remoteRelayDir, host, lockDir, options } = attempt
+  if (attempt.relayGcClaim) {
+    // Not bounded by this attempt's deadline: a held claim marks this slot being deleted, so
+    // even a zero-wait caller must not reuse it meanwhile. The claim wait has its own bound.
+    await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options.signal, {
+      busyError: () => installLockBusyError(lockDir, Date.now() - attempt.startedAt, true),
+      // A held claim can stall a once-instant reuse for minutes: report it like a busy lock.
+      onClaimed: (givesUpInMs) => options.onWait?.({ takeoverInMs: null, givesUpInMs })
+    })
+  }
+  attempt.lostToGcClaim = false
+}
+
+/** True once the lock is ours. */
+async function tryCreateLock(attempt: InstallLockAttempt): Promise<boolean> {
+  const { conn, host, lockDir, options } = attempt
+  try {
+    const createCommand = tryCreateInstallLockCommand(
+      host,
+      lockDir,
+      options.owner,
+      options.acceptOwn && Date.now() - attempt.startedAt < INSTALL_LOCK_STALE_MS
+    )
+    const result = await execHostCommand(conn, host, createCommand, { signal: options.signal })
+    if (result.trim().endsWith('OK') && (await keptAfterGcRecheck(attempt))) {
       return true
     }
-    lostToGcClaim = true
-    const release = options?.owner
-      ? removeOwnedInstallLockCommand(host, lockDir, options.owner)
-      : removeRemoteTreeCommand(host, lockDir)
-    await unlessUnconfirmed(execHostCommand(conn, host, release), '')
-    options?.signal?.throwIfAborted()
+    attempt.sawHolder = true
+  } catch (err) {
+    if (
+      isUnconfirmedSshCommandTermination(err) ||
+      isLocalInstallGateError(err) ||
+      (isSshCommandExitError(err) && err.exitCode === INSTALL_LOCK_UNWRITABLE_EXIT_CODE)
+    ) {
+      throw err
+    }
+    options.signal?.throwIfAborted()
+    // Retried until the bounded wait expires: one refused channel is not a verdict.
+    attempt.lastCommandError = err
+  }
+  return false
+}
+
+/** Takes over a flock-backed lock whose holder exited; true once the lock is ours. */
+async function tryTakeOverGoneHolder(attempt: InstallLockAttempt): Promise<boolean> {
+  const { conn, host, lockDir, options, probedOwner, holderTakeover } = attempt
+  if (!probedOwner || Date.now() - attempt.lastHolderProbeAt < INSTALL_LOCK_HOLDER_PROBE_MS) {
     return false
   }
+  attempt.lastHolderProbeAt = Date.now()
+  const steal = await tryTakeOverExitedHolder(
+    conn,
+    host,
+    lockDir,
+    probedOwner,
+    holderTakeover,
+    INSTALL_LOCK_STALE_SECONDS,
+    options.signal
+  )
+  if (steal && (await keptAfterSteal(attempt, stealReason(steal.trim())))) {
+    return true
+  }
+  if (
+    !attempt.extendedForHolderConfirm &&
+    options.waitToConfirmExitedHolder &&
+    options.waitTimeoutMs === 0 &&
+    holderTakeover.gone !== null
+  ) {
+    attempt.extendedForHolderConfirm = true
+    attempt.deadline = Math.max(attempt.deadline, Date.now() + INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS)
+  }
+  // After the first age report, every probe that flips the holder's state is reported at once.
+  if (
+    (holderTakeover.gone !== null) !== attempt.reportedHolderGone &&
+    Number.isFinite(attempt.lastStaleCheckAt) &&
+    needsWaitReport(options)
+  ) {
+    reportWait(attempt)
+  }
+  return false
+}
 
-  const start = Date.now()
-  let deadline = start + waitTimeoutMs
-  // Busy means a holder answered; a lock command that only ever failed reports its own error.
-  let sawHolder = false
-  let lastCommandError: unknown
-  let lastStaleCheckAt = Number.NEGATIVE_INFINITY
-  let lastAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
-  let lastWaitLogAt = Number.NEGATIVE_INFINITY
-  let lastHolderProbeAt = Number.NEGATIVE_INFINITY
-  let extendedForHolderConfirm = false
-  const holderTakeover: HolderTakeoverState = { gone: null }
-  const probedOwner =
-    options?.probeExitedHolder && !isWindowsRemoteHost(host) ? options.owner : undefined
-  let reportedHolderGone = false
-  // Age as last read, so a probe-driven report can still count down to the stale takeover.
-  let lastAge: { ms: number; at: number } | null = null
+/** Takes over a lock that is too old or whose owner provably exited; true once the lock is ours. */
+async function tryTakeOverStaleLock(attempt: InstallLockAttempt): Promise<boolean> {
+  const { conn, host, lockDir, options } = attempt
+  const abandonedRevision = options.exitedOwner?.abandonedRevision?.() ?? 0
+  // Recover stale locks immediately, then recheck as fresh locks age.
+  const due =
+    abandonedRevision !== attempt.lastAbandonedRevision ||
+    Date.now() - attempt.lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS
+  if (options.allowStaleTakeover === false || !due) {
+    return false
+  }
+  attempt.lastStaleCheckAt = Date.now()
+  attempt.lastAbandonedRevision = abandonedRevision
+  const exitedOwner = await exitedOwnerFor(lockDir, options)
+  const steal = await unlessUnconfirmed(
+    stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
+      owner: options.owner,
+      exitedOwner,
+      signal: options.signal
+    }),
+    'BUSY'
+  )
+  options.signal?.throwIfAborted()
+  if (steal.trim().endsWith('OK')) {
+    const reason = stealReason(steal.trim())
+    if (exitedOwner && reason === 'exited-owner') {
+      options.exitedOwner?.reclaimed(exitedOwner.token)
+    }
+    return keptAfterSteal(attempt, reason)
+  }
+  if (needsWaitReport(options)) {
+    const ageMs = await readInstallLockAgeMs(conn, lockDir, host, options.signal)
+    attempt.lastAge = ageMs === null ? null : { ms: ageMs, at: Date.now() }
+    reportWait(attempt)
+  }
+  return false
+}
+
+function keptAfterSteal(attempt: InstallLockAttempt, reason: string): Promise<boolean> {
+  console.warn(`[ssh] Stealing ${reason} install lock at ${attempt.lockDir}`)
+  return keptAfterGcRecheck(attempt)
+}
+
+/** GC can claim between our probe and lock acquisition; recheck under the lock so one side backs off. */
+async function keptAfterGcRecheck(attempt: InstallLockAttempt): Promise<boolean> {
+  const { conn, remoteRelayDir, host, lockDir, options } = attempt
+  const claimed =
+    attempt.relayGcClaim &&
+    (await unlessUnconfirmed(isRelayGcClaimed(conn, remoteRelayDir, host, options.signal), true))
+  if (!claimed && !options.signal?.aborted) {
+    return true
+  }
+  attempt.lostToGcClaim = true
+  const release = options.owner
+    ? removeOwnedInstallLockCommand(host, lockDir, options.owner)
+    : removeRemoteTreeCommand(host, lockDir)
+  await unlessUnconfirmed(execHostCommand(conn, host, release), '')
+  options.signal?.throwIfAborted()
+  return false
+}
+
+/** Waiting through a stale takeover needs the report too: it is what moves the deadline. */
+function needsWaitReport(options: AcquireInstallLockOptions): boolean {
+  return Boolean(options.onWait || options.waitThroughStaleTakeover)
+}
+
+/** Tells the caller how long the wait may last, and first extends the deadline where asked to. */
+function reportWait(attempt: InstallLockAttempt): void {
+  const { options } = attempt
+  attempt.reportedHolderGone = attempt.holderTakeover.gone !== null
+  const takeoverInMs = msUntilTakeover(attempt)
+  // Capped so a holder that keeps refreshing the lock cannot extend the wait forever.
+  const cap = attempt.startedAt + INSTALL_LOCK_STALE_MS + 2 * INSTALL_LOCK_STALE_RECHECK_MS
+  if (options.waitThroughStaleTakeover && takeoverInMs !== null) {
+    // Lock age, not this attempt, sets the takeover time; a relaunch waits only the rest.
+    attempt.deadline = Math.max(
+      attempt.deadline,
+      Math.min(Date.now() + takeoverInMs + INSTALL_LOCK_STALE_RECHECK_MS, cap)
+    )
+  }
+  const now = Date.now()
+  // Promise a takeover only if this attempt is still waiting when it comes due.
+  options.onWait?.({
+    takeoverInMs:
+      takeoverInMs !== null && now + takeoverInMs < attempt.deadline ? takeoverInMs : null,
+    givesUpInMs: Math.max(0, attempt.deadline - now),
+    ...(attempt.reportedHolderGone ? { holderGone: true } : {})
+  })
+}
+
+/** Null when the lock's age is unknown. */
+function msUntilTakeover({ holderTakeover, lastAge }: InstallLockAttempt): number | null {
   // A holder read gone means takeover in seconds, not at the lock's stale age.
-  const reportWait = (): void => {
-    reportedHolderGone = holderTakeover.gone !== null
-    const ageMs = lastAge === null ? null : lastAge.ms + (Date.now() - lastAge.at)
-    const takeoverInMs = reportedHolderGone
-      ? INSTALL_LOCK_HOLDER_PROBE_MS
-      : ageMs === null
-        ? null
-        : Math.max(0, INSTALL_LOCK_STALE_MS - ageMs)
-    // Capped so a holder that keeps refreshing the lock cannot extend the wait forever.
-    const cap = start + INSTALL_LOCK_STALE_MS + 2 * INSTALL_LOCK_STALE_RECHECK_MS
-    if (options?.waitThroughStaleTakeover && takeoverInMs !== null) {
-      // Lock age, not this attempt, sets the takeover time; a relaunch waits only the rest.
-      deadline = Math.max(
-        deadline,
-        Math.min(Date.now() + takeoverInMs + INSTALL_LOCK_STALE_RECHECK_MS, cap)
-      )
-    }
-    const now = Date.now()
-    // Promise a takeover only if this attempt is still waiting when it comes due.
-    options?.onWait?.({
-      takeoverInMs: takeoverInMs !== null && now + takeoverInMs < deadline ? takeoverInMs : null,
-      givesUpInMs: Math.max(0, deadline - now),
-      ...(reportedHolderGone ? { holderGone: true } : {})
-    })
+  if (holderTakeover.gone !== null) {
+    return INSTALL_LOCK_HOLDER_PROBE_MS
   }
-  while (true) {
-    // Recover crashed GC claims rather than polling them forever.
-    if (relayGcClaim) {
-      // Not bounded by this attempt's deadline: a held claim marks this slot being deleted, so
-      // even a zero-wait caller must not reuse it meanwhile. The claim wait has its own bound.
-      await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal, {
-        busyError: () => installLockBusyError(lockDir, Date.now() - start, true),
-        // A held claim can stall a once-instant reuse for minutes: report it like a busy lock.
-        onClaimed: (givesUpInMs) => options?.onWait?.({ takeoverInMs: null, givesUpInMs })
-      })
-    }
-    lostToGcClaim = false
-    options?.signal?.throwIfAborted()
-    await execHostCommand(conn, host, acquireInstallLockParentCommand(host, remoteRelayDir), {
-      signal: options?.signal
-    })
-    try {
-      const createCommand = tryCreateInstallLockCommand(
-        host,
-        lockDir,
-        options?.owner,
-        options?.acceptOwn && Date.now() - start < INSTALL_LOCK_STALE_MS
-      )
-      const result = await execHostCommand(conn, host, createCommand, {
-        signal: options?.signal
-      })
-      if (result.trim().endsWith('OK') && (await keptAfterGcRecheck())) {
-        return
-      }
-      sawHolder = true
-    } catch (err) {
-      if (
-        isUnconfirmedSshCommandTermination(err) ||
-        isLocalInstallGateError(err) ||
-        (isSshCommandExitError(err) && err.exitCode === INSTALL_LOCK_UNWRITABLE_EXIT_CODE)
-      ) {
-        throw err
-      }
-      options?.signal?.throwIfAborted()
-      // Retried until the bounded wait expires: one refused channel is not a verdict.
-      lastCommandError = err
-    }
-    if (probedOwner && Date.now() - lastHolderProbeAt >= INSTALL_LOCK_HOLDER_PROBE_MS) {
-      lastHolderProbeAt = Date.now()
-      const steal = await tryTakeOverExitedHolder(
-        conn,
-        host,
-        lockDir,
-        probedOwner,
-        holderTakeover,
-        INSTALL_LOCK_STALE_SECONDS,
-        options?.signal
-      )
-      if (steal) {
-        console.warn(`[ssh] Stealing ${stealReason(steal.trim())} install lock at ${lockDir}`)
-        if (await keptAfterGcRecheck()) {
-          return
-        }
-      }
-      if (
-        !extendedForHolderConfirm &&
-        options?.waitToConfirmExitedHolder &&
-        waitTimeoutMs === 0 &&
-        holderTakeover.gone !== null
-      ) {
-        extendedForHolderConfirm = true
-        deadline = Math.max(deadline, Date.now() + INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS)
-      }
-      // After the first age report, every probe that flips the holder's state is reported at once.
-      if (
-        (holderTakeover.gone !== null) !== reportedHolderGone &&
-        Number.isFinite(lastStaleCheckAt) &&
-        (options?.onWait || options?.waitThroughStaleTakeover)
-      ) {
-        reportWait()
-      }
-    }
-    const currentAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
-    if (
-      options?.allowStaleTakeover !== false &&
-      (currentAbandonedRevision !== lastAbandonedRevision ||
-        Date.now() - lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS)
-    ) {
-      lastStaleCheckAt = Date.now()
-      lastAbandonedRevision = currentAbandonedRevision
-      const exitedOwner = await exitedOwnerFor(lockDir, options)
-      // Recover stale locks immediately, then recheck as fresh locks age.
-      const steal = await unlessUnconfirmed(
-        stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
-          owner: options?.owner,
-          exitedOwner,
-          signal: options?.signal
-        }),
-        'BUSY'
-      )
-      options?.signal?.throwIfAborted()
-      if (steal.trim().endsWith('OK')) {
-        const reason = stealReason(steal.trim())
-        if (exitedOwner && reason === 'exited-owner') {
-          options?.exitedOwner?.reclaimed(exitedOwner.token)
-        }
-        console.warn(`[ssh] Stealing ${reason} install lock at ${lockDir}`)
-        if (await keptAfterGcRecheck()) {
-          return
-        }
-      } else if (options?.onWait || options?.waitThroughStaleTakeover) {
-        const ageMs = await readInstallLockAgeMs(conn, lockDir, host, options.signal)
-        lastAge = ageMs === null ? null : { ms: ageMs, at: Date.now() }
-        reportWait()
-      }
-    }
-    if (Date.now() - lastWaitLogAt >= INSTALL_LOCK_STALE_RECHECK_MS) {
-      lastWaitLogAt = Date.now()
-      console.info(`[ssh] Waiting for install lock at ${lockDir}`)
-    }
-    if (Date.now() >= deadline) {
-      if (!sawHolder && lastCommandError !== undefined) {
-        throw lastCommandError
-      }
-      throw installLockBusyError(lockDir, deadline - start, lostToGcClaim)
-    }
-    await waitForInstallLockPoll(options?.signal)
+  return lastAge === null
+    ? null
+    : Math.max(0, INSTALL_LOCK_STALE_MS - (lastAge.ms + (Date.now() - lastAge.at)))
+}
+
+function logStillWaiting(attempt: InstallLockAttempt): void {
+  if (Date.now() - attempt.lastWaitLogAt >= INSTALL_LOCK_STALE_RECHECK_MS) {
+    attempt.lastWaitLogAt = Date.now()
+    console.info(`[ssh] Waiting for install lock at ${attempt.lockDir}`)
   }
+}
+
+function throwIfOutOfTime(attempt: InstallLockAttempt): void {
+  if (Date.now() < attempt.deadline) {
+    return
+  }
+  if (!attempt.sawHolder && attempt.lastCommandError !== undefined) {
+    throw attempt.lastCommandError
+  }
+  throw installLockBusyError(
+    attempt.lockDir,
+    attempt.deadline - attempt.startedAt,
+    attempt.lostToGcClaim
+  )
 }
 
 function stealReason(result: string): string {
@@ -340,11 +439,11 @@ export type InstallLockExitedOwnerProof = {
 
 async function exitedOwnerFor(
   lockDir: string,
-  options: { owner?: InstallLockOwnerFile; exitedOwner?: InstallLockExitedOwnerProof } | undefined
+  options: AcquireInstallLockOptions
 ): Promise<InstallLockExitedOwner | undefined> {
-  const proof = options?.exitedOwner
-  const found = proof && options?.owner ? await proof.find(lockDir) : null
-  if (!proof || !options?.owner || found === null) {
+  const proof = options.exitedOwner
+  const found = proof && options.owner ? await proof.find(lockDir) : null
+  if (!proof || !options.owner || found === null) {
     return undefined
   }
   const match = typeof found === 'string' ? { token: found } : found

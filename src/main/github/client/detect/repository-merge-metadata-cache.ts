@@ -4,7 +4,7 @@ export const MERGE_QUEUE_CACHE_TTL_MS = 10 * 60 * 1000
 
 export const MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS = 60 * 1000
 
-export const MERGE_QUEUE_CACHE_MAX_ENTRIES = 256
+const MERGE_QUEUE_CACHE_MAX_ENTRIES = 256
 
 export type GitHubRepositoryMergeMetadata = {
   mergeQueueRequired: boolean | null

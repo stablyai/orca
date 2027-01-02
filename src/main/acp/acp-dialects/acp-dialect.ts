@@ -289,6 +289,10 @@ export type AcpDialect = AcpDialectBase & {
   /** Runs a new prompt before the next round it starts by itself, so messages need not wait for its
    *  own work to end. */
   takesPromptsBetweenRounds?: true
+  /** `tool` only waits for new input, which the agent takes from Orca once its prompt is cancelled.
+   *  Only for agents whose running prompt takes no further messages.
+   *  `ownRoundTools` set up rounds the agent starts by itself, which that cancel would stop. */
+  inputWait?: { tool: string; ownRoundTools: readonly string[] }
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */

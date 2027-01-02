@@ -37,7 +37,7 @@ const QUIET_DELAY_MS = 15_000
 const QUIET_JITTER_MS = 45_000
 const MINUTE_MS = 60_000
 /** The file appears some minutes after its release does. Past the last wait, the next app start tries again. */
-export const DAEMON_JIT_RETRY_DELAYS_MS = [10, 30, 90, 240].map((minutes) => minutes * MINUTE_MS)
+const DAEMON_JIT_RETRY_DELAYS_MS = [10, 30, 90, 240].map((minutes) => minutes * MINUTE_MS)
 /** A slow Mac's check may take minutes, so a repeated one stays clear of the user's start. */
 const REPEATED_CHECK_DELAY_MS = 10 * MINUTE_MS
 /** These would fail the same way after every download of the version. */

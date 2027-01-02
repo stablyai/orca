@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { QueuedCommandStop } from './structured-agent-session-sending-queued-cards'
 
 /** "Switches to <agent>", and why a card held by background tasks has not gone yet. */
@@ -25,11 +24,9 @@ export function QueuedMessageSwitchBadge({
         waitsForBackgroundTasks ? 'pl-4.5' : 'truncate'
       )}
     >
-      {isTuiAgent(agent) ? (
-        <span aria-hidden className="inline-flex shrink-0">
-          <AgentVariantIcon agent={agent} size={12} />
-        </span>
-      ) : null}
+      <span aria-hidden className="inline-flex shrink-0">
+        <AgentVariantIcon agent={agent} size={12} />
+      </span>
       <span className={waitsForBackgroundTasks ? 'break-words' : 'truncate'}>
         {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
           agent: structuredAgentLabel(agent)

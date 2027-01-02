@@ -1,4 +1,4 @@
-import type { ListedComputer } from '#shared/connector-computer-contract'
+import type { ListedComputer } from '#shared/connectors/connector-computer-contract'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { loadRemovedComputers } from '../../host-catalog/removed-computers'
 import { isScanRunning } from '../../pairing/running-scans'

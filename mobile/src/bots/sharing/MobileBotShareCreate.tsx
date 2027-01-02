@@ -3,6 +3,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { View } from 'react-native'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '#shared/bot-avatar'
+import { botSharePageTitle } from '#shared/bots/sharing/bot-share-pages'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '#shared/bot-types'
 import { freeBotName } from '#shared/bots/create/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
@@ -25,7 +26,6 @@ import { botShareErrorMessage } from './bot-share-copy'
 import { botShareMoved, type PhoneShareReview } from './bot-share-receive-operations'
 import { ReviewToolTicks } from './MobileBotShareReview'
 import { reviewAvatar } from './bot-share-review-avatar'
-import { shareListTitle } from './mobile-share-pages'
 
 type SharedBotPermission = 'ask' | 'full-access' | 'chats'
 
@@ -232,7 +232,7 @@ export function MobileBotShareCreate(props: {
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {review.bot.tools.length > 0 ? (
         <>
-          <SectionHeader title={shareListTitle('tools', t)} />
+          <SectionHeader title={botSharePageTitle({ kind: 'list', list: 'tools' }, t)} />
           <ReviewToolTicks
             review={review}
             toolIds={props.toolIds}

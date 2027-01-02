@@ -210,6 +210,7 @@ export const ghPullRequestsAndWorkItemsApi = {
     sourceContext?: TaskSourceContext | null
     prNumber: number
     headSha?: string
+    expectedHeadSha?: string
     failedOnly?: boolean
     prRepo?: GitHubOwnerRepo | null
   }): Promise<{ ok: true; count: number } | { ok: false; error: string }> =>

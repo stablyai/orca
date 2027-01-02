@@ -1,7 +1,7 @@
 import { Fragment, type ReactElement } from 'react'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
 import { MobileNativeChatAwaitingInputRow } from '../messages/MobileNativeChatAwaitingInputRow'
 import { MobileNativeChatLiveLine } from '../messages/MobileNativeChatLiveLine'
@@ -35,7 +35,7 @@ export function mobileNativeChatListFooter(args: {
     ) : shownLine ? (
       <MobileNativeChatLiveLine
         line={shownLine}
-        waitingOn={args.agent ? (tuiAgentDisplayName(args.agent) ?? args.agent) : null}
+        waitingOn={args.agent ? mobileTuiAgentLabel(args.agent) : null}
         onToggleReasoning={args.onToggleReasoning}
         fontScale={args.fontScale}
         gapAbove={args.gapAbove}
