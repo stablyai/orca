@@ -181,6 +181,8 @@ export type PersistedUIState = {
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number
   syncTaskStatusFromWorkspaceBoard?: boolean
+  /** When false, dragging a workspace or bot keeps the current sort instead of switching to Manual. */
+  switchToManualSortOnDrag?: boolean
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean
   /** One-shot repair flag for the exact default payload a short-lived build persisted in reverse workflow order. */

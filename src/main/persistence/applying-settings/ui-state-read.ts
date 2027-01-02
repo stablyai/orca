@@ -66,6 +66,7 @@ export function getPersistedUI(
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(state.ui?.sidebarThreadsPosition),
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
+    switchToManualSortOnDrag: state.ui?.switchToManualSortOnDrag !== false,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),
     statusBarUsageMode: normalizeStatusBarUsageMode(state.ui?.statusBarUsageMode),
     usageMachine: normalizeUsageMachine(state.ui?.usageMachine),

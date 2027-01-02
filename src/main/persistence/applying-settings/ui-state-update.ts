@@ -188,6 +188,10 @@ export function updatePersistedUI(
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
         : operations.state.ui?.syncTaskStatusFromWorkspaceBoard === true,
+    switchToManualSortOnDrag:
+      sanitizedUpdates.switchToManualSortOnDrag !== undefined
+        ? sanitizedUpdates.switchToManualSortOnDrag !== false
+        : operations.state.ui?.switchToManualSortOnDrag !== false,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       sanitizedUpdates.usagePercentageDisplay ?? operations.state.ui?.usagePercentageDisplay
     ),

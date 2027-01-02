@@ -221,13 +221,15 @@ export function shouldShowWorkspaceBoardDropIndicator(
   status: WorkspaceStatus,
   draggedCopies?: DraggedWorktreeCopies
 ): boolean {
-  const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
+  const state = useAppStore.getState()
+  const rowsFor = dropWriteRows(state, draggedCopies)
   return shouldWriteManualOrderForGroupDrop({
     sortBy,
     sourceGroupKeys: worktreeIds.flatMap((worktreeId) =>
       rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, workspaceStatuses))
     ),
-    targetGroupKey: status
+    targetGroupKey: status,
+    switchToManualSortOnDrag: state.switchToManualSortOnDrag
   })
 }
 

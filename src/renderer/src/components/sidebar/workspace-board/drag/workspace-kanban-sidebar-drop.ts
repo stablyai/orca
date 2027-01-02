@@ -221,7 +221,8 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   const writeManualOrder = shouldWriteManualOrderForGroupDrop({
     sortBy: args.sortBy,
     sourceGroupKeys,
-    targetGroupKey: args.status
+    targetGroupKey: args.status,
+    switchToManualSortOnDrag: useAppStore.getState().switchToManualSortOnDrag
   })
   const order = writeManualOrder
     ? buildManualOrderUpdatesForGroupDrop({

@@ -2,6 +2,7 @@ import type { JSX, ReactNode } from 'react'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -22,7 +23,8 @@ export function OptionChoiceSubmenu<Id extends string>({
   choices,
   value,
   onChange,
-  preserveWorkspaceBoardOpen = false
+  preserveWorkspaceBoardOpen = false,
+  footer
 }: {
   icon?: ReactNode
   label: string
@@ -30,6 +32,7 @@ export function OptionChoiceSubmenu<Id extends string>({
   value: Id
   onChange: (next: Id) => void
   preserveWorkspaceBoardOpen?: boolean
+  footer?: ReactNode
 }): JSX.Element {
   const valueLabel = choices.find((choice) => choice.id === value)?.label ?? label
   return (
@@ -78,6 +81,12 @@ export function OptionChoiceSubmenu<Id extends string>({
             )
           })}
         </DropdownMenuRadioGroup>
+        {footer ? (
+          <>
+            <DropdownMenuSeparator />
+            {footer}
+          </>
+        ) : null}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )

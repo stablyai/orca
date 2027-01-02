@@ -15,6 +15,7 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -160,7 +161,8 @@ function GroupByOptionItem(): JSX.Element {
 function SortByOptionItem({ icon, preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
   const t = useTranslate()
   const sortBy = useAppStoreKey('sortBy')
-  const { setSortBy } = appStoreActions
+  const switchToManualSortOnDrag = useAppStoreKey('switchToManualSortOnDrag')
+  const { setSortBy, setSwitchToManualSortOnDrag } = appStoreActions
   return (
     <OptionChoiceSubmenu
       icon={icon}
@@ -169,6 +171,18 @@ function SortByOptionItem({ icon, preserveWorkspaceBoardOpen }: OptionItemProps)
       value={sortBy}
       onChange={setSortBy}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+      footer={
+        <DropdownMenuCheckboxItem
+          checked={switchToManualSortOnDrag}
+          onCheckedChange={(checked) => setSwitchToManualSortOnDrag(checked === true)}
+          onSelect={(e) => e.preventDefault()}
+        >
+          {t(
+            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.switchToManualOnDrag',
+            'Switch to Manual on drag'
+          )}
+        </DropdownMenuCheckboxItem>
+      }
     />
   )
 }

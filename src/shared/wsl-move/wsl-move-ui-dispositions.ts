@@ -156,6 +156,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'sidebarProjectsFirst',
   'sidebarThreadsPosition',
   'syncTaskStatusFromWorkspaceBoard',
+  'switchToManualSortOnDrag',
   'statusBarItems',
   'statusBarVisible',
   'usagePercentageDisplay',
