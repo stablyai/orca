@@ -16,7 +16,7 @@ export type CsvGridInteraction = {
   focusVersion: number
   ownerId: string
   editing: { position: CsvCellPosition; value: string } | null
-  inputRef: (node: HTMLTextAreaElement | null) => void
+  attachInput: (node: HTMLTextAreaElement | null) => void
   select: (row: number, column: number, extend: boolean) => boolean
   edit: (row: number, column: number) => void
   change: (value: string) => void

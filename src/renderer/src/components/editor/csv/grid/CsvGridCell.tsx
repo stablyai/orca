@@ -80,6 +80,7 @@ const CsvGridCell = memo(function CsvGridCell({
 }): React.JSX.Element {
   const t = useTranslate()
   const header = headerWidth !== undefined
+  const attachInput = editor?.attachInput
   return (
     <div
       id={id}
@@ -105,7 +106,7 @@ const CsvGridCell = memo(function CsvGridCell({
     >
       {editor?.editing ? (
         <Textarea
-          ref={editor.inputRef}
+          ref={attachInput}
           variant="cell"
           rows={1}
           aria-label={t('csv.editCell', 'Edit row {{row}}, column {{column}}', {

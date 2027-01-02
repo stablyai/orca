@@ -89,7 +89,7 @@ export function useCsvTableEditor({
     }
   }
   const openInput = useRef<HTMLTextAreaElement | null>(null)
-  const inputRef = useCallback((node: HTMLTextAreaElement | null): void => {
+  const attachInput = useCallback((node: HTMLTextAreaElement | null): void => {
     if (!node) {
       return
     }
@@ -280,7 +280,7 @@ export function useCsvTableEditor({
         editing: editing && { value: editing.value, position: cellPosition(editing) },
         focusVersion,
         ownerId,
-        inputRef,
+        attachInput,
         select,
         edit,
         change: (value) => {
