@@ -186,7 +186,15 @@ export function MobileBotAgentPage(props: {
           onBack={props.onBack}
         />
         {props.banner}
-        <SettingsSection title={t('bots.settings.agent', 'Agent')} first radioGroup>
+        <SettingsSection
+          title={t('bots.settings.agent', 'Agent')}
+          first
+          radioGroup
+          footer={t(
+            'bots.settings.workerModelDefaults',
+            'New local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Retries with the same agent can reuse the prior dispatch’s model and effort when neither is specified. Otherwise, unspecified values use the worker’s agent and computer defaults. Change these defaults in desktop Settings → Agents.'
+          )}
+        >
           {agents.map((agent) => (
             <CheckRow
               key={agent}

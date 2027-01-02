@@ -53,6 +53,10 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const offline = useBotHostOffline(bot.hostId)
+  const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
+  const agentsLabel = t('settings.chat.permissionsAgentsLink', 'Settings → Agents')
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
@@ -95,6 +99,26 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           browseOnTab
           onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
         />
+        <p className="text-xs leading-4 text-muted-foreground">
+          {renderWithLink(
+            t(
+              'settings.bots.workerModelDefaults',
+              'New local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Retries with the same agent can reuse the prior dispatch’s model and effort when neither is specified. Otherwise, unspecified values use the worker’s agent and computer defaults. Change defaults for this bot’s computer in {{link}}.',
+              { link: LINK_SLOT }
+            ),
+            controlsOff || offline ? (
+              <span>{agentsLabel}</span>
+            ) : (
+              <button
+                type="button"
+                onClick={openAgents}
+                className="text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
+              >
+                {agentsLabel}
+              </button>
+            )
+          )}
+        </p>
       </div>
     </SettingsInsetGroup>
   )

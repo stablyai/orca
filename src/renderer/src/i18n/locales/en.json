@@ -2588,6 +2588,7 @@
       "pictureCurrent": "Current picture",
       "agent": "Agent",
       "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",
+      "workerModelDefaults": "New local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Retries with the same agent can reuse the prior dispatch’s model and effort when neither is specified. Otherwise, unspecified values use the worker’s agent and computer defaults. Change defaults for this bot’s computer in {{link}}.",
       "permissions": "Permissions",
       "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",
