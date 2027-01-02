@@ -79,11 +79,14 @@ export async function beginSubmissionHandover(
     return null
   }
   if (body.command) {
-    captureCompactionBaseline(ctx, clientMessageId, body.command.name)
+    const { name } = body.command
     await whileStructuredAgentSessionHandingOver(
       ctx.journal,
       clientMessageId,
-      async () => handOverStructuredAgentSessionCommand(ctx, submission, body),
+      async () =>
+        handOverStructuredAgentSessionCommand(ctx, submission, body, () =>
+          captureCompactionBaseline(ctx, clientMessageId, name)
+        ),
       ctx.workChanged
     )
     return null

@@ -202,8 +202,10 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
-  return {
-    captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
+  // A compaction's snapshot is detached and unabortable, so deleting its chat waits for it.
+  const capturing = new Map<string, Promise<unknown>>()
+  const captureTurnBaseline: StructuredAgentSessionRewindCheckpoints['captureTurnBaseline'] =
+    async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
       const shouldCapture =
@@ -248,6 +250,15 @@ export function createStructuredAgentSessionRewindCheckpoints(
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
       })
+    }
+
+  return {
+    captureTurnBaseline: (sessionId, ...rest) => {
+      const run = captureTurnBaseline(sessionId, ...rest)
+      const all = Promise.allSettled([capturing.get(sessionId), run])
+      capturing.set(sessionId, all)
+      void all.then(() => capturing.get(sessionId) === all && capturing.delete(sessionId))
+      return run
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({
@@ -294,7 +305,10 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
       }
     },
-    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId),
+    deleteSessionCheckpoints: async (sessionId) => {
+      await capturing.get(sessionId)
+      await getService().deleteSessionCheckpoints(sessionId)
+    },
     stopIndexPasses: async (sessionIds) => service?.stopIndexPasses(sessionIds),
     dispose: () => service?.dispose()
   }
