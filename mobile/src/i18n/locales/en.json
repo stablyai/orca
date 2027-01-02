@@ -96,8 +96,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch to resize text in chat.",
+      "footer": "Text size is also in each chat’s menu.",
       "size": "Text size",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "sizeReset": "Reset",
+      "sizeEverywhere": "Applies to all your chats.",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -3849,7 +3853,10 @@
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
-      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+      "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -3919,8 +3926,8 @@
       "botPaused": "This bot is paused.",
       "queueTooLarge": "Too much text is waiting in the queue.",
       "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
-      "messageTooLarge": "It is over the 256 KB limit for one message.",
-      "shortenMessage": "Shorten or split it, then send it again.",
+      "messageTooLarge": "Message too long.",
+      "shortenMessage": "Shorten or split it.",
       "optionRejected": "The agent didn't accept this setting.",
       "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
       "pickUnavailable": "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
@@ -3938,7 +3945,8 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "promptAnswerInvalid": "This answer isn't valid."
     },
     "workerAutoClose": {
       "changeFailed": "Couldn't change auto-close. Try again.",
@@ -4688,7 +4696,11 @@
       "switchAccount": "Switch account",
       "accounts": "Accounts",
       "accountUnavailable": "This chat cannot move to another account. Hand it off to another agent instead.",
-      "metaReset": "Reset",
+      "sessionHasReset": "{{agent}}'s session limit has reset",
+      "weeklyHasReset": "{{agent}}'s weekly limit has reset",
+      "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
+      "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
@@ -5018,7 +5030,9 @@
     },
     "selectionQuote": {
       "action": "Quote",
-      "hint": "Adds the selected text to your message as a quote"
+      "hint": "Adds the selected text to your message as a quote",
+      "reply": "Reply",
+      "replyHint": "Quotes the selected text in your message and opens the keyboard"
     },
     "botCards": {
       "request": {
@@ -7106,7 +7120,8 @@
         "issueClosed": "When an issue is closed",
         "deployFinished": "When a deployment finishes",
         "securityAlert": "On a security alert",
-        "workflowFinished": "When a workflow run finishes"
+        "workflowFinished": "When a workflow run finishes",
+        "releasePublished": "When a release is published"
       },
       "linear": {
         "assigned": "When assigned in Linear",
@@ -9732,6 +9747,7 @@
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"
     },
     "upcoming": {
@@ -9924,6 +9940,10 @@
       "discardChangesMessage": "Unsaved edits to this automation will be lost.",
       "discard": "Discard",
       "keepEditing": "Keep editing",
+      "replaceUnsavedEditsTitle": "Replace unsaved edits?",
+      "replaceUnsavedEditsMessage": "“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace any conflicting edits.",
+      "replaceEdits": "Replace edits",
+      "openExistingEdits": "Open existing edits",
       "on": "On",
       "repeats": "Repeats",
       "once": "Once",
