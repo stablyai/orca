@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeBackgroundTaskStops } from '../structured/turns/claude-structured-control-actions'
+import { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import { ClaudeLiveSchedules } from './claude-live-schedules'
 import { adoptClaudeStartupSchedules } from './claude-startup-schedules'
 
@@ -204,7 +205,12 @@ describe('the schedules a resumed or kept agent starts with', () => {
   const NOW = 1_798_100_000_000
   const MINUTE = 60_000
 
-  async function start(list: unknown, savedFile?: string, kept?: () => Promise<unknown>) {
+  async function start(
+    list: unknown,
+    savedFile?: string,
+    kept?: () => Promise<unknown>,
+    backgroundTasks = new ClaudeBackgroundTaskTracker()
+  ) {
     const cwd = await mkdtemp(join(tmpdir(), 'claude-startup-schedules-'))
     try {
       if (savedFile !== undefined) {
@@ -217,7 +223,12 @@ describe('the schedules a resumed or kept agent starts with', () => {
         ...(kept ? { kept: { reinitialize: kept } } : {})
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption reads only these session fields.
-      const session = { connection, schedules, initialization: { cwd } } as unknown as ClaudeSession
+      const session = {
+        backgroundTasks,
+        connection,
+        schedules,
+        initialization: { cwd }
+      } as unknown as ClaudeSession
       await adoptClaudeStartupSchedules(session)
     } finally {
       await rm(cwd, { recursive: true, force: true })
@@ -274,5 +285,22 @@ describe('the schedules a resumed or kept agent starts with', () => {
       work_in_flight: { session_cron_list: [] }
     }))
     expect(schedules.mayStillFire(NOW)).toBe(false)
+  })
+
+  it('keeps a kept agent whose subagent may still be making a timer', async () => {
+    const working = new ClaudeBackgroundTaskTracker()
+    working.restate([
+      {
+        type: 'system',
+        subtype: 'task_started',
+        task_id: 'a1',
+        task_type: 'local_agent',
+        is_backgrounded: true,
+        status: 'running'
+      }
+    ])
+    const none = async () => ({ work_in_flight: { session_cron_list: [] } })
+    await start([], undefined, none, working)
+    expect(schedules.mayStillFire(NOW)).toBe(true)
   })
 })
