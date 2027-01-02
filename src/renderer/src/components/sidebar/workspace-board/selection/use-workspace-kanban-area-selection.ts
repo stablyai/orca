@@ -99,7 +99,7 @@ export function useWorkspaceKanbanAreaSelection({
   }, [runAreaSelectionAutoScroll])
 
   const finishAreaSelectionDrag = useCallback(
-    (event: PointerEvent) => {
+    (event: Pick<PointerEvent, 'clientX' | 'clientY'>) => {
       const state = dragRef.current
       if (!state) {
         return
@@ -160,6 +160,10 @@ export function useWorkspaceKanbanAreaSelection({
       if (!state) {
         return
       }
+      if ((event.buttons & 1) === 0) {
+        finishAreaSelectionDrag({ clientX: state.currentX, clientY: state.currentY })
+        return
+      }
       state.currentX = event.clientX
       state.currentY = event.clientY
       event.preventDefault()
@@ -173,6 +177,10 @@ export function useWorkspaceKanbanAreaSelection({
       }
       event.preventDefault()
       finishAreaSelectionDrag(event)
+    }
+
+    const handleBlur = (): void => {
+      cancelAreaSelectionDrag()
     }
 
     const handleScroll = (event: Event): void => {
@@ -194,11 +202,13 @@ export function useWorkspaceKanbanAreaSelection({
     document.addEventListener('pointerup', handlePointerUp, true)
     document.addEventListener('pointercancel', handlePointerUp, true)
     document.addEventListener('scroll', handleScroll, true)
+    window.addEventListener('blur', handleBlur)
     return () => {
       document.removeEventListener('pointermove', handlePointerMove, true)
       document.removeEventListener('pointerup', handlePointerUp, true)
       document.removeEventListener('pointercancel', handlePointerUp, true)
       document.removeEventListener('scroll', handleScroll, true)
+      window.removeEventListener('blur', handleBlur)
       cancelAreaSelectionDrag()
     }
   }, [
