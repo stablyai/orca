@@ -459,6 +459,8 @@ const ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN = [
   "",
   "Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or an RRULE built from FREQ=HOURLY|DAILY|WEEKLY, BYDAY (weekly only), BYHOUR (daily/weekly) and BYMINUTE. Use `--time <HH:MM>` with `daily`/`weekdays`/`weekly`, and `--day <0-6>` only with `weekly` where Sunday is `0`.",
   "",
+  "A due scheduled automation has a normal start window of up to 4 minutes after `nextRunAt` (3 minutes of schedule spread plus the 60-second scheduler tick). `ORCA automations show` labels a due text result as inside or past that window using the CLI clock, and labels a disabled schedule as not evaluated; it does not infer host health. `ORCA automations runs` adds `startLag` from the nominal scheduled time to the recorded start for scheduled runs that actually started, including `skipped_precheck`, and omits it for manual, event-triggered and never-started runs.",
+  "",
   "Use `--precheck <command>` to run a shell command only before scheduled runs. Exit code `0` continues; any other exit, error, or timeout skips the run. Set the time limit with `--precheck-timeout <seconds>` (default `60`). Skips appear in Orca run history and `ORCA automations runs --id <automationId> --json` with status `skipped_precheck`.",
   "",
   "On `ORCA automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.",

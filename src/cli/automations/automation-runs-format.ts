@@ -6,6 +6,42 @@ import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-tex
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatAutomationRunWaiting } from './automation-run-waiting-format'
 
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.round(ms / 1000)
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`
+  }
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes < 60) {
+    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
+  }
+  const hours = Math.floor(minutes / 60)
+  const restMinutes = minutes % 60
+  return restMinutes === 0 ? `${hours}h` : `${hours}h ${restMinutes}m`
+}
+
+function formatAutomationRunStartLag(run: AutomationRun): string | null {
+  if (
+    run.trigger !== 'scheduled' ||
+    run.startedAt === null ||
+    run.notStarted === true ||
+    (run.status === 'dispatch_failed' &&
+      run.precheckResult == null &&
+      run.launchedAt === undefined) ||
+    run.status === 'pending' ||
+    run.status === 'skipped_missed' ||
+    (run.status === 'skipped_unavailable' && run.precheckResult == null) ||
+    run.status === 'skipped_needs_interactive_auth'
+  ) {
+    return null
+  }
+  const lagMs = run.startedAt - run.scheduledFor
+  return lagMs < 0
+    ? `started ${formatElapsed(-lagMs)} before scheduled time`
+    : `${formatElapsed(lagMs)} after scheduled time`
+}
+
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 export const columnField = (value: string): string =>
   terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
@@ -29,10 +65,10 @@ export function formatAutomationRuns(result: { runs: readonly AutomationRun[] })
     return 'No automation runs found.'
   }
   return result.runs
-    .map(
-      (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
-    )
+    .map((run) => {
+      const startLag = formatAutomationRunStartLag(run)
+      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${startLag ? `\nstartLag: ${startLag}` : ''}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+    })
     .join('\n\n')
 }
 
