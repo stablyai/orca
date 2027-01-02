@@ -259,8 +259,10 @@ export const ptySessionControlApi = {
   getPlaceholderImages: (
     id: string,
     imageIds: number[],
-    screen: TerminalBufferKind
-  ): Promise<string[]> => ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds, screen }),
+    screen: TerminalBufferKind,
+    paintedSeq?: number
+  ): Promise<string[]> =>
+    ipcRenderer.invoke('pty:getPlaceholderImages', { id, imageIds, screen, paintedSeq }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

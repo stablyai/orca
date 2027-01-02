@@ -44,6 +44,7 @@ export function classifyCooldownSkipRoom(
       reading?.status === 'ok' &&
       reading.provider === provider &&
       Boolean(md?.readingAccount) &&
+      !md?.hydrated &&
       md?.source !== 'live-session'
     const status = ok
       ? order.evaluatePayerDemand(demand, reading, now, { staleMs: Infinity }).status

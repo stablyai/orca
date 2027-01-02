@@ -10,12 +10,30 @@ import {
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
 } from '#shared/bots/sidebar/bot-row-line'
+import type { AgentSessionTurnRetryKind } from '#shared/agent-session/agent-session-turn-activity-wire'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupRowLine } from '#shared/bots/sidebar/bot-sidebar-entries'
 import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 
 export type { BotRowLine, BotRowPlace } from '#shared/bots/sidebar/bot-row-line'
 export type BotRowLineInput = SharedBotRowLineInput<DashboardAgentRow>
+
+/** The chat's words without its attempt count, which would change the row at every attempt. */
+function retryingLabel(kind: AgentSessionTurnRetryKind, t: Translate): string {
+  switch (kind) {
+    case 'rate_limited':
+      return t('components.native-chat.status.rateLimitedRetrying', 'Rate limited · retrying')
+    case 'server_error':
+      return t('components.native-chat.status.serverBusyRetrying', 'Server busy · retrying')
+    case 'connection_error':
+      return t(
+        'components.native-chat.status.connectionProblemRetrying',
+        'Connection problem · retrying'
+      )
+    case 'temporary_error':
+      return t('components.native-chat.status.temporaryErrorRetrying', 'Temporary error · retrying')
+  }
+}
 
 // Built per call on the render's t: React Compiler memoizes the pick on its inputs, so a status read
 // through module translate() ("Stopping…", "Monitoring background tasks") kept the previous
@@ -34,7 +52,8 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
         now,
         row.entry.lastAssistantMessageIsToolOutput ? undefined : '',
         undefined,
-        t
+        t,
+        (kind) => retryingLabel(kind, t)
       ),
     message: (row) => row.entry.lastAssistantMessage,
     at: agentRowTimeAt

@@ -39,9 +39,11 @@ import {
   PET_IPC_CHANNELS,
   EXPORT_IPC_CHANNELS,
   FEEDBACK_IPC_CHANNELS,
+  ANNOUNCEMENT_IPC_CHANNELS,
   registerLazyPetHandlers,
   registerLazyExportHandlers,
-  registerLazyFeedbackHandlers
+  registerLazyFeedbackHandlers,
+  registerLazyAnnouncementHandlers
 } from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
 import {
   GOOGLE_SETUP_IPC_CHANNELS,
@@ -111,9 +113,11 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  'runtimeEnvironments:browserClientHostViewer',
   ...PET_IPC_CHANNELS,
   ...EXPORT_IPC_CHANNELS,
   ...FEEDBACK_IPC_CHANNELS,
+  ...ANNOUNCEMENT_IPC_CHANNELS,
   ...GOOGLE_SETUP_IPC_CHANNELS,
   ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
   ...DIAGNOSTICS_CHANNELS,
@@ -265,7 +269,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           contentPacksChanged: true,
           requiredPluginFailuresChanged: true
         })
-        broadcastToAllWindows('plugins:statusBarChanged', {})
       }
       hadConnection = true
     }
@@ -349,6 +352,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyGoogleSetupHandlers()
   registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyFeedbackHandlers()
+  registerLazyAnnouncementHandlers()
   registerLazyExportHandlers()
   registerLazyPetHandlers()
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)
@@ -372,6 +376,13 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   ipcMain.handle('settings:listFonts', async () =>
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
+  registerLazyIpcHandleGroup(['runtimeEnvironments:browserClientHostViewer'], async (ipc) => {
+    const { pairedRuntimeBrowserClientHostViewer } =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers')
+    ipc.handle('runtimeEnvironments:browserClientHostViewer', (_event, id: unknown) =>
+      typeof id === 'string' ? pairedRuntimeBrowserClientHostViewer(id) : null
+    )
+  })
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),

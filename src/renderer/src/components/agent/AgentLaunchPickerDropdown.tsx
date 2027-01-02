@@ -3,7 +3,7 @@ import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
-import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
+import { useScrollRevealScrollbar } from './launch-picker/agent-picker-rail-scroll'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -14,7 +14,7 @@ import {
   useAgentPickerRailPane,
   type AgentPickerAgentRailProps,
   type AgentPickerRailVariant
-} from './AgentPickerAgentRail'
+} from './launch-picker/AgentPickerAgentRail'
 import {
   AgentPickerChoiceRows,
   AgentPickerCommandChoices,

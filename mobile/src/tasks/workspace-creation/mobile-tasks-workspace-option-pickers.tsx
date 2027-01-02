@@ -1,8 +1,7 @@
 import { branchRefLabels, branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { View, Text, Pressable } from 'react-native'
 import { Pencil } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
@@ -28,13 +27,17 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <SheetHeader
-          title={t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
-          onClose={() => updateForm({ showBaseBranchPicker: false })}
-        />
-        <Text style={styles.sheetNote}>
-          {t('tasks.workspaceOptionPickers.baseBranchSubtitle', 'Pick an existing branch or ref.')}
-        </Text>
+        <View style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle}>
+            {t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
+          </Text>
+          <Text style={styles.sheetSubtitle}>
+            {t(
+              'tasks.workspaceOptionPickers.baseBranchSubtitle',
+              'Pick an existing branch or ref.'
+            )}
+          </Text>
+        </View>
         <View style={styles.pickerStack}>
           <MobileSearchField
             value={form.baseBranchQuery}
@@ -104,10 +107,11 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <SheetHeader
-          title={t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
-          onClose={() => updateForm({ showSparsePicker: false })}
-        />
+        <View style={styles.sheetHeader}>
+          <Text style={styles.sheetTitle}>
+            {t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
+          </Text>
+        </View>
         <ListGroup>
           <ListRow
             key="full"

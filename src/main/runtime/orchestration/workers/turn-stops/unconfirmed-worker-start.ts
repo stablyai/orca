@@ -1,3 +1,4 @@
+import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   formatOrcaSessionAddress,
@@ -85,15 +86,24 @@ export function observeUnconfirmedWorkerStart(
   ) {
     return
   }
-  const seen = readWorkerPresence(db, dispatchId)
-  // Any presence but this alert's own was reported as its own news; a working or resting worker
-  // also proves its turn ran, and an alert is never sent twice.
-  // A start-blocked prompt was seen before the brief went in, so it proves no turn ran.
-  if (seen && seen.fence !== START_UNCONFIRMED_FENCE && seen.fence !== START_BLOCKED_FENCE) {
-    if (seen.presence !== 'gone') {
-      confirmUnknownWorkerStart(db, dispatchId)
-    }
+  const briefOnResume = parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume
+  if (briefOnResume && dispatch.brief_fetched_at) {
+    confirmUnknownWorkerStart(db, dispatchId)
     return
+  }
+  // A resumed terminal can show the previous turn before it reads this task.
+  const seen = readWorkerPresence(db, dispatchId)
+  if (seen && seen.fence !== START_UNCONFIRMED_FENCE && seen.fence !== START_BLOCKED_FENCE) {
+    if (seen.presence === 'gone') {
+      return
+    }
+    if (!briefOnResume) {
+      confirmUnknownWorkerStart(db, dispatchId)
+      return
+    }
+    if (seen.reportedGeneration !== null || seen.presence === 'prompt') {
+      return
+    }
   }
   observeWorker(
     db,
@@ -105,7 +115,7 @@ export function observeUnconfirmedWorkerStart(
       rest: {
         from,
         reason: 'start-unconfirmed',
-        startSurface: start.surface,
+        startSurface: briefOnResume ? 'argv' : start.surface,
         lastOutput: start.surface === 'terminal' ? start.screen : undefined,
         ...(start.surface === 'terminal' && start.evidence ? { startEvidence: start.evidence } : {})
       }

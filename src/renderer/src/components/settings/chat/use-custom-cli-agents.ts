@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { toast } from 'sonner'
 import {
   MAX_CUSTOM_CLI_AGENTS,
@@ -34,7 +34,7 @@ export function useCustomCliAgentsController({
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const ownerKey = environmentId ? `env:${environmentId}@${pairingRevision ?? ''}` : 'local'
 
-  const { setting, update } = useHostSetting({
+  const { setting, update, readSaved } = useHostSetting({
     owner: hostScope.target,
     settingKey: 'customCliAgents',
     localSettings: settings,
@@ -43,13 +43,7 @@ export function useCustomCliAgentsController({
   })
 
   const agents = setting.state === 'ready' ? setting.value : EMPTY_CUSTOM_CLI_AGENTS
-  const agentsByOwnerRef = useRef(new Map<string, CustomCliAgentConfig[]>())
   const writeChainByOwnerRef = useRef(new Map<string, Promise<void>>())
-  useEffect(() => {
-    if (setting.state === 'ready') {
-      agentsByOwnerRef.current.set(ownerKey, setting.value)
-    }
-  }, [ownerKey, setting])
   const atLimit = agents.length >= MAX_CUSTOM_CLI_AGENTS
 
   const refreshDetection = (targetEnvironmentId: string | null): void => {
@@ -64,22 +58,15 @@ export function useCustomCliAgentsController({
     mutate: (current: CustomCliAgentConfig[]) => CustomCliAgentConfig[]
   ): Promise<boolean> => {
     const capturedOwnerKey = ownerKey
-    // Null until this host's list was read: saving replaces the whole list.
-    const capturedLoaded = setting.state === 'ready' ? setting.value : null
     const capturedUpdate = update
     const capturedEnvironmentId = environmentId
     const previous = writeChainByOwnerRef.current.get(capturedOwnerKey) ?? Promise.resolve()
     const run = previous.then(async () => {
-      if (!capturedLoaded) {
+      // Saving replaces the whole list, so each save starts from what the host has now.
+      const current = await readSaved()
+      if (!current || !(await capturedUpdate(mutate(current)))) {
         return false
       }
-      const current = agentsByOwnerRef.current.get(capturedOwnerKey) ?? capturedLoaded
-      const next = mutate(current)
-      const persisted = await capturedUpdate(next)
-      if (!persisted) {
-        return false
-      }
-      agentsByOwnerRef.current.set(capturedOwnerKey, next)
       refreshDetection(capturedEnvironmentId)
       return true
     })

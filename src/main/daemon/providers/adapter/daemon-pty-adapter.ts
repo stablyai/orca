@@ -165,6 +165,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   // What is on a terminal's screen, and what runs in it
   getBufferSnapshot = (id: string, opts?: PtyProviderBufferSnapshotOptions) =>
     this.parts.snapshots.getBufferSnapshot(id, opts)
+  getImages = (id: string, paintedSeq?: number) => this.parts.snapshots.getImages(id, paintedSeq)
   hasChildProcesses = (id: string): Promise<boolean> => this.parts.inspection.hasChildProcesses(id)
   inspectProcess = (id: string, options?: PtyProcessInspectionOptions) =>
     this.parts.inspection.inspectProcess(id, options)

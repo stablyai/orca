@@ -20,7 +20,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
 
-export const AUTOMATION_RESULT_NOTE_PRESENTATION = 'automation-result'
+const AUTOMATION_RESULT_NOTE_PRESENTATION = 'automation-result'
 
 export type AutomationResultNote = {
   automationId: string
@@ -47,9 +47,9 @@ export type AutomationResultNote = {
 }
 
 /** Only a run's last message is kept; a longer one ends with "…". */
-export const AUTOMATION_RESULT_NOTE_MAX_CHARS = 8_000
+const AUTOMATION_RESULT_NOTE_MAX_CHARS = 8_000
 
-export const AUTOMATION_RESULT_PREAMBLE_LIMITS = {
+const AUTOMATION_RESULT_PREAMBLE_LIMITS = {
   perResult: 400,
   results: 10,
   total: 4_000
@@ -102,13 +102,13 @@ export function automationResultNoteClientMessageId(runId: string): string {
   return `automation-result:${runId}`
 }
 
-export function automationResultVerb(note: Pick<AutomationResultNote, 'outcome'>): string {
+function automationResultVerb(note: Pick<AutomationResultNote, 'outcome'>): string {
   return note.outcome === 'finished'
     ? AUTOMATION_RESULT_NOTE_COPY.finished
     : AUTOMATION_RESULT_NOTE_COPY.couldNotFinish
 }
 
-export function automationResultFirstLine(note: Pick<AutomationResultNote, 'result'>): string {
+function automationResultFirstLine(note: Pick<AutomationResultNote, 'result'>): string {
   return (
     note.result
       .split('\n')
@@ -139,7 +139,7 @@ export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botNam
 }
 
 /** The line a client that predates the note paints in its place. */
-export function automationResultNoteText(note: AutomationResultNote): string {
+function automationResultNoteText(note: AutomationResultNote): string {
   if (note.outcome === 'sentHere') {
     return `${note.automationName} · ${note.botName}: ${automationResultFirstLine(note)}`
   }
@@ -180,7 +180,7 @@ export const makeSentPostNote = (
   })
 
 /** A plain status row carrying the note; the field rides open, as status rows keep unknown fields. */
-export type AutomationResultNoteItem = AgentJournalPlainStatusItem & {
+type AutomationResultNoteItem = AgentJournalPlainStatusItem & {
   automationResult: AutomationResultNote
 }
 
@@ -199,7 +199,7 @@ export function automationResultNoteOf(body: AgentJournalItemBody): AutomationRe
 }
 
 /** A note as a newer host wrote it, or null for anything that isn't one. */
-export function readAutomationResultNote(value: unknown): AutomationResultNote | null {
+function readAutomationResultNote(value: unknown): AutomationResultNote | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }

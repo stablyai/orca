@@ -24,6 +24,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { codexTurnModel } from './codex-structured-turn-model'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
@@ -68,6 +69,8 @@ export async function startCodexTurn(
     onReply?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
+  // Steering has no model override either; reject cross-provider input before it can be sent.
+  codexTurnModel(host, input.turnOptions ? input.turnOptions.model : host.options.get('model'))
   // Arm before writing: echoes and turn/started can arrive before the reply.
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
@@ -125,6 +128,7 @@ export async function startCodexTurn(
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
+    const choices = input.turnOptions ?? Object.fromEntries(host.options)
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
@@ -136,13 +140,15 @@ export async function startCodexTurn(
     const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(
-        compilerInputs,
-        input.turnOptions ?? Object.fromEntries(host.options)
-      )
+      ...compileCodexMessageOptions(compilerInputs, choices)
     }
-    const { interactionMode, ...nativeOptions } = requested
-    const model = nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const model = requested.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const sentModel = codexTurnModel(host, model)
+    const sent: Record<string, string> = {
+      ...requested,
+      ...(requested.model !== undefined && sentModel ? { model: sentModel } : {})
+    }
+    const { interactionMode, ...nativeOptions } = sent
     const last = previousApplied?.effort ? previousApplied : host.reportedOptions
     const sameModel = !!model && last?.model === model
     let carried: string | undefined
@@ -154,7 +160,7 @@ export async function startCodexTurn(
     const collaborationMode = {
       mode: interactionMode,
       settings: {
-        model,
+        model: sentModel,
         // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
@@ -162,7 +168,7 @@ export async function startCodexTurn(
     }
     requestControls = {
       ...requested,
-      ...(collaborationMode.settings.model ? { model: collaborationMode.settings.model } : {}),
+      ...(model ? { model } : {}),
       ...(collaborationMode.settings.reasoning_effort
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
@@ -176,7 +182,7 @@ export async function startCodexTurn(
     }
     host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
-    discardSettingsAttempt = host.appliedSettings?.attempt(requested)
+    discardSettingsAttempt = host.appliedSettings?.attempt(sent)
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
@@ -194,7 +200,6 @@ export async function startCodexTurn(
       host.permissions.appliedMode = mode
     }
     return {
-      kind: 'sent' as const,
       response: requestCodexTurn(
         host,
         'turn/start',

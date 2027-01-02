@@ -1,6 +1,8 @@
 import { NativeChatMoveContext } from './move/native-chat-move-context'
+import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
 import { MovedChatPicturesContext } from './move/moved-chat-pictures'
 import { useNativeChatMove } from './move/use-native-chat-move'
+import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -15,7 +17,7 @@ import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
-import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
+import { NativeChatStreamedTranscripts } from './subagents/NativeChatStreamedTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { useStructuredNativeChatSubagents } from './subagents/use-structured-native-chat-subagents'
 import { NativeChatContextClearFade } from './conversation/projection/NativeChatContextClearFade'
@@ -60,6 +62,9 @@ import { useNativeChatStartingActivity } from './session/status/use-native-chat-
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
@@ -126,7 +131,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
-  const agentLabel = structuredAgentLabel(activeAgent)
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = getRuntimeTargetHostId(props.target)
+  const agentLabel = recomputeOn([agentsVersion], () =>
+    structuredAgentLabel(activeAgent, executionHostId)
+  )
   const chatMove = useNativeChatMove({
     pane: activeProps,
     worktreeId: ownerWorktreeId,
@@ -139,6 +148,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agentLabel
   )
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const botMove = useBotMoveNotice(home)
   const pausedReason = usePausedBotSendHold(home, props.sessionId)
   const hostSendGate = useNativeChatHostSendGate(
     props.target,
@@ -170,7 +180,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
-    agentName: agentLabel
+    agentName: agentLabel,
+    executionHostId
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =
@@ -182,7 +193,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const handOff = useNativeChatHandOff({
     pane: activeProps,
     directory: fileLinkContext,
-    messages: controller.messages,
+    readMessages: controller.readMessages,
     epoch: controller.epoch,
     focusComposer
   })
@@ -307,7 +318,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     kickoffSignIn: bot.signInOwed,
     fork: forks.fork
   })
-  const notices = chatMove.noticesBeside(paneNotices)
+  const notices = useWithEndedChatShares(
+    botMove ? [botMove, ...paneNotices] : chatMove.noticesBeside(paneNotices),
+    home,
+    props.sessionId
+  )
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -372,7 +387,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   target={props.target}
                                 >
                                   {(timedRows) => (
-                                    <NativeChatSubagentTranscripts
+                                    <NativeChatStreamedTranscripts
+                                      reply={controller.streamedReply}
                                       find={surface.find}
                                       // A rewind or a /clear replaces the conversation; switching chats reuses the list.
                                       key={transcriptResetCount}
@@ -398,6 +414,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                       stopping={bot.stopControls.stopping}
                                       structuredAttachments
                                       runtimeContext={imageRuntimeContext}
+                                      executionHostId={executionHostId}
                                       deliveryNotices={deliveryNotices}
                                       {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
                                       workflowAgents={subagents.workflowAgents}
@@ -469,18 +486,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 />
                 <NativeChatMoveContext value={chatMove.movable}>
                   <NativeChatStructuredDockFooter
-                    pane={activeProps}
-                    paneKey={paneKey}
-                    composerRef={composerRef}
-                    composerShown={composerShown}
-                    install={install}
+                    {...{ pane: activeProps, paneKey, composerRef, composerShown, install }}
+                    {...{ transport, notices, messages: session.messages }}
                     setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
                     composerStopControls={bot.stopControls.composer}
                     steerHead={bot.stopControls.stopping ? undefined : steerHead}
                     editNewestQueued={controller.rewind.memberReason ? undefined : editNewest}
-                    transport={transport}
-                    notices={notices}
-                    messages={session.messages}
                   />
                 </NativeChatMoveContext>
               </NativeChatUsageLimitActionsProvider>

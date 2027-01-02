@@ -2,7 +2,10 @@ import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/r
 import { translateMain } from '../../i18n/main-i18n'
 import { errorMessage } from '#shared/errors/error-message'
 import { randomUUID } from 'node:crypto'
+import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '#shared/backend/backend-document-ipc'
 import { SERVER_CALL, SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server-calls'
+import { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   installDesktopServerCalls,
@@ -25,6 +28,16 @@ export function installBackendServerCalls(
   >()
   const invoke = (request: ServerRequest, signal?: AbortSignal) =>
     backend.callRuntimeControl(SERVER_CALL, request, signal)
+  // Settings works on the logins of the server's next tab, before any tab is open.
+  registerPairedRuntimeBrowserNextTabPlacement(async (selector) =>
+    BrowserPageCreationPlacement.parse(
+      await backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+        channel: 'runtimeEnvironments:prepareBrowserClientHostPlacement',
+        senderId: 0,
+        args: [{ selector, preference: 'auto', requireStatus: true, nextTab: true }]
+      })
+    )
+  )
   installDesktopServerCalls({
     async call(...args) {
       const [, selector, method, params, timeoutMs, revision, , options] = args

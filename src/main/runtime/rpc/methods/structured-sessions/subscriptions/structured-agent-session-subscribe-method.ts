@@ -20,6 +20,8 @@ import {
   liveTextViewerKey,
   registerLiveTextViewer
 } from './structured-agent-session-live-text-viewers'
+import { noteSharedChatOpened } from '../../../../../bots/team-share/bot-chat-shares'
+import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
@@ -112,6 +114,10 @@ export const STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD = defineStreamingMethod({
       releaseViewer()
       dispose()
       return
+    }
+    const teammate = actingTeammateOf(ctx)
+    if (teammate) {
+      noteSharedChatOpened(ctx.runtime, teammate, params.sessionId)
     }
     recordMobileViewOpened(ctx, {
       surface: 'chat',
