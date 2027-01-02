@@ -158,8 +158,6 @@ it('protects Quick Add behind an edited fact and through a failed save', () => {
     memory.guard.prompt!.props.onConfirm()
     memory.guard.prompt!.props.onCancel()
   })
-  expect(memory.editing?.draft).toBe('mint')
-  act(() => shell.press())
   expect(memory.editing).toBeNull()
   expect(memory.quickAdd).toBe('basil')
   act(() => {

@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 // StructuredAgentSessionAdapter implementation for Muse Code over native MSP (`muse serve`).
 
 import { randomUUID } from 'node:crypto'
@@ -150,10 +151,10 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
   }
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+  dispatch = withInputOffer(async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.dispatch(input)
-  }
+  })
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)

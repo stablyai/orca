@@ -15,7 +15,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import type {
   WorkspaceSpaceItem,
@@ -206,17 +206,19 @@ export function filterWorkspaceSpaceRows(
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const words = toSearchWords(query)
   return rows.filter((row) => {
     if (onlyDeletable && (!row.canDelete || row.status !== 'ok')) {
       return false
     }
-    if (!composedQuery.lower) {
+    if (words.length === 0) {
       return true
     }
     const branch = resolveBranch?.(row) ?? row.branch
-    const text = [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
-    return includesComposedSearchText(foldSearchText(text), composedQuery)
+    const text = foldSearchText(
+      [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
+    )
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 

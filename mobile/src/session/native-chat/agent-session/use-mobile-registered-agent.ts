@@ -1,35 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { rememberRegisteredAgentMarks } from '../../../agents/registered-agent-marks'
 import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
   type AgentSessionRegisteredAgent
 } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { syncRegisteredStructuredAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
 
-// Every computer's agents, kept while it is away. Two computers can share an ID: the last one read names it.
-const agentNames = new Map<string, { agent: string; displayName?: string }>()
-
-function rememberAgentNames(
-  rows: AgentSessionRegisteredAgent[] | null
-): AgentSessionRegisteredAgent[] | null {
-  if (rows) {
-    rows.forEach(({ agent, displayName }) => agentNames.set(agent, { agent, displayName }))
-    syncRegisteredStructuredAgentLabels([...agentNames.values()])
-  }
-  return rows
-}
-
 /** The host's registered agents, or null when the read failed or was not an agent list. */
 export function readMobileRegisteredAgents(
-  client: RpcClient
+  client: RpcClient,
+  hostScope?: string | null
 ): Promise<AgentSessionRegisteredAgent[] | null> {
+  const scope = hostScope ?? client.getHostScope?.()
   return client
     .sendRequest(AGENT_SESSION_AGENTS_METHOD, {})
     .then((response) => (response.ok ? decodeAgentSessionAgentsResult(response.result) : null))
-    .then(rememberAgentNames)
+    .then((rows) => {
+      rememberRegisteredAgentMarks(rows, scope)
+      return rows
+    })
     .catch(() => null)
 }
 
