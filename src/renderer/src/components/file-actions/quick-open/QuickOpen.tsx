@@ -157,6 +157,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     worktreePath
   ])
   const loading = listing || (hostSearch?.pending === true && filtered.length === 0)
+  // A failed search must not hide files that still match.
+  const listError = filtered.length === 0 ? loadError : null
 
   const closeForOpenedFile = useCallback(() => {
     skipReturnFocus()
@@ -293,9 +295,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             <div className="py-6 text-center text-sm text-muted-foreground">
               {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
             </div>
-          ) : loadError && !absoluteQuery ? (
+          ) : listError ? (
             (() => {
-              const guidance = parseQuickOpenInstallRgGuidance(loadError)
+              const guidance = parseQuickOpenInstallRgGuidance(listError)
               return guidance ? (
                 <QuickOpenInstallRgGuidance
                   reason={guidance.reason}
@@ -304,7 +306,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                 />
               ) : (
                 <div className="py-6 px-4 text-center text-sm text-muted-foreground whitespace-pre-wrap">
-                  {loadError}
+                  {listError}
                 </div>
               )
             })()
@@ -347,7 +349,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
               )
             })
           )}
-          <Collapse open={Boolean(!isSymbolMode && truncated && !loading && !loadError)}>
+          <Collapse open={Boolean(!isSymbolMode && truncated && !loading && !listError)}>
             <div className="px-3 py-2 text-center text-xs text-muted-foreground">
               {t(
                 'quickOpen.moreMatchesAvailable',

@@ -118,7 +118,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-it('filters a complete remote list locally, still asks the host when cut, empty, or failed, and surfaces host search errors without a loaded fallback', async () => {
+it('filters a complete remote list locally, still asks the host when cut, empty, or failed, and surfaces host search errors', async () => {
   vi.useFakeTimers()
   seedRemoteWorktree()
 
@@ -222,13 +222,13 @@ it('filters a complete remote list locally, still asks the host when cut, empty,
   expect(byteCut.result.current.hostSearch?.matches).toEqual([missingFile])
   expect(byteCut.result.current.hostSearch?.pending).toBe(false)
 
-  // Cut list with entries keeps its own listing and truncation notice when host search fails.
+  // Cut list with entries keeps its own listing and truncation notice, and reports the error, when host search fails.
   searchError = new Error('search timed out')
   byteCut.rerender({ query: 'file-00001' })
   await act(async () => {
     await vi.advanceTimersByTimeAsync(200)
   })
-  expect(byteCut.result.current.loadError).toBeNull()
+  expect(byteCut.result.current.loadError).toBe('search timed out')
   expect(byteCut.result.current.files).toEqual(byteCutFiles)
   expect(byteCut.result.current.truncated).toBe(true)
   searchError = null
@@ -289,7 +289,7 @@ it('filters a complete remote list locally, still asks the host when cut, empty,
   expect(bothFail.result.current.loadError).toBe('search timed out')
   expect(bothFail.result.current.hostSearch?.matches).toEqual([])
   expect(bothFail.result.current.hostSearch?.pending).toBe(false)
-  expect(bothFail.result.current.truncated).toBe(false)
+  expect(bothFail.result.current.truncated).toBe(true)
 
   // Clearing and retyping the same query starts a fresh pending search without the old failure.
   bothFail.rerender({ query: '' })
@@ -336,7 +336,7 @@ it('filters a complete remote list locally, still asks the host when cut, empty,
   })
   expect(searchQueries).toEqual(['bet'])
   expect(emptyList.result.current.loadError).toBe('ssh search failed')
-  expect(emptyList.result.current.truncated).toBe(false)
+  expect(emptyList.result.current.truncated).toBe(true)
 
   // Typing different text clears the old search error while the new search runs.
   emptyList.rerender({ query: 'alp' })

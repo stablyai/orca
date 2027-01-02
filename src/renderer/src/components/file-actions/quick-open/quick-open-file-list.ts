@@ -384,17 +384,13 @@ export function useRuntimeFileListForWorktree({
   ])
 
   const visibleLoadError =
-    isRemoteHost && cappedHostSearch.query
-      ? currentListing.files.length === 0
-        ? (hostSearch.error ?? null)
-        : null
-      : loadError
+    isRemoteHost && cappedHostSearch.query ? (hostSearch.error ?? null) : loadError
 
   return {
     files: currentListing.files,
     loading: loading || connectionPending,
     loadError: visibleLoadError,
-    truncated: visibleLoadError ? false : (hostSearch.truncated ?? currentListing.truncated),
+    truncated: hostSearch.truncated ?? currentListing.truncated,
     hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
