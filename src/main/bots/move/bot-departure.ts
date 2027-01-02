@@ -6,6 +6,7 @@ import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
+import type { BotShareRoles } from '../team-share/bot-share-roles'
 import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
@@ -17,7 +18,7 @@ type Ended = 'here' | 'gone'
 type Move = Pick<BotMoveIdentity, 'botId' | 'moveId'>
 
 export function botDepartures(
-  deps: () => BotControllerDependencies,
+  deps: () => BotControllerDependencies & { shareRoles?: Pick<BotShareRoles, 'saveTeams'> },
   /** The bots queue: one change of a bot at a time. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
@@ -55,17 +56,26 @@ export function botDepartures(
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
         if (bot) {
           saved.removeBot(bot)
+          // Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: true })
         }
         await persistBotStore(saved)
       } catch (error) {
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
         if (bot) {
           saved.saveBot(bot)
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: false })
         }
         throw error
       }
-      if (bot || !row) {
-        // The connection to the cloud may have stayed only for this move.
+      if (bot) {
+        // Its team went along: nobody's access changed, and a bot that comes back brings its own.
+        await deps()
+          .shareRoles?.saveTeams(new Map([[botId, null]]), botId)
+          .catch((error: unknown) => console.warn('[bots] a moved bot’s team stayed', error))
+      }
+      if (bot || !row || !before) {
+        // Lists say that it moves. The connection to the cloud may have stayed only for this move.
         deps().notifyBotsWritten(bot !== undefined)
       }
     })
@@ -178,20 +188,38 @@ export function botDepartures(
 
   return {
     /** The bots that are being moved and are not decided. */
-    leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    moving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    /** Those, and the ones that are still another owner's (bot-old-owner.ts): nothing starts in them. */
+    leaving: (): ReadonlySet<string> => {
+      const bots = deps().getStore()?.parts.bots
+      const others = bots?.getBotOldOwners() ?? []
+      const moving = bots?.getLeavingBots() ?? new Set<string>()
+      return others.length > 0 ? new Set([...moving, ...others.map(([id]) => id)]) : moving
+    },
+    /** What the computer is called that each of them goes to. */
+    labels: (): [string, string][] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
+        state === 'gone' || !label ? [] : [[id, label]]
+      ),
+    /** The homes here of the bots that another computer has now. */
+    movedHomes: (): string[] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([, { state, bot }]) =>
+        state === 'gone' && bot ? [bot.folderWorkspaceId] : []
+      ),
     /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
      *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */
     turnsAway: (botId: string): boolean => {
-      const row = deps().getStore()?.parts.bots.getBotOfferRow('botDeparture', botId)
+      const bots = deps().getStore()?.parts.bots
+      const row = bots?.getBotOfferRow('botDeparture', botId)
       if (row && row.state !== 'gone') {
         turnedAwayAt.set(botId, Date.now())
         void callOff(row.move)
       }
-      return row !== undefined
+      return (row ?? bots?.getBotOfferRow('botOldOwner', botId)) !== undefined
     },
-    lock: (move: BotMoveIdentity) =>
+    lock: (move: BotMoveIdentity, label: string) =>
       inLane(move.botId, async () => {
-        if (rowOf(move.botId)) {
+        if (rowOf(move.botId) || store().parts.bots.getBotOfferRow('botOldOwner', move.botId)) {
           throw new Error('bot_move_changed')
         }
         if (Date.now() - (turnedAwayAt.get(move.botId) ?? 0) < COMES_AGAIN_MS) {
@@ -204,7 +232,7 @@ export function botDepartures(
         if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
           throw new Error('bot_move_unreachable')
         }
-        await save(move.botId, { move, state: 'locked' })
+        await save(move.botId, { move, state: 'locked', label })
       }),
     /** Runs `save`, which locks a chat, while the move still holds its bot: calling it off waits for that, and
      *  then finds the lock. Null once the move holds it no more. */

@@ -62,6 +62,7 @@ function startRuntimeFileProbe(): () => 'ready' | 'wait' | 'cancel' {
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
+  hasActiveWorkspace: () => boolean
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
@@ -317,6 +318,7 @@ export function installMainWindowFocusLifecycle(args: {
   }
   return {
     dispose,
+    hasActiveWorkspace: focusMirror.hasActiveWorkspace,
     isFloatingPanelFocused: focusMirror.isFloatingPanelFocused,
     isFloatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused,
     isMarkdownEditorFocused: focusMirror.isMarkdownEditorFocused,

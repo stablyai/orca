@@ -8,7 +8,8 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure-copy'
 import {
   ANTIGRAVITY_RESTART as restart,
-  agentSessionFailureSentence
+  agentSessionFailureSentence,
+  type AgentSessionFailureView
 } from '#shared/agent-session/failures/agent-session-failure-words'
 import { readHostFailureWords } from '#shared/agent-session/failures/agent-session-host-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
@@ -68,7 +69,7 @@ export function nativeChatFailureNoticeText({
   failure: AgentSessionFailureFact | undefined
   agentName?: string
   hostAgentName?: string
-  view?: 'chat' | 'group'
+  view?: AgentSessionFailureView
   hostLabel: string | null
   remoteHost: boolean
   wslDistro?: string | null
@@ -82,7 +83,8 @@ export function nativeChatFailureNoticeText({
   }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem) {
+    const firstScreen = view === 'firstScreen'
+    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem || firstScreen) {
       const factWordsName =
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)
@@ -92,7 +94,14 @@ export function nativeChatFailureNoticeText({
         return agentSessionFailureSentence(
           failure,
           hostWords.surface,
-          { agentName: hostWords.writtenName ?? agentName, view },
+          {
+            agentName: hostWords.writtenName ?? agentName,
+            view,
+            ...(firstScreen && {
+              wslDistro: wslDistro ?? undefined,
+              hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t)
+            })
+          },
           sayAgentSessionFailureTranslated
         )
       }

@@ -219,13 +219,17 @@ pub fn run_watch_loop() -> io::Result<()> {
                     .name(format!("orca-sub-{id}"))
                     .spawn(move || {
                         let cancel = setup_ref.cancel.clone();
+                        // macOS uses kqueue for these modes, which cannot prove FSEvents delivery.
+                        let uses_kqueue = cfg!(target_os = "macos")
+                            && matches!(opts.mode.as_deref(), Some("file" | "shallow"));
+                        let delivery_canary = canary_ref.clone().filter(|_| !uses_kqueue);
                         let res = if opts.mode.as_deref() == Some("file") {
                             crate::file_watch::start_file_watch(
                                 id,
                                 gen_id,
                                 PathBuf::from(dir),
                                 emitter_ref.clone(),
-                                canary_ref.clone(),
+                                delivery_canary,
                             )
                             .map(Subscription::File)
                         } else {
@@ -237,7 +241,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                                 delivery,
                                 emitter_ref.clone(),
                                 cancel.clone(),
-                                canary_ref.clone(),
+                                delivery_canary,
                             )
                             .map(Subscription::Tree)
                         };

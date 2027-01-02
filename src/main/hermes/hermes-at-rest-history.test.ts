@@ -261,8 +261,11 @@ function compactInPlace(db: SyncDatabase, session: string): void {
   insertRow(db, session, 4)
 }
 
-/** A chat whose journal holds `saved`: the row ids and texts its first import stored. */
-async function adoptedChat(sessionId: string, saved: readonly (readonly [string, string])[]) {
+/** A chat whose journal holds `saved`: the row ids and texts (or bodies) its first import stored. */
+async function adoptedChat(
+  sessionId: string,
+  saved: readonly (readonly [string, string | AgentJournalItemBody])[]
+) {
   const providerSessionId = `20261213_220000_${sessionId}`
   const harness = await setupHermesHarness(sessionId, providerSessionId)
   const { db } = harness
@@ -275,14 +278,17 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
     kind: 'epoch-replace',
     reason: 'legacy_import',
     fence: 1,
-    items: saved.map(([row, text]) => ({
+    items: saved.map(([row, content]) => ({
       identity: {
         provider: 'legacy',
         agent: 'hermes',
         sessionId: providerSessionId,
         recordId: `${providerSessionId}:${row}`
       },
-      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      body:
+        typeof content === 'string'
+          ? { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: content }] }
+          : content,
       observedAt: BASE_TS * 1000,
       ownerFence: 0
     }))
@@ -548,6 +554,45 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps failed Hermes tool results even when the exit code follows a clipped log', async () => {
+    const chat = await adoptedChat('tool-status', [['1', 'Run checks']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const tool = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, display_order, message_uid)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    const results = [
+      { output: 'x'.repeat(70000), exit_code: 7 },
+      { exit_code: 0, returncode: 1 },
+      { ok: false },
+      [
+        { type: 'image_url' },
+        { type: 'text', text: JSON.stringify({ output: 'x'.repeat(70000), exit_code: 7 }) }
+      ]
+    ]
+    results.forEach((result, i) => {
+      tool.run(
+        chat.providerSessionId,
+        (Array.isArray(result) ? '\u0000json:' : '') + JSON.stringify(result),
+        `call-${i}`,
+        BASE_TS + i + 2,
+        i + 2,
+        `result-${i}`
+      )
+    })
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    const blocks = bodies.flatMap((body) =>
+      body.kind === 'message' && body.role === 'tool' ? body.blocks : []
+    )
+    expect(blocks.map((block) => block.type === 'tool-result' && !!block.isError)).toEqual([
+      true,
+      false,
+      true,
+      true
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)
@@ -566,6 +611,121 @@ describe('Hermes at-rest history refresh', () => {
       { blocks: [{ type: 'tool-result', callId: 'check', output: 'All checks passed' }] }
     ])
   })
+
+  it('keeps simultaneous legacy tool results separate when a carried copy is removed', async () => {
+    const chat = await adoptedChat('parallel-results', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const result = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    // Older rows have neither a display slot nor a message UID.
+    const add = (id: string, active: number, compacted: number) =>
+      result.run(chat.providerSessionId, 'ok', id, BASE_TS + 2, active, compacted)
+    add('left', 1, 0)
+    add('right', 0, 1)
+    add('right', 1, 0)
+    add('rewound', 0, 1)
+    add('rewound', 0, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'left', output: 'ok' }] },
+      { blocks: [{ type: 'tool-result', callId: 'right', output: 'ok' }] }
+    ])
+  })
+
+  it.each([
+    ['2-row', [['2', 'b']], ['a', 'b'], null, ['a:out-a', 'b:out-b'], ['message 1', 'After']],
+    [
+      '3-row',
+      [['2', 'c']],
+      ['a', 'b', 'c'],
+      null,
+      ['a:out-a', 'b:out-b', 'c:out-c'],
+      ['message 1', 'After']
+    ],
+    [
+      'null-call-id',
+      [['2', null]],
+      ['a', null],
+      null,
+      ['a:out-a', 'undefined:out-null'],
+      ['message 1', 'After']
+    ],
+    [
+      'duplicated',
+      [
+        ['2', 'b'],
+        ['3', 'b']
+      ],
+      ['a', 'b'],
+      null,
+      ['a:out-a', 'b:out-b'],
+      ['message 1', 'After']
+    ],
+    [
+      'past-saved',
+      [['2', 'b']],
+      ['a', 'b'],
+      ['4', 'Earlier'],
+      ['b:out-b'],
+      ['message 1', 'Earlier', 'After']
+    ]
+  ] as const)(
+    'repairs folded equal-timestamp tool results in place (%s)',
+    async (name, saved, rows, savedReply, expectedTools, expectedTexts) => {
+      const id = `folded-tool-${name}`
+      const chat = await adoptedChat(id, [
+        ['1', 'message 1'],
+        ...saved.map(([row, callId]): [string, AgentJournalMessageItem] => [
+          row,
+          {
+            kind: 'message',
+            role: 'tool',
+            blocks: [
+              { type: 'tool-result', output: `out-${callId}`, ...(callId ? { callId } : {}) }
+            ]
+          }
+        ]),
+        ...(savedReply ? [savedReply] : [])
+      ])
+      insertRow(chat.db, chat.providerSessionId, 1)
+      const tool = chat.db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+         VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+      )
+      for (const callId of rows) {
+        tool.run(chat.providerSessionId, `out-${callId}`, callId, BASE_TS + 2)
+      }
+      const reply = chat.db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)`
+      )
+      if (savedReply) {
+        reply.run(chat.providerSessionId, savedReply[1], BASE_TS + 3)
+      }
+      const toolPairs = (bodies: AgentJournalItemBody[]) =>
+        bodies.flatMap((body) =>
+          body.kind === 'message' && body.role === 'tool'
+            ? body.blocks.flatMap((b) =>
+                b.type === 'tool-result' ? [`${b.callId}:${b.output}`] : []
+              )
+            : []
+        )
+      await chat.refresh()
+      HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(id)
+      await chat.refresh()
+      expect(toolPairs(await listAllJournalBodies(chat.opened.journal))).toEqual(expectedTools)
+      reply.run(chat.providerSessionId, 'After', BASE_TS + 4)
+      await chat.refresh()
+      const bodies = await listAllJournalBodies(chat.opened.journal)
+      expect(toolPairs(bodies)).toEqual(expectedTools)
+      expect(bodies.filter((b) => b.kind === 'message' && b.role !== 'tool').map(bodyText)).toEqual(
+        expectedTexts
+      )
+    }
+  )
 
   // Rows 3 and 4 are stored again as 5 and 6, then as 7 and 8; a journal may hold any of them.
   it.each([

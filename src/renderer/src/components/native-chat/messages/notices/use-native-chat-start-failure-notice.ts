@@ -35,6 +35,8 @@ export function useNativeChatStartFailureNotice(input: {
   host: { hostLabel: string | null; remoteHost: boolean; wslDistro?: string | null }
   /** The chat's fork, offered when another app has the conversation open. */
   fork?: NativeChatForkSurface
+  /** A new bot's first screen says it, in its own shorter words. */
+  onFirstScreen?: boolean
 }): NativeChatComposerNotice | null {
   const t = useTranslate()
   const [dismissedId, setDismissedId] = useState<string | null>(null)
@@ -64,7 +66,7 @@ export function useNativeChatStartFailureNotice(input: {
         : undefined,
     [openElsewhere, contextFloorSequence, rows]
   )
-  const { agentName } = input
+  const { agentName, onFirstScreen = false } = input
   const { hostLabel, remoteHost, wslDistro } = input.host
   return useMemo(() => {
     if (!block || itemId === dismissedId) {
@@ -85,6 +87,7 @@ export function useNativeChatStartFailureNotice(input: {
       text: block.text,
       failure,
       agentName,
+      ...(onFirstScreen && { view: 'firstScreen' }),
       hostLabel,
       remoteHost,
       wslDistro,
@@ -115,6 +118,7 @@ export function useNativeChatStartFailureNotice(input: {
     fork,
     failure,
     agentName,
+    onFirstScreen,
     hostLabel,
     remoteHost,
     wslDistro,

@@ -11,7 +11,7 @@ type RuntimeSharedSettings = RuntimeNativeChatSettings & Partial<Pick<GlobalSett
 type StorePart<Name extends keyof StoreParts> = Pick<StoreParts[Name], keyof StoreParts[Name]>
 
 export type RuntimeStoreParts = {
-  automations: Pick<StoreParts['automations'], 'putMovedAutomations'>
+  automations: Pick<StoreParts['automations'], 'putMovedAutomations' | 'automationClocks'>
   preferences?: Pick<StoreParts['preferences'], 'getBrowserDefaultUrl'>
   sessionSnapshots: StorePart<'sessionSnapshots'>
   ptyBindings?: Partial<StorePart<'ptyBindings'>>

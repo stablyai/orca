@@ -14,7 +14,10 @@ import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import { answeringManagedOrcadServer } from './orcad-managed-tunnel-identity'
+import {
+  answeringManagedOrcadServer,
+  type AnsweringOrcadServer
+} from './orcad-managed-tunnel-identity'
 import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
 import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
@@ -49,13 +52,11 @@ export type OrcadManagedConversionArgs = {
   name: string
   censusHost?: ((target: SshTarget) => ReturnType<CensusHostRelayTerminals>) | null
   isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
-  destinationFor: (environment: KnownRuntimeEnvironment) => OrcadMigrationDestinationCatalog
+  destinationFor: (server: AnsweringOrcadServer) => OrcadMigrationDestinationCatalog
   /** Link matching host paths to existing server projects. */
-  serverRepositoriesFor?: (environment: KnownRuntimeEnvironment) => Promise<OrcadServerRepository[]>
+  serverRepositoriesFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerRepository[]>
   /** Link folder workspaces already present from earlier moves. */
-  serverFolderCatalogFor?: (
-    environment: KnownRuntimeEnvironment
-  ) => Promise<OrcadServerFolderCatalog>
+  serverFolderCatalogFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerFolderCatalog>
   releaseDirectSession?: (sshTargetId: string) => Promise<void>
   /** Re-enables moved automations that ran on this desktop. */
   serverAutomationEnablerFor?: (environment: KnownRuntimeEnvironment) => EnableServerAutomation
@@ -218,6 +219,27 @@ async function fenceOrResume(
   if (result.outcome === 'fenced') {
     return result.cutover
   }
+  return fenceRefusal(result, {
+    store,
+    target,
+    terminalProof,
+    isBridgedPaneLease: args.isBridgedPaneLease
+  })
+}
+
+type MigrationSource = ReturnType<typeof createSshRelayMigrationSource>
+
+/** Why the source could not be fenced, and whether leaving its blockers behind would help. */
+function fenceRefusal(
+  result: Exclude<Awaited<ReturnType<MigrationSource['acquireFence']>>, { outcome: 'fenced' }>,
+  source: {
+    store: Parameters<typeof leaveBehindClearsOrcadMigrationBlockers>[0]
+    target: SshTarget
+    terminalProof: Awaited<ReturnType<MigrationSource['assessTerminals']>>
+    isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
+  }
+): Extract<OrcadManagedConversionResult, { outcome: 'refused' }> {
+  const { store, target, terminalProof, isBridgedPaneLease } = source
   if (result.blockers?.length) {
     // Surface blocked state in logs because connect shows only the summary reason.
     console.warn(
@@ -241,7 +263,7 @@ async function fenceOrResume(
       store,
       target.id,
       terminalProof.verdict === 'bridged' ? terminalProof.bridgedPtyIds : [],
-      args.isBridgedPaneLease
+      isBridgedPaneLease
     )
   if (leavable && terminalProof.verdict !== 'exited' && !canLeaveBehind) {
     // Leaving tabs behind would strand terminals still served by the legacy bridge.

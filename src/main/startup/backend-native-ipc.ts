@@ -47,9 +47,7 @@ import {
 } from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
 import {
   GOOGLE_SETUP_IPC_CHANNELS,
-  TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
-  registerLazyGoogleSetupHandlers,
-  registerLazyTerminalRenderDesyncEvidenceHandlers
+  registerLazyGoogleSetupHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import {
   CUSTOM_APP_ICON_CHANNELS,
@@ -119,7 +117,6 @@ const DIRECT_NATIVE_CHANNELS = [
   ...FEEDBACK_IPC_CHANNELS,
   ...ANNOUNCEMENT_IPC_CHANNELS,
   ...GOOGLE_SETUP_IPC_CHANNELS,
-  ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
   ...DIAGNOSTICS_CHANNELS,
   ...COMPUTER_USE_PERMISSION_CHANNELS,
   ...OAUTH_LOOPBACK_IPC_CHANNELS,
@@ -350,7 +347,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
 
   registerLazyOauthLoopbackHandlers()
   registerLazyGoogleSetupHandlers()
-  registerLazyTerminalRenderDesyncEvidenceHandlers()
   registerLazyFeedbackHandlers()
   registerLazyAnnouncementHandlers()
   registerLazyExportHandlers()
