@@ -13,6 +13,13 @@ function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
 }
 
+function isDeliveredRun(run: AutomationRun): boolean {
+  return (
+    run.status === 'completed' ||
+    (run.status === 'dispatch_failed' && !runFailedBeforeDelivery(run))
+  )
+}
+
 // Bound runs because every save serializes the whole blob (28.5MB once blocked flush for 210ms).
 export function pruneAutomationRuns(
   runs: readonly AutomationRun[],
@@ -41,18 +48,11 @@ export function pruneAutomationRuns(
     for (const run of newestByPty.values()) {
       protectedIds.add(run.id)
     }
-    // Keep up to MAX_START_ATTEMPTS unrecovered non-manual pre-start failures so heavy manual
-    // refusals (or a delivered manual recovery before wait removal) cannot evict the evidence
-    // that keeps a failed one-time wait retained and exhausted.
+    // Keep up to MAX_START_ATTEMPTS unrecovered non-manual pre-start failures and the newest
+    // delivered manual recovery after them so heavy refusals cannot flip a wait before removal.
     let latestDeliveredAt = -Infinity
     for (const run of automationRuns) {
-      if (run.trigger === 'manual') {
-        continue
-      }
-      if (
-        run.status === 'completed' ||
-        (run.status === 'dispatch_failed' && !runFailedBeforeDelivery(run))
-      ) {
+      if (run.trigger !== 'manual' && isDeliveredRun(run)) {
         latestDeliveredAt = Math.max(latestDeliveredAt, run.createdAt)
       }
     }
@@ -67,6 +67,23 @@ export function pruneAutomationRuns(
       .slice(0, MAX_START_ATTEMPTS)
     for (const run of unrecoveredFailures) {
       protectedIds.add(run.id)
+    }
+    const latestUnrecoveredFailureAt = unrecoveredFailures[0]?.createdAt
+    if (latestUnrecoveredFailureAt !== undefined) {
+      let latestDeliveredManual: AutomationRun | null = null
+      for (const run of automationRuns) {
+        if (
+          run.trigger === 'manual' &&
+          run.createdAt >= latestUnrecoveredFailureAt &&
+          isDeliveredRun(run) &&
+          (!latestDeliveredManual || isNewerOrEqualRun(run, latestDeliveredManual))
+        ) {
+          latestDeliveredManual = run
+        }
+      }
+      if (latestDeliveredManual) {
+        protectedIds.add(latestDeliveredManual.id)
+      }
     }
     for (const id of protectedIds) {
       kept.add(id)

@@ -112,4 +112,26 @@ describe('pruneAutomationRuns', () => {
     expect(pruned).toHaveLength(100)
     expect(pruned.slice(0, 5)).toEqual(failedStarts)
   })
+
+  it('protects the newest delivered manual recovery run from eviction by later manual refusals', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const [manualDelivered] = makeRuns('completed', 1, 200).map((run) => ({
+      ...run,
+      id: 'manual-delivered',
+      trigger: 'manual' as const,
+      chatSessionId: 'chat-recovery'
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 95, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([...failedStarts, manualDelivered!, ...manualRefusals])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 6)).toEqual([...failedStarts, manualDelivered])
+  })
 })
