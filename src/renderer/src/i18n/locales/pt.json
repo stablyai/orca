@@ -30230,6 +30230,7 @@
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
       "inspectionFailedDescription": "Verifique se o host do repositório está acessível e se o arquivo orca.yaml é válido. Depois, tente novamente.",
+      "timeoutKept": "O tempo limite do script de arquivamento foi atingido e o Orca não pôde confirmar que ele parou. Por isso, o espaço de trabalho foi mantido. Verifique os processos em execução e tente novamente.",
       "unreadableKept": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "saveFailed": "Não foi possível salvar a aprovação de orca.yaml.",
       "saveFailedDescription": "Verifique se o host do repositório está acessível e tente novamente."
@@ -36522,11 +36523,11 @@
       },
       "member": "Membro",
       "level": {
-        "memberLine": "Conversas próprias com {{agent}}.",
-        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "memberLine": "Usa {{agent}}. Vê apenas as próprias conversas.",
+        "adminLine": "Vê todas as conversas e pode alterar {{agent}}.",
         "none": "Sem acesso",
         "admin": "Administrador",
-        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+        "memberLineShared": "Usa {{agent}}. Vê as próprias conversas e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
       "addedBy": "Adição de {{name}}",
@@ -37338,6 +37339,10 @@
       }
     },
     "member": {
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
+      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, fale com {{owner}} para se tornar administrador.",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
@@ -37415,7 +37420,8 @@
         "title": "Mover {{name}} para {{computer}}?",
         "confirm": "Mover",
         "hostTools": "As ferramentas de {{computer}} que o bot usa continuam lá.",
-        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}."
+        "unchecked": "O Orca não conseguiu verificar tudo, então pode faltar algo em {{computer}}.",
+        "comesAlongGoogle": "Os chats, a memória e as automações de {{name}}, além de uma cópia do login dele no Google, também são transferidos."
       }
     },
     "wish": {
@@ -37462,6 +37468,13 @@
       "share": "Compartilhar chat",
       "failed": "Não foi possível alterar com quem este chat é compartilhado",
       "ended": "“{{title}}” não é mais compartilhado com você."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "dismiss": "Dispensar",
+      "title": "Os bots compartilhados agora têm permissões",
+      "line": "Escolha quem pode ver todos os chats e alterar o bot.",
+      "choose": "Escolher"
     }
   },
   "speechModelUpdate": {
@@ -39100,6 +39113,40 @@
     "gotIt": "Entendi"
   },
   "websites": {
+    "edit": "Editar site…",
+    "address": {
+      "invalid": "Digite o endereço de um site, como linear.app.",
+      "blockedScheme": "Só é possível fixar endereços da web. Este começa com “{{scheme}}:”.",
+      "credentials": "Remova o nome de usuário e a senha deste endereço.",
+      "insecure": "Este endereço não é seguro.",
+      "useHttps": "Usar https em vez disso",
+      "duplicate": "{{name}} já está fixado.",
+      "openIt": "Abrir",
+      "label": "Endereço",
+      "placeholder": "Cole um link ou digite um endereço"
+    },
+    "fromHistory": "Sites que você visita",
+    "icon": "Ícone",
+    "iconFromSite": "Ícone do próprio site",
+    "iconLetter": "Letra sobre {{color}}",
+    "note": {
+      "local": "Abre neste computador. O ícone aparece após sua primeira visita.",
+      "unreached": "O Orca não conseguiu consultar este site. Você ainda pode fixá-lo: talvez ele exija login ou sua VPN.",
+      "signIn": "Em seguida, faça login na página ou importe seu login de outro navegador."
+    },
+    "editTitle": "Editar site",
+    "name": "Nome",
+    "defaultLogins": "Suas abas do navegador",
+    "openLinksIn": "Abrir links de nova aba em",
+    "linksInOrca": "Uma aba do navegador do Orca",
+    "linksInSystem": "Seu navegador padrão",
+    "backToPinned": "Voltar à página fixada",
+    "linkCopied": "Link copiado",
+    "copyLink": "Copiar link",
+    "limit": "Você pode fixar até {{count}} sites. Desafixe um primeiro.",
+    "iconUpload": "Enviar imagem…",
+    "iconCustom": "Sua imagem",
+    "iconFailed": "Não foi possível usar essa imagem. Tente um arquivo PNG, JPEG, WebP, SVG ou ICO de até 10 MB.",
     "unpinFromRail": "Desafixar da barra de apps",
     "pinToRail": "Fixar na barra de apps",
     "pinHost": "Fixar {{host}} na barra de apps",

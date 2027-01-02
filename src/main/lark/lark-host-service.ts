@@ -1,5 +1,5 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
-import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import { larkToast } from './lark-card-tap-responses'
 import { join } from 'node:path'
 import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
@@ -149,7 +149,7 @@ export class LarkHostService {
         onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) =>
           turnsAway(event.appId)
-            ? larkToast('warning', BOT_IS_MOVING)
+            ? larkToast('warning', BOT_IS_UNAVAILABLE)
             : this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
@@ -219,9 +219,9 @@ export class LarkHostService {
       await this.stateStore.load()
     }
     const apps = await this.credentialStore.listApps()
-    const bots = new Map(this.deps.getBots().map((b) => [b.id, b]))
     for (const app of apps) {
-      const bot = bots.get(app.botId)
+      // Asked anew for each: one that left for another computer meanwhile must not be connected here again.
+      const bot = this.deps.getBots().find(({ id }) => id === app.botId)
       // An older Orca that removed the app could not delete a login it doesn't know of.
       const removed =
         larkAppOfKey(app.appId).serverAddress &&

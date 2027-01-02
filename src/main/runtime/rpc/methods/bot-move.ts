@@ -15,12 +15,12 @@ import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import {
+  canKeepSignIns,
   forgetSignIns,
   keepSignIns,
   sealSignIns,
   signInKey
-} from '../../../bots/move/bot-move-sign-ins'
-import { canSeal } from '../../../bots/tools/bot-tool-credential-envelope'
+} from './bot-move-sign-ins'
 import { handOverSignIns } from './bot-move-hand-over'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botMoveTools } from '../../../bots/move/bot-move-tools'
@@ -94,7 +94,7 @@ async function runBotStep(
     const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
     return {
       programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
-      keeps: canSeal()
+      keeps: canKeepSignIns()
     }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
@@ -160,21 +160,21 @@ async function runBotStep(
       const state = await departures.hear(step.move)
       const bot = records.movedWith(step.move)
       return bot
-        ? sealSignIns(bot, step.key)
+        ? sealSignIns(bot, step.key, ctx.runtime.parts.bots)
         : typeof state === 'string' && state !== 'gone'
           ? { state }
           : { reason: 'busy' }
     }
     case 'keep': {
       const bot = records.movedWith(step.move)
-      return bot ? keepSignIns(step.move, step.sealed, bot) : { reason: 'busy' }
+      return bot ? keepSignIns(step.move, step, bot, ctx.runtime.parts.bots) : { reason: 'busy' }
     }
     case 'forget': {
       const bot = records.movedWith(step.move)
       if (!bot) {
         return { reason: 'busy' }
       }
-      await forgetSignIns(bot, step.kept)
+      await forgetSignIns(bot, step.kept, ctx.runtime.parts.bots)
       return { kept: [], isWhole: true }
     }
   }

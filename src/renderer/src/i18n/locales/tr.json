@@ -29656,6 +29656,7 @@
       "deletedApproveBody": "Çalışma alanı, betik çalıştırılmadan silindi. İleride çalışma alanları kaldırılırken çalıştırılması için onaylayın. Yalnızca <repo/> reposuna güveniyorsanız onaylayın.",
       "inspectionFailed": "orca.yaml onay için yüklenemedi.",
       "inspectionFailedDescription": "Repository ana makinesine erişilebildiğini ve orca.yaml dosyasının geçerli olduğunu kontrol edip yeniden deneyin.",
+      "timeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "unreadableKept": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "saveFailed": "orca.yaml onayı kaydedilemedi.",
       "saveFailedDescription": "Repository ana makinesine erişilebildiğini kontrol edip yeniden deneyin."
@@ -35700,11 +35701,11 @@
       },
       "member": "Üye",
       "level": {
-        "memberLine": "{{agent}} ile kendi sohbetleri.",
-        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "memberLine": "{{agent}} botunu kullanır. Yalnızca kendi sohbetlerini görür.",
+        "adminLine": "Tüm sohbetleri görür ve {{agent}} botunu değiştirebilir.",
         "none": "Erişim yok",
         "admin": "Yönetici",
-        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+        "memberLineShared": "{{agent}} botunu kullanır. Kendi sohbetlerini ve kendisiyle paylaşılanları görür."
       },
       "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
       "addedBy": "Ekleyen: {{name}}",
@@ -36504,6 +36505,10 @@
       }
     },
     "member": {
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
+      "ownChatsOnly": "Yalnızca kendi sohbetlerinizi görürsünüz. Tüm sohbetleri görmek veya {{bot}} botunu değiştirmek için şu kişiden sizi yönetici yapmasını isteyin: {{owner}}.",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
@@ -36580,7 +36585,8 @@
         "title": "{{name}} botu {{computer}} bilgisayarına taşınsın mı?",
         "confirm": "Taşı",
         "hostTools": "Botun {{computer}} üzerinden kullandığı araçlar orada kalır.",
-        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir."
+        "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir.",
+        "comesAlongGoogle": "{{name}} botunun sohbetleri, belleği, otomasyonları ve Google oturumunun bir kopyası da birlikte taşınır."
       }
     },
     "wish": {
@@ -36627,6 +36633,13 @@
       "share": "Sohbeti paylaş",
       "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
       "ended": "“{{title}}” artık sizinle paylaşılmıyor."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "dismiss": "Kapat",
+      "title": "Paylaşılan botların artık izinleri var",
+      "line": "Tüm sohbetleri kimin görebileceğini ve botu kimin değiştirebileceğini seçin.",
+      "choose": "Seç"
     }
   },
   "plugins": {
@@ -38380,6 +38393,40 @@
     "gotIt": "Anladım"
   },
   "websites": {
+    "edit": "Web sitesini düzenle…",
+    "address": {
+      "invalid": "linear.app gibi bir web sitesi adresi girin.",
+      "blockedScheme": "Yalnızca web adresleri sabitlenebilir. Bu adres “{{scheme}}:” ile başlıyor.",
+      "credentials": "Bu adresten kullanıcı adını ve parolayı kaldırın.",
+      "insecure": "Bu adres güvenli değil.",
+      "useHttps": "Bunun yerine https kullan",
+      "duplicate": "{{name}} zaten sabitlenmiş.",
+      "openIt": "Aç",
+      "label": "Adres",
+      "placeholder": "Bir bağlantı yapıştırın veya adres yazın"
+    },
+    "fromHistory": "Ziyaret ettiğiniz siteler",
+    "icon": "Simge",
+    "iconFromSite": "Sitenin kendi simgesi",
+    "iconLetter": "{{color}} üzerinde harf",
+    "note": {
+      "local": "Bu bilgisayarda açılır. Simgesi ilk ziyaretinizden sonra görünür.",
+      "unreached": "Orca bu sitenin bilgilerini alamadı. Siteyi yine de sabitleyebilirsiniz: oturum açmanız veya VPN'inizi kullanmanız gerekebilir.",
+      "signIn": "Ardından sayfada oturum açın veya oturumunuzu başka bir tarayıcıdan içe aktarın."
+    },
+    "editTitle": "Web sitesini düzenle",
+    "name": "Ad",
+    "defaultLogins": "Tarayıcı sekmeleriniz",
+    "openLinksIn": "Yeni sekme bağlantılarının açılacağı yer",
+    "linksInOrca": "Orca tarayıcı sekmesi",
+    "linksInSystem": "Varsayılan tarayıcınız",
+    "backToPinned": "Sabitlenen sayfaya dön",
+    "linkCopied": "Bağlantı kopyalandı",
+    "copyLink": "Bağlantıyı kopyala",
+    "limit": "En fazla {{count}} web sitesi sabitleyebilirsiniz. Önce birinin sabitlemesini kaldırın.",
+    "iconUpload": "Resim yükle…",
+    "iconCustom": "Resminiz",
+    "iconFailed": "Bu resim kullanılamadı. En fazla 10 MB boyutunda bir PNG, JPEG, WebP, SVG veya ICO dosyası deneyin.",
     "unpinFromRail": "Uygulama çubuğundan sabitlemeyi kaldır",
     "pinToRail": "Uygulama çubuğuna sabitle",
     "pinHost": "Uygulama çubuğuna sabitle: {{host}}",
