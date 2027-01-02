@@ -104,6 +104,10 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
+      // Send already shows that the fork is opening; a repeat is no error.
+      if (sideChat.opening) {
+        return true
+      }
       const { onError, sessionId, harnessSwitch } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
@@ -140,7 +144,7 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
-      // A Send refused now (a fork already opening) never marks the draft as the one going out.
+      // A Send refused now (no reply to fork yet) never marks the draft as the one going out.
       const own = sideChat.notReadyReason === null ? { draft } : null
       if (own) {
         setSentDraft(own)

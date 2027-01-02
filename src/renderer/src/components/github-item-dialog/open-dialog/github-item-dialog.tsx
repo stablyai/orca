@@ -116,7 +116,7 @@ function GitHubItemDialogItem({
     canUseDetailsRepoContext,
     detailsCacheKey,
     details,
-    loading,
+    detailsPending,
     error,
     detailsLoaded,
     displayWorkItem,
@@ -261,7 +261,8 @@ function GitHubItemDialogItem({
             projectOrigin={projectOrigin}
             details={details}
             detailsCacheKey={detailsCacheKey}
-            loading={loading}
+            // Why: includes the first commit before the read is marked pending, so empty copy never paints early.
+            loading={detailsPending}
             detailsLoaded={detailsLoaded}
             localState={localState}
             localLabels={localLabels}
@@ -285,7 +286,8 @@ function GitHubItemDialogItem({
             projectOrigin={projectOrigin}
             details={details}
             detailsCacheKey={detailsCacheKey}
-            loading={loading}
+            // Why: includes the first commit before the read is marked pending, so empty copy never paints early.
+            loading={detailsPending}
             detailsLoaded={detailsLoaded}
             localState={localState}
             onStateChange={setLocalState}
