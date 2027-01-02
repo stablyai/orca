@@ -26187,7 +26187,37 @@
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
         "movingTo": "{{computer}} bilgisayarına taşınıyor…",
         "unpaired": "Bu sohbet, artık eşleştirilmemiş olan {{computer}} üzerinde.",
-        "deleted": "Bu sohbet {{computer}} üzerinde silindi."
+        "deleted": "Bu sohbet {{computer}} üzerinde silindi.",
+        "blocked": {
+          "command": "/compact veya /clear işleminin bitmesini bekleyin.",
+          "mail": "Bu sohbet taşınamıyor: başka bir ajandan gelen mesaj bekliyor.",
+          "noRemote": "Bu sohbet taşınamıyor: projesinin Git uzak deposu yok.",
+          "rewind": "Geri sarmanın bitmesini bekleyin.",
+          "task": "Bu sohbet, başka bir sohbetin görevi üzerinde çalışırken taşınamaz.",
+          "workers": "Bu sohbet, çalışanları etkinken taşınamaz."
+        },
+        "failed": {
+          "agent": "Taşınamadı: {{agent}} durmadı.",
+          "changed": "Taşınamadı: sohbet kopyalanırken değişti.",
+          "chatChanged": "Taşınamadı: sohbet değişti.",
+          "commands": "Taşınamadı: bir komut hâlâ çalışıyor olabilir.",
+          "detached": "Taşınamadı: önce bir dala geçin.",
+          "disk": "Taşınamadı: yeterli disk alanı yok.",
+          "files": "Taşınamadı: bazı dosyalar kopyalanamıyor.",
+          "largeFiles": "Taşınamadı: önce büyük dosyaları commit edip push edin.",
+          "merge": "Taşınamadı: önce birleştirmeyi tamamlayın.",
+          "needsUpdate": "Taşınamadı: {{computer}} için Orca güncellemesi gerekiyor.",
+          "notInstalled": "Taşınamadı: {{computer}} üzerinde {{agent}} yüklü değil.",
+          "offline": "{{computer}} bilgisayarına taşınamadı: bağlantı kesildi.",
+          "oldGit": "Taşınamadı: Git çok eski.",
+          "projectMissing": "Taşınamadı: proje {{computer}} üzerinde bulunamadı.",
+          "rebase": "Taşınamadı: önce rebase işlemini tamamlayın.",
+          "signedOut": "Taşınamadı: {{computer}} üzerinde {{agent}} oturumu kapalı.",
+          "size": "Taşınamadı: sohbet veya değişiklikleri çok büyük.",
+          "submodule": "Taşınamadı: önce alt modül değişikliklerini commit edip push edin.",
+          "unknown": "{{computer}} bilgisayarına taşınamadı.",
+          "updating": "Taşınamadı: {{computer}} güncelleniyor."
+        }
       },
       "terminalInstall": {
         "installing": "{{agent}} yükleniyor",

@@ -11,7 +11,8 @@ import {
   clearChatMoveRun,
   readChatMoveRun,
   runChatMove,
-  subscribeChatMoveRuns
+  subscribeChatMoveRuns,
+  type ChatMoveRun
 } from '@/runtime/native-chat/chat-move-runs'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -19,7 +20,6 @@ import {
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { COMPUTER_FIELDS, environmentOfComputer } from '@/runtime/native-chat/status/moved-chats'
-import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -37,17 +37,8 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { followMovedChat } from './follow-moved-chat'
-
-async function readComputerName(target: RuntimeClientTarget): Promise<string> {
-  const saved =
-    target.kind === 'local'
-      ? (await window.api.runtime.getStatus()).machineName
-      : selectExecutionHostDisplayLabel(
-          useAppStore.getState(),
-          executionHostIdForStructuredTarget(target)
-        )
-  return saved?.trim() || 'Orca'
-}
+import { chatMoveFailedWords } from './native-chat-move-words'
+import { readComputerName } from '@/runtime/hosts/display/computer-name'
 
 async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
   const params = { action: 'copy', sessionId, targetSessionId }
@@ -59,6 +50,32 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
   })
   const reply = ChatMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
   return 'copyId' in reply ? reply.copyId : undefined
+}
+
+/** The chat stayed: why, with the same move to try again. A move another window runs says nothing. */
+function failedMove(run: ChatMoveRun | undefined, agent: string, t: Translate) {
+  if (run?.result?.state !== 'failed' || run.result.reason === 'busy') {
+    return null
+  }
+  const { params, result } = run
+  const { reason } = result
+  const notice: NativeChatComposerNotice = {
+    key: 'chat-move',
+    kind: 'error',
+    text: chatMoveFailedWords(reason, {
+      agent,
+      computer: params.targetLabel,
+      server: params.from ? params.sourceLabel : params.targetLabel,
+      t
+    }),
+    action: {
+      label: t('components.native-chat.move.tryAgain', 'Try again'),
+      // A warned command's turn has stopped, so this move passes; the host warns again of a new one.
+      onClick: () => void runChatMove({ ...params, action: 'start' })
+    },
+    onDismiss: () => clearChatMoveRun(params.sessionId)
+  }
+  return { notices: [notice] }
 }
 
 const copyKeyOf = (target: RuntimeClientTarget, sessionId: string) =>
@@ -199,13 +216,46 @@ export function useNativeChatMoveNote(sessionId: string, target: RuntimeClientTa
   return useSyncExternalStore(subscribe, read, read)
 }
 
+/** What was last asked of the chat's move; an answer goes once it is no longer needed. */
+function useReadRun(
+  sessionId: string,
+  state: 'locked' | 'moved' | undefined,
+  shown: boolean
+): ChatMoveRun | undefined {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeChatMoveRuns(listener, sessionId),
+    [sessionId]
+  )
+  const run = useSyncExternalStore(subscribe, () => readChatMoveRun(sessionId))
+  // Opening it again asks again.
+  useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
+  const over = run?.result?.state === 'moved' || run?.result?.state === 'released'
+  // Until the chat's own state says so too, the answer keeps it from being asked again.
+  useEffect(() => {
+    if (over && state !== 'locked') {
+      clearChatMoveRun(sessionId)
+    }
+  }, [over, sessionId, state])
+  return run
+}
+
 /** For a chat that went to another computer: takes the person there, or says why it can't. The chat
  *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
 export function useNativeChatMovedPlace(
-  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
+  {
+    sessionId,
+    tabId,
+    target,
+    isVisible,
+    agentLabel
+  }: Omit<NativeChatStructuredViewProps, 'mode'> & { agentLabel: string },
   worktreeId: string | null,
   note: ReturnType<typeof useNativeChatMoveNote>
-): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
+): {
+  notices: NativeChatComposerNotice[]
+  /** Absent while the chat is still this one's: after a failed move it goes on as before. */
+  sendBlockedReason?: string
+} | null {
   const t = useTranslate()
   const { movedTo, movedFrom, moveState } = note ?? {}
   useEffect(() => {
@@ -231,7 +281,6 @@ export function useNativeChatMovedPlace(
   const { environmentId, pairedAs, there, outage, reachable } = useOtherComputer(
     movedTo?.installationId
   )
-  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const copyKey = copyKeyOf(target, sessionId)
   const copying = useSyncExternalStore(
     subscribeCopying,
@@ -270,9 +319,8 @@ export function useNativeChatMovedPlace(
 
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
+  const run = useReadRun(sessionId, state, shown)
   const waitsForBot = state === 'locked' && movedTo?.withBot === true
-  // Opening it again asks again.
-  useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !waitsForBot && !run && reachable) {
       void ask('resolve')
@@ -286,7 +334,7 @@ export function useNativeChatMovedPlace(
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
     if (!moveState) {
-      return null
+      return failedMove(run, agentLabel, t)
     }
     const elsewhere = {
       computer: t('components.native-chat.typedBy.anotherComputer', 'another computer')

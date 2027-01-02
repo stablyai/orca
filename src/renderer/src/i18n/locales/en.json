@@ -26204,7 +26204,37 @@
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
         "movingTo": "Moving to {{computer}}…",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",
-        "deleted": "This chat was deleted on {{computer}}."
+        "deleted": "This chat was deleted on {{computer}}.",
+        "blocked": {
+          "command": "Wait for the /compact or /clear to finish.",
+          "mail": "This chat can’t move: a message from another agent is waiting.",
+          "noRemote": "This chat can’t move: its project has no Git remote.",
+          "rewind": "Wait for the rewind to finish.",
+          "task": "This chat can’t move while it works on a task for another chat.",
+          "workers": "This chat can’t move while its workers are running."
+        },
+        "failed": {
+          "agent": "Couldn’t move: {{agent}} didn’t stop.",
+          "changed": "Couldn’t move: the chat changed while it was being copied.",
+          "chatChanged": "Couldn’t move: the chat has changed.",
+          "commands": "Couldn’t move: a command may still be running.",
+          "detached": "Couldn’t move: check out a branch first.",
+          "disk": "Couldn’t move: not enough disk space.",
+          "files": "Couldn’t move: some files can’t be copied.",
+          "largeFiles": "Couldn’t move: commit and push the large files first.",
+          "merge": "Couldn’t move: finish the merge first.",
+          "needsUpdate": "Couldn’t move: {{computer}} needs an Orca update.",
+          "notInstalled": "Couldn’t move: {{agent}} isn’t installed on {{computer}}.",
+          "offline": "Couldn’t move to {{computer}}: it went offline.",
+          "oldGit": "Couldn’t move: Git is too old.",
+          "projectMissing": "Couldn’t move: the project wasn’t found on {{computer}}.",
+          "rebase": "Couldn’t move: finish the rebase first.",
+          "signedOut": "Couldn’t move: {{agent}} is signed out on {{computer}}.",
+          "size": "Couldn’t move: the chat or its changes are too large.",
+          "submodule": "Couldn’t move: commit and push the submodule changes first.",
+          "unknown": "Couldn’t move to {{computer}}.",
+          "updating": "Couldn’t move: {{computer}} is updating."
+        }
       },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {

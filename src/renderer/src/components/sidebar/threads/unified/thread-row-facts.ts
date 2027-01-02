@@ -13,6 +13,7 @@ import type { SidebarThread } from '../thread-record'
 import { threadRowTitle } from './thread-list-title'
 import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
 import { threadMarkWords } from './thread-mark-words'
+import { useThreadWhileMoving } from './use-thread-while-moving'
 import { useChatHitUsageLimit } from './use-chat-usage-limit'
 import type { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadHostName } from './use-thread-host-name'
@@ -61,13 +62,14 @@ function closedForkTitle(title: string, sessionId: string, name: string | null):
 
 /** What a thread's row says, however it is laid out. */
 export function useThreadRowFacts(
-  thread: SidebarThread,
+  current: SidebarThread,
   archived: boolean,
   namesHomeHosts: boolean,
   snooze?: ThreadSnoozeState,
   chatNaming?: ReturnType<typeof useThreadChatNaming>
 ) {
   const t = useTranslate()
+  const thread = useThreadWhileMoving(current)
   const { worktree, repo } = thread
   const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
   const { revision, statuses } = useHostAgentCatalogRevision(

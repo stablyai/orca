@@ -45,6 +45,7 @@ export async function stopSource(
     return { reason: 'busy' }
   }
   signal.throwIfAborted()
+  // Only a turn at work has one, so a try after the warning asks again just for a new command.
   const command = host.publishedWork(id)?.toolCommand
   const held: Held = { id: targetSessionId, cut: prior, end: () => (held.ending ??= end()) }
   stopped.set(id, held)
@@ -52,7 +53,7 @@ export async function stopSource(
     const reason =
       result.agent === 'unproven'
         ? 'agent'
-        : command && result.commands === 'unproven' && result.cut && !params.confirm
+        : command && result.commands === 'unproven' && result.cut
           ? 'commands'
           : undefined
     held.cut =

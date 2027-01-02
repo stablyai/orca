@@ -287,11 +287,7 @@ async function drive(
       targetSessionId
     }
     if (!retryStop) {
-      const stop = await call(from, {
-        action: 'stop',
-        ...identity,
-        confirm: !!params.confirmCommands
-      })
+      const stop = await call(from, { action: 'stop', ...identity })
       if (!('state' in stop) || stop.state !== 'stopped') {
         return failed('reason' in stop ? stop.reason : 'changed')
       }
@@ -478,7 +474,7 @@ export async function moveBotChats(
   const lock = async (chat: Chat) => {
     const { call, close, identity } = chat
     try {
-      const stop = await call(from, { action: 'stop', ...identity, confirm: true })
+      const stop = await call(from, { action: 'stop', ...identity })
       if (!('state' in stop) || stop.state !== 'stopped') {
         throw new Stopped('reason' in stop ? stop.reason : 'changed')
       }

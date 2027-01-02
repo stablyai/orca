@@ -26187,7 +26187,37 @@
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
         "movingTo": "Wird nach {{computer}} verschoben…",
         "unpaired": "Dieser Chat ist auf {{computer}}, das nicht mehr gekoppelt ist.",
-        "deleted": "Dieser Chat wurde auf {{computer}} gelöscht."
+        "deleted": "Dieser Chat wurde auf {{computer}} gelöscht.",
+        "blocked": {
+          "command": "Warten, bis /compact oder /clear fertig ist.",
+          "mail": "Dieser Chat kann nicht verschoben werden: Eine Nachricht eines anderen Agenten wartet.",
+          "noRemote": "Dieser Chat kann nicht verschoben werden: Sein Projekt hat kein Git-Remote.",
+          "rewind": "Warten, bis das Zurückspulen fertig ist.",
+          "task": "Dieser Chat kann nicht verschoben werden, solange er an einer Aufgabe für einen anderen Chat arbeitet.",
+          "workers": "Dieser Chat kann nicht verschoben werden, solange seine Worker laufen."
+        },
+        "failed": {
+          "agent": "Verschieben nicht möglich: {{agent}} wurde nicht beendet.",
+          "changed": "Verschieben nicht möglich: Der Chat hat sich während des Kopierens geändert.",
+          "chatChanged": "Verschieben nicht möglich: Der Chat hat sich geändert.",
+          "commands": "Verschieben nicht möglich: Ein Befehl läuft möglicherweise noch.",
+          "detached": "Verschieben nicht möglich: Zuerst einen Branch auschecken.",
+          "disk": "Verschieben nicht möglich: Nicht genug Speicherplatz.",
+          "files": "Verschieben nicht möglich: Einige Dateien können nicht kopiert werden.",
+          "largeFiles": "Verschieben nicht möglich: Zuerst die großen Dateien committen und pushen.",
+          "merge": "Verschieben nicht möglich: Zuerst den Merge abschließen.",
+          "needsUpdate": "Verschieben nicht möglich: {{computer}} benötigt ein Orca-Update.",
+          "notInstalled": "Verschieben nicht möglich: {{agent}} ist auf {{computer}} nicht installiert.",
+          "offline": "Verschieben nach {{computer}} nicht möglich: Die Verbindung ist abgebrochen.",
+          "oldGit": "Verschieben nicht möglich: Git ist zu alt.",
+          "projectMissing": "Verschieben nicht möglich: Das Projekt wurde auf {{computer}} nicht gefunden.",
+          "rebase": "Verschieben nicht möglich: Zuerst den Rebase abschließen.",
+          "signedOut": "Verschieben nicht möglich: {{agent}} ist auf {{computer}} abgemeldet.",
+          "size": "Verschieben nicht möglich: Der Chat oder seine Änderungen sind zu groß.",
+          "submodule": "Verschieben nicht möglich: Zuerst die Submodul-Änderungen committen und pushen.",
+          "unknown": "Verschieben nach {{computer}} nicht möglich.",
+          "updating": "Verschieben nicht möglich: {{computer}} wird aktualisiert."
+        }
       },
       "terminalInstall": {
         "installing": "{{agent}} wird installiert",

@@ -25908,7 +25908,37 @@
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
         "movingTo": "Déplacement vers {{computer}}…",
         "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
-        "deleted": "Ce chat a été supprimé sur {{computer}}."
+        "deleted": "Ce chat a été supprimé sur {{computer}}.",
+        "blocked": {
+          "command": "Attendez la fin de /compact ou /clear.",
+          "mail": "Ce chat ne peut pas être déplacé : un message d’un autre agent est en attente.",
+          "noRemote": "Ce chat ne peut pas être déplacé : son projet n’a pas de dépôt Git distant.",
+          "rewind": "Attendez la fin du retour en arrière.",
+          "task": "Ce chat ne peut pas être déplacé tant qu’il travaille sur une tâche pour un autre chat.",
+          "workers": "Ce chat ne peut pas être déplacé tant que ses workers sont en cours d’exécution."
+        },
+        "failed": {
+          "agent": "Déplacement impossible : {{agent}} ne s’est pas arrêté.",
+          "changed": "Déplacement impossible : le chat a changé pendant la copie.",
+          "chatChanged": "Déplacement impossible : le chat a changé.",
+          "commands": "Déplacement impossible : une commande est peut-être encore en cours.",
+          "detached": "Déplacement impossible : basculez d’abord sur une branche.",
+          "disk": "Déplacement impossible : espace disque insuffisant.",
+          "files": "Déplacement impossible : certains fichiers ne peuvent pas être copiés.",
+          "largeFiles": "Déplacement impossible : commitez et poussez d’abord les fichiers volumineux.",
+          "merge": "Déplacement impossible : terminez d’abord la fusion.",
+          "needsUpdate": "Déplacement impossible : {{computer}} nécessite une mise à jour d’Orca.",
+          "notInstalled": "Déplacement impossible : {{agent}} n’est pas installé sur {{computer}}.",
+          "offline": "Impossible de déplacer vers {{computer}} : la connexion a été perdue.",
+          "oldGit": "Déplacement impossible : Git est trop ancien.",
+          "projectMissing": "Déplacement impossible : le projet est introuvable sur {{computer}}.",
+          "rebase": "Déplacement impossible : terminez d’abord le rebase.",
+          "signedOut": "Déplacement impossible : {{agent}} est déconnecté sur {{computer}}.",
+          "size": "Déplacement impossible : le chat ou ses modifications sont trop volumineux.",
+          "submodule": "Déplacement impossible : commitez et poussez d’abord les modifications du sous-module.",
+          "unknown": "Impossible de déplacer vers {{computer}}.",
+          "updating": "Déplacement impossible : {{computer}} est en cours de mise à jour."
+        }
       },
       "terminalInstall": {
         "installing": "Installation de {{agent}}",

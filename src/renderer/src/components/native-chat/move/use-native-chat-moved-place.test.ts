@@ -16,7 +16,11 @@ import { useMovedChatPictures } from './moved-chat-pictures'
 import { useNativeChatMoveNote, useNativeChatMovedPlace } from './use-native-chat-moved-place'
 
 const useMovedPlace = (props: ReturnType<typeof movedPlaceProps>) =>
-  useNativeChatMovedPlace(props, null, useNativeChatMoveNote(props.sessionId, props.target))
+  useNativeChatMovedPlace(
+    { ...props, agentLabel: 'Claude' },
+    null,
+    useNativeChatMoveNote(props.sessionId, props.target)
+  )
 
 type MovedNote = {
   movedTo?: {

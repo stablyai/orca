@@ -25124,7 +25124,37 @@
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
         "movingTo": "Moviendo a {{computer}}…",
         "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
-        "deleted": "Este chat se eliminó en {{computer}}."
+        "deleted": "Este chat se eliminó en {{computer}}.",
+        "blocked": {
+          "command": "Espera a que termine /compact o /clear.",
+          "mail": "Este chat no se puede mover: hay un mensaje de otro agente en espera.",
+          "noRemote": "Este chat no se puede mover: su proyecto no tiene un remoto de Git.",
+          "rewind": "Espera a que termine el retroceso.",
+          "task": "Este chat no se puede mover mientras trabaja en una tarea de otro chat.",
+          "workers": "Este chat no se puede mover mientras sus workers estén en ejecución."
+        },
+        "failed": {
+          "agent": "No se pudo mover: {{agent}} no se detuvo.",
+          "changed": "No se pudo mover: el chat cambió mientras se copiaba.",
+          "chatChanged": "No se pudo mover: el chat ha cambiado.",
+          "commands": "No se pudo mover: puede que un comando siga en ejecución.",
+          "detached": "No se pudo mover: primero cambia a una rama.",
+          "disk": "No se pudo mover: no hay suficiente espacio en disco.",
+          "files": "No se pudo mover: algunos archivos no se pueden copiar.",
+          "largeFiles": "No se pudo mover: primero haz commit y push de los archivos grandes.",
+          "merge": "No se pudo mover: termina primero la fusión.",
+          "needsUpdate": "No se pudo mover: {{computer}} necesita una actualización de Orca.",
+          "notInstalled": "No se pudo mover: {{agent}} no está instalado en {{computer}}.",
+          "offline": "No se pudo mover a {{computer}}: se quedó sin conexión.",
+          "oldGit": "No se pudo mover: Git es demasiado antiguo.",
+          "projectMissing": "No se pudo mover: no se encontró el proyecto en {{computer}}.",
+          "rebase": "No se pudo mover: termina primero el rebase.",
+          "signedOut": "No se pudo mover: {{agent}} no tiene la sesión iniciada en {{computer}}.",
+          "size": "No se pudo mover: el chat o sus cambios son demasiado grandes.",
+          "submodule": "No se pudo mover: primero haz commit y push de los cambios del submódulo.",
+          "unknown": "No se pudo mover a {{computer}}.",
+          "updating": "No se pudo mover: {{computer}} se está actualizando."
+        }
       },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",

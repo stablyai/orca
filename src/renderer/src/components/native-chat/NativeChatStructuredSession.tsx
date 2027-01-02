@@ -1,6 +1,6 @@
 import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
-import { MovedChatPicturesContext, useMovedChatPictures } from './move/moved-chat-pictures'
-import { useNativeChatMoveNote, useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { MovedChatPicturesContext } from './move/moved-chat-pictures'
+import { useNativeChatMove } from './move/use-native-chat-move'
 import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
@@ -132,12 +132,15 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   const agentsVersion = useHostStructuredAgentsVersion()
   const executionHostId = getRuntimeTargetHostId(props.target)
-  const moveNote = useNativeChatMoveNote(props.sessionId, props.target)
-  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId, moveNote)
-  const movedPictures = useMovedChatPictures(!!moveNote?.movedFrom, controller.journalItems)
   const agentLabel = recomputeOn([agentsVersion], () =>
     structuredAgentLabel(activeAgent, executionHostId)
   )
+  const chatMove = useNativeChatMove({
+    pane: activeProps,
+    worktreeId: ownerWorktreeId,
+    agentLabel,
+    journalItems: controller.journalItems
+  })
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
     agentLabel
@@ -276,7 +279,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     onError: reportComposerError,
     reveal: submits,
     sendBlockedReason:
-      movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+      chatMove.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -284,7 +287,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agent: activeAgent,
     sessionId: props.sessionId,
     // A chat on its way to another computer is not continued here.
-    isWorking: controller.sendsWait || hostHeld || movedPlace !== null,
+    isWorking: controller.sendsWait || hostHeld || chatMove.sendBlockedReason !== undefined,
     reportComposerError,
     focusComposer,
     transport
@@ -314,7 +317,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     fork: forks.fork
   })
   const notices = useWithEndedChatShares(
-    botMove ? [botMove, ...paneNotices] : (movedPlace?.notices ?? paneNotices),
+    botMove ? [botMove, ...paneNotices] : chatMove.noticesBeside(paneNotices),
     home,
     props.sessionId
   )
@@ -350,7 +353,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 handOff
               )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
-              <MovedChatPicturesContext value={movedPictures}>
+              <MovedChatPicturesContext value={chatMove.pictures}>
                 <NativeChatDockTranscript>
                   <NativeChatWorkerChipHost chip={subagents.chip}>
                     <NativeChatContextClearFade
