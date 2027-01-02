@@ -102,7 +102,7 @@ export function workerFallbackFields(entries: readonly WorkerFallbackEntry[]): {
 export type WorkerFallbackTrigger = AgentFallbackFailureTrigger | 'hung'
 
 /** What a stop shows of why the worker cannot go on, in the fields every report already carries. */
-export type WorkerStopFacts = {
+type WorkerStopFacts = {
   reason: string
   requestError?: { kind?: string | undefined } | undefined
   blockedStart?: { signIn?: true | undefined } | undefined
@@ -145,7 +145,7 @@ export function workerFallbackAfterEnd(stop: WorkerStopFacts): boolean {
   return stop.reason === 'exited' || stop.reason === 'never-ready' || stop.reason === 'start-failed'
 }
 
-export type WorkerFallbackDecision =
+type WorkerFallbackDecision =
   | {
       switch: true
       next: WorkerFallbackEntry

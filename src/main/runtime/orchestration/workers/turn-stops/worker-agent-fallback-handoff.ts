@@ -363,7 +363,7 @@ export class WorkerAgentFallbackHandoffs {
   }
 }
 
-export type WorkerAgentFallbackHandOff = WorkerAgentFallbackHandoffs['handOff']
+type WorkerAgentFallbackHandOff = WorkerAgentFallbackHandoffs['handOff']
 
 const runtimeHandoffs = new WeakMap<
   object,
