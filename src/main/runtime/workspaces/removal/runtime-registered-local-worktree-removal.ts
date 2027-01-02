@@ -199,6 +199,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
           ...args,
           checkoutGuard: args.target.checkoutGuard,
           validatedRow: args.prelistedWorktrees && registeredWorktree,
+          beforeArchive: true,
           linkedPaths: initialLinks
         })
         if (!checked) {

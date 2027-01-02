@@ -198,6 +198,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   validatedRow?: GitWorktreeInfo
   canSkipLocked?: boolean
   verifyCompanions?: () => Promise<void>
+  /** The archive script may still make protected folders deletable. */
+  beforeArchive?: boolean
   /** Runs once the checkout guard is taken, so what it accepts stays pinned until deletion. */
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => Promise<void>
   /** Only directly after listing, before any hook, filesystem access or wait. */
@@ -280,7 +282,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
     // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-    if (!guard.markerOptions.forbidAnyMarker) {
+    if (!args.beforeArchive && !guard.markerOptions.forbidAnyMarker) {
       await ensureCheckoutDeletable(canonicalWorktreePath)
     }
   } catch (error) {

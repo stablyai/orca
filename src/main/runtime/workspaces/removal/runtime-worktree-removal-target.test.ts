@@ -580,6 +580,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
 it.each([
   ['approved', 'ran'],
   ['always', 'ran'],
+  ['protected', 'ran'],
   ['local-only', 'ran'],
   ['unapproved', 'not-approved'],
   ['run-both', 'not-approved'],
@@ -596,8 +597,8 @@ it.each([
   ['failure', 'failed']
 ])('automatic Git archive with %s trust or script', async (mode, outcome) => {
   if (
-    (mode === 'timeout' && process.platform === 'win32') ||
-    (mode === 'record' && process.getuid?.() === 0) ||
+    (['timeout', 'protected'].includes(mode) && process.platform === 'win32') ||
+    (['record', 'protected'].includes(mode) && process.getuid?.() === 0) ||
     ((mode === 'pipe' || mode === 'record') && process.platform !== 'linux')
   ) {
     return
@@ -617,6 +618,7 @@ it.each([
     const scripts: Record<string, string> = {
       failure: 'echo db-down >&2\nexit 7',
       late: 'echo PRIVATE-MARKER >&2; echo failed > cleanup.log; exit 7',
+      protected: 'chmod 755 data && echo shared >> ../marker',
       pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
       record: 'mkdir blocked; touch blocked/file; echo PRIVATE-MARKER; exit 7',
       timeout:
@@ -629,12 +631,7 @@ it.each([
       ['local-only', 'unreadable'].includes(mode) ? `${yaml}bad: [\n` : yaml
     )
     const project: Repo = { ...repo }
-    if (
-      mode === 'edited' ||
-      mode === 'local-only' ||
-      mode === 'run-both' ||
-      mode === 'unreadable'
-    ) {
+    if (['edited', 'local-only', 'run-both', 'unreadable'].includes(mode)) {
       project.hookSettings = {
         ...getDefaultRepoHookSettings(),
         commandSourcePolicy: mode === 'edited' || mode === 'local-only' ? 'local-only' : 'run-both',
@@ -696,6 +693,7 @@ it.each([
           ...flags
         }
       })
+    const unforced = { autoArchive: true, force: false, allowUnverifiedPtyStop: false }
     if (mode === 'failure') {
       expect(await remove({ runHooks: true })).toMatchObject({
         ok: false,
@@ -716,11 +714,7 @@ it.each([
       if (mode === 'dirty') {
         await writeFile(join(path, 'draft'), 'keep')
       }
-      const refused = await remove({
-        autoArchive: true,
-        force: false,
-        allowUnverifiedPtyStop: false
-      })
+      const refused = await remove(unforced)
       expect(refused).toMatchObject({
         ok: false,
         error: { message: expect.stringContaining('uncommitted') }
@@ -786,7 +780,12 @@ it.each([
       }
       return
     }
-    const reply = await remove({ autoArchive: true })
+    if (mode === 'protected') {
+      await mkdir(join(path, 'data'))
+      await writeFile(join(path, 'data', '.gitignore'), '*')
+      await chmod(join(path, 'data'), 0o555)
+    }
+    const reply = await remove(mode === 'protected' ? unforced : { autoArchive: true })
     expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
       ok: true,
       result: { removed: true }
@@ -825,6 +824,7 @@ it.each([
       }
     }
   } finally {
+    await chmod(join(path, 'data'), 0o755).catch(() => {})
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }
