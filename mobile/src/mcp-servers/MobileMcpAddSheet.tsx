@@ -8,6 +8,10 @@ import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines
 import { botMcpAppUrl, botMcpAppUrlPlace } from '../../../src/shared/bots/connectors/bot-mcp-apps'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
@@ -93,13 +97,15 @@ export function MobileMcpAddSheet(props: {
     props.servers.find(
       (server) => server.transport === 'http' && botMcpAppUrlPlace(entry, server.detail) !== null
     )
-  const needle = foldSearchText(query.trim())
+  const words = toSearchWords(query)
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
   ).filter(
     (entry) =>
       (filter === null || entry.category === filter) &&
-      (needle === '' || foldSearchText(`${entry.name} ${botMcpAppLine(entry, t)}`).includes(needle))
+      words.every((word) =>
+        includesComposedSearchText(foldSearchText(`${entry.name} ${botMcpAppLine(entry, t)}`), word)
+      )
   )
 
   useSheetPageFooter(
