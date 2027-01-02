@@ -38,6 +38,7 @@ import type {
   InitializeResponse,
   ModelInfo,
   SessionConfigOption,
+  SessionModelState,
   SessionNotification,
   SessionUpdate,
   ToolCallUpdate
@@ -362,6 +363,11 @@ export type AcpDialect = AcpDialectBase & {
   ): ReadonlyMap<string, AcpAdvertisedEfforts>
   /** Flat per-effort model ids on the ACP model select that collapse into a model family + effort. */
   modelVariantFamilies?: AcpModelVariantFamilies
+  /** Rewrites the agent's advertised model list before Orca lists its choices (e.g. collapse promo twins). */
+  normalizeModelState?(
+    configOptions: SessionConfigOption[],
+    models: SessionModelState | null
+  ): { configOptions: SessionConfigOption[]; models: SessionModelState | null }
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   switchedEffort?: StructuredAgentSwitchedEffort

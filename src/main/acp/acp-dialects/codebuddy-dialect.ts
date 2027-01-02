@@ -5,6 +5,7 @@ import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-sess
 import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
+import { normalizeCodebuddyModelState } from './codebuddy-model-options'
 import type { AcpDialect } from './acp-dialect'
 
 const effortOptionsSchema = lazyZodSchema(() =>
@@ -142,6 +143,7 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
       chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
     }
   },
+  normalizeModelState: normalizeCodebuddyModelState,
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],
