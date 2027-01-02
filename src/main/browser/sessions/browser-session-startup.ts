@@ -1,9 +1,11 @@
 import { ipcMain } from 'electron'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
-import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
-import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { isLocalExecutionHost } from '../../../shared/execution-host/execution-host'
+import {
+  collectRestoredLocalBrowserTabSessions,
+  type SavedBrowserSessionsSource,
+  type RestoredLocalBrowserTabSessionHint
+} from './saved-browser-tab-sessions'
 // Initialize route registries and ownership probes before profile startup.
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
 import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
@@ -32,7 +34,8 @@ let profilesRead = false
 
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
-    listLocalSshTargetIds?: () => string[]
+    listLocalSshTargetIds?: () => string[] | Promise<string[]>
+    sweepMissingLocalSshProfiles?: boolean
     routeMaintenance: boolean
   }
 ): Promise<void> {
@@ -66,16 +69,46 @@ export async function initializeBrowserSessionsForApp(
     configurePairedRuntimeBrowserClientHostsForOrcaProfile({
       orcaProfileId: activeProfile.orcaProfileId
     })
+    const profilesReady = activeProfile.sweepMissingLocalSshProfiles
+      ? Promise.withResolvers<boolean>()
+      : undefined
     if (activeProfile.routeMaintenance) {
       startBrowserRoutePartitionCleanup(async () => {
         const { collectOrphanedBrowserRoutePartitionStorage } =
           await import('../routing/partitions/browser-route-partition-storage-runtime')
-        await collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
+        const liveLocalSshFingerprints = profilesReady
+          ? async (orcaProfileId: string, targetIds: readonly string[]) => {
+              if (!(await profilesReady.promise)) {
+                return null
+              }
+              const { deriveLocalSshBrowserPartition } =
+                await import('../routing/local-host-partitions/local-ssh-browser-partition-bindings')
+              return new Map(
+                targetIds.flatMap((targetId) =>
+                  browserSessionRegistry.listProfiles().map((profile) => {
+                    const d = deriveLocalSshBrowserPartition(orcaProfileId, targetId, profile.id)
+                    return [d.partition, d.bindingFingerprint] as const
+                  })
+                )
+              )
+            }
+          : undefined
+        await collectOrphanedBrowserRoutePartitionStorage(
+          activeProfile.listLocalSshTargetIds,
+          liveLocalSshFingerprints
+        )
       })
     }
+    let read = false
+    try {
+      read = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+      profilesRead = read
+    } finally {
+      profilesReady?.resolve(read)
+    }
+  } else {
+    profilesRead = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   }
-
-  profilesRead = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   setBrowserSessionClassifier(
     (candidate) =>
       browserSessionRegistry.profileIdForSession(candidate) !== null ||
@@ -96,65 +129,35 @@ export function browserSessionProfilesReadAtStartup(): boolean {
   return profilesRead
 }
 
-function isRestoredLocalProfilePage(page: BrowserPage): boolean {
-  return (
-    !page.docLocation &&
-    !page.browserRuntimeEnvironmentId &&
-    !page.remoteBrowserPageId &&
-    !page.remoteBrowserPageClientHosted &&
-    !page.remoteBrowserPagePlacedHere
-  )
+function resolveRestoredLocalProfilePartition(
+  hint: RestoredLocalBrowserTabSessionHint
+): string | null {
+  const partition = hint.sessionPartition
+    ? browserSessionRegistry.profileIdForPartition(hint.sessionPartition) !== null
+      ? hint.sessionPartition
+      : null
+    : browserSessionRegistry.resolveKnownPartition(hint.sessionProfileId)
+  return partition && browserSessionRegistry.profileIdForPartition(partition) !== null
+    ? partition
+    : null
 }
 
-function restoredLocalProfilePartitions(
-  savedBrowserTabs: Pick<
-    SavedBrowserTabsSource,
-    'getWorkspaceSessionHostIds' | 'getWorkspaceSession'
-  >
-): Set<string> {
+function resolveRestoredLocalProfilePartitions(
+  hints: readonly RestoredLocalBrowserTabSessionHint[]
+): string[] {
   const partitions = new Set<string>()
-  for (const hostId of savedBrowserTabs.getWorkspaceSessionHostIds()) {
-    if (!isLocalExecutionHost(hostId)) {
-      continue
-    }
-    const state = savedBrowserTabs.getWorkspaceSession(hostId)
-    for (const tabs of Object.values(state.browserTabsByWorktree ?? {})) {
-      for (const tab of tabs) {
-        if (tab.clientHost) {
-          continue
-        }
-        const pages = state.browserPagesByWorkspace?.[tab.id] ?? []
-        const needsLocalBrowserSession =
-          pages.length === 0
-            ? !tab.docLocation
-            : pages.some((page) => isRestoredLocalProfilePage(page))
-        if (!needsLocalBrowserSession) {
-          continue
-        }
-        const partition = tab.sessionPartition
-          ? browserSessionRegistry.profileIdForPartition(tab.sessionPartition) !== null
-            ? tab.sessionPartition
-            : null
-          : browserSessionRegistry.resolveKnownPartition(tab.sessionProfileId)
-        if (partition && browserSessionRegistry.profileIdForPartition(partition) !== null) {
-          partitions.add(partition)
-        }
-      }
+  for (const hint of hints) {
+    const partition = resolveRestoredLocalProfilePartition(hint)
+    if (partition) {
+      partitions.add(partition)
     }
   }
-  return partitions
+  return [...partitions]
 }
 
-/** Restored tabs must load through their proxy and signed in. Unused profiles stay deferred until first use. */
-export async function whenBrowserSessionsReadyForRestoredTabs(
-  savedBrowserTabs?: Pick<
-    SavedBrowserTabsSource,
-    'getWorkspaceSessionHostIds' | 'getWorkspaceSession'
-  >
+async function ensureRestoredBrowserPartitionsInitialized(
+  partitions: readonly string[]
 ): Promise<void> {
-  const partitions = savedBrowserTabs
-    ? [...restoredLocalProfilePartitions(savedBrowserTabs)]
-    : browserSessionRegistry.listProfiles().map((profile) => profile.partition)
   if (partitions.length === 0) {
     return
   }
@@ -169,4 +172,23 @@ export async function whenBrowserSessionsReadyForRestoredTabs(
       })
     )
   )
+}
+
+/** Restored tabs must load through their proxy and signed in. Unused profiles stay deferred until first use. */
+export function whenBrowserSessionsReadyForRestoredTabs(
+  savedBrowserTabs?: SavedBrowserSessionsSource
+): Promise<void> {
+  const partitions = savedBrowserTabs
+    ? resolveRestoredLocalProfilePartitions(
+        collectRestoredLocalBrowserTabSessions(savedBrowserTabs)
+      )
+    : browserSessionRegistry.listProfiles().map((profile) => profile.partition)
+  return ensureRestoredBrowserPartitionsInitialized(partitions)
+}
+
+/** Backend-mode counterpart: resolves restored local tab hints reported by the backend Store. */
+export function whenBrowserSessionsReadyForRestoredTabsFromHints(
+  hints: readonly RestoredLocalBrowserTabSessionHint[]
+): Promise<void> {
+  return ensureRestoredBrowserPartitionsInitialized(resolveRestoredLocalProfilePartitions(hints))
 }

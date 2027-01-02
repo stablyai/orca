@@ -4,7 +4,7 @@
  * JSON object; returns false on escapes, non-ASCII bytes, nested values, or malformed syntax
  * so callers can fall back to `JSON.parse`.
  */
-export type FlatJsonFieldSlot = {
+type FlatJsonFieldSlot = {
   readonly key: Buffer
   valueStart: number
   valueEnd: number

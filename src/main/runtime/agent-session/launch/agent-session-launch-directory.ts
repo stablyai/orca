@@ -1,12 +1,12 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AgentSessionPreSpawnError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'

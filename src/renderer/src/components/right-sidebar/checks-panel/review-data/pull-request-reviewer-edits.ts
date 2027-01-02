@@ -1,18 +1,18 @@
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { readHostedReviewProperties } from '@/runtime/source-control/reviews/hosted-review-properties-client'
-import {
-  getRepoExecutionHostId,
-  parseRoutableExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult,
   HostedReviewReviewer
 } from '#shared/rpc-contract/source-control/hosted-review-params'
-import type { PropertyChanges, PropertyRules } from './pull-request-property-edits'
+import {
+  PropertySaveError,
+  type PropertyChanges,
+  type PropertyRules
+} from './pull-request-property-edits'
 import { callSidebarGitHub } from './use-pull-request-sidebar-details'
 
 type Target = HostedReviewPropertiesParams['target']
@@ -80,15 +80,16 @@ export async function updateHostedReviewReviewers(
       reviewerIds: nextGitLabReviewerIds(current, changes)
     })
     if (!result.ok) {
-      throw new Error(codeHostErrorText(result))
+      throw new PropertySaveError(result)
     }
     return
   }
   const { number, prRepo } = target
   try {
+    // Removals go first, for repositories that allow only one requested reviewer.
     for (const [method, people] of [
-      ['requestPRReviewers', changes.add],
-      ['removePRReviewers', changes.remove]
+      ['removePRReviewers', changes.remove],
+      ['requestPRReviewers', changes.add]
     ] as const) {
       if (people.length === 0) {
         continue
@@ -102,14 +103,11 @@ export async function updateHostedReviewReviewers(
         { ownerRepo: prRepo }
       )
       if (!result.ok) {
-        throw new Error(codeHostErrorText(result))
+        throw new PropertySaveError(result)
       }
     }
   } finally {
     // The first of two writes can land before the second fails.
-    notifyWorkItemDetailsMutation(
-      { repoPath: repo.path, repoId: repo.id, type: 'pr', number },
-      { local: parseRoutableExecutionHostId(repoOwnerExecutionHostId)?.kind !== 'runtime' }
-    )
+    notifyWorkItemDetailsMutation({ repoPath: repo.path, repoId: repo.id, type: 'pr', number })
   }
 }

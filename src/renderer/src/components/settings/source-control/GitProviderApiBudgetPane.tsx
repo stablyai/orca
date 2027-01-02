@@ -6,7 +6,8 @@ import { GitHubRateLimitPanel } from '../../github/github-rate-limit-display'
 import { GitLabRateLimitPanel } from '../../gitlab/gitlab-rate-limit-display'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { PRAutoRefreshSetting } from './PRAutoRefreshSetting'
 import { prAutoRefreshMatchesSearch } from './pr-auto-refresh-search'
 import {
@@ -30,6 +31,7 @@ export function GitProviderApiBudgetPane({
 }: GitProviderApiBudgetPaneProps): React.JSX.Element | null {
   const t = useTranslate()
   const target = hostScope.target
+  const hostKey = runtimeTargetEnvironmentId(target) ?? 'local'
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const githubApiBudgetSearchEntry = getGitHubApiBudgetSearchEntry()
@@ -55,7 +57,7 @@ export function GitProviderApiBudgetPane({
         keywords={githubApiBudgetSearchEntry.keywords}
         className="space-y-3 py-3"
       >
-        <GitHubRateLimitPanel target={target} />
+        <GitHubRateLimitPanel key={hostKey} target={target} />
       </SearchableSetting>
     ) : null,
     matchesSettingsSearch(searchQuery, gitlabApiBudgetSearchEntry) ? (
@@ -69,7 +71,7 @@ export function GitProviderApiBudgetPane({
         keywords={gitlabApiBudgetSearchEntry.keywords}
         className="space-y-3 py-3"
       >
-        <GitLabRateLimitPanel target={target} />
+        <GitLabRateLimitPanel key={hostKey} target={target} />
       </SearchableSetting>
     ) : null
   ].filter(Boolean)

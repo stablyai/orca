@@ -1,6 +1,7 @@
 import {
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
-  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
 } from '#shared/automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -15,6 +16,7 @@ import {
 } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
+  AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
@@ -62,12 +64,12 @@ export const CLI_CLIENT_CAPABILITIES = [
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
   AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
   AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // A full-page screenshot can outgrow one reply.
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ] as const
 
-// `agent read`, `send`, `wait`, and model catalog reads reach chats through the host, so they serve
-// every chat agent; only those requests say so, leaving how other commands launch chats unchanged.
+// The host shows the chats these requests start or reach, so they serve every chat agent.
 const AGENT_READ_CLIENT_CAPABILITIES = [
   ...CLI_CLIENT_CAPABILITIES,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -78,9 +80,18 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
 
 function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
-    return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
+    return [
+      ...AGENT_READ_CLIENT_CAPABILITIES,
+      AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+      // --model takes a configured Codex choice, so a paired host may list them.
+      AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY
+    ]
   }
-  return method === 'agent.read' || method === 'agent.send' || method === 'agent.wait'
+  return method === 'agent.read' ||
+    method === 'agent.send' ||
+    method === 'agent.wait' ||
+    method === 'agent.launch' ||
+    method === 'agent.launchReplay'
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }

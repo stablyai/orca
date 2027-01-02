@@ -1,9 +1,9 @@
 // The picked host's MCP servers for Settings: its list and the servers found in its agents, re-read
 // whenever any client changes them, plus one problems check per page visit.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
-import type { DiscoveredMcpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -15,7 +15,7 @@ import {
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 
-export type McpServersState = {
+type McpServersState = {
   list: McpServerList | null
   discovered: DiscoveredMcpServer[]
   problems: Record<string, BotToolProblem>
@@ -99,18 +99,23 @@ export function useMcpServers(target: RuntimeClientTarget, withChecks = false): 
     const current = ++generation.current
     return Promise.all([
       readMcpServerList(host),
-      withChecks ? discoverMcpServers(host).catch(() => []) : []
+      withChecks
+        ? discoverMcpServers(host).then(
+            (discovered) => ({ discovered, error: null }),
+            (caught: unknown) => ({ discovered: null, error: botToolErrorMessage(caught) })
+          )
+        : { discovered: [], error: null }
     ]).then(
-      ([nextList, nextDiscovered]) => {
+      ([nextList, scan]) => {
         if (mountedRef.current && generation.current === current) {
           setState((prev) => {
             const base = prev.hostId === hostId ? prev : emptyState(hostId)
             return {
               hostId,
               list: nextList,
-              discovered: nextDiscovered,
+              discovered: scan.discovered ?? base.discovered,
               problems: pruneStaleProblems(base.list, nextList, base.problems),
-              error: null
+              error: scan.error
             }
           })
         }

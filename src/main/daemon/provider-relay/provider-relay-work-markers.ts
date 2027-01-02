@@ -8,15 +8,15 @@ const MAX_GROUP_TASKS = 1_024
 const MAX_ROSTER_JSON_BYTES = 256 * 1024
 
 /** One parsed marker line: a task opened or closed, or a group restated. */
-export type ProviderRelayWorkChange =
+type ProviderRelayWorkChange =
   | { group: string; effect: 'start' | 'end'; key: string }
   | { group: string; effect: 'roster'; keys: string[] }
 
-export const KEY_SEPARATOR = '\u0000'
+const KEY_SEPARATOR = '\u0000'
 /** No marker names it, so nothing ends it: a chat that carries it never idle-stops. */
 const UNACCOUNTED_GROUP = 'unaccounted-work'
 
-export function providerRelayWorkKey(parts: readonly string[]): string {
+function providerRelayWorkKey(parts: readonly string[]): string {
   return parts.join(KEY_SEPARATOR)
 }
 
@@ -84,33 +84,59 @@ function keyOf(value: unknown, key: readonly (readonly string[])[][]): string | 
 /** The envelope scan reads at most this much of a line, and never walks into a payload. */
 const ENVELOPE_SCAN_CHARS = 4096
 const ENVELOPE_MAX_FIELDS = 32
+const ENVELOPE_SCAN_OPTIONS = {
+  stopAtContainer: true,
+  maxFields: ENVELOPE_MAX_FIELDS
+} as const
 
 /**
  * A line's top-level `method` (else `type`) from its leading envelope, without parsing it; undefined
  * when the scan couldn't decide (a field cut off, or the name after the payload).
  */
 function scannedName(line: string): string | null | undefined {
-  const { properties, complete } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
-    stopAtContainer: true,
-    maxFields: ENVELOPE_MAX_FIELDS
-  })
-  const named = (key: string) => properties.find((property) => property.key === key)?.value
-  const name = named('method') ?? named('type')
-  if (typeof name === 'string') {
-    return name
+  const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
+  const { properties, complete, containerKey } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
+  let methodSeen = false
+  let methodValue: unknown
+  let typeSeen = false
+  let typeValue: unknown
+  for (let i = 0; i < properties.length; i += 1) {
+    const property = properties[i]
+    if (property.key === 'method') {
+      if (methodSeen) {
+        return undefined
+      }
+      methodSeen = true
+      methodValue = property.value
+    } else if (property.key === 'type') {
+      if (typeSeen) {
+        return undefined
+      }
+      typeSeen = true
+      typeValue = property.value
+    }
   }
-  return complete && !properties.some((p) => p.key === 'method' || p.key === 'type')
-    ? null
-    : undefined
+  if (methodSeen && typeof methodValue === 'string') {
+    return methodValue
+  }
+  if (typeSeen && typeof typeValue === 'string') {
+    return typeValue
+  }
+  if (methodSeen || typeSeen || !complete) {
+    return undefined
+  }
+  // A JSON-RPC reply can put its id after the payload. Claude errors may precede type.
+  const reply =
+    (containerKey === 'result' || containerKey === 'error') &&
+    properties.some(({ key, value }) => key === 'id' || (key === 'jsonrpc' && value === '2.0'))
+  return containerKey === undefined || reply ? null : undefined
 }
 
 /** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:
  *  anything else, or a line the scan can't place, is output an app may need back. */
 export function isProviderRelayKeptLine(line: string, forgettable: ReadonlySet<string>): boolean {
-  const { properties } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
-    stopAtContainer: true,
-    maxFields: ENVELOPE_MAX_FIELDS
-  })
+  const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
+  const { properties } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
   for (const { key, value } of properties) {
     if (key === 'method' || key === 'type') {
       return typeof value !== 'string' || !forgettable.has(value)
@@ -185,21 +211,42 @@ export class ProviderRelayWorkReader {
     })
   }
 
-  private mayMatch(line: string): boolean {
+  private mayMatch(line: string, carried: boolean): boolean {
     const scanned = scannedName(line)
     if (scanned === null) {
       return false
     }
     // Only a line its name can match is searched for values or escapes; others cost one scan.
     let hides: boolean | undefined
-    return this.needles.some(
-      (marker) =>
-        (scanned === undefined ? line.includes(marker.quoted) : marker.name === scanned) &&
-        (marker.values.every((value) => line.includes(value)) ||
-          (marker.hiding !== null &&
-            (hides ??= this.anyHiding?.test(line) === true) &&
-            marker.hiding.test(line)))
-    )
+    const needles = this.needles
+    for (let i = 0; i < needles.length; i += 1) {
+      if (carried && this.markers[i].effect === 'start') {
+        continue
+      }
+      const marker = needles[i]
+      if (scanned === undefined ? !line.includes(marker.quoted) : marker.name !== scanned) {
+        continue
+      }
+      const values = marker.values
+      let allValuesPresent = true
+      for (let j = 0; j < values.length; j += 1) {
+        if (!line.includes(values[j])) {
+          allValuesPresent = false
+          break
+        }
+      }
+      if (allValuesPresent) {
+        return true
+      }
+      if (
+        marker.hiding !== null &&
+        (hides ??= this.anyHiding?.test(line) === true) &&
+        marker.hiding.test(line)
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Of `open`, the groups some marker can end or restate (`endable`), or the rest: work in
@@ -215,8 +262,8 @@ export class ProviderRelayWorkReader {
     return work.hasOpenIn(this.endableGroups)
   }
 
-  read(line: string): ProviderRelayWorkChange[] {
-    if (!this.mayMatch(line)) {
+  read(line: string, scope?: 'carried'): ProviderRelayWorkChange[] {
+    if (!this.mayMatch(line, scope === 'carried')) {
       return []
     }
     let value: unknown
@@ -225,11 +272,11 @@ export class ProviderRelayWorkReader {
     } catch {
       return []
     }
-    return this.readValue(value)
+    return this.readValue(value, scope)
   }
 
   /** A message already parsed (a reader that has it needn't parse its line again). */
-  readValue(value: unknown): ProviderRelayWorkChange[] {
+  readValue(value: unknown, scope?: 'carried'): ProviderRelayWorkChange[] {
     if (typeof value !== 'object' || value === null) {
       return []
     }
@@ -237,9 +284,23 @@ export class ProviderRelayWorkReader {
     const type = jsonProperty(value, 'type')
     const name = typeof method === 'string' ? method : typeof type === 'string' ? type : null
     const changes: ProviderRelayWorkChange[] = []
-    for (const marker of this.markers) {
-      if (marker.name !== name || !(marker.when ?? []).every((test) => holds(value, test))) {
+    for (let i = 0; i < this.markers.length; i += 1) {
+      const marker = this.markers[i]
+      if (marker.name !== name || (scope === 'carried' && marker.effect === 'start')) {
         continue
+      }
+      const when = marker.when
+      if (when !== undefined) {
+        let matched = true
+        for (let j = 0; j < when.length; j += 1) {
+          if (!holds(value, when[j])) {
+            matched = false
+            break
+          }
+        }
+        if (!matched) {
+          continue
+        }
       }
       if (marker.effect === 'roster') {
         const tasks = rosterTasks(value, marker.list ?? [])

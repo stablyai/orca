@@ -25,15 +25,16 @@ import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import {
   execOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
-import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
+import { refreshManagedOrcadSshAuthSock } from '../install/launch/orcad-ssh-auth-sock'
+import { orcadBoundPort } from '../install/orcad-endpoint-port'
+export { orcadBoundPort } from '../install/orcad-endpoint-port'
 import {
   ORCAD_RUNTIME_METADATA_MAX_BYTES,
-  parseEndpointPort,
   parseOrcadRuntimeMetadataEndpoint,
   posixMetadataIncarnationCheckShell
 } from '../install/orcad-runtime-metadata-parse'
@@ -44,15 +45,13 @@ export type OrcadTunnelPortInput = {
   environment: KnownRuntimeEnvironment
   target: SshTarget
   connection: OrcadHostTransport
-}
-
-export function orcadBoundPort(readiness: Pick<ServeReadiness, 'boundEndpoint'>): number | null {
-  return parseEndpointPort(readiness.boundEndpoint)
+  signal?: AbortSignal
 }
 
 async function readLiveRuntimeMetadataPort(
   context: OrcadRemoteContext,
-  remoteInstallDir: string
+  remoteInstallDir: string,
+  signal?: AbortSignal
 ): Promise<number | null> {
   if (isWindowsRemoteHost(context.host)) {
     return null
@@ -100,7 +99,10 @@ async function readLiveRuntimeMetadataPort(
     incarnationCheck,
     'printf "%s\\n%s\\n" "$orcad_mpid" "$orcad_raw"'
   ].join(' ')
-  const output = await execOrcadRemote({ conn: context.connection, host: context.host }, probe)
+  const output = await execOrcadRemote(
+    { conn: context.connection, host: context.host, signal },
+    probe
+  )
   const newline = output.indexOf('\n')
   if (newline === -1) {
     return null
@@ -147,7 +149,8 @@ async function readActiveSlotBoundPort(
   if (!input.environment.orcadDeployment) {
     return null
   }
-  const context = await resolveOrcadRemoteContext(input.target, input.connection)
+  const { signal } = input
+  const context = await resolveOrcadRemoteContext(input.target, input.connection, signal)
   if (options?.refreshSshAuthSock) {
     await refreshManagedOrcadSshAuthSock(context)
   }
@@ -158,7 +161,7 @@ async function readActiveSlotBoundPort(
   const remoteInstallDir = managedOrcadInstallDir(context, active)
   // Prefer the active slot's live runtime metadata so a restarted server or stale readiness never pins an obsolete port.
   try {
-    const livePort = await readLiveRuntimeMetadataPort(context, remoteInstallDir)
+    const livePort = await readLiveRuntimeMetadataPort(context, remoteInstallDir, signal)
     if (livePort !== null) {
       return livePort
     }
@@ -169,7 +172,8 @@ async function readActiveSlotBoundPort(
     conn: context.connection,
     host: context.host,
     remoteHome: context.remoteHome,
-    remoteInstallDir
+    remoteInstallDir,
+    signal
   })
   return readiness ? orcadBoundPort(readiness) : null
 }

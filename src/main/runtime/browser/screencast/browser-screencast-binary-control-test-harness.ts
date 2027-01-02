@@ -129,6 +129,7 @@ function createFakeScreencastGuest(hooks?: FakeScreencastGuestHooks) {
     id: 77,
     debugger: dbg,
     isDestroyed: () => false,
+    isLoadingMainFrame: () => false,
     isCrashed: () => false,
     isOffscreen: () => hooks?.isOffscreen === true,
     getType: () => (hooks?.isOffscreen ? 'offscreen' : 'webview'),

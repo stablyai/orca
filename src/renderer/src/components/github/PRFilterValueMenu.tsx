@@ -25,8 +25,8 @@ import {
   type PRFilterChange,
   type SectionKey
 } from '@/components/github/PRFilterSections'
-import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { TaskViewPresetId } from '#shared/ui-chrome/ui-chrome-types'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { useTranslate } from '@/i18n/use-translate'
 
 function ValueRowContent({
@@ -53,6 +53,7 @@ export function PRFilterValueMenu({
   reviewerKind,
   onChange,
   onPick,
+  sectionRowRef,
   onClearAll,
   onSetDefaultPreset
 }: {
@@ -61,6 +62,7 @@ export function PRFilterValueMenu({
   reviewerKind: 'requested' | 'reviewed-by'
   onChange: (change: PRFilterChange) => void
   onPick: (s: SectionKey) => void
+  sectionRowRef?: (section: SectionKey, element: HTMLElement | null) => void
   onClearAll: (() => void) | null
   onSetDefaultPreset?: (preset: TaskViewPresetId) => void
 }): React.JSX.Element {
@@ -173,6 +175,7 @@ export function PRFilterValueMenu({
       {rows.map((row) => (
         <DropdownMenuItem
           key={row.key}
+          ref={(element) => sectionRowRef?.(row.key, element)}
           onSelect={(event) => {
             event.preventDefault()
             onPick(row.key)

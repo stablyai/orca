@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import type { ConnectorSource } from '../../../shared/connectors/external-conversation-link'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import {
   ADDED_COLUMNS,
   BOT_WORK_SCHEMA,
@@ -18,10 +18,10 @@ import {
 } from './bot-work-rows'
 
 /** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
-export type BotConversationAddress = { source: ConnectorSource; externalId: string }
+type BotConversationAddress = { source: ConnectorSource; externalId: string }
 
 /** One of the bot's own chats in Orca, by its session id: it has no reply address. */
-export type BotChatAddress = { source: 'chat'; externalId: string }
+type BotChatAddress = { source: 'chat'; externalId: string }
 
 /** Where the work came from: a connector conversation, or one of the bot's chats. */
 export type BotWorkAddress = BotConversationAddress | BotChatAddress
@@ -230,6 +230,58 @@ export class BotWorkStore {
       for (const { ref, reason } of entries) {
         closed += Number(close.run(now, reason, ref.rowId, ref.generation).changes)
       }
+      this.db.exec('COMMIT')
+      return closed
+    } catch (error) {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
+
+  /** Reopens superseded rows for a continued worker lineage without touching any current row. */
+  reopenSuperseded(dispatchIds: readonly string[]): number {
+    const unique = [...new Set(dispatchIds)]
+    if (unique.length === 0) {
+      return 0
+    }
+    return Number(
+      this.db
+        .prepare(
+          `UPDATE bot_work
+              SET closed_at = NULL, close_reason = NULL
+            WHERE dispatch_id IN (SELECT value FROM json_each(?))
+              AND closed_at IS NOT NULL
+              AND close_reason = 'superseded'
+              AND current = 0`
+        )
+        .run(JSON.stringify(unique)).changes
+    )
+  }
+
+  /** Closes live rows for an address and marks retired superseded rows as owner_reset so later
+   *  follow-ups cannot reopen forgotten work; returns how many live rows were closed. */
+  forgetAddress(botId: string, address: BotWorkAddress, now = Date.now()): number {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const closed = Number(
+        this.db
+          .prepare(
+            `UPDATE bot_work
+                SET closed_at = ?, close_reason = 'owner_reset'
+              WHERE bot_id = ? AND source = ? AND external_id = ? AND closed_at IS NULL`
+          )
+          .run(now, botId, address.source, address.externalId).changes
+      )
+      this.db
+        .prepare(
+          `UPDATE bot_work
+              SET close_reason = 'owner_reset'
+            WHERE bot_id = ? AND source = ? AND external_id = ?
+              AND closed_at IS NOT NULL AND close_reason = 'superseded'`
+        )
+        .run(botId, address.source, address.externalId)
       this.db.exec('COMMIT')
       return closed
     } catch (error) {

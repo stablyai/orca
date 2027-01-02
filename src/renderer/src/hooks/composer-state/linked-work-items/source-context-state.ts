@@ -1,14 +1,15 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
-import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   type TaskSourceContext,
   buildTaskSourceContextFromRepo,
   normalizeTaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import { resolveJiraSourceHostId } from '../../../../../shared/jira/jira-source-host'
+} from '#shared/work-items/task-source-context'
+import { resolveJiraSourceHostId } from '#shared/jira/jira-source-host'
 import {
   normalizeGitHubLinkedWorkItem,
   getGitHubLinkedWorkItemIdentity
@@ -23,8 +24,12 @@ export function useComposerSourceContextState(
 ) {
   const { initialLinkedWorkItem, initialName, initialNote, initialTaskSourceContext, projects } =
     groups.composerTargetStore
-  const { selectedProjectGroup, setPendingInitialWorkspaceTarget, setRequestedRepoId } =
-    groups.initialTargetState
+  const {
+    selectedProjectGroup,
+    setPendingInitialWorkspaceTarget,
+    setRequestedRepoHostId,
+    setRequestedRepoId
+  } = groups.initialTargetState
   const {
     folderSourceRepos,
     isProjectGroupTarget,
@@ -36,14 +41,17 @@ export function useComposerSourceContextState(
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
   const setRepoId = useCallback(
-    (value: string) => {
+    (value: string, hostId: ExecutionHostId | null = null) => {
       setPendingInitialWorkspaceTarget(null)
       setRequestedRepoId(value)
+      // Set together, so another choice always drops the host.
+      setRequestedRepoHostId(hostId)
     },
-    [setPendingInitialWorkspaceTarget, setRequestedRepoId]
+    [setPendingInitialWorkspaceTarget, setRequestedRepoHostId, setRequestedRepoId]
   )
 
   const [name, setName] = useState<string>(initialName)
+  const [agentPrompt, setAgentPrompt] = useState('')
 
   const [note, setNote] = useState<string>(initialNote)
 
@@ -163,6 +171,8 @@ export function useComposerSourceContextState(
     setRepoId,
     name,
     setName,
+    agentPrompt,
+    setAgentPrompt,
     note,
     setNote,
     initialLinkedWorkItemSeed,

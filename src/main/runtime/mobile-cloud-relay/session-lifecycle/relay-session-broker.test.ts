@@ -10,6 +10,7 @@ import { DesktopRelayService } from '../desktop-relay-service'
 import { deriveRelayHostId } from '../director/relay-http-client'
 import { sealRelayHostChallenge } from '../testing/relay-host-challenge.test-fixture'
 import { RelaySessionBroker } from './relay-session-broker'
+import type { RelaySessionBrokerOptions } from './relay-session-broker-contract'
 
 const MINUTE = 60_000
 const AUTH = 'https://auth.example.test'
@@ -67,6 +68,8 @@ class SkewedRelay {
   exchanges = 0
   lateExchanges = 0
   closesExpired = false
+  /** The team the servers have for this account. */
+  team = 'org-1'
   expiredCloses = 0
   readonly sockets: RelaySocket[] = []
   private readonly keys = nacl.box.keyPair()
@@ -87,7 +90,7 @@ class SkewedRelay {
     return Date.now() - this.skewMs
   }
 
-  async connect(): Promise<RelaySessionBroker> {
+  async connect(options: Partial<RelaySessionBrokerOptions> = {}): Promise<RelaySessionBroker> {
     this.broker = await RelaySessionBroker.connect({
       authConfig: AUTH_CONFIG,
       accessToken: 'access',
@@ -104,7 +107,8 @@ class SkewedRelay {
       onStatus: () => {},
       fetch: async (input) => this.answer(String(input)),
       createControlSocket: () => this.accept(),
-      random: () => 0.5
+      random: () => 0.5,
+      ...options
     })
     return this.broker
   }
@@ -118,7 +122,7 @@ class SkewedRelay {
       runtimeRpc: {
         getE2EEKeypair: () => ({ ...this.keys, publicKeyB64: '' }),
         getMobileSocketWiring: () => ({}),
-        getRelayRevokeOutbox: () => ({ pendingFor: () => [] }),
+        getRelayRevokeOutbox: () => ({ pendingFor: () => [], dropLeftovers: () => {} }),
         getDeviceRegistry: () => ({ listDevices: () => [] }),
         getBotShareDevices: () => null
       } as unknown as OrcaRuntimeRpcServer,
@@ -187,6 +191,7 @@ class SkewedRelay {
           expiresAt: issuedAt + 10_000,
           relayHostId: this.relayHostId,
           hostKey: this.keys.publicKey,
+          organizationId: this.team,
           assignmentEpoch: 1,
           ...(typeof frame.previousGeneration === 'number'
             ? { previousGeneration: frame.previousGeneration, resumeRequested: true }
@@ -312,5 +317,102 @@ describe('RelaySessionBroker on a wrong local clock', () => {
     expect(relay.exchanges).toBeGreaterThan(10)
     expect(relay.lateExchanges).toBe(0)
     expect(broker.isLive()).toBe(true)
+  })
+})
+
+// Somebody taken out of their team kept trying with it, and lost the relay for up to an hour.
+describe('Relay after the account’s team changed elsewhere', () => {
+  let relay: SkewedRelay
+  let coordinator: RelayAuthCoordinator
+  /** What this computer last read of the account; only a refused token makes it ask again. */
+  let known: { team: string; token: string }
+  let asked: number
+  let signInFails: boolean
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    relay = new SkewedRelay(0)
+    known = { team: 'org-1', token: 'token-1' }
+    asked = 0
+    signInFails = false
+    coordinator = new RelayAuthCoordinator({
+      readContext: async (rejected) => {
+        if (rejected === known.token) {
+          asked++
+          if (signInFails) {
+            throw new Error('unavailable')
+          }
+          known = { team: relay.team, token: `token-${asked + 1}` }
+        }
+        return {
+          identity: { userId: 'user-1', profileId: 'profile-1', organizationId: known.team },
+          accessToken: known.token,
+          relayEntitled: true
+        }
+      },
+      openBroker: ({ context, isCurrent, refreshAccessToken }) =>
+        relay.connect({
+          identity: context.identity,
+          accessToken: context.accessToken,
+          isCurrent,
+          refreshAccessToken,
+          onSelfClose: () => coordinator.ensureLive()
+        }),
+      onStatus: () => {},
+      random: () => 0.5
+    })
+  })
+  afterEach(() => {
+    coordinator.stop()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const start = async (): Promise<void> => {
+    coordinator.reconcile()
+    await vi.advanceTimersByTimeAsync(20_000)
+  }
+
+  it('asks for the account once when Relay names another team, and connects', async () => {
+    relay.team = ''
+    await start()
+    expect(coordinator.getLiveBroker()).not.toBeNull()
+    expect(asked).toBe(1)
+  })
+
+  it('does so too when an open connection drops', async () => {
+    await start()
+    expect(asked).toBe(0)
+    relay.team = ''
+    relay.sockets[0].close(4401)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(coordinator.getLiveBroker()).not.toBeNull()
+    expect(asked).toBe(1)
+  })
+
+  // Everybody in a changed team asks at once: a failing sign-in service must not get it repeated.
+  it('asks once in five minutes while the sign-in service fails, then connects', async () => {
+    relay.team = ''
+    signInFails = true
+    await start()
+    await vi.advanceTimersByTimeAsync(4.5 * MINUTE)
+    expect(asked).toBe(1)
+    signInFails = false
+    await vi.advanceTimersByTimeAsync(6 * MINUTE)
+    expect(asked).toBe(2)
+    expect(coordinator.getLiveBroker()).not.toBeNull()
+  })
+
+  it('connects at once when a renewal finds the team changed, and never after a fence', async () => {
+    await start()
+    relay.team = 'org-2'
+    known = { team: 'org-2', token: 'token-2' }
+    await vi.advanceTimersByTimeAsync(4 * MINUTE)
+    expect(relay.sockets).toHaveLength(2)
+    expect(coordinator.getLiveBroker()).not.toBeNull()
+    coordinator.fenceAndCloseNow()
+    await vi.advanceTimersByTimeAsync(4 * MINUTE)
+    expect(relay.sockets).toHaveLength(2)
   })
 })

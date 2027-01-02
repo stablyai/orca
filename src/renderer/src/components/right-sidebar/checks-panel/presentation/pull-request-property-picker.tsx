@@ -22,8 +22,7 @@ export type PropertyChoices<T> = { items: T[]; note?: string }
 
 export type PropertyPickerKind<T> = {
   copy: Record<'edit' | 'search' | 'loading' | 'loadFailed' | 'saveFailed' | 'none', string>
-  /** A `fixed` item can't be taken off once applied. */
-  describe: (item: T) => { key: string; name: string; fixed?: boolean }
+  describe: (item: T) => { key: string; name: string }
   /** Names are logins: long, and often typed with an @. */
   logins?: boolean
 }
@@ -70,20 +69,19 @@ function PropertyOptions<T>({
           <CommandGroup>
             {shown.map(({ key, primary: name }) => {
               const item = byKey.get(key)
-              const on = applied.find((other) => describe(other).key === key)
+              const on = applied.some((other) => describe(other).key === key)
               return (
                 <CommandItem
                   key={key}
                   value={key}
                   title={name}
-                  disabled={on && describe(on).fixed}
                   selection="palette"
-                  aria-checked={on !== undefined}
+                  aria-checked={on}
                   onSelect={() => item && onToggle(item)}
                 >
                   <span className="min-w-0 flex-1 truncate">{name}</span>
                   {on ? (
-                    <Check className="size-4 text-muted-foreground" aria-hidden="true" />
+                    <Check className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   ) : null}
                 </CommandItem>
               )
@@ -106,7 +104,6 @@ export function PullRequestPropertyPicker<T>({
   applied,
   saving,
   boundary,
-  failure,
   loadChoices,
   onToggle,
   children
@@ -116,10 +113,9 @@ export function PullRequestPropertyPicker<T>({
   saving: boolean
   /** The panel the list must stay inside. */
   boundary: Element | null
-  failure: React.ReactNode
   loadChoices: () => Promise<PropertyChoices<T>>
   onToggle: (item: T) => void
-  children: (trigger: React.ReactNode, open: boolean) => React.ReactElement
+  children: (trigger: React.ReactNode) => React.ReactElement
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -141,10 +137,10 @@ export function PullRequestPropertyPicker<T>({
       },
       (error: unknown) => {
         if (thisLoad === latestLoad.current) {
-          setChoices({
-            status: 'error',
-            message: readIpcErrorDetail(error) ?? copy.loadFailed
-          })
+          const message = readIpcErrorDetail(error) ?? copy.loadFailed
+          setChoices((current) =>
+            current.status === 'loaded' ? current : { status: 'error', message }
+          )
         }
       }
     )
@@ -165,6 +161,8 @@ export function PullRequestPropertyPicker<T>({
             type="button"
             variant="ghost-muted-disclosure"
             size="icon-xs"
+            // Only its padding may reach into the page edge, so it still fits beside a long value.
+            className="-mr-1"
             aria-label={copy.edit}
             aria-busy={saving || undefined}
           >
@@ -179,7 +177,7 @@ export function PullRequestPropertyPicker<T>({
   )
   return (
     <Popover open={open} onOpenChange={changeOpen}>
-      <PopoverAnchor asChild>{children(trigger, open)}</PopoverAnchor>
+      <PopoverAnchor asChild>{children(trigger)}</PopoverAnchor>
       <PopoverContent
         align="start"
         aria-label={copy.edit}
@@ -190,9 +188,6 @@ export function PullRequestPropertyPicker<T>({
           kind.logins ? 'w-64' : 'w-52'
         )}
       >
-        {failure ? (
-          <div className="border-b border-menu-separator px-2.5 py-2">{failure}</div>
-        ) : null}
         {choices.status === 'loaded' ? (
           // What the review already has comes first, and stays put while the list is open.
           <PropertyOptions

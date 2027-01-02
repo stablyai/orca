@@ -18,8 +18,8 @@ import {
   ptySizes,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
-} from './visibility-state'
-import { _resetHiddenRendererPtyDeliveryGateForTest } from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/visibility-state'
+import { _resetHiddenRendererPtyDeliveryGateForTest } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   disposeActivePtyWindowHolders,
   movePtyToWindow,
@@ -385,7 +385,8 @@ describe('PTY per-window holder, delivery, input, and view-state invariants', ()
             consumed: false,
             start: null
           }))
-        }
+        },
+        window: { windowOwnership: undefined }
       }
     } as unknown as OrcaRuntimeService
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attachPaneView only reads runtime, ptyWindowHolders, and getLocalPtyStartupPromise before holder rejection.

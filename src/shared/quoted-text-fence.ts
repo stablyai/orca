@@ -1,4 +1,10 @@
 import type { BotAgent } from './bot-types'
+import { terminalSafe } from './terminal/output/terminal-safe-text'
+import {
+  escapeUnsafeDisplayCharacters,
+  isSafeDisplayText,
+  stripUnsafeDisplayCharacters
+} from './text/display-text-safety'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
 /** Text between markers it cannot close: the closing marker is one longer than the text's longest
@@ -22,15 +28,23 @@ export function untrustedContent(label: string, text: string): string {
   ].join('\n')
 }
 
-/** Someone else's words on one line (a name, a subject), unable to end Orca's line or pose as one. */
+/** Someone else's words on one line (a name, a subject), unable to end Orca's line or pose as one.
+ *  Terminal controls and hiding characters go too: a subject can carry an escape sequence. */
 export function inlineUntrusted(text: string, max = 200): string {
   return sliceAtCodeUnitLimit(
-    text
-      .replace(/[[\]\r\n]+/g, ' ')
+    stripUnsafeDisplayCharacters(terminalSafe(text).replace(/[[\]\s]+/g, ' '))
       .replace(/\s+/g, ' ')
       .trim(),
     max
   )
+}
+
+/** A path in quotes that an agent can open as written. One that could end its quotes or hide text is a
+ *  JSON string; any other stays raw, so a Windows path keeps its single backslashes. */
+export function quotedPath(path: string): string {
+  return isSafeDisplayText(path) && !/"|\\$/.test(path)
+    ? `"${path}"`
+    : escapeUnsafeDisplayCharacters(JSON.stringify(path))
 }
 
 /** Someone else's words as a JSON string for `agent`'s turn. Codex selects a skill from any `$name`

@@ -2,10 +2,18 @@ import { botToolDetail, type BotToolProblem, type BotToolServer } from '#shared/
 import { isCredentialName } from '#shared/observability/credential-assignment-redaction'
 import { redactString } from '#shared/observability/redactor'
 
-const URL_USERINFO = /(:\/\/)[^/@\s]+@/g
+// Hides up to the last @ for every scheme, unless the shared redactor already found the login.
+const URL_USERINFO = /(:\/\/)(?!\[redacted\]@)[^/\s]+@/g
+
+/** A dotted host followed only by `key=value` pairs, so an @ in it is not a login's. */
+const PLAIN_QUERY_URL =
+  /^https?:\/\/[a-z\d-]+(?:\.[a-z\d-]+)+\?[^\s:=&@]+=[^\s:&]*(?:&[^\s:=&@]+=[^\s:&]*)*$/i
 
 const redactText = (value: string): string =>
   redactString(value).replace(URL_USERINFO, '$1[redacted]@')
+
+const redactServerUrl = (url: string): string =>
+  PLAIN_QUERY_URL.test(url) ? redactString(url) : redactText(url)
 
 /** The flag an argument carries with its value: `--flag=value`, or `-HName: value`. */
 const INLINE_FLAG = /^(?:-H(?=[^=:\s]+:)|-[^=:\s]+=)/
@@ -27,7 +35,7 @@ function redactedArg(arg: string, previous = ''): string {
 export const redactedBotToolDetail = (server: BotToolServer): string =>
   botToolDetail(
     'url' in server
-      ? { ...server, url: redactText(server.url) }
+      ? { ...server, url: redactServerUrl(server.url) }
       : {
           ...server,
           args: server.args.map((arg, index) => redactedArg(arg, server.args[index - 1]))

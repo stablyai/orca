@@ -1,6 +1,8 @@
-import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import {
+  DASHBOARD_MAX_LABEL_LENGTH,
+  DASHBOARD_MAX_MAP_WORKSPACES
+} from '../../../shared/agent-status/presentation/dashboard-snapshot'
 
-const MAX_DASHBOARD_FILTER_OPTIONS = 500
 const MAX_ID_LENGTH = 4_096
 
 function isBoundedString(value: unknown, maxLength: number, allowEmpty = false): value is string {
@@ -14,7 +16,7 @@ function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
 function isDashboardFilterOptionList(value: unknown): boolean {
   return (
     Array.isArray(value) &&
-    value.length <= MAX_DASHBOARD_FILTER_OPTIONS &&
+    value.length <= DASHBOARD_MAX_MAP_WORKSPACES &&
     value.every((entry) => {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
         return false

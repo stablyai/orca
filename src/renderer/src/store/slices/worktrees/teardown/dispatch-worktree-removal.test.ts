@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   StructuredSessionTeardownRefusedError,
   STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
-} from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/worktree/removal/structured-session-teardown-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { needsVmForCommitRecovery } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import type * as RuntimeRpcCallModule from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
@@ -72,12 +73,11 @@ function dispatchRpcFailure(error: RuntimeRpcCallError) {
 }
 
 describe('dispatchWorktreeRemoval reply decoding', () => {
-  it('treats a thrown transport timeout as a lost reply (baseline for the cases below)', async () => {
-    await expect(
-      dispatchAgainstEmptyListing(async () => {
-        throw new Error('request timed out')
-      })
-    ).resolves.toEqual({})
+  it('keeps the VM when only the listing confirms removal after a lost reply', async () => {
+    const result = await dispatchAgainstEmptyListing(async () => {
+      throw new Error('request timed out')
+    })
+    expect(needsVmForCommitRecovery(result)).toBe(true)
   })
 
   it('never treats a proven refusal as a lost reply', async () => {

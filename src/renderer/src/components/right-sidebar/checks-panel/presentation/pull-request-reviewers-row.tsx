@@ -3,10 +3,7 @@ import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import {
-  getHostedReviewPropertiesCacheKey,
-  readHostedReviewReviewerCandidates
-} from '@/runtime/source-control/reviews/hosted-review-properties-client'
+import { readHostedReviewReviewerCandidates } from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import type { Repo } from '#shared/repository/repo-types'
 import type {
   HostedReviewPropertiesParams,
@@ -25,6 +22,8 @@ type Target = HostedReviewPropertiesParams['target']
 
 type PullRequestReviewersRowProps = {
   repo: Repo
+  /** Names the host, account and exact review, so one review's edits never reach another. */
+  reviewKey: string
   /** The exact review shown; its edits always go to it. */
   target: Target
   author: string | null
@@ -165,7 +164,7 @@ export function PullRequestReviewersRow({
       label={t('auto.components.PullRequestPage.00d3be6bcd', 'Reviewers')}
       state={reviewers}
       skeletons={['mr-1 size-5', 'mr-1 size-5']}
-      reviewKey={getHostedReviewPropertiesCacheKey(repo, target)}
+      provider={target.provider}
       kind={{
         copy: {
           edit: t('pullRequestSidebar.editReviewers', 'Edit reviewers'),
@@ -176,12 +175,7 @@ export function PullRequestReviewersRow({
           none: t('pullRequestSidebar.noReviewers', 'No reviewers')
         },
         logins: true,
-        // A submitted review stays on the pull request, so there is nothing to take off.
-        describe: (reviewer) => ({
-          key: reviewerKey(reviewer),
-          name: nameOf(reviewer),
-          fixed: !reviewer.requested
-        })
+        describe: (reviewer) => ({ key: reviewerKey(reviewer), name: nameOf(reviewer) })
       }}
       rules={reviewerRules}
       single={!allowsMultiple}

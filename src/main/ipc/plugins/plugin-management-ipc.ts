@@ -1,25 +1,30 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
 import { getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
 import {
   installPluginFromGit,
-  installPluginFromLocalPath
+  installPluginFromLocalPath,
+  type PluginInstallResult
 } from '../../plugins/installation/plugin-install'
+import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
+import { pluginInstallMove } from '../../plugins/cli/plugin-cli-install'
 import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-uninstall'
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
 import { readPluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image'
-import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
+import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import {
+  PLUGIN_COMMIT_PATTERN,
+  type PluginLockEntry
+} from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../plugins/plugin-service'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
 const readNewFileTemplateArgsSchema = lazyZodSchema(() =>
   z.object({
@@ -62,7 +67,8 @@ export function parsePluginInstallArgs(args: unknown): z.infer<typeof installArg
 export function registerPluginManagementHandlers(
   store: Store,
   pluginService: PluginService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  clearFrameStorage: typeof clearPluginFrameStorage
 ): void {
   ipc.handle('plugins:readNewFileTemplate', async (_event, args: unknown) => {
     const parsed = readNewFileTemplateArgsSchema.parse(args)
@@ -97,24 +103,47 @@ export function registerPluginManagementHandlers(
       const block = pluginService.options.getPluginKillListEntry?.(pluginKey)
       return block?.team ? null : (block?.reason ?? null)
     }
-    const result =
+    const location =
       parsed.kind === 'local-path'
-        ? await installPluginFromLocalPath({
-            pluginsDir,
-            sourcePath: parsed.path,
-            hostVersion,
-            blockedPluginReason
-          })
-        : await installPluginFromGit({
-            pluginsDir,
-            url: parsed.url,
-            ref: parsed.ref,
-            ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
-            hostVersion,
-            blockedPluginReason
-          })
+        ? { kind: 'folder' as const, path: parsed.path }
+        : { kind: 'repository' as const, url: parsed.url }
+    let applyRevokedConsent: (() => Promise<void>) | undefined
+    const beforePublish = async (installed: PluginLockEntry | null): Promise<void> => {
+      // An approval names the files, not their source, so a move must not carry it over.
+      if (installed && pluginInstallMove(installed.source, location)) {
+        applyRevokedConsent = revokePluginConsent({
+          store,
+          pluginService,
+          pluginKey: installed.pluginKey
+        })
+      }
+    }
+    let result: PluginInstallResult
+    try {
+      result =
+        parsed.kind === 'local-path'
+          ? await installPluginFromLocalPath({
+              pluginsDir,
+              sourcePath: parsed.path,
+              hostVersion,
+              blockedPluginReason,
+              beforePublish
+            })
+          : await installPluginFromGit({
+              pluginsDir,
+              url: parsed.url,
+              ref: parsed.ref,
+              ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
+              hostVersion,
+              blockedPluginReason,
+              beforePublish
+            })
+    } finally {
+      // Outside the install queue, as applying waits on the plugin service queue.
+      await applyRevokedConsent?.()
+    }
     if (result.ok) {
-      await pluginService.refresh()
+      await pluginService.replaceVersion(result.pluginKey, () => pluginService.refresh())
     }
     return result
   })
@@ -126,7 +155,7 @@ export function registerPluginManagementHandlers(
       pluginService,
       store,
       pluginKey: parsed.pluginKey,
-      afterRemove: clearPluginFrameStorage
+      afterRemove: clearFrameStorage
     })
     if (!removed) {
       throw new Error(`cannot remove protected or non-installed plugin ${parsed.pluginKey}`)

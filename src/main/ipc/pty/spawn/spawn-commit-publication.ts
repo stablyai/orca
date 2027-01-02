@@ -1,23 +1,25 @@
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { publishSpawnAccount } from './spawn-account'
 import {
+  codexAccountOfSpawn,
+  codexHomeOfSpawn,
+  codexHomePathsEqual,
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
 } from '../../../pty/host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
-import { commitAttachedPtySize } from '../delivery/attached-pty-size'
-import { ptySizes } from '../delivery/visibility-state'
+import { commitAttachedPtySize } from '../../../pty/delivery/attached-pty-size'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
@@ -26,7 +28,8 @@ import {
   rendererSerializerReadiness
 } from '../pane/serializer-state'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
-import { seedResumeLaunchIdentityFromSpawn } from '../pane/resume-launch-identity'
+import { seedResumeLaunchIdentityFromSpawn } from '../../../pty/pane/resume-launch-identity'
+import { track } from '../../../telemetry/client'
 import { recordAgentStartTelemetry } from '../pane/spawn-telemetry'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtySpawnCommitInput, PtySpawnCommitState } from './spawn-commit-assembly'
@@ -43,7 +46,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   const { state } = input
   const { deps, args, result } = state
   const runtime = deps.runtime
-  runtime?.noteTerminalSpawnCommit?.(
+  runtime?.parts.records.noteTerminalSpawnCommit(
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
   )
@@ -52,23 +55,16 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     reattach: result.isReattach ?? false
   })
   const settings = deps.getSettings?.()
-  recordCodexPaneAccountForSpawn({
-    ptyId: result.id,
-    isDaemonHostSpawn: state.isDaemonHostSpawn,
-    isReattach: result.isReattach === true,
-    pinnedByResume: state.codexResumeHomeSelected,
-    launchCodexHomePath: state.selectedCodexHomePath,
-    target: state.codexSelectionTarget,
-    settings
-  })
-  publishSpawnAccount(
+  const account = publishCodexLaunch(input)
+  const restore = publishSpawnAccount(
     state,
     input.paneKey,
     input.resumeArgvDropped,
-    state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
+    account,
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
-      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
+      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN,
+    settings
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
@@ -79,7 +75,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     markRendererScopedHiddenAtCommit(state)
   }
   if (input.preAllocatedHandle && !state.stablePaneOwner?.handle) {
-    runtime?.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+    runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
     if (state.agentTeamsLeaderHandle !== undefined) {
       // The registered handle now owns the Agent Teams leader this spawn prepared.
       state.agentTeamsLeaderHandle = null
@@ -110,7 +106,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   // Arm output detection from the launch command, matching renderer startup behavior.
   if (!state.stablePaneOwner) {
-    runtime?.noteTerminalSpawnCommand?.(result.id, state.launchCommand ?? null)
+    runtime?.parts.records.noteTerminalSpawnCommand(result.id, state.launchCommand ?? null)
   }
   // Publish reverse pane lookup for hook titles and provider cleanup.
   const rememberedPaneKey = rememberPaneKeyForPty(
@@ -170,12 +166,17 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  if (restore) {
+    try {
+      track('codex_account_restore', { outcome: restore })
+    } catch {}
+  }
   const boundTarget = spawnWorktreeTarget(
     input.registration.worktreeId ?? undefined,
     args.connectionId
   )
   if (boundTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       result.id,
       workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
     )
@@ -207,6 +208,50 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
+}
+
+function publishCodexLaunch(input: PtySpawnCommitInput) {
+  const { state } = input
+  const { result, args } = state
+  const account = state.isDaemonHostSpawn
+    ? codexAccountOfSpawn({
+        spawn: state.spawnOptions,
+        preparedCodexHomePath: state.selectedCodexHomePath,
+        preparedAccount: state.codexLaunchAccount,
+        target: state.codexSelectionTarget
+      })
+    : null
+  recordCodexPaneAccountForSpawn({
+    ptyId: result.id,
+    isDaemonHostSpawn: state.isDaemonHostSpawn,
+    isReattach: result.isReattach === true,
+    account
+  })
+  const launch = state.codexResumeLaunch
+  const home = launch?.codexResumeHome
+  const session = launch?.providerSession
+  if (
+    !result.isReattach &&
+    !input.resumeArgvDropped &&
+    home?.transcriptPath &&
+    session?.transcriptPath === home.transcriptPath
+  ) {
+    // Local providers receive a direct home override. The daemon gets the final environment.
+    const confirmed =
+      codexHomePathsEqual(state.selectedCodexHomePath, home.codexHomePath) &&
+      (!state.isDaemonHostSpawn ||
+        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute) ||
+        (home.reconcileSharedRuntimeAuth &&
+          codexHomePathsEqual(codexHomeOfSpawn(state.spawnOptions) ?? null, home.codexHomePath)))
+    args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
+    if (confirmed && input.paneKey && args.launchAgent === 'codex' && !args.connectionId) {
+      state.deps.runtime?.parts.resume.recordCodexLaunch(input.paneKey, result, session)
+    }
+    if (input.response.resumeProviderSession) {
+      input.response.resumeProviderSession = args.resumeProviderSession
+    }
+  }
+  return account
 }
 
 function markRendererScopedHiddenAtCommit(state: PtySpawnCommitState): void {

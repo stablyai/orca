@@ -4,7 +4,7 @@ import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout
 import type { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../../browser/installation/runtime-browser-commands-factory'
 
-export type SavedBrowserTabCloseHost = {
+type SavedBrowserTabCloseHost = {
   hasOffscreenBrowser(): boolean
   getSession(worktreeId: string): WorkspaceSessionState | null
   applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>

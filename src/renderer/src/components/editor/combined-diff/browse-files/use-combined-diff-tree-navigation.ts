@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeMode } from '../resolve-changes/combined-diff-section-identity'
 import { handleCombinedDiffFileTreeNavigation } from './combined-diff-file-tree-navigation'
@@ -18,7 +18,6 @@ export type CombinedDiffTreeNavigation = {
 export function useCombinedDiffTreeNavigation({
   ensureSectionLoaded,
   entrySignature,
-  markDirectScrollInput,
   scrollToIndex,
   sectionIndexByKey,
   sections,
@@ -28,7 +27,6 @@ export function useCombinedDiffTreeNavigation({
 }: {
   ensureSectionLoaded: (index: number) => void
   entrySignature: string
-  markDirectScrollInput: () => void
   scrollToIndex: (index: number) => void
   // Share one identity-stable map with the viewer’s scroll anchor.
   sectionIndexByKey: ReadonlyMap<string, number>
@@ -40,16 +38,12 @@ export function useCombinedDiffTreeNavigation({
   const sectionIndexByKeyRef = useRef<ReadonlyMap<string, number>>(sectionIndexByKey)
   sectionIndexByKeyRef.current = sectionIndexByKey
 
-  const [activeTreeSectionState, setActiveTreeSectionState] = useState<{
-    entrySignature: string
-    key: string | null
-  }>(() => ({ entrySignature, key: null }))
+  const [navigatedSectionKey, setNavigatedSectionKey] = useState<string | null>(null)
+  // A file added to the list keeps the highlight; a file that left it does not.
   const activeTreeSectionKey =
-    activeTreeSectionState.entrySignature === entrySignature ? activeTreeSectionState.key : null
-  if (activeTreeSectionState.entrySignature !== entrySignature) {
-    // Reset before paint so another entry set cannot inherit a stale highlight.
-    setActiveTreeSectionState({ entrySignature, key: null })
-  }
+    navigatedSectionKey !== null && sectionIndexByKey.has(navigatedSectionKey)
+      ? navigatedSectionKey
+      : null
   const viewedSectionCacheRef = useRef<{
     entrySignature: string
     sections: DiffSection[]
@@ -109,7 +103,6 @@ export function useCombinedDiffTreeNavigation({
   }, [entrySignature, sections])
   const handleTreeNavigate = useCallback(
     (entry: GitStatusEntry | GitBranchChangeEntry) => {
-      markDirectScrollInput()
       const navigatedIndex = handleCombinedDiffFileTreeNavigation({
         mode: treeMode,
         entry,
@@ -120,22 +113,10 @@ export function useCombinedDiffTreeNavigation({
         scrollToIndex
       })
       if (navigatedIndex !== null) {
-        setActiveTreeSectionState({
-          entrySignature,
-          key: sectionsRef.current[navigatedIndex]?.key ?? null
-        })
+        setNavigatedSectionKey(sectionsRef.current[navigatedIndex]?.key ?? null)
       }
     },
-    [
-      ensureSectionLoaded,
-      entrySignature,
-      markDirectScrollInput,
-      scrollToIndex,
-      sectionIndexByKey,
-      sectionsRef,
-      toggleSection,
-      treeMode
-    ]
+    [ensureSectionLoaded, scrollToIndex, sectionIndexByKey, sectionsRef, toggleSection, treeMode]
   )
 
   return {

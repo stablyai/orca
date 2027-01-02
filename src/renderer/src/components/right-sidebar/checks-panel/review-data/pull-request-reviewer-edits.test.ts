@@ -52,17 +52,103 @@ describe('reviewer edits', () => {
     const edits = propertyEditsFor(reviewKey, reviewers, reviewerRules, {
       save: async (changes) => void writes.push(changes),
       onSaved: () => {},
-      onFailed: () => {},
-      errorText: () => 'Refused'
+      onFailed: () => {}
     })
     return { edits, writes }
   }
+
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('keeps a saved reviewer when the row returns before a newer read', async () => {
+    const reviewKey = 'left-and-returned'
+    const older = [ann]
+    const first = editsFor(reviewKey, older)
+    const leave = first.edits.subscribe(() => {})
+    first.edits.toggle(bo)
+    await settled()
+    leave()
+
+    // The read after the save failed or is still running, so the row gets the older list again.
+    const { edits } = editsFor(reviewKey, older)
+    edits.rebase(older)
+    expect(edits.getSnapshot().items).toEqual([ann, bo])
+
+    const leaveAgain = edits.subscribe(() => {})
+    edits.rebase([ann, cy])
+    expect(edits.getSnapshot().items).toEqual([ann, cy])
+    leaveAgain()
+    expect(editsFor(reviewKey, [ann, cy]).edits).not.toBe(edits)
+  })
 
   it('swaps a single reviewer in one save', () => {
     const { edits, writes } = editsFor('gitlab', [ann])
     edits.toggle(bo, true)
     expect(writes).toEqual([{ add: [bo], remove: [ann] }])
     expect(edits.getSnapshot().items).toEqual([bo])
+  })
+
+  it('shows only the new single reviewer when the pick before it is refused', async () => {
+    const writes: PropertyChanges<HostedReviewReviewer>[] = []
+    const retries: ((() => void) | null)[] = []
+    const edits = propertyEditsFor('gitlab-refused', [ann], reviewerRules, {
+      save: async (changes) => {
+        if (writes.push(changes) === 1) {
+          throw new Error('Refused')
+        }
+      },
+      onSaved: () => {},
+      onFailed: (_failure, retry) => retries.push(retry)
+    })
+    edits.toggle(bo, true)
+    edits.toggle(cy, true)
+    await settled()
+    expect(writes).toEqual([
+      { add: [bo], remove: [ann] },
+      // The refused save may have landed after all.
+      { add: [cy], remove: [ann, bo] }
+    ])
+    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
+    expect(retries).toEqual([null])
+  })
+
+  it('keeps a newer single reviewer when an older Retry is clicked', async () => {
+    const writes: PropertyChanges<HostedReviewReviewer>[] = []
+    const retries: ((() => void) | null)[] = []
+    const edits = propertyEditsFor('gitlab-old-retry', [ann], reviewerRules, {
+      save: async (changes) => {
+        if (writes.push(changes) === 1) {
+          throw new Error('Refused')
+        }
+      },
+      onSaved: () => {},
+      onFailed: (_failure, retry) => retries.push(retry)
+    })
+    edits.toggle(bo, true)
+    await settled()
+    edits.toggle(cy, true)
+    await settled()
+    expect(retries).toEqual([expect.any(Function)])
+    retries[0]?.()
+    await settled()
+    expect(writes).toHaveLength(2)
+    expect(edits.getSnapshot()).toEqual({ items: [cy], saving: false })
+  })
+
+  it('asks a past reviewer again, withdraws it, then asks again', async () => {
+    const reviewed = person('ann', { requested: false, state: 'APPROVED' })
+    const { edits, writes } = editsFor('github-again', [reviewed])
+    // The list offers the person without their review.
+    const listed = person('ann', { requested: false })
+    for (const requested of [true, false, true]) {
+      edits.toggle(listed)
+      await settled()
+      expect(edits.getSnapshot().items).toEqual([{ ...reviewed, requested }])
+    }
+    expect(writes).toEqual([
+      { add: [listed], remove: [] },
+      { add: [], remove: [listed] },
+      { add: [listed], remove: [] }
+    ])
   })
 
   it('withdraws a request without hiding the review, and keeps a team apart from a person', () => {

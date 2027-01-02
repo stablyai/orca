@@ -24,7 +24,7 @@ export const CANCELLING_MOUSE_RELEASE = {
   clickCount: 0
 }
 
-export type PageHoldHooks = {
+type PageHoldHooks = {
   /** Abort immediately retires the helper while admission is still held. */
   revoked?: AbortSignal
   /** Attachment revocation, independent of individual command cancellation. */
@@ -46,7 +46,7 @@ type HostPress = { hostRevoked: AbortSignal; release: HeldInputRelease; hooks: P
 const admissions = new Map<number, Admission>()
 /** Per-page input stays host-owned until released or pressed again by another caller. */
 const hostPresses = new Map<number, Map<string, HostPress>>()
-const watchedHosts = new WeakSet<AbortSignal>()
+const watchedHosts = new WeakMap<AbortSignal, { held: number; release: () => void }>()
 /** Deferred proxy steps retain the admission active when their message arrived. */
 const messageAdmission = new AsyncLocalStorage<Admission>()
 
@@ -166,17 +166,32 @@ function notePress(
     return false
   }
   const presses = hostPresses.get(webContentsId) ?? new Map<string, HostPress>()
+  if (presses.get(id)?.hostRevoked !== hostRevoked) {
+    forgetHostPress(webContentsId, id)
+    let watch = watchedHosts.get(hostRevoked)
+    if (!watch) {
+      watch = { held: 0, release: () => letGoOfHostPresses(hostRevoked) }
+      watchedHosts.set(hostRevoked, watch)
+      hostRevoked.addEventListener('abort', watch.release, { once: true })
+    }
+    watch.held++
+  }
   presses.set(id, { hostRevoked, release, hooks: admission.hooks })
   hostPresses.set(webContentsId, presses)
-  if (!watchedHosts.has(hostRevoked)) {
-    watchedHosts.add(hostRevoked)
-    hostRevoked.addEventListener('abort', () => letGoOfHostPresses(hostRevoked), { once: true })
-  }
   return true
 }
 
 function forgetHostPress(webContentsId: number, id: string): void {
   const presses = hostPresses.get(webContentsId)
+  const signal = presses?.get(id)?.hostRevoked
+  if (!signal) {
+    return
+  }
+  const watch = watchedHosts.get(signal)
+  if (watch && --watch.held === 0) {
+    signal.removeEventListener('abort', watch.release)
+    watchedHosts.delete(signal)
+  }
   presses?.delete(id)
   if (presses?.size === 0) {
     hostPresses.delete(webContentsId)

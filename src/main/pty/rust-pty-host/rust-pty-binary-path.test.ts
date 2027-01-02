@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import {
   type AppImageLeaseProcessReader
 } from '../../cli/appimage/appimage-generation-lease'
 import { resolveRustPtyHostBinaryCandidates } from './rust-pty-binary-path'
+import { copyRustPtyHostOffMount } from './rust-pty-host-off-mount'
 
 let base: string
 let cacheRoot: string
@@ -47,12 +48,12 @@ function publishGeneration(version: string): string {
   return host
 }
 
-const candidates = () =>
-  resolveRustPtyHostBinaryCandidates({
-    isPackaged: true,
-    resourcesPath: mountResources,
-    moduleDir: join(mountResources, 'app.asar/out/main')
-  })
+const layout = () => ({
+  isPackaged: true,
+  resourcesPath: mountResources,
+  moduleDir: join(mountResources, 'app.asar/out/main')
+})
+const candidates = () => resolveRustPtyHostBinaryCandidates(layout())
 
 // The mount scan reads POSIX paths; AppImages exist only on Linux.
 it.skipIf(process.platform === 'win32')(
@@ -65,6 +66,20 @@ it.skipIf(process.platform === 'win32')(
 
     const host = publishGeneration('1.4.316')
     expect(await candidates()).toEqual([host])
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'without an extracted copy, gives a host file that outlives the AppImage mount',
+  async () => {
+    const runtimeDir = join(base, 'daemon')
+
+    const host = await copyRustPtyHostOffMount(runtimeDir, layout())
+    rmSync(join(base, '.mount_orca-Test01'), { recursive: true })
+
+    expect(host?.startsWith(join(runtimeDir, 'terminal-host-'))).toBe(true)
+    expect(readFileSync(host!, 'utf8')).toBe('#!/bin/sh\n')
+    expect(statSync(host!).mode & 0o777).toBe(0o700)
   }
 )
 

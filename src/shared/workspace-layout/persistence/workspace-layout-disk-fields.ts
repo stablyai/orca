@@ -86,12 +86,12 @@ type PartSources = {
 }
 
 /** Every field of the model and of the side data. A new part of a loaded layout fails here. */
-export type LayoutSource = {
+type LayoutSource = {
   [Part in keyof LoadedWorkspaceLayout]: PartSources[Part]
 }[keyof LoadedWorkspaceLayout]
 
 /** from names the writer; via only selects/validates. orFrom permits a second holder, but each record belongs to exactly one. */
-export type DiskFieldWritten =
+type DiskFieldWritten =
   | { from: LayoutSource; orFrom?: LayoutSource; via?: readonly LayoutSource[] }
   | 'unwritten'
   /** A map of per-workspace lists: only which keys it holds is compared. */
@@ -148,7 +148,8 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   sourceControlOwnerHostId: tab('sourceControlOwnerHostId'),
   agentSessionAgent: tab('agentSessionAgent'),
-  lastFocusedAt: own('view', 'lastFocusedAt')
+  lastFocusedAt: own('view', 'lastFocusedAt'),
+  serverEntityId: 'unwritten'
 } as const
 
 const TERMINAL_ENTRY = {
@@ -183,7 +184,8 @@ const LAYOUT = {
   buffersByLeafId: { from: 'scrollback.buffer', via: ['tab.panes.root'] },
   scrollbackRefsByLeafId: { from: 'scrollback.scrollbackRef', via: ['tab.panes.root'] },
   titlesByLeafId: { from: 'leaf.title', via: ['tab.panes.root'] },
-  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] }
+  lastGridsByLeafId: { from: 'leaf.lastGrid', via: ['tab.panes.root'] },
+  movedPtyIdsByLeafId: { from: 'leaf.movedPtyId', via: ['tab.panes.root'] }
 } as const satisfies Record<keyof TerminalLayoutSnapshot, DiskFieldWritten>
 
 const FILE = {
@@ -309,7 +311,7 @@ function sessionFields(): Record<string, DiskFieldWritten> {
   return fields
 }
 
-export const DISK_TABLES = {
+const DISK_TABLES = {
   row: ROW,
   terminalEntry: TERMINAL_ENTRY,
   entry: CONTENT_ENTRY,

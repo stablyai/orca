@@ -9,7 +9,7 @@ import {
 
 export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
-  /** OpenClaude reads Claude-owned roots, so this can differ from the agent. */
+  /** OpenCode 2 reads OpenCode's folders, so this can differ from the agent. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
   skillNamePrefix?: string
@@ -31,6 +31,8 @@ export type NativeChatAgentProfile = {
   textDrivenCommands?: readonly string[]
   /** The agent's own /goal resumes a paused goal with `/goal resume`. */
   resumesOwnGoal?: true
+  /** Built-in commands that take a task or skill prompt; picking one inserts it instead of sending bare. */
+  insertOnPickCommands?: readonly string[]
 }
 
 // Both lines read `.claude/skills` beside their own folders.
@@ -61,7 +63,8 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   openclaude: {
     skillPrefix: '/',
-    skillSourceOwner: 'claude',
+    skillSourceOwner: 'openclaude',
+    readsSkillFoldersOf: ['claude'],
     expandsSlashCommandsFromText: true
   },
   opencode: OPENCODE_PROFILE,
@@ -78,7 +81,20 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'antigravity',
     readsSkillFoldersOf: ['gemini'],
-    keepsScannedSkills: true
+    keepsScannedSkills: true,
+    insertOnPickCommands: [
+      'swarm',
+      'teamwork',
+      'boost',
+      'browser',
+      'schedule',
+      'grill-me',
+      'learn',
+      'plan',
+      'agy-customizations',
+      'antigravity-guide',
+      'run-workflow'
+    ]
   },
   grok: {
     skillPrefix: '/',
@@ -170,10 +186,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Qoder CN reports skills as commands. Only shared `.agents/skills` roots are known; its own folder is unverified.
+  // Qoder CN reports skills as commands, reads project `.qoder/skills`, and loads global skills from `~/.qoder-cn/skills`.
   'qoder-cn': {
     skillPrefix: '/',
     skillSourceOwner: 'qoder-cn',
+    readsProjectSkillFoldersOf: ['qoder'],
     keepsScannedSkills: true
   },
   // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.

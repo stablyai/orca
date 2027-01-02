@@ -444,6 +444,31 @@ it('coalesces concurrent default-host lookups for unknown-host reads and draft w
   }
 })
 
+it('keeps what others wrote in a description since the edit started', async () => {
+  let onGitLab = '- [x] cart\n- [ ] total\n\nCause (ana): rounding.'
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    if (args[0] === 'auth') {
+      return { stdout: 'gitlab.com\n  ✓ Logged in to gitlab.com as dev (keyring)', stderr: '' }
+    }
+    if (args.includes('PUT')) {
+      onGitLab = String(args.at(-1)).replace('description=', '')
+    }
+    return { stdout: JSON.stringify({ description: onGitLab }), stderr: '' }
+  })
+
+  const result = await updateMR(
+    '/repo',
+    7,
+    { baseBody: '- [ ] cart\n- [ ] total', body: '- [ ] cart\n- [ ] total twice' },
+    undefined,
+    null,
+    { host: 'gitlab.com', path: 'acme/project' }
+  )
+
+  expect(result).toEqual({ ok: true })
+  expect(onGitLab).toBe('- [x] cart\n- [ ] total twice\n\nCause (ana): rounding.')
+})
+
 it('keeps unrelated branch-cache entries warm after successful and rejected GitLab reviewer PUTs', async () => {
   const glab = vi.mocked(glabExecFileAsync)
   const projectRef = { host: 'gitlab.example:8443', path: 'base/app' }

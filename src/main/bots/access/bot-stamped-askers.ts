@@ -35,7 +35,9 @@ export function stampedPerson(
     role: asker.app ? null : asker.role,
     placeKind: asker.place.kind,
     // Nor is it anyone's linked login.
-    ...(asker.viaAccount && !asker.app ? { viaAccount: asker.viaAccount } : {})
+    ...(asker.viaAccount && !asker.app ? { viaAccount: asker.viaAccount } : {}),
+    ...(asker.sharedAccount && !asker.app ? { sharedAccount: asker.sharedAccount } : {}),
+    ...(asker.via ? { relayed: true as const } : {})
   }
 }
 
@@ -62,4 +64,16 @@ export function connectorOpenerActsFor(opener: ConversationOpener): BotRequestAs
     : memorySource
       ? [...OWNER_ACTS_FOR]
       : [{ kind: 'unknown' }]
+}
+
+/** Whom a Dispatch's stamp (`acts_for`) names. */
+export function stampedActsFor(stamp: string): BotRequestAsker[] {
+  try {
+    const parsed: unknown = JSON.parse(stamp)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the Dispatch insert writes it, copied from an acts-for record
+    return Array.isArray(parsed) ? (parsed as BotRequestAsker[]) : [{ kind: 'unknown' }]
+  } catch {
+    // An unreadable stamp names no one, which reaches only the owner's own items.
+    return [{ kind: 'unknown' }]
+  }
 }

@@ -15,7 +15,7 @@ import { hasZcodeCliPlanCredentials } from '../rate-limits/providers/zcode/zcode
 import { refreshAfterCredentialChange } from '../rate-limits/service/credential-change-rate-limit-refresh'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
-import type { ZcodePlanCredentialsStatus } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
+import type { ZcodePlanCredentialsStatus } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateZcodeCredentialState'>
 

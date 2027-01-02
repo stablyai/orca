@@ -3,9 +3,9 @@ import type {
   JiraConnectionStatus,
   JiraSite,
   JiraViewer
-} from '../../../../shared/jira/jira-types'
-import type { SecretAtRestProtection } from '../../../../shared/secure-storage/secret-at-rest-protection'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+} from '#shared/jira/jira-types'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Coverage records: tsc fails when the shared union gains or loses an arm.
 const JIRA_AUTH_TYPES = { cloud: true, server: true } as const satisfies Readonly<
@@ -60,7 +60,8 @@ function parseJiraSite(value: unknown): JiraSite | null {
     displayName: value.displayName,
     accountId: value.accountId,
     authType: isJiraAuthType(value.authType) ? value.authType : undefined,
-    apiBaseUrl: typeof value.apiBaseUrl === 'string' ? value.apiBaseUrl : undefined
+    apiBaseUrl: typeof value.apiBaseUrl === 'string' ? value.apiBaseUrl : undefined,
+    accessRefused: value.accessRefused === true ? true : undefined
   }
   return site
 }

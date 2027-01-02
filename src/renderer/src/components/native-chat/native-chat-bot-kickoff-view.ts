@@ -1,7 +1,7 @@
 // A new bot's Chat from Orca's kickoff: its first screen, Stop's hold, and sends on the owner's behalf.
 import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
-import type { Bot } from '../../../../shared/bot-types'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { Bot } from '#shared/bot-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import {
   nativeChatFirstScreen,
@@ -9,9 +9,10 @@ import {
   nativeChatKickoffRefusal,
   type KickoffSession,
   type NativeChatFirstScreen
-} from '../../../../shared/bots/create/bot-first-screen'
+} from '#shared/bots/create/bot-first-screen'
+import type { BotSetupRefusal } from '#shared/bots/create/bot-setup-status'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
-import { projectionBesideStreamedText } from '../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { projectionBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export type NativeChatBotKickoffView = {
   /** The owner hasn't written since the latest kickoff. */
@@ -53,43 +54,12 @@ export function useNativeChatBotKickoffView(
   const structure = projectionBesideStreamedText(messages)
   const live = useMemo(() => bot !== null && nativeChatKickoffLive(structure), [bot, structure])
   const turnEnded = nativeChatKickoffEnded(session)
-  const refusal = nativeChatKickoffRefusal(session)
   // Keyed by its words, so a new object for the same refusal keeps the first screen.
-  const refusedReason = refusal?.reason ?? null
-  const refusedDetail = refusal?.providerDetail
-  const refusedKind = refusal?.kind
-  const refusedSignedOut = refusal?.notSignedIn !== undefined
-  const refusedAccount = refusal?.notSignedIn?.account
-  const firstScreen = useMemo(
-    () =>
-      live
-        ? nativeChatFirstScreen(
-            messages,
-            turnEnded,
-            refusedReason === null
-              ? null
-              : {
-                  reason: refusedReason,
-                  ...(refusedDetail ? { providerDetail: refusedDetail } : {}),
-                  ...(refusedKind ? { kind: refusedKind } : {}),
-                  // The setup card offers this sign-in.
-                  ...(refusedSignedOut
-                    ? { notSignedIn: refusedAccount ? { account: refusedAccount } : {} }
-                    : {})
-                }
-          )
-        : null,
-    [
-      live,
-      messages,
-      turnEnded,
-      refusedReason,
-      refusedDetail,
-      refusedKind,
-      refusedSignedOut,
-      refusedAccount
-    ]
-  )
+  const refusalWords = JSON.stringify(nativeChatKickoffRefusal(session))
+  const firstScreen = useMemo(() => {
+    const refusal: BotSetupRefusal | null = JSON.parse(refusalWords)
+    return live ? nativeChatFirstScreen(messages, turnEnded, refusal) : null
+  }, [live, messages, turnEnded, refusalWords])
   const firstKickoffId = useMemo(
     () =>
       bot === null

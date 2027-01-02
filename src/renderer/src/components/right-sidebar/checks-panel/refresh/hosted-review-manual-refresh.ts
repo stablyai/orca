@@ -1,21 +1,17 @@
 import { useCallback, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { githubProjectHost } from '#shared/github/projects/project-identity'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { Repo } from '#shared/repository/repo-types'
-import type { HostedReviewPropertiesParams } from '#shared/rpc-contract/source-control/hosted-review-params'
 import { useAppStore } from '@/store/index'
+import { isWslHostOffForForge } from '@/store/github/repositories/wsl-host-off-forge'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
-import {
-  getHostedReviewPropertiesCacheKey,
-  getHostedReviewPropertiesVersion,
-  hasHostedReviewPropertiesSubscriber,
-  refreshHostedReviewProperties
-} from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import {
   getSidebarWorkItemDetailsCacheKey,
   hasActivePullRequestSidebarDetailsSubscriber,
@@ -81,8 +77,54 @@ export function useChecksPanelManualRefreshFailure(
   }
 }
 
+/** Stopped or idle WSL hosts may skip or miss the PR read; keep the click's card read for them. */
+export function isWslHostStoppedOrIdle(executionHostId: string): boolean {
+  const host = parseExecutionHostId(executionHostId)
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  const state = useAppStore.getState()
+  return (
+    isWslHostOffForForge(state, host.environmentId) ||
+    state.wslHostStatuses?.[host.environmentId]?.state === 'idle'
+  )
+}
+
+export async function refreshFallbackCard(
+  groups: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'eligibility'>,
+  prNumber: number | null,
+  stoppedOrIdleAtClick: boolean,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const { repo, branch } = groups.workspace
+  // Creation defaults to GitHub before eligibility resolves, even on other forges.
+  const providerUnresolved =
+    prNumber == null &&
+    groups.review.prNumber == null &&
+    groups.review.linkedPR == null &&
+    !groups.review.activeReview &&
+    !groups.review.hostedReview &&
+    groups.eligibility.hostedReviewCreation?.provider !== 'github'
+  if (
+    isCurrent() &&
+    repo &&
+    branch &&
+    (providerUnresolved ||
+      stoppedOrIdleAtClick ||
+      isWslHostStoppedOrIdle(getRepoExecutionHostId(repo)))
+  ) {
+    await refreshHostedReviewForClick(
+      groups,
+      repo,
+      branch,
+      prNumber ?? groups.review.fallbackGitHubPRNumber
+    ).catch(() => null)
+  }
+  return isCurrent()
+}
+
 /** The click's own review read: it never joins a read that began before the click. */
-export function refreshHostedReviewForClick(
+function refreshHostedReviewForClick(
   { workspace, review }: Pick<ChecksPanelGroups, 'workspace' | 'review'>,
   repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
   branch: string,
@@ -103,18 +145,6 @@ export function refreshHostedReviewForClick(
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
     linkedGiteaPR: review.linkedGiteaPR
   })
-}
-
-function warmObservedHostedReviewProperties(
-  repo: Repo,
-  target: HostedReviewPropertiesParams['target'],
-  reviewVersion: string
-): void {
-  // Demand-gate warming on an active key subscriber so unobserved Refreshes issue 0 properties RPCs.
-  if (!hasHostedReviewPropertiesSubscriber(getHostedReviewPropertiesCacheKey(repo, target))) {
-    return
-  }
-  void refreshHostedReviewProperties(repo, target, reviewVersion).catch(() => {})
 }
 
 export async function refreshChecksPanelHostedReview(
@@ -155,17 +185,6 @@ export async function refreshChecksPanelHostedReview(
       ? refreshedReview
       : activeGitLabReview
   if (refreshedGitLabReview) {
-    if (repo.kind !== 'folder' && refreshedGitLabReview.gitlabProject) {
-      warmObservedHostedReviewProperties(
-        repo,
-        {
-          provider: 'gitlab',
-          number: refreshedGitLabReview.number,
-          projectRef: refreshedGitLabReview.gitlabProject
-        },
-        getHostedReviewPropertiesVersion(refreshedGitLabReview).version
-      )
-    }
     await fetchGitLabDetails({
       mrNumberOverride: refreshedGitLabReview.number,
       headShaOverride: refreshedGitLabReview.headSha,
@@ -181,21 +200,6 @@ export async function refreshChecksPanelHostedReview(
 }
 
 export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
-  if (repo.kind !== 'folder' && refreshedPR.prRepo) {
-    warmObservedHostedReviewProperties(
-      repo,
-      {
-        provider: 'github',
-        number: refreshedPR.number,
-        prRepo: {
-          host: githubProjectHost(refreshedPR.prRepo.host),
-          owner: refreshedPR.prRepo.owner,
-          repo: refreshedPR.prRepo.repo
-        }
-      },
-      getHostedReviewPropertiesVersion(refreshedPR).version
-    )
-  }
   if (
     !hasActivePullRequestSidebarDetailsSubscriber(
       getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)

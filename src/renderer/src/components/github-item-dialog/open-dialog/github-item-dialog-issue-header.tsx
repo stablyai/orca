@@ -18,12 +18,12 @@ import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
+import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '#shared/github/work-items/work-item-target'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { WorkItemIssueSourceIndicator } from './work-item-issue-source-indicator'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -66,7 +66,6 @@ export function GitHubItemDialogIssueHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
-  const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const issueStateBadgeTone =
     localState === 'closed' ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
@@ -266,13 +265,15 @@ export function GitHubItemDialogIssueHeader({
               />
             </span>
             <span className="text-muted-foreground/80">
-              {t(
-                'auto.components.GitHubItemDialog.middotUpdatedRelativeTime',
-                '· updated {{time}}',
-                {
-                  time: formatRelativeTime(workItem.updatedAt, intlLocale)
+              <RelativeTimeLabel at={workItem.updatedAt}>
+                {(time) =>
+                  t(
+                    'auto.components.GitHubItemDialog.middotUpdatedRelativeTime',
+                    '· updated {{time}}',
+                    { time }
+                  )
                 }
-              )}
+              </RelativeTimeLabel>
             </span>
           </span>
           <WorkItemIssueSourceIndicator

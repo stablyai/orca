@@ -1,13 +1,18 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { TriangleAlert, type LucideIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
+  classifyHostedReviewWriteFailure,
+  toastHostedReviewWriteFailure
+} from '../../hosted-review/provider-actions/hosted-review-write-failure'
+import {
   propertyEditsFor,
+  PropertySaveError,
   type PropertyEditsOwner,
   type PropertyRules
 } from '../review-data/pull-request-property-edits'
@@ -19,8 +24,9 @@ import {
 } from './pull-request-property-picker'
 
 type PropertyEditorProps<T> = {
-  /** The exact review shown; its edits always go to it. */
+  /** Names the host, account and exact review, so one review's edits never reach another. */
   reviewKey: string
+  provider: 'github' | 'gitlab'
   kind: PropertyPickerKind<T>
   rules: PropertyRules<T>
   canEdit: boolean
@@ -34,6 +40,13 @@ type PropertyEditorProps<T> = {
   onReload: () => void
 } & Pick<PropertyEditsOwner<T>, 'save' | 'onSaved'>
 
+type PropertyRead<T> = {
+  /** Keep `data` the same array until a new read, which the edits start over from. */
+  state: SidebarDetailState<T[]>
+  /** The size of each placeholder shown while loading. */
+  skeletons: string[]
+}
+
 function PropertyValues(props: React.ComponentProps<'div'>): React.JSX.Element {
   return <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-2 py-0.5" {...props} />
 }
@@ -41,24 +54,42 @@ function PropertyValues(props: React.ComponentProps<'div'>): React.JSX.Element {
 function PropertyEditor<T>({
   loaded,
   ...props
-}: PropertyEditorProps<T> & { loaded: readonly T[] }): React.JSX.Element {
+}: PropertyEditorProps<T> & { loaded: readonly T[] | null }): React.JSX.Element {
   const t = useTranslate()
   const { kind, isShown = () => true } = props
   const owner: PropertyEditsOwner<T> = {
     save: props.save,
     onSaved: props.onSaved,
-    onFailed: (error, shown) => {
+    onFailed: (failure, retry) => {
+      // A save reported as failed can still have landed.
       props.onReload()
-      if (!shown) {
-        toast.error(kind.copy.saveFailed, { description: error })
+      if (!retry) {
+        return
       }
-    },
-    errorText: (failure) => readIpcErrorDetail(failure) ?? kind.copy.saveFailed
+      const { reviewLabel, providerName } = localizedHostedReviewCopy(props.provider, t)
+      toastHostedReviewWriteFailure(
+        kind.copy.saveFailed,
+        classifyHostedReviewWriteFailure(
+          {
+            message: readIpcErrorDetail(failure) ?? null,
+            errorCode: failure instanceof PropertySaveError ? failure.errorCode : undefined
+          },
+          { reviewLabel, hostName: providerName }
+        ),
+        retry
+      )
+    }
   }
-  const [edits] = useState(() => propertyEditsFor(props.reviewKey, loaded, props.rules, owner))
+  const [edits] = useState(() =>
+    propertyEditsFor(props.reviewKey, loaded ?? [], props.rules, owner)
+  )
   useEffect(() => edits.setOwner(owner))
-  useEffect(() => edits.rebase(loaded), [edits, loaded])
-  const { items, saving, error } = useSyncExternalStore(edits.subscribe, edits.getSnapshot)
+  useEffect(() => {
+    if (loaded) {
+      edits.rebase(loaded)
+    }
+  }, [edits, loaded])
+  const { items, saving } = useSyncExternalStore(edits.subscribe, edits.getSnapshot)
   const shown = items.filter(isShown)
   const values = shown.map(props.renderValue)
   if (!props.canEdit) {
@@ -72,40 +103,63 @@ function PropertyEditor<T>({
       </PropertyValues>
     )
   }
-  const failure = error ? (
-    <div role="alert" className="flex w-full items-start gap-2 text-[13px] leading-5">
-      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-      <span className="min-w-0 wrap-anywhere">
-        {error}{' '}
-        <Button
-          type="button"
-          variant="link-quiet"
-          size="inlineInherit"
-          onClick={() => edits.retry()}
-        >
-          {t('common.retry', 'Retry')}
-        </Button>
-      </span>
-    </div>
-  ) : null
   return (
     <PullRequestPropertyPicker
       kind={kind}
       applied={shown}
       saving={saving}
       boundary={props.boundary}
-      failure={failure}
       loadChoices={props.loadChoices}
       onToggle={(item) => edits.toggle(item, props.single)}
     >
-      {(trigger, open) => (
+      {(trigger) => (
         <PropertyValues>
           {values}
           {trigger}
-          {open ? null : failure}
         </PropertyValues>
       )}
     </PullRequestPropertyPicker>
+  )
+}
+
+function ReviewProperty<T>({
+  state,
+  skeletons,
+  ...editor
+}: PropertyEditorProps<T> & PropertyRead<T>): React.JSX.Element {
+  const t = useTranslate()
+  const { copy } = editor.kind
+  const [everLoaded, setEverLoaded] = useState(state.status === 'loaded')
+  if (state.status === 'loaded' && !everLoaded) {
+    setEverLoaded(true)
+  }
+  // A hidden panel reads as loading, and a failed read as an error: what was loaded stays through both.
+  if (everLoaded || state.status === 'loaded') {
+    return <PropertyEditor {...editor} loaded={state.status === 'loaded' ? state.data : null} />
+  }
+  if (state.status === 'error') {
+    return (
+      <div role="alert" className="flex flex-wrap gap-x-2 py-1 text-muted-foreground">
+        <span>{copy.loadFailed}</span>
+        <Button type="button" variant="link-quiet" size="inlineInherit" onClick={editor.onReload}>
+          {t('common.retry', 'Retry')}
+        </Button>
+        <p className="w-full text-xs wrap-anywhere">{state.message}</p>
+      </div>
+    )
+  }
+  return (
+    <PropertyValues role="status" aria-label={copy.loading}>
+      {skeletons.map((size, index) => (
+        <span
+          key={index}
+          className={cn(
+            size,
+            'animate-in rounded-full bg-muted-foreground/20 fade-in-0 fill-mode-backwards delay-150 motion-reduce:animate-none dark:bg-muted-foreground/15'
+          )}
+        />
+      ))}
+    </PropertyValues>
   )
 }
 
@@ -113,18 +167,9 @@ function PropertyEditor<T>({
 export function PullRequestPropertyRow<T>({
   icon: Icon,
   label,
-  state,
-  skeletons,
-  ...editor
-}: PropertyEditorProps<T> & {
-  icon: LucideIcon
-  label: string
-  state: SidebarDetailState<T[]>
-  /** The size of each placeholder shown while loading. */
-  skeletons: string[]
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { copy } = editor.kind
+  ...property
+}: PropertyEditorProps<T> &
+  PropertyRead<T> & { icon: LucideIcon; label: string }): React.JSX.Element {
   return (
     <div
       role="group"
@@ -141,33 +186,7 @@ export function PullRequestPropertyRow<T>({
           {label}
         </TooltipContent>
       </Tooltip>
-      {state.status === 'loading' ? (
-        <PropertyValues role="status" aria-label={copy.loading}>
-          {skeletons.map((size, index) => (
-            <span
-              key={index}
-              className={cn(
-                size,
-                'animate-in rounded-full bg-muted-foreground/20 fade-in-0 fill-mode-backwards delay-150 motion-reduce:animate-none dark:bg-muted-foreground/15'
-              )}
-            />
-          ))}
-        </PropertyValues>
-      ) : state.status === 'error' ? (
-        <PropertyValues>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="text-muted-foreground">{copy.loadFailed}</span>
-            </TooltipTrigger>
-            <TooltipContent>{state.message}</TooltipContent>
-          </Tooltip>
-          <Button type="button" variant="link-quiet" size="inlineInherit" onClick={editor.onReload}>
-            {t('common.retry', 'Retry')}
-          </Button>
-        </PropertyValues>
-      ) : (
-        <PropertyEditor key={editor.reviewKey} loaded={state.data} {...editor} />
-      )}
+      <ReviewProperty key={property.reviewKey} {...property} />
     </div>
   )
 }

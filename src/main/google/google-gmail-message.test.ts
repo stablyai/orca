@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attachmentsOf, bodyParts, type Part } from './google-gmail-message'
+import { attachmentsOf, bodyParts, partText, type Part } from './google-gmail-message'
 
 const text = (mimeType: string, partId: string, contentId?: string): Part => ({
   mimeType,
@@ -30,7 +30,21 @@ const related = (contentType: string, ...parts: Part[]): Part => ({
 const version = group('alternative', plain('first'), html('first-html'))
 
 describe('bodyParts', () => {
+  it('reads mixed-case MIME parts and converts the selected HTML body to text', async () => {
+    const report = { ...html('report'), mimeType: 'Text/HTML' }
+    const resource = { ...plain('resource'), mimeType: 'TEXT/PLAIN' }
+    const parts = bodyParts({ mimeType: 'Multipart/Related', parts: [report, resource] })
+    expect(parts).toEqual([report])
+    expect(bodyParts(resource)).toEqual([resource])
+    expect(await partText(report, Buffer.from('<b>Ready</b>').toString('base64url'))).toBe('Ready')
+  })
+
   it.each<[string, Part, string[]]>([
+    [
+      'keeps a separate HTML-only alternative after a plain cover note',
+      group('mixed', plain('note'), group('alternative', emptyPlain, html('report'))),
+      ['note', 'report']
+    ],
     [
       'keeps an HTML-only section after an alternative',
       group('mixed', version, file, html('second')),

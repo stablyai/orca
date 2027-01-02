@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -6,10 +7,10 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { BotRunSend, BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './run-history/automation-run-cancel'
@@ -141,7 +142,12 @@ async function botAutomationService(
     couldNotStart: vi.fn()
   }
   const service = new AutomationService(store, {
-    botDispatcher: createBotAutomationDispatcher(sessions, results),
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
   return { store, automation, service, opens, sent, withdrawn, results, release }
@@ -227,6 +233,49 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('keeps a queued run in its original workspace history after a retarget and restart', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    store.addRepo({
+      id: 'r2',
+      path: '/second',
+      displayName: 'second',
+      badgeColor: '#fff',
+      addedAt: 2
+    })
+    store.updateAutomation(automation.id, {
+      projectId: 'r2',
+      workspaceMode: 'existing',
+      workspaceId: 'r2::wt2'
+    })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
+    const launch = vi.fn(async () => ({ workspaceId: 'r2::wt2', terminalSessionId: 'tab-2' }))
+    const service = new AutomationService(reopened, {
+      terminalLauncher: { launch, available: () => true }
+    })
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)[0]?.status).toBe('skipped_unavailable')
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(reopened.listAutomationRuns(automation.id)[0]).toMatchObject({
+        id: held.id,
+        workspaceId: 'r1::wt1',
+        status: 'skipped_unavailable',
+        errorCode: 'destinationChanged'
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
@@ -260,6 +309,41 @@ describe('a run that never launches', () => {
     expect(launch).toHaveBeenCalledTimes(1)
     expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
     service.stop()
+  })
+
+  it('does not launch an edited prompt for a queued occurrence removed before restart', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    store.updateAutomation(automation.id, {
+      prompt: 'Tomorrow only',
+      rrule: '0 12 * * *',
+      dtstart: Date.parse('2026-12-01T12:00:00Z')
+    })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
+    const onRunNotLaunched = vi.fn()
+    const service = new AutomationService(reopened, {
+      terminalLauncher: { launch, available: () => true },
+      onRunNotLaunched
+    })
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)).toMatchObject([
+          { id: held.id, status: 'skipped_unavailable', errorCode: 'automationChanged' }
+        ])
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
   })
 
   // Why both: an offset already passed leaves the row to the due pass, one still running launches it.

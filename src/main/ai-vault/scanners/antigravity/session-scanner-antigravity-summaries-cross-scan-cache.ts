@@ -11,7 +11,7 @@ export type SummaryDbProbe = {
   newestMtimeMs: number
 }
 
-export type CachedSummaryDbEntry = {
+type CachedSummaryDbEntry = {
   signature: string
   observedAt: number
   newestMtimeMs: number
@@ -52,7 +52,7 @@ export function getReusableCachedSummaryDb(
   return entry
 }
 
-export function storeCachedSummaryDb(
+function storeCachedSummaryDb(
   key: string,
   probe: SummaryDbProbe,
   ids: readonly string[],
@@ -82,7 +82,7 @@ export function storeCachedSummaryDb(
   }
 }
 
-export function recordCachedSummaryValues(
+function recordCachedSummaryValues(
   values: Map<string, string | null>,
   ids: readonly string[],
   resolved: ReadonlyMap<string, string>

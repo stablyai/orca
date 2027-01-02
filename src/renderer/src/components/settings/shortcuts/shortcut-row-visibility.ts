@@ -1,10 +1,10 @@
-import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
-import { getKeybindingResetBindings } from '../../../../../shared/keybindings/profile-defaults'
+import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
+import { getKeybindingResetBindings } from '#shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
   KeybindingOverrides,
   TerminalShortcutPolicy
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { sameBindings } from './keybinding-override-edits'
 import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
@@ -36,8 +36,6 @@ export function buildShortcutRowVisibility(
   t?: Translate
 ): {
   filterCounts: Record<ShortcutFilter, number>
-  shortcutRows: ShortcutRowsByGroup['rows']
-  visibleShortcutCount: number
   visibleShortcutGroups: ShortcutRowsByGroup[]
 } {
   const shortcutGroups = options.groups.map((group) => ({
@@ -117,8 +115,6 @@ export function buildShortcutRowVisibility(
 
   return {
     filterCounts,
-    shortcutRows,
-    visibleShortcutCount: visibleShortcutGroups.reduce((sum, group) => sum + group.rows.length, 0),
     visibleShortcutGroups
   }
 }

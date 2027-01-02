@@ -31,6 +31,7 @@ import {
 import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { Store } from './loading-store/store'
 import {
   closeIntentHasTeammateOwner,
   entryChangesForField,
@@ -39,6 +40,12 @@ import {
   hasAnyTeammateViewTabSource,
   isFieldGuaranteedCleanOfTeammates
 } from './window-session-teammate-cache'
+
+// The beforeunload checkpoint must apply the same pending history removals as session saves.
+export const checkpointHistoryFilters = new WeakMap<
+  Store,
+  (state: WorkspaceSessionState, windowKey: string) => WorkspaceSessionState
+>()
 
 const CLOSE_INTENT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',
@@ -125,24 +132,17 @@ export function windowSessionWrite<T extends Partial<WorkspaceSessionState>>(
   return refusesWindowWrites(hostId) ? null : withoutTeammateWorkspaces(save, stored, entries)
 }
 
-/** `save` with every entry of a teammate's workspace, and of the owner's view of one, taken out.
- *  The same object when none is present, so an owner who never views saves exactly what they sent.
- *  `stored` gives the focus a save naming a view keeps, and the rows a partial save's entries name.
- *  When `entries` is supplied, `save` was built from `stored` via `applyWorkspaceSessionEntriesPatch`. */
-export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionState>>(
-  save: T,
-  stored?: Partial<WorkspaceSessionState>,
-  entries?: WorkspaceSessionEntriesPatch
-): T {
+function createLazyOwnerIndex(
+  save: Partial<WorkspaceSessionState>,
+  stored: Partial<WorkspaceSessionState> | undefined,
+  entries: WorkspaceSessionEntriesPatch | undefined
+): SessionEntryOwnerIndex {
   let tabIdIndex: ReadonlyMap<string, string> | null = null
   let fileIdIndex: ReadonlyMap<string, string> | null = null
-  const index: SessionEntryOwnerIndex = {
+  return {
     get worktreeIdByTabId() {
-      if (tabIdIndex !== null) {
-        return tabIdIndex
-      }
       // Unified tabs and open files take their owner from the row, even under a mismatched map key.
-      tabIdIndex = hasAnyPersonTabs(save, stored, entries)
+      tabIdIndex ??= hasAnyPersonTabs(save, stored, entries)
         ? buildWorktreeIdByTabId({
             tabsByWorktree: { ...stored?.tabsByWorktree, ...save.tabsByWorktree },
             unifiedTabs: { ...stored?.unifiedTabs, ...save.unifiedTabs }
@@ -151,10 +151,7 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       return tabIdIndex
     },
     get worktreeIdByFileId() {
-      if (fileIdIndex !== null) {
-        return fileIdIndex
-      }
-      fileIdIndex = hasAnyPersonFiles(save, stored, entries)
+      fileIdIndex ??= hasAnyPersonFiles(save, stored, entries)
         ? buildWorktreeIdByFileId({
             openFilesByWorktree: { ...stored?.openFilesByWorktree, ...save.openFilesByWorktree }
           })
@@ -162,11 +159,16 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       return fileIdIndex
     }
   }
-  const leakedTabIds =
-    saveTouchesTabFields(save) && hasAnyTeammateViewTabSource(save, stored, entries)
-      ? collectTeammateViewTabIds(save, stored)
-      : EMPTY_STRING_SET
-  const base = stripTeammateViewSessionTabs(save, leakedTabIds)
+}
+
+/** The fields of `base` that held an entry of a teammate's workspace, without those entries. */
+function withoutTeammateEntries(
+  base: Partial<WorkspaceSessionState>,
+  save: Partial<WorkspaceSessionState>,
+  stored: Partial<WorkspaceSessionState> | undefined,
+  entries: WorkspaceSessionEntriesPatch | undefined,
+  index: SessionEntryOwnerIndex
+): Record<string, unknown> {
   const storedFields: Record<string, unknown> | undefined = stored
   const saveFields: Record<string, unknown> = save
   const next: Record<string, unknown> = {}
@@ -201,6 +203,50 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
       next[field] = kept
     }
   }
+  return next
+}
+
+/** The tab to focus when the save's own active tab belongs to a view. */
+function ownActiveTabId(
+  save: Partial<WorkspaceSessionState>,
+  stored: Partial<WorkspaceSessionState> | undefined,
+  isViewTab: (tabId: string | null | undefined) => boolean
+): string | null {
+  const worktreeId = Object.hasOwn(save, 'activeWorktreeId')
+    ? save.activeWorktreeId
+    : stored && !hasTeammateViewFocus(stored)
+      ? stored.activeWorktreeId
+      : null
+  const storedFallback =
+    stored &&
+    !hasTeammateViewFocus(stored) &&
+    (!Object.hasOwn(save, 'activeWorktreeId') || save.activeWorktreeId === stored.activeWorktreeId)
+      ? stored.activeTabId
+      : null
+  const candidate =
+    (worktreeId &&
+      (save.activeTabIdByWorktree?.[worktreeId] ?? stored?.activeTabIdByWorktree?.[worktreeId])) ??
+    storedFallback ??
+    null
+  return isViewTab(candidate) ? null : candidate
+}
+
+/** `save` with every entry of a teammate's workspace, and of the owner's view of one, taken out.
+ *  The same object when none is present, so an owner who never views saves exactly what they sent.
+ *  `stored` gives the focus a save naming a view keeps, and the rows a partial save's entries name.
+ *  When `entries` is supplied, `save` was built from `stored` via `applyWorkspaceSessionEntriesPatch`. */
+export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionState>>(
+  save: T,
+  stored?: Partial<WorkspaceSessionState>,
+  entries?: WorkspaceSessionEntriesPatch
+): T {
+  const index = createLazyOwnerIndex(save, stored, entries)
+  const leakedTabIds =
+    saveTouchesTabFields(save) && hasAnyTeammateViewTabSource(save, stored, entries)
+      ? collectTeammateViewTabIds(save, stored)
+      : EMPTY_STRING_SET
+  const base = stripTeammateViewSessionTabs(save, leakedTabIds)
+  const next = withoutTeammateEntries(base, save, stored, entries, index)
   if (hasTeammateViewFocus(base)) {
     const own = ownFocus(base, stored, index.worktreeIdByTabId, leakedTabIds)
     for (const field of SESSION_FOCUS_FIELDS) {
@@ -212,27 +258,9 @@ export function withoutTeammateWorkspaces<T extends Partial<WorkspaceSessionStat
     typeof base.activeTabId === 'string' &&
     isViewTabId(base.activeTabId, index.worktreeIdByTabId, leakedTabIds)
   ) {
-    const worktreeId = Object.hasOwn(base, 'activeWorktreeId')
-      ? base.activeWorktreeId
-      : stored && !hasTeammateViewFocus(stored)
-        ? stored.activeWorktreeId
-        : null
-    const storedFallback =
-      stored &&
-      !hasTeammateViewFocus(stored) &&
-      (!Object.hasOwn(base, 'activeWorktreeId') ||
-        base.activeWorktreeId === stored.activeWorktreeId)
-        ? stored.activeTabId
-        : null
-    const candidate =
-      (worktreeId &&
-        (base.activeTabIdByWorktree?.[worktreeId] ??
-          stored?.activeTabIdByWorktree?.[worktreeId])) ??
-      storedFallback ??
-      null
-    next.activeTabId = isViewTabId(candidate, index.worktreeIdByTabId, leakedTabIds)
-      ? null
-      : candidate
+    next.activeTabId = ownActiveTabId(base, stored, (tabId) =>
+      isViewTabId(tabId, index.worktreeIdByTabId, leakedTabIds)
+    )
   }
   const docs = base.workspaceDocHistory
   if (docs?.some((entry) => isPersonWorkspaceKey(entry.docLocation.worktreeId))) {

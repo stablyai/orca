@@ -14,7 +14,8 @@ import {
 } from '#shared/github/work-items/work-item-target'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { Repo } from '#shared/repository/repo-types'
-import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import { useTranslate } from '@/i18n/use-translate'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -34,7 +35,8 @@ type SidebarDetailsPR = Pick<PRInfo, 'number' | 'prRepo' | 'url'> &
 
 type PendingReadRevision = {
   dispatchedRevision: string
-  latestPR?: SidebarDetailsPR
+  updatedAt?: string
+  followUpPR?: SidebarDetailsPR
 }
 
 // WeakMaps follow the in-flight promise, settled details, and cache entry lifetimes with no leaks.
@@ -71,9 +73,12 @@ export function hasActivePullRequestSidebarDetailsSubscriber(cacheKey: string): 
   return (activeSidebarDetailsSubscribers.get(cacheKey) ?? 0) > 0
 }
 
-export function callSidebarGitHub<P extends Record<string, unknown>, T>(
+export function callSidebarGitHub<
+  P extends Record<string, unknown>,
+  Method extends TypedReplyMethod
+>(
   repo: Repo,
-  method: RpcMethodName,
+  method: Method,
   params: P,
   localFn: (
     args: {
@@ -83,14 +88,14 @@ export function callSidebarGitHub<P extends Record<string, unknown>, T>(
       ownerRepo?: GitHubRepositoryIdentity
       wakeWslDistro?: boolean
     } & P
-  ) => Promise<T>,
+  ) => Promise<RpcResultByMethod[Method]>,
   opts?: {
     ownerRepo?: GitHubRepositoryIdentity | null
     read?: boolean
     canonical?: boolean
     wakeWslDistro?: boolean
   }
-): Promise<T> {
+): Promise<RpcResultByMethod[Method]> {
   const hostId = getRepoExecutionHostId(repo)
   const host = parseRoutableExecutionHostId(hostId)
   if (!host) {
@@ -103,14 +108,15 @@ export function callSidebarGitHub<P extends Record<string, unknown>, T>(
     ...(opts?.wakeWslDistro ? { wakeWslDistro: true } : {}),
     ...params
   }
-  return callGitHubTargetOperation<T>({
+  return callGitHubTargetOperation<Method>({
     target: runtimeTargetForOwnerEnvironment(host.kind === 'runtime' ? host.environmentId : null),
     ownerRepo: opts?.ownerRepo ?? undefined,
+    expectedGhAccount: method === 'github.workItemDetails' ? (repo.ghAccount ?? null) : undefined,
     method,
     params: { repo: repo.id, ...params },
     read: opts?.read,
     canonical: opts?.canonical,
-    local: (exact) => localFn(exact.ownerRepo ? { ...base, ownerRepo: exact.ownerRepo } : base)
+    local: (exact) => localFn({ ...base, ...exact })
   })
 }
 
@@ -131,7 +137,7 @@ export function getSidebarWorkItemDetailsCacheKey(
   return getWorkItemDetailsCacheKey({
     repoId: repo.id,
     repoPath: repo.path,
-    sourceCacheScope: getRepoExecutionHostId(repo),
+    sourceCacheScope: JSON.stringify([getRepoExecutionHostId(repo), repo.ghAccount]),
     issueSourcePreference: undefined,
     ownerRepo,
     type: 'pr',
@@ -182,19 +188,24 @@ function startSidebarDetailsFetch(
   const target = resolveSidebarDetailsTarget(pr)
   const dispatchedAt = Date.now()
   const dispatchedRevision = getPRCardRevision(pr)
-  const revisionState: PendingReadRevision = { dispatchedRevision }
+  const revisionState: PendingReadRevision = { dispatchedRevision, updatedAt: pr.updatedAt }
+  const followUpIfNeeded = (details: GitHubWorkItemDetails | null) => {
+    const next = revisionState.followUpPR
+    if (!next || (details && !didPRCardMove(next, details))) {
+      return
+    }
+    // Use the revision that moved, even if the first subscriber still has the old card.
+    if (hasActivePullRequestSidebarDetailsSubscriber(cacheKey)) {
+      startSidebarDetailsFetch(cacheKey, repo, next)
+    } else {
+      invalidateWorkItemDetailsCacheForKey(cacheKey)
+    }
+  }
   const attempt = startWorkItemDetailsFetch(cacheKey, () => loadSidebarDetails(repo, pr, opts), {
     target,
     onAccepted: (acceptedDetails) => {
       detailsDispatchedAt.set(acceptedDetails, dispatchedAt)
-      const latestPR = revisionState.latestPR
-      if (
-        latestPR &&
-        getPRCardRevision(latestPR) !== dispatchedRevision &&
-        didPRCardMove(latestPR, acceptedDetails)
-      ) {
-        invalidateWorkItemDetailsCacheForKey(cacheKey)
-      }
+      followUpIfNeeded(acceptedDetails)
     },
     onFailed: () => {
       const settledEntry = workItemDetailsCache.get(cacheKey)
@@ -202,21 +213,13 @@ function startSidebarDetailsFetch(
         return
       }
       failedRevisionByEntry.set(settledEntry, dispatchedRevision)
-      const latestPR = revisionState.latestPR
-      if (
-        latestPR &&
-        getPRCardRevision(latestPR) !== dispatchedRevision &&
-        (!settledEntry.details || didPRCardMove(latestPR, settledEntry.details))
-      ) {
-        invalidateWorkItemDetailsCacheForKey(cacheKey)
-      }
+      followUpIfNeeded(settledEntry.details)
     }
   })
   pendingReadRevisions.set(attempt.pending, revisionState)
   return attempt
 }
 
-/** Forces a fresh sidebar PR details read into the shared module cache (used by manual Refresh). */
 export function refreshPullRequestSidebarDetails(
   repo: Repo,
   pr: SidebarDetailsPR
@@ -287,47 +290,52 @@ export function usePullRequestSidebarDetails(
   })
   // Retry a failed details entry only on a new panel entry (mount, visibility return, or PR switch),
   // never on background prFetchedAt/card updates while staying mounted.
-  const lastEntryKeyRef = useRef<string | null>(null)
+  const lastCardRef = useRef<{ key: string; revision: string } | null>(null)
 
   useEffect(() => {
     const { repo: r, pr: p, cacheKey: key } = liveRef.current
     if (!visible || !key || !r || !p) {
-      lastEntryKeyRef.current = null
-      return
-    }
-    const isNewEntry = lastEntryKeyRef.current !== key
-    lastEntryKeyRef.current = key
-    const current = workItemDetailsCache.get(key)
-    if (current?.pending) {
-      const pendingMeta = pendingReadRevisions.get(current.pending)
-      if (pendingMeta) {
-        pendingMeta.latestPR = p
-      }
+      lastCardRef.current = null
       return
     }
     const currentRevision = getPRCardRevision(p)
+    const isNewEntry = lastCardRef.current?.key !== key
+    const cardChanged = isNewEntry || lastCardRef.current?.revision !== currentRevision
+    if (cardChanged) {
+      lastCardRef.current = { key, revision: currentRevision }
+    }
+    const current = workItemDetailsCache.get(key)
+    if (current?.pending) {
+      const pendingMeta = pendingReadRevisions.get(current.pending)
+      if (cardChanged && pendingMeta && pendingMeta.dispatchedRevision !== currentRevision) {
+        const latest = (pendingMeta.followUpPR ?? pendingMeta).updatedAt
+        if (Date.parse(p.updatedAt ?? '') < Date.parse(latest ?? '')) {
+          return
+        }
+        pendingMeta.followUpPR = p
+      }
+      return
+    }
     const failedRevision = current ? failedRevisionByEntry.get(current) : undefined
-    const failedSameRevision = !isNewEntry && failedRevision === currentRevision
+    if (
+      failedRevision !== undefined &&
+      !isNewEntry &&
+      (!cardChanged || failedRevision === currentRevision)
+    ) {
+      return
+    }
     const detailsBaselineFetchedAt = current?.details
       ? (detailsDispatchedAt.get(current.details) ?? current.fetchedAt)
       : 0
     const cardMoved = Boolean(
-      !failedSameRevision &&
       current?.details &&
       prFetchedAt !== undefined &&
       detailsBaselineFetchedAt < prFetchedAt &&
       didPRCardMove(p, current.details)
     )
-    const expired = Boolean(
-      !failedSameRevision && current?.details && Date.now() - current.fetchedAt > CACHE_TTL
-    )
+    const expired = Boolean(current?.details && Date.now() - current.fetchedAt > CACHE_TTL)
     const retryFailedOnEntry = isNewEntry && (!current?.details || Boolean(current.error))
-    const retryColdOnRevisionAdvance = Boolean(
-      current &&
-      !current.details &&
-      failedRevision !== undefined &&
-      failedRevision !== currentRevision
-    )
+    const retryColdOnRevisionAdvance = !current?.details && failedRevision !== undefined
     const due =
       !current ||
       retryFailedOnEntry ||
@@ -368,5 +376,12 @@ export function usePullRequestSidebarDetails(
     [cacheKey, repo, pr]
   )
 
-  return { details, loading, error, reloadDetails, setBody }
+  return {
+    details,
+    loading,
+    error,
+    hasFailedRead: Boolean(cachedEntry?.failedReads),
+    reloadDetails,
+    setBody
+  }
 }

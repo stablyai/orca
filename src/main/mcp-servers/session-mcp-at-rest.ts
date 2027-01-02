@@ -29,7 +29,7 @@ import { mcpHostListFolder } from './mcp-host-list-folder'
 import { mcpHostListAtEpoch, mcpServerEntriesForLaunch } from './mcp-host-list-launch'
 import { peekSessionHostMcpDelivered, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 
-export type KnownMcpLaunch = {
+type KnownMcpLaunch = {
   sessionId: string
   agent: string
   workspaceId: string
@@ -113,7 +113,7 @@ async function knownRows(
     : new Map()
   const orca = await orcaRows(
     launch,
-    new Set([...config.names, ...ompNames]),
+    new Set([...(directBridged ? config.enabledNames : config.names), ...ompNames]),
     new Set(directBridged ? [] : config.bridged),
     status,
     suppressed

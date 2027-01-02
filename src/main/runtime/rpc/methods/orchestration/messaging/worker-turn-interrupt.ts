@@ -1,7 +1,9 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import {
   INTERRUPT_UNAVAILABLE,
   type SendInterruptStatus
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionCancelOutcome } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
@@ -105,7 +107,12 @@ export function withUnavailableSendInterrupt<T extends object>(
   receipt: T,
   interrupt: boolean | undefined
 ): T & { interrupt?: SendInterruptStatus } {
-  return interrupt ? { ...receipt, interrupt: INTERRUPT_UNAVAILABLE } : receipt
+  return interrupt
+    ? ({ ...receipt, interrupt: INTERRUPT_UNAVAILABLE } satisfies AddedReplyField<
+        OrchestrationSendResult,
+        'interrupt'
+      >)
+    : receipt
 }
 
 export function notifyPendingInterruptMail(messageId: string): boolean {
@@ -117,7 +124,7 @@ export function notifyPendingInterruptMail(messageId: string): boolean {
 /** The legacy control relay can only carry ordinary mail. */
 export function sendWorkerControlMail(
   args: Parameters<typeof sendFederatedControlMail>[0]
-): unknown {
+): ReturnType<typeof sendFederatedControlMail> {
   const { params } = args
   return params.interrupt
     ? sendFederatedControlMail({

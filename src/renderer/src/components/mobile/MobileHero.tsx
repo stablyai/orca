@@ -3,11 +3,11 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, Copy } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { AndroidLogo, IosBrandIcon } from './MobileBrandIcons'
 import type { InstallCopy } from './mobile-platform-copy'
-import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 import { MobileHeroPairingStep } from './MobileHeroPairingStep'
 import { MobileAndroidInstallHelp } from './MobileAndroidInstallHelp'
 import { useTranslate } from '@/i18n/use-translate'
@@ -134,12 +134,9 @@ export function HeroFlow({
         >
           <div className="mp-step2-layout">
             <div className="mp-step2-copy">
-              <div className="mp-eyebrow-row">
-                <div className="mp-step-num">{stepIdx + 1}</div>
-                <span className="mp-eyebrow">
-                  {t('auto.components.mobile.MobileHero.92ddfdfa1f', 'Step 1 of 2')}
-                </span>
-              </div>
+              <p className="mp-step-label">
+                {t('auto.components.mobile.MobileHero.92ddfdfa1f', 'Step 1 of 2')}
+              </p>
               <h2 className="mp-h2">
                 {t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}
               </h2>
