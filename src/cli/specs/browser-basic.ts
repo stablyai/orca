@@ -141,7 +141,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
       'worktree'
     ],
     notes: [
-      `With conditions, --timeout is how long to wait for all of them (default ${BROWSER_WAIT_DEFAULT_TIMEOUT_MS} ms). Without any, --timeout is a plain pause.`
+      `With a condition, --timeout is how long to wait for it (default ${BROWSER_WAIT_DEFAULT_TIMEOUT_MS} ms). Without one, --timeout is a plain pause.`
     ]
   },
   {

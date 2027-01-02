@@ -17,7 +17,6 @@ import { redactBrowserMetadataGetter } from '#shared/browser/browser-metadata-re
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 import {
   agentBrowserWaitArguments,
-  splitAgentBrowserWait,
   type AgentBrowserWaitOptions
 } from '../protocol/agent-browser-wait-arguments'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
@@ -186,14 +185,14 @@ export class AgentBrowserPageReadCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserWaitResult> {
-    const waits = splitAgentBrowserWait(options ?? {})
-    const duration = options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS
-    const isLongSelectorWait =
-      Boolean(options?.selector) && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
-    let deadline = isLongSelectorWait ? performance.now() + duration : undefined
+    const duration = options?.selector ? options.timeout : undefined
+    const deadline =
+      duration !== undefined && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
+        ? performance.now() + duration
+        : undefined
     const timeoutError = new BrowserError(
       'browser_timeout',
-      `Timed out waiting for browser condition after ${duration}ms.`
+      `Timed out waiting for browser condition after ${options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS}ms.`
     )
     let pageId = browserPageId
     for (;;) {
@@ -202,55 +201,34 @@ export class AgentBrowserPageReadCommands {
         pageId,
         async (sessionName, target) => {
           pageId = target.browserPageId
-          if (waits.length > 1) {
-            deadline ??= performance.now() + duration
+          const remaining =
+            deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
+          if (remaining !== undefined && remaining <= 0) {
+            throw timeoutError
           }
-          for (;;) {
-            const [wait] = waits
-            const remaining =
-              deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
-            if (remaining !== undefined && remaining <= 0) {
+          const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
+            remaining === undefined
+              ? (options ?? {})
+              : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
+          )
+          try {
+            return await this.executor.execAgentBrowser<BrowserWaitResult>(sessionName, args, {
+              timeoutMs: processTimeoutMs,
+              timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
+            })
+          } catch (error) {
+            if (
+              remaining === undefined ||
+              !(error instanceof BrowserError) ||
+              error.code !== 'browser_error' ||
+              error.message !== `Wait timed out after ${conditionTimeoutMs}ms`
+            ) {
+              throw error
+            }
+            if (remaining <= LONG_SELECTOR_WAIT_SLICE_MS) {
               throw timeoutError
             }
-            const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
-              remaining === undefined
-                ? wait
-                : {
-                    ...wait,
-                    // A load wait reports its timeout in other words, so it cannot resume.
-                    timeout:
-                      isLongSelectorWait && !wait.load
-                        ? Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS)
-                        : remaining
-                  }
-            )
-            try {
-              const result = await this.executor.execAgentBrowser<BrowserWaitResult>(
-                sessionName,
-                args,
-                {
-                  timeoutMs: processTimeoutMs,
-                  timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
-                }
-              )
-              waits.shift()
-              if (waits.length === 0) {
-                return result
-              }
-            } catch (error) {
-              if (
-                remaining === undefined ||
-                !(error instanceof BrowserError) ||
-                error.code !== 'browser_error' ||
-                error.message !== `Wait timed out after ${conditionTimeoutMs}ms`
-              ) {
-                throw error
-              }
-              if (conditionTimeoutMs === remaining) {
-                throw timeoutError
-              }
-              return null
-            }
+            return null
           }
         },
         { elements: [options?.selector] }

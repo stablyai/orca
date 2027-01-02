@@ -8,17 +8,11 @@ import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-uploa
 import {
   agentBrowserEvalCommand,
   ExternalChromiumBrowserSession,
-  type AgentBrowserTab,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
-import { externalChromiumWaitOptions } from './external-chromium-command-arguments'
-import {
-  agentBrowserWaitArguments,
-  splitAgentBrowserWait
-} from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
-import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
+import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
@@ -174,7 +168,11 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    const { url: beforeUrl, targetId } = (await this.selectPage(page)) ?? {}
+    const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
+    if (switched) {
+      this.childFrameScopedPages.clear()
+    }
+    const { url: beforeUrl, targetId } = selectedTab ?? {}
     if (typeof params.expectUrl !== 'string') {
       return this.runOnPage(this.session, page, method, params, {
         beforeUrl,
@@ -187,14 +185,6 @@ export class ExternalChromiumBrowserProcess {
     return guard.withReceipt(
       await this.runOnPage(rechecking, page, method, params, { verifyExpectedUrl, beforeUrl })
     )
-  }
-
-  private async selectPage(page: PageRecord): Promise<AgentBrowserTab | undefined> {
-    const { switched, tab } = await this.tabs.selectPage(page.agentPageId)
-    if (switched) {
-      this.childFrameScopedPages.clear()
-    }
-    return tab
   }
 
   private expectedUrlVerifier(
@@ -260,20 +250,8 @@ export class ExternalChromiumBrowserProcess {
       return this.intercepts.enable(session, params, targetId)
     }
     if (method === 'browserWait') {
-      const options = externalChromiumWaitOptions(params)
-      const waits = splitAgentBrowserWait(options)
-      const deadline = performance.now() + (options.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
-      for (const [index, wait] of waits.entries()) {
-        if (index > 0) {
-          // A popup opened during the previous wait becomes agent-browser's active tab.
-          await this.selectPage(page)
-        }
-        const timeout = Math.max(1, Math.ceil(deadline - performance.now()))
-        const { args, processTimeoutMs } = agentBrowserWaitArguments(
-          waits.length > 1 ? { ...wait, timeout } : wait
-        )
-        await this.session.run(args, { timeoutMs: processTimeoutMs })
-      }
+      const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
+      await this.session.run(args, { timeoutMs: processTimeoutMs })
       return { waited: true }
     }
     const { what, element, selector, from, to } = params
