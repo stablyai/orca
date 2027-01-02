@@ -138,7 +138,7 @@ function spawnProviderProcessInner(
       signal,
       ...admissionOptions?.evaluateOptions
     })
-      .then((decision) => {
+      .then(async (decision) => {
         if (decision.status === 'denied') {
           owner.fail(new StorageAdmissionError(decision))
           return
@@ -153,8 +153,46 @@ function spawnProviderProcessInner(
           decision.status === 'admitted'
             ? applyStorageAdmissionToSpec(effectiveSpec, decision)
             : effectiveSpec
-        const ownerSpec = relayScope === false ? admitted : scopedOwnerSpec(admitted)
         const guard = decision.status === 'admitted' ? { decision, plan, signal } : undefined
+        const scopeReady = relayScope === false ? undefined : prepareOwnerScope?.(admitted.env)
+        if (scopeReady) {
+          const scopeBudgetMs = guard
+            ? Math.min(
+                HOST_COLD_START_BUDGET_MS,
+                Math.max(0, guard.decision.monotonicExpiresAtMs - performance.now())
+              )
+            : HOST_COLD_START_BUDGET_MS
+          const wrap = await withTimeout(
+            waitForPromiseWithSignal(scopeReady, signal),
+            scopeBudgetMs,
+            undefined
+          )
+          if (owner.canceled || isHostShuttingDown()) {
+            owner.fail(new Error('Provider launch canceled'))
+            return
+          }
+          const scoped = scopedOwnerSpec(admitted, wrap)
+          if (guard) {
+            assertStorageAdmissionDecisionValidForSpawn(
+              guard.decision,
+              guard.plan,
+              guard.signal,
+              performance.now(),
+              scoped.cwd
+            )
+          }
+          signal.throwIfAborted()
+          assertProviderSpawnAllowed()
+          const spawnOwner = makeAdmittedSpawnOwner(spawnImpl, scoped, admitted.detached, guard)
+          return launchProviderOwnerOnWorker(
+            owner,
+            scoped,
+            spawnOwner,
+            spawnImpl === spawnProcess && spawnWorkerReadyNow() ? WORKER_START_BUDGET_MS : 0,
+            guard
+          )
+        }
+        const ownerSpec = relayScope === false ? admitted : scopedOwnerSpec(admitted)
         const spawnOwner = makeAdmittedSpawnOwner(spawnImpl, ownerSpec, admitted.detached, guard)
         return dispatchSupervisedOwner(
           owner,

@@ -11,6 +11,8 @@ export type ProviderProcessLaunch = {
   cwd?: string
   /** Overlay on the inherited environment. */
   env?: Record<string, string>
+  /** Preserved explicit env provenance when forwarding an already-merged env (e.g. relay reconstruction). */
+  explicitEnvKeys?: readonly string[]
   /** Keys stripped after the overlay. */
   envToDelete?: readonly string[]
 }

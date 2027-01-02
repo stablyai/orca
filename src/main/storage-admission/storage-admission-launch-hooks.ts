@@ -14,7 +14,8 @@ import {
   applyStorageAdmissionToSpec,
   classifyStorageAdmissionLaunch,
   collectKnownOutputDestinations,
-  createDeniedDecision
+  createDeniedDecision,
+  mergeCanonicalEnvPatch
 } from './storage-admission-validation'
 import { isHostStorageAdmissionConfiguredSync } from './storage-admission-policy'
 import {
@@ -196,7 +197,7 @@ export async function admitPtyLaunchOptions(
   if (decision.status === 'admitted') {
     return {
       cwd: decision.canonicalCwd,
-      env: { ...input.env, ...decision.envPatch },
+      env: mergeCanonicalEnvPatch(input.env, decision.envPatch) as Record<string, string>,
       attemptId,
       deadlineAtMs,
       decision

@@ -150,78 +150,144 @@ export function validateCanonicalRoots(candidate: unknown):
   return { ok: true, roots: partial }
 }
 
+function mergedMappingKeysForKind(
+  kind: StorageAdmissionOutputKind,
+  mappings?: StorageAdmissionEnvMappings
+): string[] {
+  const result: string[] = []
+  const seen = new Set<string>()
+  const push = (key: string): void => {
+    if (typeof key === 'string' && key.length > 0 && !key.includes('\0') && !seen.has(key)) {
+      seen.add(key)
+      result.push(key)
+    }
+  }
+  for (const key of DEFAULT_STORAGE_ADMISSION_ENV_MAPPINGS[kind]) {
+    push(key)
+  }
+  const custom = mappings?.[kind]
+  if (custom) {
+    for (const key of custom) {
+      push(key)
+    }
+  }
+  return result
+}
+
 export function buildCanonicalEnvPatch(
   roots: StorageAdmissionCanonicalRoots,
   mappings: StorageAdmissionEnvMappings = DEFAULT_STORAGE_ADMISSION_ENV_MAPPINGS
 ): Record<string, string> {
   const patch: Record<string, string> = {}
   for (const kind of STORAGE_ADMISSION_OUTPUT_KINDS) {
-    const keys = mappings[kind] ?? DEFAULT_STORAGE_ADMISSION_ENV_MAPPINGS[kind]
-    if (!keys) {
-      continue
-    }
     const value = roots[kind]
-    for (const envKey of keys) {
-      if (typeof envKey === 'string' && envKey.length > 0 && !envKey.includes('\0')) {
-        patch[envKey] = value
-      }
+    // Always include default output keys so omitted inherited defaults cannot survive custom/empty mappings.
+    for (const envKey of mergedMappingKeysForKind(kind, mappings)) {
+      patch[envKey] = value
     }
   }
   return patch
 }
 
+export function mergeCanonicalEnvPatch(
+  baseEnv: Record<string, string | undefined>,
+  patch: Record<string, string>,
+  platform: NodeJS.Platform = process.platform
+): Record<string, string | undefined> {
+  const merged: Record<string, string | undefined> = { ...baseEnv }
+  if (platform === 'win32') {
+    const upperPatchKeys = new Set(Object.keys(patch).map((key) => key.toUpperCase()))
+    for (const existingKey of Object.keys(merged)) {
+      if (upperPatchKeys.has(existingKey.toUpperCase()) && !Object.hasOwn(patch, existingKey)) {
+        delete merged[existingKey]
+      }
+    }
+  }
+  return Object.assign(merged, patch)
+}
+
 export function collectExplicitEnvKeys(
   env: Record<string, string | undefined> | undefined,
-  deletedKeys?: readonly string[]
+  deletedKeys?: readonly string[],
+  platform: NodeJS.Platform = process.platform
 ): string[] {
   if (!env) {
     return []
   }
-  const deleted = deletedKeys && deletedKeys.length > 0 ? new Set(deletedKeys) : null
+  const normalize = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)
+  const deleted = deletedKeys && deletedKeys.length > 0 ? new Set(deletedKeys.map(normalize)) : null
   const keys: string[] = []
   for (const key of Object.keys(env)) {
-    if (env[key] !== undefined && (deleted === null || !deleted.has(key))) {
+    if (env[key] !== undefined && (deleted === null || !deleted.has(normalize(key)))) {
       keys.push(key)
     }
   }
   return keys
 }
 
+export type CollectOutputDestinationsOptions = {
+  envMappings?: StorageAdmissionEnvMappings
+  platform?: NodeJS.Platform
+}
+
+function isAbsoluteForPlatform(value: unknown, platform: NodeJS.Platform): value is string {
+  if (typeof value !== 'string' || value.length === 0 || hasControlChars(value)) {
+    return false
+  }
+  return platform === 'win32'
+    ? /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\') || isAbsolute(value)
+    : isAbsolute(value)
+}
+
 export function collectKnownOutputDestinations(
   cwd: string,
   env?: Record<string, string | undefined>,
-  explicitEnvKeys?: readonly string[]
+  explicitEnvKeys?: readonly string[],
+  options?: CollectOutputDestinationsOptions
 ): Partial<Record<StorageAdmissionOutputKind, string>> {
+  const platform = options?.platform ?? process.platform
   const destinations: Partial<Record<StorageAdmissionOutputKind, string>> = {}
-  if (isValidCanonicalAbsolutePath(cwd)) {
+  if (isAbsoluteForPlatform(cwd, platform)) {
     destinations.workspace = cwd
   }
   if (!env) {
     return destinations
   }
   // When env-source tracking supplies explicit keys, omit inherited ambient defaults.
-  const explicitSet =
-    explicitEnvKeys === undefined
-      ? null
-      : new Set(
-          process.platform === 'win32'
-            ? explicitEnvKeys.map((key) => key.toUpperCase())
-            : explicitEnvKeys
-        )
+  const normalize = (key: string): string => (platform === 'win32' ? key.toUpperCase() : key)
+  const explicitSet = explicitEnvKeys === undefined ? null : new Set(explicitEnvKeys.map(normalize))
+  const envEntries = platform === 'win32' ? Object.entries(env) : null
   for (const kind of STORAGE_ADMISSION_OUTPUT_KINDS) {
     if (kind === 'workspace') {
       continue
     }
-    const keys = DEFAULT_STORAGE_ADMISSION_ENV_MAPPINGS[kind]
-    for (const key of keys) {
-      if (explicitSet !== null) {
-        const lookup = process.platform === 'win32' ? key.toUpperCase() : key
-        if (!explicitSet.has(lookup)) {
+    const keys = mergedMappingKeysForKind(kind, options?.envMappings)
+    if (platform === 'win32' && envEntries) {
+      let matchedValue: string | undefined
+      const upperMappingKeys = new Set(keys.map((key) => key.toUpperCase()))
+      for (const [entryKey, value] of envEntries) {
+        const upperEntry = entryKey.toUpperCase()
+        if (!upperMappingKeys.has(upperEntry)) {
           continue
         }
+        if (explicitSet !== null && !explicitSet.has(upperEntry)) {
+          continue
+        }
+        if (isAbsoluteForPlatform(value, platform)) {
+          matchedValue = value
+        }
+      }
+      if (matchedValue !== undefined) {
+        destinations[kind] = matchedValue
+      }
+      continue
+    }
+    for (const key of keys) {
+      if (explicitSet !== null && !explicitSet.has(key)) {
+        continue
       }
       const value = env[key]
-      if (isValidCanonicalAbsolutePath(value)) {
+      if (isAbsoluteForPlatform(value, platform)) {
         destinations[kind] = value
         break
       }
@@ -256,14 +322,15 @@ export function computeOutputPlanDigest(plan: StorageAdmissionPlan): string {
 
 export function applyStorageAdmissionToSpec<
   T extends { cwd: string; env: Record<string, string | undefined> }
->(spec: T, decision: StorageAdmissionAdmittedDecision): T {
+>(
+  spec: T,
+  decision: StorageAdmissionAdmittedDecision,
+  platform: NodeJS.Platform = process.platform
+): T {
   return {
     ...spec,
     cwd: decision.canonicalCwd,
-    env: {
-      ...spec.env,
-      ...decision.envPatch
-    }
+    env: mergeCanonicalEnvPatch(spec.env, decision.envPatch, platform)
   }
 }
 

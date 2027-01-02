@@ -17,6 +17,7 @@ import {
   computeOutputPlanDigest,
   createDeniedDecision,
   currentExecutionIdentity,
+  mergeCanonicalEnvPatch,
   resetStorageAdmissionPolicyCacheForTests,
   resolvePreAdmittedProviderSpec,
   type StorageAdmissionAdmittedDecision,
@@ -24,11 +25,17 @@ import {
   type StorageAdmissionHostPolicy,
   type StorageAdmissionPlan
 } from './index'
-import { spawnProviderProcess } from '../provider-process/provider-process-spawn'
+import {
+  installProviderOwnerScope,
+  spawnProviderProcess
+} from '../provider-process/provider-process-spawn'
 import {
   createProviderSpawnSpec,
   type ProviderSpawnSpec
 } from '../provider-process/provider-process-supervisor'
+import { buildProviderRelaySpawnArgs } from '../daemon/provider-relay/provider-relay-process-options'
+import { providerRelaySpawnSpec } from '../provider-relay/provider-relay-spawn-request'
+import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { spawnSettlingUnanswered } from '../provider-relay/provider-relay-unanswered-spawn'
 import { spawnHostedProvider } from '../daemon/server/daemon-provider-spawn'
 
@@ -477,5 +484,289 @@ describe('env-source tracking for inherited internal defaults', () => {
     expect(applied.env.TMPDIR).toBe(VALID_ROOTS.scratch)
     expect(applied.env.XDG_CACHE_HOME).toBe(VALID_ROOTS.cache)
     expect(applied.env.CARGO_TARGET_DIR).toBe(VALID_ROOTS.build)
+  })
+
+  it('overwrites all default output keys under custom/empty policy envMappings and win32 case aliases', async () => {
+    const customPolicy: StorageAdmissionHostPolicy = {
+      ...VALID_POLICY,
+      envMappings: { scratch: ['MY_SCRATCH'], cache: [], build: ['MY_BUILD'] }
+    }
+    const seenPlans: StorageAdmissionPlan[] = []
+    const result = await admitPtyLaunchOptions({
+      route: 'pty-ipc',
+      sessionId: 'env-custom-mappings-1',
+      launchAgent: 'claude',
+      isResumeOrRestore: false,
+      isManagedWorkspace: true,
+      cwd: '/mnt/ext/workspace',
+      env: { ...INHERITED_ENV },
+      explicitEnvKeys: [],
+      evaluateOptions: {
+        policy: customPolicy,
+        cache: new StorageAdmissionAttemptCache(),
+        logger: () => {},
+        adapter: {
+          async evaluate(plan) {
+            seenPlans.push(plan)
+            return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+          }
+        }
+      }
+    })
+    expect(seenPlans[0]?.outputDestinations).toEqual({ workspace: '/mnt/ext/workspace' })
+    expect(result.env.TMPDIR).toBe(VALID_ROOTS.scratch)
+    expect(result.env.TMP).toBe(VALID_ROOTS.scratch)
+    expect(result.env.TEMP).toBe(VALID_ROOTS.scratch)
+    expect(result.env.XDG_CACHE_HOME).toBe(VALID_ROOTS.cache)
+    expect(result.env.CARGO_TARGET_DIR).toBe(VALID_ROOTS.build)
+    expect(result.env.CARGO_BUILD_BUILD_DIR).toBe(VALID_ROOTS.build)
+    expect(result.env.MY_SCRATCH).toBe(VALID_ROOTS.scratch)
+    expect(result.env.MY_BUILD).toBe(VALID_ROOTS.build)
+
+    // Verify win32 case-alias replacement removes differently-cased stale internal keys.
+    const winMerged = mergeCanonicalEnvPatch(
+      {
+        tmpdir: 'C:\\internal\\tmp',
+        Temp: 'C:\\internal\\temp',
+        xdg_cache_home: 'C:\\internal\\cache',
+        cargo_target_dir: 'C:\\internal\\target'
+      },
+      {
+        TMPDIR: 'D:\\ext\\scratch',
+        TMP: 'D:\\ext\\scratch',
+        TEMP: 'D:\\ext\\scratch',
+        XDG_CACHE_HOME: 'D:\\ext\\cache',
+        CARGO_TARGET_DIR: 'D:\\ext\\build'
+      },
+      'win32'
+    )
+    expect(winMerged).toEqual({
+      TMPDIR: 'D:\\ext\\scratch',
+      TMP: 'D:\\ext\\scratch',
+      TEMP: 'D:\\ext\\scratch',
+      XDG_CACHE_HOME: 'D:\\ext\\cache',
+      CARGO_TARGET_DIR: 'D:\\ext\\build'
+    })
+  })
+
+  it('resolves explicit Windows case aliases case-insensitively while keeping POSIX case-sensitive', () => {
+    const winEnv = {
+      tmpdir: 'C:\\internal\\tmp',
+      Temp: 'C:\\internal\\temp',
+      xdg_cache_home: 'C:\\internal\\cache',
+      cargo_target_dir: 'C:\\internal\\target'
+    }
+    expect(
+      collectKnownOutputDestinations(
+        'D:\\ext\\workspace',
+        winEnv,
+        collectExplicitEnvKeys(winEnv, undefined, 'win32'),
+        {
+          platform: 'win32'
+        }
+      )
+    ).toEqual({
+      workspace: 'D:\\ext\\workspace',
+      build: 'C:\\internal\\target',
+      cache: 'C:\\internal\\cache',
+      scratch: 'C:\\internal\\temp'
+    })
+    expect(
+      collectKnownOutputDestinations(
+        '/mnt/ext/workspace',
+        { tmpdir: '/internal/lower' },
+        ['tmpdir'],
+        {
+          platform: 'darwin'
+        }
+      )
+    ).toEqual({ workspace: '/mnt/ext/workspace' })
+  })
+
+  it('preserves explicitEnvKeys provenance through providerRelaySpawnSpec and buildProviderRelaySpawnArgs', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal client stub matching fields accessed by providerRelaySpawnSpec.
+    const client = {
+      getDaemonIdentity: () => ({
+        providerRelay: true,
+        entryPath: '/app/daemon-entry.js'
+      })
+    } as unknown as DaemonClient
+
+    const inheritedOnlySpec = providerRelaySpawnSpec(
+      { command: 'claude', args: [], cwd: '/mnt/ext/workspace' },
+      client,
+      '1.4.329',
+      { inheritedEnv: INHERITED_ENV }
+    )
+    expect(inheritedOnlySpec).not.toBeNull()
+    expect(inheritedOnlySpec?.explicitEnvKeys).toEqual([])
+    const relayAdmission = await admitProviderRelaySpec(
+      inheritedOnlySpec!,
+      'chat-env-1',
+      'claude',
+      {
+        evaluateOptions: {
+          policy: VALID_POLICY,
+          cache: new StorageAdmissionAttemptCache(),
+          logger: () => {},
+          adapter: {
+            async evaluate(plan) {
+              expect(plan.outputDestinations).toEqual({ workspace: '/mnt/ext/workspace' })
+              return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+            }
+          }
+        }
+      }
+    )
+    const [reconstructedLaunch, reconstructedOpts] = buildProviderRelaySpawnArgs(
+      inheritedOnlySpec!,
+      'darwin',
+      undefined,
+      relayAdmission
+    )
+    expect(reconstructedLaunch.explicitEnvKeys).toEqual([])
+    const reconstructedSpec = createProviderSpawnSpec(
+      reconstructedLaunch,
+      reconstructedOpts.inheritedEnv ?? {},
+      'darwin',
+      { ownerExecutable: reconstructedOpts.ownerExecutable }
+    )
+    expect(reconstructedSpec.explicitEnvKeys).toEqual([])
+    const reused = resolvePreAdmittedProviderSpec(
+      reconstructedSpec,
+      'provider-relay',
+      relayAdmission
+    )
+    expect(reused.policyActive).toBe(false)
+    expect(reused.spec.env.TMPDIR).toBe(VALID_ROOTS.scratch)
+
+    const explicitTmpSpec = providerRelaySpawnSpec(
+      {
+        command: 'claude',
+        args: [],
+        cwd: '/mnt/ext/workspace',
+        env: { TMPDIR: '/tmp/internal-out' }
+      },
+      client,
+      '1.4.329',
+      { inheritedEnv: INHERITED_ENV }
+    )
+    expect(explicitTmpSpec?.explicitEnvKeys).toEqual(['TMPDIR'])
+    expect(
+      collectKnownOutputDestinations(
+        explicitTmpSpec!.cwd,
+        explicitTmpSpec!.env,
+        explicitTmpSpec!.explicitEnvKeys
+      )
+    ).toEqual({ workspace: '/mnt/ext/workspace', scratch: '/tmp/internal-out' })
+  })
+
+  it('runs async prepareOwnerScope with admission-patched env on policy-active path and fails closed on expiry/abort', async () => {
+    const seenEnvs: Record<string, string | undefined>[] = []
+    const wrappedPrograms: string[] = []
+    const spawnImpl = vi.fn(() => {
+      throw new Error('stop-after-scope')
+    })
+    try {
+      installProviderOwnerScope(null, async (env) => {
+        seenEnvs.push({ TMPDIR: env.TMPDIR, XDG_CACHE_HOME: env.XDG_CACHE_HOME })
+        return (file, args, scopedEnv) => {
+          wrappedPrograms.push(file)
+          return { file: '/usr/bin/systemd-run', args: ['--scope', file, ...args], env: scopedEnv }
+        }
+      })
+      const okChild = spawnProviderProcess(
+        makeProviderSpec({ env: {} }),
+        spawnImpl,
+        false,
+        undefined,
+        {
+          attemptId: 'scope-ok-1',
+          evaluateOptions: {
+            policy: VALID_POLICY,
+            cache: new StorageAdmissionAttemptCache(),
+            logger: () => {},
+            adapter: {
+              async evaluate() {
+                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+              }
+            }
+          }
+        }
+      )
+      const okErr = await new Promise<Error>((resolve) => okChild.once('error', resolve))
+      expect(okErr.message).toBe('stop-after-scope')
+      expect(seenEnvs[0]).toEqual({
+        TMPDIR: VALID_ROOTS.scratch,
+        XDG_CACHE_HOME: VALID_ROOTS.cache
+      })
+      expect(wrappedPrograms).toEqual(['/app/orca-provider-exec'])
+      expect(spawnImpl).toHaveBeenCalledTimes(1)
+
+      // Abort during async prepareOwnerScope must fail closed with zero spawn.
+      const abortController = new AbortController()
+      const spawnImplAborted = vi.fn()
+      installProviderOwnerScope(null, async () => {
+        abortController.abort()
+        return (file, args, scopedEnv) => ({ file, args, env: scopedEnv })
+      })
+      const abortedChild = spawnProviderProcess(
+        makeProviderSpec({ env: {} }),
+        spawnImplAborted,
+        false,
+        undefined,
+        {
+          attemptId: 'scope-abort-1',
+          signal: abortController.signal,
+          evaluateOptions: {
+            policy: VALID_POLICY,
+            cache: new StorageAdmissionAttemptCache(),
+            logger: () => {},
+            adapter: {
+              async evaluate() {
+                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+              }
+            }
+          }
+        }
+      )
+      const abortErr = await new Promise<Error>((resolve) => abortedChild.once('error', resolve))
+      expect(abortErr).toBeInstanceOf(StorageAdmissionError)
+      expect(abortErr.message).toContain('canceled')
+      expect(spawnImplAborted).not.toHaveBeenCalled()
+
+      // Deadline expiry during async prepareOwnerScope must fail closed with zero spawn.
+      const spawnImplExpired = vi.fn()
+      installProviderOwnerScope(null, async () => {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        return (file, args, scopedEnv) => ({ file, args, env: scopedEnv })
+      })
+      const expiredChild = spawnProviderProcess(
+        makeProviderSpec({ env: {} }),
+        spawnImplExpired,
+        false,
+        undefined,
+        {
+          attemptId: 'scope-expire-1',
+          deadlineMs: 30,
+          evaluateOptions: {
+            policy: VALID_POLICY,
+            cache: new StorageAdmissionAttemptCache(),
+            logger: () => {},
+            adapter: {
+              async evaluate() {
+                return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+              }
+            }
+          }
+        }
+      )
+      const expireErr = await new Promise<Error>((resolve) => expiredChild.once('error', resolve))
+      expect(expireErr).toBeInstanceOf(StorageAdmissionError)
+      expect(expireErr.message).toContain('deadline_exceeded')
+      expect(spawnImplExpired).not.toHaveBeenCalled()
+    } finally {
+      installProviderOwnerScope(null)
+    }
   })
 })

@@ -30,7 +30,13 @@ export function buildProviderRelaySpawnArgs(
   useOwnerScope = true
 ): RelaySpawnArgs {
   return [
-    { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
+    {
+      command: spec.command,
+      args: spec.args,
+      cwd: spec.cwd,
+      env: spec.env,
+      ...(spec.explicitEnvKeys !== undefined ? { explicitEnvKeys: [...spec.explicitEnvKeys] } : {})
+    },
     {
       site: 'daemon-provider-relay',
       allowHost: false,

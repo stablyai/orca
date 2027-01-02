@@ -11,6 +11,7 @@ import {
 } from '../provider-process/provider-process-launch'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveProviderExecPath } from '../provider-process/provider-exec-path'
+import { collectExplicitEnvKeys } from '../storage-admission'
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { ProviderRelayLaunch } from './provider-relay-launch'
 import {
@@ -55,7 +56,7 @@ export async function prepareProviderRelaySpawn(
 }
 
 /** What the daemon is asked to spawn for a chat's agent; null where it can't relay. */
-function providerRelaySpawnSpec(
+export function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
@@ -86,11 +87,16 @@ function providerRelaySpawnSpec(
       env[key] = value
     }
   }
+  const explicitEnvKeys =
+    launch.explicitEnvKeys !== undefined
+      ? [...launch.explicitEnvKeys]
+      : collectExplicitEnvKeys(launch.env, launch.envToDelete)
   return {
     command: launch.command,
     args: launch.args,
     cwd: launch.cwd,
     env,
+    explicitEnvKeys,
     ownerExecutable: resolveProviderExecPath(),
     appVersion,
     ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),

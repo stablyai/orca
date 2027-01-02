@@ -6,6 +6,7 @@ import {
   collectKnownOutputDestinations,
   currentExecutionIdentity,
   isHostStorageAdmissionConfiguredSync,
+  mergeCanonicalEnvPatch,
   resolvePlanAgentId,
   type StorageAdmissionPlan
 } from '../../storage-admission'
@@ -90,7 +91,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
-    const env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
+    let env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
     const launch = createPtyShellLaunchPlan(opts, env)
 
     // Never infer recovery from missing fields; absent or ambiguous intent defaults to managed-workspace.
@@ -146,7 +147,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         ? storageAdmissionDecision.canonicalCwd
         : launch.spawnCwd
     if (storageAdmissionDecision?.status === 'admitted') {
-      Object.assign(env, storageAdmissionDecision.envPatch)
+      env = mergeCanonicalEnvPatch(env, storageAdmissionDecision.envPatch) as Record<string, string>
     }
     const effectiveFallbackAttempts =
       storageAdmissionDecision?.status === 'admitted'
