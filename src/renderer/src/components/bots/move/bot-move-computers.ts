@@ -15,7 +15,7 @@ import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import { useMovesBots } from './use-moves-bots'
+import { useMayMoveBots, useMovesBots } from './use-moves-bots'
 
 /** `environmentId`: null is this computer. `installationId`: the paired one's, as it was listed here. */
 export type BotMoveComputer = {
@@ -28,7 +28,9 @@ export type BotMoveComputer = {
 export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
   const t = useTranslate()
   const target = botTarget(bot)
-  const movesHere = useMovesBots()
+  const movesBots = useMovesBots()
+  const mayMove = useMayMoveBots()
+  const isOn = movesBots && mayMove
   const statuses = useRuntimeStatusByEnvironmentId()
   const environments = useAppStoreFields(
     EXECUTION_HOST_LABEL_FIELDS,
@@ -57,7 +59,7 @@ export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
         ? [{ environmentId: id, installationId, label: labels[at]!, offline }]
         : []
     })
-    if (!movesHere) {
+    if (!isOn) {
       return []
     }
     if (target.kind === 'local') {
@@ -73,5 +75,5 @@ export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
           }
         ]
       : []
-  }, [environments, labels, movesHere, statuses, t, target])
+  }, [environments, isOn, labels, statuses, t, target])
 }

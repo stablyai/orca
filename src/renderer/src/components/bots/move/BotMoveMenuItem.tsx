@@ -10,16 +10,14 @@ import type { Bot } from '#shared/bot-types'
 import { useBotMoveComputers } from './bot-move-computers'
 import { canCancelBotMove, cancelBotMove, useBotMoveRun } from './bot-move-runs'
 import { useMoveBot } from './use-move-bot'
+import { useMovesBots } from './use-moves-bots'
 
 /** Nothing where no other computer takes bots. */
 export function BotMoveMenuItem({ bot }: { bot: Bot }): React.JSX.Element | null {
   const t = useTranslate()
   const computers = useBotMoveComputers(bot)
-  const run = useBotMoveRun(bot, computers.length > 0)
+  const run = useBotMoveRun(bot, useMovesBots())
   const moveBot = useMoveBot()
-  if (computers.length === 0) {
-    return null
-  }
   if (run && 'phase' in run.progress) {
     return canCancelBotMove(run.progress) ? (
       <ContextMenuItem onSelect={() => void cancelBotMove(run)}>
@@ -27,6 +25,9 @@ export function BotMoveMenuItem({ bot }: { bot: Bot }): React.JSX.Element | null
         {t('bots.move.cancel', 'Cancel move')}
       </ContextMenuItem>
     ) : null
+  }
+  if (computers.length === 0) {
+    return null
   }
   return (
     <ContextMenuSub>

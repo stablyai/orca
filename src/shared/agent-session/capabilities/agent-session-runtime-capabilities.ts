@@ -210,7 +210,7 @@ export const AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY =
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
-// A computer that says it gives and takes chats and bots. Not listed below until moving is switched on.
+// A computer that gives and takes chats and bots. Whether the account may is Orca Cloud's word (`bots.moves`).
 export const CHAT_MOVE_RUNTIME_CAPABILITY = 'chat.move.v1' as const
 
 // Older runtimes accept chat.move.v1 without chatMove.step action: 'copy'.
@@ -292,6 +292,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    CHAT_MOVE_RUNTIME_CAPABILITY,
     CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
       ? [
