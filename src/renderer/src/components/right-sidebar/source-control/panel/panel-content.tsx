@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
 import { useIsSourceControlCard } from './worktree-scope'
 import { cn } from '@/lib/class-names'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 const noCommentCount = () => 0
 
@@ -32,6 +33,7 @@ export function SourceControlPanelContent({
     activeOpenRowKeys,
     branchEntries,
     branchSummary,
+    compareBaseRef,
     changeScope,
     collapsedSections,
     commitScopeFiles,
@@ -118,9 +120,11 @@ export function SourceControlPanelContent({
     shouldRenderCommitArea(unresolvedConflicts.length, conflictOperation, recovery.supported)
   const showGenericEmptyState =
     scopeKind === 'all' &&
+    model.gitStatusLoaded &&
     statusReadError === undefined &&
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
+    (compareBaseRef === null || branchSummary.baseRef === compareBaseRef) &&
     branchEntries.length === 0
 
   return (
@@ -142,6 +146,11 @@ export function SourceControlPanelContent({
         repositoryHuge={repositoryHuge}
         statusReadError={statusReadError}
         worktreeId={currentWorktreeId}
+        retryScopeKey={[
+          activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID,
+          activeWorktree.runtimeOwnerEnvironmentId,
+          currentWorktreeId
+        ].join(':')}
         onRetryStatus={refreshActiveGitStatus}
         onStageAllChanges={handleStageWorktreeChanges}
         isExecutingBulk={isExecutingBulk}
@@ -245,6 +254,7 @@ export function SourceControlPanelContent({
       )}
 
       {scopeKind === 'uncommitted' &&
+      model.gitStatusLoaded &&
       !hasUncommittedEntries &&
       !normalizedFilter &&
       statusReadError === undefined ? (

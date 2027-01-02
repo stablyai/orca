@@ -3,7 +3,7 @@ import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-
 import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { isCloudChatAgent } from '../../../agent-launch/cloud/cloud-chat-agent'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import { structuredAgentPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
 import type { StructuredAgentSessionOptionRecord } from '../reconciliation/structured-agent-session-option-state'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
@@ -66,6 +66,7 @@ export function agentChatPermissionModeCopy(
 export function structuredAgentSessionPermissionDescriptor(state: {
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
+  permissionModes?: readonly AgentChatPermissionMode[] | null
   permissionOwnSupported?: boolean | null
   launchPermissionMode?: string
   runningPermissionMode?: string
@@ -75,7 +76,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   if (isCloudChatAgent(state.record.agent)) {
     return null
   }
-  const support = agentChatPermissionModes(state.record.agent)
+  const support = structuredAgentPermissionModes(state.record.agent, state.permissionModes)
   const saved = state.permissionMode
   // A chat saved in Full access runs and shows as Ask while the team blocks it.
   const permissionMode = saved === 'full-access' ? allowedAgentPermission(saved) : saved
@@ -155,7 +156,7 @@ export function legacyHostPermissionDescriptor(): SessionOptionDescriptor {
 }
 
 /** No runtime permission evidence: the options fallback stands. */
-export const NO_RUNTIME_PERMISSION_REPORT = false
+const NO_RUNTIME_PERMISSION_REPORT = false
 
 /** A primitive per answer, so subscribers re-render only when it changes: no evidence, cleared (undefined), or the reported mode.
  *  A newer fence's report is current: the first child starts above the fence the chat attached at. An older fence's report

@@ -1,4 +1,5 @@
 import type { KeybindingActionId, ModifierToken } from './types'
+import { DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions-support'
 import { formatMetaKey } from './formatting'
 import {
   keybindingConflictIdentities,
@@ -53,6 +54,21 @@ function modifiersWithNamePrefix(prefix: string, platform: NodeJS.Platform): Mod
   return [...tokens]
 }
 
+function matchesSearchKey(actionId: KeybindingActionId, bindingKey: string, queryKey: string) {
+  return (
+    bindingKey === queryKey ||
+    (isDigitIndexActionId(actionId) &&
+      DIGIT_INDEX_KEY_PATTERN.test(bindingKey) &&
+      DIGIT_INDEX_KEY_PATTERN.test(queryKey))
+  )
+}
+
+/** True for a modifier plus a key (`ctrl+a`), which only conflict identity should match; not `+` or `+a`. */
+export function isWholeChordSearch(rawQuery: string, platform: NodeJS.Platform): boolean {
+  const chord = parseKeybinding(spellQueryForParser(rawQuery, platform))
+  return chord !== null && (chord.mod || chord.meta || chord.control || chord.alt || chord.shift)
+}
+
 /**
  * Finds the actions whose bindings a typed key query names: a whole chord (`shift+cmd+r`)
  * by conflict identity, otherwise its modifier names (`shift`, `cmd+sh`) in any order.
@@ -66,8 +82,11 @@ export function buildKeybindingSearchMatcher(
   if (chord) {
     // A key name alone (ArrowLeft) should find the same modified shortcuts as its glyph (←).
     if (!query.includes('+')) {
-      return (_actionId, bindings) =>
-        bindings.some((binding) => parseKeybinding(binding)?.key === chord.key)
+      return (actionId, bindings) =>
+        bindings.some((binding) => {
+          const parsed = parseKeybinding(binding)
+          return parsed !== null && matchesSearchKey(actionId, parsed.key, chord.key)
+        })
     }
     const identity = keybindingConflictIdentityForParsed(chord, platform)
     return (actionId, bindings) =>
@@ -80,7 +99,7 @@ export function buildKeybindingSearchMatcher(
   }
   const words = query.split('+').map((word) => word.trim())
   // Only the last segment of a chord can be half typed; a lone word must name a modifier.
-  const typing = words.length > 1 ? (words.pop() ?? '') : ''
+  const typing = words.length > 1 ? (words.pop() ?? '').toLowerCase() : ''
   const required = new Set<HeldModifier>()
   let key: string | null = null
   for (const word of words.filter(Boolean)) {
@@ -98,6 +117,10 @@ export function buildKeybindingSearchMatcher(
   if (required.size === 0 && !key && !typing) {
     return () => false
   }
+  const typingDoubleTap =
+    words.length === 1 &&
+    required.size === 1 &&
+    ('doubletap'.startsWith(typing) || 'double-tap'.startsWith(typing))
   const typedModifier = parseModifierToken(typing)
   const typedModifiers = typedModifier
     ? [resolveModifierToken(typedModifier, platform)]
@@ -105,10 +128,10 @@ export function buildKeybindingSearchMatcher(
         .map((token) => resolveModifierToken(token, platform))
         // A guess already typed (`cmd+com` → Command) would match every row; let the key name narrow.
         .filter((modifier) => !required.has(modifier))
-  return (_actionId, bindings) =>
+  return (actionId, bindings) =>
     bindings.some((binding) => {
       const parsed = parseKeybinding(binding)
-      if (!parsed || (key && parsed.key !== key)) {
+      if (!parsed || (key && !matchesSearchKey(actionId, parsed.key, key))) {
         return false
       }
       const held = platformModifiers(parsed, platform)
@@ -118,7 +141,8 @@ export function buildKeybindingSearchMatcher(
       return (
         !typing ||
         typedModifiers.some((modifier) => held[modifier]) ||
-        (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
+        (typingDoubleTap && Boolean(parsed.doubleTapModifier)) ||
+        (!key && parsed.key.toLowerCase().startsWith(typing))
       )
     })
 }

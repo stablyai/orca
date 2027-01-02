@@ -1,3 +1,4 @@
+import type { FindFoldMode } from '#shared/locale-lowercase-index'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalSqlReads } from '../journal-sql-reads-types'
@@ -20,11 +21,18 @@ export type JournalFindRowsResult = {
   rows: JournalFindRow[]
   done: boolean
 }
+/** Where a history page may end so it holds this row and the messages after it. */
+export type JournalFindContextRead = { kind: 'find-context'; sequence: number }
+export type JournalFindContextResult = {
+  kind: 'find-context'
+  /** Exclusive history cursor; null reads the tail. Absent when no later message fits the page. */
+  contextBefore?: number | null
+}
 export type JournalFindTextsRead = {
   kind: 'find-texts'
   itemIds: readonly string[]
   foldedQuery: string
-  foldSearchVariants: boolean
+  foldSearchVariants: FindFoldMode
 }
 export type JournalFindTextsResult = {
   kind: 'find-texts'
@@ -37,15 +45,16 @@ export type JournalFindTextsResult = {
 
 export type JournalSqlFindReads = {
   findRows(after?: JournalFindRow | null, signal?: AbortSignal): Promise<JournalFindRowsResult>
+  findContext(sequence: number, signal?: AbortSignal): Promise<JournalFindContextResult>
   findTexts(
     itemIds: readonly string[],
     foldedQuery: string,
-    foldSearchVariants: boolean,
+    foldSearchVariants: FindFoldMode,
     signal?: AbortSignal
   ): Promise<JournalFindTextsResult>
 }
 
-/** The journal's reads plus Find's two procedures, each run on a reader worker, never on main. */
+/** The journal's reads plus Find's procedures, each run on a reader worker, never on main. */
 export function withJournalSqlFindReads(
   readers: Pick<JournalSqlReaderPool, 'point'>,
   sessionId: string,
@@ -60,6 +69,16 @@ export function withJournalSqlFindReads(
       )
       if (result.kind !== 'find-rows') {
         throw new Error(`journal reader answered ${result.kind} for find-rows`)
+      }
+      return result
+    },
+    findContext: async (sequence, signal) => {
+      const result = await readers.point(
+        { sessionId, operation: { kind: 'find-context', sequence } },
+        { signal }
+      )
+      if (result.kind !== 'find-context') {
+        throw new Error(`journal reader answered ${result.kind} for find-context`)
       }
       return result
     },

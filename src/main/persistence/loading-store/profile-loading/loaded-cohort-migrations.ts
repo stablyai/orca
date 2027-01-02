@@ -3,14 +3,15 @@ import {
   isTelemetryInstallId,
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
-} from '../../../../shared/telemetry/telemetry-settings-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/telemetry/telemetry-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
-} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/settings/native-chat-providers'
+} from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { upgradedPaneHeaderPins } from '#shared/workspace-layout/pane-header-buttons'
+import { carriedChatUiLaunchSettings } from '#shared/native-chat/settings/native-chat-providers'
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -22,7 +23,7 @@ import {
   ONE_SHOT_MIGRATION_MARKERS,
   withSidebarSectionsIntro
 } from './new-profile-cohort-seeds'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const APP_RAIL_ROLLOUT_KEYS = [
   'experimentalAppRail',
@@ -33,7 +34,7 @@ const APP_RAIL_ROLLOUT_KEYS = [
 export class LoadedCohortMigrationOperations {
   constructor(
     private readonly runtime: Pick<StoreRuntimeState, 'load'> &
-      Partial<Pick<StoreRuntimeState, 'leaveUsageSharingUnset'>>
+      Partial<Pick<StoreRuntimeState, 'leaveUsageSharingUnset' | 'serverProfile'>>
   ) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
@@ -67,6 +68,45 @@ export class LoadedCohortMigrationOperations {
         state = {
           ...state,
           settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
+        }
+      }
+    }
+    if (state.settings.paneHeaderOverflowMigrated !== true) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          paneHeaderOverflowMigrated: true,
+          paneHeaderPinnedButtons: upgradedPaneHeaderPins(state.settings),
+          // Older profiles automatically received true, indistinguishable from opting in.
+          nativeChatContinueInTerminalButton: false
+        }
+      }
+    }
+    if (!existingProfile && state.settings?.unifiedSidebarIntro === undefined) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          unifiedSidebarIntro: NEW_PROFILE_COHORT_SEEDS.unifiedSidebarIntro
+        }
+      }
+    }
+    // Saved profiles stay unset, not off, so a later default can still reach them.
+    if (
+      !existingProfile &&
+      !this.runtime.serverProfile &&
+      state.settings?.experimentalUnifiedSidebar === undefined
+    ) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          experimentalUnifiedSidebar: NEW_PROFILE_COHORT_SEEDS.experimentalUnifiedSidebar,
+          unifiedSidebarView: NEW_PROFILE_COHORT_SEEDS.unifiedSidebarView
         }
       }
     }
@@ -160,7 +200,11 @@ export class LoadedCohortMigrationOperations {
       this.runtime.load.requestSave()
       return {
         ...state,
-        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
+        ui: {
+          ...state.ui,
+          ...NEW_PROFILE_UI_SEEDS,
+          ...(this.runtime.serverProfile ? { groupBy: state.ui.groupBy } : {})
+        }
       }
     }
     const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined

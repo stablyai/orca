@@ -62,7 +62,7 @@ export function canReplaceSubagentState(current: string, next: string): boolean 
   return LATCHED_SUBAGENT_STATES.has(normalizeSubagentState(next))
 }
 
-export type NativeChatSubagentSummary = {
+type NativeChatSubagentSummary = {
   total: number
   working: number
   /** The group's verdict once nothing is in flight; null while any child works. */

@@ -1,4 +1,4 @@
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PickedSettingsHostProvider } from '../host-scope/setting-scope-label'
 import { PrivacyPane } from './PrivacyPane'

@@ -1,11 +1,12 @@
+import { createPausableDeadline } from '../../../provider-process/provider-child'
 import { AtRestCommandDemand } from './at-rest-command-demand'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   type AtRestCommandEntry as Entry,
   atRestCommandEntryReadable,
   withKnownAtRestCommands
 } from './at-rest-command-entry'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import {
   ChatFolderAsleepError,
@@ -17,7 +18,7 @@ import type {
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { rescanIfStampChanged, stampBeforeScan } from './at-rest-command-stamp'
 import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'
@@ -185,10 +186,15 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
   }
 
   private scanInto(entry: Entry, record: AgentSessionRecord, independent: boolean): void {
-    const demand = new AtRestCommandDemand(independent)
-    entry.demand = demand
     const attempt = new AbortController()
     entry.attempt = attempt
+    const deadline = createPausableDeadline(
+      this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS,
+      () => new Error('Command discovery timed out'),
+      attempt
+    )
+    const demand = new AtRestCommandDemand(independent, (target) => deadline.hold(target))
+    entry.demand = demand
     const owns = (): boolean => !this.disposed && this.entries.get(entry.key) === entry
     const isCurrent = (): boolean => owns() && !attempt.signal.aborted
     let staleWhileScanning = false
@@ -210,10 +216,6 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       this.publish(entry, withKnownAtRestCommands(entry, commands), true)
       entry.settled.forEach((done) => done())
     }
-    const timer = setTimeout(
-      () => attempt.abort(new Error('Command discovery timed out')),
-      this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS
-    )
     let admittedAt: number | undefined
     const admitted = (): void => {
       admittedAt ??= this.now()
@@ -283,7 +285,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
         }
       )
       .finally(() => {
-        clearTimeout(timer)
+        deadline.dispose()
         entry.attempt = undefined
         entry.scanning = false
         entry.settled.forEach((done) => done())

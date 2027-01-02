@@ -1,20 +1,20 @@
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 // Native resume requires provider conversation lookup, unlike terminal resume's PTY-hosting gate.
 
-import { isGrokLegacySummaryPath } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import { isWslStoredAiVaultSessionFile } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+import { isGrokLegacySummaryPath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { isWslStoredAiVaultSessionFile } from '#shared/ai-vault/resume/ai-vault-resume-target'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
-import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+} from '#shared/file-access/cross-platform-path'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { adoptsCliConversations } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
-export type AiVaultResumeInChatBlockedReason =
+type AiVaultResumeInChatBlockedReason =
   | 'agent'
   | 'remote'
   | 'empty'
@@ -35,6 +35,7 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
 ): boolean {
   return (
     agent === 'claude' ||
+    agent === 'copilot' ||
     // Droid loads a session only in the folder it was saved in.
     agent === 'droid' ||
     // DSH ACP's session/resume refuses a session saved in another folder.
@@ -49,7 +50,8 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'omp' ||
     agent === 'opencode' ||
     agent === 'opencode2' ||
-    agent === 'pi'
+    agent === 'pi' ||
+    agent === 'zcode'
   )
 }
 

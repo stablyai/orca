@@ -5,7 +5,7 @@ export const UNLOAD_MODEL_AFTER_MINUTES_CHOICES = [0, 5, 15, 60, null] as const
 
 export type UnloadModelAfterMinutes = (typeof UNLOAD_MODEL_AFTER_MINUTES_CHOICES)[number]
 
-export const DEFAULT_UNLOAD_MODEL_AFTER_MINUTES = 15
+export const DEFAULT_UNLOAD_MODEL_AFTER_MINUTES = 5
 
 type VoiceUnloadSetting = Pick<VoiceSettings, 'unloadModelAfterMinutes'> | undefined
 

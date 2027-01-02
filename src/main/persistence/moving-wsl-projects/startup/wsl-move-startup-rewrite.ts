@@ -9,9 +9,9 @@ import type { WslMoveDesktopRewritePassOptions } from '../desktop-state/wsl-move
 
 // A pass is a few profile writes and flushes; past this the window opens and the pass finishes
 // behind it: its window-owned steps then wait until the window can reload without losing text.
-export const WSL_MOVE_STARTUP_REWRITE_WAIT_MS = 5_000
+const WSL_MOVE_STARTUP_REWRITE_WAIT_MS = 5_000
 
-export type WslMoveStartupRewriteSteps = {
+type WslMoveStartupRewriteSteps = {
   /** Resets a move interrupted before commit; its failure never skips what follows. */
   recover?: () => Promise<unknown>
 }

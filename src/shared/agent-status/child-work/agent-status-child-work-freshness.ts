@@ -1,6 +1,6 @@
 import type { AgentChildWorkMembership, AgentChildWorkState } from './agent-status-child-work'
 
-export type AgentChildWorkFreshnessInput = {
+type AgentChildWorkFreshnessInput = {
   state: AgentChildWorkState
   membership: AgentChildWorkMembership
   parentEvidenceFresh: boolean

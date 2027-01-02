@@ -5,6 +5,7 @@ import type Database from '../../../sqlite/sync-database'
 // Written with the record's deletion, so a crash before every page ran still finishes the rows.
 // The chat's `journal.legacy-revision:` key stays, so the older journal never brings it back.
 const FORGOTTEN_CHAT_KEY = 'journal.forgotten-chat:'
+export const forgottenJournalChatKey = (sessionId: string) => `${FORGOTTEN_CHAT_KEY}${sessionId}`
 const FORGOTTEN_CHAT_END = `${FORGOTTEN_CHAT_KEY.slice(0, -1)};`
 
 /**

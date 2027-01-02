@@ -59,7 +59,7 @@ export const GUARDED_ENTRY_NAMES: readonly string[] = [
 const workerEntries = new Set<string>(WORKER_THREAD_ENTRY_NAMES)
 const cliEntries = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 
-const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
+const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index', 'electron-backend-entry'])
 
 // Pin guarded names to Rollup inputs in both directions so neither renames nor new worker entries silently escape the guard.
 function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input']): void {

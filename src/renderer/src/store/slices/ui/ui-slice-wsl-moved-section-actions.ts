@@ -1,8 +1,5 @@
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import {
-  wslMovedProjectKey,
-  type WslMovedProject
-} from '../../../../../shared/wsl-move/wsl-moved-project'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { wslMovedProjectKey, type WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import type { UISlice } from './ui-slice-contract'
 import type { AppStoreSet } from '../../types'
 
@@ -22,7 +19,7 @@ export function hydrateWslMovedSection(
 }
 
 /** The hidden keys still naming a moved project; the same array when nothing was dropped. */
-export function retainHiddenWslMovedProjectKeys(
+function retainHiddenWslMovedProjectKeys(
   hidden: readonly string[],
   projects: readonly WslMovedProject[]
 ): readonly string[] {

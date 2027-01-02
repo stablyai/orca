@@ -12,7 +12,8 @@ import {
 import type { AppRailPreview } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { readActivityInboxAttention } from '@/components/activity/inbox/use-activity-inbox-dot'
 import { requestContextualTourWhenReady } from '@/components/contextual-tours/request-contextual-tour-when-ready'
-import type { EventProps } from '../../../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { isFirstShowing } from '@/lib/notifications/corner-card-turns'
 import { appRailWidthBucket } from '../app-rail-telemetry'
 import { navigateFromRail, returnToTerminalView } from '../app-rail-navigation'
 import { APP_RAIL_TOUR_ID } from './app-rail-intro-tour'
@@ -62,14 +63,25 @@ function openAppRailSettings(action: IntroProps['action']): void {
   appStoreActions.openSettingsPage()
 }
 
-export async function openAppRailIntro(): Promise<void> {
-  await appStoreActions.markAppRailIntroSeen()
-  const state = useAppStore.getState()
-  if (state.appRailIntroStage !== null || state.settings?.experimentalAppRail !== false) {
-    return
+/** Other one-time surfaces wait on this stage, so it is set only while the card has its turn. */
+export function setAppRailIntroShowing(showing: boolean): void {
+  const stage = useAppStore.getState().appRailIntroStage
+  if (showing && stage === null) {
+    appStoreActions.setAppRailIntroStage('intro')
+  } else if (!showing && stage === 'intro') {
+    appStoreActions.setAppRailIntroStage(null)
   }
-  appStoreActions.setAppRailIntroStage('intro')
-  trackIntro('shown')
+}
+
+export function recordAppRailIntroShown(): void {
+  if (isFirstShowing('app-rail-intro')) {
+    trackIntro('shown')
+  }
+}
+
+/** Seen once answered, so a card that stepped aside or was never looked at comes back. */
+function markIntroAnswered(): void {
+  void appStoreActions.markAppRailIntroSeen().catch(console.error)
 }
 
 /** Turns the rail and its inbox on for this window only, opens the inbox and starts the tour. */
@@ -79,9 +91,12 @@ export function previewAppRail(): void {
     if (state.appRailIntroStage !== 'intro' || state.settings?.experimentalAppRail) {
       return
     }
+    markIntroAnswered()
     appStoreActions.setAppRailIntroStage('preview')
     trackIntro('previewed')
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+    // Its tour points at the rail and the tabs, which wait while a start page is up.
+    appStoreActions.leaveStartPage()
     appStoreActions.setSidebarBody('agents')
     appStoreActions.setSidebarOpen(true)
     requestContextualTourWhenReady({
@@ -251,8 +266,8 @@ export function dismissAppRailIntro(): void {
     return
   }
   trackIntro('dismissed')
+  markIntroAnswered()
   endIntro()
-  showDeclinedToast()
 }
 
 /** The rail was turned on from Settings while the intro was open: that answers it, without a toast. */
@@ -263,5 +278,6 @@ export function settleAppRailIntroFromSettings(): void {
     return
   }
   trackIntro('enabled_in_settings', true)
+  markIntroAnswered()
   endIntro()
 }

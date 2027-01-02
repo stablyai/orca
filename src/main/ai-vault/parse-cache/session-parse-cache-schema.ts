@@ -99,7 +99,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   [
     'handed_off_title_rows_version',
-    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0`
+  ],
+  [
+    'next_message_title_rows_version',
+    `instr(rows.session, '"title":"The saved chat history below provides context') > 0`
   ],
   // Claude editor context and Codex `!` commands cached as titles or previews.
   [
@@ -110,6 +114,46 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'orca_worker_origin_and_title_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0 OR instr(rows.session, '"agent":"hermes"') > 0 OR instr(rows.session, '"title":"You are working inside Orca,') > 0 OR instr(rows.session, '"title":"You are a worker started by Orca,') > 0 OR instr(rows.session, '"title":"Please carry out this task from my Orca coordinator') > 0`
+  ],
+  // Bot chats titled with the recent-chats list or worker warning Orca puts before the request.
+  [
+    'recent_chats_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your other chats active') > 0 OR instr(rows.session, '"title":"[Orca: Worker status') > 0`
+  ],
+  // Bot chats titled with the live-work list Orca sends alone when no other chat is recent.
+  ['live_work_title_rows_version', `instr(rows.session, '"title":"[Orca: your live work now') > 0`],
+  // Bot chats titled with a cut live-work list or no-live-work note.
+  [
+    'clipped_live_work_title_rows_version',
+    `instr(rows.session, '"title":"[Orca: your live') > 0 OR instr(rows.session, '"title":"[Orca: you have') > 0 OR instr(rows.session, '"title":"[Orca: Worker status is unavailable. Earlier workers may still be running.]') > 0`
+  ],
+  // Bot chats and group turns whose prompts and previews open with what Orca sends before a message.
+  [
+    'other_chats_context_rows_version',
+    `instr(rows.session, '[Orca: your other chats active') > 0 OR instr(rows.session, '[Orca: your live work now') > 0 OR instr(rows.session, '[Orca: you have no live work now') > 0 OR instr(rows.session, '[Orca: Worker status is unavailable') > 0 OR instr(rows.session, 'You are responding in the shared group') > 0 OR instr(rows.session, 'You are answering in the shared group') > 0`
+  ],
+  // Claude and Qoder rows that previewed injected turns as the user's.
+  [
+    'claude_harness_preview_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 OR instr(rows.session, '"agent":"qoder"') > 0) AND (instr(rows.session, '"role":"user","text":"<') > 0 OR instr(rows.session, '"role":"user","text":"[') > 0 OR instr(rows.session, '"role":"user","text":"Base directory for this skill') > 0 OR instr(rows.session, '"role":"user","text":"This session is being continued') > 0 OR instr(rows.session, '"role":"user","text":"Caveat: ') > 0 OR instr(rows.session, '"role":"user","text":"Another Claude session sent') > 0 OR instr(rows.session, '"role":"user","text":"A message arrived from ') > 0)`
+  ],
+  // OpenCode 2 previews that lost turns behind tool-only steps; all of them were marked truncated.
+  [
+    'opencode2_tool_step_preview_rows_version',
+    `instr(rows.session, '"agent":"opencode2"') > 0 AND instr(rows.session, '"previewMessagesTruncated":true') > 0`
+  ],
+  // CodeBuddy rows that counted system separators as messages.
+  ['codebuddy_message_role_rows_version', `instr(rows.session, '"agent":"codebuddy"') > 0`],
+  // Kimi rows that joined an interrupted reply to the next one or counted blank replies.
+  ['kimi_interrupted_reply_rows_version', `instr(rows.session, '"agent":"kimi"') > 0`],
+  // Hermes rows that previewed a correction's wrapper or folded the correction into its prompt.
+  ['hermes_steer_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
+  // Image turns cached with Hermes' model notes in the user's prompt.
+  ['hermes_image_prompt_rows_version', `instr(rows.session, '"agent":"hermes"') > 0`],
+  // Claude sessions titled with a teammate's status JSON.
+  [
+    'claude_teammate_status_title_rows_version',
+    `instr(rows.session, '"agent":"claude"') > 0 AND instr(rows.session, '"title":"{') > 0`
   ]
 ]
 

@@ -21,6 +21,13 @@ export class RelayHostProofClockSkewError extends Error {
   }
 }
 
+/** Relay knows this account under another team than the one this connection was opened with. */
+export class RelayHostProofTeamChangedError extends Error {
+  constructor() {
+    super('invalid host challenge: transcript:organizationId')
+  }
+}
+
 export type RelayHostChallenge = {
   challengeId: string
   relayEphemeralPublicKeyB64: string
@@ -43,7 +50,7 @@ export type RelayHostProofContext = {
   now?: () => number
   /** Second opinion on freshness, asked only when the local clock rejects. */
   serverClock?: RelayServerClock
-  onInvalid?: (reason: string, error?: RelayHostProofClockSkewError) => void
+  onInvalid?: (reason: string, error?: Error) => void
 }
 
 function validateTranscript(
@@ -100,7 +107,11 @@ function validateTranscript(
   ]
   const failed = checks.filter(([, ok]) => !ok).map(([name]) => name)
   if (failed.length > 0 || issuedAt === null) {
-    context.onInvalid?.(`transcript:${failed.join('+')}`)
+    const teamChanged = failed.length === 1 && failed[0] === 'organizationId'
+    context.onInvalid?.(
+      `transcript:${failed.join('+')}`,
+      teamChanged ? new RelayHostProofTeamChangedError() : undefined
+    )
     return false
   }
   const isFresh = (at: number): boolean =>

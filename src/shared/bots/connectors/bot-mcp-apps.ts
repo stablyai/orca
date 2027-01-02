@@ -112,6 +112,10 @@ export function botMcpAppHost(input: string): string | null {
   if (!url || !url.hostname || url.username || url.password || url.port === '0') {
     return null
   }
+  // Chromium keeps a typed space in the host as %20 where Node refuses the URL; "../x" has the host "..".
+  if (url.host.length > 200 || /%|^\.|\.\./.test(url.hostname)) {
+    return null
+  }
   return url.port ? `${url.hostname}:${url.port}` : url.hostname
 }
 

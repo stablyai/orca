@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SecuritySurface } from '@/components/ui/security-surface'
+import { useReadBeforePress } from '../prompts/use-read-before-press'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
 import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
@@ -22,8 +23,10 @@ export function NativeChatPairedServerAccessCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
+  const answersRef = useRef<HTMLDivElement>(null)
   // Never takes focus; keeps a held Enter or Space from answering.
   useNativeChatPromptCardFocus(cardRef, false)
+  const wasRead = useReadBeforePress(answersRef)
   const frame = useApprovalCardFrameClasses({ stacked: true, joined: false, quiet: true })
   const server = serverName || t('bots.needs.pairedAskThisServer', 'this server')
   const titleFor = (name: string): string =>
@@ -64,10 +67,11 @@ export function NativeChatPairedServerAccessCard({
                   role="group"
                   aria-label={titleFor(server)}
                   data-native-chat-approval-card="true"
-                  className="native-chat-needs-you-tone native-chat-needs-you-wash grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-xl border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded-[12px] border border-border bg-card py-2.5 pr-2.5 pl-3 shadow-sm dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
                 >
+                  {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
                   <ShieldQuestion
-                    className="my-[5px] size-4.5 text-(--needs-you-text) [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
+                    className="my-[5px] size-4.5 text-[color-mix(in_srgb,var(--status-warning)_90%,var(--foreground))] dark:text-status-warning [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
                     aria-hidden
                   />
                   <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
@@ -89,14 +93,14 @@ export function NativeChatPairedServerAccessCard({
                         </Button>
                       </PopoverTrigger>
                     </p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div ref={answersRef} className="flex flex-wrap gap-1.5">
                       {choices.map(({ decision, label }) => (
                         <Button
                           key={decision}
                           variant={decision === 'once' ? 'default' : 'quiet-fill'}
                           size="toolbar"
                           disabled={submitting !== undefined}
-                          onClick={() => onDecide(decision)}
+                          onClick={(event) => wasRead(event) && onDecide(decision)}
                         >
                           {submitting === decision ? (
                             <Loader2 className="size-3.5 animate-spin" aria-hidden />

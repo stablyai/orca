@@ -8,7 +8,7 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BROWSER_CLIENT_DOWNLOAD_TRANSFER_IDLE_TIMEOUT_MS } from './browser-client-download-transfers'
 import { BoundedMap } from '#shared/collections/bounded-map'
 
-export type ClientDownloadStart = {
+type ClientDownloadStart = {
   browserPageId: string
   workspaceId: string
   pageHostGeneration: number
@@ -20,7 +20,7 @@ export type ClientDownloadStart = {
   canCheckConfirmation?: boolean
 }
 
-export type ClientDownloadSink = {
+type ClientDownloadSink = {
   write(chunk: Buffer): Promise<void>
   commit(isCurrent: () => boolean): Promise<boolean>
   abort(): Promise<void>
@@ -51,7 +51,7 @@ export type StreamingClientDownloadClaim = ClientDownloadClaimBase & {
   take(download: { committed: true } | { error: unknown } | { reason: string }): Promise<void>
 }
 
-export type ClientDownloadClaim = BufferedClientDownloadClaim | StreamingClientDownloadClaim
+type ClientDownloadClaim = BufferedClientDownloadClaim | StreamingClientDownloadClaim
 
 export type ClientDownloadClaimant = (start: ClientDownloadStart) => ClientDownloadClaim | null
 
@@ -315,7 +315,7 @@ export function releasePageClaims(pageId: string, generation?: number): void {
     const { browserPageId, pageHostGeneration } = entry.start
     if (
       !entry.committing &&
-      needsConfirmation(entry.claim) &&
+      (needsConfirmation(entry.claim) || 'openSink' in entry.claim) &&
       browserPageId === pageId &&
       (generation === undefined || generation === pageHostGeneration)
     ) {

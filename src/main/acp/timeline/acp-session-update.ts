@@ -10,8 +10,8 @@ import type { AcpSubagents } from './acp-subagents'
 import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
@@ -82,6 +82,7 @@ export function acpExtensionSideEvents(
 
 export type AcpPreparedSessionUpdateContext = {
   ownership: AcpTimelineOwnership
+  separateAnonymousText?: boolean
   running: () => string | undefined
   numbersMessages: boolean
   usage: AcpContextTimeline
@@ -125,11 +126,15 @@ export function translatePreparedAcpSessionUpdate(
         ? context.ownership.messages.planSnapshotKey(turn, running)
         : undefined
   })
-  context.failures.provisional.observeEmitted(
-    turn,
-    standard.update,
-    emitted.some((event) => event.type === 'text.delta')
-  )
+  const delta = emitted.find((event) => event.type === 'text.delta')
+  // A user or named message separates anonymous replies even if tool progress keeps streaming.
+  if (update.sessionUpdate === 'user_message_chunk' || (delta && 'id' in delta.item)) {
+    context.separateAnonymousText = true
+  } else if (delta && context.separateAnonymousText) {
+    delta.startsMessage = true
+    context.separateAnonymousText = false
+  }
+  context.failures.provisional.observeEmitted(turn, standard.update, delta !== undefined)
   return [...prepared.events, ...emitted]
 }
 
@@ -244,7 +249,17 @@ export function acpSessionUpdate(
       if (call) {
         applyIdleWork(call)
       }
-      const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
+      const subagentUpdates = call
+        ? (dialect.toolSubagents?.(update, call, {
+            pending: tools.isPending(update.toolCallId),
+            rememberedSubagentId: tools.subagentId(update.toolCallId)
+          }) ?? [])
+        : []
+      if (update.status === 'completed' || update.status === 'failed') {
+        tools.forgetSubagentId(update.toolCallId)
+      } else if (subagentUpdates[0]?.id) {
+        tools.rememberSubagentId(update.toolCallId, subagentUpdates[0].id)
+      }
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
       const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(

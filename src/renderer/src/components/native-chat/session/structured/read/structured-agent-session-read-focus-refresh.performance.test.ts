@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Perf contract: returning to a chat refreshes history without redundant listeners or reports (#69397).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import type { AppState } from '@/store/types'
 import { documentLiveTextViewer } from '@/runtime/native-chat/session-read/document-viewer-visibility'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'

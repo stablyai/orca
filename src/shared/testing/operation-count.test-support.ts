@@ -119,7 +119,7 @@ export async function expectIoAtScale<T>(
   act: (state: T, size: number) => Promise<void> | void,
   options: {
     n: number
-    ceiling: IoCounts
+    ceiling: IoCounts | ((size: number) => IoCounts)
     io: ReturnType<typeof countIo>
     cleanup?: (state: T) => Promise<void> | void
   }
@@ -129,7 +129,9 @@ export async function expectIoAtScale<T>(
     try {
       const before = options.io.read()
       await act(state, size)
-      expect(options.io.delta(before), `at size ${size}`).toEqual(options.ceiling)
+      const ceiling =
+        typeof options.ceiling === 'function' ? options.ceiling(size) : options.ceiling
+      expect(options.io.delta(before), `at size ${size}`).toEqual(ceiling)
     } finally {
       await options.cleanup?.(state)
     }

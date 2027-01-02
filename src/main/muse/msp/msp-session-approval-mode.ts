@@ -1,7 +1,10 @@
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { refuseLiveInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 // Owns the approval mode one live Muse session runs: what Muse reports, and what Orca sets.
 
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
@@ -15,7 +18,7 @@ import {
 import { applyMuseMspApprovalMode, setMuseMspApprovalWireMode } from './msp-options'
 import { parseMspApprovalMode, type MspApprovalMode } from './msp-protocol'
 
-export type MuseApprovalTurnReadiness = 'ready' | 'settle' | 'apply' | 'acquire'
+type MuseApprovalTurnReadiness = 'ready' | 'settle' | 'apply' | 'acquire'
 
 export class MuseMspSessionApprovalMode {
   private confirmedChoice: AgentChatPermissionChoice | undefined
@@ -83,6 +86,16 @@ export class MuseMspSessionApprovalMode {
       return 'apply'
     }
     return 'ready'
+  }
+
+  guardTurn(mode: AgentChatPermissionChoice, checkTarget: () => void) {
+    const sequence = this.sequence
+    const check = () => {
+      checkTarget()
+      return this.checkReadyForTurn(mode)
+    }
+    // An unsolicited observation can change the confirmed mode without a local write.
+    return { readiness: check(), canWrite: () => check() === 'ready' && this.sequence === sequence }
   }
 
   observe(mode: string | undefined): void {
@@ -284,22 +297,26 @@ export class MuseMspSessionApprovalMode {
   ): Promise<void> {
     const seq = ++this.latestSeq
     this.overridden = true
-    return this.enqueueWireOp(seq, async () => {
-      throwIfSignalAborted(signal)
-      const wireMode = await applyMuseMspApprovalMode({
-        connection: this.connection,
-        sessionId,
-        mode,
-        signal
-      })
-      if (wireMode) {
-        this.observedWireMode = wireMode
-        if (this.latestSeq === seq) {
-          this.confirmedWireMode = wireMode
-          this.confirmedChoice = mode
+    return this.enqueueWireOp(
+      seq,
+      async () => {
+        throwIfSignalAborted(signal)
+        const wireMode = await applyMuseMspApprovalMode({
+          connection: this.connection,
+          sessionId,
+          mode,
+          signal
+        })
+        if (wireMode) {
+          this.observedWireMode = wireMode
+          if (this.latestSeq === seq) {
+            this.confirmedWireMode = wireMode
+            this.confirmedChoice = mode
+          }
         }
-      }
-    })
+      },
+      signal
+    )
   }
 
   private sendWireRestore(
@@ -308,36 +325,47 @@ export class MuseMspSessionApprovalMode {
     signal?: AbortSignal
   ): Promise<void> {
     const seq = ++this.latestSeq
-    return this.enqueueWireOp(seq, async () => {
-      throwIfSignalAborted(signal)
-      await setMuseMspApprovalWireMode({
-        connection: this.connection,
-        sessionId,
-        wireMode,
-        signal
-      })
-      this.observedWireMode = wireMode
-      if (this.latestSeq === seq) {
-        this.confirmedWireMode = wireMode
-      }
-    })
+    return this.enqueueWireOp(
+      seq,
+      async () => {
+        throwIfSignalAborted(signal)
+        await setMuseMspApprovalWireMode({
+          connection: this.connection,
+          sessionId,
+          wireMode,
+          signal
+        })
+        this.observedWireMode = wireMode
+        if (this.latestSeq === seq) {
+          this.confirmedWireMode = wireMode
+        }
+      },
+      signal
+    )
   }
 
-  private enqueueWireOp(seq: number, run: () => Promise<void>): Promise<void> {
+  private enqueueWireOp(
+    seq: number,
+    run: () => Promise<void>,
+    signal?: AbortSignal
+  ): Promise<void> {
     this.activeWireOps += 1
     this.confirmedChoice = undefined
     this.confirmedWireMode = undefined
     const op = this.wireChain.then(async () => {
       try {
-        if (this.failed !== null || this.latestSeq !== seq) {
+        if (this.failed !== null) {
+          throw this.failed
+        }
+        if (this.latestSeq !== seq) {
           return
         }
         await run()
       } catch (error: unknown) {
-        if (this.latestSeq === seq) {
+        if (this.latestSeq === seq || !isAbortSignalReason(signal, error)) {
           this.confirmedChoice = undefined
           this.confirmedWireMode = undefined
-          this.failed = error instanceof Error ? error : new Error(String(error))
+          this.failed ??= error instanceof Error ? error : new Error(String(error))
         }
         throw error
       } finally {
@@ -355,5 +383,24 @@ export class MuseMspSessionApprovalMode {
     for (const wake of this.onStateChanged) {
       wake()
     }
+  }
+}
+
+export async function awaitApprovalSettledOrReplace(
+  approval: MuseMspSessionApprovalMode,
+  signal: AbortSignal | undefined,
+  liveSteer: boolean
+): Promise<void> {
+  try {
+    await approval.settled(signal)
+  } catch (error) {
+    if (isAbortSignalReason(signal, error)) {
+      throw error
+    }
+    if (liveSteer) {
+      refuseLiveInput()
+    }
+    // Muse may still run a wider mode, so a fresh process takes this message.
+    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
   }
 }

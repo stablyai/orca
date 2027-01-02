@@ -15,8 +15,8 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DiscoveredSkill, SkillProvider } from '../../../../../shared/skills/discovery/skills'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill, SkillProvider } from '#shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
 import {
   SkillRowContextActions,
@@ -49,6 +49,7 @@ function formatUpdatedAt(
 export function SkillRow({
   skill,
   index,
+  setSize,
   selectionMode,
   selected,
   selectable,
@@ -69,6 +70,8 @@ export function SkillRow({
 }: {
   skill: DiscoveredSkill
   index: number
+  /** All listed skills: long lists mount only part of them. */
+  setSize: number
   selectionMode: boolean
   selected: boolean
   selectable: boolean
@@ -89,7 +92,7 @@ export function SkillRow({
   /** Host the skill file lives on. */
   ownerHostId: ExecutionHostId
   onFocus: (skillId: string) => void
-  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>, index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -142,14 +145,20 @@ export function SkillRow({
     }
   ]
 
-  const activate = (): void => {
+  const activate = (range = false): void => {
     if (selectionMode) {
       if (!selectionBlocked) {
-        onSelectionChange(index, !selected, rangeRef.current)
+        onSelectionChange(index, !selected, range)
       }
       return
     }
     onOpenDetail(skill)
+  }
+
+  const consumeCheckboxRange = (): boolean => {
+    const range = rangeRef.current
+    rangeRef.current = false
+    return range
   }
 
   return (
@@ -157,25 +166,32 @@ export function SkillRow({
       <ContextMenuTrigger asChild>
         <div
           role="option"
+          aria-setsize={setSize}
+          aria-posinset={index + 1}
           aria-selected={selectionMode ? selected : false}
           aria-describedby={showReason ? reasonId : undefined}
           tabIndex={focusable ? 0 : -1}
           data-skill-row={skill.id}
           onFocus={() => onFocus(skill.id)}
-          onPointerDownCapture={(event) => {
-            rangeRef.current = event.shiftKey
+          onClick={(event) => {
+            rangeRef.current = false
+            activate(event.shiftKey)
           }}
-          onClick={activate}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
-              activate()
+              rangeRef.current = false
+              activate(event.shiftKey)
               return
             }
-            onKeyDown(event)
+            // Keys from the open actions menu bubble here through its portal.
+            if (event.target instanceof Node && event.currentTarget.contains(event.target)) {
+              onKeyDown(event, index)
+            }
           }}
           className={cn(
-            'group flex w-full cursor-pointer items-start gap-3 border-b border-border/50 rail-page-row-gutter py-2.5 text-left transition-colors last:border-b-0 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            'group flex w-full cursor-pointer items-start gap-3 rail-page-row-gutter py-2.5 text-left transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+            index < setSize - 1 && 'border-b border-border/50',
             selected && 'bg-accent',
             selectionBlocked && 'opacity-60'
           )}
@@ -183,6 +199,9 @@ export function SkillRow({
           {selectionMode ? (
             <span
               className="mt-0.5 flex shrink-0 items-center"
+              onPointerDownCapture={(event) => {
+                rangeRef.current = event.shiftKey
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               <Checkbox
@@ -193,7 +212,7 @@ export function SkillRow({
                   value0: skill.name
                 })}
                 onCheckedChange={(value) =>
-                  onSelectionChange(index, value === true, rangeRef.current)
+                  onSelectionChange(index, value === true, consumeCheckboxRange())
                 }
               />
             </span>
@@ -246,7 +265,7 @@ export function SkillRow({
             ) : null}
           </div>
           <div
-            className="hidden shrink-0 group-hover:block group-focus-within:block has-[[data-state=open]]:block [@media(hover:none)]:block"
+            className="shrink-0 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto [@media(hover:none)]:opacity-100 [@media(hover:none)]:pointer-events-auto"
             onClick={(event) => event.stopPropagation()}
             // The row would open the details on top of the menu.
             onKeyDown={(event) => {
@@ -261,6 +280,8 @@ export function SkillRow({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  // Why: transparent in other rows, where it must not be a Tab stop.
+                  tabIndex={focusable ? 0 : -1}
                   aria-label={t(
                     'auto.components.skills.SkillRow.skillActions',
                     'Actions for {{value0}}',

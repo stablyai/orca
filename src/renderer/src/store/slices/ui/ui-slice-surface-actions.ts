@@ -6,19 +6,19 @@ import {
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pets/pet-types'
+} from '#shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
-  let activePortScanRefreshes = 0
   return {
     workspacePortScan: null,
     workspacePortScansByKey: {},
-    workspacePortScanRefreshing: false,
+    workspacePortScanRefreshCountsByKey: {},
     setWorkspacePortScan: (scan) =>
       set((state) => {
         if (!scan) {
@@ -84,16 +84,15 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
               : state.workspacePortScan
         }
       }),
-    // Preserve root identity so no-op writes do not notify every store subscriber.
-    setWorkspacePortScanRefreshing: (refreshing) => {
-      activePortScanRefreshes = Math.max(0, activePortScanRefreshes + (refreshing ? 1 : -1))
-      const anyRefreshing = activePortScanRefreshes > 0
-      set((state) =>
-        state.workspacePortScanRefreshing === anyRefreshing
-          ? state
-          : { workspacePortScanRefreshing: anyRefreshing }
-      )
-    },
+    setWorkspacePortScanRefreshing: (scanKey, refreshing) =>
+      set((state) => {
+        const { [scanKey]: count = 0, ...otherCounts } = state.workspacePortScanRefreshCountsByKey
+        const nextCount = count + (refreshing ? 1 : -1)
+        return {
+          workspacePortScanRefreshCountsByKey:
+            nextCount > 0 ? { ...otherCounts, [scanKey]: nextCount } : otherCounts
+        }
+      }),
 
     // Why: default true so enabling experimentalPet shows the pet immediately (persisted; "Hide pet" flips it false).
     petVisible: true,
@@ -165,7 +164,7 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
     // Activity view unmounts workspaces; incidental activation must not switch bodies or queue a surprise reveal.
     revealWorktreeInSidebar: (worktreeId, options) =>
       set((state) =>
-        state.sidebarBody === 'agents'
+        selectSidebarShowingAgents(state)
           ? state
           : {
               pendingRevealSidebarRow: null,
@@ -176,13 +175,14 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
                 ...(options?.beginRename ? { beginRename: true } : {}),
-                ...(options?.keepFolds ? { keepFolds: true } : {})
+                ...(options?.keepFolds ? { keepFolds: true } : {}),
+                ...(options?.unfoldSection ? { unfoldSection: true } : {})
               }
             }
       ),
     revealSidebarRow: (rowKey, options) =>
       set((state) =>
-        state.sidebarBody === 'agents'
+        selectSidebarShowingAgents(state)
           ? state
           : {
               pendingRevealWorktree: null,

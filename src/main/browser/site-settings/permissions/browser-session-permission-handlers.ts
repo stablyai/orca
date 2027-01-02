@@ -152,23 +152,32 @@ export function installBrowserSessionPermissionHandlers(
       return
     }
     const decide = async (): Promise<boolean> => {
-      const allowed = await decideBrowserSitePermissions({
-        requester: webContents,
+      const source = {
+        pageUrl: webContents.getURL(),
         frameOrigin: sitePermissions.includes('notifications')
           ? browserSitePermissionRequestingOrigin(webContents, details)
-          : null,
+          : null
+      }
+      const allowed = await decideBrowserSitePermissions({
+        requester: webContents,
+        frameOrigin: source.frameOrigin,
         memory: siteMemory,
         permissions: sitePermissions
       })
-      if (!allowed || permission !== 'media') {
-        return allowed
+      if (!allowed) {
+        return false
       }
       // macOS also gates camera and mic per app; distinguish OS refusal from a site decision.
-      const granted = await requestSystemMediaAccess(mediaRequest)
-      if (!granted) {
+      if (permission === 'media' && !(await requestSystemMediaAccess(mediaRequest))) {
         notifyDenied()
+        return false
       }
-      return granted
+      // The user may have blocked part of the request elsewhere while a prompt was open.
+      return isBrowserSitePermissionAllowed({
+        source,
+        memory: siteMemory,
+        permissions: sitePermissions
+      })
     }
     void decide().then(
       (allowed) => {

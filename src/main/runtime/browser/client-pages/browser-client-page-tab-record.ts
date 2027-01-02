@@ -12,7 +12,7 @@ import type {
   BrowserClientPageOpeningHost
 } from './browser-client-page-opening'
 
-/** Writes the tab, then starts the page under its id; null where today's path saves it. */
+/** Writes the tab, then starts the page under its id; null where this server cannot write the tab, so the caller only starts the page. */
 export function openClientPageTabFirst(
   host: Pick<BrowserClientPageOpeningHost, 'serveBrowserTabs'> & BrowserClientPageCloseHost,
   params: BrowserClientPageCreateParams,

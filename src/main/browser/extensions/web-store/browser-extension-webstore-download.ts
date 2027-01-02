@@ -70,7 +70,7 @@ async function fetchWebStoreResource(
 }
 
 /** Download URL shape from electron-chrome-web-store (MIT, Samuel Maddock). */
-export function chromeWebStoreCrxUrl(
+function chromeWebStoreCrxUrl(
   extensionId: string,
   chromeVersion: string = process.versions.chrome
 ): string {

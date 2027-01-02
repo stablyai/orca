@@ -1,9 +1,10 @@
 // A frame-drawn host tab has no stored handle, but its row id is the host's page id.
 
-import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserPageSessionDeps } from './remote-browser-page-session'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 
 /** The row's own id when the host runs that page; undefined when the host has none, so create. */
 export async function adoptHostPage(
@@ -13,6 +14,13 @@ export async function adoptHostPage(
 ): Promise<{ pageId: string; tab: BrowserTabInfo } | null | undefined> {
   const { tokens } = deps
   const provisional = token.tabId
+  // Client-hosted pages on this desktop never stream from the server; adopting them here would write a placement-less handle and hit server screencast refusal.
+  if (
+    !parseRelayedWslHostEnvironmentId(token.environmentId) &&
+    deps.frameDrawnServerTab?.(token.environmentId, provisional)?.clientHosted
+  ) {
+    return null
+  }
   const probe = { ...token, remotePageId: provisional }
   const release = (): void => {
     if (tokens.isCurrent(probe)) {

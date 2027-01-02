@@ -1,6 +1,7 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
+import { isPiRpcExtensionErrorNotice } from './rpc-messages'
 import type { PiRpcTurnDeps } from './rpc-session-contracts'
 
 type IdleRowDeps = Pick<PiRpcTurnDeps, 'lane' | 'showsIdleRow' | 'claimHistory'>
@@ -19,13 +20,14 @@ export function placePiRpcIdleRows(
 }
 
 /** No turn end claims Pi's history past a row written outside a turn, so showing one claims now;
- *  unclaimed, the next open would import it again. */
+ *  unclaimed, the next open would import it again. Extension errors are never in that history. */
 export function showPiRpcIdleRows(
   events: readonly ProviderTimelineEvent[],
   deps: IdleRowDeps
 ): void {
-  if (events.length > 0 && deps.showsIdleRow()) {
-    deps.lane.apply(events)
+  const shown = deps.showsIdleRow() ? events : events.filter(isPiRpcExtensionErrorNotice)
+  if (shown.length > 0) {
+    deps.lane.apply(shown)
     deps.claimHistory?.()
   }
 }

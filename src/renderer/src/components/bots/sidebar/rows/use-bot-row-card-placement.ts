@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { inRowCardGraceArea, type Point } from './bot-row-card-grace'
+import { inHoverCardGraceArea, type Point } from '@/lib/overlay-interaction/hover-card-grace-area'
 
 /** The right sidebar's panel; a row's card opens outside its left edge. */
 const SIDE_PANEL = '[data-right-sidebar-panel]'
@@ -85,7 +85,7 @@ export function useBotRowCardPlacement() {
       let held = false
       const hold = (): boolean => {
         const card = cardNode.current?.getBoundingClientRect()
-        held = Boolean(pointer && card && inRowCardGraceArea(pointer, exit, card))
+        held = Boolean(pointer && card && inHoverCardGraceArea(pointer, exit, card))
         return held
       }
       const onMove = (move: PointerEvent): void => {

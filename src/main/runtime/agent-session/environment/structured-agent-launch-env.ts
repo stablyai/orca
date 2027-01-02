@@ -3,6 +3,7 @@ import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
 import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
@@ -33,7 +34,9 @@ export function structuredAgentLaunchEnv(
 ): Record<string, string> {
   const agent = launchSettingsAgent(chatAgent)
   const agentEnv = isTuiAgent(agent)
-    ? withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+    ? expandHomeEnv(
+        withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+      )
     : {}
   const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)
   const explicit = overlayEnvironmentVariables(

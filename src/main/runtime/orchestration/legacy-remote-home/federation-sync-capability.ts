@@ -1,4 +1,3 @@
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION,
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY,
@@ -39,14 +38,14 @@ function resolveFederatedHostCapability(
     expectedRuntimeEpoch: federated.remote_runtime_epoch,
     capability,
     probe: () =>
-      runtime.callOrchestrationWorkerServer(
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
         federated.environment_id,
         'status.get',
         undefined,
         15_000,
         undefined,
         { expectedEnvironmentPairingRevision: pairingRevision }
-      ) as Promise<RuntimeStatus>
+      )
   })
 }
 
@@ -57,7 +56,7 @@ export async function armHomeAutoReleaseForOlderHost(
   pairingRevision: number | undefined,
   isCurrent: () => boolean = () => true
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (

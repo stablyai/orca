@@ -24,7 +24,7 @@ import {
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-host-automations'
 import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
-import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { isNoBootRefusal } from '../../wsl/orcad/connection/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -205,7 +205,7 @@ export function releaseWslMovesForNewHostNow(
       if (
         !saved ||
         isWslMoveWindowWriteHeld() ||
-        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+        unsavedFilesReloadLoses(unsavedFiles).length > 0
       ) {
         throw new Error('window_not_saved')
       }

@@ -6,7 +6,7 @@ import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/termin
 
 const PROCEED: AgentLaunchPaneVerdict = { kind: 'proceed' }
 
-export type AgentLaunchPane = { worktreeId: string; paneKey: string }
+type AgentLaunchPane = { worktreeId: string; paneKey: string }
 
 type RunningLaunch = {
   pane: AgentLaunchPane
@@ -31,6 +31,7 @@ export type RunningAgentLaunchPane = {
   agentBound(): void
   finish(verdict: AgentLaunchPaneVerdict): void
   closedByUser(): boolean
+  ownsPane(): boolean
 }
 
 /** Register before tab publication so immediately mounted panes wait for the launch. */
@@ -70,7 +71,8 @@ export function trackRunningAgentLaunchPane(pane: AgentLaunchPane): RunningAgent
       settle(verdict)
       resolve(verdict)
     },
-    closedByUser: () => running.closedByUser
+    closedByUser: () => running.closedByUser,
+    ownsPane: () => runningLaunchesByPane.get(key) === running
   }
 }
 
@@ -95,6 +97,17 @@ function runningLaunchesIn(
   target: TerminalSurfaceCloseTarget
 ): RunningLaunch[] {
   return launchesIn(runningLaunchesByPane, worktreeId, target)
+}
+
+// A retry can reserve the same pane before it has a process ID.
+export function captureAgentLaunchPaneOwner(pane: AgentLaunchPane): () => boolean {
+  const key = paneKeyOf(pane)
+  const owner = () => runningLaunchesByPane.get(key)?.pane ?? failedLaunchesByPane.get(key)?.pane
+  const previous = owner()
+  return () => {
+    const current = owner()
+    return !current || current === previous
+  }
 }
 
 export function markAgentLaunchesClosedByUser(

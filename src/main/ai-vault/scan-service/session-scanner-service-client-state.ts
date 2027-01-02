@@ -19,6 +19,7 @@ export const AI_VAULT_SERVICE_READY_TIMEOUT_MS = 5_000
 export const AI_VAULT_SERVICE_MAX_CALLS = 16
 export const AI_VAULT_SERVICE_IDLE_TIMEOUT_MS = 5 * 60_000
 export const AI_VAULT_SERVICE_BACKGROUND_RECONCILE_IDLE_TIMEOUT_MS = 15_000
+export const AI_VAULT_SERVICE_REPLACE_IDLE_TIMEOUT_MS = 1_000
 export const AI_VAULT_SERVICE_BACKGROUND_RECONCILE_MS = 10 * 60_000
 export const AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS = 2_000
 /** A retiring service drains its lanes, then gives each WSL reader its EOF grace before exiting. */
@@ -36,6 +37,8 @@ export type AiVaultServiceClientOptions = {
   backgroundReconcileMs?: number
   /** Asked at each background wake; false leaves the scanner retired until a request needs it. */
   canWakeInBackground?: () => boolean
+  /** True once a new child would get a better runtime, so this one stops at the first quiet moment. */
+  shouldReplaceChild?: () => boolean
   onStderr?: (text: string) => void
 }
 

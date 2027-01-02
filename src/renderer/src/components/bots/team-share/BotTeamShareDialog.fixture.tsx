@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../shared/bot-types'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
+import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   teamShareSuggestions,
+  teamSharePersonName,
   type TeamShareOwner,
-  type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { BotTeamShareDialog } from './BotTeamShareDialog'
+import type { GiveAccessAsk } from './give-access-confirm'
+import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import type { TeammateAccessRemoval } from './use-remove-teammate-access'
 
 const BOT: Bot = {
@@ -30,13 +34,14 @@ const BOT: Bot = {
   updatedAt: 1
 }
 
+const NOBODY: ReadonlySet<string> = new Set()
 const OWNER: TeamShareOwner = { name: 'Jinwoo Hong', email: 'jinwoo@stably.ai' }
 
 const PEOPLE = {
   alice: { kind: 'account', key: 'alice', name: 'Alice Chen', email: 'alice@stably.ai' },
   bo: { kind: 'account', key: 'bo', name: 'Bo Park', email: 'bo@stably.ai' },
-  dana: { kind: 'invite', key: 'dana', email: 'dana@acme.co' },
-  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@acme.co' },
+  dana: { kind: 'invite', key: 'dana', email: 'dana@example.com', emailed: false },
+  danaJoined: { kind: 'account', key: 'dana', name: 'Dana Wu', email: 'dana@example.com' },
   mei: { kind: 'account', key: 'mei', name: 'Mei Tanaka', email: 'mei@stably.ai' },
   raj: { kind: 'account', key: 'raj', name: 'Raj Patel', email: 'raj@stably.ai' },
   lena: { kind: 'account', key: 'lena', name: 'Lena Fischer', email: 'lena@stably.ai' },
@@ -47,6 +52,21 @@ const PEOPLE = {
     email: 'bo@stably.ai',
     answer: 'pending'
   },
+  boUnmailed: {
+    kind: 'account',
+    key: 'bo',
+    name: 'Bo Park',
+    email: 'bo@example.com',
+    answer: 'pending',
+    emailed: false
+  },
+  kai: {
+    kind: 'account',
+    key: 'kai',
+    name: 'Kai',
+    email: 'kai@example.com',
+    level: 'admin'
+  },
   eli: {
     kind: 'account',
     key: 'eli',
@@ -56,13 +76,28 @@ const PEOPLE = {
   }
 } satisfies Record<string, TeamSharePerson>
 
+const EVERYONE: BotTeamEveryoneRow = {
+  orgId: 'acme',
+  ownerId: 'me',
+  teamName: 'Acme',
+  on: false,
+  readable: true,
+  peopleCount: 50,
+  leftOut: 0,
+  paused: false,
+  roles: {},
+  askAgain: [],
+  saving: false,
+  onSwitch: () => {}
+}
+
 type PersonKey = keyof typeof PEOPLE
 
 const invite = (email: string): TeamShareSuggestion => ({ kind: 'invite', key: email, email })
 
 const STAGED = {
   priya: invite('priya@stably.ai'),
-  dana: invite('dana@acme.co'),
+  dana: invite('dana@example.com'),
   sam: invite('sam@stably.ai')
 } satisfies Record<string, TeamShareSuggestion>
 
@@ -73,18 +108,20 @@ const NONE_STAGED: readonly StagedKey[] = []
 function Scene({
   people: initial,
   query: initialQuery = '',
-  staged: initialStaged = NONE_STAGED
+  staged: initialStaged = NONE_STAGED,
+  levels = false
 }: {
   people: readonly PersonKey[]
   query?: string
   staged?: readonly StagedKey[]
+  levels?: boolean
 }): React.JSX.Element {
   const [people, setPeople] = useState<TeamSharePerson[]>(initial.map((key) => PEOPLE[key]))
   const [query, setQuery] = useState(initialQuery)
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
-  const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
+  const [giveAsk, setGiveAsk] = useState<GiveAccessAsk | null>(null)
   const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
   const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
   const removal: TeammateAccessRemoval = {
@@ -106,8 +143,11 @@ function Scene({
         bot={BOT}
         hostName="Jinwoo’s MacBook Pro"
         owner={OWNER}
+        everyone={levels ? EVERYONE : null}
         people={people}
-        othersListed={people.length > 0}
+        beyondTeam={false}
+        savingLevels={NOBODY}
+        showsLevels={levels}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}
@@ -122,7 +162,10 @@ function Scene({
         onShare={async () => {
           const give = await new Promise<boolean>((resolve) => {
             setAnswer(() => resolve)
-            setGiveAsk(staged.map((entry) => entry.email))
+            setGiveAsk({
+              names: staged.map((entry) => entry.email),
+              ...(levels ? { level: 'member' } : {})
+            })
           })
           if (!give) {
             return false
@@ -132,7 +175,9 @@ function Scene({
             ...staged.map((entry): TeamSharePerson => ({
               kind: 'invite',
               key: entry.key,
-              email: entry.email
+              email: entry.email,
+              level: 'member',
+              emailed: true
             }))
           ])
           setStaged([])
@@ -148,6 +193,25 @@ function Scene({
         removal={removal}
         onResend={() => {}}
         onShareAgain={async () => false}
+        {...(levels
+          ? {
+              onSetLevel: async (person: TeamSharePerson, level: BotShareLevel) => {
+                if (level === 'admin') {
+                  const give = await new Promise<boolean>((resolve) => {
+                    setAnswer(() => resolve)
+                    setGiveAsk({ names: [teamSharePersonName(person)], level, makesAdmin: true })
+                  })
+                  if (!give) {
+                    return false
+                  }
+                }
+                setPeople((now) =>
+                  now.map((entry) => (entry.key === person.key ? { ...entry, level } : entry))
+                )
+                return true
+              }
+            }
+          : {})}
         onClose={() => {}}
         onShared={() => {}}
       />
@@ -164,11 +228,18 @@ const clickText = (text: string) => () =>
 
 function scene(
   people: readonly PersonKey[],
-  opts: { query?: string; staged?: readonly StagedKey[]; interact?: () => void } = {}
+  opts: {
+    query?: string
+    staged?: readonly StagedKey[]
+    levels?: boolean
+    interact?: () => void
+  } = {}
 ) {
   return defineFixture({
     width: 760,
-    render: () => <Scene people={people} query={opts.query} staged={opts.staged} />,
+    render: () => (
+      <Scene people={people} query={opts.query} staged={opts.staged} levels={opts.levels} />
+    ),
     interact: opts.interact
   })
 }
@@ -209,7 +280,7 @@ export const removeConfirm = scene(['alice', 'bo', 'dana'], {
 export const inviteMenu = scene(['alice', 'bo', 'dana'], {
   interact: () => {
     const trigger = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Invite actions for dana@acme.co"]'
+      'button[aria-label="Invite actions for dana@example.com"]'
     )
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   }
@@ -229,6 +300,43 @@ export const declinedMenu = scene(['alice', 'boWaiting', 'dana', 'eli'], {
     )
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   }
+})
+
+/** Their account came before the invite email went out: Resend invite and Remove. */
+export const unmailedMenu = scene(['alice', 'boUnmailed'], {
+  interact: () => {
+    const trigger = document.querySelector<HTMLButtonElement>(
+      'button[aria-label="Actions for Bo Park"]'
+    )
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  }
+})
+
+const openMenu = (label: string) => () =>
+  document
+    .querySelector(`button[aria-label="${label}"]`)
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+
+/** One list with a level and a menu for each person, and for the team. */
+export const levels = scene(['kai', 'alice', 'dana', 'eli'], { levels: true })
+
+/** Member and Admin with what each does, then Remove. */
+export const levelMenu = scene(['kai', 'alice', 'dana'], {
+  levels: true,
+  interact: openMenu('Actions for Alice Chen')
+})
+
+/** The team has the bot as Members, or not at all. */
+export const everyoneMenu = scene(['kai', 'alice'], {
+  levels: true,
+  interact: openMenu('Actions for Everyone in Acme')
+})
+
+/** Somebody new gets a Member's access, and the ask says what that still reaches. */
+export const giveMember = scene(['kai'], {
+  levels: true,
+  staged: ['priya'],
+  interact: clickText('Share')
 })
 
 /** Nobody added yet. */

@@ -2,13 +2,13 @@
 // workspace: the host window's report; another client's only when the host has no window or the window
 // has not reported that workspace. Among those, a live report outranks a reconnect refresh, then the later wins.
 
-import { KeyedChangeJournal } from '../../../shared/collections/keyed-change-journal'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import type {
   ReportedEditorFile,
   ReportedWorkspaceView,
   WindowWorkspaceView
-} from '../../../shared/workspace-layout/workspace-layout-reported-view'
+} from '#shared/workspace-layout/workspace-layout-reported-view'
 import { ClientViewReports, DEFAULT_CLIENT_VIEW_ID } from './client-view-reports'
 
 type WindowViewEntry = {
@@ -162,6 +162,11 @@ export class WorkspaceViewReports {
   /** The window id currently supplying a desktop view for `workspace`, or null. */
   windowIdFor(workspace: string): number | null {
     return this.latestByWorkspace.get(workspace)?.windowId ?? null
+  }
+
+  /** Whether `windowId` itself reported `workspace`. */
+  windowReports(windowId: number, workspace: string): boolean {
+    return this.byWindow.get(windowId)?.views.has(workspace) === true
   }
 
   /** Reported editor dirty/untitled states for one specific window's view of `workspace`. */
