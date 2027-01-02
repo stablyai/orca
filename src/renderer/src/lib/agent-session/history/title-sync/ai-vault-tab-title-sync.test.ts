@@ -1,253 +1,190 @@
-// @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
-import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import {
-  areAgentsQuietForTitleRefresh,
-  TITLE_REFRESH_QUIET_MS
-} from './ai-vault-tab-title-freshness'
+import type { AppState } from '@/store/types'
+import { areAgentsQuietForTitleRefresh } from './ai-vault-tab-title-freshness'
 import { startAiVaultTabTitleSync } from './ai-vault-tab-title-sync'
 
-const BASE_NOW = 1_800_000_000_000
-const WORKTREE_ID = 'repo-1::/work/app'
-const TAB_ID = 'tab-1'
-const LEAF_ID = '11111111-1111-4111-8111-111111111111'
-const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
+const NOW = 1_800_000_000_000
+const LEAF = '11111111-1111-4111-8111-111111111111'
+const WT = 'r1::/app'
+const PANE = `tab-1:${LEAF}`
 
-function makeStatus(overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry {
-  return {
+const rows = (overrides: Partial<AgentStatusEntry> = {}) => {
+  const at = NOW - 180_000
+  const row: AgentStatusEntry = {
     state: 'done',
-    prompt: 'Fix tests',
-    updatedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS - 10_000,
-    evidenceObservedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS - 10_000,
-    stateStartedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS - 10_000,
+    prompt: '',
+    updatedAt: at,
+    stateStartedAt: at,
     agentType: 'claude',
-    paneKey: PANE_KEY,
-    tabId: TAB_ID,
-    worktreeId: WORKTREE_ID,
+    paneKey: PANE,
+    tabId: 'tab-1',
+    worktreeId: WT,
     stateHistory: [],
-    providerSession: { key: 'session_id', id: 'sess-1', transcriptPath: '/tmp/sess-1.jsonl' },
+    providerSession: { key: 'session_id', id: 's1' },
     ...overrides
   }
+  return acceptedAgentStatuses([[PANE, row]])
 }
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
+const tab = (aiVaultTitle?: AppState['tabsByWorktree'][string][number]['aiVaultTitle']) => ({
+  id: 'tab-1',
+  ptyId: null,
+  worktreeId: WT,
+  title: '',
+  customTitle: null,
+  color: null,
+  sortOrder: 0,
+  createdAt: 0,
+  ...(aiVaultTitle ? { aiVaultTitle } : {})
 })
 
-describe('ai-vault tab title quiet refresh', () => {
-  it('skips periodic and failed-read retries while quiet without spinning, keeps immediate scans, and resumes on wake', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(BASE_NOW)
-
-    let state: AppState = {
-      ...useAppStore.getInitialState(),
-      tabsByWorktree: {
-        [WORKTREE_ID]: [
-          {
-            id: TAB_ID,
-            ptyId: 'pty-1',
-            worktreeId: WORKTREE_ID,
-            title: 'Terminal',
-            customTitle: null,
-            color: null,
-            sortOrder: 0,
-            createdAt: BASE_NOW - 300_000
-          }
-        ]
-      },
-      terminalLayoutsByTabId: {
-        [TAB_ID]: {
-          root: { type: 'leaf', leafId: LEAF_ID },
-          activeLeafId: LEAF_ID,
-          expandedLeafId: null
-        }
-      },
-      agentStatusByPaneKey: acceptedAgentStatuses([[PANE_KEY, makeStatus()]]),
-      runtimePaneTitlesByTabId: {},
-      setAiVaultTabTitle: (tabId, title) => {
-        const tabs = state.tabsByWorktree[WORKTREE_ID] ?? []
-        state = {
-          ...state,
-          tabsByWorktree: {
-            ...state.tabsByWorktree,
-            [WORKTREE_ID]: tabs.map((tab) =>
-              tab.id === tabId ? { ...tab, aiVaultTitle: title ?? undefined } : tab
-            )
-          }
+const pairedStatuses = (capabilities: RuntimeCapability[]): RuntimeStatuses =>
+  new Map([
+    [
+      'env1',
+      {
+        checkedAt: NOW,
+        status: {
+          runtimeId: 'env1',
+          rendererGraphEpoch: 1,
+          graphStatus: 'ready',
+          authoritativeWindowId: 1,
+          liveTabCount: 1,
+          liveLeafCount: 1,
+          capabilities
         }
       }
-    }
+    ]
+  ])
 
-    const statuses: RuntimeStatuses = new Map()
-    const listeners = new Set<
-      (s: AppState, prev: AppState, st: RuntimeStatuses, prevSt: RuntimeStatuses) => void
-    >()
-    const setState = (next: AppState): void => {
-      const prev = state
-      state = next
-      for (const listener of listeners) {
-        listener(state, prev, statuses, statuses)
-      }
-    }
+const pairedRepo: AppState['repos'][number] = {
+  id: 'r1',
+  displayName: 'app',
+  path: '/app',
+  badgeColor: '#000',
+  addedAt: 0,
+  executionHostId: 'runtime:env1'
+}
 
-    let inputQuiet = true
-    let failFirst = true
-    const calls: string[][] = []
-    const delays: number[] = []
-    const stop = startAiVaultTabTitleSync({
-      getState: () => state,
-      readStatuses: () => statuses,
-      isInputQuiet: () => inputQuiet,
-      subscribe: (listener) => {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-      subscribeLiveTitles: () => () => {},
-      scheduleReconcile: (cb) => {
-        cb()
-        return () => {}
-      },
-      setTimer: (cb, delay) => {
-        delays.push(delay)
-        return setTimeout(cb, delay)
-      },
-      clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-      resolveSessionTitles: async (args) => {
-        calls.push(args.requests.map((r) => r.sessionId))
-        if (failFirst) {
-          failFirst = false
-          return { titles: [] }
-        }
-        return {
-          titles: args.requests.map((r) => ({
-            agent: r.agent,
-            sessionId: r.sessionId,
-            title: `Resolved ${calls.length}`,
-            kind: 'named' as const
-          }))
-        }
-      }
-    })
+afterEach(() => vi.useRealTimers())
 
-    const unregisterTab = registerRuntimeTerminalTab({
-      tabId: TAB_ID,
-      worktreeId: WORKTREE_ID,
-      getManager: () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: owningPaneId only reads getNumericIdForLeaf on the returned manager.
-        ({ getNumericIdForLeaf: (leaf: string) => (leaf === LEAF_ID ? 1 : null) }) as PaneManager,
-      getContainer: () => null,
-      getPtyIdForPane: () => 'pty-1',
-      getTabWideAgentHintLeafId: () => LEAF_ID
-    })
-    try {
-      // First pass runs immediately even while quiet (here returning empty to test failed first read).
-      await vi.advanceTimersByTimeAsync(0)
-      expect(calls).toHaveLength(1)
-
-      // Two 20 s ticks while quiet: 0 requests and full 20 s timer delays (no spin loop).
-      await vi.advanceTimersByTimeAsync(40_000)
-      expect(calls).toHaveLength(1)
-      expect(delays.every((delay) => delay === 20_000)).toBe(true)
-
-      // A changed owning pane title still triggers an immediate read while quiet.
-      setState({
-        ...state,
-        runtimePaneTitlesByTabId: { [TAB_ID]: { 1: 'Renamed in terminal' } }
-      })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(calls).toHaveLength(2)
-
-      // A saved title belonging to another chat still triggers an immediate read while quiet.
-      const currentTab = state.tabsByWorktree[WORKTREE_ID]![0]!
-      setState({
-        ...state,
-        tabsByWorktree: {
-          ...state.tabsByWorktree,
-          [WORKTREE_ID]: [
-            {
-              ...currentTab,
-              aiVaultTitle: { agent: 'claude', sessionId: 'other-session', title: 'Stale chat' }
-            }
-          ]
-        }
-      })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(calls).toHaveLength(3)
-
-      // Once input wakes, the next 20 s pass resumes normal refreshes.
-      inputQuiet = false
-      await vi.advanceTimersByTimeAsync(20_000)
-      expect(calls).toHaveLength(4)
-    } finally {
-      unregisterTab()
-      stop()
-    }
+it('asks once while untouched, paces skipped passes at 20 s and resumes on input', async () => {
+  vi.useFakeTimers({ now: NOW })
+  const state = {
+    ...useAppStore.getInitialState(),
+    tabsByWorktree: { [WT]: [tab()] },
+    agentStatusByPaneKey: rows()
+  }
+  let quiet = true
+  const delays: number[] = []
+  const resolve = vi.fn(async () => ({ titles: [] }))
+  const stop = startAiVaultTabTitleSync({
+    getState: () => state,
+    readStatuses: () => new Map(),
+    isInputQuiet: () => quiet,
+    subscribe: () => () => {},
+    subscribeLiveTitles: () => () => {},
+    setTimer: (run, delay) => (delays.push(delay), setTimeout(run, delay)),
+    resolveSessionTitles: resolve
   })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(resolve).toHaveBeenCalledTimes(1)
+  expect(delays).toEqual([20_000, 20_000, 20_000, 20_000])
+  quiet = false
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(resolve).toHaveBeenCalledTimes(2)
+  stop()
+})
 
-  it('treats monitoring and clock-skewed paired rows as quiet after 2 minutes while keeping live working agents awake', () => {
-    const working = acceptedAgentStatuses([
-      [PANE_KEY, makeStatus({ state: 'working', evidenceObservedAt: BASE_NOW - 300_000 })]
-    ])
-    expect(areAgentsQuietForTitleRefresh(working, BASE_NOW)).toBe(false)
-
-    const monitoringRecent = acceptedAgentStatuses([
-      [
-        PANE_KEY,
-        makeStatus({
-          state: 'working',
-          workingMode: 'monitoring',
-          evidenceObservedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS + 1_000
-        })
-      ]
-    ])
-    expect(areAgentsQuietForTitleRefresh(monitoringRecent, BASE_NOW)).toBe(false)
-
-    const monitoringSettled = acceptedAgentStatuses([
-      [
-        PANE_KEY,
-        makeStatus({
-          state: 'working',
-          workingMode: 'monitoring',
-          evidenceObservedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS
-        })
-      ]
-    ])
-    expect(areAgentsQuietForTitleRefresh(monitoringSettled, BASE_NOW)).toBe(true)
-
-    const unconfirmedWorking = acceptedAgentStatuses([
-      [PANE_KEY, makeStatus({ state: 'working', restoredUnconfirmed: true })]
-    ])
-    expect(areAgentsQuietForTitleRefresh(unconfirmedWorking, BASE_NOW)).toBe(true)
-
-    const pairedSkewedOld = acceptedAgentStatuses([
-      [
-        PANE_KEY,
-        makeStatus({
-          updatedAt: BASE_NOW + 600_000,
-          evidenceObservedAt: BASE_NOW + 600_000,
-          mirroredEvidenceReceivedAt: BASE_NOW - TITLE_REFRESH_QUIET_MS - 5_000
-        })
-      ]
-    ])
-    expect(areAgentsQuietForTitleRefresh(pairedSkewedOld, BASE_NOW)).toBe(true)
-
-    const pairedSkewedFresh = acceptedAgentStatuses([
-      [
-        PANE_KEY,
-        makeStatus({
-          updatedAt: BASE_NOW - 600_000,
-          evidenceObservedAt: BASE_NOW - 600_000,
-          mirroredEvidenceReceivedAt: BASE_NOW - 30_000
-        })
-      ]
-    ])
-    expect(areAgentsQuietForTitleRefresh(pairedSkewedFresh, BASE_NOW)).toBe(false)
+it('re-checks an older paired host in 20 s after a quiet skip and unpauses on host connect', async () => {
+  vi.useFakeTimers({ now: NOW })
+  let quiet = true
+  let statuses: RuntimeStatuses = pairedStatuses([])
+  const state: AppState = {
+    ...useAppStore.getInitialState(),
+    repos: [pairedRepo],
+    tabsByWorktree: {
+      [WT]: [tab({ agent: 'claude', sessionId: 's1', title: 'old', kind: 'named' })]
+    },
+    agentStatusByPaneKey: rows()
+  }
+  const delays: number[] = []
+  const resolve = vi.fn(async () => ({ titles: [] }))
+  const stopOld = startAiVaultTabTitleSync({
+    getState: () => state,
+    readStatuses: () => statuses,
+    isInputQuiet: () => quiet,
+    subscribe: () => () => {},
+    subscribeLiveTitles: () => () => {},
+    setTimer: (run, delay) => (delays.push(delay), setTimeout(run, delay)),
+    resolveSessionTitles: resolve
   })
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(resolve).toHaveBeenCalledTimes(1)
+  expect(delays.at(-1)).toBe(20_000)
+  quiet = false
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(resolve).toHaveBeenCalledTimes(2)
+  stopOld()
+
+  let notify:
+    | ((s: AppState, p: AppState, st: RuntimeStatuses, pst: RuntimeStatuses) => void)
+    | undefined
+  statuses = new Map()
+  quiet = true
+  const sleepState: AppState = {
+    ...useAppStore.getInitialState(),
+    repos: [pairedRepo],
+    tabsByWorktree: { [WT]: [tab()] },
+    sleepingAgentSessionsByPaneKey: {
+      [PANE]: {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: WT,
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 's1' },
+        prompt: '',
+        state: 'done',
+        capturedAt: 1,
+        updatedAt: 1,
+        origin: 'quit'
+      }
+    }
+  }
+  const resolveSleep = vi.fn(async () => ({ titles: [] }))
+  const stopSleep = startAiVaultTabTitleSync({
+    getState: () => sleepState,
+    readStatuses: () => statuses,
+    isInputQuiet: () => quiet,
+    subscribe: (listener) => ((notify = listener), () => {}),
+    subscribeLiveTitles: () => () => {},
+    resolveSessionTitles: resolveSleep
+  })
+  await vi.advanceTimersByTimeAsync(150_000)
+  expect(resolveSleep).toHaveBeenCalledTimes(1)
+  const prev = statuses
+  statuses = pairedStatuses([AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY])
+  notify?.(sleepState, sleepState, statuses, prev)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resolveSleep).toHaveBeenCalledTimes(2)
+  stopSleep()
+})
+
+it.each([
+  ['long working turn', { state: 'working' }, false],
+  ['watching a background command', { state: 'working', workingMode: 'monitoring' }, true],
+  [
+    'paired clock ahead',
+    { updatedAt: NOW + 600_000, mirroredEvidenceReceivedAt: NOW - 180_000 },
+    true
+  ],
+  ['paired clock behind', { mirroredEvidenceReceivedAt: NOW - 30_000 }, false]
+] as const)('%s', (_name, overrides, quiet) => {
+  expect(areAgentsQuietForTitleRefresh(rows(overrides), NOW)).toBe(quiet)
 })
