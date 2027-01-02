@@ -12,11 +12,21 @@
 // Checks Tailwind's compiled output plus plain and listed package stylesheets.
 // Not covered: `?inline` imports, template-literal imports, `.js` files, relative node_modules paths.
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import {
+  compiledTailwindProblems,
+  createToolchain,
+  findSheetProblemsCached,
+  GIT_MAX_BUFFER,
+  isCacheEnabled,
+  openHasRestyleScopeCache,
+  rendererTreeFingerprint
+} from './has-restyle-scope-cache.mjs'
 
 const TAILWIND_ENTRY = 'src/renderer/src/assets/main.css'
 // Plain pathspec `*` also matches `/`; files main.css imports are rescanned harmlessly.
@@ -65,17 +75,8 @@ const ROOT_SHELL_ATTRIBUTES = new Set([
   'data-app-left-column'
 ])
 
-// Tailwind's own packages, resolved through the direct @tailwindcss/vite dependency.
 function loadToolchain(root) {
-  const fromVite = createRequire(
-    createRequire(path.join(root, 'package.json')).resolve('@tailwindcss/vite')
-  )
-  const nodePath = fromVite.resolve('@tailwindcss/node')
-  return {
-    tailwind: fromVite(nodePath),
-    oxide: fromVite('@tailwindcss/oxide'),
-    lightningcss: createRequire(nodePath)('lightningcss')
-  }
+  return createToolchain(root)
 }
 
 function splitSelector(selector) {
@@ -327,21 +328,42 @@ export async function compileTailwind(
 function gitPaths(root, args) {
   return execFileSync('git', ['-c', 'submodule.recurse=false', ...args], {
     cwd: root,
-    encoding: 'utf8'
+    encoding: 'utf8',
+    maxBuffer: GIT_MAX_BUFFER
   })
     .split('\0')
     .filter((file) => file && file !== TAILWIND_ENTRY && existsSync(path.join(root, file)))
 }
 
-// Package CSS that renderer TS/TSX imports or a plain stylesheet @imports; main.css compiles its own.
-function unlistedVendorImports(root) {
+function extractCssSpecifiers(source, specifiers) {
+  for (const [, quoted, unquoted] of source.replace(COMMENT, '').matchAll(CSS_IMPORT)) {
+    specifiers.add(quoted ?? unquoted)
+  }
+}
+
+function rendererCssSpecifiers(root, rendererFp, cache) {
+  const key = rendererFp ? hash('sha256', `vendor-renderer\0${rendererFp}`) : null
+  const cached = key ? cache.get(key) : undefined
+  if (cached) {
+    return cached
+  }
   const specifiers = new Set()
-  // git grep prefilters ~13k renderer files; reading each one dominated the runtime.
-  for (const file of gitPaths(root, [...GREP_CSS, ...IMPORT_SCAN])) {
-    const source = readFileSync(path.join(root, file), 'utf8').replace(COMMENT, '')
-    for (const [, quoted, unquoted] of source.matchAll(CSS_IMPORT)) {
-      specifiers.add(quoted ?? unquoted)
-    }
+  // git grep prefilters ~15k renderer files; reading each one dominated the runtime.
+  for (const file of gitPaths(root, [...GREP_CSS, ...IMPORT_SCAN.slice(0, 3)])) {
+    extractCssSpecifiers(readFileSync(path.join(root, file), 'utf8'), specifiers)
+  }
+  const list = [...specifiers]
+  if (key && rendererTreeFingerprint(root) === rendererFp) {
+    cache.set(key, list)
+  }
+  return list
+}
+
+// Package CSS that renderer TS/TSX imports or a plain stylesheet @imports; main.css compiles its own.
+function unlistedVendorImports(root, sharedPlainSources, rendererFp, cache) {
+  const specifiers = new Set(rendererCssSpecifiers(root, rendererFp, cache))
+  for (const { css } of sharedPlainSources) {
+    extractCssSpecifiers(css, specifiers)
   }
   return [...specifiers]
     .filter((specifier) => !/^(?:\.|\/|@\/)/.test(specifier) && !VENDOR_CSS.includes(specifier))
@@ -349,61 +371,72 @@ function unlistedVendorImports(root) {
 }
 
 export async function main(root = process.cwd()) {
-  const toolchain = loadToolchain(root)
-  const unlisted = unlistedVendorImports(root)
-  if (unlisted.length > 0) {
-    console.error(`Add renderer-imported stylesheets to VENDOR_CSS: ${unlisted.join(', ')}`)
-    return 1
-  }
-  const resolveVendor = createRequire(path.join(root, 'src/renderer/src/main.tsx')).resolve
-  const entry = path.join(root, TAILWIND_ENTRY)
-  const sources = [
-    {
-      name: `${TAILWIND_ENTRY} (compiled)`,
-      css: await compileTailwind(readFileSync(entry, 'utf8'), {
-        base: path.dirname(entry),
-        scanBase: path.join(root, 'src/renderer'),
-        toolchain
-      })
-    },
-    ...gitPaths(root, [...LS_FILES, ...PLAIN_CSS]).map((file) => ({
+  const toolchain = createToolchain(root)
+  const cache = openHasRestyleScopeCache(root, import.meta.filename, toolchain)
+  try {
+    const rendererFp = isCacheEnabled() ? rendererTreeFingerprint(root) : null
+    const plainSources = gitPaths(root, [...LS_FILES, ...PLAIN_CSS]).map((file) => ({
       name: file,
       css: readFileSync(path.join(root, file), 'utf8')
-    })),
-    ...VENDOR_CSS.map((specifier) => ({
+    }))
+    const sharedPlainSources = plainSources.filter(({ name }) => name.startsWith('src/shared/'))
+    const unlisted = unlistedVendorImports(root, sharedPlainSources, rendererFp, cache)
+    if (unlisted.length > 0) {
+      console.error(`Add renderer-imported stylesheets to VENDOR_CSS: ${unlisted.join(', ')}`)
+      return 1
+    }
+    const resolveVendor = createRequire(path.join(root, 'src/renderer/src/main.tsx')).resolve
+    const entry = path.join(root, TAILWIND_ENTRY)
+    const vendorSources = VENDOR_CSS.map((specifier) => ({
       name: specifier,
       css: readFileSync(resolveVendor(specifier), 'utf8')
     }))
-  ]
-  const all = sources.flatMap(({ name, css }) =>
-    findHasRestyleProblems(css, toolchain).map((selector) => `${name}: ${selector}`)
-  )
-  const stale = [...BASELINE].filter((entry) => !all.includes(entry))
-  if (stale.length > 0) {
-    console.error(`Remove stale BASELINE entries:\n- ${stale.join('\n- ')}`)
-    return 1
-  }
-  const findings = all.filter((finding) => !BASELINE.has(finding))
-  if (findings.length > 0) {
-    console.error(`Renderer restyle-scope check failed with ${findings.length} finding(s):`)
-    for (const finding of findings) {
-      console.error(`- ${finding}`)
-    }
-    console.error(
-      'Avoid (1) `:has()` followed by a combinator into a subject with no class, id or attribute ' +
-        "(#34312 — give the subject a class, e.g. [[class~='group/x']:has(…)_&]:… instead of group-has-*), " +
-        '(2) `:has()` anchored on root/app-shell containers (`:root`, `html`, `body`, `#root`, ' +
-        '`.app-layout`, `.app-shell-frame`, `[data-shell-card]`, `[data-workspace-shell-content]`, ' +
-        '`[data-app-page-column]`, `[data-app-left-column]`) or a universal subject (expose React data attributes instead), ' +
-        '(3) universal sibling combinators (`* + *`, `* ~ *`, `tag + *`, `* + tag`), which ' +
-        "register in Blink's universal sibling invalidation set and trigger sibling/BODY-subtree " +
-        'restyles on document.body insertions (scope siblings with a class or data attribute), ' +
-        'and (4) universal-subject `[attr] *` rules or unscoped `::highlight()` rules (scope under a container or class).'
+    const findProblems = (css) => findHasRestyleProblems(css, toolchain)
+    const compiledFindings = (
+      await compiledTailwindProblems({
+        root,
+        entry,
+        toolchain,
+        rendererFp,
+        cache,
+        findProblems
+      })
+    ).map((selector) => `${TAILWIND_ENTRY} (compiled): ${selector}`)
+    const sheetFindings = [...plainSources, ...vendorSources].flatMap(({ name, css }) =>
+      findSheetProblemsCached(css, findProblems, cache).map((selector) => `${name}: ${selector}`)
     )
-    return 1
+    const all = [...compiledFindings, ...sheetFindings]
+    const stale = [...BASELINE].filter((entry) => !all.includes(entry))
+    if (stale.length > 0) {
+      console.error(`Remove stale BASELINE entries:\n- ${stale.join('\n- ')}`)
+      return 1
+    }
+    const findings = all.filter((finding) => !BASELINE.has(finding))
+    if (findings.length > 0) {
+      console.error(`Renderer restyle-scope check failed with ${findings.length} finding(s):`)
+      for (const finding of findings) {
+        console.error(`- ${finding}`)
+      }
+      console.error(
+        'Avoid (1) `:has()` followed by a combinator into a subject with no class, id or attribute ' +
+          "(#34312 — give the subject a class, e.g. [[class~='group/x']:has(…)_&]:… instead of group-has-*), " +
+          '(2) `:has()` anchored on root/app-shell containers (`:root`, `html`, `body`, `#root`, ' +
+          '`.app-layout`, `.app-shell-frame`, `[data-shell-card]`, `[data-workspace-shell-content]`, ' +
+          '`[data-app-page-column]`, `[data-app-left-column]`) or a universal subject (expose React data attributes instead), ' +
+          '(3) universal sibling combinators (`* + *`, `* ~ *`, `tag + *`, `* + tag`), which ' +
+          "register in Blink's universal sibling invalidation set and trigger sibling/BODY-subtree " +
+          'restyles on document.body insertions (scope siblings with a class or data attribute), ' +
+          'and (4) universal-subject `[attr] *` rules or unscoped `::highlight()` rules (scope under a container or class).'
+      )
+      return 1
+    }
+    console.log(
+      `Renderer restyle-scope check passed (${1 + plainSources.length + vendorSources.length} stylesheets).`
+    )
+    return 0
+  } finally {
+    cache.save()
   }
-  console.log(`Renderer restyle-scope check passed (${sources.length} stylesheets).`)
-  return 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
