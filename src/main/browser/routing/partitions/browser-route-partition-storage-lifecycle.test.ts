@@ -42,12 +42,19 @@ type FakeSession = {
   webRequest: { onBeforeSendHeaders: () => void; onHeadersReceived: () => void }
 }
 
-const electronMock = vi.hoisted(() => ({
-  userData: '',
-  sessions: new Map<string, FakeSession>(),
-  beforeSetCookies: undefined as ((partition: string) => Promise<void> | void) | undefined,
-  beforeFlushStore: undefined as ((partition: string) => Promise<void> | void) | undefined
-}))
+const electronMock = vi.hoisted(
+  (): {
+    userData: string
+    sessions: Map<string, FakeSession>
+    beforeSetCookies: ((partition: string) => Promise<void> | void) | undefined
+    beforeFlushStore: ((partition: string) => Promise<void> | void) | undefined
+  } => ({
+    userData: '',
+    sessions: new Map(),
+    beforeSetCookies: undefined,
+    beforeFlushStore: undefined
+  })
+)
 vi.mock('electron', () => {
   const noop = () => {}
   const getFakeSession = (partition: string): FakeSession => {
@@ -102,6 +109,8 @@ vi.mock('electron', () => {
     private attached = false
     constructor(options?: { webPreferences?: { session?: FakeSession } }) {
       const sess = options?.webPreferences?.session ?? getFakeSession('default')
+      const isCookieRecord = (value: unknown): value is Record<string, unknown> =>
+        typeof value === 'object' && value !== null && !Array.isArray(value)
       const toStored = (entry: Record<string, unknown>) => ({
         ...entry,
         session: entry.expires === undefined
@@ -120,7 +129,9 @@ vi.mock('electron', () => {
           sendCommand: async (method: string, params?: Record<string, unknown>) => {
             if (method === 'Network.setCookies') {
               await electronMock.beforeSetCookies?.(sess.partition)
-              const list = (params?.cookies as Record<string, unknown>[] | undefined) ?? []
+              const list = Array.isArray(params?.cookies)
+                ? params.cookies.filter(isCookieRecord)
+                : []
               sess.storedCookies.push(...list.map(toStored))
               return {}
             }
