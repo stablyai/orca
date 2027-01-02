@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { formatBotRosterEntry } from '#shared/bot-roster'
 import { botNotFound } from '../requests/bot-request-policy'
-import { readPairedBotRosters, type PairedBotServers } from './paired-bot-rosters'
+import { notifyRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import {
+  pairedBotRosterCache,
+  readPairedBotRosters,
+  type PairedBotServers
+} from './paired-bot-rosters'
 
 describe('readPairedBotRosters', () => {
   it('filters invalid ids/oversized names, cleans display fields, and falls back on unsafe server names', async () => {
@@ -76,5 +81,53 @@ describe('readPairedBotRosters', () => {
     })
 
     expect(rosters).toMatchObject([{ bots: [{ agent: 'claude' }, { agent: 'my-acp' }] }])
+  })
+})
+
+describe('the address of a bot that moved away', () => {
+  const entry = (id: string, name: string) => ({
+    id,
+    name,
+    agent: 'claude',
+    paused: false,
+    specialty: null,
+    linked: []
+  })
+  const serving = (name: string, bots: unknown[]): PairedBotServers => ({
+    listOrchestrationWorkerServers: async () => [{ environmentId: 'env-1', name }],
+    callOrchestrationWorkerServer: async () => ({ bots })
+  })
+  const moved = [{ id: 'bot-1', name: 'Wren', label: 'Mac mini' }]
+  const told = (paired: Parameters<typeof botNotFound>[2]) =>
+    botNotFound('Wren', [], paired, moved).message
+
+  // By its old name, the mail would reach the other Wren.
+  it('finds it by id, under the name and on the computer it has now', async () => {
+    const servers = serving('Studio', [entry('bot-2', 'Wren'), entry('bot-1', 'Falcon')])
+    const cache = pairedBotRosterCache(servers)
+    cache.remember(await readPairedBotRosters(servers), { complete: true })
+    expect(told(cache.lastRead())).toBe(
+      'Wren moved to Studio and is called Falcon there: use --on Studio --to bot:bot-1.'
+    )
+  })
+
+  it('offers no address on a computer that was unpaired, also while its bots were being read', async () => {
+    const servers = serving('Mac mini', [entry('bot-1', 'Wren')])
+    const cache = pairedBotRosterCache(servers)
+    cache.remember(await readPairedBotRosters(servers), { complete: true })
+    expect(told(cache.lastRead())).toContain("--on 'Mac mini' --to bot:bot-1")
+    notifyRuntimeEnvironmentRemoved('env-1')
+    expect(told(cache.lastRead())).not.toContain('--on')
+
+    const answer = Promise.withResolvers<unknown>()
+    const slow = pairedBotRosterCache({
+      ...servers,
+      callOrchestrationWorkerServer: () => answer.promise
+    })
+    await slow.read(new Set(['env-1']))
+    notifyRuntimeEnvironmentRemoved('env-1')
+    answer.resolve({ bots: [entry('bot-1', 'Wren')] })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(slow.lastRead()).toEqual([])
   })
 })

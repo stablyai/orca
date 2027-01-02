@@ -69,6 +69,36 @@ export function hasCompletedCodexSessionBackfillMarker(
   return baselineForRoot(readMarkerRecord(markerPath), systemSessionsRoot)?.hasBaseline === true
 }
 
+type ScanPosition = Pick<
+  CodexSessionBackfillMarkerRecord,
+  'scanFrom' | 'scanCheckpoint' | 'scanCursor' | 'scanCursorFrom'
+>
+
+/** Where the next walk starts after this one. */
+function nextScanPosition(
+  current: CodexSessionBackfillMarkerRecord | null,
+  walk: {
+    progress: CodexSessionBackfillScanProgress
+    resumed: boolean
+    scanFrom?: CodexSessionBackfillDate
+  }
+): ScanPosition {
+  const { cursor, recentDates, truncated } = walk.progress
+  const recentDate = recentDates.at(-1)
+  if (truncated) {
+    return {
+      scanFrom: current?.scanFrom,
+      scanCheckpoint: current?.scanCheckpoint ?? recentDate,
+      scanCursor: cursor,
+      scanCursorFrom: walk.scanFrom
+    }
+  }
+  return {
+    scanFrom: walk.resumed ? current?.scanCheckpoint : (recentDate ?? current?.scanFrom),
+    scanCursor: cursor
+  }
+}
+
 export async function writeCodexSessionBackfillMarker(
   markerPath: string,
   systemSessionsRoot: string,
@@ -89,54 +119,39 @@ export async function writeCodexSessionBackfillMarker(
   const snapshotGeneration = markerInvalidationGeneration
   const record = await readBackgroundMarker(markerPath)
   const current = record && matchesTargetRoot(record, systemSessionsRoot) ? record : null
-  const fullCoverage = options.coverage === 'full' || current?.hasBaseline === true
   // A racing launch can write behind the walk; preserve its pending dates.
   const generationCurrent = expectedGeneration === snapshotGeneration
   // Failed launch persistence can remove the marker to force a full replay.
   if (!generationCurrent && !current) {
     return false
   }
-  const replayFullScan =
-    generationCurrent && options.coverage === 'full' && current?.fullScanReplayRequired === true
-  const clearCovered =
-    generationCurrent && !options.progress.truncated && options.retainPendingScanDates !== true
+  const walkedFullHistory = generationCurrent && options.coverage === 'full'
+  const reachedEnd = generationCurrent && !options.progress.truncated
+  const replayFullScan = walkedFullHistory && current?.fullScanReplayRequired === true
+  const clearCovered = reachedEnd && options.retainPendingScanDates !== true
   const currentPendingScanDates = current?.pendingScanDates ?? []
   const coveredScanDates =
     options.coverage === 'full' ? currentPendingScanDates : options.coveredScanDates
   const pendingScanDates = clearCovered
     ? subtractCodexSessionBackfillDates(currentPendingScanDates, coveredScanDates)
     : mergeCodexSessionBackfillDates(currentPendingScanDates, options.coveredScanDates)
+  const scanPosition = generationCurrent ? nextScanPosition(current, options) : current
   const payload = {
     ...current?.raw,
     version: CODEX_SESSION_BACKFILL_MARKER_VERSION,
     systemSessionsRoot,
     // Records the retained full-history baseline, including after a bounded pass.
-    coverage: fullCoverage ? 'full' : 'bounded',
+    coverage: options.coverage === 'full' || current?.hasBaseline === true ? 'full' : 'bounded',
     completedAt: Date.now(),
     launchActive: !clearCovered || options.resumed || replayFullScan,
-    scanFrom:
-      generationCurrent && !options.progress.truncated
-        ? options.resumed
-          ? current?.scanCheckpoint
-          : (options.progress.recentDates.at(-1) ?? current?.scanFrom)
-        : current?.scanFrom,
-    scanCheckpoint: generationCurrent
-      ? options.progress.truncated
-        ? (current?.scanCheckpoint ?? options.progress.recentDates.at(-1))
-        : undefined
-      : current?.scanCheckpoint,
-    scanCursor: generationCurrent ? options.progress.cursor : current?.scanCursor,
-    scanCursorFrom: generationCurrent
-      ? options.progress.truncated
-        ? options.scanFrom
-        : undefined
-      : current?.scanCursorFrom,
-    fullScanReplayRequired:
-      generationCurrent && options.coverage === 'full' ? false : current?.fullScanReplayRequired,
+    scanFrom: scanPosition?.scanFrom,
+    scanCheckpoint: scanPosition?.scanCheckpoint,
+    scanCursor: scanPosition?.scanCursor,
+    scanCursorFrom: scanPosition?.scanCursorFrom,
+    fullScanReplayRequired: walkedFullHistory ? false : current?.fullScanReplayRequired,
     // Only a walk over all dates that reached the end visits every `.jsonl.zst` legacy walks skipped.
     compressedRolloutWalkOwed:
-      current?.compressedRolloutWalkOwed === true &&
-      !(generationCurrent && !options.progress.truncated && !options.scanFrom),
+      current?.compressedRolloutWalkOwed === true && !(reachedEnd && !options.scanFrom),
     // Empty bounded scans must not erase the count from the full-history baseline.
     baselineScannedFiles:
       options.coverage === 'full' ? summary.scannedFiles : current?.baselineScannedFiles,
@@ -144,8 +159,7 @@ export async function writeCodexSessionBackfillMarker(
     // Clear full-scan demand only if no launch overtook the full walk.
     ...describePendingScanDates(
       pendingScanDates,
-      current?.needsFullScan === true &&
-        !(generationCurrent && options.coverage === 'full' && !replayFullScan)
+      current?.needsFullScan === true && !(walkedFullHistory && !replayFullScan)
     )
   }
   return publishSessionMarker(

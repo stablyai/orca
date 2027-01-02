@@ -22,7 +22,7 @@ import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
-  botNotFound,
+  botNotHere,
   botRequestRefusal,
   isBotRequestPurpose
 } from '../../../../../bots/requests/bot-request-policy'
@@ -152,7 +152,7 @@ async function admitBotRequestMail(
           fromWorker: acting.worker !== undefined,
           inGroup
         })
-      : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
+      : botNotHere(receiving.bot.name, runtime.parts.bots.records)
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
     }

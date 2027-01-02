@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { create } from 'zustand'
 import { translate } from '@/i18n/i18n'
-import { openPluginsSettings } from '@/components/settings/navigation/open-plugins-settings'
+import { openPluginsSettings } from '@/lib/settings/open-plugins-settings'
 
 export const useRequiredPluginFailures = create<{ pluginKeys: readonly string[] }>(() => ({
   pluginKeys: []
