@@ -1144,6 +1144,7 @@
       "weeklyHasReset": "{{agent}}: limite semanal redefinido",
       "weeklyModelHasReset": "{{agent}}: limite semanal do modelo redefinido",
       "creditsHasReset": "{{agent}}: limite de uso extra redefinido",
+      "canContinueNow": "{{agent}} já pode continuar",
       "limitHasReset": "{{agent}}: limite redefinido",
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",

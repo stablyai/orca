@@ -38,7 +38,7 @@ export async function probeTrackedUpstreamSnapshot(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions = {},
-  reviewBranchName?: string,
+  reviewSourceOnly = false,
   route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions)
 ): Promise<TrackedUpstreamSnapshotProbeResult> {
   let routeChanged = false
@@ -73,18 +73,12 @@ export async function probeTrackedUpstreamSnapshot(
     observeGitRuntime,
     ...(process.platform === 'win32' ? { canStart: () => !routeChanged } : {})
   }
-  let { probeFailed, rawUpstreamsByBranchName } = await probeRawTrackedUpstreamBranches(
-    repoPath,
-    connectionId,
-    gitOptions
-  )
+  let probeFailed = false
+  let rawUpstreamsByBranchName: Map<string, string> | undefined
   let reviewSourceResolver: GitReviewBranchSourceResolver | undefined
-  if (reviewBranchName && !probeFailed && !routeChanged) {
+  if (reviewSourceOnly) {
+    requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
     try {
-      requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
-      if (!rawUpstreamsByBranchName.has(reviewBranchName)) {
-        rawUpstreamsByBranchName.set(reviewBranchName, '')
-      }
       reviewSourceResolver = await withRepositoryGitCause(
         repoPath,
         localGitOptions,
@@ -100,6 +94,10 @@ export async function probeTrackedUpstreamSnapshot(
     } catch {
       probeFailed = true
     }
+  } else {
+    const probed = await probeRawTrackedUpstreamBranches(repoPath, connectionId, gitOptions)
+    probeFailed = probed.probeFailed
+    rawUpstreamsByBranchName = probed.rawUpstreamsByBranchName
   }
   const endingConfig = routeIsCurrent()
     ? await readTrackedUpstreamConfigSignature(repoPath, route)
@@ -116,7 +114,7 @@ export async function probeTrackedUpstreamSnapshot(
     probeFailed,
     ...(signedConfig ? { gitConfigSignature: signedConfig.signature } : {}),
     upstreamsByBranchName: EMPTY_UPSTREAMS_MAP,
-    rawUpstreamsByBranchName,
+    ...(rawUpstreamsByBranchName ? { rawUpstreamsByBranchName } : {}),
     ...(reviewSourceResolver ? { reviewSourceResolver } : {})
   }
 }
