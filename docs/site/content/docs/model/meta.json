@@ -9,6 +9,7 @@
     "tabs-panes-splits",
     "agents-sessions",
     "session-restore",
-    "quick-open"
+    "quick-open",
+    "workspace-board"
   ]
 }
