@@ -41,11 +41,12 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   assertTeamAllowsCloudVoice()
   const edit = beginOpenAiCompatibleSpeechProviderEdit(input.apiKey.trim() !== '')
   try {
-    await edit.ready
+    const snapshot = await edit.ready
     const available = await liveElectronSyncEncryptionAvailable()
     const { provider, requireSealed } = await resolveOpenAiCompatibleSpeechProviderForSave(
       input,
-      available
+      available,
+      snapshot
     )
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
     await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)

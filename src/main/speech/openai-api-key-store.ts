@@ -10,7 +10,6 @@ import {
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
-import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import {
   classifyUnenvelopedCredential,
   type SecretAtRestProtection
@@ -39,13 +38,9 @@ export function beginOpenAiSpeechApiKeyEdit(): CredentialFileEdit {
   return openAiKeyEdits.begin(true)
 }
 
-async function readLegacyJsonStoredOpenAiKey(): Promise<StoredOpenAiKey | null> {
-  const keyPath = getOpenAiKeyPath()
-  if (!(await credentialFileExists(keyPath))) {
-    return null
-  }
+function parseLegacyJsonStoredOpenAiKey(raw: Buffer): StoredOpenAiKey | null {
   try {
-    const parsed: Partial<StoredOpenAiKey> = JSON.parse(await readFile(keyPath, 'utf8'))
+    const parsed: Partial<StoredOpenAiKey> = JSON.parse(raw.toString('utf8'))
     if (typeof parsed.encryptedKeyBase64 !== 'string' || parsed.encryptedKeyBase64 === '') {
       return null
     }
@@ -78,11 +73,16 @@ export async function canReadOpenAiSpeechApiKey(): Promise<boolean> {
 /** Stored protection, or null when no key exists. */
 export async function getOpenAiSpeechApiKeyProtection(): Promise<SecretAtRestProtection | null> {
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
-    // The legacy JSON wrapper only ever held base64 ciphertext, so it is sealed by shape.
-    if (await readLegacyJsonStoredOpenAiKey()) {
-      return 'sealed'
+    try {
+      const raw = await readFile(getOpenAiKeyPath())
+      // The legacy JSON wrapper only ever held base64 ciphertext, so it is sealed by shape.
+      if (parseLegacyJsonStoredOpenAiKey(raw)) {
+        return 'sealed'
+      }
+      return raw.length === 0 ? null : classifyUnenvelopedCredential(raw)
+    } catch {
+      return null
     }
-    return readCredentialFileProtection(getOpenAiKeyPath())
   })
 }
 
@@ -121,7 +121,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
       }
       cachedOpenAiSpeechApiKey = null
       const available = await liveElectronSyncEncryptionAvailable()
-      const legacyJson = await readLegacyJsonStoredOpenAiKey()
+      const legacyJson = parseLegacyJsonStoredOpenAiKey(raw)
       const value = legacyJson
         ? await unsealElectronSyncSecret(Buffer.from(legacyJson.encryptedKeyBase64, 'base64'))
         : (available ?? getSecretStore().isEncryptionAvailable())

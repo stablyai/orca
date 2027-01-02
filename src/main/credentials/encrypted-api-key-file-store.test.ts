@@ -20,14 +20,29 @@ vi.mock('node:os', async (importOriginal) => {
   }
 })
 
-const fsFailure = vi.hoisted((): { readFile?: Error; rename?: Error } => ({}))
+const fsFailure = vi.hoisted(
+  (): {
+    readFile?: Error
+    rename?: Error
+    onReadFile?: (path: string) => void
+    afterReadFile?: (path: string) => void
+  } => ({})
+)
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
-    readFile: (...args: Parameters<typeof actual.readFile>) =>
-      fsFailure.readFile ? Promise.reject(fsFailure.readFile) : actual.readFile(...args),
+    readFile: async (...args: Parameters<typeof actual.readFile>) => {
+      const path = String(args[0])
+      fsFailure.onReadFile?.(path)
+      if (fsFailure.readFile) {
+        throw fsFailure.readFile
+      }
+      const data = await actual.readFile(...args)
+      fsFailure.afterReadFile?.(path)
+      return data
+    },
     rename: (...args: Parameters<typeof actual.rename>) =>
       fsFailure.rename ? Promise.reject(fsFailure.rename) : actual.rename(...args)
   }
@@ -71,6 +86,8 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     vi.restoreAllMocks()
     delete fsFailure.readFile
     delete fsFailure.rename
+    delete fsFailure.onReadFile
+    delete fsFailure.afterReadFile
     rmSync(homeState.dir, { recursive: true, force: true })
   })
 
@@ -545,6 +562,8 @@ describe('saved speech keys: last action wins', () => {
     vi.restoreAllMocks()
     delete fsFailure.readFile
     delete fsFailure.rename
+    delete fsFailure.onReadFile
+    delete fsFailure.afterReadFile
     rmSync(homeState.dir, { recursive: true, force: true })
   })
 
@@ -754,4 +773,104 @@ describe('saved speech keys: last action wins', () => {
       expect(await h.readKey()).toBe('made-up-key-repaired-2')
     }
   )
+
+  it.each<StoreKind>(['openai', 'openai-compatible'])(
+    '%s: external change between staging and rename is refused by the final check',
+    async (kind) => {
+      const process1 = await createHarness(kind)
+      await process1.saveDirect('made-up-key-p2')
+      const bytesP2 = readFileSync(process1.path())
+      await process1.saveDirect('made-up-key-0')
+
+      const saveP1 = process1.save('made-up-key-p1')
+      await process1.waitForRequests(1)
+
+      fsFailure.afterReadFile = (filePath) => {
+        if (filePath === process1.path()) {
+          delete fsFailure.afterReadFile
+          writeFileSync(process1.path(), bytesP2)
+        }
+      }
+      process1.held[0].resolve(new Response(null, { status: 400 }))
+      await expect(saveP1).rejects.toThrow(CHANGED)
+      expect(readFileSync(process1.path())).toEqual(bytesP2)
+      expect(await process1.readKey()).toBe('made-up-key-p2')
+    }
+  )
+
+  it('non-speech encrypted stores save and clear without reading the file', async () => {
+    const store = createStoreInstance()
+    let reads = 0
+    fsFailure.onReadFile = (filePath) => {
+      if (filePath === store.envelopeFile().path) {
+        reads += 1
+      }
+    }
+    await store.save('made-up-deepseek-1')
+    fsFailure.readFile = Object.assign(new Error('denied'), { code: 'EACCES' })
+    await store.save('made-up-deepseek-2')
+    await store.clear()
+    delete fsFailure.readFile
+    expect(reads).toBe(0)
+    expect(await store.read()).toBeNull()
+  })
+
+  it('openai: cached read binds to the bytes it read even if legacy JSON appears mid-read', async () => {
+    const h = await createHarness('openai')
+    await h.saveDirect('made-up-key-x')
+    const rawX = readFileSync(h.path())
+    const legacyY = JSON.stringify({
+      encryptedKeyBase64: Buffer.from('sealed:made-up-key-y', 'utf8').toString('base64')
+    })
+
+    // Cold cache via a second module copy; overwrite disk with legacy JSON while availability resolves.
+    const process2 = await createHarness('openai')
+    const secretStoreMod = await import('#shared/secure-storage/secret-store')
+    let swapped = false
+    secretStoreMod.setSecretStore({
+      ...makeSecretStore(),
+      refreshStatus: async () => {
+        if (!swapped) {
+          swapped = true
+          writeFileSync(h.path(), legacyY, 'utf8')
+        }
+        return { encryptionAvailable: true, electronSyncAvailable: true }
+      }
+    })
+    expect(await process2.readKey()).toBe('made-up-key-x')
+
+    // Restoring X must still return X from cache (never Y), while Y on disk returns Y.
+    writeFileSync(h.path(), rawX)
+    expect(await process2.readKey()).toBe('made-up-key-x')
+    writeFileSync(h.path(), legacyY, 'utf8')
+    expect(await process2.readKey()).toBe('made-up-key-y')
+  })
+
+  it('openai-compatible: blank-key save resolves the kept key from its captured snapshot bytes', async () => {
+    const h = await createHarness('openai-compatible')
+    await h.saveDirect('made-up-key-y')
+    const bytesY = readFileSync(h.path())
+    await h.saveDirect('made-up-key-x')
+    const bytesX = readFileSync(h.path())
+
+    const secretStoreMod = await import('#shared/secure-storage/secret-store')
+    let swapped = false
+    secretStoreMod.setSecretStore({
+      ...makeSecretStore(),
+      refreshStatus: async () => {
+        if (!swapped) {
+          swapped = true
+          writeFileSync(h.path(), bytesY)
+        }
+        return { encryptionAvailable: true, electronSyncAvailable: true }
+      }
+    })
+
+    const blankSave = h.save('', 'model-two')
+    await h.waitForRequests(1)
+    writeFileSync(h.path(), bytesX)
+    h.held[0].resolve(new Response(null, { status: 400 }))
+    await blankSave
+    expect(await h.readKey()).toBe('made-up-key-x')
+  })
 })

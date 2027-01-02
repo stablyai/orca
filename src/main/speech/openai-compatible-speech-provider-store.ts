@@ -3,7 +3,10 @@ import { isSecretUnavailableError } from '../credentials/protected-secret-async-
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { CredentialFileEdit } from '../credentials/credential-file-edits'
+import type {
+  CredentialFileEdit,
+  CredentialFileSnapshot
+} from '../credentials/credential-file-edits'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
@@ -17,7 +20,8 @@ const store = createEncryptedApiKeyFileStore({
   fileName: 'openai-compatible-speech-provider.enc',
   envelopePrefix: 'orca-openai-compatible-speech:v1:',
   providerLabel: 'OpenAI-compatible speech provider',
-  logScope: 'speech'
+  logScope: 'speech',
+  trackEdits: true
 })
 
 export const beginOpenAiCompatibleSpeechProviderEdit = store.beginEdit
@@ -84,7 +88,8 @@ export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiC
 /** A blank key keeps the saved one only while the base URL reaches the same endpoint. */
 export async function resolveOpenAiCompatibleSpeechProviderForSave(
   input: OpenAiCompatibleSpeechProvider,
-  liveAvailable?: boolean
+  liveAvailable?: boolean,
+  snapshot?: CredentialFileSnapshot
 ): Promise<{ provider: OpenAiCompatibleSpeechProvider; requireSealed: boolean }> {
   const baseUrl = input.baseUrl.trim()
   const model = input.model.trim()
@@ -96,7 +101,7 @@ export async function resolveOpenAiCompatibleSpeechProviderForSave(
   if (typedKey) {
     return { provider: { baseUrl, model, apiKey: typedKey }, requireSealed: false }
   }
-  const kept = await savedKeyFor(baseUrl, liveAvailable)
+  const kept = await savedKeyFor(baseUrl, liveAvailable, snapshot)
   return {
     provider: { baseUrl, model, apiKey: kept.apiKey },
     requireSealed: kept.requireSealed
@@ -112,11 +117,12 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
 
 async function savedKeyFor(
   baseUrl: string,
-  liveAvailable?: boolean
+  liveAvailable?: boolean,
+  snapshot?: CredentialFileSnapshot
 ): Promise<{ apiKey: string; requireSealed: boolean }> {
   const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
   try {
-    const entry = await store.readForUpdate(available)
+    const entry = await store.readForUpdate(available, snapshot)
     if (entry === null) {
       return { apiKey: '', requireSealed: false }
     }

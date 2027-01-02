@@ -1,24 +1,23 @@
 import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { CREDENTIAL_CHANGED_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 
-const CREDENTIAL_CHANGED_ERROR = 'This changed since you looked, so nothing was saved.'
-
-type Snapshot = Buffer | 'absent' | 'unreadable'
-type ActiveEdit = { replacesKey: boolean; expected?: Snapshot }
+export type CredentialFileSnapshot = Buffer | 'absent' | 'unreadable'
+type ActiveEdit = { replacesKey: boolean; expected?: CredentialFileSnapshot }
 type StageOptions = { durable?: boolean; createDirectory?: boolean }
 
 export type CredentialFileEdit = {
-  ready: Promise<void>
+  ready: Promise<CredentialFileSnapshot>
   publish: (bytes: Buffer, options?: StageOptions) => Promise<void>
   end: () => void
 }
 
-async function readSnapshot(path: string): Promise<Snapshot> {
+async function readSnapshot(path: string): Promise<CredentialFileSnapshot> {
   return readFile(path).catch((error) => (isDefinitiveAbsence(error) ? 'absent' : 'unreadable'))
 }
 
-const sameSnapshot = (a: Snapshot | undefined, b: Snapshot): boolean =>
+const sameSnapshot = (a: CredentialFileSnapshot | undefined, b: CredentialFileSnapshot): boolean =>
   a !== undefined && (Buffer.isBuffer(a) && Buffer.isBuffer(b) ? a.equals(b) : a === b)
 
 export function createCredentialFileEdits(getPath: () => string, getQueueKey = getPath) {
@@ -51,6 +50,7 @@ export function createCredentialFileEdits(getPath: () => string, getQueueKey = g
         if (entry.expected === undefined && active.includes(entry)) {
           entry.expected = await readSnapshot(path)
         }
+        return entry.expected ?? 'unreadable'
       })
       const canPublish = async () =>
         active.includes(entry) && sameSnapshot(entry.expected, await readSnapshot(path))
