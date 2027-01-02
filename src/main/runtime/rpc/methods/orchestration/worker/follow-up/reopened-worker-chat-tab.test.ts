@@ -116,9 +116,8 @@ function tabRowsOf(sessionId: string) {
 
 function allowAgent(rig: AuthorityRig) {
   vi.spyOn(rig.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
-    supported: true,
-    agent: 'claude'
-  } as never)
+    supported: true
+  })
   vi.spyOn(rig.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockImplementation(
     () => {}
   )
@@ -148,19 +147,21 @@ function installWorkingAgent(rig: AuthorityRig) {
       handle: claudeProviderHandle(`provider-${identity.sessionId}`, null),
       origin: 'resumed' as const,
       mintedAtFence: fence,
-      observedAt: Date.now()
+      observedAt: 1_700_000_000_000
     }
   }))
   vi.spyOn(adapter, 'open').mockImplementation(async () => ({ reportedOptions: { model: '' } }))
   vi.spyOn(adapter, 'dispatch').mockImplementation(
-    standInDispatch((async (input: { body: { blocks: { text?: string }[] } }) => {
-      const text = input.body.blocks.map((block) => block.text ?? '').join('')
+    standInDispatch(async (input) => {
+      const text = input.body.blocks
+        .map((block) => (block.type === 'text' ? block.text : ''))
+        .join('')
       dispatched.push(text)
       return {
         state: 'accepted',
-        providerIdentity: { provider: 'claude', messageUuid: randomUUID() }
+        providerIdentity: { provider: 'claude', sessionId: input.sessionId, uuid: randomUUID() }
       }
-    }) as never) as never
+    })
   )
   return dispatched
 }
@@ -273,30 +274,39 @@ async function seedReleasedChatWorker() {
   const bindCatalog = (targetRig: AuthorityRig, targetDb: OrchestrationDb) => {
     targetRig.runtime.parts.crew.setOrchestrationDb(targetDb)
     targetRig.runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set()
-    const wt = {
-      id: worktreeId,
-      repoId: 'repo-1',
+    const git = {
       path: wtPath,
       head: 'abc123',
       branch: 'refs/heads/wt-1',
       isBare: false,
-      isMainWorktree: false,
+      isMainWorktree: false
+    }
+    const wt = {
+      ...git,
+      git,
+      id: worktreeId,
+      repoId: 'repo-1',
+      parentWorktreeId: null,
+      childWorktreeIds: [],
+      lineage: null,
       displayName: 'wt-1',
       comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
       isUnread: false,
       isPinned: false,
       sortOrder: 0,
-      lastActivityAt: Date.now()
+      lastActivityAt: 0
     }
     vi.spyOn(targetRig.runtime.parts.catalog.worktreeCatalog, 'forHost').mockImplementation((id) =>
-      id === worktreeId ? (wt as never) : null
+      id === worktreeId ? wt : null
     )
     vi.spyOn(targetRig.runtime.parts.catalog.worktreeCatalog, 'fromId').mockImplementation((id) =>
-      id === worktreeId ? (wt as never) : null
+      id === worktreeId ? wt : null
     )
-    vi.spyOn(targetRig.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
-      wt as never
-    )
+    vi.spyOn(targetRig.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(wt)
   }
 
   bindCatalog(rig, db)
@@ -346,27 +356,25 @@ async function seedReleasedChatWorker() {
     result: 'done'
   })
 
-  const released = (await callRpc(rig, 'orchestration.workerRelease', {
+  const released = await callRpc(rig, 'orchestration.workerRelease', {
     dispatch: dispatch.id
-  })) as { state: string }
+  })
   await chatTabCommandsSettled()
-  expect(released.state).toBe('released')
+  expect(released).toMatchObject({ state: 'released' })
   expect(await tabRowsOf(workerSessionId)).toHaveLength(0)
   allowAgent(rig)
 
   const latestDispatchId = (targetDb: OrchestrationDb) =>
-    (
+    String(
       targetDb.db
         .prepare('SELECT dispatch_id FROM worker_dispatches ORDER BY rowid DESC LIMIT 1')
-        .get() as { dispatch_id: string }
-    ).dispatch_id
+        .get()?.dispatch_id
+    )
 
   const waitSettled = (targetDb: OrchestrationDb, expectedCount: number) =>
     vi.waitFor(
       () => {
-        const rows = targetDb.db
-          .prepare('SELECT state FROM worker_dispatches ORDER BY rowid')
-          .all() as { state: string }[]
+        const rows = targetDb.db.prepare('SELECT state FROM worker_dispatches ORDER BY rowid').all()
         expect(rows.length).toBeGreaterThanOrEqual(expectedCount)
         expect(rows.at(-1)!.state).not.toBe('starting')
       },
@@ -443,6 +451,7 @@ async function crashReload(rig: AuthorityRig, unblock: () => void): Promise<Auth
 }
 
 describe('reopening a closed chat worker waits for task handover', () => {
+  // Three starts against the real chat store and host, which a loaded CI machine runs slowly.
   it('leaves no tab on failed sends and unread-mail retries, then delivers task and mail once', async () => {
     const s = await seedReleasedChatWorker()
     rmSync(s.wtPath, { recursive: true })
@@ -456,7 +465,7 @@ describe('reopening a closed chat worker waits for task handover', () => {
         orcaSessionId: s.botSessionId,
         workspaceId: s.botWorkspaceId
       }
-    } as never
+    }
 
     const sent = await watchVisible(s.rig, s.workerSessionId, async () => {
       const receipt = await callRpc(
@@ -513,7 +522,7 @@ describe('reopening a closed chat worker waits for task handover', () => {
           () => {
             const rows = s.db.db
               .prepare('SELECT dispatch_id, stage FROM worker_dispatches ORDER BY rowid')
-              .all() as { dispatch_id: string; stage: string }[]
+              .all()
             expect(rows.length).toBe(2)
             expect(rows[1]!.stage).toBe('dispatch_input')
             if (when === 'accepted') {
