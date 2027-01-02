@@ -7,6 +7,7 @@ import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Worktree } from '#shared/worktree/types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { relayedWslDistroOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { i18n } from '@/i18n/i18n'
 
 /** Question title, the computer's badge for remote workspaces, then the one consequence line. */
@@ -31,10 +32,12 @@ export function DeleteWorktreeDialogHeading({
 }): React.JSX.Element {
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const hostId = worktree?.hostId
-  const isWsl = useMemo(
+  const isPairedWsl = useMemo(
     () => selectWslHostDistro({ runtimeEnvironments }, hostId) !== null,
     [runtimeEnvironments, hostId]
   )
+  // A relayed host's id names its distro before its machine lists it.
+  const isWsl = isPairedWsl || relayedWslDistroOf(hostId) !== null
   const host = parseExecutionHostId(hostId)
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
