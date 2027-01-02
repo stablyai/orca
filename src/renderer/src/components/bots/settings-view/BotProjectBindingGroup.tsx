@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { BotProjectMark } from '../workspaces/BotProjectPicker'
+import { botHostProject, BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsControlsOffContext, SettingsInsetRow } from './BotSettingsRows'
 import { useBotHostProjectCatalog } from './use-bot-host-project-catalog'
 import { useSharedBotProjects } from './use-shared-bot-projects'
@@ -67,9 +67,12 @@ export function BotProjectBindingGroup({
     : null
   const ready = (shared?.state ?? catalog.status) === 'ready'
   // Until the host has answered once, show the name the store already has for the binding.
+  const stored = !ready && storeProjects.find((entry) => entry.id === boundProjectId)
   const missingProjectLabel = ready
     ? t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
-    : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ?? boundProjectId)
+    : stored
+      ? botHostProject(stored, getReposById(repos), bot.hostId).displayName
+      : boundProjectId
   // Not while loading: the controls would flash dimmed each time the page opens.
   const disabled = controlsOff || (shared === null && catalog.status === 'unavailable')
   const selectableProjects = useMemo(
@@ -183,7 +186,7 @@ export function BotProjectBindingGroup({
               {selectableProjects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
-                    <BotProjectMark project={project} />
+                    <BotProjectMark hostId={bot.hostId} project={project} />
                     <span className="truncate">{project.displayName}</span>
                   </span>
                 </SelectItem>
