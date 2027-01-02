@@ -49,7 +49,6 @@ import {
   resolveClaudeStructuredInvocation,
   type ClaudeStructuredLaunchPartDeps
 } from '../structured/launch/claude-structured-launch-resolution'
-import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
   claudeChildHomePath,
   resolveClaudeChildEnvSources,
@@ -190,11 +189,17 @@ export function createClaudeModelCatalogProbe(
       ),
       ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
     ]
-    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
-      ...buildClaudeModelListArgs(strictMcp, userArgs),
-      ...(cwd ? ['--setting-sources', settingScopes.join(',')] : []),
-      ...userArgs
-    ]
+    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => {
+      const base = buildClaudeModelListArgs(strictMcp, userArgs)
+      const hasSources = base.some(
+        (arg) => arg === '--setting-sources' || arg.startsWith('--setting-sources=')
+      )
+      return [
+        ...base,
+        ...(hasSources ? [] : ['--setting-sources', settingScopes.join(',')]),
+        ...userArgs
+      ]
+    }
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
@@ -203,14 +208,15 @@ export function createClaudeModelCatalogProbe(
     )
     assertStructuredAgentResolutionCurrent(operation)
     // A command line that may name files relative to the chat's folder runs there, reading only
-    // user settings so the project's settings never narrow the account's list.
+    // user settings so the project's settings never narrow the account's list; so does one
+    // without a folder, which runs wherever Orca was started.
     const listIn = catalogListingDirectory(
       command,
       [...prefixArgs, ...userArgs],
       cwd,
       launchDirectory
     )
-    const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
+    const settingSources = ['user'] as const
     const args = argsFor(true, settingSources)
     const settings: (Record<string, unknown> | null)[] = []
     let file: string | null = null
@@ -347,11 +353,6 @@ export function createClaudeModelCatalogProbe(
         if (outcome instanceof AgentModelCatalogProbeError) {
           if (outcome.executableMissing) {
             throw new AgentModelCatalogUnavailableError({ reason: 'cliMissing' })
-          }
-          if (deferred) {
-            signal?.throwIfAborted()
-            holdListingWithoutOwnLogin(deferred.launch)
-            throw deferred.error
           }
           throw outcome
         }

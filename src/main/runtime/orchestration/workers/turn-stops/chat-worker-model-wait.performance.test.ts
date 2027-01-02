@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -54,7 +54,9 @@ it('does not look up Dispatch ownership for each streaming tool commit', async (
     ])
   const watch = new ChatWorkerModelWait(
     { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
-    journal
+    journal,
+    undefined,
+    Date.now
   )
   watch.observe(SESSION, 'working')
   const ownershipReads = vi.spyOn(db.dispatchLookup, 'getActiveDispatchForTerminal')
@@ -107,7 +109,9 @@ it.each(['stopping', 'stop_unknown'])('parks a quiet tool while its owner is %s'
         feed.onItems = listener
         return () => {}
       }
-    }
+    },
+    undefined,
+    Date.now
   )
   onTestFinished(() => {
     watch.dispose()

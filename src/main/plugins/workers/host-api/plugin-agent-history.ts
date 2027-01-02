@@ -101,7 +101,7 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
 }
 
 /** How long a read answers every plugin before the next call revalidates it. */
-export const PLUGIN_HISTORY_TTL_MS = 30_000
+const PLUGIN_HISTORY_TTL_MS = 30_000
 const MAX_CACHED_SCOPES = 16
 
 type ReadState = { settledAt: number | null; fingerprint?: string; generation: number }

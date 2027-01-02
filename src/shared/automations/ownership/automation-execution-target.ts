@@ -11,9 +11,9 @@ export type AutomationExecutionTargetSelection = {
   executionTargetGeneration?: number
 }
 
-export type AutomationExecutionTargetRepo = Pick<Repo, 'connectionId' | 'executionHostId'>
+type AutomationExecutionTargetRepo = Pick<Repo, 'connectionId' | 'executionHostId'>
 
-export type AutomationStoredExecutionTarget = Pick<
+type AutomationStoredExecutionTarget = Pick<
   Automation,
   'executionTargetType' | 'executionTargetId' | 'executionTargetGeneration'
 >

@@ -1,16 +1,16 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { nativeChatMessagesWaitingBehindLiveTurn } from '#shared/native-chat/transcript/turns/native-chat-messages-waiting-behind-live-turn'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { botUpdateMemberIds } from './native-chat-bot-chat-folds'
-import { positionsRevisedFrom } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import { positionsRevisedFrom } from '#shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
   rowsBesideStreamedText,
   stageBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {
@@ -86,6 +86,24 @@ export function nativeChatLiveBarHoldsLine(slots: readonly NativeChatTranscriptS
     !(slot.statusAbove && drawsPrompt(slot))
   const last = slots.findLast((slot) => isLiveBar(slot) || drawsPrompt(slot))
   return last !== undefined && isLiveBar(last)
+}
+
+// Waiting messages draw after live activity and must be split off before this check.
+export function nativeChatMessageFollowsRun(slots: readonly NativeChatTranscriptSlot[]): boolean {
+  let followUp = false
+  for (let i = slots.length - 1; i >= 0; i--) {
+    const slot = slots[i]!
+    if (slot.kind !== 'message') {
+      continue
+    }
+    if (slot.trailingRun) {
+      return followUp
+    }
+    if (slot.drawsMessage && slot.message.role === 'user') {
+      followUp = true
+    }
+  }
+  return false
 }
 
 type WaitingInputs = readonly unknown[]

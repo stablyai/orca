@@ -6,6 +6,7 @@ import {
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { resolveOrchestrationParty } from './orchestration-party'
+import { readMessageSenderDispatch } from '../db/messages/message-sender-dispatch'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../db/remote-owned/remote-run-links'
 import { OrchestrationError } from '../orchestration-error'
@@ -25,6 +26,41 @@ type PartyLocationDeps = {
 
 /** Locate through sender provenance in these messageIds, which survives handle reissue. */
 export function locateOrchestrationParty(
+  address: string,
+  deps: PartyLocationDeps,
+  messageIds: readonly string[] = []
+): OrchestrationPartyLocationResult {
+  const here = locateHere(address, deps, messageIds)
+  return here.location || !deps.db
+    ? here
+    : (locateOnPairedServer(address, deps.db, messageIds) ?? here)
+}
+
+/** A worker a paired server owns is recorded here without its location: only that server knows it. */
+function locateOnPairedServer(
+  address: string,
+  db: OrchestrationDb,
+  messageIds: readonly string[]
+): OrchestrationPartyLocationResult | undefined {
+  const dispatchId = address.startsWith('dispatch:')
+    ? address.slice('dispatch:'.length)
+    : messageIds
+        .filter((id) => db.inbox.getMessageById(id)?.from_handle === address)
+        .map((id) => readMessageSenderDispatch(db, id)?.dispatchId)
+        .find((id) => id !== undefined)
+  const owned = dispatchId ? getRemoteDispatch(db, dispatchId) : undefined
+  if (!owned) {
+    return undefined
+  }
+  const peerFingerprint = getRemoteRunLink(db, owned.conversation_id)?.peer_fingerprint
+  return {
+    location: null,
+    pairedServer: owned.environment_id,
+    ...(peerFingerprint ? { pairedServerFingerprint: peerFingerprint } : {})
+  }
+}
+
+function locateHere(
   address: string,
   deps: PartyLocationDeps,
   messageIds: readonly string[] = []
@@ -117,21 +153,9 @@ function locateDispatchAssignee(
     remote?.terminal_handle ??
     (dispatch ? startingWorkerHandle(dispatchId, deps.db) : null)
   if (handle && !handle.startsWith('dispatch:')) {
-    return locateOrchestrationParty(handle, deps)
+    return locateHere(handle, deps)
   }
-  // One a paired server owns is recorded here without its location: only that server knows it.
-  const owned = !dispatch && !remote && deps.db ? getRemoteDispatch(deps.db, dispatchId) : undefined
-  if (!owned) {
-    return { location: null }
-  }
-  const peerFingerprint = deps.db
-    ? getRemoteRunLink(deps.db, owned.conversation_id)?.peer_fingerprint
-    : undefined
-  return {
-    location: null,
-    pairedServer: owned.environment_id,
-    ...(peerFingerprint ? { pairedServerFingerprint: peerFingerprint } : {})
-  }
+  return { location: null }
 }
 
 /** A starting worker gets its assignee only at hand-over; its placed terminal or chat is recorded first. */
@@ -149,10 +173,12 @@ function locateSession(
   }
   let record
   try {
-    if (records.isSessionUnreadable?.(orcaSessionId)) {
+    const known = records.getRecord(orcaSessionId)
+    // A moved chat's copy can't be written but opens, and then says where the chat goes on.
+    if (records.isSessionUnreadable?.(orcaSessionId) && !known?.chatMove) {
       return { location: null }
     }
-    if (!records.getRecord(orcaSessionId)) {
+    if (!known) {
       return { location: null, lost: 'chat' }
     }
     record = lineageLiveSession(records, orcaSessionId)

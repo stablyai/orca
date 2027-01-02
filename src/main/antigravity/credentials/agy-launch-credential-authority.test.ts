@@ -3,10 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment, type AppEnvironment } from '#shared/app-lifecycle/app-environment'
-import {
-  agyLaunchIsForeign,
-  agySharesHostCredentialInputs
-} from './agy-launch-credential-authority'
+import { agyLaunchIsForeign } from './agy-launch-credential-authority'
+import { defaultAgyUnifiedLogin } from './native-credential-slot'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
 import { restoreSelectedAntigravityAccount } from '../accounts/native-account-launch'
 
@@ -33,23 +31,6 @@ const withBus = (address: string) => ({ ...HOST, DBUS_SESSION_BUS_ADDRESS: addre
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-})
-
-it('refuses quota from a different Windows credential store regardless of selector case', () => {
-  vi.stubEnv('USERPROFILE', 'C:\\qa')
-  for (const flag of [
-    'SSH_TTY',
-    'SSH_CLIENT',
-    'SSH_CONNECTION',
-    'WSL_DISTRO_NAME',
-    'WSL_INTEROP'
-  ]) {
-    vi.stubEnv(flag, '')
-  }
-  expect(agySharesHostCredentialInputs({}, 'C:\\qa', 'win32')).toBe(true)
-  expect(agySharesHostCredentialInputs({ ssh_connection: 'fixture' }, 'C:\\qa', 'win32')).toBe(
-    false
-  )
 })
 
 it('reads a launch on the same session bus, however its address is spelled, as the host login', async () => {
@@ -217,4 +198,21 @@ it('decides a launch is foreign before anything about saved accounts, even with 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('follows the host login marker without overriding a personal login choice', async () => {
+  const launch = { ...HOST, AGY_UNIFIED_LOGIN: ' ' }
+  defaultAgyUnifiedLogin(launch)
+  expect(launch.AGY_UNIFIED_LOGIN).toBe('1')
+  expect(await agyLaunchIsForeign(launch, linux)).toBe(false)
+
+  const windows = { agy_unified_login: '0' }
+  defaultAgyUnifiedLogin(windows, 'win32')
+  expect(windows).toEqual({ agy_unified_login: '0' })
+})
+
+it('keeps Windows-only login choices out of WSL', () => {
+  const guest = { WSLENV: 'OTHER' }
+  defaultAgyUnifiedLogin(guest, 'win32')
+  expect(guest).toEqual({ AGY_UNIFIED_LOGIN: '1', WSLENV: 'OTHER' })
 })

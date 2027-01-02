@@ -1,8 +1,8 @@
 import { defineMethod, defineStreamingMethod, type RpcContext, notShared } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
-import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import * as paramsSchema from '#shared/rpc-contract/accounts/antigravity-accounts-params'
+import { AntigravityChatAuthConfigSchema } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
 import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import { antigravityLoginIsDead } from '../../../../antigravity/accounts/native-account-state'
@@ -14,7 +14,7 @@ import { agentModelCatalogStore } from '../../../../native-chat/agent-model-cata
 import * as chatSignIn from '../../../../antigravity/chat/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
-import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
+import { prunePausedAccountsOnStore } from '#shared/settings/paused-accounts'
 import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
@@ -221,8 +221,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['accounts.antigravityChatSignInStart']> => {
       const owner = signInOwner(ctx)
-      // Adding an account replaces agy's login, so the one it has is saved first, without an email
-      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
+      // Adding an account replaces agy's login, so the one it has is saved first unless the user
+      // removed it, without an email when Google won't name it; a failed save refuses the sign-in
+      // rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
       if (intent !== 'changeAccount') {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
@@ -232,7 +233,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const cur = held.currentAccount
       const expired = Boolean(cur && antigravityLoginIsDead(cur))
       if (cur && !expired) {
-        held = await accounts.addCurrentAccount({ keepUnidentified: true })
+        held = await accounts.addCurrentAccount({ keepUnidentified: true, skipRemoved: true })
       }
       const replacing =
         cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId

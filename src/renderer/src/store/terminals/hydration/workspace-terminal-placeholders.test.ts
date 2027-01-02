@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { HostRepoCatalogSeed } from '../../../../../shared/execution-host/host-repo-catalog-snapshot'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { HostRepoCatalogSeed } from '#shared/execution-host/host-repo-catalog-snapshot'
 import { noteLiveRepoCatalogApplied } from '../../repos/saved-host-catalog-rows'
 import { replacedDistroGhostState } from '../../repos/replaced-distro-ghost.test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
@@ -161,7 +161,8 @@ describe('session hydration while a paired server is offline', () => {
         displayName: 'Remote App',
         badgeColor: '#3b82f6',
         projectGroupId: 'grp-sub',
-        projectGroupOrder: 3
+        projectGroupOrder: 3,
+        hiddenAt: 1700000000000
       },
       {
         ...hostRepo('never-opened'),
@@ -186,6 +187,7 @@ describe('session hydration while a paired server is offline', () => {
         badgeColor: '#3b82f6',
         projectGroupId: 'grp-sub',
         projectGroupOrder: 3,
+        hiddenAt: 1700000000000,
         executionHostId: PAIRED
       })
     ])

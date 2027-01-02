@@ -1,36 +1,34 @@
-import { isBlankBrowserUrl } from '../../../../../shared/browser/browser-blank-page'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { compareBaseSensitivityLocaleText } from '../../../../../shared/i18n/locale-text-collators'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   comparePaletteTabResults,
   isOmniboxPaletteTabFieldAllowed,
   matchPaletteTabDocument,
   preparePaletteTabQuery
-} from '../../../../../shared/palette-match/tab-match'
-import { buildPaletteTabDocument } from '../../../../../shared/palette-match/tab-document'
+} from '#shared/palette-match/tab-match'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
 import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../workspace/display/worktree-default-display-name'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
-import type {
-  PaletteDocument,
-  PaletteDocumentRank
-} from '../../../../../shared/palette-match/palette-document'
-import type { PaletteResultQualityClass } from '../../../../../shared/palette-match/match-quality'
+import { getRelativePathInsideRoot } from '@/lib/path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import type { PaletteDocument, PaletteDocumentRank } from '#shared/palette-match/palette-document'
+import type { PaletteResultQualityClass } from '#shared/palette-match/match-quality'
 import {
   createPaletteSearchContext,
   encodePaletteIdentity,
   preparePaletteActivity,
   type PaletteActivityRank,
   type PaletteSearchContext
-} from '../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 
 const NO_RANGES: readonly MatchRange[] = []
 
@@ -66,6 +64,8 @@ export type BrowserPaletteSearchResult = {
   faviconUrl: string | null
   /** Raw page URL, so callers can dedupe a row against another list of destinations. */
   url: string
+  /** Workspace-relative when inside it; set for document previews, whose `url` is blank. */
+  documentPath?: string
   secondaryText: string
   /** Matched formatted/raw URLs with highlight offsets into each `text`; exposes hits beyond the displayed URL. */
   secondaryMatches: readonly { text: string; ranges: readonly MatchRange[] }[]
@@ -88,7 +88,7 @@ export type BrowserPaletteSearchResult = {
   activity: PaletteActivityRank
 }
 
-export const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const BROWSER_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 function isBrowserPaletteQueryTooLarge(
   query: string,
@@ -111,9 +111,16 @@ export function formatBrowserPaletteUrl(url: string): string {
   }
 }
 
-/** Ordered to match the row: the formatted URL is shown, the raw URL is a fallback. */
-export function browserPaletteSecondaryTexts(page: BrowserPage): string[] {
-  return [formatBrowserPaletteUrl(page.url), page.url]
+// Workspace-relative, so a query naming only an enclosing folder does not match every preview in it.
+function browserPageDocumentPath(page: BrowserPage, worktree: Worktree): string | undefined {
+  const filePath = page.docLocation?.filePath
+  return filePath ? (getRelativePathInsideRoot(filePath, worktree.path) ?? filePath) : undefined
+}
+
+/** Ordered to match the row: the document path or formatted URL is shown, the raw URL is a fallback. */
+function browserPaletteSecondaryTexts(page: BrowserPage, worktree: Worktree): string[] {
+  const documentPath = browserPageDocumentPath(page, worktree)
+  return documentPath ? [documentPath] : [formatBrowserPaletteUrl(page.url), page.url]
 }
 
 export function buildSearchableBrowserPageDocument(args: {
@@ -122,10 +129,14 @@ export function buildSearchableBrowserPageDocument(args: {
   worktree: Worktree
   repoName: string
 }): PaletteDocument {
+  const locationTexts = browserPaletteSecondaryTexts(args.page, args.worktree)
   return buildPaletteTabDocument({
     id: args.page.id,
-    title: args.page.title || formatBrowserPaletteUrl(args.page.url),
-    secondaryTexts: browserPaletteSecondaryTexts(args.page),
+    title: args.page.title || locationTexts[0],
+    // A folder in a preview's path ranks like its workspace name, as for editor tabs.
+    ...(args.page.docLocation?.filePath
+      ? { secondaryTexts: [], containerSecondaryTexts: locationTexts }
+      : { secondaryTexts: locationTexts }),
     worktreeName: resolveWorktreeDisplayName(args.worktree),
     branch: resolveWorktreeBranchLabel(args.worktree),
     repoName: args.repoName,
@@ -166,7 +177,8 @@ function baseResult(
   entry: SearchableBrowserPage,
   context: PaletteSearchContext
 ): BrowserPaletteSearchResult {
-  const formattedUrl = formatBrowserPaletteUrl(entry.page.url)
+  const documentPath = browserPageDocumentPath(entry.page, entry.worktree)
+  const location = documentPath ?? formatBrowserPaletteUrl(entry.page.url)
   const executionHostId = entry.executionHostId ?? entry.worktree.hostId
   const activity = preparePaletteActivity(entry.lastActiveAt, context)
   return {
@@ -183,10 +195,11 @@ function baseResult(
     pageId: entry.page.id,
     workspaceId: entry.workspace.id,
     worktreeId: entry.worktree.id,
-    title: entry.page.title || formattedUrl,
+    title: entry.page.title || location,
     faviconUrl: entry.page.faviconUrl,
     url: entry.page.url,
-    secondaryText: formattedUrl,
+    ...(documentPath ? { documentPath } : {}),
+    secondaryText: location,
     secondaryMatches: [],
     workspaceLabel: entry.workspace.label ?? null,
     repoName: entry.repoName,
@@ -235,7 +248,7 @@ export function searchBrowserPages(
       continue
     }
     const base = baseResult(entry, context)
-    const secondaryTexts = browserPaletteSecondaryTexts(entry.page)
+    const secondaryTexts = browserPaletteSecondaryTexts(entry.page, entry.worktree)
     results.push({
       ...base,
       secondaryText:

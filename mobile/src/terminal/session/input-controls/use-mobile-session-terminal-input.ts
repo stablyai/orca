@@ -22,6 +22,7 @@ import {
 import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
+import { failToast } from '../../../components/feedback/fail-toast'
 
 export function useMobileSessionTerminalInput(
   scope: Pick<
@@ -273,7 +274,8 @@ export function useMobileSessionTerminalInput(
         return
       }
       if (terminalBufferClear.interpret(response) !== true) {
-        showToast(
+        failToast(
+          showToast,
           translate('session.useTerminalInput.clearFailed', "Couldn't clear terminal"),
           1500
         )
@@ -287,7 +289,8 @@ export function useMobileSessionTerminalInput(
       showToast(translate('session.useTerminalInput.cleared', 'Terminal cleared'))
     } catch {
       if (isCurrent()) {
-        showToast(
+        failToast(
+          showToast,
           translate('session.useTerminalInput.clearFailed', "Couldn't clear terminal"),
           1500
         )

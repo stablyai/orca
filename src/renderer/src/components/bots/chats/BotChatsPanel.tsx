@@ -33,7 +33,11 @@ import {
 } from '../core/use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
-import { BotChatPaging } from '../chat-tree/BotChatRowControls'
+import {
+  BotChatPaging,
+  CHAT_NOTE as NOTE,
+  ChatsReadNote
+} from '@/components/bots/chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from '../panel/BotPanelHeader'
@@ -43,6 +47,7 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { seesOthersWorkspaces } from '@/runtime/teammate-view/teammate-view-owner'
 import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
   botChatPickParam,
@@ -52,7 +57,6 @@ import {
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
-const NOTE = 'px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]'
 const HEADING = 'px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground'
 
 /** Activity's header, for a bot whose server is down: it says why the tab's actions are off. */
@@ -62,19 +66,6 @@ function OfflineHeader({ bot }: { bot: Bot }): React.JSX.Element {
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   return (
     <BotPanelHeader bot={bot} now={{ needsYou, working: now.working }} picture={picture} offline />
-  )
-}
-
-/** Why this bot's chats couldn't be listed. */
-function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <p className={NOTE} role="status">
-      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
-      <Button variant="link" size="inlineText" onClick={retry}>
-        {t('bots.chats.searchRetry', 'Try again')}
-      </Button>
-    </p>
   )
 }
 
@@ -101,7 +92,10 @@ export function BotChatsTab({
   const connecting = useBotHostDown(bot.hostId) === 'connecting'
   // The people the filter offers as this viewer sees them, the viewer first; null when unshared.
   const entries = useBotPeoplePick(bot)
-  const [picked, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
+  const [savedPick, setPick] = useBotPersonFilter(`chats:${botRefKey(bot)}`)
+  const picksPeople = seesOthersWorkspaces(bot)
+  const picked = picksPeople ? savedPick : null
+  const picker = picksPeople ? entries : null
   // The viewer's own chats until another pick; a person no longer shared with falls back to it.
   const pick = botPersonPick(entries, picked)
   const own = entries?.[0] !== undefined && sameBotPersonPick(pick, entries[0].pick)
@@ -242,9 +236,7 @@ export function BotChatsTab({
               aria-label={searchLabel}
               density="compact"
               inset="leadingIcon"
-              adornment={
-                entries && query ? 'shortcutStatic' : entries || query ? 'trailing' : 'none'
-              }
+              adornment={picker && query ? 'shortcutStatic' : picker || query ? 'trailing' : 'none'}
               disabled={offline}
             />
             {query ? (
@@ -257,7 +249,7 @@ export function BotChatsTab({
                     aria-label={clearLabel}
                     className={cn(
                       'absolute top-1/2 size-5.5 -translate-y-1/2',
-                      entries ? 'right-6' : 'right-0.5'
+                      picker ? 'right-6' : 'right-0.5'
                     )}
                     onClick={clearSearch}
                   >
@@ -267,9 +259,9 @@ export function BotChatsTab({
                 <TooltipContent side="bottom">{clearLabel}</TooltipContent>
               </Tooltip>
             ) : null}
-            {entries ? (
+            {picker ? (
               <BotChatsPersonFilter
-                entries={entries}
+                entries={picker}
                 pick={pick}
                 onPick={(next) => {
                   if (!sameBotPersonPick(next, pick)) {
@@ -295,11 +287,11 @@ export function BotChatsTab({
               tree.state === 'loading' || connecting ? (
                 <BotChatsSkeleton />
               ) : (
-                <ChatsReadNote retry={tree.retry} />
+                <ChatsReadNote hostId={bot.hostId} retry={tree.retry} />
               )
             ) : null}
             {!searching && chats.length > 0 && tree.refreshFailed && !offline ? (
-              <ChatsReadNote retry={tree.retry} />
+              <ChatsReadNote hostId={bot.hostId} retry={tree.retry} />
             ) : null}
             {searching && chatHits.length > 0 ? (
               <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>

@@ -4,14 +4,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { windowAcknowledgedSessionEntries } from './workspace-session-acknowledged-entries'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { isLayoutSessionField } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '../../../store/types'
 import { PartitionSaveIndex, SEAM_WORKSPACE_KEYED_FIELDS } from './partition-save-index'
 import {
@@ -116,7 +116,7 @@ export function registerSessionWriteBaselineRunner(runner: BaselineRunner | null
   sessionWriteBaselineRunner = runner
 }
 
-export function runWithSessionWriteHydrationBaseline(apply: () => void): void {
+function runWithSessionWriteHydrationBaseline(apply: () => void): void {
   if (sessionWriteBaselineRunner) {
     sessionWriteBaselineRunner.runHydration(apply)
   } else {

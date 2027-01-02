@@ -6,33 +6,19 @@ import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { MobileDictationStatusAnnouncement } from '../../../dictation/MobileDictationStatusAnnouncement'
 import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import type { JiraRefreshOutcome } from './jira-mobile-connection'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { groupFieldStylesSheet } from '../../../components/composer-input/composer-input-styles'
 import { TextField } from '../../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { TrackerAccountDestinationError } from '../../task-list/tracker-account-host'
-import { JiraConnectRefusedError } from './mobile-jira-operations'
+import { useJiraConnectForm, type JiraConnectFormModel } from './use-jira-connect-form'
 
-const EMPTY_DRAFT = { siteUrl: '', email: '', apiToken: '' }
-
-type JiraConnectDrawerModel = Pick<
-  ConnectionPresentationModel,
-  | 'client'
-  | 'connectJiraAccount'
-  | 'refreshJiraConnection'
-  | 'hostId'
-  | 'jiraAccountBindingRef'
-  | 'jiraConnectSupported'
-  | 'setError'
-  | 'setShowJiraConnect'
-  | 'showJiraConnect'
-  | 'taskUiReady'
->
+type JiraConnectDrawerModel = JiraConnectFormModel &
+  Pick<ConnectionPresentationModel, 'refreshJiraConnection'>
 
 export function renderMobileTasksJiraConnectDrawer(model: JiraConnectDrawerModel) {
   return <MobileTasksJiraConnectDrawer model={model} />
@@ -40,119 +26,33 @@ export function renderMobileTasksJiraConnectDrawer(model: JiraConnectDrawerModel
 
 // Jira Cloud setup, drawn like Connect Linear: Cancel · Connect Jira · Connect over site, email and token.
 function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel }) {
-  const {
-    client,
-    connectJiraAccount,
-    refreshJiraConnection,
-    hostId,
-    jiraAccountBindingRef,
-    jiraConnectSupported,
-    setError: setScreenError,
-    setShowJiraConnect,
-    showJiraConnect,
-    taskUiReady
-  } = model
+  const { refreshJiraConnection, showJiraConnect: visible } = model
   const t = useMobileTranslation()
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const emailRef = useRef<TextInputInstance>(null)
   const tokenRef = useRef<TextInputInstance>(null)
-  const attemptRef = useRef(0)
-  const [draft, setDraft] = useState(EMPTY_DRAFT)
-  const [connecting, setConnecting] = useState(false)
-  const [error, setError] = useState('')
-  const [savedTarget, setSavedTarget] = useState<RpcClient | null>(null)
-  const available = taskUiReady && jiraConnectSupported
-  const visible = available && showJiraConnect
-  // Discard typed credentials whenever the sheet hides, reopens, or switches paired-host context.
-  const [drawerContext, setDrawerContext] = useState(() => ({ visible, available, hostId, client }))
-  const hostChanged = drawerContext.hostId !== hostId || drawerContext.client !== client
-  if (drawerContext.visible !== visible || drawerContext.available !== available || hostChanged) {
-    if (!available || visible || hostChanged) {
-      setSavedTarget(null)
-    }
-    setDrawerContext({ visible, available, hostId, client })
-    setDraft(EMPTY_DRAFT)
-    setError('')
-    setConnecting(false)
-  }
-  useLayoutEffect(() => {
-    return () => {
-      attemptRef.current += 1
-    }
-  }, [visible, available, hostId, client])
-  const ready = Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
-  const close = () => {
-    if (!connecting) {
-      jiraAccountBindingRef.current = null
-      setDraft(EMPTY_DRAFT)
-      setError('')
-      setShowJiraConnect(false)
-    }
-  }
-  const edit = (field: keyof typeof EMPTY_DRAFT) => (next: string) => {
-    setDraft((current) => ({ ...current, [field]: next }))
-    setError('')
-  }
-  const connect = async () => {
-    if (!ready || connecting) {
-      return
-    }
-    const attempt = ++attemptRef.current
-    setConnecting(true)
-    setError('')
-    try {
-      const outcome = await connectJiraAccount({
-        siteUrl: draft.siteUrl.trim(),
-        email: draft.email.trim(),
-        apiToken: draft.apiToken.trim()
-      })
-      if (attemptRef.current !== attempt) {
-        return
-      }
-      jiraAccountBindingRef.current = null
-      setDraft(EMPTY_DRAFT)
-      setShowJiraConnect(false)
-      if (outcome?.kind === 'saved-refresh-failed') {
-        setSavedTarget(outcome.target)
-      }
-    } catch (err) {
-      if (attemptRef.current !== attempt) {
-        return
-      }
-      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
-        jiraAccountBindingRef.current = null
-        setDraft(EMPTY_DRAFT)
-        setError('')
-        setShowJiraConnect(false)
-        setScreenError(err.message)
-        return
-      }
-      setError(
-        err instanceof JiraConnectRefusedError
-          ? t(
-              'tasks.jiraConnect.serverNeedsUpdate',
-              'This server needs an Orca update first. Connect Jira in Orca desktop instead.'
-            )
-          : err instanceof Error && err.message
-            ? err.message
-            : t('tasks.jiraConnect.failed', 'Connection failed')
-      )
-    } finally {
-      if (attemptRef.current === attempt) {
-        setConnecting(false)
-      }
-    }
-  }
+  const {
+    draft,
+    edit,
+    connecting,
+    error,
+    ready,
+    dirty,
+    close,
+    connect,
+    savedTarget,
+    dismissSaved
+  } = useJiraConnectForm(model, t)
   if (savedTarget && !visible) {
     return (
       <JiraSavedNotice
         check={() => refreshJiraConnection(savedTarget, 'retry')}
-        dismiss={() => setSavedTarget(null)}
+        dismiss={dismissSaved}
       />
     )
   }
   return (
-    <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
+    <BottomDrawer visible={visible} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
         leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
@@ -163,6 +63,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
           busy: connecting
         }}
       />
+      <RouteOfflineBanner />
       <ListGroup style={groupFieldStyles.underHeader}>
         <TextField
           key="site"

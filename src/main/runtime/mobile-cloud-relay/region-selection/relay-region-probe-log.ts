@@ -1,10 +1,10 @@
 import { relayDirectorHost } from './relay-region-catalog-fetch'
 import type { RegionMeasurement, RelayRegion, RelayRegionProbeReport } from './relay-region-probe'
 
-export const RELAY_REGION_PROBE_EVENT = 'relay_region_probe'
+const RELAY_REGION_PROBE_EVENT = 'relay_region_probe'
 export const RELAY_REGION_SELF_HEAL_EVENT = 'relay_region_self_heal'
 
-export type RelayRegionChoiceReason =
+type RelayRegionChoiceReason =
   | 'measured'
   | 'held-previous'
   | 'sole-survivor-forbidden'
@@ -14,7 +14,7 @@ export type RelayRegionChoiceReason =
   | 'override'
   | 'cached'
 
-export type RelayRegionProbeLogEvent = {
+type RelayRegionProbeLogEvent = {
   event: typeof RELAY_REGION_PROBE_EVENT
   directorHost: string
   regions: RelayRegionProbeReport[]
@@ -24,7 +24,7 @@ export type RelayRegionProbeLogEvent = {
   ttlMs: number
 }
 
-export type RelayRegionSelfHealDecision = 'kept' | 'deleted'
+type RelayRegionSelfHealDecision = 'kept' | 'deleted'
 
 export type RelayRegionSelfHealLogEvent = {
   event: typeof RELAY_REGION_SELF_HEAL_EVENT
@@ -43,7 +43,7 @@ export type RelayRegionSelfHealLogEvent = {
     | 'assigned-cell-far'
 }
 
-export type RelayRegionLogEvent = RelayRegionProbeLogEvent | RelayRegionSelfHealLogEvent
+type RelayRegionLogEvent = RelayRegionProbeLogEvent | RelayRegionSelfHealLogEvent
 export type RelayRegionLogSink = (event: RelayRegionLogEvent) => void
 
 // JSON keeps nested support-log events on one searchable line.

@@ -6,6 +6,12 @@ import { writeStdoutLine } from '../output/stdout-line'
 
 /** One `{ ok, result }` object on stdout for --json; plain text otherwise. */
 export function printPluginResult(ctx: HandlerContext, result: unknown, text: string): void {
+  // A reader that has gone is no failure: the work is already done.
+  process.stdout.once('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EPIPE' && error.code !== 'EOF') {
+      throw error
+    }
+  })
   writeStdoutLine(ctx.json ? JSON.stringify({ ok: true, result }, null, 2) : text)
 }
 

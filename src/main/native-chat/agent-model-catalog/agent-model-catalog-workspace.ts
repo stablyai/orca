@@ -36,7 +36,7 @@ export function agentModelCatalogDefaultFollowsAccount(agent: string): boolean {
   return independentAgentModelCatalog(agent)
 }
 
-export async function workspaceKeepsListedDefault(
+async function workspaceKeepsListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,

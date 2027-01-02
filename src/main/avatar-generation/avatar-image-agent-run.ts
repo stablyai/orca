@@ -6,12 +6,12 @@ import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   GeneratedAvatarImage
-} from '../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 import {
   grokEncodedCwdDirName,
   resolveGrokSessionsDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,
@@ -19,6 +19,7 @@ import {
 } from '../text-generation/execution/source-control-agent-launch'
 import { mayStartLastingProcess } from '../text-generation/execution/lasting-agent-process'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
+import { armDeadlineAfterSpawn } from '../provider-process/provider-child'
 import {
   cleanupOwnedAntigravityConversations,
   readOwnedAntigravityAvatarImage
@@ -242,9 +243,9 @@ export async function runAvatarImageAgent(input: {
           console.error('[avatar-generation] Failed to stop the image agent:', error)
         })
       // Cleanup follows the stop, so a dying agent can't write into a folder being removed.
-      const timer = setTimeout(() => {
+      const cancelTimer = armDeadlineAfterSpawn(child, AVATAR_RUN_TIMEOUT_MS, () => {
         void stop().then(() => finish({ kind: 'timed-out', stdout }))
-      }, AVATAR_RUN_TIMEOUT_MS)
+      })
       const onAbort = (): void => void stop()
       signal.addEventListener('abort', onAbort, { once: true })
       if (signal.aborted) {
@@ -255,7 +256,7 @@ export async function runAvatarImageAgent(input: {
           return
         }
         done = true
-        clearTimeout(timer)
+        cancelTimer()
         signal.removeEventListener('abort', onAbort)
         resolve(value)
       }

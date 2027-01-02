@@ -1,5 +1,5 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
   getExecutionHostIdForWorktree,

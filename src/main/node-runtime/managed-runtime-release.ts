@@ -1,11 +1,11 @@
 // Launch reads use receipts and member sizes; full hashing belongs to installation.
 
-import { lstatSync, readFileSync, readdirSync } from 'node:fs'
+import { type Dirent, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { ProviderProcessExit } from '../provider-process/managed-provider-process'
 import type { ArchiveDigest } from './runtime-archive-download'
 
@@ -33,6 +33,9 @@ export type ManagedRuntimePin = {
 export type ManagedRuntime = {
   label: string
   root(dataDirectory: string): string
+  /** Select the feed before pin() using the newest whole version or oldest repair target.
+   *  null means absent, undefined means unreadable. */
+  noteInstalled?(version: string | null | undefined): void
   pin(): ManagedRuntimePin | null
   pinWithFreshness?(): { value: ManagedRuntimePin | null; fresh: boolean }
   /** Runtimes that follow a published latest release look it up here; pin() answers from it. */
@@ -95,6 +98,7 @@ export class ManagedRuntimeStartError extends Error {
   }
 }
 
+export const RUNTIME_REPAIR_SUFFIX = '.repair'
 export const RUNTIME_RELEASE_RECEIPT = '.install-complete.json'
 const RECEIPT_MAX_BYTES = 8 * 1024
 const VERSION_ORDER = new Intl.Collator(undefined, { numeric: true })
@@ -111,7 +115,7 @@ const runtimeReleaseReceiptSchema = lazyZodSchema(() =>
   })
 )
 
-export type InstalledRuntimeRelease = {
+type InstalledRuntimeRelease = {
   folder: string
   version: string
   current: boolean
@@ -128,30 +132,55 @@ export type InstalledRuntimeReleases = {
 
 export function resolveInstalledRuntimeRelease(
   root: string,
-  pin: ManagedRuntimePin | null
+  /** Or what answers it from the installed version (see `noteInstalled`). */
+  pinned:
+    | ManagedRuntimePin
+    | null
+    | ((newest: string | null | undefined) => ManagedRuntimePin | null)
 ): InstalledRuntimeReleases {
-  let names: string[]
+  const pinFor = (newest: string | null | undefined) =>
+    typeof pinned === 'function' ? pinned(newest) : pinned
+  let entries: Dirent[]
   try {
-    names = readdirSync(root)
+    entries = readdirSync(root, { withFileTypes: true })
   } catch (error) {
-    return { release: null, broken: [], unreadable: !isDefinitiveAbsence(error) }
+    const unreadable = !isDefinitiveAbsence(error)
+    pinFor(unreadable ? undefined : null)
+    return { release: null, broken: [], unreadable }
   }
-  const reads = names
-    .filter((name) => !name.startsWith('.'))
-    .map((name) => ({ name, read: readRelease(join(root, name), name) }))
+  const reads = entries
+    .filter(({ name }) => !name.startsWith('.'))
+    .map((entry) => {
+      const read = readRelease(join(root, entry.name), entry.name)
+      const directory = entry.isDirectory()
+      const marker = directory && read === 'broken' && entry.name.endsWith(RUNTIME_REPAIR_SUFFIX)
+      const name = marker ? entry.name.slice(0, -RUNTIME_REPAIR_SUFFIX.length) : entry.name
+      return { name, read, directory }
+    })
   const releases = reads.flatMap(({ name, read }) =>
     typeof read === 'object' ? [{ name, releaseId: read.releaseId }] : []
   )
-  const pinned = releases.find(
+  const unreadable = reads.some(({ read }) => read === 'unreadable')
+  const newest = releases.sort((a, b) => VERSION_ORDER.compare(b.name, a.name))[0]
+  // A stray file or partial newer download must never opt an older copy into a major upgrade.
+  const installed =
+    newest?.name ??
+    reads
+      .filter(({ directory }) => directory)
+      .map(({ name }) => name)
+      .filter((name) => /^\d+\.\d+\.\d+$/.test(name))
+      .sort(VERSION_ORDER.compare)[0]
+  const pin = pinFor(unreadable ? undefined : (installed ?? null))
+  const current = releases.find(
     (release) => release.name === pin?.version && release.releaseId === runtimeReleaseId(pin)
   )
-  const chosen = pinned ?? releases.sort((a, b) => VERSION_ORDER.compare(b.name, a.name))[0]
+  const chosen = current ?? newest
   return {
     release: chosen
-      ? { folder: join(root, chosen.name), version: chosen.name, current: chosen === pinned }
+      ? { folder: join(root, chosen.name), version: chosen.name, current: chosen === current }
       : null,
     broken: reads.filter(({ read }) => read === 'broken').map(({ name }) => name),
-    unreadable: reads.some(({ read }) => read === 'unreadable')
+    unreadable
   }
 }
 

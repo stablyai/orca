@@ -9,19 +9,20 @@ import type {
 } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 
-export const DEFAULT_MAX_OUTSTANDING_COMMANDS = 256
-export const DEFAULT_MAX_OUTSTANDING_COMMANDS_PER_PAGE = 32
-export const DEFAULT_MAX_CACHED_RESULTS = 1_024
-export const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
+const DEFAULT_MAX_OUTSTANDING_COMMANDS = 256
+const DEFAULT_MAX_OUTSTANDING_COMMANDS_PER_PAGE = 32
+const DEFAULT_MAX_CACHED_RESULTS = 1_024
+const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
 export const DEFAULT_MAX_PAGES = 256
 
-export type BrowserHostCommandResultAdmission = 'placed-page' | 'reserved-page' | 'reconciliation'
+type BrowserHostCommandResultAdmission = 'placed-page' | 'reserved-page' | 'reconciliation'
 
 export type BrowserHostCommandInput = {
   browserPageId: string
   pageHostGeneration: number
   command: BrowserClientHostCommandEvent['command']
   resultAdmission?: BrowserHostCommandResultAdmission
+  allowDetached?: boolean
 }
 
 export type BrowserHostCommandResultParams = Omit<
@@ -42,6 +43,8 @@ export type BrowserHostCommandResultChunkParams = Omit<
 export type BrowserHostCommandRecord = {
   event: BrowserClientHostCommandEvent
   resultAdmission: BrowserHostCommandResultAdmission
+  /** Queued while the host was away: nobody waits for its answer, even after a replay. */
+  detached?: boolean
   result: Promise<BrowserClientHostCommandResult>
   resolve: (result: BrowserClientHostCommandResult) => void
   reject: (error: Error) => void

@@ -1,7 +1,7 @@
 import type { ConnectorMachine } from './connector-machine'
 import type { ConnectorTokenMint } from './connector-transport'
 import type { ConnectorReplyJournal } from './connector-reply-outbox'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { InviteWakeSignIn } from './connector-invite-wake'
 
 /** What a host's link to the Orca Cloud connector is built from. */
@@ -19,6 +19,8 @@ export type ConnectorCloudOptions = {
   onStatusChanged?: () => void
   /** The signed-in account is another one, or none: setups in flight belong to the old one. */
   onAccountSwitched?: () => void
+  /** A sign-in, also as the same account, or another active team. */
+  onAccountChanged?: () => void
   fetchImpl?: typeof globalThis.fetch
   /** The journal's reply outbox; null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null

@@ -9,6 +9,8 @@ import {
 /** What the runtime observed of one terminal's end. */
 export type TerminalExitFacts = {
   paneRespawning?: boolean
+  /** Its terminal host died under a running app, and nothing starts the pane again by itself. */
+  hostCrashed?: boolean
   replacedWithResume?: boolean
   processDeathCertified?: boolean
   /** Asleep, restarting or lost with its host: the pane can run its agent again. */
@@ -45,7 +47,8 @@ function releaseRowsOfEndedProcess(
     .prepare(
       `SELECT id FROM worker_terminal_resources
         WHERE process_incarnation = +? AND ownership_state = 'external'
-          AND release_state = 'not_requested' AND retained_reason = 'external_terminal'`
+          AND ((release_state = 'not_requested' AND retained_reason = 'external_terminal')
+            OR (release_state = 'retained' AND retained_reason = 'user_requested'))`
     )
     .all(processIncarnation)
   for (const { id } of rows) {

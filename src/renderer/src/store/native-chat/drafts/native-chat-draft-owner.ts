@@ -2,7 +2,7 @@ import {
   nativeChatDraftScopeTabId,
   parseDraftPane,
   pendingCreationId,
-  questionAnswerSessionIdOfDraftScope,
+  promptDraftSessionIdOfDraftScope,
   structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
@@ -14,13 +14,13 @@ import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktre
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 const chatSessionIdOfDraftScope = (scopeKey: string): string | null =>
-  structuredAgentSessionIdOfDraftScope(scopeKey) ?? questionAnswerSessionIdOfDraftScope(scopeKey)
+  structuredAgentSessionIdOfDraftScope(scopeKey) ?? promptDraftSessionIdOfDraftScope(scopeKey)
 
 function workspaceOfDraftScope(
   state: Pick<AppState, 'tabsByWorktree' | 'unifiedTabsByWorktree'>,

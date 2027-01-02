@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   materializeCompanionMembersForWorktree,
   type ResolvedWorktreeMember
@@ -98,7 +98,8 @@ async function createTaskFolder(
     getTaskFolder: () => ({ root: meta.taskFolderRoot, members: meta.taskFolderMembers }),
     setTaskFolderMembers: (_id: string, members: TaskFolderMemberCheckout[]) => {
       meta.taskFolderMembers = members
-    }
+    },
+    moveReviewLinkBranch: () => {}
   }
   const rename = () =>
     maybeAutoRenameBranchOnFirstWork(

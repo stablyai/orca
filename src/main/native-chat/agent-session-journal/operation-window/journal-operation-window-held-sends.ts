@@ -4,6 +4,7 @@ import {
   boundedSends,
   operationSends,
   sendHeads,
+  sendsByItemId,
   type Send
 } from './journal-operation-window-sends'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -60,25 +61,65 @@ function unsettledSends(scope: JournalSqlScope): Send[] | null {
 
 /** The unsettled `seed` with its families, or null once a send the window must hold sits before the
  *  `newest` turns: the whole read is cheaper than reading by index the stretch it pins the window to.
- *  Each family member of a held unanswered send is held, so the first older one ends the walk. */
+ *  Separated unanswered sends stay out of the main range, so only the family cap bounds them. */
 export function recentSends(
   scope: JournalSqlScope,
   seed: Send[],
-  operations: ReadonlySet<string>,
   earliest: number | null,
   newest: number,
-  anchorsOnly: boolean
+  keepOlder: boolean
 ): Send[] | null {
-  const older = (send: Send) => !anchorsOnly && reachesBefore([send], null, newest)
+  const older = (send: Send) => !keepOlder && hasPositionBefore(send, newest)
   if ((earliest ?? Infinity) < newest || seed.some(older)) {
     return null
   }
-  const sends = boundedSends(scope, [], seed, { cap: RECENT_FAMILY_CAP, older })
-  if (sends === null) {
-    return null
+  return boundedSends(scope, [], seed, { cap: RECENT_FAMILY_CAP, older })
+}
+
+/** A late turn may name a submission directly, its provider echo, or an imported user row. */
+export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: number | null) {
+  if (start === null || start <= 1) {
+    return undefined
   }
-  const held = keptSends(sends, operations, newest, null, anchorsOnly)
-  return reachesBefore(held, earliest, newest) ? null : sends
+  const missing = new Set<string>()
+  for (const row of scope.db
+    .prepare(`SELECT opener_item_id FROM journal_items INDEXED BY journal_items_status_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=?`)
+    .all(...scope.prefix, start)) {
+    const opener = scope.examined(row).opener_item_id
+    if (typeof opener === 'string') {
+      missing.add(opener)
+    }
+  }
+  const forget = (send: Send) => {
+    missing.delete(send.itemId)
+    if (send.providerItemId) {
+      missing.delete(send.providerItemId)
+    }
+  }
+  kept.forEach(forget)
+  if (!missing.size) {
+    return undefined
+  }
+  const sends = sendsByItemId(scope, [...missing]).filter((send) =>
+    send.positions.some((at) => at < start)
+  )
+  sends.forEach(forget)
+  const items = missing.size
+    ? scope.db
+        .prepare(`SELECT item_id,sequence FROM json_each(?) opener CROSS JOIN journal_items ON item_id=opener.value
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<? AND message_role='user'`)
+        .all(JSON.stringify([...missing]), ...scope.prefix, start)
+        .map((row) => {
+          const read = scope.examined(row)
+          return {
+            itemId: String(read.item_id),
+            providerItemId: null,
+            positions: [Number(read.sequence)]
+          }
+        })
+    : []
+  return { sends, items }
 }
 
 export function hasWindowRows(scope: JournalSqlScope, start: number, end: number): boolean {
@@ -88,15 +129,9 @@ export function hasWindowRows(scope: JournalSqlScope, start: number, end: number
     .get(...scope.prefix, start, end)
 }
 
-/** Whether a send the window must hold sits before `first` (by its rows, or the head it was sent at). */
-export function reachesBefore(sends: Send[], earliest: number | null, first: number): boolean {
-  return (
-    (earliest ?? Infinity) < first ||
-    sends.some(
-      (send) =>
-        (send.submittedSequence ?? Infinity) < first || send.positions.some((at) => at < first)
-    )
-  )
+/** Whether any visible row of `send` sits before `first`. */
+export function hasPositionBefore(send: Send, first: number): boolean {
+  return send.positions.some((at) => at < first)
 }
 
 /** Handed over and not answered: its turn is still to be attributed. */

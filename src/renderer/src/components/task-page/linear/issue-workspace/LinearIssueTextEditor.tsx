@@ -1,4 +1,5 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
@@ -20,14 +21,19 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import {
+  ORCA_APP_RESTART_STARTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
+} from '#shared/updater/updater-renderer-events'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   getLinearIssueTextSavePlan,
   type LinearIssueTextField
 } from './linear-issue-text-save-plan'
 import {
   createLinearIssueTextDraftState,
+  editLinearDescription,
   endLinearIssueTextSave,
   forgetRefusedLinearIssueText,
   isLatestLinearIssueTextSave,
@@ -35,7 +41,8 @@ import {
   linearIssueTextDraftKey,
   resolveLinearIssueTextDraftState,
   restoreRefusedLinearIssueText,
-  startLinearIssueTextSave
+  startLinearIssueTextSave,
+  withSentLinearIssueText
 } from './linear-issue-text-draft-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -65,7 +72,7 @@ function useSaveTextOnClose(
       void saveField('title')
     }
   })
-  useSaveBeforeWindowClose(draftKey, async () => {
+  const saveShownFields = useLatestHandler(async (): Promise<void> => {
     if (fields !== 'description') {
       void trackSave(saveField('title'))
     }
@@ -74,6 +81,18 @@ function useSaveTextOnClose(
     }
     await Promise.all(inFlightSaves.current)
   })
+  useSaveBeforeWindowClose(draftKey, saveShownFields)
+  // A restart, an update install or a closing browser tab skips the close guards.
+  useEffect(() => {
+    window.addEventListener('pagehide', saveShownFields)
+    window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+    window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
+    return () => {
+      window.removeEventListener('pagehide', saveShownFields)
+      window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
+      window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
+    }
+  }, [saveShownFields])
   const setTitleFocused = useCallback((focused: boolean): void => {
     titleFocused.current = focused
   }, [])
@@ -112,6 +131,8 @@ export function LinearIssueTextEditor({
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
+  const { descriptionEdit } = resolvedDraftState
+  const readDescriptionRef = useRef<(() => string) | null>(null)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
     (title: string): void => {
@@ -124,18 +145,24 @@ export function LinearIssueTextEditor({
   )
   const updateDescriptionDraft = useCallback(
     (description: string): void => {
-      setDraftState((current) => ({
-        ...resolveLinearIssueTextDraftState(current, draftKey, issue),
-        description
-      }))
+      setDraftState((current) =>
+        editLinearDescription(
+          resolveLinearIssueTextDraftState(current, draftKey, issue),
+          description
+        )
+      )
     },
     [draftKey, issue]
   )
 
   const saveField = useCallback(
     async (field: LinearIssueTextField, descriptionOverride?: string) => {
+      const text =
+        field === 'title'
+          ? titleDraft
+          : (descriptionOverride ?? readDescriptionRef.current?.() ?? descriptionDraft)
       const savePlan = getLinearIssueTextSavePlan({
-        descriptionDraft: descriptionOverride ?? descriptionDraft,
+        descriptionDraft: text,
         field,
         issue: { description: issue.description, title: issue.title },
         titleDraft
@@ -149,24 +176,32 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
-      const save = startLinearIssueTextSave(draftKey, field)
+      const save = startLinearIssueTextSave(draftKey, field, text, descriptionEdit)
+      if (!save) {
+        return
+      }
+      setDraftState((current) => withSentLinearIssueText(current, save))
       setSavingField(field)
       try {
-        const result = await writeLinearIssue(issue, patch, providerSettings, () =>
-          linearUpdateIssue(providerSettings, issue.id, patch, issue.workspaceId)
+        const result = await writeLinearIssue(issue, patch, providerSettings, async () =>
+          linearUpdateIssue(
+            providerSettings,
+            issue.id,
+            field === 'description' ? { ...patch, ...(await save.start) } : patch,
+            issue.workspaceId
+          )
         )
         if (!result.ok) {
           throw new Error(taskProviderErrorMessage(result))
         }
+        save.settle(true)
       } catch (error) {
-        const text = field === 'title' ? titleDraft : (descriptionOverride ?? descriptionDraft)
+        save.settle(false)
         if (isLatestLinearIssueTextSave(save)) {
           if (mountedRef.current && isShownDraft(draftKey)) {
-            setDraftState((current) =>
-              restoreRefusedLinearIssueText(current, draftKey, issue, field, text)
-            )
+            setDraftState((current) => restoreRefusedLinearIssueText(current, issue, save))
           } else {
-            keepRefusedLinearIssueText(draftKey, issue, field, text)
+            keepRefusedLinearIssueText(issue, save)
           }
         }
         toast.error(
@@ -187,6 +222,7 @@ export function LinearIssueTextEditor({
     },
     [
       descriptionDraft,
+      descriptionEdit,
       draftKey,
       isShownDraft,
       issue,
@@ -202,6 +238,11 @@ export function LinearIssueTextEditor({
     `${titleDraft}\0${descriptionDraft}`,
     saveField
   )
+
+  const saveLeftTitle = useLatestHandler((): void => {
+    setTitleFocused(false)
+    void trackSave(saveField('title'))
+  })
 
   const handleDescriptionKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -255,10 +296,7 @@ export function LinearIssueTextEditor({
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
             onFocus={() => setTitleFocused(true)}
-            onBlur={() => {
-              setTitleFocused(false)
-              void trackSave(saveField('title'))
-            }}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, saveLeftTitle)}
             onKeyDown={handleTitleKeyDown}
             disabled={savingField === 'title'}
             rows={1}
@@ -292,6 +330,7 @@ export function LinearIssueTextEditor({
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}
+            readTextRef={readDescriptionRef}
             density={density}
             disabled={savingField === 'description'}
             submitShortcutLabel={submitShortcutLabel}

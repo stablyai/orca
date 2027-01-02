@@ -1,5 +1,6 @@
 import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
+import { readHistoryDepthFrom } from '../daemon/history/restoration/terminal-history-depth'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
@@ -19,8 +20,8 @@ import {
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
 import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
-import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
@@ -36,7 +37,6 @@ export type SharedRuntimeConstructionOptions = {
   agentHookServer: AgentHookServer
   /** Callers that buffer hook status before construction pass the same instance here. */
   observedPaneIdentities?: AgentStatusObservedPaneIdentities
-  attestAgentHookCompatibilityAuthority?: boolean
   legacyStructuredSessionTabIds?: readonly string[]
   servedOrcaProfileId?: string
   skillTransactionRecovery?: Promise<unknown>
@@ -91,12 +91,6 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
     ...(options.servedOrcaProfileId !== undefined
       ? { servedOrcaProfileId: options.servedOrcaProfileId }
       : {}),
-    ...(options.attestAgentHookCompatibilityAuthority
-      ? {
-          attestAgentHookCompatibilityAuthority: (candidate) =>
-            agentHookServer.attestCompatibilityAuthority(candidate)
-        }
-      : {}),
     ...(ptyHost?.canRecoverPersistentLocalPtys
       ? { canRecoverPersistentLocalPtys: ptyHost.canRecoverPersistentLocalPtys }
       : {}),
@@ -123,6 +117,7 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const { store } = options
+  readHistoryDepthFrom(() => store?.getSettings?.().terminalScrollbackRows)
   readMovedPtysFrom(() =>
     (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
   )
@@ -139,6 +134,7 @@ export function createSharedOrcaRuntime(
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
   }
+  void runtime.parts.output.restorePersonTyping()
   return { runtime, observedPaneIdentities }
 }
 
@@ -163,12 +159,25 @@ export function bindSharedRuntimeAgentHooks(
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
     runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
   const unsubscribeEnriched = agentHookServer.subscribeEnrichedStatus(recordResume)
-  const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) =>
+  const { askedPrompts } = runtime.parts.agents
+  const unsubscribeAsked = agentHookServer.subscribeEnrichedStatus((row) =>
+    askedPrompts.follow(row.paneKey, row.payload, () => {
+      const list = runtime.parts.tabs.getStatusTabList(row)
+      if (list) {
+        runtime.parts.tabs.touchSessionTabList(list, { statusPaneKeys: [row.paneKey] })
+      }
+    })
+  )
+  const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) => {
     runtime.parts.resume.forgetHookStatusResume(clear)
-  )
-  const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
+    if ('paneKey' in clear) {
+      askedPrompts.forget(clear.paneKey)
+    }
+  })
+  const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
     runtime.parts.resume.forgetHookStatusResume({ paneKey })
-  )
+    askedPrompts.forget(paneKey)
+  })
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
     runtime.parts.resume.forgetHookStatusResume(clear)
   )
@@ -182,6 +191,7 @@ export function bindSharedRuntimeAgentHooks(
     stopAgentTurnActivity()
     stopWorktreeChangeCheck()
     unsubscribeEnriched()
+    unsubscribeAsked()
     unsubscribeClear()
     unsubscribeDrop()
   }

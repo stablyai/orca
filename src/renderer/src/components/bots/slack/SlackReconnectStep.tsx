@@ -14,7 +14,7 @@ import { useDeviceSignInLabel } from './slack-hand-off-parts'
 import type { SlackHandOffOffer } from './use-slack-hand-off-offer'
 
 /** This desktop's own Orca account, offered for the one workspace whose token lapsed on the host. */
-export type SlackReconnectOffer = { email: string; teamId: string }
+type SlackReconnectOffer = { email: string; teamId: string }
 
 /** Offered only for the one workspace whose token lapsed, on a named computer. */
 export function slackReconnectOffer(
@@ -69,6 +69,7 @@ export function SlackReconnectStep({
   error,
   onUse,
   onSubmit,
+  onUnsavedChange,
   onCancel
 }: {
   hostName: string | null
@@ -83,6 +84,7 @@ export function SlackReconnectStep({
   error: string | null
   onUse: (teamId: string) => void
   onSubmit: (token: string) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -230,6 +232,7 @@ export function SlackReconnectStep({
             busy={false}
             error={error}
             onSubmit={onSubmit}
+            onUnsavedChange={onUnsavedChange}
             // A token already in the paste-only field stays in view when an offer arrives.
             onTokenChange={(token) => {
               setHasToken(token !== '')

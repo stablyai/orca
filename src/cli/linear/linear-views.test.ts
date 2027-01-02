@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLinearCustomViewInput } from '../../shared/linear/links'
+import { parseLinearCustomViewInput } from '#shared/linear/links'
 
 const VIEW_UUID = '923e0ba3-43e8-4c3e-ba7c-086dbdc554ce'
 
@@ -28,6 +28,13 @@ describe('parseLinearCustomViewInput', () => {
     ).toEqual({
       viewIdOrSlug: VIEW_UUID,
       organizationUrlKey: 'stably'
+    })
+  })
+
+  it('keeps the next spreadsheet cell out of a Linear view ID', () => {
+    expect(parseLinearCustomViewInput(`https://linear.app/acme/view/${VIEW_UUID}\t7`)).toEqual({
+      viewIdOrSlug: VIEW_UUID,
+      organizationUrlKey: 'acme'
     })
   })
 

@@ -1,4 +1,4 @@
-import { extractString } from '../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import {
   buildCodexUsageEventKey,
   normalizeRawUsage,
@@ -79,58 +79,27 @@ function readRootSessionId(meta: Record<string, unknown>): string | null {
   return isSubagent && rootSessionId === extractString(meta.id) ? null : rootSessionId
 }
 
-export function parseCodexUsageRecord(
-  line: string,
+function applySessionMeta(payload: Record<string, unknown>, context: CodexUsageParseContext): void {
+  context.sessionId = extractString(payload.id) ?? context.sessionId
+  context.rootSessionId = readRootSessionId(payload)
+  context.sessionCwd = extractString(payload.cwd)
+  if (!context.currentCwd && context.sessionCwd) {
+    context.currentCwd = context.sessionCwd
+  }
+}
+
+function applyTurnContext(payload: Record<string, unknown>, context: CodexUsageParseContext): void {
+  context.currentTurnId = extractString(payload.turn_id)
+  context.currentCwd = extractString(payload.cwd) ?? context.currentCwd ?? context.sessionCwd
+  context.currentModel = extractModel(payload) ?? context.currentModel
+}
+
+/** Tokens used since the last count, which moves on with them; null when this count adds none. */
+function takeUsageDelta(
+  totalUsage: CodexUsageRawUsage | null,
+  lastUsage: CodexUsageRawUsage | null,
   context: CodexUsageParseContext
-): CodexUsageParsedEvent | null {
-  let parsed: CodexUsageRawRecord
-  try {
-    parsed = JSON.parse(line) as CodexUsageRawRecord
-  } catch {
-    return null
-  }
-
-  if (!parsed.type || !parsed.payload) {
-    return null
-  }
-
-  if (parsed.type === 'session_meta') {
-    context.sessionId = extractString(parsed.payload.id) ?? context.sessionId
-    context.rootSessionId = readRootSessionId(parsed.payload)
-    context.sessionCwd = extractString(parsed.payload.cwd)
-    if (!context.currentCwd && context.sessionCwd) {
-      context.currentCwd = context.sessionCwd
-    }
-    return null
-  }
-
-  if (parsed.type === 'turn_context') {
-    context.currentTurnId = extractString(parsed.payload.turn_id)
-    context.currentCwd =
-      extractString(parsed.payload.cwd) ?? context.currentCwd ?? context.sessionCwd
-    context.currentModel = extractModel(parsed.payload) ?? context.currentModel
-    return null
-  }
-
-  if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
-    // A fork writes its own snapshot after the copied history, so the latest one always applies.
-    context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
-    return null
-  }
-
-  if (parsed.type !== 'event_msg' || parsed.payload.type !== 'token_count' || !parsed.timestamp) {
-    return null
-  }
-
-  const info = parsed.payload.info
-  if (info == null || typeof info !== 'object') {
-    // Rate-limit updates legitimately emit token_count records with null info.
-    return null
-  }
-
-  const record = info as Record<string, unknown>
-  const totalUsage = normalizeRawUsage(record.total_token_usage)
-  const lastUsage = normalizeRawUsage(record.last_token_usage)
+): CodexUsageRawUsage | null {
   if (context.totalOnlyBaselinePending) {
     context.totalOnlyBaselinePending = false
     if (totalUsage && !lastUsage && !context.previousTotals) {
@@ -138,28 +107,23 @@ export function parseCodexUsageRecord(
       return null
     }
   }
-  const resolvedUsage = resolveCodexUsageDelta(totalUsage, lastUsage, context.previousTotals)
-  if (!resolvedUsage) {
+  const resolved = resolveCodexUsageDelta(totalUsage, lastUsage, context.previousTotals)
+  if (!resolved) {
     return null
   }
-  if (resolvedUsage.kind === 'baseline') {
-    context.previousTotals = resolvedUsage.nextTotals
+  if (resolved.kind === 'baseline') {
+    context.previousTotals = resolved.nextTotals
     return null
   }
-
-  const cachedInputTokens = Math.min(
-    resolvedUsage.delta.cachedInputTokens,
-    resolvedUsage.delta.inputTokens
-  )
+  const cachedInputTokens = Math.min(resolved.delta.cachedInputTokens, resolved.delta.inputTokens)
   const delta = {
-    ...resolvedUsage.delta,
+    ...resolved.delta,
     cachedInputTokens,
     cacheWriteTokens: Math.min(
-      resolvedUsage.delta.cacheWriteTokens,
-      resolvedUsage.delta.inputTokens - cachedInputTokens
+      resolved.delta.cacheWriteTokens,
+      resolved.delta.inputTokens - cachedInputTokens
     )
   }
-
   if (
     delta.inputTokens === 0 &&
     delta.cachedInputTokens === 0 &&
@@ -169,27 +133,43 @@ export function parseCodexUsageRecord(
   ) {
     return null
   }
+  context.previousTotals = resolved.nextTotals
+  return delta
+}
 
-  context.previousTotals = resolvedUsage.nextTotals
-
+function readTokenCount(
+  payload: Record<string, unknown>,
+  timestamp: string,
+  context: CodexUsageParseContext
+): CodexUsageParsedEvent | null {
+  const info = payload.info
+  if (info == null || typeof info !== 'object') {
+    // Rate-limit updates legitimately emit token_count records with null info.
+    return null
+  }
+  const record = info as Record<string, unknown>
+  const totalUsage = normalizeRawUsage(record.total_token_usage)
+  const lastUsage = normalizeRawUsage(record.last_token_usage)
+  const delta = takeUsageDelta(totalUsage, lastUsage, context)
+  if (!delta) {
+    return null
+  }
   // Price long context per request; total-only deltas may span several requests.
   const isLongContext = lastUsage !== null && delta.inputTokens > LONG_CONTEXT_THRESHOLD_TOKENS
-  const resolvedModel = extractModel(parsed.payload) ?? context.currentModel
-  const hasInferredPricing = resolvedModel === null
-
+  const model = extractModel(payload) ?? context.currentModel
   return {
     sessionId: context.sessionId,
     rootSessionId: context.rootSessionId,
-    timestamp: parsed.timestamp,
+    timestamp,
     eventKey: buildCodexUsageEventKey(
       // Fork copies rewrite timestamps but keep turn ids; last-only deltas need the timestamp to stay distinct.
-      totalUsage && context.currentTurnId ? context.currentTurnId : parsed.timestamp,
+      totalUsage && context.currentTurnId ? context.currentTurnId : timestamp,
       totalUsage,
       lastUsage
     ),
     cwd: context.currentCwd ?? context.sessionCwd,
-    model: labelCodexModelForTier(resolvedModel, context.currentServiceTier),
-    hasInferredPricing,
+    model: labelCodexModelForTier(model, context.currentServiceTier),
+    hasInferredPricing: model === null,
     inputTokens: delta.inputTokens,
     cachedInputTokens: delta.cachedInputTokens,
     cacheWriteTokens: delta.cacheWriteTokens,
@@ -201,4 +181,36 @@ export function parseCodexUsageRecord(
     longContextCacheWriteTokens: isLongContext ? delta.cacheWriteTokens : 0,
     longContextOutputTokens: isLongContext ? delta.outputTokens : 0
   }
+}
+
+/** Reads one rollout line: a token count is an event, the other records only update `context`. */
+export function parseCodexUsageRecord(
+  line: string,
+  context: CodexUsageParseContext
+): CodexUsageParsedEvent | null {
+  // Skip large tool results, but keep escaped spellings of any ASCII record type.
+  if (!/"(?:session_meta|turn_context|thread_settings_applied|token_count)"|\\u00/.test(line)) {
+    return null
+  }
+  let parsed: CodexUsageRawRecord
+  try {
+    parsed = JSON.parse(line) as CodexUsageRawRecord
+  } catch {
+    return null
+  }
+  const { type, payload, timestamp } = parsed
+  if (!payload) {
+    return null
+  }
+  if (type === 'session_meta') {
+    applySessionMeta(payload, context)
+  } else if (type === 'turn_context') {
+    applyTurnContext(payload, context)
+  } else if (type === 'event_msg' && payload.type === 'thread_settings_applied') {
+    // A fork writes its own snapshot after the copied history, so the latest one always applies.
+    context.currentServiceTier = extractServiceTier(payload.thread_settings)
+  } else if (type === 'event_msg' && payload.type === 'token_count' && timestamp) {
+    return readTokenCount(payload, timestamp, context)
+  }
+  return null
 }

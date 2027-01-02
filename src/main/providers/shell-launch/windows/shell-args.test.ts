@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { runPowerShellAgentCommands } from './powershell-agent-exit.test-fixture'
 import { resolveWindowsShellLaunchArgs } from './shell-args'
 import { buildWslPaneCdCommand } from './wsl-pane-cd-command'
 
@@ -31,9 +32,46 @@ describe('resolveWindowsShellLaunchArgs', () => {
         command
       )
       expect(resolved.startupCommandDeliveredInShellArgs).toBeUndefined()
-      expect(resolved.shellArgs).toEqual(['/K', 'chcp 65001 > nul'])
+      expect(resolved.shellArgs).toEqual([
+        '/K',
+        '(chcp | findstr /r /c:\\^<932\\^> /c:\\^<936\\^> /c:\\^<949\\^> /c:\\^<950\\^> > nul && (chcp 65001 > nul & (<nul set /p=\x1b[2J\x1b[H) & ver > nul) || chcp 65001 > nul)'
+      ])
     }
   )
+
+  it.runIf(process.platform === 'win32')(
+    'reports wrapped exits once without changing the next command’s status',
+    () => {
+      const output = runPowerShellAgentCommands(
+        'claude 130',
+        'omp 7',
+        'cmd /d /c exit 9',
+        'cmd /d /c exit 0',
+        '$lock = [IO.File]::Open("$PWD\\claude.exe", "CreateNew"); try { claude 2>$null } finally { $lock.Dispose() }'
+      )
+      expect(output.match(/133;D;-?\d+/g)).toEqual([
+        '133;D;130',
+        '133;D;7',
+        '133;D;1',
+        '133;D;0',
+        '133;D;1'
+      ])
+    }
+  )
+
+  it('clears the viewport without erasing scrollback only when Git Bash leaves a CJK code page', () => {
+    const resolved = resolveWindowsShellLaunchArgs(
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+      'C:\\repo',
+      'C:\\Users\\alice'
+    )
+    expect(resolved.shellArgs[0]).toBe('-c')
+    const script = resolved.shellArgs[1]
+    expect(script).toMatch(
+      /^cp=\$\(chcp\.com 2>\/dev\/null\); case "\$\{cp\/\/\[!0-9\]\/\}" in 65001\) ;; 932\|936\|949\|950\) chcp\.com 65001 >\/dev\/null 2>&1; printf '\\033\[2J\\033\[H' ;; \*\) chcp\.com 65001 >\/dev\/null 2>&1 ;; esac; exec "\$BASH" /
+    )
+    expect(script).not.toContain('3J')
+  })
 
   // Wrapper growth once used up this budget unnoticed, so every PowerShell startup command was typed instead.
   it.each(['powershell.exe', 'pwsh.exe'])(
@@ -105,6 +143,78 @@ it.runIf(process.platform === 'linux')(
         encoding: 'utf8'
       })
       expect({ stdout: stdout.trim(), stderr }).toEqual({ stdout: `${root}/q/project`, stderr: '' })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+// Needs real cmd.exe parsing for findstr gating, <nul set /p, parentheses, and ERRORLEVEL reset.
+it.runIf(process.platform === 'win32')(
+  'clears the viewport in real cmd.exe only for CJK code pages while preserving non-CJK output',
+  () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'cmd-chcp-gate-')))
+    try {
+      const chcpStub = join(root, 'chcp.cmd')
+      const logFile = join(root, 'chcp.log')
+      const env = { ...process.env, PATH: `${root};${process.env.PATH ?? ''}` }
+      const withCommand = resolveWindowsShellLaunchArgs(
+        'C:\\Windows\\System32\\cmd.exe',
+        'C:\\repo',
+        'C:\\Users\\alice',
+        undefined,
+        'echo READY'
+      )
+
+      // Non-CJK (437) and substring-overlap (54936): switch to 65001 without clearing prior output.
+      for (const codePage of ['437', '54936']) {
+        rmSync(logFile, { force: true })
+        writeFileSync(
+          chcpStub,
+          `@echo off\r\nif "%~1"=="" (echo Active code page: ${codePage}) else (>>"${logFile}" echo %~1)\r\n`
+        )
+        const nonCjkRun = spawnSync(
+          'C:\\Windows\\System32\\cmd.exe',
+          ['/D', '/C', `echo BANNER& ${withCommand.shellArgs[1]}`],
+          { env, encoding: 'utf8' }
+        )
+        expect({
+          codePage,
+          status: nonCjkRun.status,
+          stdout: nonCjkRun.stdout,
+          stderr: nonCjkRun.stderr,
+          chcpCalls: readFileSync(logFile, 'utf8').trim().split(/\r?\n/)
+        }).toEqual({
+          codePage,
+          status: 0,
+          stdout: 'BANNER\r\nREADY\r\n',
+          stderr: '',
+          chcpCalls: ['65001']
+        })
+      }
+
+      // CJK (949): clears viewport without CSI 3 J, no trailing space, single chcp 65001, ERRORLEVEL=0.
+      rmSync(logFile, { force: true })
+      writeFileSync(
+        chcpStub,
+        `@echo off\r\nif "%~1"=="" (echo Active code page: 949) else (>>"${logFile}" echo %~1)\r\n`
+      )
+      const cjkRun = spawnSync(
+        'C:\\Windows\\System32\\cmd.exe',
+        ['/D', '/C', withCommand.shellArgs[1]],
+        { env, encoding: 'utf8' }
+      )
+      expect({
+        status: cjkRun.status,
+        stdout: cjkRun.stdout,
+        stderr: cjkRun.stderr,
+        chcpCalls: readFileSync(logFile, 'utf8').trim().split(/\r?\n/)
+      }).toEqual({
+        status: 0,
+        stdout: '\x1b[2J\x1b[HREADY\r\n',
+        stderr: '',
+        chcpCalls: ['65001']
+      })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

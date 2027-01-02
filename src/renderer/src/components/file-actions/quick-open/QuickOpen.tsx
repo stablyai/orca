@@ -1,3 +1,4 @@
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,18 +13,18 @@ import {
   CommandItem
 } from '@/components/ui/command'
 import { Collapse } from '@/components/ui/collapse'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import {
   FilePathCursorTooltip,
   splitTrailingSegment
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
-  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
+import { findQuickOpenMatches, type QuickOpenMatch } from './quick-open-matches'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
@@ -46,13 +47,7 @@ import { appStoreActions } from '@/store/actions'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
 
-function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <span className="rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 text-[10px] font-medium text-foreground/85">
-      {children}
-    </span>
-  )
-}
+const focusFrontTab = (): void => returnFocusAfterCancel(null)
 
 export default function QuickOpen(): React.JSX.Element | null {
   const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
@@ -118,7 +113,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
   const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
-    preferCapturedElement: 'if-takes-typing'
+    preferCapturedElement: 'if-takes-typing',
+    focusFrontTab
   })
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
@@ -134,19 +130,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(
-    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
-    [files, deferredQuery, parsedTarget]
-  )
-  const filtered = useMemo(() => {
+  const filtered = useMemo((): QuickOpenMatch[] => {
     if (isSymbolMode) {
       return []
     }
     if (absoluteQuery) {
-      return [{ path: parsedTarget.pathQuery, score: 0 }]
+      return [{ path: parsedTarget.pathQuery, target: parsedTarget }]
     }
-    return rankQuickOpenFilesWithHistory(
-      effectiveTarget.pathQuery,
+    return findQuickOpenMatches(
+      deferredQuery,
+      parsedTarget,
       files,
       history,
       () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath),
@@ -155,8 +148,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [
     isSymbolMode,
     absoluteQuery,
-    parsedTarget.pathQuery,
-    effectiveTarget.pathQuery,
+    deferredQuery,
+    parsedTarget,
     files,
     hostSearch?.matches,
     history,
@@ -171,7 +164,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [closeModal, skipReturnFocus])
 
   const handleSelect = useCallback(
-    async (selectedPath: string) => {
+    async ({ path, target }: QuickOpenMatch) => {
       if (!activeWorktreeId || !worktreePath || opening) {
         return
       }
@@ -179,13 +172,13 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       setOpenError(null)
       try {
         await openQuickOpenFile(
-          selectedPath,
+          path,
           activeWorktreeId,
           worktreePath,
-          effectiveTarget,
+          target,
           deferredQuery,
           interaction.assertCurrent,
-          closeForOpenedFile
+          { onOpened: closeForOpenedFile }
         )
       } catch (error) {
         if (interaction.isCurrent()) {
@@ -195,15 +188,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         interaction.finish()
       }
     },
-    [
-      activeWorktreeId,
-      worktreePath,
-      effectiveTarget,
-      deferredQuery,
-      opening,
-      begin,
-      closeForOpenedFile
-    ]
+    [activeWorktreeId, worktreePath, deferredQuery, opening, begin, closeForOpenedFile]
   )
 
   const handleSelectSymbol = useCallback(
@@ -336,7 +321,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                   key={item.path}
                   value={item.path}
                   onSelect={() => {
-                    void handleSelect(item.path)
+                    void handleSelect(item)
                   }}
                   disabled={opening}
                   // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
@@ -374,11 +359,11 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       </CommandList>
       <div className="flex items-center justify-end border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82">
         <div className="flex items-center gap-2">
-          <FooterKey>{t('auto.components.QuickOpen.250e5b2dfb', 'Enter')}</FooterKey>
+          <FooterKeyHint>{t('auto.components.QuickOpen.250e5b2dfb', 'Enter')}</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.61b1c871a6', 'Open')}</span>
-          <FooterKey>{t('auto.components.QuickOpen.95fccbae88', 'Esc')}</FooterKey>
+          <FooterKeyHint>{t('auto.components.QuickOpen.95fccbae88', 'Esc')}</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.73b2c581f1', 'Close')}</span>
-          <FooterKey>↑↓</FooterKey>
+          <FooterKeyHint>↑↓</FooterKeyHint>
           <span>{t('auto.components.QuickOpen.1dbd3f59ff', 'Move')}</span>
         </div>
       </div>

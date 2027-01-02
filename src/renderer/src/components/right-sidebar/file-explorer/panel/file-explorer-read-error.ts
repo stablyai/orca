@@ -1,8 +1,8 @@
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { wslDistroNotInstalledReadMessage } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
-import { findWslDistroNotInstalledRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
-import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { findWslDistroNotInstalledRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Drops Electron's "Error invoking remote method" wrapper; an empty message stays empty (still a failed read). */
 export function describeFileExplorerReadError(error: unknown): string {

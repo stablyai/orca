@@ -5,9 +5,10 @@ import type {
   DelayedUpdate,
   LinuxPackageInstallRecovery,
   UpdateStatus
-} from '../../../../../shared/updater/update-status-types'
-import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
@@ -121,7 +122,19 @@ export function UpdateCardStateContent({
     )
   }
   if (errorCard) {
-    return <UpdateErrorCardContent {...errorCard} onClose={onCollapse} />
+    const dismissible = isDismissibleUpdateError(status)
+    const closeKind = dismissible
+      ? 'dismiss'
+      : status.state === 'error' && status.requiredByTeam
+        ? 'none'
+        : 'minimize'
+    return (
+      <UpdateErrorCardContent
+        {...errorCard}
+        closeKind={closeKind}
+        onClose={dismissible ? onDismiss : onCollapse}
+      />
+    )
   }
   if (status.state === 'downloaded') {
     if (status.installing) {

@@ -10,9 +10,11 @@ import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-ter
 import { activateSimulatorTabPaletteResult } from '@/lib/simulator/tabs/simulator-tab-palette-activation'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
 import { useAppStore } from '@/store/index'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import type { OpenTabSearchResult } from './open-tab-search'
 
-export type OpenTabSelectionOutcome =
+type OpenTabSelectionOutcome =
   | { status: 'activated'; focus: (() => void) | null }
   | { status: 'blocked' }
   | { status: 'failed'; message: string }
@@ -103,7 +105,7 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
       translate('auto.components.tab.bar.TabBarCreateEntry.4f0d9a71c2', 'Tab no longer exists')
     )
   }
-  // Editors focus themselves when they mount; only the terminal surface needs a handoff.
+  // An editor takes focus only as it mounts, and this one may already be on screen.
   return {
     status: 'activated',
     focus:
@@ -113,6 +115,8 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
               result.entityId,
               useAppStore.getState().terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
             )
-        : null
+        : isEditorTabContentType(result.contentType)
+          ? () => focusFrontPane(result.worktreeId, null, { waitForContent: true })
+          : null
   }
 }

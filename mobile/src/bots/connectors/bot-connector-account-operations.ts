@@ -2,7 +2,12 @@
 // phone's bot allowlist.
 // The trip's own answers are BotSlackResult, as the host's other connector calls are.
 import * as z from 'zod'
-import { GoogleSetupStepStateSchema } from '../../../../src/shared/google/google-setup-run'
+import {
+  BotGitHubConnectStart,
+  BotGitHubConnectState,
+  BotGitHubConnectUsed
+} from '#shared/bots/connectors/bot-github-connect'
+import { GoogleSetupStepStateSchema } from '#shared/google/google-setup-run'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -20,6 +25,11 @@ function operation<
     | 'bots.linear.unlink'
     | 'bots.github.setDefaultBot'
     | 'bots.github.unlink'
+    | 'bots.github.connectAccount'
+    | 'bots.github.connectState'
+    | 'bots.github.useAccount'
+    | 'bots.github.cancelConnect'
+    | 'bots.github.disconnectAccount'
     | 'google.bot.set'
     | 'bots.googleSetup.start'
     | 'google.client.import'
@@ -80,6 +90,14 @@ export const gitHubSetDefaultBot = operation(
   result(z.unknown().optional())
 )
 export const gitHubUnlink = operation('bots.github.unlink', result(z.unknown().optional()))
+
+/** Connecting an account to one bot: a code for GitHub's page, then who signed in there. */
+export const gitHubConnectAccount = operation('bots.github.connectAccount', BotGitHubConnectStart)
+export const gitHubConnectState = operation('bots.github.connectState', BotGitHubConnectState)
+export const gitHubUseAccount = operation('bots.github.useAccount', BotGitHubConnectUsed)
+export const gitHubCancelConnect = operation('bots.github.cancelConnect', z.unknown())
+export const gitHubDisconnectAccount = operation('bots.github.disconnectAccount', z.unknown())
+
 export const linearUnlink = operation('bots.linear.unlink', result(z.unknown().optional()))
 
 export const googleBotSet = operation('google.bot.set', z.unknown())

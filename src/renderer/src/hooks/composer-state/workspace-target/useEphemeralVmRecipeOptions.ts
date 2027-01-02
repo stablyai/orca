@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { OrcaVmRecipe } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
-import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useTranslate } from '@/i18n/use-translate'
 
 type EphemeralVmRecipeOptionsArgs = {
   enabled: boolean
@@ -17,6 +17,7 @@ type EphemeralVmRecipeOptionsArgs = {
   repoExecutionHostId: ExecutionHostId | null
   projectGroupTarget: boolean
   initialRecipeId?: string
+  isRestoredTarget: boolean
   /** Only for the first project, and never over the user's pick; otherwise any project listing it gets it. */
   restoresInitialRecipeOnce: boolean
 }
@@ -31,14 +32,11 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   restoringRecipe: boolean
   error: string | null
 } {
+  const t = useTranslate()
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
   const [settled, setSettled] = useState(false)
-  const [initialRepoId, setInitialRepoId] = useState<string | null>(() => args.repoId)
-  if (initialRepoId === null && args.repoId !== null) {
-    setInitialRepoId(args.repoId)
-  }
   const [userChangedSelection, setUserChangedSelection] = useState(false)
   const userChangedSelectionRef = useRef(false)
   const handleSelectRecipeId = useCallback((recipeId: string | null): void => {
@@ -78,13 +76,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           }
           const nextRecipes = result.recipes ?? []
           setRecipes(nextRecipes)
-          setListed(result.status !== 'error')
+          setListed(result.status !== 'error' || result.messageCode === 'orcaYamlParseFailed')
           setSettled(true)
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
                 (!args.restoresInitialRecipeOnce ||
-                  (args.repoId === initialRepoId && !userChangedSelectionRef.current)) &&
+                  (args.isRestoredTarget && !userChangedSelectionRef.current)) &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -119,7 +117,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setSettled(true)
         })
     },
-    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
+    [
+      args.initialRecipeId,
+      args.repoId,
+      args.restoresInitialRecipeOnce,
+      args.isRestoredTarget,
+      canLoad
+    ]
   )
 
   useEffect(() => {
@@ -140,10 +144,13 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
     })
   }, [canLoad, load])
 
-  useUiLanguageRevision(canLoad && errors.length > 0)
-  const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
+  const error =
+    errors
+      .map((failure) => ephemeralVmErrorText(failure, t))
+      .filter(Boolean)
+      .join('\n') || null
   const unlistedRecipeId =
-    !listed && canLoad && args.repoId === initialRepoId && !userChangedSelection
+    !listed && canLoad && args.isRestoredTarget && !userChangedSelection
       ? (args.initialRecipeId ?? null)
       : null
   return {

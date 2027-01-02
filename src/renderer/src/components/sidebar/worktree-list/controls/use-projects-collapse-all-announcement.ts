@@ -2,8 +2,8 @@ import { useCallback, useEffect } from 'react'
 import { isTourHeldByStartPage } from '@/components/contextual-tours/start-page-tour-gate'
 import { useAppStore } from '@/store'
 import { isContextualTourSessionConsumed } from '@/store/slices/ui/contextual-tour-start-gates'
-import { hasFeatureInteraction } from '../../../../../../shared/feature-education/interactions/feature-interactions'
-import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
+import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
 
 const TOUR_ID = 'projects-collapse-all'
 const SOURCE = 'project_header_collapsed'
@@ -26,7 +26,7 @@ export function useProjectsCollapseAllAnnouncement(enabled: boolean): (groupKey:
         state.contextualToursSeenIds.includes(TOUR_ID) ||
         hasFeatureInteraction(state.featureInteractions, TOUR_ID) ||
         isContextualTourSessionConsumed(state, TOUR_ID) ||
-        isTourHeldByStartPage(TOUR_ID, state)
+        isTourHeldByStartPage(state)
       ) {
         return
       }

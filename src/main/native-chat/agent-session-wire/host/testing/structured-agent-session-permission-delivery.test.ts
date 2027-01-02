@@ -1,3 +1,4 @@
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -11,7 +12,10 @@ import {
   hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
-import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 type PermissionRigConfig = {
@@ -330,6 +334,95 @@ it('holds permission replacement while a finished background task still owes a f
     expect(rig.closeSession).toHaveBeenCalledTimes(1)
     expect(mode()).toBe('ask')
   } finally {
+    await rig.dispose()
+  }
+})
+
+async function startIdleModelWrite() {
+  const modelWrite = Promise.withResolvers<void>()
+  const writes: string[] = []
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    readOptions: async () => ({ models: [], current: {} }),
+    wrapAdapter: (base) => ({
+      ...base,
+      canSetOptionWhileIdle: () => true,
+      setOption: async ({ key, value }) => {
+        writes.push(`${key}=${value}`)
+        if (key === 'model') {
+          await modelWrite.promise
+        }
+        if (value === 'rejected') {
+          throw new Error('provider rejected the option')
+        }
+      }
+    })
+  })
+  await rig.settleAccepted(await rig.workingSend(), 'first')
+  const pick = async (key: string, value: string) => {
+    const envelope = rig.envelope({ key, value }, 'agentSession.setOption', hostTestOperationId())
+    const picked = await rig.host.mutations.setOption(QUEUED_RIG_CALLER, { envelope, key, value })
+    expect(picked).toMatchObject({ ok: true })
+  }
+  await pick('model', 'model-a')
+  await eventually(() => expect(writes).toEqual(['model=model-a']))
+  return { rig, writes, pick, releaseModelWrite: modelWrite.resolve }
+}
+
+it('applies every option key picked while an earlier idle option write is still running', async () => {
+  const { rig, writes, pick, releaseModelWrite } = await startIdleModelWrite()
+  try {
+    await pick('effort', 'high')
+    await pick('model', 'model-b')
+    await pick('model', 'model-c')
+    const optionsRead = rig.host.mutations.readOptions(SESSION)
+    releaseModelWrite()
+    await optionsRead
+    expect(writes).toEqual(['model=model-a', 'effort=high', 'model=model-c'])
+  } finally {
+    releaseModelWrite()
+    await rig.dispose()
+  }
+})
+
+it('still publishes the applied model when the next idle option write fails', async () => {
+  const { rig, writes, pick, releaseModelWrite } = await startIdleModelWrite()
+  try {
+    await pick('effort', 'rejected')
+    let publications = 0
+    rig.host.observeJournalPublications(SESSION, () => {
+      publications += 1
+    })
+    const optionsRead = rig.host.mutations.readOptions(SESSION)
+    releaseModelWrite()
+    await optionsRead
+    expect(writes).toEqual(['model=model-a', 'effort=rejected'])
+    expect(publications).toBe(1)
+  } finally {
+    releaseModelWrite()
+    await rig.dispose()
+  }
+})
+
+it('uses Ask when a team rule blocks Full access while the handover is saved', async () => {
+  const rig = await createQueuedMessageTestRig({
+    wrapAdapter: (base) => ({ ...base, permissionModeRequiresAcquisition: () => false })
+  })
+  try {
+    await setPermission(rig, 'full-access', HOST_TEST_NOW + 1)
+    const writes: AgentChatPermissionChoice[] = []
+    rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+      await admitFreshInput!((mode) => {
+        queueMicrotask(() => setAgentFullAccessPolicy(() => true))
+        return { kind: 'write', send: async () => writes.push(mode) }
+      })
+      return { state: 'admitted' }
+    })
+    const id = await rig.workingSend()
+    await eventually(async () => expect(writes).toEqual(['ask']))
+    await rig.settleAccepted(id, 'safe')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
     await rig.dispose()
   }
 })

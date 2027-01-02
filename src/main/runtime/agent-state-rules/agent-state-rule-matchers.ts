@@ -25,7 +25,7 @@ export function compileTextTest(test: TextTest): TextMatcher {
     !none.some((matches) => matches(text))
 }
 
-export type ScreenMatcher = (screenLines: readonly string[]) => boolean
+type ScreenMatcher = (screenLines: readonly string[]) => boolean
 
 export function compileScreenCondition(screen: ScreenCondition): ScreenMatcher {
   if (!screen.rows) {

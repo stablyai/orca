@@ -5,12 +5,14 @@ import type {
   CreateWorktreeResult,
   AdoptProvisionedRootArgs,
   RunApprovedWorktreeSetupArgs,
-  RunApprovedWorktreeSetupResult
+  RunApprovedWorktreeSetupResult,
+  RunSetupBeforeChatArgs
 } from '../../../../shared/worktree/create-types'
 import type { RuntimeWindowPart } from '../../../runtime/window-ownership/runtime-window-part'
 import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
 import type { WorkspaceLookupsPart } from '../../../runtime/workspaces/catalog/workspace-lookups-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
+import { runCreatedWorktreeSetupBeforeChat } from '../../../runtime/workspaces/creation/created-worktree-chat-setup'
 import {
   addWorktreeCreatePhaseAttributes,
   withWorktreeSpan
@@ -38,6 +40,7 @@ import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/wor
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { beginWorkspaceCreateTelemetry } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWorkspaceCreateNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -127,6 +130,7 @@ export function registerWorktreeCreateHandlers(
           throw new Error(`Repo not found: ${args.repoId}`)
         }
         assertWslMoveRepoWritable(store, repo)
+        assertWorkspaceCreateNotInOfflineWsl(repo, store.getSettings())
         return withProjectWorktreeCreate(repo, async () => {
           const createArgs = await applyWorkspaceCreatePluginHook(args, repo)
 
@@ -225,6 +229,10 @@ export function registerWorktreeCreateHandlers(
         args.approvedSetupHash,
         { wslUserAct: true }
       )
+  )
+
+  ipc.handle('worktrees:runSetupBeforeChat', (_event, args: RunSetupBeforeChatArgs) =>
+    runCreatedWorktreeSetupBeforeChat(runtime.parts.workspaceCreation, args)
   )
 
   ipc.handle(

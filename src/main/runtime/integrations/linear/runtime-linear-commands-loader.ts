@@ -6,7 +6,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeLinearCommandPorts } from './runtime-linear-command-base'
 import type { RuntimeLinearCommands } from './runtime-linear-commands'
 
-export type RuntimeLinearCommandsHost = Pick<
+type RuntimeLinearCommandsHost = Pick<
   RuntimeLinearCommandPorts,
   'showTerminal' | 'resolveWorkspaceSelector' | 'listResolvedWorktrees' | 'emitClientEvent'
 > & { getStore(): RuntimeStore | null }

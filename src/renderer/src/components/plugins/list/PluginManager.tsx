@@ -1,10 +1,11 @@
 import { useCallback, useState } from 'react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogLayout, type PluginCatalogFilter } from './PluginCatalogLayout'
 import { PluginListGroup } from './PluginListGroup'
+import { WebsitesPluginGroup } from './WebsitesPluginGroup'
 import { isCatalogInstall, matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
 import { usePluginManagerEntries } from './use-plugin-manager-entries'
 import type { InstalledRowHandlers } from './PluginManagerRows'
@@ -297,6 +298,8 @@ export function PluginManager({
       <PluginMarketplaceSourceDialog
         open={sourcesOpen}
         sources={catalog.sources}
+        loading={catalog.loading || catalog.refreshBusy}
+        loadError={catalog.error}
         onOpenChange={setSourcesOpen}
         onChanged={catalog.loadMarketplaceData}
       />
@@ -375,6 +378,7 @@ export function PluginManager({
           />
         }
       >
+        {!narrowed && (filter === 'all' || filter === 'installed') ? <WebsitesPluginGroup /> : null}
         {catalog.error && catalog.sources.length > 0 ? (
           <CatalogNotice
             tone="error"

@@ -11,10 +11,10 @@ import {
   Plus
 } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { agentTypeToIconAgent } from '../../../../src/shared/agent-status/presentation/agent-type-icon-agent'
-import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
-import type { BotItemActivityEntry } from '../../../../src/shared/bots/items/bot-item-activity'
-import { BOT_ITEM_STATUSES } from '../../../../src/shared/bots/items/bot-items'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import { useMobileAgentTypeLabel } from '../../agents/use-mobile-tui-agent-label'
+import type { BotItemActivityEntry } from '#shared/bots/items/bot-item-activity'
+import { BOT_ITEM_STATUSES } from '#shared/bots/items/bot-items'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 
@@ -22,12 +22,16 @@ type LineEntry = Exclude<BotItemActivityEntry, { kind: 'comment' }>
 
 export function MobileBotItemActivityIcon({ entry, size }: { entry: LineEntry; size: number }) {
   const colors = useMobileColors()
+  const workerAgent =
+    entry.kind === 'worker' && entry.phase === 'started'
+      ? agentTypeToIconAgent(entry.link.agent)
+      : null
+  const workerAgentLabel = useMobileAgentTypeLabel(workerAgent)
   if (entry.kind === 'worker') {
     if (entry.phase === 'started') {
-      const agent = agentTypeToIconAgent(entry.link.agent)
-      return agent ? (
-        <View accessible accessibilityRole="image" accessibilityLabel={formatAgentTypeLabel(agent)}>
-          <MobileAgentIcon agentId={agent} size={size} />
+      return workerAgent ? (
+        <View accessible accessibilityRole="image" accessibilityLabel={workerAgentLabel}>
+          <MobileAgentIcon agentId={workerAgent} size={size} />
         </View>
       ) : (
         <Play size={size} color={colors.textMuted} />

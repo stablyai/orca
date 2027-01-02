@@ -1,13 +1,14 @@
 import { getExplicitWorktreeIdSelector } from '../../../workspaces/catalog/runtime-worktree-selection'
-import { splitWorktreeId } from '../../../../../shared/worktree/id'
-import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/local-worktree-scan-generation'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { vmCommitsOnRemotes } from '../../../../ephemeral-vm/vm-commit-reachability'
+import {
+  getLocalWorktreeCatalogVersion,
+  getWorktreeScanMutationRevision
+} from '../../../../workspaces/catalog/local-worktree-scan-generation'
 import { defineMethod, type RpcContext } from '../../core'
 import type { CallerStopRemovalOutcome } from '../../../workspaces/removal/reply-before-caller-stop'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import type {
-  PreservedWorktreeBranch,
-  RemoveWorktreeResult
-} from '../../../../../shared/worktree/create-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { PreservedWorktreeBranch, RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -26,7 +27,8 @@ import {
   WorktreeDetectedListParams,
   WorktreeListParams,
   WorktreePsParams
-} from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+} from '#shared/rpc-contract/workspaces/worktree-params'
+import { agentsSeenBy } from '../../../../bots/team-share/bot-share-chats'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 import { callerTabPerson, ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
@@ -100,7 +102,9 @@ export async function worktreeRemovalReply(
             : 256 +
               item.worktreeId.length * 2 +
               (item.result.warning?.length ?? 0) * 2 +
-              1024 * (item.result.nestedPreservedBranches?.length ?? 0)
+              1024 *
+                ((item.result.nestedPreservedBranches?.length ?? 0) +
+                  (item.result.nestedBranchRecoveries?.length ?? 0))
       })
       removalReceipts.set(context.runtime, receipts)
     }
@@ -145,7 +149,9 @@ export const WORKTREE_CATALOG_METHODS = [
             undefined,
             {
               viewer: callerTabPerson(context.callerScope),
+              seesAgent: agentsSeenBy(context),
               includeEmptyChats: true,
+              includeAgentObservation: params.includeAgentObservation,
               hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),
@@ -188,8 +194,11 @@ export const WORKTREE_CATALOG_METHODS = [
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
-      return projectWorktreeListRemovals(
-        await context.runtime.parts.catalog.listManagedWorktrees(
+      const cleanupRepoId = params.vmCleanupFor && splitWorktreeId(params.vmCleanupFor)?.repoId
+      const before = cleanupRepoId && getWorktreeScanMutationRevision()
+      const catalog = context.runtime.parts.catalog
+      const result = projectWorktreeListRemovals(
+        await catalog.listManagedWorktrees(
           params.repo,
           params.limit,
           supportsWorktreeVisibilitySourceDefaults(context)
@@ -197,6 +206,21 @@ export const WORKTREE_CATALOG_METHODS = [
         context,
         pendingAtScan
       )
+      if (
+        cleanupRepoId &&
+        !params.repo &&
+        params.limit === undefined &&
+        context.callerScope?.kind !== 'bot-share' &&
+        !result.truncated &&
+        result.worktrees.length === 1 &&
+        result.worktrees[0].isMainWorktree &&
+        result.worktrees[0].repoId === cleanupRepoId &&
+        (await vmCommitsOnRemotes(catalog.listRepos(), cleanupRepoId)) &&
+        before === getWorktreeScanMutationRevision()
+      ) {
+        return { ...result, vmCommitsOnRemotes: true as const }
+      }
+      return result
     }
   }),
   defineMethod({

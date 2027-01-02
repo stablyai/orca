@@ -1,23 +1,16 @@
 import * as z from 'zod'
-import { AGENT_CHAT_PERMISSION_MODES } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  BotMemberSchema,
-  BotNotificationsSchema,
-  BotSchema
-} from '../../../../src/shared/bot-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../src/shared/worktree/lineage-types'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
-import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
+import { AGENT_CHAT_PERMISSION_MODES } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { BotMemberSchema, BotNotificationsSchema, BotSchema } from '#shared/bot-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { workspaceKeyOfRow } from '#shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import { CONNECTOR_SOURCES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connectors/connector-cloud-status'
-import { PairedServerServersResult } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
+import { CONNECTOR_CLOUD_STATUSES } from '#shared/bots/connectors/connector-cloud-status'
+import { PairedServerServersResult } from '#shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
 // public agent lists that grow with each release, so a host's new one never drops a bot.
@@ -32,6 +25,8 @@ export const phoneBotSchema = z.looseObject({
   // A newer host's outfit this phone doesn't draw reads as none.
   avatarOutfit: BotSchema.shape.avatarOutfit,
   paused: z.boolean(),
+  // The computer it is on its way to, while it takes no messages here.
+  movingTo: salvagedOptional('movingTo', z.string()),
   agent: z.string(),
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
   launch: BotSchema.shape.launch,
@@ -50,7 +45,9 @@ export const phoneBotSchema = z.looseObject({
   teamsCompanies: BotSchema.shape.teamsCompanies,
   telegramBots: BotSchema.shape.telegramBots,
   larkApps: BotSchema.shape.larkApps,
+  pluginAccounts: BotSchema.shape.pluginAccounts,
   google: BotSchema.shape.google,
+  googleAccounts: BotSchema.shape.googleAccounts,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.
@@ -89,7 +86,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
+  Partial<Pick<PhoneBot, 'movingTo' | 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })
@@ -134,7 +131,11 @@ export const botsListRead = bindDeferredRpcOperation(
           // The host's Orca Cloud link; absent from an older host, and a newer value reads as absent.
           connectorStatus: z.enum(CONNECTOR_CLOUD_STATUSES).optional().catch(undefined),
           // Whether its Orca Cloud answers an event in its own thread; older hosts don't say.
-          threadReplies: z.boolean().optional().catch(undefined)
+          threadReplies: z.boolean().optional().catch(undefined),
+          // Whether its Orca account has Microsoft Teams; not said where the host doesn't know, or is older.
+          teams: z.boolean().optional().catch(undefined),
+          // The homes of bots that another computer has now; older hosts move none.
+          movedHomes: salvagingArray(z.string()).optional().catch(undefined)
         })
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
@@ -148,6 +149,8 @@ export const botsListRead = bindDeferredRpcOperation(
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,
           threadReplies: listing.threadReplies === true,
+          ...(listing.teams === undefined ? {} : { teams: listing.teams }),
+          ...(listing.movedHomes?.length ? { movedHomes: listing.movedHomes } : {}),
           ...(listing.needsYouStaleInMs !== undefined
             ? { needsYouChangeInMs: listing.needsYouStaleInMs }
             : {})
@@ -296,6 +299,7 @@ export const pairedServerAsksServersRead = bindDeferredRpcOperation(
 // What a bot row's line reads of a thread's link; a link it can't read is dropped, not its folder.
 const botRowLinkSchema = z.looseObject({
   source: z.enum(CONNECTOR_SOURCES),
+  appName: z.string().optional(),
   externalId: z.string().optional(),
   bot: z.object({ botId: z.string(), kind: z.enum(['bot', 'bot-chat']) }).optional(),
   sessionId: z.string(),

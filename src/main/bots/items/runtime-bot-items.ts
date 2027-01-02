@@ -8,7 +8,6 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { BotItemsHost, warn, type BotItemsHostDeps } from './bot-items-runtime'
-import { installBotItemSlackQuestionCardsReader } from './bot-item-question-origin-card'
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   retireAnsweredBotItemQuestions,
@@ -33,6 +32,7 @@ export function runtimeBotItems(runtime: {
   db: BotsDbWorkerClient
   workRuntime: BotWorkRuntime
   bots: () => readonly Bot[]
+  restingBots: () => readonly Bot[]
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
   announcedQuestions: AnnouncedBotItemQuestions
@@ -44,10 +44,6 @@ export function runtimeBotItems(runtime: {
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   withdrawReplacedQuestion: (uid: string) => void
 } {
-  const readSlackQuestionCards = () =>
-    runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
-  installBotItemSlackQuestionCardsReader(readSlackQuestionCards)
-  runtime.db.setSlackIntentsEnabledReader(readSlackQuestionCards)
   const rootOf = (sessionId: string) => {
     const records = readAgentSessionRecordStore()
     return records && isOrcaSessionId(sessionId)
@@ -66,6 +62,8 @@ export function runtimeBotItems(runtime: {
     workRuntime: runtime.workRuntime,
     db: runtime.db,
     bots: runtime.bots,
+    restingBots: runtime.restingBots,
+    goneBots: () => runtime.store()?.parts.bots.getGoneBots() ?? new Set(),
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
     automations: () => runtime.store()?.listAutomations() ?? [],
     chatTitle: (chatId) =>
