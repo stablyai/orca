@@ -1,15 +1,15 @@
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import {
-  createCredentialFileEdits,
-  type CredentialFileEdit
-} from '../credentials/credential-file-edits'
-import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
+  inCredentialFileOrder,
+  credentialFileExists,
+  stageCredentialFile
+} from '../credentials/credential-file-io'
 import {
   liveElectronSyncEncryptionAvailable,
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
+import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import {
   classifyUnenvelopedCredential,
   type SecretAtRestProtection
@@ -17,30 +17,27 @@ import {
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ensureOrcaUserDir, orcaUserDir } from '../credentials/orca-user-directory'
+import { createSpeechSaveOrder, type SpeechSaveTurn } from './speech-save-order'
 
 type StoredOpenAiKey = {
   encryptedKeyBase64: string
 }
 
 const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
-let cachedOpenAiSpeechApiKey: { path: string; raw: Buffer; value: string } | null = null
+export const openAiSpeechSaveOrder = createSpeechSaveOrder()
+let cachedOpenAiSpeechApiKey: string | null = null
 
 export function getOpenAiKeyPath(): string {
   return join(orcaUserDir(), OPENAI_SPEECH_TOKEN_FILE)
 }
 
-const openAiKeyEdits = createCredentialFileEdits(
-  getOpenAiKeyPath,
-  () => `${getOpenAiKeyPath()}.mutation`
-)
-
-export function beginOpenAiSpeechApiKeyEdit(): CredentialFileEdit {
-  return openAiKeyEdits.begin(true)
-}
-
-function parseLegacyJsonStoredOpenAiKey(raw: Buffer): StoredOpenAiKey | null {
+async function readLegacyJsonStoredOpenAiKey(): Promise<StoredOpenAiKey | null> {
+  const keyPath = getOpenAiKeyPath()
+  if (!(await credentialFileExists(keyPath))) {
+    return null
+  }
   try {
-    const parsed: Partial<StoredOpenAiKey> = JSON.parse(raw.toString('utf8'))
+    const parsed: Partial<StoredOpenAiKey> = JSON.parse(await readFile(keyPath, 'utf8'))
     if (typeof parsed.encryptedKeyBase64 !== 'string' || parsed.encryptedKeyBase64 === '') {
       return null
     }
@@ -73,30 +70,26 @@ export async function canReadOpenAiSpeechApiKey(): Promise<boolean> {
 /** Stored protection, or null when no key exists. */
 export async function getOpenAiSpeechApiKeyProtection(): Promise<SecretAtRestProtection | null> {
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
-    try {
-      const raw = await readFile(getOpenAiKeyPath())
-      // The legacy JSON wrapper only ever held base64 ciphertext, so it is sealed by shape.
-      if (parseLegacyJsonStoredOpenAiKey(raw)) {
-        return 'sealed'
-      }
-      return raw.length === 0 ? null : classifyUnenvelopedCredential(raw)
-    } catch {
-      return null
+    // The legacy JSON wrapper only ever held base64 ciphertext, so it is sealed by shape.
+    if (await readLegacyJsonStoredOpenAiKey()) {
+      return 'sealed'
     }
+    return readCredentialFileProtection(getOpenAiKeyPath())
   })
 }
 
 export async function saveOpenAiSpeechApiKey(
   apiKey: string,
   liveAvailable?: boolean,
-  options?: { edit?: CredentialFileEdit }
+  turn?: SpeechSaveTurn
 ): Promise<void> {
-  const edit = options?.edit ?? openAiKeyEdits.begin(true)
+  const order = turn ?? openAiSpeechSaveOrder.take()
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
     const trimmed = apiKey.trim()
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
+    turn?.assertCurrent()
     const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
     await ensureOrcaUserDir()
     const sealed = await sealElectronSyncSecretOrPlaintext(trimmed, undefined, available)
@@ -105,35 +98,38 @@ export async function saveOpenAiSpeechApiKey(
         '[speech] secret encryption unavailable — storing OpenAI speech key in plaintext'
       )
     }
-    await edit.publish(sealed.payload)
-    cachedOpenAiSpeechApiKey = { path: getOpenAiKeyPath(), raw: sealed.payload, value: trimmed }
-  }).finally(edit.end)
+    await stageCredentialFile(getOpenAiKeyPath(), sealed.payload)
+    cachedOpenAiSpeechApiKey = trimmed
+    order.land()
+  })
 }
 
 export async function readOpenAiSpeechApiKey(): Promise<string> {
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
+    const available = await liveElectronSyncEncryptionAvailable()
+    if (cachedOpenAiSpeechApiKey !== null) {
+      return cachedOpenAiSpeechApiKey
+    }
+
     const keyPath = getOpenAiKeyPath()
-    let raw: Buffer | undefined
+    if (!(await credentialFileExists(keyPath))) {
+      throw new Error('OpenAI API key is not configured')
+    }
     try {
-      raw = await readFile(keyPath)
-      if (cachedOpenAiSpeechApiKey?.path === keyPath && cachedOpenAiSpeechApiKey.raw.equals(raw)) {
-        return cachedOpenAiSpeechApiKey.value
+      const raw = await readFile(keyPath)
+      const legacyJson = await readLegacyJsonStoredOpenAiKey()
+      if (legacyJson) {
+        cachedOpenAiSpeechApiKey = await unsealElectronSyncSecret(
+          Buffer.from(legacyJson.encryptedKeyBase64, 'base64')
+        )
+        return cachedOpenAiSpeechApiKey
       }
-      cachedOpenAiSpeechApiKey = null
-      const available = await liveElectronSyncEncryptionAvailable()
-      const legacyJson = parseLegacyJsonStoredOpenAiKey(raw)
-      const value = legacyJson
-        ? await unsealElectronSyncSecret(Buffer.from(legacyJson.encryptedKeyBase64, 'base64'))
-        : (available ?? getSecretStore().isEncryptionAvailable())
+      cachedOpenAiSpeechApiKey =
+        (available ?? getSecretStore().isEncryptionAvailable())
           ? await decryptOrLegacyPlaintext(raw)
           : plaintextOnly(raw)
-      cachedOpenAiSpeechApiKey = { path: keyPath, raw, value }
-      return value
-    } catch (error) {
-      cachedOpenAiSpeechApiKey = null
-      if (raw === undefined && isDefinitiveAbsence(error)) {
-        throw new Error('OpenAI API key is not configured')
-      }
+      return cachedOpenAiSpeechApiKey
+    } catch {
       throw new Error('OpenAI API key could not be decrypted')
     }
   })
@@ -160,8 +156,10 @@ async function decryptOrLegacyPlaintext(raw: Buffer): Promise<string> {
 }
 
 export async function clearOpenAiSpeechApiKey(): Promise<void> {
-  return openAiKeyEdits.remove(async () => {
+  const order = openAiSpeechSaveOrder.take()
+  return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
     cachedOpenAiSpeechApiKey = null
     await rm(getOpenAiKeyPath(), { force: true })
+    order.land()
   })
 }

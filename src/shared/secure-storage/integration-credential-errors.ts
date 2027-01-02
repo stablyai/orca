@@ -29,4 +29,3 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
 }
 
 export const LINEAR_AUTHENTICATION_ERROR = 'Linear authentication expired for this workspace.'
-export const CREDENTIAL_CHANGED_ERROR = 'This changed since you looked, so nothing was saved.'

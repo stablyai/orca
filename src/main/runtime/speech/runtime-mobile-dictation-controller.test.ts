@@ -6,7 +6,6 @@ import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
 import { SttService } from '../../speech/stt-service'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeMobileDictationController } from './runtime-mobile-dictation-controller'
-import { RuntimeMobileSpeechCatalog } from './runtime-mobile-speech-catalog'
 
 it('a late model check cannot discard the next phone recording', async () => {
   // Keep the path ASCII so Windows cannot redirect a temporary model to ProgramData.
@@ -38,53 +37,6 @@ it('a late model check cannot discard the next phone recording', async () => {
     ready.resolve(true)
     await host.cancel(first)
     await host.cancel(next)
-    setSpeechServiceFactories(null)
-    rmSync(cache, { recursive: true, force: true })
-  }
-})
-
-it('catalog snapshots check each cloud provider once per list and reflect delete and re-add', async () => {
-  const cache = mkdtempSync('orca-speech-')
-  let openAiChecks = 0
-  let configured = true
-  const unexpected = (): never => {
-    throw new Error('Unexpected download or local recognizer')
-  }
-  setSpeechServiceFactories({
-    createModelManager: () =>
-      new ModelManager(cache, unexpected, async (provider) => {
-        if (provider === 'openai') {
-          openAiChecks += 1
-          return configured
-        }
-        return false
-      }),
-    createSttService: (models) => new SttService(models, unexpected)
-  })
-  const store = partialRuntimeStore({
-    getSettings: () => ({ voice: { ...getDefaultVoiceSettings(), enabled: true } })
-  })
-  const catalog = new RuntimeMobileSpeechCatalog(() => store)
-  try {
-    const first = await catalog.list()
-    expect(first.models.find((m) => m.id === 'openai-gpt-transcribe')?.status).toBe('ready')
-    expect(openAiChecks).toBe(1)
-
-    for (let i = 0; i < 10; i += 1) {
-      await catalog.list()
-    }
-    expect(openAiChecks).toBe(11)
-
-    configured = false
-    const afterDelete = await catalog.list()
-    expect(afterDelete.models.find((m) => m.id === 'openai-gpt-transcribe')?.status).toBe(
-      'not-downloaded'
-    )
-
-    configured = true
-    const afterReAdd = await catalog.list()
-    expect(afterReAdd.models.find((m) => m.id === 'openai-gpt-transcribe')?.status).toBe('ready')
-  } finally {
     setSpeechServiceFactories(null)
     rmSync(cache, { recursive: true, force: true })
   }

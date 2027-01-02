@@ -1,7 +1,6 @@
 import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { UnsealedCredentialNotice } from '../../provider-accounts/UnsealedCredentialNotice'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
-import { CREDENTIAL_CHANGED_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
@@ -118,32 +117,26 @@ export function VoicePane({
     }
   }, [catalogKey, loadCatalog])
 
-  const syncOpenAiKeyStatus = useCallback(
-    async (isCurrent: () => boolean, alwaysRefresh = false): Promise<void> => {
-      const status = await window.api.speech.getOpenAiApiKeyStatus().catch(() => null)
-      if (!status || !isCurrent()) {
-        return
-      }
-      setOpenAiKeyProtection(status.protection)
-      const changed = status.configured !== readVoice().openAiApiKeyConfigured
-      if (changed) {
-        await updateVoiceSettings({ openAiApiKeyConfigured: status.configured })
-      }
-      if (changed || alwaysRefresh) {
-        await refreshModelStates()
-      }
-    },
-    [readVoice, refreshModelStates, updateVoiceSettings]
-  )
-
   useEffect(() => {
     let cancelled = false
     refreshModelStates()
-    void syncOpenAiKeyStatus(() => !cancelled)
+    void window.api.speech
+      .getOpenAiApiKeyStatus()
+      .then((status) => {
+        if (cancelled) {
+          return
+        }
+        setOpenAiKeyProtection(status.protection)
+        if (status.configured !== voiceSettings.openAiApiKeyConfigured) {
+          updateVoiceSettings({ openAiApiKeyConfigured: status.configured })
+          refreshModelStates()
+        }
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [refreshModelStates, syncOpenAiKeyStatus, voiceSettings.openAiApiKeyConfigured])
+  }, [refreshModelStates, updateVoiceSettings, voiceSettings.openAiApiKeyConfigured])
 
   useEffect(() => {
     const cleanup = window.api.speech.onDownloadProgress(() => {
@@ -215,14 +208,7 @@ export function VoicePane({
   const saveCompatibleProvider = async (input: OpenAiCompatibleSpeechProvider): Promise<void> => {
     const modelId = pendingCloudModelId
     const previous = readVoice().sttModel
-    try {
-      await window.api.speech.saveOpenAiCompatibleProvider(input)
-    } catch (err) {
-      if (readIpcErrorMessage(err) === CREDENTIAL_CHANGED_ERROR) {
-        await refreshModelStates()
-      }
-      throw err
-    }
+    await window.api.speech.saveOpenAiCompatibleProvider(input)
     const patch = nextCloudModel(readVoice().sttModel, previous, modelId)
     if (patch.sttModel) {
       updateVoiceSettings(patch)
@@ -264,14 +250,10 @@ export function VoicePane({
       setOpenAiApiKeyDraft('')
       toast.success(t('auto.components.settings.VoicePane.506df81ba6', 'OpenAI API key saved'))
     } catch (err) {
-      const message = readIpcErrorMessage(err)
       toast.error(
-        message ??
+        readIpcErrorMessage(err) ??
           t('auto.components.settings.VoicePane.8572bbb537', 'Failed to save OpenAI API key')
       )
-      if (message === CREDENTIAL_CHANGED_ERROR) {
-        await syncOpenAiKeyStatus(() => mountedRef.current, true)
-      }
     } finally {
       if (mountedRef.current) {
         setOpenAiKeyPending(false)

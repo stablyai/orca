@@ -3,31 +3,37 @@ import { isSecretUnavailableError } from '../credentials/protected-secret-async-
 import { z } from 'zod'
 import { liveElectronSyncEncryptionAvailable } from '../credentials/electron-sync-secret-sealing'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type {
-  CredentialFileEdit,
-  CredentialFileSnapshot
-} from '../credentials/credential-file-edits'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
 import type {
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary
 } from '../../shared/speech/speech-types'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import { createSpeechSaveOrder, type SpeechSaveTurn } from './speech-save-order'
 
 // URL, model and key are sealed together so a key can never be sent to a host it wasn't saved for.
 const store = createEncryptedApiKeyFileStore({
   fileName: 'openai-compatible-speech-provider.enc',
   envelopePrefix: 'orca-openai-compatible-speech:v1:',
   providerLabel: 'OpenAI-compatible speech provider',
-  logScope: 'speech',
-  trackEdits: true
+  logScope: 'speech'
 })
 
-export const beginOpenAiCompatibleSpeechProviderEdit = store.beginEdit
+export const compatibleSpeechSaveOrder = createSpeechSaveOrder()
+export const inCompatibleSpeechOrder = <T>(run: () => Promise<T>): Promise<T> =>
+  inCredentialFileOrder(`${store.envelopeFile().path}.mutation`, run)
 export const hasOpenAiCompatibleSpeechProvider = store.has
-export const clearOpenAiCompatibleSpeechProvider = store.clear
 export const openAiCompatibleSpeechProviderEnvelopeFile = store.envelopeFile
+
+export function clearOpenAiCompatibleSpeechProvider(): Promise<void> {
+  const order = compatibleSpeechSaveOrder.take()
+  return inCompatibleSpeechOrder(async () => {
+    await store.clear()
+    order.land()
+  })
+}
 
 const providerSchema = lazyZodSchema(
   () =>
@@ -88,8 +94,7 @@ export async function summarizeOpenAiCompatibleSpeechProvider(): Promise<OpenAiC
 /** A blank key keeps the saved one only while the base URL reaches the same endpoint. */
 export async function resolveOpenAiCompatibleSpeechProviderForSave(
   input: OpenAiCompatibleSpeechProvider,
-  liveAvailable?: boolean,
-  snapshot?: CredentialFileSnapshot
+  liveAvailable?: boolean
 ): Promise<{ provider: OpenAiCompatibleSpeechProvider; requireSealed: boolean }> {
   const baseUrl = input.baseUrl.trim()
   const model = input.model.trim()
@@ -101,7 +106,7 @@ export async function resolveOpenAiCompatibleSpeechProviderForSave(
   if (typedKey) {
     return { provider: { baseUrl, model, apiKey: typedKey }, requireSealed: false }
   }
-  const kept = await savedKeyFor(baseUrl, liveAvailable, snapshot)
+  const kept = await savedKeyFor(baseUrl, liveAvailable)
   return {
     provider: { baseUrl, model, apiKey: kept.apiKey },
     requireSealed: kept.requireSealed
@@ -117,12 +122,11 @@ export async function resolveOpenAiCompatibleSpeechProviderInput(
 
 async function savedKeyFor(
   baseUrl: string,
-  liveAvailable?: boolean,
-  snapshot?: CredentialFileSnapshot
+  liveAvailable?: boolean
 ): Promise<{ apiKey: string; requireSealed: boolean }> {
   const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
   try {
-    const entry = await store.readForUpdate(available, snapshot)
+    const entry = await store.readForUpdate(available)
     if (entry === null) {
       return { apiKey: '', requireSealed: false }
     }
@@ -149,11 +153,13 @@ async function savedKeyFor(
 export async function saveOpenAiCompatibleSpeechProvider(
   provider: OpenAiCompatibleSpeechProvider,
   liveAvailable?: boolean,
-  options?: { requireSealed?: boolean; edit?: CredentialFileEdit }
+  options?: { requireSealed?: boolean; turn?: SpeechSaveTurn }
 ): Promise<void> {
-  await store.save(
-    JSON.stringify(provider),
-    liveAvailable ?? (await liveElectronSyncEncryptionAvailable()),
-    options
-  )
+  const order = options?.turn ?? compatibleSpeechSaveOrder.take()
+  return inCompatibleSpeechOrder(async () => {
+    options?.turn?.assertCurrent()
+    const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
+    await store.save(JSON.stringify(provider), available, options)
+    order.land()
+  })
 }

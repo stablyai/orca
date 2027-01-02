@@ -1,6 +1,5 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { useEffect, useRef, useState } from 'react'
-import { CREDENTIAL_CHANGED_ERROR } from '#shared/secure-storage/integration-credential-errors'
+import { useEffect, useState } from 'react'
 import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../ui/button'
@@ -41,13 +40,12 @@ export function OpenAiCompatibleProviderDialog({
   const [apiKey, setApiKey] = useState('')
   const [saved, setSaved] = useState<OpenAiCompatibleSpeechProviderSummary | null>(null)
   const [pending, setPending] = useState(false)
-  const openingRef = useRef(0)
 
   useEffect(() => {
-    const opening = ++openingRef.current
     if (!open) {
       return
     }
+    let cancelled = false
     setTypedBaseUrl(null)
     setTypedModel(null)
     setApiKey('')
@@ -55,13 +53,13 @@ export function OpenAiCompatibleProviderDialog({
     void window.api.speech
       .getOpenAiCompatibleProvider()
       .then((summary) => {
-        if (openingRef.current === opening) {
+        if (!cancelled) {
           setSaved(summary)
         }
       })
       .catch(() => {})
     return () => {
-      openingRef.current += 1
+      cancelled = true
     }
   }, [open])
 
@@ -84,30 +82,18 @@ export function OpenAiCompatibleProviderDialog({
     if (!canSave) {
       return
     }
-    const opening = openingRef.current
     setPending(true)
     try {
       await onSave({ baseUrl, model, apiKey })
       onOpenChange(false)
     } catch (err) {
-      const message = readIpcErrorMessage(err)
       toast.error(
-        message ??
+        readIpcErrorMessage(err) ??
           t(
             'components.settings.voice.openAiCompatible.updateFailed',
             'Could not update the provider'
           )
       )
-      if (message === CREDENTIAL_CHANGED_ERROR) {
-        await window.api.speech
-          .getOpenAiCompatibleProvider()
-          .then((summary) => {
-            if (openingRef.current === opening) {
-              setSaved(summary)
-            }
-          })
-          .catch(() => {})
-      }
     }
     setPending(false)
   }

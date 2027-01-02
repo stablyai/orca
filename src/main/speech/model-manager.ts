@@ -2,11 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
-import type {
-  SpeechModelProvider,
-  SpeechModelState,
-  SpeechModelStatus
-} from '../../shared/speech/speech-types'
+import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
 import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import { SILERO_VAD_MODEL } from './model-download-catalog'
 import {
@@ -111,24 +107,10 @@ export class ModelManager extends SpeechModelDownloadTransport {
     if (record && migration?.get(record)) {
       await files.waitForRecordingModel(this, this.modelStates, record, models)
     }
-    const cloudReady = new Map<SpeechModelProvider, Promise<boolean>>()
-    const cloudState = (id: string, provider: SpeechModelProvider): Promise<SpeechModelState> => {
-      let ready = cloudReady.get(provider)
-      if (!ready) {
-        ready = this.hasCloudCredentials(provider)
-        cloudReady.set(provider, ready)
-      }
-      return ready.then((ok) => ({ id, status: ok ? 'ready' : 'not-downloaded' }))
-    }
     return files.snapshotModels(
       models,
       this.modelStates,
-      (id) => {
-        const provider = speechModelDownload(id)?.provider
-        return provider && provider !== 'local'
-          ? cloudState(id, provider)
-          : this.snapshots.run(id, () => this.getModelState(id, false))
-      },
+      (id) => this.snapshots.run(id, () => this.getModelState(id, false)),
       (id) => this.activeDownloads.has(id) && !this.isModelDownloadBlocked(id),
       (id) => setup !== undefined && migration?.get(id)?.preparing(id === setup)
     )
