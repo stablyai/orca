@@ -22515,6 +22515,7 @@
         "thinking": "思考",
         "sessionOptions": "会话选项",
         "chooseInAgentPicker": "在智能体选择器中选择…",
+        "paidFallbackModel": "{{modelLabel}}（付费回退）",
         "searchModels": "搜索模型…",
         "noModelsMatch": "没有符合搜索条件的模型",
         "toggleOption": "切换{{value0}}",

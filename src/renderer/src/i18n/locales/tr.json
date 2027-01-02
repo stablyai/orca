@@ -24081,6 +24081,7 @@
         "thinking": "Düşünme",
         "sessionOptions": "Oturum seçenekleri",
         "chooseInAgentPicker": "Ajan seçicide seçin…",
+        "paidFallbackModel": "{{modelLabel}} (Ücretli yedek)",
         "searchModels": "Model ara…",
         "noModelsMatch": "Aramanızla eşleşen model yok.",
         "noEffortLevels": "Kullanılabilir çaba düzeyi yok",

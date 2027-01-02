@@ -9,7 +9,7 @@ import {
 
 // Literal English defaults: the localization gate only reads string literals at the call site.
 
-const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }) => string> = {
+const PIECES: Record<NativeChatSessionOptionCopyId, (values?: Record<string, string>) => string> = {
   model: () => translate('components.native-chat.composer.model', 'Model'),
   effort: () => translate('components.native-chat.composer.effort', 'Effort'),
   fastMode: () => translate('components.native-chat.composer.fastMode', 'Fast mode'),
@@ -57,7 +57,13 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
       'Sign in to see the models you can use.'
     ),
   sessionOptions: () =>
-    translate('components.native-chat.composer.sessionOptions', 'Session options')
+    translate('components.native-chat.composer.sessionOptions', 'Session options'),
+  paidFallbackModel: (values) =>
+    translate(
+      'components.native-chat.composer.paidFallbackModel',
+      '{{modelLabel}} (Paid fallback)',
+      values
+    )
 }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>

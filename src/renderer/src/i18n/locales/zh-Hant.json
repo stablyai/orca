@@ -24082,6 +24082,7 @@
         "thinking": "思考",
         "sessionOptions": "工作階段選項",
         "chooseInAgentPicker": "在代理程式選擇器中選擇…",
+        "paidFallbackModel": "{{modelLabel}}（付費備援）",
         "searchModels": "搜尋模型…",
         "noModelsMatch": "沒有符合搜尋條件的模型。",
         "noEffortLevels": "沒有可用的推理強度選項",

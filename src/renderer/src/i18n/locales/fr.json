@@ -23652,6 +23652,7 @@
         "thinking": "Réflexion",
         "sessionOptions": "Options de session",
         "chooseInAgentPicker": "Choisir dans le sélecteur d'agents…",
+        "paidFallbackModel": "{{modelLabel}} (Repli payant)",
         "searchModels": "Rechercher des modèles…",
         "noModelsMatch": "Aucun modèle ne correspond à votre recherche.",
         "noEffortLevels": "Aucun niveau d’effort disponible",

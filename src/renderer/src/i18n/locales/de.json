@@ -24087,6 +24087,7 @@
         "thinking": "Nachdenken",
         "sessionOptions": "Sitzungsoptionen",
         "chooseInAgentPicker": "In der Agentenauswahl auswählen…",
+        "paidFallbackModel": "{{modelLabel}} (Kostenpflichtiger Fallback)",
         "searchModels": "Modelle suchen…",
         "noModelsMatch": "Keine Modelle entsprechen der Suche.",
         "noEffortLevels": "Keine Stufen für den Denkaufwand",
