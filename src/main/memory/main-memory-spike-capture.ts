@@ -11,26 +11,26 @@ import { MAIN_ALLOCATION_SAMPLING_ENV, sampleMainAllocations } from './main-allo
  * set misses memory the OS compresses or swaps out. Rides the 10 s host-memory tick, which catches
  * a 60 s spike that a once-a-minute sample can miss.
  */
-export const MAIN_MEMORY_SPIKE_RISE_MB = 300
-export const MAIN_MEMORY_SPIKE_WINDOW_MS = 2 * 60_000
+const MAIN_MEMORY_SPIKE_RISE_MB = 300
+const MAIN_MEMORY_SPIKE_WINDOW_MS = 2 * 60_000
 /** Retained rise above the post-launch session minimum; catches growth across sleep or slow leaks. */
-export const MAIN_MEMORY_RETAINED_RISE_MB = 300
+const MAIN_MEMORY_RETAINED_RISE_MB = 300
 /** Low-rate periodic heap-stats line riding the existing 10 s tick (no new timer, never a heap snapshot). */
-export const MAIN_MEMORY_HEARTBEAT_INTERVAL_MS = 10 * 60_000
+const MAIN_MEMORY_HEARTBEAT_INTERVAL_MS = 10 * 60_000
 /** 10 s ticks fire late (more so on a busy main), so the oldest sample can be just past the window. */
 const SAMPLE_LATENESS_SLACK_MS = 10_000
 /** A read that never settles must not stop sampling for the rest of the session. */
 const STUCK_READ_MS = 60_000
-export const MAIN_MEMORY_SPIKE_MIN_INTERVAL_MS = 60 * 60_000
+const MAIN_MEMORY_SPIKE_MIN_INTERVAL_MS = 60 * 60_000
 const MB = 2 ** 20
 
 type Details = Record<string, CrashReportDetailValue>
 /** Heap read with each sample, so a spike record carries the heap at its quiet baseline. */
 type Sample = { atMs: number; mb: number; heap: Details }
-export type MainMemorySpikeTrigger = 'short-window' | 'retained-growth'
+type MainMemorySpikeTrigger = 'short-window' | 'retained-growth'
 
 /** Counts only, never names or paths. */
-export type MainMemorySpikeCounts = () => Record<string, number>
+type MainMemorySpikeCounts = () => Record<string, number>
 
 const recent: Sample[] = []
 let armedAtMs: number | null = null

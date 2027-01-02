@@ -1,5 +1,5 @@
 import { planLaunchAgentStartupPrompt } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
-import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -10,7 +10,6 @@ import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-
 import type { ComposerGroups } from '../composer-groups'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -27,7 +26,7 @@ import {
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 
 export type QuickComposerStartupInput = {
-  agent: TuiAgent | null
+  agent: string | null
   prompt: string
   draftPrompt: string | null | undefined
   settings: GlobalSettings | null | undefined
@@ -59,7 +58,7 @@ export type QuickComposerStartup = {
 export function buildQuickComposerStartup(input: QuickComposerStartupInput): QuickComposerStartup {
   const { agent, draftPrompt, prompt, settings } = input
   const inputs =
-    agent === null
+    agent === null || !isTuiAgent(agent)
       ? null
       : resolveAgentStartupPlanInputs({
           agent,
@@ -97,7 +96,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
     )
   }
   const telemetry: AgentStartedTelemetry | null =
-    agent === null
+    agent === null || !isTuiAgent(agent)
       ? null
       : {
           agent_kind: tuiAgentToAgentKind(agent),
@@ -112,7 +111,7 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
           ...(startupPlan.env ? { env: startupPlan.env } : {}),
           launchConfig: startupPlan.launchConfig,
           ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
-          ...(agent ? { launchAgent: agent } : {}),
+          ...(agent && isTuiAgent(agent) ? { launchAgent: agent } : {}),
           ...(startupPlan.startupCommandDelivery
             ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
             : {}),
@@ -133,13 +132,14 @@ export async function prepareQuickComposerStartup(
     ephemeralVm?: boolean
   }
 ): Promise<QuickComposerStartup & { prompt: string; draftPrompt: string | null }> {
-  const preferences = input.agent
-    ? await ensureAgentLaunchPreferences(useAppStore.getState(), {
-        kind: 'git-worktree',
-        repoId: input.repoId,
-        executionHostId: input.executionHostId ?? undefined
-      })
-    : undefined
+  const preferences =
+    input.agent && isTuiAgent(input.agent)
+      ? await ensureAgentLaunchPreferences(useAppStore.getState(), {
+          kind: 'git-worktree',
+          repoId: input.repoId,
+          executionHostId: input.executionHostId ?? undefined
+        })
+      : undefined
   const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
     input.agent ? input.linkedWorkItem : null,
     input.note,
@@ -155,7 +155,7 @@ export async function prepareQuickComposerStartup(
     text?: string,
     delivery?: 'draft' | 'auto-submit',
     overrides?: {
-      agent?: TuiAgent | null
+      agent?: string | null
       launchInputs?: WorktreeCreationRequest['launchInputs']
     }
   ) =>
@@ -182,7 +182,7 @@ export async function prepareQuickComposerStartup(
   const eager = hostComposes ? null : legacy()
   const seed = eager?.startupPlan
     ? eager.startupPlan.sessionOptions
-    : input.agent
+    : input.agent && isTuiAgent(input.agent)
       ? terminalSessionOptionInputs({
           agent: input.agent,
           settings: { agentLaunchChoices: settings?.agentLaunchChoices },
@@ -200,16 +200,17 @@ export async function prepareQuickComposerStartup(
     ...(eager ?? {
       startupPlan: null,
       backendStartup: undefined,
-      telemetry: input.agent
-        ? {
-            agent_kind: tuiAgentToAgentKind(input.agent),
-            launch_source:
-              input.telemetrySource === 'onboarding'
-                ? ('onboarding' as const)
-                : ('new_workspace_composer' as const),
-            request_kind: 'new' as const
-          }
-        : null
+      telemetry:
+        input.agent && isTuiAgent(input.agent)
+          ? {
+              agent_kind: tuiAgentToAgentKind(input.agent),
+              launch_source:
+                input.telemetrySource === 'onboarding'
+                  ? ('onboarding' as const)
+                  : ('new_workspace_composer' as const),
+              request_kind: 'new' as const
+            }
+          : null
     }),
     creationStartup: { legacy, ...(seed ? { sessionOptions: seed } : {}) }
   }

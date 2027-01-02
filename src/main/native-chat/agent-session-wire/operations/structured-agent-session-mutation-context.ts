@@ -19,7 +19,7 @@ import type { CapturedChildWorkStops } from '../observations/structured-agent-se
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
-import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import type { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-deadlines'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import type {
@@ -69,6 +69,8 @@ export type StructuredAgentSessionMutationContext = {
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */
   wakeQueuedDrain?: (sessionId: string) => void
+  /** Publishes the queue again if its last list left mail out; wakes nothing. */
+  publishLeftOut?: (sessionId: string) => void
   /** Abort provider waits from outside the serialization they block. */
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */

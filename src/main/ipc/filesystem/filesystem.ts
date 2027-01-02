@@ -3,6 +3,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { isHostWindowDocument } from '../runtime-environments/host-window-document'
 import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
@@ -33,6 +34,7 @@ export function registerFilesystemHandlers(
       createSenderScopedRequestCancellations()
     ),
     beforeEditorSave,
+    isHostWindowDocument,
     trashItem: (targetPath) => shell.trashItem(targetPath)
   }
 

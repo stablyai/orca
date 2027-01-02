@@ -38,6 +38,7 @@ import {
   resolvePackageSiblingDefinitions
 } from './package-sibling-resolver'
 import { findJavaTypeImport } from './polyglot-import-resolvers'
+import { keepsJavaField } from './java-local-definition'
 import {
   lookupSameFileDefinitions,
   privateNameAtCursor,
@@ -51,19 +52,9 @@ import {
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type SymbolDefinitionTarget = {
+export type SymbolDefinitionTarget = SymbolDefinitionSite & {
   filePath: string
   relativePath: string
-  /** 1-based line number. */
-  line: number
-  /** 1-based start column. */
-  column: number
-  /** 1-based end line number. */
-  endLine: number
-  /** 1-based end column. */
-  endColumn: number
-  /** The line as parsed, when the target was found in a file read from disk. */
-  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -113,6 +104,7 @@ const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'ecmascript',
+  'java',
   'php',
   'python',
   'rust'
@@ -254,8 +246,14 @@ export async function resolveSymbolDefinitions(
     cacheScopeKey
   )
   const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const owners = sameFile?.javaStaticOwners
   const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(await findSites(grammarId, content, symbolName), content)
+    withLineContent(
+      owners
+        ? await findDefinitionsInText(grammarId, content, symbolName, owners)
+        : await findSites(grammarId, content, symbolName),
+      content
+    )
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -286,17 +284,19 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
-      reexportAtCursor,
+      reexportAtCursor: sameFile?.aliasedImport ?? reexportAtCursor,
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,
       host,
+      preferJavaEnum: Boolean(owners),
       findDefs
     })
     if (request.signal?.aborted) {
       return []
     }
-    if (directHits.length > 0) {
+    const keepsOwnField = !cursorOnImportLine && keepsJavaField(sameFile, directHits)
+    if (directHits.length > 0 && !keepsOwnField) {
       resolutionCache.set(cacheKey, directHits)
       return directHits
     }
@@ -398,7 +398,9 @@ export async function resolveSymbolDefinitions(
         }))
       }
     )
-    return perCandidateResults.flat()
+    const hits = perCandidateResults.flat()
+    const constants = owners && hits.filter((hit) => hit.javaEnumOwner)
+    return constants?.length ? constants : hits
   }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
@@ -519,7 +521,7 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
-const findGoPackageNames: typeof findDefinitionsInText = async (...args) =>
+const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
   (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */

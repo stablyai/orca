@@ -117,7 +117,6 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'
-    | 'move-tab-to-workspace'
     | 'agent-cli-update-failed'
   modalData: Record<string, unknown>
   /** An orca.yaml question shown over the New workspace dialog, so what was typed there stays. Only opening another dialog declines it. */

@@ -18,7 +18,7 @@ export type ManagedTomlRegion = {
   endOffset: number
 }
 
-export type ManagedTomlBlockRegion = ManagedTomlRegion & {
+type ManagedTomlBlockRegion = ManagedTomlRegion & {
   markerOffset: number
   terminated: boolean
 }
@@ -26,7 +26,7 @@ export type ManagedTomlBlockRegion = ManagedTomlRegion & {
 export type RecognizedManagedTable<T> = ManagedTomlRegion & { value: T }
 
 /** Line count of the table starting at `index` plus what the reader needs, or null. */
-export type ManagedTableRecognizer<T> = (
+type ManagedTableRecognizer<T> = (
   lines: readonly (string | null)[],
   index: number
 ) => { lineCount: number; value: T } | null

@@ -1,5 +1,5 @@
 // Which main holds a workspace's empty split groups: local main does, and a paired server only with
-// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own, as today.
+// LAYOUT_EMPTY_GROUPS_CAPABILITY. Against an older server they stay the window's own.
 
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'

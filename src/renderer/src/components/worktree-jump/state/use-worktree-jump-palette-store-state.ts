@@ -3,6 +3,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
@@ -127,8 +128,7 @@ export function useWorktreeJumpPaletteStoreState({
       }),
     [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
-  const projects = useAppStoreKey('projects')
-  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const { projects, setups: projectHostSetups } = useProjectHostSetupProjection()
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
   const pendingWorktreeCreations = useAppStoreKey('pendingWorktreeCreations')
   const pluginCommands = useRunnablePluginCommands()

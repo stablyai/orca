@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import {
@@ -61,7 +62,7 @@ export function inferRelayClaudeInterrupt(host: RelayInterruptHost, request: unk
     row.providerSessionOnly ||
     row.isReplay ||
     row.agentPresence?.ended ||
-    row.payload.agentType !== 'claude' ||
+    statusHarnessOf(row.payload) !== 'claude' ||
     row.payload.state !== 'working' ||
     row.payload.mainAgent?.state !== 'working'
   ) {
@@ -108,7 +109,8 @@ export function reconcileRelayClaudeCancel(
 ): CancelVerdictLatchDecision {
   if (
     source === 'claude' &&
-    previous?.payload.agentType === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
     previous.launchToken === incoming.launchToken &&
     previous.providerSession?.id === incoming.providerSession?.id &&
     previous.providerSession?.key === incoming.providerSession?.key

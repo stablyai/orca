@@ -33,25 +33,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     fontSize: 11,
     lineHeight: 16
   },
-  targetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.button,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2
-  },
-  targetButtonOnSheet: {
-    backgroundColor: colors.sheetGroup
-  },
-  targetButtonText: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize
-  },
   issueSourceBox: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,

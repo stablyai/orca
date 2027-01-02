@@ -14,13 +14,13 @@ import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatar
 import type { HomeBarItemId } from './home-tabs'
 import {
   BELL_SOLID,
-  CHAT_SOLID,
   FILES_SOLID,
   FOLDER_SOLID,
   GAUGE_SOLID,
   INBOX_SOLID,
   ZAP_SOLID
 } from './home-tab-solid-shapes'
+import { CHAT_SOLID } from './threads-solid-shape'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 

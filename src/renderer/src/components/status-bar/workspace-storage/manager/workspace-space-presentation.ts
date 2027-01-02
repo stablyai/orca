@@ -12,6 +12,7 @@ import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contract
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -148,15 +149,6 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-function getWorkspaceSpaceSearchText(
-  worktree: WorkspaceSpaceWorktree,
-  branch = worktree.branch
-): string {
-  return [worktree.displayName, worktree.repoDisplayName, worktree.path, branch, worktree.status]
-    .join(' ')
-    .toLowerCase()
-}
-
 export function getLargestWorkspaceSpaceItemSize(
   items: readonly Pick<WorkspaceSpaceItem, 'sizeBytes'>[]
 ): number {
@@ -181,7 +173,7 @@ function compareRows(
       return compareDisplayName(left.displayName, right.displayName)
     case 'repo':
       return (
-        left.repoDisplayName.localeCompare(right.repoDisplayName) ||
+        compareDisplayName(left.repoDisplayName, right.repoDisplayName) ||
         compareDisplayName(left.displayName, right.displayName)
       )
     case 'activity':
@@ -205,6 +197,8 @@ export function sortWorkspaceSpaceRows(
   })
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
@@ -214,17 +208,24 @@ export function filterWorkspaceSpaceRows(
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
   }
-  const trimmedQuery = query.trim()
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  const foldedQuery = foldSearchText(query.trim())
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
+        .filter(Boolean)
+        .map(toComposedSearchQuery)
+    : []
   return rows.filter((row) => {
-    if (onlyDeletable && !row.canDelete) {
+    if (onlyDeletable && (!row.canDelete || row.status !== 'ok')) {
       return false
     }
-    if (!composedQuery.lower) {
+    if (words.length === 0) {
       return true
     }
-    const branch = resolveBranch?.(row)
-    return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
+    const branch = resolveBranch?.(row) ?? row.branch
+    const text = foldSearchText(
+      [row.displayName, row.repoDisplayName, row.path, branch, row.status].join(' ')
+    )
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 

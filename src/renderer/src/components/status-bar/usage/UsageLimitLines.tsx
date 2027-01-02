@@ -43,7 +43,6 @@ export function UsageLimitLines({
   if (!sections.some(({ window }) => window)) {
     return null
   }
-  const week = t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(48px,2fr)_max-content_max-content] gap-x-2 text-xs text-muted-foreground @max-[240px]:grid-cols-[minmax(0,1fr)_max-content_max-content]">
       {sections.map(({ label, window }) => {
@@ -58,11 +57,7 @@ export function UsageLimitLines({
         const reason = formatBlockedUsageReason(limits, blocker, now, t, poolLabels)
         const shortLabel = isGroupedUsagePool(window)
           ? formatPoolRosterLabel(window, poolLabels, t)
-          : window === limits.fableWeekly
-            ? `${label} ${week}`
-            : window === limits.weekly
-              ? week
-              : formatCursorUsageBucketLabel(label, t)
+          : formatCursorUsageBucketLabel(label, t)
         return (
           <UsageReadingTooltip
             key={label}

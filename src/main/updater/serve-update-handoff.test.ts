@@ -35,46 +35,43 @@ describe('serve update handoff', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  it.runIf(process.platform === 'darwin')(
-    'persists install intent and a later deterministic failure for the serving pid',
-    async () => {
-      const {
-        failServeUpdateHandoff,
-        getServeUpdateHandoffFailure,
-        hasServeUpdateSupervisor,
-        requestServeUpdateHandoff
-      } = await import('./serve-update-handoff')
+  it('persists install intent and a later deterministic failure for the serving pid', async () => {
+    const {
+      failServeUpdateHandoff,
+      getServeUpdateHandoffFailure,
+      hasServeUpdateSupervisor,
+      requestServeUpdateHandoff
+    } = await import('./serve-update-handoff')
 
-      expect(hasServeUpdateSupervisor()).toBe(true)
-      expect(requestServeUpdateHandoff('1.0.61')).toBe(true)
-      expect(readState(root)).toEqual({
-        schemaVersion: 1,
-        phase: 'install-requested',
-        fromVersion: '1.0.51',
-        targetVersion: '1.0.61',
-        servingPid: process.pid
-      })
+    expect(hasServeUpdateSupervisor()).toBe(process.platform === 'darwin')
+    expect(requestServeUpdateHandoff('1.0.61')).toBe(true)
+    expect(readState(root)).toEqual({
+      schemaVersion: 1,
+      phase: 'install-requested',
+      fromVersion: '1.0.51',
+      targetVersion: '1.0.61',
+      servingPid: process.pid
+    })
 
-      failServeUpdateHandoff('native updater rejected the request')
+    failServeUpdateHandoff('native updater rejected the request')
 
-      expect(readState(root)).toEqual({
-        schemaVersion: 1,
-        phase: 'failed',
-        fromVersion: '1.0.51',
-        targetVersion: '1.0.61',
-        servingPid: process.pid,
-        reason: 'native updater rejected the request'
-      })
-      expect(getServeUpdateHandoffFailure()).toEqual({
-        reason: 'native updater rejected the request',
-        targetVersion: '1.0.61'
-      })
+    expect(readState(root)).toEqual({
+      schemaVersion: 1,
+      phase: 'failed',
+      fromVersion: '1.0.51',
+      targetVersion: '1.0.61',
+      servingPid: process.pid,
+      reason: 'native updater rejected the request'
+    })
+    expect(getServeUpdateHandoffFailure()).toEqual({
+      reason: 'native updater rejected the request',
+      targetVersion: '1.0.61'
+    })
 
-      appMock.getVersion.mockReturnValue('1.0.61')
-      expect(getServeUpdateHandoffFailure()).toBeNull()
-      expect(existsSync(getServeUpdateHandoffPath(root))).toBe(false)
-    }
-  )
+    appMock.getVersion.mockReturnValue('1.0.61')
+    expect(getServeUpdateHandoffFailure()).toBeNull()
+    expect(existsSync(getServeUpdateHandoffPath(root))).toBe(false)
+  })
 
   it('rejects a handoff path outside the canonical user-data directory', async () => {
     process.env[SERVE_UPDATE_HANDOFF_PATH_ENV] = join(root, '..', 'untrusted.json')
@@ -85,7 +82,7 @@ describe('serve update handoff', () => {
     expect(requestServeUpdateHandoff('1.0.61')).toBe(false)
   })
 
-  it.runIf(process.platform === 'darwin')(
+  it.skipIf(process.platform === 'win32')(
     'accepts a handoff path through an alias of the same user-data directory',
     async () => {
       const alias = join(root, 'profile-alias')
@@ -94,7 +91,7 @@ describe('serve update handoff', () => {
       const { hasServeUpdateSupervisor, requestServeUpdateHandoff } =
         await import('./serve-update-handoff')
 
-      expect(hasServeUpdateSupervisor()).toBe(true)
+      expect(hasServeUpdateSupervisor()).toBe(process.platform === 'darwin')
       expect(requestServeUpdateHandoff('1.0.61')).toBe(true)
       expect(readState(root)?.phase).toBe('install-requested')
     }

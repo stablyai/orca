@@ -1,5 +1,6 @@
 import { skillPlanHasDetails } from '@/lib/skills/presentation/skill-freshness-display-status'
 import { SkillSetupRow } from './SkillSetupRow'
+import { SkillSetupCardHeader } from './SkillSetupCardHeader'
 import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
@@ -99,6 +100,25 @@ function BundledAgentSkillSetupPanel({
       installed={effectivelyInstalled}
     />
   )
+
+  const statusPill =
+    unsupported || action.kind === 'loading' || action.kind === 'unknown' ? (
+      freshnessPill
+    ) : failed ? (
+      <IntegrationStatusPill tone="attention">
+        {t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')}
+      </IntegrationStatusPill>
+    ) : loading && !installed ? (
+      <IntegrationStatusPill tone="neutral">
+        {t('auto.components.settings.AgentSkillSetupPanel.68a468752e', 'Checking...')}
+      </IntegrationStatusPill>
+    ) : effectivelyInstalled ? (
+      freshnessPill
+    ) : (
+      <IntegrationStatusPill tone="attention">
+        {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
+      </IntegrationStatusPill>
+    )
 
   const startInstall = (): void => {
     if (installing) {
@@ -242,41 +262,17 @@ function BundledAgentSkillSetupPanel({
             ) : null}
           </>
         ) : (
-          <div className="flex items-center gap-4">
-            {typeof leading === 'function'
-              ? leading(effectivelyInstalled && action.kind === 'none' && !failed)
-              : leading}
-            {icon ? (
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground">
-                {icon}
-              </div>
-            ) : null}
-            <div className="min-w-0 flex-1 self-center">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 className="text-[15px] font-semibold leading-tight text-foreground">{title}</h3>
-                {unsupported || action.kind === 'loading' || action.kind === 'unknown' ? (
-                  freshnessPill
-                ) : failed ? (
-                  <IntegrationStatusPill tone="attention">
-                    {t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')}
-                  </IntegrationStatusPill>
-                ) : loading && !installed ? (
-                  <IntegrationStatusPill tone="neutral">
-                    {t('auto.components.settings.AgentSkillSetupPanel.68a468752e', 'Checking...')}
-                  </IntegrationStatusPill>
-                ) : effectivelyInstalled ? (
-                  freshnessPill
-                ) : (
-                  <IntegrationStatusPill tone="attention">
-                    {t('auto.components.settings.AgentSkillSetupPanel.5289300939', 'Not installed')}
-                  </IntegrationStatusPill>
-                )}
-              </div>
-              {error ? (
-                <p className="mt-1 text-[12px] text-destructive wrap-anywhere">{error}</p>
-              ) : null}
-            </div>
-          </div>
+          <SkillSetupCardHeader
+            leading={
+              typeof leading === 'function'
+                ? leading(effectivelyInstalled && action.kind === 'none' && !failed)
+                : leading
+            }
+            icon={icon}
+            title={title}
+            status={statusPill}
+            error={error}
+          />
         )}
         <div className={cn('max-w-none', hideHeader ? null : 'mt-3')}>
           {description != null ? (

@@ -8,6 +8,7 @@ import { PluginLogBuffer, type PluginLogLine } from '../logging/plugin-log-buffe
 import { notifyPluginRemoved, preparePluginRemoval } from './plugin-removal-events'
 
 export class PluginInstallationState {
+  onRemovalChanged?: () => void
   discovered: DiscoveredPlugin[] = []
   readonly logs = new PluginLogBuffer()
   private removing: DiscoveredPlugin | null = null
@@ -46,6 +47,7 @@ export class PluginInstallationState {
     }
     this.removing = plugin
     try {
+      this.onRemovalChanged?.()
       await preparePluginRemoval(pluginKey)
       await this.options.deactivate(pluginKey)
       await remove()

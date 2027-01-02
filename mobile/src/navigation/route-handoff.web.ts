@@ -20,6 +20,8 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
+import { BesideListContext, openBeside, opensBesideNow, standsBeside } from './open-beside.web'
+import { isSettingsPage, SETTINGS_PATH } from '../settings/settings-pages'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -82,10 +84,13 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
   // An app page shows one screen; even its own path with other params is another entry on the app's stack.
-  if (readPageComputers() !== null) {
-    return false
-  }
   const pathname = pathnameOf(target)
+  if (readPageComputers() !== null) {
+    // Beside Home, one computer's screen leads to the next, or back to nothing.
+    return (
+      window.location.pathname.startsWith('/h/') && (pathname === '/' || standsBeside(pathname))
+    )
+  }
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
     matchesRoutePattern(pathname, candidate)
@@ -163,22 +168,30 @@ function postRouteToShell(
   return 'handed-off'
 }
 
+// Beside Settings' list there is nothing between a page and leaving; Home's side empties first.
+const isOnList = (list: string): boolean =>
+  window.location.pathname === list || (list === SETTINGS_PATH && opensBesideNow())
+
 // Keep only served/authorized targets local; hand others to native and stay put on refusal so unsupported native screens cannot mount under RN Web.
 // Local calls retain router options; handoff carries only href. Prefetch never opens native screens, while Back uses the stack that can actually pop.
 export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
+  const list = useContext(BesideListContext)
   const router = useRouter()
   const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    canGoBack
+    canGoBack || list !== null
       ? () => {
-          if (!router.canGoBack()) {
+          if (router.canGoBack()) {
+            router.back()
+          } else if (list !== null && !isOnList(list)) {
+            router.replace(list)
+          } else {
             return false
           }
-          router.back()
           return true
         }
       : null,
@@ -201,7 +214,12 @@ export function useRouteHandoff(): RouteHandoff {
         const { anchor: _anchor, ...params } = href.params
         target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
       }
-      return handOffRoute(client, target, report, replace)
+      if (list === SETTINGS_PATH && isSettingsPage(target)) {
+        return 'local'
+      }
+      return list === null && openBeside(target)
+        ? 'handed-off'
+        : handOffRoute(client, target, report, replace)
     }
     return {
       ...router,
@@ -235,6 +253,11 @@ export function useRouteHandoff(): RouteHandoff {
       },
       // Pop in-page history when present; otherwise ask native, with local no-op fallback if posting is unavailable.
       back: () => {
+        // The first screen beside a list has only the list behind it.
+        if (list !== null && !router.canGoBack() && !isOnList(list)) {
+          router.replace(list)
+          return
+        }
         if (router.canGoBack() || !client.notifyNavigateBack()) {
           router.back()
         }
@@ -251,7 +274,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, hasLeft, router, peer])
+  }, [client, hasLeft, router, peer, list])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
@@ -278,6 +301,11 @@ export function useLeaveHostList(embedded: boolean): () => void {
   const client = usePageBridgeClient()
   const router = useRouteHandoff()
   return useCallback(() => {
+    // Beside Home, Home is that list, and leaving empties this side.
+    if (readPageComputers() !== null) {
+      router.dismissTo('/')
+      return
+    }
     if (!embedded && router.canGoBack()) {
       router.back()
       return
@@ -294,11 +322,16 @@ export function useBackPastBeneath(): () => void {
   const client = usePageBridgeClient()
   const router = useRouter()
   const navigation = useNavigation()
+  const list = useContext(BesideListContext)
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
+    } else if (list !== null) {
+      // Only the list is beneath both.
+      router.dismissAll()
+      router.replace(list)
     } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
-  }, [client, navigation, router])
+  }, [list, client, navigation, router])
 }

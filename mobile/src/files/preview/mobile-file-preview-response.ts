@@ -72,7 +72,7 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
     status: 'error',
     message: translate(
       'files.filePreviewResponse.fileChanged',
-      'File changed on desktop. Reload preview before saving'
+      'File changed on your computer. Reload preview before saving'
     ),
     reconnect: false
   }
@@ -122,7 +122,7 @@ export function previewError(message: string): MobileFilePreviewResult {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.filesystemUnreachable',
-        'Unable to reach the desktop filesystem'
+        "Unable to reach your computer's files"
       ),
       reconnect: true
     }

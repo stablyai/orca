@@ -54,9 +54,23 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
       conflictStoppedClose.current = false
     }
   }, [changedOnDisk])
-  useSaveBeforeWindowClose(draft, async (automatic) => {
+  // The text whose failed save stopped a close; it stops only one.
+  const failedTextStoppedClose = useRef<string>(undefined)
+  useSaveBeforeWindowClose(draft, async (automatic, closeWaits) => {
     if (!changedOnDisk || saving) {
+      const text = soulEditAt(editKey)?.draft
       const outcome = await saveSoulEdit(editKey, write)
+      const stops =
+        outcome === 'failed' &&
+        !automatic &&
+        closeWaits() &&
+        // Text typed meanwhile gets its own save first.
+        soulEditAt(editKey)?.draft === text &&
+        failedTextStoppedClose.current !== text
+      if (stops) {
+        failedTextStoppedClose.current = text
+        return 'stay'
+      }
       if (outcome !== 'changed-on-disk') {
         return true
       }
@@ -105,7 +119,10 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
 
   return {
     draft,
-    setDraft: (next) => typeSoul(editKey, next, disk),
+    setDraft: (next) => {
+      failedTextStoppedClose.current = undefined
+      typeSoul(editKey, next, disk)
+    },
     state: saving ? 'saving' : edit ? 'unsaved' : 'saved',
     changedOnDisk,
     saveDraft: () => {

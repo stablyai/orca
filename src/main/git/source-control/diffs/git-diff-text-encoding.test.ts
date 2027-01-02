@@ -57,7 +57,7 @@ it.each([
       fileEncoding: 'gbk',
       guessFileEncoding: false
     })
-  ).resolves.toBe(expected)
+  ).resolves.toHaveProperty('text', expected)
 })
 
 it('keeps a character that straddles a 256 KB decode window intact', async () => {
@@ -69,7 +69,7 @@ it('keeps a character that straddles a 256 KB decode window intact', async () =>
 
   await expect(
     decodeLegacyGitDiffText(bytes, { fileEncoding: 'gbk', guessFileEncoding: false })
-  ).resolves.toBe(new NodeTextDecoder('gbk').decode(bytes))
+  ).resolves.toHaveProperty('text', new NodeTextDecoder('gbk').decode(bytes))
 })
 
 it.each([
@@ -93,7 +93,7 @@ it.each([
 
   await expect(
     decodeLegacyGitDiffText(Buffer.concat([Buffer.from(ascii), Buffer.from(hex, 'hex')]), {})
-  ).resolves.toBe(ascii + text)
+  ).resolves.toHaveProperty('text', ascii + text)
 })
 
 it('keeps UTF-8 text with one bad byte as UTF-8 when it starts after 8 KB of ASCII', async () => {

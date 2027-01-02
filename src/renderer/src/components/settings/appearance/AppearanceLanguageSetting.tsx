@@ -14,7 +14,7 @@ import {
   type DeviceLanguageOffer
 } from '@/components/languages/device-language-offer'
 import { useLanguagePackCatalog } from '@/components/languages/use-language-pack-catalog'
-import { packPublisher } from '@/components/languages/language-pack-options'
+import { languageNames, packPublisher } from '@/components/languages/language-pack-options'
 import { currentFocusTarget, firstConnected } from '@/components/languages/focus-return'
 import { previousUiLanguageName } from '@/components/languages/previous-ui-language-name'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
@@ -128,7 +128,10 @@ export function AppearanceLanguageSetting({
               language: getUiLanguageNativeLabel('en')
             })
           : languages.choices[index],
-      keywords: [choice.value],
+      keywords:
+        choice.value === 'system'
+          ? [choice.value]
+          : [choice.value, languageNames(choice.value).english],
       lang: choice.value === 'system' ? undefined : choice.value
     })
   )

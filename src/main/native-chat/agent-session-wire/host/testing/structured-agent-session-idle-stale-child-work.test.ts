@@ -6,6 +6,7 @@ import {
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 const IDLE_MS = 30 * 60_000
 
@@ -38,7 +39,9 @@ it('keeps an agent for a full idle window after a sweep settles its stale child 
     }
     expect(await rig.providerEvents().written!()).toEqual({ ok: true })
 
-    const { sessions, lifetime } = rig.host.collaboratorsForTests()
+    const { sessions, lifetime, runtimeState } = rig.host.collaboratorsForTests()
+    // A delivery still finishing after its receipt correctly keeps the agent.
+    await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
     const child = sessions.get(SESSION)!.child!
     let staleWork = true
     rig.adapter.reconcileStaleChildWork = () => {

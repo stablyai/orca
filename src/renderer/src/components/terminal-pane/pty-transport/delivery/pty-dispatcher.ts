@@ -56,7 +56,8 @@ const ptyExitSidecars = new Map<
 export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
 type HostReconnectHandlers = {
   onDroppedInput: (droppedInputPtyIds: readonly string[]) => void
-  onReconnected: () => void
+  /** Returns the terminals it attaches in place; each repaints after its own attach. */
+  onReconnected: () => ReadonlySet<string>
 }
 let hostReconnectHandlers: HostReconnectHandlers | null = null
 let ptyDispatcherAttached = false
@@ -110,11 +111,14 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
-  const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
+  const unsubscribeReset = window.api.pty.onDeliveryReset?.((restarted) => {
     resetProcessedPtyCharTotals()
     resetReceivedPtyCharTotals()
     resyncRendererPtyVisibilityClaims()
-    restorePtyModelsAfterPortReplacement()
+    // A restarted backend holds no terminal yet: onReconnected follows in this tick and attaches first.
+    if (!restarted) {
+      restorePtyModelsAfterPortReplacement()
+    }
   })
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)
@@ -126,7 +130,7 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     unsubscribes.push(unsubscribeDroppedInput)
   }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
-    hostReconnectHandlers?.onReconnected()
+    restorePtyModelsAfterPortReplacement(hostReconnectHandlers?.onReconnected())
   })
   if (unsubscribeReconnect) {
     unsubscribes.push(unsubscribeReconnect)

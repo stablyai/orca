@@ -38,7 +38,7 @@ export type ManagedHookLockClaim = {
   processIdentity: string
 }
 
-export type ManagedHookLockState =
+type ManagedHookLockState =
   | { kind: 'missing' }
   | { kind: 'owned'; owner: ManagedHookLockOwner }
   | { kind: 'unknown' }
