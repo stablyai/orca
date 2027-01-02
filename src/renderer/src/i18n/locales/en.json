@@ -2954,7 +2954,14 @@
       "moreBots": "{{count}} more",
       "keepOwnSetting_one": "{{names}} keeps its own setting.",
       "keepOwnSetting_other": "{{names}} keep their own setting.",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "autoArchive": "Archive idle chats",
+      "autoArchiveDescription": "Move finished chats to Archived after no activity for this long. Home Chat and the chat on screen stay. New activity brings a chat back.",
+      "autoArchiveOff": "Off",
+      "autoArchive30m": "After 30 minutes",
+      "autoArchive2h": "After 2 hours",
+      "autoArchive24h": "After 24 hours",
+      "autoArchive7d": "After 7 days"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -35229,6 +35236,11 @@
       "readFailed": "Couldn't read this bot's chats.",
       "delete": "Delete chat",
       "open": "Open",
+      "archive": "Archive chat",
+      "restore": "Restore chat",
+      "active": "Active",
+      "archived": "Archived",
+      "archivedEmpty": "Archived chats show up here.",
       "actions": "Chat actions",
       "needsYouCount": "{{count}} need you",
       "needsYouCount_one": "{{count}} needs you",

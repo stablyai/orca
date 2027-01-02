@@ -30,7 +30,7 @@ export { botChatTreeCursor, mergeShownFinished } from '../workspaces/bot-workspa
 /** A chat's own facts, before its workers are placed. */
 export type BotChatFacts = Omit<
   BotChatTreeChat,
-  'running' | 'runningTotal' | 'finished' | 'finishedTotal' | 'failedTotal'
+  'running' | 'runningTotal' | 'finished' | 'finishedTotal' | 'finishedSettledAt' | 'failedTotal'
 >
 
 export {
@@ -266,6 +266,24 @@ export function botChatTreeDispatchWorker(
 const runningOrder = (a: BotChatTreeWorker, b: BotChatTreeWorker): number =>
   Number(b.state === 'needs-you') - Number(a.state === 'needs-you') || b.startedAt - a.startedAt
 
+/** Undated settles and ended open Dispatches date nothing, as their rows' `settledAt` does not. */
+function finishedSettledAt(finished: readonly FinishedRef[]): { finishedSettledAt?: number } {
+  let at = 0
+  for (const ref of finished) {
+    const dispatch = ref.placed?.dispatch
+    const worker = ref.extra?.worker
+    const settled = dispatch
+      ? dispatch.settled && !dispatch.undated
+        ? dispatch.at
+        : 0
+      : worker && !worker.settledUndated
+        ? (worker.settledAt ?? 0)
+        : 0
+    at = Math.max(at, Number.isFinite(settled) ? settled : 0)
+  }
+  return at > 0 ? { finishedSettledAt: at } : {}
+}
+
 function failedCount(finished: readonly FinishedRef[]): number {
   return finished.filter((ref) =>
     ref.placed ? ref.placed.dispatch.failed : ref.extra?.worker.state === 'failed'
@@ -327,6 +345,7 @@ export function buildBotChatTree(input: {
             : ref.extra!.worker
         ),
         finishedTotal: refs.finished.length,
+        ...finishedSettledAt(refs.finished),
         failedTotal: failedCount(refs.finished)
       }
     })

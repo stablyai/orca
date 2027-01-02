@@ -26,6 +26,8 @@ import {
 import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
+import { useBotChatArchiveScope } from './use-bot-chat-archive'
+import { BotChatsArchiveScope, BotChatsArchivedEmpty } from './BotChatsArchiveScope'
 import {
   BotUsageLimitStopsContext,
   indexUsageLimitStops,
@@ -174,8 +176,9 @@ export function BotChatsTab({
   const heldSends = useSharedBotHosts().flatMap((host) => host.held)
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
+  const [chatScope, setChatScope, listedChats] = useBotChatArchiveScope(chats, bot, held)
   const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+    botChatListView(listedChats, { steps, query, search, pick, held })
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -276,6 +279,9 @@ export function BotChatsTab({
               />
             ) : null}
           </div>
+          {!searching ? (
+            <BotChatsArchiveScope value={chatScope} onChange={setChatScope} onReset={setSteps} />
+          ) : null}
         </div>
         <div
           ref={scroller}
@@ -352,7 +358,15 @@ export function BotChatsTab({
             {moreMatches > 0 ? (
               <p className={NOTE}>{botChatMoreMatchesNote(t, moreMatches)}</p>
             ) : null}
+            <BotChatsArchivedEmpty
+              className={NOTE}
+              scope={chatScope}
+              searching={searching}
+              ready={tree.state === 'ready'}
+              count={listedChats.length}
+            />
             {!searching &&
+            chatScope === 'active' &&
             !noneFromPick &&
             tree.state === 'ready' &&
             (onlyHome || chats.length === 0) ? (
