@@ -345,6 +345,8 @@ def moved(case, how, limit):
         pairing = f'/tmp/pairing-{case.user}'
         with open(pairing, 'w') as f:
             f.write(next(json.loads(l)['pairing']['url'] for l in read(f'{case.slot}/.orcad-readiness').splitlines() if 'orca_server_ready' in l))
+        # A desktop signs in right after pairing. A pairing nobody has used is dropped by the next server that starts.
+        case.note('signed-in-first', **case.drive('signin', pairing))
         sh(f'cp {HERE}/terminals.py /tmp/terminals.py; chmod 755 /tmp/terminals.py')
         def ask(what):
             out = sh(f"runuser -u {case.user} -- env HOME={case.home} python3 /tmp/terminals.py {case.data} {what} 2>&1", check=False)

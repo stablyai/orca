@@ -101,7 +101,7 @@ def judge(directory):
         result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'old': answer.get('old', {}).get('answer'), 'took': round(answer.get('tookMs', 0) / 1000),
                        'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
                        'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples'], 'hit': long['hit'], 'odd': long['odd']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
-    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'client-later', 'terminals', 'printed', 'moved', 'kept')]
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'signed-in-first', 'client', 'client-later', 'terminals', 'printed', 'moved', 'kept')]
 
 def judge_exit(name, notes):
     """One row per server that gave up, or that had to be kept through trouble."""
@@ -151,7 +151,10 @@ def judge_exit(name, notes):
         good = good and facts['lock held by each run'] and facts['node took the lock over']
         good = good and (len(runs) == 2 and all(55 <= s <= 95 for s in facts['bun runs']) and facts['logged'] >= 2 if up['how'] == 'exit' else len(runs) == 1)
     facts['lost'] = lost
-    yield ('PASS' if good else 'FAIL'), json.dumps(facts)
+    # Without a sign-in to the first server the later answers say nothing about the move.
+    used = any(n['kind'] == 'signed-in-first' and n.get('ok') is True for n in notes)
+    facts['signed in to the first server'] = used
+    yield ('INVALID' if not used else 'PASS' if good else 'FAIL'), json.dumps(facts)
 
 def plain_text(text):
     return re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text or '')

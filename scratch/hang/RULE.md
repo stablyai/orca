@@ -157,3 +157,11 @@ This fix was made after seeing those results. Checked against the kept data of t
 ## The counted run
 
 The run of the commit that adds this line, every part named `counted`, on fresh servers on both chips. `keep-busy` stays in it and is listed as untested if it stays under 60 s.
+
+### Script fault in run 53254612494: its handover cases are not counted
+
+Written after seeing six of its cases (`control`, arm64): all six moved, kept their terminals, and were refused the signed-in request (`unauthorized`), at once and 60 s later. The script took the pairing from the first server's ready line and never signed in with it before the move. A server that starts drops an offer nobody has used and makes a new one (`withoutStaleUnreusableUnboundOffers`); a desktop signs in when it pairs. Tried with the published servers on one machine, twice each: never used, refused; used once before the move, accepted by the next server.
+
+- The script now signs in to the first server before the move. If that fails, the case is INVALID, never PASS. Nothing else in the rule changes: a refusal after that sign-in is a FAIL.
+- All `exit`, `control` and `recover` handover cases of that run are left out as a whole, whatever they say, and run again in full with the same numbers. Their other terms are still read: a lost terminal or a stopped working server there still counts against the change.
+- Its other groups send no signed-in request and stay counted.

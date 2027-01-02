@@ -84,16 +84,34 @@ async function answering(): Promise<{ version: string; health: unknown; endpoint
   }
 }
 
+type Offer = NonNullable<ReturnType<typeof parsePairingCode>>
+function keptPairing(file: string): Offer {
+  const offer = parsePairingCode(readFileSync(file, 'utf8').trim())
+  if (!offer) {
+    throw new Error('probe: no pairing')
+  }
+  return offer
+}
+
+const signedIn = (offer: Offer, endpoint: string | undefined, signal?: AbortSignal) =>
+  sendRemoteRuntimeRequestOnSocket<never>(
+    pairedRuntimeConnectionFromOffer({ ...offer, endpoint: endpoint ?? 'ws://127.0.0.1:1' }),
+    'status.get',
+    undefined,
+    15_000,
+    undefined,
+    undefined,
+    signal,
+    ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+  ).catch(runtimeHostStatusError)
+
 /**
  * The desktop's own retry timer and its own "is it serving, else start it" step, with nobody clicking. Left out: the
  * tunnel and the window. The status request is the product's, signed in with the pairing of the first server, sent
  * straight to the published port. After the first good answer it is asked again for `holdMs`.
  */
 async function client(limitMs: number, pairingFile: string, holdMs = 9_000): Promise<void> {
-  const offer = parsePairingCode(readFileSync(pairingFile, 'utf8').trim())
-  if (!offer) {
-    throw new Error('probe: no pairing')
-  }
+  const offer = keptPairing(pairingFile)
   const began = Date.now()
   const at = (): number => Math.round((Date.now() - began) / 100) / 10
   const tries: object[] = []
@@ -124,19 +142,7 @@ async function client(limitMs: number, pairingFile: string, holdMs = 9_000): Pro
       up = await answering()
       const detail = 'detail' in serving ? serving.detail.slice(0, 260) : undefined
       tries.push({ started, ended: at(), state: serving.state, detail, up: up?.version })
-      const answer = await sendRemoteRuntimeRequestOnSocket<never>(
-        pairedRuntimeConnectionFromOffer({
-          ...offer,
-          endpoint: up?.endpoint ?? 'ws://127.0.0.1:1'
-        }),
-        'status.get',
-        undefined,
-        15_000,
-        undefined,
-        undefined,
-        signal,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-      ).catch(runtimeHostStatusError)
+      const answer = await signedIn(offer, up?.endpoint, signal)
       answers.push({ at: at(), ok: answer.ok, code: answer.ok ? undefined : answer.error.code })
       return answer
     },
@@ -256,6 +262,10 @@ async function run(): Promise<void> {
     say({ active: (await readOrcadActivationRecord(options)).active })
   } else if (command === 'client') {
     await client(Number(rest[0]) * 1000, rest[1] ?? '', Number(rest[2] ?? 9) * 1000)
+  } else if (command === 'signin') {
+    const up = await answering()
+    const answer = await signedIn(keptPairing(rest[0] ?? ''), up?.endpoint)
+    say({ version: up?.version, ok: answer.ok, code: answer.ok ? undefined : answer.error.code })
   } else if (command === 'exec') {
     say({ out: await execCommand(conn, rest.join(' ')) })
   } else {

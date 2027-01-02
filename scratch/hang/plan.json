@@ -3,7 +3,7 @@
     "group": "exit",
     "arch": "x64",
     "server": "patched",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 3,
     "names": ""
   },
@@ -11,7 +11,7 @@
     "group": "exit",
     "arch": "arm64",
     "server": "patched",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 3,
     "names": ""
   },
@@ -19,7 +19,7 @@
     "group": "control",
     "arch": "x64",
     "server": "published",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 3,
     "names": ""
   },
@@ -27,79 +27,15 @@
     "group": "control",
     "arch": "arm64",
     "server": "published",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "slow",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted-nfs2",
-    "rounds": 5,
-    "names": "nfs-small,nfs-upgrade"
-  },
-  {
-    "group": "slow",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted-nfs2",
-    "rounds": 5,
-    "names": "nfs-small,nfs-upgrade"
-  },
-  {
-    "group": "slow",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted-nfs-disk",
-    "rounds": 5,
-    "names": "nfs-read+disk-read+lock-lease,nfs-outage+disk-upgrade+tmpfs-starved"
-  },
-  {
-    "group": "slow",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted-nfs-disk",
-    "rounds": 5,
-    "names": "nfs-read+disk-read+lock-lease,nfs-outage+disk-upgrade+tmpfs-starved"
-  },
-  {
-    "group": "slow",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted-sshfs",
-    "rounds": 5,
-    "names": "sshfs-read+sshfs-outage+sshfs-small+sshfs-upgrade+sshfs-small4"
-  },
-  {
-    "group": "slow",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted-sshfs",
-    "rounds": 5,
-    "names": "sshfs-read+sshfs-outage+sshfs-small+sshfs-upgrade+sshfs-small4"
-  },
-  {
-    "group": "keep",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "keep",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 5,
     "names": ""
   },
   {
     "group": "recover",
     "arch": "x64",
     "server": "patched",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 5,
     "names": ""
   },
@@ -107,47 +43,15 @@
     "group": "recover",
     "arch": "arm64",
     "server": "patched",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "healthy",
-    "arch": "x64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "healthy",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "counted",
-    "rounds": 3,
     "names": ""
   },
   {
     "group": "recover",
     "arch": "x64",
     "server": "published",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 5,
     "names": ""
   },
@@ -155,72 +59,8 @@
     "group": "recover",
     "arch": "arm64",
     "server": "published",
-    "part": "counted",
+    "part": "counted-signed",
     "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "arm64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 5,
-    "names": ""
-  },
-  {
-    "group": "healthy",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "healthy",
-    "arch": "arm64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "fs",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "fs",
-    "arch": "arm64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 3,
-    "names": ""
-  },
-  {
-    "group": "hard",
-    "arch": "x64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "hard",
-    "arch": "arm64",
-    "server": "published",
-    "part": "counted",
-    "rounds": 1,
     "names": ""
   }
 ]
