@@ -37375,8 +37375,7 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
     },
     "wish": {
       "you": "você",
