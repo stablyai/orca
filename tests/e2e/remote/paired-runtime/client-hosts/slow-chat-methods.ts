@@ -47,6 +47,7 @@ export type SlowChatMethodHooks = {
   record: (event: string, detail?: Record<string, unknown>) => void
   onHistoryGate: (gate: HistoryGate) => void
   onSubscribeGate: (gate: SubscribeGate) => void
+  onSubscribeClosed: (id: number) => void
   onWorkerDockGate: (gate: WorkerDockGate) => void
 }
 
@@ -271,6 +272,7 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
               structuredAgentSessionSubscriptionId(ctx, sessionId),
               () => {
                 resolve()
+                hooks.onSubscribeClosed(id)
                 if (!ctx.signal?.aborted) {
                   emit({ type: 'end' })
                 }

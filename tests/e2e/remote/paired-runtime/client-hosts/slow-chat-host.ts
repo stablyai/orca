@@ -174,6 +174,7 @@ export async function startSlowChatHost(options?: {
 
     const events: SlowChatHostEvent[] = []
     const historyQ = createGateQueue<HistoryGate>('agentSession.history')
+    const openIds = new Set<number>()
     const subscribeQ = createGateQueue<SubscribeGate>('agentSession.subscribe')
     const dockQ = createGateQueue<WorkerDockGate>('orchestration.workerDockSubscribe')
 
@@ -223,16 +224,18 @@ export async function startSlowChatHost(options?: {
             segment: num(m, 'segment'),
             release: () => send({ type: 'history.release', id })
           })
+        } else if (type === 'subscribe.closed') {
+          openIds.delete(num(m, 'id'))
         } else if (type === 'subscribe.gate') {
           const id = num(m, 'id')
-          let closed = false
+          openIds.add(id)
           subscribeQ.push({
             id,
             sessionId: str(m, 'sessionId'),
             emitCurrent: (options) => send({ type: 'subscribe.emitCurrent', id, ...options }),
             emitDelta: (items) => send({ type: 'subscribe.emitDelta', id, items }),
-            disconnect: () => ((closed = true), send({ type: 'subscribe.disconnect', id })),
-            isClosed: () => closed
+            disconnect: () => (openIds.delete(id), send({ type: 'subscribe.disconnect', id })),
+            isClosed: () => !openIds.has(id)
           })
         } else if (type === 'workerDock.gate') {
           const attempt = num(m, 'attempt')

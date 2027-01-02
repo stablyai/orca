@@ -23,8 +23,8 @@ import {
 import { buildSlowChatRpcMethods } from './slow-chat-methods'
 
 const sendIpc = (msg: Record<string, unknown>): void => {
-  if (typeof process.send === 'function') {
-    process.send(msg)
+  if (process.connected) {
+    process.send?.(msg, () => {})
   }
 }
 const asRec = (v: unknown): Record<string, unknown> =>
@@ -50,12 +50,7 @@ async function main(): Promise<void> {
   let server: OrcaRuntimeRpcServer | null = null
   let store: ReturnType<typeof createProfileStateStore>['store'] | null = null
   let journal: ReturnType<typeof seedSlowChatJournal> | null = null
-  let disposed = false
-  const dispose = async (): Promise<void> => {
-    if (disposed) {
-      return
-    }
-    disposed = true
+  const cleanup = async (): Promise<void> => {
     releaseAll()
     await server?.stop().catch(() => undefined)
     await stopStructuredAgentSessionRuntime().catch(() => undefined)
@@ -63,6 +58,9 @@ async function main(): Promise<void> {
     journal?.db.close()
     rmSync(userDataPath, { recursive: true, force: true })
   }
+
+  let disposing: Promise<void> | undefined
+  const dispose = (): Promise<void> => (disposing ??= cleanup())
 
   try {
     const envPaths: Record<string, string> = {
@@ -155,6 +153,11 @@ async function main(): Promise<void> {
           subscribeGates.set(g.id, g),
           sendIpc({ type: 'subscribe.gate', id: g.id, sessionId: g.sessionId })
         ),
+        onSubscribeClosed: (id) => {
+          if (subscribeGates.delete(id)) {
+            sendIpc({ type: 'subscribe.closed', id })
+          }
+        },
         onWorkerDockGate: (g) => (
           workerDockGates.set(g.attempt, g),
           sendIpc({ type: 'workerDock.gate', attempt: g.attempt })
@@ -237,7 +240,7 @@ async function main(): Promise<void> {
         subscribeGates
           .get(numKey(m))
           ?.emitDelta(Array.isArray(m.items) ? m.items.map(asRec) : undefined),
-      'subscribe.disconnect': (m) => take(subscribeGates, numKey(m))?.disconnect(),
+      'subscribe.disconnect': (m) => subscribeGates.get(numKey(m))?.disconnect(),
       'workerDock.emitRunningWorkers': (m) =>
         workerDockGates
           .get(numKey(m, 'attempt'))
@@ -253,7 +256,12 @@ async function main(): Promise<void> {
         handlers[msg.type]?.(msg)
       }
     })
-    process.on('SIGTERM', () => void dispose().finally(() => process.exit(0)))
+    const shutdown = (): void => void dispose().finally(() => process.exit(0))
+    process.on('SIGTERM', shutdown)
+    process.once('disconnect', shutdown)
+    if (!process.connected) {
+      return shutdown()
+    }
     sendIpc({
       type: 'ready',
       serverPort: Number(new URL(wsEndpoint).port),
