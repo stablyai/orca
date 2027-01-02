@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 type ViewBounds = { x: number; y: number; width: number; height: number }
 
@@ -108,6 +108,7 @@ vi.mock('electron', async () => {
   }
 })
 
+import { botRowsGuest } from './shortcuts/browser-guest-bot-rows.test-fixture'
 import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   isAgentInjectingInput,
@@ -172,6 +173,61 @@ function createElectronEvent(): Electron.Event {
 async function flushMicrotasks(): Promise<void> {
   await Promise.resolve()
 }
+
+it('keeps a held bot shortcut with its initial owner as the button disappears or returns', () => {
+  const { available, press, blur } = botRowsGuest(createFakeGuest, ['Ctrl+F8'])
+  const repeat = { isAutoRepeat: true }
+  available(true)
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  available(false)
+  expect(press(repeat)).toBe('suppressed')
+  press({ type: 'keyUp' })
+  expect(press(repeat)).toBe('page')
+  expect(press()).toBe('page')
+  available(true)
+  expect(press(repeat)).toBe('page')
+  press({ type: 'keyUp' })
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  blur()
+  expect(press(repeat)).toBe('page')
+})
+
+it('keeps claimed repeats and releases working during agent input', async () => {
+  const { guest, available, press, blur } = botRowsGuest(createFakeGuest, ['Ctrl+F8'])
+  const repeat = { isAutoRepeat: true }
+  available(true)
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  await withAgentInputInjection(guest, async () => {
+    expect(press(repeat)).toBe('suppressed')
+    expect(press({ type: 'keyUp' })).toBe('page')
+    expect(press(repeat)).toBe('page')
+    expect(press()).toBe('page')
+  })
+  expect(press()).toBe('ui:browserPageTabShortcut')
+  await withAgentInputInjection(guest, async () => {
+    blur()
+    expect(press(repeat)).toBe('page')
+  })
+})
+
+it('forwards Ctrl+Alt+F8 while leaving printable AltGr input and composition with the guest', () => {
+  const platform = process.platform
+  onTestFinished(() => {
+    Object.defineProperty(process, 'platform', { value: platform })
+  })
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const { available, press } = botRowsGuest(createFakeGuest, [
+    'Ctrl+Alt+F8',
+    'Ctrl+Alt+2',
+    'Ctrl+Alt+Semicolon'
+  ])
+  available(true)
+  expect(press({ alt: true })).toBe('ui:browserPageTabShortcut')
+  expect(press({ alt: true, key: '2', code: 'Digit2' })).toBe('page')
+  expect(press({ alt: true, key: ';', code: 'Semicolon' })).toBe('page')
+  expect(press({ alt: true, altGraph: true })).toBe('page')
+  expect(press({ alt: true, isComposing: true })).toBe('page')
+})
 
 describe('isSystemBrowserChordPopupRequest', () => {
   it('requires a desktop-user foreground-tab chord click without a POST body', () => {

@@ -102,7 +102,10 @@ export function subscribeOverlayCloses(listener: (owner: HTMLElement | null) => 
   }
 }
 
-export function subscribeOverlayFocusChanges(listener: () => void): () => void {
+export function subscribeOverlayFocusChanges(
+  listener: () => void,
+  additionalAttributes: readonly string[] = []
+): () => void {
   listeners.add(listener)
   // Custom role-based overlays do not emit the primitives' focus-scope callbacks.
   const observer = new MutationObserver(listener)
@@ -117,7 +120,8 @@ export function subscribeOverlayFocusChanges(listener: () => void): () => void {
       'role',
       'data-state',
       'data-focus-behavior',
-      'data-overlay-focus-scope'
+      'data-overlay-focus-scope',
+      ...additionalAttributes
     ]
   })
   return () => {
