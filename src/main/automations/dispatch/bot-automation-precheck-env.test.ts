@@ -116,12 +116,13 @@ describe('the chat a bot automation precheck runs as', () => {
       listAutomationRuns: () => [{ id: 'r1', trigger: 'scheduled' }]
     } as unknown as Store
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run's target is only its bot and folder here.
-    const resolved = {
-      ok: true,
-      bot: { ...BOT, shares: [{ ...ALICE_SHARE, shareId: 'team-t1-alice' }] },
-      cwd: process.cwd()
-    } as unknown as AutomationRunTargetResult
-    const check = (access: string) => {
+    const resolvedWith = (share: typeof ALICE_SHARE) =>
+      ({
+        ok: true,
+        bot: { ...BOT, shares: [share] },
+        cwd: process.cwd()
+      }) as unknown as AutomationRunTargetResult
+    const check = (access: string, share = { ...ALICE_SHARE, shareId: 'team-t1-alice' }) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whether they have the bot is read.
       const runtime = {
         parts: {
@@ -135,7 +136,7 @@ describe('the chat a bot automation precheck runs as', () => {
         store,
         'a1',
         'r1',
-        () => resolved,
+        () => resolvedWith(share),
         new AbortController().signal,
         options.botPrecheckHomeOf,
         options.botPrecheckRefusal
@@ -151,5 +152,8 @@ describe('the chat a bot automation precheck runs as', () => {
       stdout: '',
       error: 'A Member’s automation may not run a check command.'
     })
+    // Added while the bot was shared without levels, and a Member only since the update.
+    expect((await check('member', ALICE_SHARE))?.stdout).toContain('named-chat')
+    expect(await check('member', { ...ALICE_SHARE, level: 'member' })).toMatchObject({ stdout: '' })
   })
 })

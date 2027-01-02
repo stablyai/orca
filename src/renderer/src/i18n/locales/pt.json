@@ -37358,7 +37358,7 @@
       "otherChat": "Você não pode abrir este chat",
       "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
       "itsOwner": "o proprietário",
-      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, peça para se tornar administrador a {{owner}}.",
+      "ownChatsOnly": "Você vê apenas seus próprios chats. Para ver todos os chats ou alterar {{bot}}, fale com {{owner}} para se tornar administrador.",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
       "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",

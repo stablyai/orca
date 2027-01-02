@@ -1,4 +1,4 @@
-// A teammate's chats on a shared agent: they reach every one of its chats, a team's Member their own alone
+// A teammate's chats on a shared agent: they reach every one of its chats, a Member their own alone
 // (teammate-rules.ts, rule 1); whose a chat is (whom it acts for) also decides how it lists.
 import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'

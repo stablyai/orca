@@ -58,6 +58,7 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   useEffect(() => {
     if (seenElsewhere) {
       saveSeen()
+      setSeen(true)
     }
   }, [seenElsewhere])
   const workspaceId = useAppStoreKey('activeWorktreeId')

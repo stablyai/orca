@@ -568,7 +568,8 @@ describe('a level of one’s own', () => {
       startTerminalsOnTheHost(r)
       const mate = await matesComputer(r)
       const { botId } = TEAMMATE
-      expect(rolesOf(r).hasMembers(botId)).toBe(false)
+      // Released, who Orca doesn't know is held beside an Admin alone too.
+      expect(rolesOf(r).hasMembers(botId)).toBe(released)
       const { terminal } = await openTerminal(r, 'mate-desk')
       const stream = await mate.open('terminal.subscribe', { terminal })
 

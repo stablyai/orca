@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
@@ -500,7 +501,7 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
 
-it('holds a Member, and who Orca doesn’t know, on a bot without a team once somebody is a Member', async () => {
+it('holds a Member, and who Orca doesn’t know beside Admins alone too, on a bot without a team', async () => {
   const { records } = runtime.parts.bots
   await records.shareRoles.saveTeams(new Map(records.list().map(({ id }) => [id, null])))
   const bot = records.list().find(({ id }) => id === 'ranger')!
@@ -514,9 +515,15 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
     return await refused()
   }
   const held = [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA')]
-  Object.assign(bot, { shares: byHand })
-  for (const wrote of held) {
-    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  // Shared with nobody, then with Admins alone.
+  for (const [shares, refusals] of [
+    [[], [false, false, false]],
+    [byHand, [false, false, true]]
+  ] as const) {
+    Object.assign(bot, { shares })
+    for (const [at, wrote] of held.entries()) {
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(refusals[at])
+    }
   }
   Object.assign(bot, {
     shares: byHand.map((share, at) => (at === 0 ? { ...share, level: 'member' } : share))
@@ -568,7 +575,9 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
       expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
       // The next turn goes by what they may do then.
       await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
-      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+      const nowAdmin =
+        after === byHand && held.slice(0, 2).some((by) => isDeepStrictEqual(by, wrote))
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(!nowAdmin)
     }
   }
   // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.

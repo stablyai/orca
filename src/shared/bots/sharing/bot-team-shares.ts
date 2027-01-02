@@ -249,7 +249,7 @@ export function withBotShareLevel(
 }
 
 /** Somebody who had the bot, or was asked, before there were levels: everybody since is saved with one. */
-const isFromBeforeLevels = (share: BotShare): boolean =>
+export const isFromBeforeLevels = (share: BotShare): boolean =>
   share.level === undefined && !isTeamShareId(share.shareId)
 
 /** What the owner knows of levels by this list: nothing yet, or they have seen the card about them;
@@ -477,6 +477,8 @@ export function withBotShareRenewed(
       return share
     }
     const { acceptedAt: _accepted, declinedAt: _declined, unemailed: _owed, ...rest } = share
-    return { ...rest, ...mint() }
+    // Asked since there are levels, so saved with theirs, as an older Orca has to read it.
+    const level = botShareOwnLevel(share) === 'member' ? { level: 'member' as const } : {}
+    return { ...rest, ...level, ...mint() }
   })
 }

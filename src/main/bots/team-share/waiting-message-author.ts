@@ -29,7 +29,7 @@ export function authorLostChat(
   const person = { botId: bot.id, accountId: typedBy.accountId }
   const { shareRoles } = records
   if (shareRoles.accessOf(person) === 'none') {
-    return true
+    return typedBy.share === true
   }
   const mayHaveLost = shareRoles.roleNow(person) === 'member'
   const scope = { kind: 'bot-share', ...person, member: true } as const

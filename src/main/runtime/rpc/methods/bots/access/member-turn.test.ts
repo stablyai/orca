@@ -389,13 +389,13 @@ it.each(['before', 'while it is read', 'while it is read, and the next one runs'
 
 it.each<[string, Record<string, unknown>]>([
   ['the owner', typed()],
-  ['somebody it was shared with by hand', typed('ana')],
   ['somebody in Slack without an account', slack('U_DANA')],
   ...linked.map(({ how, by }): [string, Record<string, unknown>] => [`somebody ${how}`, by('ana')]),
   ['somebody whose name can’t be read', UNREAD],
   ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
   ['an automation', { automationRun: {}, memorySource: 'x' }]
-])('changes nothing for a bot without a team: %s', async (_who, body) => {
+])('changes nothing for a bot shared with nobody: %s', async (_who, body) => {
+  shares = []
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   const item = message('m1', body)
   expect(await lines.line(RANGER_THREAD, asMessage(item.body), false)).toBeNull()
@@ -560,12 +560,12 @@ it.each(linked)('lets an Admin change what the owner’s automation does $how', 
   for (const chat of [RANGER_THREAD, WORKER]) {
     expect(await edit(chat), chat).toEqual({})
   }
-  // Without a team, and for what may be read, only the account that lets them ask counts.
+  // For what may be read, only the account that lets them ask counts.
   const lets = 'viaAccount' in by('ben').asker
   expect((await readsAs()) === 'someone_else').toBe(!lets)
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   journals[RANGER_THREAD] = [message('m1', by('ana'))]
-  await (lets ? edit(RANGER_THREAD) : expect(edit(RANGER_THREAD)).rejects.toThrow('Only the owner'))
+  expect(await edit(RANGER_THREAD)).toEqual({})
 })
 
 it.each(linked)('saves and finds a Member’s automation as theirs $how', async ({ by }) => {

@@ -295,20 +295,23 @@ it('stops what an Admin has waiting once they are the bot’s first Member, its 
   const r = await rigByHand()
   const roles = rolesOf(r)
   // Nobody is a Member yet, and still their messages say whose they are.
-  expect([roles.hasMembers(botId), roles.marksAuthors(botId)]).toEqual([false, true])
-  const ask = () =>
-    r.host.deps.assertQueuedMessageAllowed!(O, 'message-1', {
-      by: 'device',
-      deviceId: 'device-1',
-      accountId,
-      share: true
-    })
+  expect([roles.someMember(botId), roles.marksAuthors(botId)]).toEqual([false, true])
+  const askAs = (typedBy: AgentJournalTypedBy, chat: string = O) =>
+    r.host.deps.assertQueuedMessageAllowed!(chat, 'message-1', typedBy)
+  const ask = () => askAs({ by: 'device', deviceId: 'device-1', accountId, share: true })
+  // As 1.4.329 saved it: only that it is another account's than the owner's.
+  const older = { by: 'device', deviceId: 'device-1', accountId, own: false } as const
+  const ownersOther = { ...older, accountId: 'usr_owners_other' }
   expect(ask).not.toThrow()
+  expect(() => askAs(older)).not.toThrow()
   writeFileSync(join(getProfileUserDataPath(), 'bot-share-roles.json'), 'not json')
   Reflect.set(roles, 'loaded', null)
   await setLevel(r, 'member')
   expect(roles.readable()).toBe(false)
   expect(ask).toThrow(QueuedMessageNotOwedError)
+  expect(() => askAs(older)).toThrow(QueuedMessageNotOwedError)
+  expect(() => askAs(older, B)).not.toThrow()
+  expect(() => askAs(ownersOther)).not.toThrow()
 })
 
 it('shares a chat again only once what waits of the earlier time is gone', async () => {
