@@ -70,11 +70,50 @@ export type LiveRailPill = {
   failures: number
 }
 
-/** Failed for good: an unexpected exit whose dispatch is still open has not settled yet. */
-export function liveRailWorkerFailed(
-  worker: Pick<WorkerDockEntry, 'state' | 'settlement'>
-): boolean {
-  return worker.state === 'failed' || (worker.state === 'unexpected' && Boolean(worker.settlement))
+/** As the desktop's dock: a worker that exited has failed, whether or not its dispatch settled. */
+export function liveRailWorkerFailed(worker: Pick<WorkerDockEntry, 'state'>): boolean {
+  return worker.state === 'failed' || worker.state === 'unexpected'
+}
+
+export function liveRailWorkerIdle(worker: Pick<WorkerDockEntry, 'state'>): boolean {
+  return worker.state === 'idle'
+}
+
+function workerWorks({ state }: Pick<WorkerDockEntry, 'state'>): boolean {
+  return ['starting', 'running', 'saving', 'stopping'].includes(state)
+}
+
+/** The desktop dock's order: what asks you, what works, what waits, then what is idle. */
+function workerRank(worker: LiveRailWorker): number {
+  return worker.state === 'needs-you'
+    ? 0
+    : workerWorks(worker)
+      ? 1
+      : liveRailWorkerIdle(worker)
+        ? 3
+        : 2
+}
+
+/** Every worker that hasn't failed, in the sheet's order; within a rank they keep the roster's. */
+export function liveRailOpenWorkers(work: LiveRailWork): LiveRailWorker[] {
+  return work.workers
+    .filter((worker) => !liveRailWorkerFailed(worker))
+    .sort((a, b) => workerRank(a) - workerRank(b))
+}
+
+/** Some listed worker isn't working and nothing else runs, so "Running now" would be wrong. */
+export function liveRailNotAllRunning(work: LiveRailWork): boolean {
+  return (
+    !work.workers.every(workerWorks) &&
+    !work.tasks.length &&
+    !work.unlisted &&
+    work.workflows.every((workflow) => workflow.ended) &&
+    !planOpen(work.plan)
+  )
+}
+
+function planOpen(plan: NativeChatTaskList | null): boolean {
+  return plan?.tasks.some(({ status }) => status === 'pending' || status === 'in_progress') ?? false
 }
 
 export function liveRailPlanDone(plan: NativeChatTaskList): number {
@@ -110,7 +149,7 @@ export function liveRailOnlyFinished(work: LiveRailWork): boolean {
   return (
     work.workflows.length + work.finished.length > 0 &&
     work.workflows.every((workflow) => workflow.ended) &&
-    !work.plan?.tasks.some(({ status }) => status === 'pending' || status === 'in_progress') &&
+    !planOpen(work.plan) &&
     !work.tasks.length &&
     !work.unlisted &&
     !work.workers.length
@@ -121,7 +160,10 @@ export function liveRailOnlyFinished(work: LiveRailWork): boolean {
  *  plan's words; four or more say only counts. A lone pill fills the row and offers its Stop. */
 export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   const failed = work.workers.filter(liveRailWorkerFailed)
-  const live = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const listed = liveRailOpenWorkers(work)
+  const busy = listed.filter((worker) => !liveRailWorkerIdle(worker))
+  // Idle workers speak only once no other does.
+  const live = busy.length ? busy : listed
   const asking = live.filter((worker) => worker.state === 'needs-you')
   const pills: LiveRailPill[] = []
   if (failed.length) {
@@ -177,7 +219,9 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
       pill('workers', live.length, {
         worker: live.length === 1 ? live[0] : null,
         agents: live,
-        startedAt: oldest(live.map((worker) => worker.startedAt ?? 0))
+        startedAt: oldest(
+          live.map(({ state, startedAt }) => (state === 'running' ? (startedAt ?? 0) : 0))
+        )
       })
     )
   }

@@ -5,10 +5,11 @@ import {
   workerDockActivityBadge
 } from '#shared/orchestration/workers/worker-activity-badge'
 import { mobileAgentChildRowName } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
-import type {
-  LiveRailPill,
-  LiveRailTask,
-  LiveRailWorker
+import {
+  liveRailWorkerIdle,
+  type LiveRailPill,
+  type LiveRailTask,
+  type LiveRailWorker
 } from './mobile-native-chat-live-rail-model'
 
 /** "6:30", or "1:02:03" past an hour: a running clock, read at a glance. */
@@ -147,6 +148,13 @@ export function liveRailPillWords(
             defaultValue_one: '{{count}} task'
           })
     case 'workers':
+      // Beside other pills an idle worker's name alone would read as work.
+      if (pill.agents.every(liveRailWorkerIdle) && !(pill.worker && pill.lone)) {
+        return t('chat.subagentGroup.stateIdleCount', '{{count}} idle', {
+          count,
+          defaultValue_one: '{{count}} idle'
+        })
+      }
       return pill.worker
         ? liveRailWorkerName(pill.worker)
         : t('chat.liveRail.workerCount', '{{count}} workers', {
