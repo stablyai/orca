@@ -9,11 +9,13 @@ import {
   nextProviderRequestId,
   ownsInflightRequest,
   pendingPRCommentReactions,
+  pendingReviewThreadResolutions,
   type PRCommentReactionChange
 } from '../requests/request-coordination'
 import { mergePRCommentIntoList } from './pr-comment-cache'
 import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
+import { markPRCommentThreadResolved } from '@/lib/source-control/review/comments/pr-comment-thread-resolution'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
@@ -131,6 +133,11 @@ export const createCommentFetchActions = (
         }
         for (const patch of patches) {
           comments = patch(comments)
+        }
+        for (const pending of pendingReviewThreadResolutions) {
+          if (pending.cacheKey === cacheKey) {
+            comments = markPRCommentThreadResolved(comments, pending.threadId, pending.resolved)
+          }
         }
         set((s) => ({
           commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
