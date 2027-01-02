@@ -11,6 +11,7 @@ import type { Translate } from '../../i18n/use-translate'
 
 /** Pasted queries above this are clamped so filtering never runs on unbounded input. */
 const ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 function artifactSearchHaystack(item: ArtifactListItem, t?: Translate): string {
   return foldSearchText(
@@ -33,17 +34,23 @@ export function clampArtifactListSearchQuery(
   return rawQuery.length <= maxBytes + 1 ? rawQuery : rawQuery.slice(0, maxBytes + 1)
 }
 
-/** Active query, or null when the list must stay unfiltered. */
-function activeArtifactListSearchQuery(
+/** Active search words, or null when the list must stay unfiltered. */
+function activeArtifactListSearchWords(
   rawQuery: string,
   maxBytes = ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES
-): ComposedSearchQuery | null {
+): readonly ComposedSearchQuery[] | null {
   // Why: length pre-check short-circuits multi-MB pastes before the UTF-8 scan.
   if (isClipboardTextByteLengthOverLimit(rawQuery, maxBytes)) {
     return null
   }
   const trimmed = rawQuery.trim()
-  return trimmed.length === 0 ? null : toComposedSearchQuery(foldSearchText(trimmed))
+  if (trimmed.length === 0) {
+    return null
+  }
+  // Why per word: the indexed fields have a fixed order, and a person may type them in any other.
+  return [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
+    toComposedSearchQuery
+  )
 }
 
 export function filterArtifactsBySearchQuery(
@@ -52,11 +59,12 @@ export function filterArtifactsBySearchQuery(
   t?: Translate
 ): readonly ArtifactListItem[] {
   // Why: normalize once per filter, not once per artifact.
-  const activeQuery = activeArtifactListSearchQuery(query)
-  if (activeQuery === null) {
+  const words = activeArtifactListSearchWords(query)
+  if (words === null) {
     return artifacts
   }
-  return artifacts.filter((item) =>
-    includesComposedSearchText(artifactSearchHaystack(item, t), activeQuery)
-  )
+  return artifacts.filter((item) => {
+    const haystack = artifactSearchHaystack(item, t)
+    return words.every((word) => includesComposedSearchText(haystack, word))
+  })
 }
