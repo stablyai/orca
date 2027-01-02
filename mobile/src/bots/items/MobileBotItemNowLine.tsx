@@ -92,8 +92,8 @@ export function MobileBotItemWaitLine({
   const t = useMobileTranslation()
   return (
     <LastLine icon={<MobileBotItemStatusIcon status="waiting" />} at={wait.at}>
-      <Text style={styles.actor}>{t('bots.items.activity.waitingOn', 'Waiting on')}</Text>{' '}
-      {wait.text}
+      <Text style={styles.actor}>{t('bots.items.activity.waitingOn', 'Waiting on')}</Text>
+      {`\n${wait.text}`}
     </LastLine>
   )
 }
