@@ -93,7 +93,6 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey,
   botId,
   chatIds,
-  allPeople,
   offlineGroupChats,
   itemsShowing,
   showing,
@@ -106,7 +105,6 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey: string
   botId: string
   chatIds: readonly string[] | null
-  allPeople: boolean
   offlineGroupChats: readonly string[] | null
   itemsShowing: boolean
   showing: boolean
@@ -127,7 +125,6 @@ const MemberItemsReader = memo(function MemberItemsReader({
     hostKey,
     botId,
     chatIds,
-    allPeople,
     showing: itemsShowing,
     reads
   })
@@ -380,7 +377,6 @@ export function useMobileBotGroupItems({
       hostKey={hostKey}
       botId={bot.id}
       chatIds={scope === 'group' ? groupChatIds : null}
-      allPeople={!bot.shareViewer}
       offlineGroupChats={!online && scope === 'all' ? groupChatIds : null}
       itemsShowing={
         visible &&
