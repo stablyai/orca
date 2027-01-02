@@ -24,16 +24,19 @@ export async function reportUpdateBlockedMarker(
   }
   const pid = /^\uFEFF?pid=(\d+)\r?$/m.exec(marker)?.[1]
   const image = /^image=(.+?)\r?$/m.exec(marker)?.[1]
+  const file = /^file=(.+?)\r?$/m.exec(marker)?.[1]
   record(
     'update_blocked_by_process',
     {
       ...(pid ? { pid: Number(pid) } : {}),
       // The name only: the full path can hold the user's name.
-      ...(image ? { imageName: win32.basename(image) } : {})
+      ...(image ? { imageName: win32.basename(image) } : {}),
+      ...(file ? { file } : {})
     },
     {
       level: 'warn',
-      message: 'A silent update installed nothing: a process from the install folder kept running'
+      message:
+        'A silent update installed nothing: a process or file in the install folder blocked it'
     }
   )
   recordOutcome({
