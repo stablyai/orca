@@ -13,11 +13,11 @@ import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import { getGitHubLabelColor } from '../../../../shared/github/work-items/label-colors'
-import { foldSearchText } from '../../../../shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toSearchWords
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type PickerOption = { key: string; primary: string; secondary?: string; color?: string }
 
