@@ -355,12 +355,7 @@ export const appImageCopyMissingSchema = lazyZodSchema(() =>
   z.object({ problem: z.enum(APPIMAGE_COPY_PROBLEMS) }).strict()
 )
 
-export const SLOW_PROCESS_START_DURATION_BUCKETS = [
-  '4s_10s',
-  '10s_30s',
-  '30s_60s',
-  'gte_60s'
-] as const
+const SLOW_PROCESS_START_DURATION_BUCKETS = ['4s_10s', '10s_30s', '30s_60s', 'gte_60s'] as const
 
 // Records process creations that took 4 s or more, once per session per program kind.
 export const slowProcessStartSchema = lazyZodSchema(() =>

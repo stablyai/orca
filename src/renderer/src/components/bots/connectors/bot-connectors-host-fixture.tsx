@@ -4,8 +4,8 @@ import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subsc
 import React from 'react'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
-import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { refreshBotLinear } from '@/lib/bots/connectors/bot-linear-state'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { resetComposioClientForTest } from '../composio/composio-client'
 import { resetBotToolSignInsForTest } from '../tools/bot-tools-client'
@@ -214,7 +214,7 @@ export function stub(options: StubOptions): void {
         ],
         ...(options.ghSignedOut ? { gh: 'signed-out' } : {}),
         ...(options.gitHubWorksAs
-          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs }] }
+          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs, mayConnect: true }] }
           : {})
       }
     }),

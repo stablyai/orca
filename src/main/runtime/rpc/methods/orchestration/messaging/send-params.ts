@@ -17,6 +17,9 @@ import {
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
+const SEND_MESSAGE_PRIORITIES = ['normal', 'high', 'urgent'] as const
+const SEND_MESSAGE_PRIORITY_ERROR = `Invalid --priority. Expected one of: ${SEND_MESSAGE_PRIORITIES.join(', ')}.`
+
 const SEND_MESSAGE_TYPE_ERROR = [
   `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
   'To answer a worker question, use the same Orca CLI executable with orchestration reply --id <msg_id> --body <text>.'
@@ -35,7 +38,11 @@ export const SendParams = lazyZodSchema(() =>
           error: SEND_MESSAGE_TYPE_ERROR
         })
         .optional(),
-      priority: z.enum(['normal', 'high', 'urgent']).optional(),
+      priority: z
+        .enum(SEND_MESSAGE_PRIORITIES, {
+          error: SEND_MESSAGE_PRIORITY_ERROR
+        })
+        .optional(),
       threadId: OptionalString,
       payload: OptionalString,
       // Use remint-stable pane keys to attest worker_done/heartbeat; from handles only route.

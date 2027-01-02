@@ -10,6 +10,8 @@ import {
   buildHeadlessTabGroupMove,
   buildHeadlessTabGroupSplit
 } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import { balanceChangedGroupRuns } from '#shared/workspace-layout/tab-groups/tab-group-balance'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { randomUUID } from 'node:crypto'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import { clearAppendToGroup } from '../../session-lifecycle/projection/mobile-session-tab-merge'
@@ -24,6 +26,7 @@ type HeadlessTabMovesHost = {
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): readonly RuntimeMobileSessionTabGroup[] | undefined
   publish(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
+  shouldEqualizeSplits(): boolean
 }
 
 /** Moves tabs between and within groups on a host whose layout no window owns. */
@@ -101,6 +104,10 @@ export class HeadlessTabMoves {
       return { moved: true }
     }
     const groups = withSelectedTabs(snapshot.tabGroups ?? [], split.groups, hostTabId)
+    const layout = this.balanced(
+      snapshot.tabGroupLayout ?? { type: 'leaf', groupId: move.targetGroupId },
+      split.layout
+    )
     // Top-level selection follows the new group's, so Home placement on store cannot reclaim focus.
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = normalizeMobileSessionTabSelection({
       ...snapshot,
@@ -108,10 +115,10 @@ export class HeadlessTabMoves {
       snapshotVersion: snapshot.snapshotVersion + 1,
       activeGroupId: split.newGroupId,
       tabGroups: groups,
-      tabGroupLayout: split.layout,
+      tabGroupLayout: layout,
       tabs: clearAppendToGroup(snapshot.tabs, () => new Set([hostTabId]))
     })
-    this.savedTabs.setGroups(worktreeId, groups, split.layout)
+    this.savedTabs.setGroups(worktreeId, groups, layout)
     this.host.publish(worktreeId, nextSnapshot)
     return { moved: true }
   }
@@ -134,7 +141,10 @@ export class HeadlessTabMoves {
       // Same-group drop is a renderer no-op; mirror that.
       return { moved: true }
     }
-    const layout = moved.layout ?? { type: 'leaf' as const, groupId: move.targetGroupId }
+    const layout = this.balanced(
+      snapshot.tabGroupLayout,
+      moved.layout ?? { type: 'leaf', groupId: move.targetGroupId }
+    )
     const groups = withSelectedTabs(snapshot.tabGroups ?? [], moved.groups, hostTabId)
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = normalizeMobileSessionTabSelection({
       ...snapshot,
@@ -148,6 +158,13 @@ export class HeadlessTabMoves {
     this.savedTabs.setGroups(worktreeId, groups, layout)
     this.host.publish(worktreeId, nextSnapshot)
     return { moved: true }
+  }
+
+  private balanced(
+    before: TabGroupLayoutNode | null | undefined,
+    after: TabGroupLayoutNode
+  ): TabGroupLayoutNode {
+    return this.host.shouldEqualizeSplits() ? balanceChangedGroupRuns(before, after) : after
   }
 
   // Verify tab and target against sanitized groups so ungrouped or unlisted tabs never no-op as moved.

@@ -153,7 +153,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
   const run = args.runHooks || (args.autoArchive && !skipReason)
   const local = repo.hookSettings?.scripts.archive
   const policy = repo.hookSettings?.commandSourcePolicy
-  const assertCompanionsClean = (): Promise<void> =>
+  const assertCompanionsClean = (beforeArchive = false): Promise<void> =>
     assertStoredWorktreeCompanionsClean(
       args.store,
       args.target.id,
@@ -161,7 +161,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
       args.force,
       hostId,
       args.allowUnverifiedPtyStop,
-      args.keepCompanionChanges
+      { checkForcedChanges: args.keepCompanionChanges, beforeArchive }
     )
   const isCheckoutMissing = async (): Promise<boolean> =>
     (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
@@ -178,7 +178,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
     await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
   }
   if (args.keepCompanionChanges && run && hooks?.scripts.archive) {
-    await assertCompanionsClean()
+    await assertCompanionsClean(true)
   }
   if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
     assertArchiveApproved(args.approvedArchiveHash)
@@ -194,7 +194,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       assertArchiveApproved(args.approvedArchiveHash)
       if (args.autoArchive && !args.force) {
-        await assertCompanionsClean()
+        await assertCompanionsClean(true)
         const checked = await prepareRegisteredLocalWorktreeRemoval({
           ...args,
           checkoutGuard: args.target.checkoutGuard,
@@ -361,7 +361,7 @@ async function finishAfterArchive(
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const gate = await args.acquireWatcherRemoval(canonicalPath)
+    const gate = prepared.restoreLinksOnRefusal(await args.acquireWatcherRemoval(canonicalPath))
     let accepted = false
     try {
       await prepared.verifyUnlocked()

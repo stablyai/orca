@@ -29,7 +29,7 @@
 2 src/main/runtime/rpc/dispatch/rpc-request-admission-prologue.ts
 1 src/main/runtime/workspace-layout/remote-server-upstream-session.ts
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-call.ts
-1 src/renderer/src/lib/bot-read-retry.ts
+1 src/renderer/src/lib/bots/hosts/bot-read-retry.ts
 1 src/renderer/src/runtime/browser/creation/web-runtime-browser-create-failure-code.ts
 1 src/renderer/src/runtime/hosts/updates/remote-server-update-errors.ts
 1 src/shared/agent-session/failures/agent-session-definitive-refusal.ts

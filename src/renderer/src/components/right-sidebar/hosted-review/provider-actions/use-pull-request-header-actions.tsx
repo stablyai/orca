@@ -21,6 +21,7 @@ export type PullRequestHeaderActions = {
   /** `primary` and `menu` say which half shows the spinner. */
   busy: 'primary' | 'menu' | null
   writing: boolean
+  actionError: string | null
   run: (action: PullRequestAction) => void
 }
 
@@ -115,5 +116,11 @@ export function usePullRequestHeaderActions({
     }
   }
   const primaryBusy = primary !== null && isPrimaryBusy(primary.action)
-  return { primary, busy: primaryBusy ? 'primary' : writing ? 'menu' : null, writing, run }
+  return {
+    primary,
+    busy: primaryBusy ? 'primary' : writing ? 'menu' : null,
+    writing,
+    actionError: actions.actionError,
+    run
+  }
 }

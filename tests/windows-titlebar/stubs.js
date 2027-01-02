@@ -34,6 +34,7 @@ export {
   empty as useWindowVisibilityEffects,
   empty as runWslMoveRendererStoreRewrites,
   empty as runWslDriveUncRendererStoreRewrites,
+  empty as useOptionalShortcutLabel,
   empty as useShortcutLabel,
   empty as canGoBackWorktreeHistory,
   empty as canGoForwardWorktreeHistory,

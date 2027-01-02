@@ -24,7 +24,7 @@ function* findEnclosingGitRepoRootCommands(path: string): GitRepoCommands<string
 }
 
 /** Registration's root-or-tracked-folder rule by Git alone: its marker fallback reads the disk synchronously. */
-export function findEnclosingGitRepoRootAsync(path: string): Promise<string | null> {
+function findEnclosingGitRepoRootAsync(path: string): Promise<string | null> {
   return runGitRepoCommands(findEnclosingGitRepoRootCommands(path))
 }
 

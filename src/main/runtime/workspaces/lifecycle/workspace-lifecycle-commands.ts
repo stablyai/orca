@@ -293,13 +293,16 @@ export function queueWorkspaceDelete<T>(
     keepCompanionChanges: requested.keepCompanionChanges === true,
     keepUncommittedChanges: requested.keepUncommittedChanges === true
   }
+  const plan = requested.approvedNestedWorktrees
+  // A nested delete checks its reviewed plan instead of the shown id.
+  const keyed = plan ? { ...removal, shownCheckoutId: undefined } : removal
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
     // Nor may a delete meant for another workspace at this path.
     // A caller-first delete owns its own early-reply callback and must never coalesce with another.
     key: requested.replyBeforeCallerStop
       ? null
-      : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}${requested.worktreeInstanceId ? `:instance:${requested.worktreeInstanceId}` : ''}`,
+      : `${getRuntimeWorktreeRemovalOptionsKey(keyed)}${plan ? `:nested:${JSON.stringify(plan)}` : ''}${requested.worktreeInstanceId ? `:instance:${requested.worktreeInstanceId}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
     label: getExplicitWorktreeIdSelector(selector) ?? selector
   }

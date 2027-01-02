@@ -23,6 +23,9 @@ it('keeps archive values across an unrelated repo update but refuses changed pro
     store.addRepo({ ...repo })
     store.addRepo(makeRepo({ id: 'other', path: '/other' }))
     const project = store.parts.projects.getProjectOwner(repo.id)!.project
+    // Without values the grant ignores timestamps, so only the path checks can refuse a move.
+    const withoutValues = await archiveProjectEnv(store, repo, 'cleanup', testState.dir)
+    expect(withoutValues?.env).toEqual({})
     store.parts.projects.updateProject(project.id, { config: { envVars: { APP_ENV: 'first' } } })
     const prepared = await archiveProjectEnv(store, repo, 'cleanup', testState.dir)
     expect(prepared?.env).toEqual({ APP_ENV: 'first' })
@@ -56,8 +59,11 @@ it('keeps archive values across an unrelated repo update but refuses changed pro
     const { setup } = store.parts.projects.getProjectOwner(repo.id)!
     store.deleteProjectHostSetup({ setupId: setup.id })
     expect(next?.isCurrent()).toBe(false)
+    store.addRepo({ ...repo })
+    expect(withoutValues?.isCurrent()).toBe(true)
+    store.deleteProjectHostSetup({ setupId: setup.id })
     store.addRepo({ ...repo, path: '/moved' })
-    expect(next?.isCurrent()).toBe(false)
+    expect(withoutValues?.isCurrent()).toBe(false)
   } finally {
     await closeTestStores()
     await rm(testState.dir, { recursive: true, force: true })

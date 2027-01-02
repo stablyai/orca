@@ -31,6 +31,7 @@ export type LarkOwnerPairedMetadata = {
 export type LarkHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null

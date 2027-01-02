@@ -35,9 +35,11 @@ export function MobileNativeChatEdgeTabs({
     <>
       {editSession ? null : (
         <MobileNativeChatQuoteTab
-          value={value}
-          fieldRef={fieldRef}
-          onChangeText={(next) => onChangeText(hidden.stripEdit(value, next))}
+          composer={{
+            value,
+            fieldRef,
+            onChangeText: (next) => onChangeText(hidden.stripEdit(value, next))
+          }}
         />
       )}
       {hidden.removal ? (

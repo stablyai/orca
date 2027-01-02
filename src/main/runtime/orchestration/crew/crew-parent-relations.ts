@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { CrewAssignmentRow } from './crew-query'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import { maximalCrewClaims } from './crew-claim-reduction'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
 import type { CrewParentClaim, CrewParentInputs } from './crew-parent-inputs'
@@ -40,33 +41,64 @@ export function crewParentRelations(
   registry: Registry,
   deps: CrewReadDependencies
 ): CrewParentRelation[] {
-  const bound = (row: CrewParentClaim) => {
-    if (!row.session && !row.handle && !row.pane) {
-      return false
+  const bound = inputs.claims.filter((row) => isClaimOf(self, row, registry, deps))
+  const claims = withoutRemoteCopies(bound, inputs.sourceFingerprint, registry)
+  const successors = claimSuccessors(claims, inputs.resources, registry)
+  const maximalKeys = maximalCrewClaims(claims.map(claimKey), successors)
+  const maximal = claims.filter((row) => maximalKeys.has(claimKey(row)))
+  const creators = new Map(inputs.creators.map((row) => [row.id, row]))
+  const creatorAssignments = new Map(inputs.creatorAssignments.map((row) => [row.id, row]))
+  const managers = new Map<string, CrewParentRelation>()
+  for (const row of maximal.sort((a, b) => claimKey(a).localeCompare(claimKey(b)))) {
+    const relation =
+      row.family === 'remote'
+        ? remoteManagerOf(row)
+        : localManagerOf(row, self, registry, deps.hostKey, creators, creatorAssignments)
+    // Of two local claims naming one manager the first counts; a remote claim always names its Run.
+    if (relation && (row.family === 'remote' || !managers.has(relation.key))) {
+      managers.set(relation.key, relation)
     }
-    const currentProcess = self.terminalHandle ? deps.processForHandle?.(self.terminalHandle) : null
-    if (currentProcess && row.process && currentProcess !== row.process) {
-      return false
-    }
-    if (row.session) {
-      return registry.addressOf(`orca_session_id:${row.session}`) === self.address
-    }
-    return Boolean(
-      (row.handle && registry.addressOf(row.handle) === self.address) ||
-      (row.pane && self.paneKey && isEquivalentPaneKey(row.pane, self.paneKey))
-    )
   }
-  const boundClaims = inputs.claims.filter(bound)
-  const localRepresentations = new Map(
-    boundClaims.filter((row) => row.family === 'local').map((row) => [row.id, row])
+  return [...managers.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
+/** Whether a claim names this party, by its chat, its terminal or its pane. */
+function isClaimOf(
+  self: Party,
+  row: CrewParentClaim,
+  registry: Registry,
+  deps: CrewReadDependencies
+): boolean {
+  if (!row.session && !row.handle && !row.pane) {
+    return false
+  }
+  const currentProcess = self.terminalHandle ? deps.processForHandle?.(self.terminalHandle) : null
+  if (currentProcess && row.process && currentProcess !== row.process) {
+    return false
+  }
+  if (row.session) {
+    return registry.addressOf(`orca_session_id:${row.session}`) === self.address
+  }
+  return Boolean(
+    (row.handle && registry.addressOf(row.handle) === self.address) ||
+    (row.pane && self.paneKey && isEquivalentPaneKey(row.pane, self.paneKey))
   )
-  const claims = boundClaims.filter((row) => {
-    const local = localRepresentations.get(row.id)
+}
+
+/** Drops this host's own work that came back as a remote claim beside its local one. */
+function withoutRemoteCopies(
+  claims: CrewParentClaim[],
+  sourceFingerprint: CrewParentInputs['sourceFingerprint'],
+  registry: Registry
+): CrewParentClaim[] {
+  const locals = new Map(claims.filter((row) => row.family === 'local').map((row) => [row.id, row]))
+  return claims.filter((row) => {
+    const local = locals.get(row.id)
     return !(
       row.family === 'remote' &&
       local &&
-      inputs.sourceFingerprint &&
-      row.home === inputs.sourceFingerprint &&
+      sourceFingerprint &&
+      row.home === sourceFingerprint &&
       local.runHome !== 'remote' &&
       local.run === row.run &&
       local.task === row.task &&
@@ -74,6 +106,14 @@ export function crewParentRelations(
       (!local.endpoint || !row.endpoint || local.endpoint === row.endpoint)
     )
   })
+}
+
+/** Which claims each claim was followed by: a retry, or a terminal handed from owner to owner. */
+function claimSuccessors(
+  claims: CrewParentClaim[],
+  resources: CrewParentInputs['resources'],
+  registry: Registry
+): Map<string, Set<string>> {
   const byId = new Map<string, CrewParentClaim[]>()
   for (const row of claims) {
     const group = byId.get(row.id) ?? []
@@ -98,95 +138,93 @@ export function crewParentRelations(
       }
     }
   }
-  for (const resource of inputs.resources) {
-    const prior = z.array(z.string()).safeParse(
-      (() => {
-        try {
-          return JSON.parse(resource.prior)
-        } catch {
-          return null
-        }
-      })()
-    )
-    if (
-      !prior.success ||
-      resource.ownership === 'external' ||
-      !resource.process ||
-      !resource.pane ||
-      resource.endpointProcess !== resource.process ||
-      prior.data[0] !== resource.origin ||
-      new Set([...prior.data, resource.owner]).size !== prior.data.length + 1
-    ) {
-      continue
-    }
-    const chain = [...prior.data, resource.owner].map((id) => byId.get(id) ?? [])
-    if (chain.some((group) => group.length !== 1)) {
-      continue
-    }
-    const rows = chain.flat()
-    const owner = rows.at(-1)!
-    if (
-      owner.endpoint !== resource.endpoint ||
-      rows.some(
-        (row) =>
-          row.process !== resource.process ||
-          (row.host !== resource.host &&
-            !(row.family === 'remote' && row.endpoint && row.endpoint === resource.endpoint)) ||
-          !row.pane ||
-          !isEquivalentPaneKey(row.pane, resource.pane!)
-      )
-    ) {
-      continue
-    }
-    for (let i = 1; i < rows.length; i++) {
-      edge(rows[i - 1], rows[i])
+  for (const resource of resources) {
+    const owners = provenOwnerChain(resource, byId)
+    for (let i = 1; i < owners.length; i++) {
+      edge(owners[i - 1], owners[i])
     }
   }
-  const maximalKeys = maximalCrewClaims(claims.map(claimKey), successors)
-  const maximal = claims.filter((row) => maximalKeys.has(claimKey(row)))
-  const creators = new Map(inputs.creators.map((row) => [row.id, row]))
-  const creatorAssignments = new Map(inputs.creatorAssignments.map((row) => [row.id, row]))
-  const managers = new Map<string, CrewParentRelation>()
-  for (const row of maximal.sort((a, b) => claimKey(a).localeCompare(claimKey(b)))) {
-    if (row.family === 'remote') {
-      const address = `run:${row.run}`
-      const parent: Party = { address, terminalHandle: null, orcaSessionId: null, paneKey: null }
-      const key = JSON.stringify([row.home, address])
-      managers.set(key, { parent, address, key })
-      continue
-    }
-    const creator = row.creator ? creators.get(row.creator) : undefined
-    const parent =
-      (creator
-        ? registry.party(
-            creator.session,
-            creator.handle,
-            creator.pane,
-            `dispatch:${creator.id}`,
-            creator.process
-          )
-        : undefined) ?? registry.party(row.creatorSession, row.creatorHandle, row.creatorPane)
-    const coordinator = registry.party(
-      row.coordinatorSession,
-      row.coordinator,
-      row.coordinatorPane,
-      `run:${row.run}`
-    )
-    const chosen = parent?.address !== self.address ? (parent ?? coordinator) : coordinator
-    if (!chosen || chosen.address === self.address) {
-      continue
-    }
-    const address =
-      chosen === parent ? (creator ? `dispatch:${creator.id}` : chosen.address) : `run:${row.run}`
-    const key = JSON.stringify([deps.hostKey, chosen.address])
-    if (!managers.has(key)) {
-      managers.set(key, {
+  return successors
+}
+
+/** A terminal's claims from its first owner to its current one; empty unless every link is proven. */
+function provenOwnerChain(
+  resource: CrewParentInputs['resources'][number],
+  byId: ReadonlyMap<string, CrewParentClaim[]>
+): CrewParentClaim[] {
+  const prior = z.array(z.string()).safeParse(parseJsonOrNull(resource.prior))
+  const { process, pane } = resource
+  if (
+    !prior.success ||
+    resource.ownership === 'external' ||
+    !process ||
+    !pane ||
+    resource.endpointProcess !== process ||
+    prior.data[0] !== resource.origin ||
+    new Set([...prior.data, resource.owner]).size !== prior.data.length + 1
+  ) {
+    return []
+  }
+  const chain = [...prior.data, resource.owner].map((id) => byId.get(id) ?? [])
+  if (chain.some((group) => group.length !== 1)) {
+    return []
+  }
+  const rows = chain.flat()
+  const sameTerminal = (row: CrewParentClaim): boolean =>
+    row.process === process &&
+    (row.host === resource.host ||
+      Boolean(row.family === 'remote' && row.endpoint && row.endpoint === resource.endpoint)) &&
+    Boolean(row.pane && isEquivalentPaneKey(row.pane, pane))
+  return rows.at(-1)!.endpoint === resource.endpoint && rows.every(sameTerminal) ? rows : []
+}
+
+/** Another host's worker is known here only by its Run. */
+function remoteManagerOf(row: CrewParentClaim): CrewParentRelation {
+  const address = `run:${row.run}`
+  const parent: Party = { address, terminalHandle: null, orcaSessionId: null, paneKey: null }
+  return { parent, address, key: JSON.stringify([row.home, address]) }
+}
+
+/** The Dispatch's creator, else its Run's coordinator; null when that is the party itself. */
+function localManagerOf(
+  row: CrewParentClaim,
+  self: Party,
+  registry: Registry,
+  hostKey: CrewReadDependencies['hostKey'],
+  creators: ReadonlyMap<string, CrewParentInputs['creators'][number]>,
+  creatorAssignments: ReadonlyMap<string, CrewAssignmentRow>
+): CrewParentRelation | null {
+  const creator = row.creator ? creators.get(row.creator) : undefined
+  const parent =
+    (creator
+      ? registry.party(
+          creator.session,
+          creator.handle,
+          creator.pane,
+          `dispatch:${creator.id}`,
+          creator.process
+        )
+      : undefined) ?? registry.party(row.creatorSession, row.creatorHandle, row.creatorPane)
+  const coordinator = registry.party(
+    row.coordinatorSession,
+    row.coordinator,
+    row.coordinatorPane,
+    `run:${row.run}`
+  )
+  const chosen = parent?.address !== self.address ? (parent ?? coordinator) : coordinator
+  if (!chosen || chosen.address === self.address) {
+    return null
+  }
+  const key = JSON.stringify([hostKey, chosen.address])
+  if (chosen !== parent) {
+    return { parent: chosen, address: `run:${row.run}`, key, assignment: undefined }
+  }
+  return creator
+    ? {
         parent: chosen,
-        address,
+        address: `dispatch:${creator.id}`,
         key,
-        assignment: creator && chosen === parent ? creatorAssignments.get(creator.id) : undefined
-      })
-    }
-  }
-  return [...managers.values()].sort((a, b) => a.key.localeCompare(b.key))
+        assignment: creatorAssignments.get(creator.id)
+      }
+    : { parent: chosen, address: chosen.address, key, assignment: undefined }
 }

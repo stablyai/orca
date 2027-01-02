@@ -95,6 +95,7 @@ import {
   telemetryOptedInSchema,
   telemetryOptedOutSchema
 } from './schemas/telemetry-native-feature-event-schemas'
+import { promoCardActionSchema } from './schemas/telemetry-promo-card-event-schemas'
 import {
   activationChecklistItemCompletedSchema,
   onboardingAgentPickedSchema,
@@ -229,6 +230,7 @@ export const eventSchemas = {
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
+  promo_card_action: promoCardActionSchema,
 
   ...nativeChatEventSchemas,
   ...paneHeaderEventSchemas,

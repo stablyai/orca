@@ -16,6 +16,9 @@ import {
   nativeChatUnansweredPrompt
 } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
@@ -51,7 +54,7 @@ function waitingTargetAgent(
 }
 
 /** The transcript's last line and the agent it names until the turn's first output; `delivering` until that agent takes the message. */
-function transcriptTailRow(
+export function transcriptTailRow(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
   input: {
@@ -63,6 +66,8 @@ function transcriptTailRow(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    executionHostId?: string
+    statuses?: HostStructuredAgentsStatuses
   }
 ): {
   tailRow: 'awaiting-input' | 'activity' | null
@@ -97,7 +102,9 @@ function transcriptTailRow(
           : undefined))
   return {
     tailRow: 'activity',
-    waitingFor: prompt ? structuredAgentLabel(targetAgent ?? input.agent) : null,
+    waitingFor: prompt
+      ? structuredAgentLabel(targetAgent ?? input.agent, input.executionHostId, input.statuses)
+      : null,
     // The live turn's opener decides: a later send behind a taken turn waits on its agent.
     delivering: sendBusy && input.deliveryNotices?.get(opener ?? '')?.sending === true
   }
@@ -128,23 +135,33 @@ export function useNativeChatTranscriptTail(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    executionHostId?: string
     turnStatuses: TurnStatuses
   }
 ): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
+  const { revision, statuses } = useHostAgentCatalogRevision(input.executionHostId)
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
     turnKeys,
     input.liveTurnKey
   )
-  const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const tail = recomputeOn([revision, statuses], () =>
+    transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered, statuses })
+  )
   const { turnStatuses, liveTurnKey, inSubagent } = input
   const unanswered = tail.tailRow === 'activity' && !inSubagent && !liveTurnAnswered
   const opens = (row: NativeChatMessage, at: number): boolean =>
     row.role === 'user' && turnKeys[at] === liveTurnKey
   // A turn the agent began itself has no message to wait behind; a notice in it is no output.
   const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
-  const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
+  const waitingFor =
+    tail.waitingFor ??
+    (selfBegun
+      ? recomputeOn([revision, statuses], () =>
+          structuredAgentLabel(input.agent, input.executionHostId, statuses)
+        )
+      : null)
   const lacksBar = waitingFor !== null && turnStatuses.active === null
   const turnBars = useMemo(
     () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),

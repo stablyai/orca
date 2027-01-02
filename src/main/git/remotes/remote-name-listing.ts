@@ -262,36 +262,36 @@ export async function shouldProbeGitRemote(
 }
 
 /** True only when this repo's fresh, config-signed listing is known empty; reads no Git and spawns nothing. */
-export async function isRemoteListingKnownEmpty(
+export function isRemoteListingKnownEmpty(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions?: RemoteNameListingGitOptions
 ): Promise<boolean> {
-  if (connectionId) {
-    return false
-  }
-  const effectiveOptions = effectiveRemoteListingOptions(repoPath, localGitOptions)
-  const cached = remoteNameListingCache.get(remoteNameListingCacheKey(repoPath, effectiveOptions))
-  if (
-    cached?.configSignature === undefined ||
-    cached.expiresAt <= Date.now() ||
-    cached.remotes.length > 0
-  ) {
-    return false
-  }
-  const current = await readEffectiveLocalGitConfigSignature(
-    listingGitConfigContext(repoPath, effectiveOptions)
-  )
-  return current === cached.configSignature
+  return provenByListing(repoPath, connectionId, localGitOptions, (remotes) => remotes.length === 0)
 }
 
 /** True only when this repo's fresh, config-signed listing lacks the remote; reads no Git and spawns
  *  nothing, so a cold or unsigned listing (WSL, unreadable config) or an SSH repo says false. */
-export async function isRemoteListedAbsent(
+export function isRemoteListedAbsent(
   repoPath: string,
   remoteName: string,
   connectionId?: string | null,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions?: RemoteNameListingGitOptions
+): Promise<boolean> {
+  return provenByListing(
+    repoPath,
+    connectionId,
+    localGitOptions,
+    (remotes) => !remotes.includes(remoteName)
+  )
+}
+
+/** Whether the cached listing says so and the Git config still is the one it was read from. */
+async function provenByListing(
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: RemoteNameListingGitOptions = {},
+  says: (remotes: readonly string[]) => boolean
 ): Promise<boolean> {
   if (connectionId) {
     return false
@@ -301,7 +301,7 @@ export async function isRemoteListedAbsent(
   if (
     cached?.configSignature === undefined ||
     cached.expiresAt <= Date.now() ||
-    cached.remotes.includes(remoteName)
+    !says(cached.remotes)
   ) {
     return false
   }

@@ -56,14 +56,14 @@ export function handleFocusTerminalPaneDetail(
   }
   const expandedPaneId = expandedPaneIdRef.current
   const otherExpanded = expandedPaneId !== null && expandedPaneId !== resolution.numericPaneId
-  if (otherExpanded && detail.followExpansion) {
-    toggleExpandPane(resolution.numericPaneId)
-  } else {
-    if (otherExpanded && detail.collapseExpandedPane) {
-      toggleExpandPane(expandedPaneId)
+  if (detail.expandPane) {
+    if (expandedPaneId !== resolution.numericPaneId) {
+      toggleExpandPane(resolution.numericPaneId)
     }
-    manager.setActivePane(resolution.numericPaneId, { focus: true })
+  } else if (otherExpanded && detail.collapseExpandedPane) {
+    toggleExpandPane(expandedPaneId)
   }
+  manager.setActivePane(resolution.numericPaneId, { focus: true })
   if (detail.collapseExpandedPane) {
     const savedExpandedLeafId = useAppStore.getState().terminalLayoutsByTabId[tabId]?.expandedLeafId
     if (savedExpandedLeafId && savedExpandedLeafId !== detail.leafId) {
@@ -77,7 +77,10 @@ export function handleFocusTerminalPaneDetail(
   if (detail.flashFocusedPane) {
     const pane = manager.getPanes().find((candidate) => candidate.id === resolution.numericPaneId)
     if (pane) {
-      flashFocusedPaneRim(pane.container, detail.followExpansion ? 'preview' : 'default')
+      flashFocusedPaneRim(
+        pane.container,
+        detail.flashFocusedPane === 'preview' ? 'preview' : 'default'
+      )
     }
   }
   if (detail.ackPaneKeyOnSuccess) {

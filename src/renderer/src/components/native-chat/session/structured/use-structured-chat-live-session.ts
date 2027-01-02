@@ -54,7 +54,8 @@ export function useStructuredChatLiveSession(
       olderHistoryGeneration: controller.olderHistoryGeneration,
       transcriptGeneration: controller.transcriptGeneration,
       initialHistoryAutoLoad: controller.initialHistoryAutoLoad,
-      loadEarlier: controller.loadOlder,
+      loadEarlier: (options) =>
+        controller.loadOlder(options?.shouldStop ? { shouldStop: options.shouldStop } : undefined),
       retainHistory: controller.retainHistory,
       trimHistory: controller.trimHistory,
       keepPageFrom: controller.keepPageFrom,

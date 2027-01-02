@@ -1,14 +1,8 @@
 import React, { Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-
-const WorktreeTitleInlineRenameEditor = lazy(() =>
-  import('./WorktreeTitleInlineRenameEditor').then((module) => ({
-    default: module.WorktreeTitleInlineRenameEditor
-  }))
-)
+import { WorktreeTitleInlineRenameEditor } from './worktree-title-rename-editor-preload'
 
 type WorktreeTitleRenameCommit = { kind: 'cancel' } | { kind: 'save'; displayName: string }
 
