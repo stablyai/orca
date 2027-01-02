@@ -142,17 +142,23 @@ function isUnprovenPlacement(placed: ReturnType<typeof structuredAgentSessionSen
   return anchored?.turn.state === 'unverifiable'
 }
 
+type RunTurnRead = {
+  waitForBackground: boolean
+  capExpired: boolean
+  undecidedIn: string | undefined
+  includeClaudeUsage?: boolean
+  throughAnchoredTurns: boolean
+}
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
   send: BotRunSend,
   signal: AbortSignal,
-  waitForBackground: boolean,
-  capExpired: boolean,
-  undecidedIn: string | undefined,
-  includeClaudeUsage: boolean,
-  throughAnchoredTurns = false
+  read: RunTurnRead
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | 'unverifiable' | null> {
+  const { waitForBackground, capExpired, undecidedIn, includeClaudeUsage, throughAnchoredTurns } =
+    read
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
@@ -170,15 +176,7 @@ async function readRunTurn(
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   if (throughAnchoredTurns && !isUnprovenPlacement(placed)) {
-    return readRunTurn(
-      host,
-      send,
-      signal,
-      waitForBackground,
-      capExpired,
-      undecidedIn,
-      includeClaudeUsage
-    )
+    return readRunTurn(host, send, signal, { ...read, throughAnchoredTurns: false })
   }
   const turn = 'turn' in placed && placed.turn
   if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
@@ -281,6 +279,45 @@ async function readRunTurn(
   }
 }
 
+/** Keeps a run open while its turn's end stays unprovable, until `until`; absent, not at all. */
+function createUnprovenWait(until: number | undefined, onExpire: () => void) {
+  let cancel: (() => void) | undefined
+  let expired = false
+  let stopped = false
+  const clear = () => {
+    cancel?.()
+    cancel = undefined
+    expired = false
+  }
+  return {
+    waiting: () => cancel !== undefined,
+    expired: () => expired,
+    stop: () => {
+      stopped = true
+      clear()
+    },
+    /** What a read says of the run; null while an unprovable end waits for its proof. */
+    settle<End>(end: End | 'unverifiable'): End | BotTurnEnd | null {
+      if (end !== 'unverifiable') {
+        clear()
+        return end
+      }
+      if (until === undefined) {
+        return unavailable('unread')
+      }
+      if (!cancel && !stopped) {
+        // A minute at least, for the proof a restart or a closing chat is about to save.
+        const left = Math.max(60_000, until - awakeNow())
+        cancel = setAwakeTimeout(() => {
+          expired = true
+          onExpire()
+        }, left)
+      }
+      return null
+    }
+  }
+}
+
 function batchWorkSignature(
   fields: Pick<
     Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
@@ -372,7 +409,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   }
   return {
     dispose,
-    next: async (send, { unprovenUntil, includeClaudeUsage = false } = {}) => {
+    next: async (send, { unprovenUntil, includeClaudeUsage } = {}) => {
       if (ended) {
         throw stopped()
       }
@@ -391,13 +428,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
-      let clearUnprovenTimer: (() => void) | undefined
-      let unprovenExpired = false
-      const clearUnprovenWait = () => {
-        clearUnprovenTimer?.()
-        clearUnprovenTimer = undefined
-        unprovenExpired = false
-      }
+      const unproven = createUnprovenWait(unprovenUntil, () => {
+        changes += 1
+        wake()
+      })
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
       // Without it the run still wakes at turn ends.
       const unsubscribe = await host
@@ -430,7 +464,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
-        clearUnprovenWait()
+        unproven.stop()
         stopLimit?.()
         unsubscribe()
       }
@@ -447,35 +481,17 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         while (!ended) {
           const before = changes
           // A journal that can't be read can't tell which turn was the run's.
-          let end = await readRunTurn(
-            host,
-            send,
-            abort.signal,
-            waitForBackground,
-            bgWait.expired(),
-            undecidedIn,
-            includeClaudeUsage,
-            clearUnprovenTimer !== undefined
-          ).catch(() => unavailable('unread'))
-          if (end === 'unverifiable' && unprovenUntil === undefined) {
-            end = unavailable('unread')
-          }
-          if (end === 'unverifiable') {
-            if (unprovenExpired && before === changes) {
-              return { outcome: 'failure', message: '', interrupted: true }
-            }
-            end = null
-            if (!ended && unprovenUntil !== undefined && !clearUnprovenTimer) {
-              // A minute at least, for the proof a restart or a closing chat is about to save.
-              const left = Math.max(60_000, unprovenUntil - awakeNow())
-              clearUnprovenTimer = setAwakeTimeout(() => {
-                unprovenExpired = true
-                changes += 1
-                wake()
-              }, left)
-            }
-          } else {
-            clearUnprovenWait()
+          const end = unproven.settle(
+            await readRunTurn(host, send, abort.signal, {
+              waitForBackground,
+              capExpired: bgWait.expired(),
+              undecidedIn,
+              includeClaudeUsage,
+              throughAnchoredTurns: unproven.waiting()
+            }).catch(() => unavailable('unread'))
+          )
+          if (unproven.expired() && before === changes) {
+            return { outcome: 'failure', message: '', interrupted: true }
           }
           if (end && 'waitingSince' in end) {
             bgWait.arm(end)

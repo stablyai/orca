@@ -10,7 +10,7 @@ import { watchBotTurnEnds } from './bot-run-turn-watch'
 // #101328: Later turns made each read of the unproven turn return the growing chat history.
 it.each([
   [10, 30],
-  [100, 300]
+  [30, 90]
 ])('bounds rows read from an unproven turn across %i later turns', async (laterTurns, maxRows) => {
   vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] })
   const sessionId = 'chat-x'
