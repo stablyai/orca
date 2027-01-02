@@ -2,6 +2,7 @@ import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
 import { useCallback, useMemo, useState } from 'react'
+import { recomputeOn } from '../hooks/recompute-on'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
   terminalPaneDirection,
@@ -360,9 +361,13 @@ export function MobileSessionActiveContent(props: {
                         metrics: controller.terminalState.terminalKeyboardMetrics.get(
                           terminal.handle
                         ),
-                        terminalFrameHeight:
-                          controller.panes.getTerminalPaneViewport(terminal.handle).terminalFrameRef
-                            .current?.height ?? 0
+                        // A pane's measured height is no state, so read it again on every session render.
+                        terminalFrameHeight: recomputeOn(
+                          [controller],
+                          () =>
+                            controller.panes.getTerminalPaneViewport(terminal.handle)
+                              .terminalFrameRef.current?.height ?? 0
+                        )
                       })
                     : activeTerminalKeyboardLift
               }
