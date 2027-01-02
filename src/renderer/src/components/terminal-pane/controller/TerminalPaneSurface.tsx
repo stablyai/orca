@@ -24,6 +24,7 @@ import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
 import { TerminalAccountRefusalPortals } from '../account-refusal/TerminalAccountRefusalPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
+import { TerminalPaneSelectionCommentsPortals } from '../selection-comments/TerminalPaneSelectionCommentsPortals'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -389,6 +390,15 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         chat={groups.chat}
         paneActions={groups.paneActions}
         activeView={groups.activeView}
+      />
+      <TerminalPaneSelectionCommentsPortals
+        tabSurface={groups.tabSurface}
+        paneHost={groups.paneHost}
+        search={groups.search}
+        config={groups.config}
+        paneMenu={groups.paneMenu}
+        activeView={groups.activeView}
+        chatView={groups.chatView}
       />
       <CloseTerminalDialog
         open={pendingCloseConfirmation !== null}

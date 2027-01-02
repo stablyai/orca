@@ -178,6 +178,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalClipboardOnSelect: boolean
   /** Drops the left gutter agent CLIs paint their output behind when copying a terminal selection; default on. */
   terminalCopyTrimsGutter: boolean
+  /** Opt-in: selecting text in an agent terminal opens an inline comment field and sends pending comments together on Enter; default off. */
+  terminalSelectionCommentsEnabled?: boolean
   /** Enables OSC 52 clipboard writes for TUIs (tmux/Zellij/nvim, incl. over SSH); default on. Clipboard *queries* stay blocked and payload size is capped, so this is write-only exposure. */
   terminalAllowOsc52Clipboard: boolean
   /** One-shot stamp: profiles saved under the old off default get flipped on once, after which an explicit opt-out sticks. */

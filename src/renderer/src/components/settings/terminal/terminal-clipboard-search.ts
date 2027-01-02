@@ -80,3 +80,31 @@ export const getTerminalClipboardSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+export const getTerminalSelectionCommentsSearchEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'components.settings.TerminalInteraction.selectionCommentsTitle',
+    'Comment on selected text in agent terminals'
+  ),
+  description: translate(
+    'components.settings.TerminalInteraction.selectionCommentsDescription',
+    'Select text in an agent terminal to type or dictate a comment and send pending comments together on Enter.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.terminal.search.39ea7c0d28', 'terminal'],
+    ['auto.components.settings.terminal.clipboard.search.797fdfe4ca', 'select'],
+    ['auto.components.settings.terminal.clipboard.search.c38c18be15', 'selection'],
+    ['components.settings.terminal.selectionComments.search.comment', 'comment'],
+    ['components.settings.terminal.selectionComments.search.comments', 'comments'],
+    ['components.settings.terminal.selectionComments.search.quote', 'quote'],
+    ['components.settings.terminal.selectionComments.search.agent', 'agent'],
+    ['components.settings.terminal.selectionComments.search.dictate', 'dictate'],
+    ['components.settings.terminal.selectionComments.search.review', 'review'],
+    [
+      'components.settings.terminal.selectionComments.search.claude',
+      'claude',
+      { englishOnly: true }
+    ],
+    ['components.settings.terminal.selectionComments.search.codex', 'codex', { englishOnly: true }]
+  ])
+}))
