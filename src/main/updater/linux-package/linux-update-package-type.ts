@@ -150,6 +150,9 @@ export function readLinuxPackageType(): Promise<LinuxPackageType> {
     .then((v) => (cachedPackageType ??= v)))
 }
 
+/** Undefined until something has read the marker; never reads it itself. */
+export const knownLinuxPackageType = (): LinuxPackageType | undefined => cachedPackageType
+
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
 export function getLinuxPackageType(): LinuxPackageType {
   return (cachedPackageType ??= readPackageTypeMarker())

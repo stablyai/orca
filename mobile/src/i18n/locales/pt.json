@@ -9111,6 +9111,7 @@
       "reachSlack": "Postar no Slack como {{name}}",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
       "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubAsBots": "Trabalhar no GitHub como orca-bots",
       "reachGoogleEmail": "Ler e enviar seu e-mail",
       "reachGoogleCalendar": "Usar sua agenda",
       "reachGoogleDrive": "Usar seus arquivos do Drive",

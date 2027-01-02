@@ -18,6 +18,7 @@ import {
   type BranchConflictKind
 } from '../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
+import { findCompanionBranchConflict, type CompanionRepo } from './worktree-create-candidates'
 import { exactNameBranchConflict } from './worktree-create-exact-name'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { computeValidatedBranchName } from './worktree-branch-name'
@@ -181,6 +182,7 @@ export async function resolveCandidateBranchConflict(args: {
   preferExistingBranch: boolean
   allowImplicitReuse: boolean
   gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier }
+  companions: readonly CompanionRepo[]
 }): Promise<{
   branchName: string
   conflict: BranchConflictKind | null
@@ -238,7 +240,13 @@ export async function resolveCandidateBranchConflict(args: {
         [candidateBranch, configuredBranch]
       )
   })
-  return { ...resolved, checkoutExistingBranch }
+  const companionConflict =
+    resolved.conflict === null
+      ? await findCompanionBranchConflict(args.companions, resolved.branchName, args.baseBranch)
+      : null
+  return companionConflict
+    ? { ...resolved, conflict: companionConflict, checkoutExistingBranch: false }
+    : { ...resolved, checkoutExistingBranch }
 }
 
 async function getSelectedHostedReviewForBranch(
