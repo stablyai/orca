@@ -9,7 +9,10 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { setFullWindowLiveChecker } from '../../../host/full-window-broadcast-port'
+import {
+  notifyFullWindowOpened,
+  setFullWindowLiveChecker
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseSubscription } from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
 
 type WatcherCallback = (
@@ -48,9 +51,15 @@ import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
 } from '../../../workspaces/catalog/detected-worktree-scan-cache'
-import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import {
+  isLocalWorktreeMetadataPruneDue,
+  requireLocalWorktreeMetadataPrune
+} from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
+import { onWorktreeCatalogHeadsPatched } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { registerWorktreeChangeInvalidator } from '../../../workspaces/catalog/worktree-change-invalidators'
+import { clearWindowlessWatchDirty } from '../../../workspaces/watchers/base-directory/worktree-base-directory-notifications'
 import {
   handleLocalWatchEvents,
   handleWatchOverflow,
@@ -139,6 +148,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
   beforeEach(() => {
     // Another test file in this worker may have registered one.
     setFullWindowLiveChecker(null)
+    clearWindowlessWatchDirty()
     setWorktreeCatalogRouteResolver(null)
     setWorktreeAdminWatchCoveragePredicate(null)
     listRepoWorktreesForDetectedScan.mockReset()
@@ -158,6 +168,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
   afterEach(async () => {
     vi.useRealTimers()
+    clearWindowlessWatchDirty()
     setWorktreeAdminWatchCoveragePredicate(null)
     await Promise.all(activeSubs.map((sub) => sub.unsubscribe().catch(() => {})))
     activeSubs = []
@@ -382,11 +393,12 @@ describe('watched worktree reconcile ceiling performance contract', () => {
         () => [watch]
       )
       windowOpen = true
+      notifyFullWindowOpened()
       vi.setSystemTime(startMs + 120_000)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(1)
 
-      // External git worktree add while windowless invalidates so reopening rescans immediately.
+      // External git worktree add while windowless invalidates when the window reopens.
       windowOpen = false
       handleLocalWatchEvents(
         watch,
@@ -395,12 +407,13 @@ describe('watched worktree reconcile ceiling performance contract', () => {
         () => [watch]
       )
       windowOpen = true
+      notifyFullWindowOpened()
       const afterAddMs = startMs + 180_000
       vi.setSystemTime(afterAddMs)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(2)
 
-      // External logs/HEAD-only commits classify as headIdentityRepoIds and still invalidate.
+      // External logs/HEAD-only commits classify as headIdentityRepoIds and flush on reopen.
       windowOpen = false
       handleLocalWatchEvents(
         watch,
@@ -409,30 +422,33 @@ describe('watched worktree reconcile ceiling performance contract', () => {
         () => [watch]
       )
       windowOpen = true
+      notifyFullWindowOpened()
       const afterCommitMs = afterAddMs + 60_000
       vi.setSystemTime(afterCommitMs)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(3)
 
-      // Watcher overflow while windowless invalidates instead of reusing pre-close rows for 5 min.
+      // Watcher overflow while windowless invalidates on reopen instead of reusing rows for 5 min.
       windowOpen = false
       handleWatchOverflow(watch, () => [watch])
       windowOpen = true
+      notifyFullWindowOpened()
       const afterOverflowMs = afterCommitMs + 60_000
       vi.setSystemTime(afterOverflowMs)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(4)
 
-      // Watcher error while windowless also invalidates without scheduling window notifications.
+      // Watcher error while windowless also flushes invalidation on reopen.
       windowOpen = false
       handleLocalWatchEvents(watch, new Error('fsevents interrupted'), [], () => [watch])
       windowOpen = true
+      notifyFullWindowOpened()
       const afterErrorMs = afterOverflowMs + 60_000
       vi.setSystemTime(afterErrorMs)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(5)
 
-      // A structural event buffered right before closing still invalidates when its timer flushes.
+      // A structural event buffered right before closing flushes once the window reopens.
       handleLocalWatchEvents(
         watch,
         null,
@@ -442,12 +458,13 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       windowOpen = false
       vi.advanceTimersByTime(300)
       windowOpen = true
+      notifyFullWindowOpened()
       const afterCloseFlushMs = afterErrorMs + 60_000
       vi.setSystemTime(afterCloseFlushMs)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(6)
 
-      // A logs/HEAD commit buffered right before closing also invalidates on timer flush.
+      // A logs/HEAD commit buffered right before closing also flushes on reopen.
       handleLocalWatchEvents(
         watch,
         null,
@@ -457,6 +474,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       windowOpen = false
       vi.advanceTimersByTime(300)
       windowOpen = true
+      notifyFullWindowOpened()
       vi.setSystemTime(afterCloseFlushMs + 60_000)
       await listDetectedGitWorktrees(store, repo)
       expect(desktopScans).toBe(7)
@@ -465,6 +483,150 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       clearTimeout(watch.notifyTimer ?? undefined)
       watch.watcherFailureRefresh.dispose()
       updateGitCommonWatchIndex(watch, false)
+      clearWindowlessWatchDirty()
+      unregisterInvalidator()
+      setFullWindowLiveChecker(null)
+    }
+  })
+
+  it('preserves runtime adaptive TTL, scan generation, and prune gate across repeated windowless commits and flushes once on reopen', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const startMs = 3_000_000
+    vi.setSystemTime(startMs)
+
+    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-commit-burst-'))
+    tempDirs.push(root)
+    const repoDir = path.join(root, 'commit-burst-repo')
+    const commonDir = path.join(repoDir, '.git')
+    mkdirSync(repoDir, { recursive: true })
+
+    const store = minimalStore()
+    const repo = makeRepo('windowless-commit-burst-repo', repoDir)
+    const rows: GitWorktreeInfo[] = Array.from({ length: 600 }, (_, index) => ({
+      path: index === 0 ? repoDir : path.join(root, `wt-${index}`),
+      head: 'c'.repeat(40),
+      branch: `refs/heads/c-${index}`,
+      isBare: false,
+      isMainWorktree: index === 0
+    }))
+    invalidateDetectedWorktreeScanCache(repo.id)
+
+    let desktopScans = 0
+    let runtimeScans = 0
+    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
+      desktopScans += 1
+      return rows
+    })
+    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
+      runtimeScans += 1
+      return { ok: true, worktrees: rows }
+    })
+
+    const scans = new RepoWorktreeScans({
+      getStore: () => store,
+      requireStore: () => store
+    })
+    let windowOpen = true
+    setFullWindowLiveChecker(() => windowOpen)
+    setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
+    const unregisterInvalidator = registerWorktreeChangeInvalidator(
+      invalidateDetectedWorktreeScanCache
+    )
+    const patchedRepoIds: string[] = []
+    const unsubscribePatched = onWorktreeCatalogHeadsPatched((repoId) => {
+      patchedRepoIds.push(repoId)
+    })
+    const watch: ActiveWatch = {
+      key: `git-common:${commonDir}`,
+      kind: 'git-common',
+      path: commonDir,
+      repos: new Map([
+        [repo.id, { repoId: repo.id, repoName: 'commit-burst-repo', nestWorkspaces: false }]
+      ]),
+      mainWindow: null,
+      subscription: { unsubscribe: async () => {}, isNativeLive: () => true },
+      notifyTimer: null,
+      pendingStructureRepoIds: new Set(),
+      pendingGitStatusRepoIds: new Set(),
+      pendingHeadIdentityRepoIds: new Set(),
+      pendingHeadMoveRepoIds: new Set(),
+      pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
+      isRuntimeEnvironmentActive: () => false,
+      gitStatusRefPaths: new Set(),
+      watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown(),
+      disposed: false
+    }
+    updateGitCommonWatchIndex(watch, true)
+
+    try {
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(1)
+      expect(runtimeScans).toBe(0)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+      const generationBefore = getLocalWorktreeScanGeneration(repo.id)
+
+      // Repeated windowless commits must not trigger runtime rescans, generation bumps, or pruning.
+      windowOpen = false
+      for (let i = 1; i <= 5; i += 1) {
+        vi.setSystemTime(startMs + i * 4_000)
+        handleLocalWatchEvents(
+          watch,
+          null,
+          [
+            { type: 'update', path: path.join(commonDir, 'logs', 'HEAD') },
+            { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') },
+            { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'HEAD') },
+            { type: 'update', path: path.join(commonDir, 'packed-refs') }
+          ],
+          () => [watch]
+        )
+        await scans.list(repo)
+      }
+      expect(runtimeScans).toBe(0)
+      expect(desktopScans).toBe(1)
+      expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+      expect(patchedRepoIds).toEqual([])
+
+      // Reopening flushes head-only repos once without bumping scan generation or arming pruning.
+      windowOpen = true
+      notifyFullWindowOpened()
+      notifyFullWindowOpened()
+      expect(patchedRepoIds).toEqual([repo.id])
+      expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+
+      vi.setSystemTime(startMs + 60_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(2)
+
+      // Structural changes while windowless stay deferred until reopen, then run full invalidators.
+      windowOpen = false
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'create', path: path.join(commonDir, 'worktrees', 'wt-added') }],
+        () => [watch]
+      )
+      expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+
+      windowOpen = true
+      notifyFullWindowOpened()
+      expect(getLocalWorktreeScanGeneration(repo.id)).toBeGreaterThan(generationBefore)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(true)
+
+      vi.setSystemTime(startMs + 120_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(desktopScans).toBe(3)
+    } finally {
+      clearTimeout(watch.notifyTimer ?? undefined)
+      watch.watcherFailureRefresh.dispose()
+      updateGitCommonWatchIndex(watch, false)
+      clearWindowlessWatchDirty()
+      unsubscribePatched()
       unregisterInvalidator()
       setFullWindowLiveChecker(null)
     }

@@ -6,6 +6,7 @@ import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktr
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import { resolveSelectedCheckoutCanonicalPath } from './project-realpath-identity'
 import {
+  notifyWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -324,11 +325,21 @@ export function isCurrentWorktreeCatalogObservation(
 }
 
 /** Stops readers from reusing settled rows; joiners of an older flight follow the next one. */
-export function invalidateWorktreeCatalogForRepo(repoId: string): void {
+export function invalidateWorktreeCatalogForRepo(repoId: string): boolean {
+  let invalidated = false
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      invalidated = true
     }
+  }
+  return invalidated
+}
+
+/** Invalidates cached rows for head-only moves without bumping scan generation or pruning metadata. */
+export function invalidateWorktreeCatalogHeadsForRepo(repoId: string): void {
+  if (invalidateWorktreeCatalogForRepo(repoId)) {
+    notifyWorktreeCatalogHeadsPatched(repoId)
   }
 }
 
