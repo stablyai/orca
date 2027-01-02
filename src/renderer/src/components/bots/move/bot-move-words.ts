@@ -1,18 +1,25 @@
 // What a move says, on the bot's row and above its message box.
+import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
+import type { BotRef } from '@/lib/bot-hosts'
+import type { BotMoveProgress, BotMoveRun, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { botAgentLabel } from '../core/bot-presentation'
 import { useMovesBots } from './use-moves-bots'
 import { useBotMoveRun } from './bot-move-runs'
 
 type Phase = Extract<BotMoveProgress, { phase: string }>['phase']
 type Stayed = Extract<BotMoveProgress, { result: 'stayed' }>
+type Moved = Extract<BotMoveProgress, { result: 'moved' }>
+
+export const listed = (names: readonly string[]) =>
+  new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(names)
 
 /** The paired one of the two computers, which is the one that can be out of reach. */
 const pairedLabel = (run: BotMoveRun) => (run.from ? run.sourceLabel : run.targetLabel)
 
-function botMoveRowText(t: Translate, run: BotMoveRun): string {
+function botMoveRowText(t: Translate, run: BotMoveRun): string | null {
   if ('result' in run.progress) {
-    return t('bots.move.row.stopped', 'Couldn’t move')
+    return run.progress.result === 'stayed' ? t('bots.move.row.stopped', 'Couldn’t move') : null
   }
   const texts: Record<Phase, () => string> = {
     copying: () =>
@@ -32,9 +39,9 @@ function botMoveRowText(t: Translate, run: BotMoveRun): string {
 }
 
 /** What the bot's row says while it moves, or null. */
-export function useBotMoveRowText({ id }: { id: string }): string | null {
+export function useBotMoveRowText(bot: BotRef): string | null {
   const t = useTranslate()
-  const run = useBotMoveRun(id, useMovesBots())
+  const run = useBotMoveRun(bot, useMovesBots())
   return run ? botMoveRowText(t, run) : null
 }
 
@@ -79,6 +86,27 @@ export function botMovePhaseText(t: Translate, name: string, run: BotMoveRun, ph
       )
   }
   return texts[phase]()
+}
+
+export const botMovedText = (t: Translate, name: string, { targetLabel }: BotMoveStart) =>
+  t('bots.move.done.title', '{{name}} is on {{computer}} now.', { name, computer: targetLabel })
+
+/** What the new computer doesn't have. */
+export function botMoveNotes(t: Translate, run: BotMoveStart, { leftOut, left }: Moved): string {
+  const changed = [...(left?.files ?? []), ...(left?.records ?? [])]
+  return [
+    leftOut.length > 0 &&
+      t('bots.move.done.leftOut', 'Couldn’t come along: {{list}}.', { list: listed(leftOut) }),
+    changed.length > 0 &&
+      t('bots.move.done.left', 'Changed in the last moment, so only on {{computer}}: {{list}}.', {
+        computer: run.sourceLabel,
+        list: listed(changed)
+      }),
+    left === null &&
+      t('bots.move.done.unchecked', 'Orca couldn’t check what changed in the last moment.')
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 /** `known`: false where the words don't say what was wrong, so the person can look at the details. */
@@ -140,6 +168,14 @@ export function botMoveStayedText(
           }
         )
       )
+    case 'not-installed':
+      return known(
+        t(
+          'bots.move.stopped.notInstalled',
+          '{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again.',
+          { name, agent: botAgentLabel(detail ?? ''), computer: run.targetLabel }
+        )
+      )
     case 'offline':
       return known(
         t('bots.move.stopped.offline', '{{name}} couldn’t move: {{computer}} didn’t answer.', {
@@ -159,7 +195,6 @@ export function botMoveStayedText(
     case 'no-remote':
     case 'project-missing':
     case 'project-ambiguous':
-    case 'not-installed':
     case 'merge':
     case 'rebase':
     case 'filter':

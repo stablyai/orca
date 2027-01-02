@@ -112,7 +112,7 @@ function NoticeRow({ notice }: { notice: NativeChatComposerNotice }): React.JSX.
         <Icon
           aria-hidden
           className={cn(
-            'mt-1 size-3.5 shrink-0',
+            'mt-0.5 size-3.5 shrink-0',
             'text-muted-foreground',
             isError && 'text-destructive',
             isHostWarning && 'text-destructive'

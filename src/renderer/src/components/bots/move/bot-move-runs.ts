@@ -2,7 +2,8 @@
 import { useSyncExternalStore } from 'react'
 import type { BotMoveProgress, BotMoveRun, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { ownBotHost } from '@/lib/bot-hosts'
+import { ownBotHost, type BotRef } from '@/lib/bot-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 
 const LISTEN_AGAIN_MS = 2_000
@@ -16,18 +17,25 @@ function publish(next: readonly BotMoveRun[]): void {
 }
 
 function listen(): () => void {
-  let ended = false
   let again: ReturnType<typeof setTimeout> | undefined
-  const failed = () => {
-    if (!ended) {
-      again = setTimeout(start, LISTEN_AGAIN_MS)
-    }
-  }
-  let stream: ReturnType<typeof subscribeRuntimeRpc> | undefined
+  let close = (): void => {}
   const start = () => {
+    let isOver = false
+    let stream: ReturnType<typeof subscribeRuntimeRpc> | undefined
+    close = () => {
+      isOver = true
+      void stream?.then(({ unsubscribe }) => unsubscribe()).catch(() => undefined)
+    }
+    // A stream can fail and close too, and is replaced once.
+    const failed = () => {
+      if (!isOver) {
+        close()
+        again = setTimeout(start, LISTEN_AGAIN_MS)
+      }
+    }
     stream = subscribeRuntimeRpc(ownBotHost().target, 'botMove.watch', null, {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this build's own runtime answers
-      onEvent: (frame) => Array.isArray(frame) && !ended && publish(frame as BotMoveRun[]),
+      onEvent: (frame) => Array.isArray(frame) && !isOver && publish(frame as BotMoveRun[]),
       onError: failed,
       onClose: failed
     })
@@ -35,9 +43,8 @@ function listen(): () => void {
   }
   start()
   return () => {
-    ended = true
     clearTimeout(again)
-    void stream?.then(({ unsubscribe }) => unsubscribe()).catch(() => undefined)
+    close()
   }
 }
 
@@ -55,10 +62,18 @@ function subscribe(fn: () => void): () => void {
 }
 const nothing = () => () => {}
 
+/** The bot has the same id on both computers: a run is told at the one that has the bot. */
+const isRunOf = ({ botId, from, to, progress }: BotMoveRun, bot: BotRef): boolean => {
+  const at = 'result' in progress && progress.result === 'moved' ? to : from
+  return (
+    botId === bot.id && bot.hostId === (at ? toRuntimeExecutionHostId(at) : ownBotHost().hostId)
+  )
+}
+
 /** `watched`: false where no computer can take a bot, so nothing is asked. */
-export const useBotMoveRun = (botId: string | null, watched: boolean): BotMoveRun | undefined =>
-  useSyncExternalStore(watched && botId ? subscribe : nothing, () =>
-    watched ? runs.find((run) => run.botId === botId) : undefined
+export const useBotMoveRun = (bot: BotRef | null, watched: boolean): BotMoveRun | undefined =>
+  useSyncExternalStore(watched && bot ? subscribe : nothing, () =>
+    watched && bot ? runs.find((run) => isRunOf(run, bot)) : undefined
   )
 
 /** Resolves once the bot has moved or stays. It goes on when this window closes. */
@@ -84,5 +99,5 @@ export async function runBotMove(
 }
 
 /** Calls a move off, or puts away what one ended with. */
-export const cancelBotMove = (botId: string): Promise<unknown> =>
-  callRuntimeRpc(ownBotHost().target, 'botMove.cancel', { botId })
+export const cancelBotMove = ({ run }: BotMoveRun): Promise<unknown> =>
+  callRuntimeRpc(ownBotHost().target, 'botMove.cancel', { run })

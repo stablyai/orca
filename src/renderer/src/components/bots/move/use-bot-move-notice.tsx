@@ -1,4 +1,5 @@
-// The line above the message box in every chat of a bot that is moving, or that couldn't.
+// The line above the message box in every chat of a bot that is moving, that couldn't, or that
+// left something behind.
 import { useState } from 'react'
 import { NativeChatActionButton } from '@/components/native-chat/composer/controls/NativeChatActionButton'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
@@ -9,18 +10,19 @@ import type { Bot } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useMovesBots } from './use-moves-bots'
 import { cancelBotMove, useBotMoveRun } from './bot-move-runs'
-import { botMovePhaseText, botMoveStayedText } from './bot-move-words'
+import { botMovedText, botMoveNotes, botMovePhaseText, botMoveStayedText } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
 
 export function useBotMoveNotice(bot: Bot | null): NativeChatComposerNotice | null {
   const t = useTranslate()
-  const run = useBotMoveRun(bot?.id ?? null, useMovesBots())
-  const [details, setDetails] = useState(false)
+  const run = useBotMoveRun(bot, useMovesBots())
+  const [openedRun, setOpenedRun] = useState<string>()
   if (!bot || !run) {
     return null
   }
-  const { progress, ...params } = run
-  const putAway = () => void cancelBotMove(bot.id)
+  const { progress, run: id, ...params } = run
+  const details = openedRun === id
+  const putAway = () => void cancelBotMove(run)
   const notice = { key: 'bot-move', kind: 'move' } as const
   if ('phase' in progress) {
     const cancel = { label: t('bots.move.stop', 'Cancel'), onClick: putAway }
@@ -49,8 +51,12 @@ export function useBotMoveNotice(bot: Bot | null): NativeChatComposerNotice | nu
           : { action: cancel })
     }
   }
-  if (progress.result !== 'stayed') {
-    return null
+  if (progress.result === 'moved') {
+    return {
+      ...notice,
+      text: `${botMovedText(t, bot.name, run)} ${botMoveNotes(t, run, progress)}`,
+      action: { label: t('bots.move.done.ok', 'OK'), onClick: putAway }
+    }
   }
   const { text, known } = botMoveStayedText(t, bot.name, run, progress)
   const why = known ? undefined : [progress.reason, progress.detail].filter(Boolean).join(': ')
@@ -66,7 +72,7 @@ export function useBotMoveNotice(bot: Bot | null): NativeChatComposerNotice | nu
           {why && !details ? (
             <NativeChatActionButton
               label={t('bots.move.details', 'Details')}
-              onClick={() => setDetails(true)}
+              onClick={() => setOpenedRun(id)}
             />
           ) : null}
           <NativeChatActionButton
