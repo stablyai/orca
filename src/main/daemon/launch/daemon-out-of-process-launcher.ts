@@ -236,6 +236,11 @@ export function createOutOfProcessLauncher(
               trackAppImageCopyMissing(getAppImageCopyProblem())
             }
           }
+          if (!generation || 'fallback' in generation) {
+            const ownCopy = { entryPath, appVersion }
+            generation =
+              (await generationLaunch.resolveRunningCopyDaemonLaunch(ownCopy)) ?? generation
+          }
           return generation && 'launch' in generation ? generation.launch : null
         }
         // A relaunch while the app runs does not scan for older daemons, so nothing would fetch its terminals.
