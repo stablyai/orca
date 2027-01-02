@@ -13,8 +13,7 @@ import {
   sameGitHubRemoteUrl,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
-import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
-import { followForkRemoteRename, isPushTargetHostInUse } from './fork-push-route'
+import { followForkRemoteRename, isPushTargetHostInUse, pushTargetHost } from './fork-push-route'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
@@ -35,20 +34,20 @@ async function readRemotesVerbose(execGit: GitRemoteExec, repoPath: string): Pro
   }
 }
 
-// Persisted push targets cross IPC; only github.com, a host this repo already uses, or a gh-authenticated host may gain a new remote.
+// Persisted push targets cross IPC; only github.com, a host this repo already uses, or one gh or glab is logged in to may gain a new remote.
 async function isKnownPushTargetHost(
   remotesVerbose: string,
   remoteUrl: string,
-  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>
+  isAuthenticatedHost: (host: string) => Promise<boolean>
 ): Promise<boolean> {
-  const host = parseGitHubRemoteIdentity(remoteUrl)?.host
+  const host = pushTargetHost(remoteUrl)
   if (!host) {
     return false
   }
   return (
     isPushTargetHostInUse(parseGitRemoteFetchUrls(remotesVerbose).values(), remoteUrl) ||
-    // SSH Host aliases hide the API host from remote URLs; the PR lookup already required gh auth for it.
-    isAuthenticatedGitHubHost(host)
+    // SSH Host aliases hide the API host from remote URLs; the review lookup already required a login for it.
+    isAuthenticatedHost(host)
   )
 }
 
@@ -204,7 +203,7 @@ export async function prepareWorktreePushTargetWithExec(
   repoPath: string,
   target: GitPushTarget,
   isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean,
-  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>,
+  isAuthenticatedHost: (host: string) => Promise<boolean>,
   queueConfig: ForkRemoteConfigQueue = (write) => write()
 ): Promise<GitPushTarget> {
   const { remoteCreated: _ignoredRemoteCreated, ...sanitizedTarget } = target
@@ -221,7 +220,7 @@ export async function prepareWorktreePushTargetWithExec(
     // The auth check can use the network, so it stays out of the queue.
     if (
       !isConfigured &&
-      !(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))
+      !(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedHost))
     ) {
       throw new Error('Invalid PR push target remote URL.')
     }

@@ -27,7 +27,10 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   store: TerminalPushTargetStore | null | undefined,
   repoId?: string,
   worktreeId?: string,
-  { wslUserStart = false }: { wslUserStart?: boolean } = {}
+  {
+    wslUserStart = false,
+    review
+  }: { wslUserStart?: boolean; review?: Pick<Worktree, 'linkedPR' | 'linkedGitLabMR'> } = {}
 ): Promise<void> | undefined {
   // A server's own `runtime:` stamp runs here too; only an `ssh:` row's git runs elsewhere.
   const hostId = repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID
@@ -45,10 +48,18 @@ export function triggerTerminalSpawnPushTargetMaterialization(
       return false
     }
     // Lazy: only fork workspaces need this.
-    const { routeWorktreePushToFork } =
-      await import('../../../git/remotes/worktree-fork-push-route')
+    const [{ routeWorktreePushToFork }, { resolveRuntimeGitLabIssueSourceRemote }] =
+      await Promise.all([
+        import('../../../git/remotes/worktree-fork-push-route'),
+        import('../../integrations/gitlab/runtime-gitlab-issue-source-remote')
+      ])
     // The remote can be gone again even when it was added before.
-    await routeWorktreePushToFork(worktreePath, pushTarget, { repo, gitOptions })
+    await routeWorktreePushToFork(worktreePath, pushTarget, {
+      repo,
+      gitOptions,
+      review,
+      findMergeRequestRemote: resolveRuntimeGitLabIssueSourceRemote
+    })
     return true
   })
   void routed
@@ -81,7 +92,7 @@ export function triggerTerminalSpawnPushTargetMaterialization(
 
 /** A runtime launch's trigger: a read never prepares the push target, and only a user act may start a stopped distro. */
 export function triggerWorktreeLaunchPushTargetMaterialization(
-  worktree: Pick<Worktree, 'path' | 'pushTarget' | 'repoId' | 'id'>,
+  worktree: Pick<Worktree, 'path' | 'pushTarget' | 'repoId' | 'id' | 'linkedPR' | 'linkedGitLabMR'>,
   repo: Repo | null | undefined,
   store: TerminalPushTargetStore | null | undefined,
   options: { wslUserAct?: boolean; readOnly?: boolean }
@@ -93,7 +104,7 @@ export function triggerWorktreeLaunchPushTargetMaterialization(
     store,
     worktree.repoId,
     worktree.id,
-    { wslUserStart: options.wslUserAct === true }
+    { wslUserStart: options.wslUserAct === true, review: worktree }
   )
 }
 
@@ -114,7 +125,7 @@ export function triggerLocalWorktreePushTargetMaterialization(
       return undefined
     }
     // Same-ID twins on another host have independent push targets.
-    const pushTarget = store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)?.pushTarget
+    const meta = store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
     const repo =
       store
         .getRepos()
@@ -127,12 +138,12 @@ export function triggerLocalWorktreePushTargetMaterialization(
       null
     return triggerTerminalSpawnPushTargetMaterialization(
       parsed.worktreePath,
-      pushTarget,
+      meta?.pushTarget,
       repo,
       store,
       parsed.repoId,
       worktreeId,
-      options
+      { ...options, review: meta }
     )
   } catch (error) {
     console.warn(

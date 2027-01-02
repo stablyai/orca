@@ -2,7 +2,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
@@ -302,26 +302,27 @@ it.skipIf(process.platform === 'win32')(
 )
 
 /** `acme/app` is the main repository, and `alice/app` the fork whose `fix-typo` branch is checked out. */
-function createForkPullRequestRepo(sshGuard = '') {
+function createForkPullRequestRepo(sshGuard = '', host = 'git@github.com:', group = '') {
   const { repoPath, git, execGit } = createRealGitRepo('orca-fork-pr-')
   const [hub, worktreePath] = [join(repoPath, 'hub'), join(repoPath, 'fix-typo')]
   git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
   for (const owner of ['acme', 'alice']) {
-    mkdirSync(join(hub, owner), { recursive: true })
-    git('clone', '--quiet', '--bare', repoPath, join(hub, owner, 'app.git'))
+    mkdirSync(join(hub, owner, group), { recursive: true })
+    git('clone', '--quiet', '--bare', repoPath, join(hub, owner, group, 'app.git'))
   }
-  git('push', '--quiet', join(hub, 'alice', 'app.git'), 'HEAD:refs/heads/fix-typo')
+  git('push', '--quiet', join(hub, 'alice', group, 'app.git'), 'HEAD:refs/heads/fix-typo')
+  git('push', '--quiet', join(hub, 'acme', group, 'app.git'), 'HEAD:refs/merge-requests/7/head')
   const ssh = join(repoPath, 'ssh.sh')
   writeFileSync(ssh, `#!/bin/sh\n${sshGuard}\ncd '${hub}' && eval "$2"\n`, { mode: 0o755 })
   vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
   git('config', 'core.sshCommand', `'${ssh}'`)
   git('config', 'ssh.variant', 'simple')
   git('config', 'push.autoSetupRemote', 'true')
-  git('remote', 'add', 'origin', 'git@github.com:acme/app.git')
+  git('remote', 'add', 'origin', `${host}acme/${group}app.git`)
   git('worktree', 'add', '--quiet', '-b', 'fix-typo', worktreePath)
   const pushed = async (owner: string) => {
     const args = ['log', '--branches', '--format=%D %s', '--grep=agent work']
-    return (await execGit(args, join(hub, owner, 'app.git'))).stdout.trim()
+    return (await execGit(args, join(hub, owner, group, 'app.git'))).stdout.trim()
   }
   /** A plain push, as an agent runs it, and the branch each repository got it on. */
   const pushAgentWork = async () => {
@@ -439,5 +440,82 @@ it.skipIf(process.platform === 'win32')(
       acme: '',
       alice: 'fix-typo agent work\n agent work'
     })
+  }
+)
+
+/** Answers `glab api` from the given replies, and 404 for anything else. */
+function stubGlab(repoPath: string, replies: Record<string, object>): void {
+  const cases = Object.entries(replies).map(
+    ([path, reply]) => `*' ${path}') echo '${JSON.stringify(reply)}'; exit 0;;`
+  )
+  const status = 'gitlab.com\\n  ✓ Logged in to gitlab.com as tester (keyring)\\n'
+  const script = `case "$*" in 'auth status'*) printf '${status}'; exit 0;;\n${cases.join('\n')}\nesac`
+  mkdirSync(join(repoPath, 'bin'), { recursive: true })
+  writeFileSync(join(repoPath, 'bin', 'glab'), `#!/bin/sh\n${script}\necho 404 >&2; exit 1\n`, {
+    mode: 0o755
+  })
+  vi.stubEnv('PATH', [join(repoPath, 'bin'), process.env.PATH].join(delimiter))
+}
+
+it.skipIf(process.platform === 'win32')(
+  "sends plain pushes of a GitLab fork's merge request to its fork, or nowhere while it is unknown",
+  async () => {
+    const { repoPath, worktreePath, pushAgentWork } = createForkPullRequestRepo(
+      '',
+      'git@gitlab.com:',
+      'team/'
+    )
+    const host = { repo: null, gitOptions: {} }
+    const store = new Store({ serializedState: '{}' })
+    store.addRepo({ id: 'repo', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 })
+    const { workspaces } = new OrcaRuntimeService(store).parts
+    const startFromMergeRequest = async () => {
+      const mr = { repoSelector: 'id:repo', mrIid: 7, sourceBranch: 'fix-typo' }
+      const start = await workspaces.resolveManagedMrBase({ ...mr, isCrossRepository: true })
+      if ('error' in start) {
+        throw new Error(start.error)
+      }
+      return start
+    }
+    const mergeRequest = { source_branch: 'fix-typo', source_project_id: 2, target_project_id: 3 }
+    const mergeRequestPath = 'projects/acme%2Fteam%2Fapp/merge_requests/7'
+
+    stubGlab(repoPath, { [mergeRequestPath]: mergeRequest })
+    const hidden = await startFromMergeRequest()
+    expect(hidden.pushTarget).toBeUndefined()
+    await prepareCreatedWorktreePushRoute(
+      worktreePath,
+      {
+        forkIsUnknown: createsBranchOfUnknownFork(repoPath, { linkedGitLabMR: 7, ...hidden }),
+        reusesUnlinkedBranch: false
+      },
+      host
+    )
+    expect(await pushAgentWork()).toEqual({ acme: '', alice: '' })
+
+    stubGlab(repoPath, {
+      [mergeRequestPath]: mergeRequest,
+      'projects/2': {
+        path_with_namespace: 'alice/team/app',
+        ssh_url_to_repo: 'git@gitlab.com:alice/team/app.git',
+        http_url_to_repo: 'https://gitlab.com/alice/team/app.git'
+      }
+    })
+    const { pushTarget } = await startFromMergeRequest()
+    const linked = { linkedGitLabMR: 7 }
+    await updateWorktreePushRoute(worktreePath, linked, { ...linked, pushTarget }, host)
+    expect(await pushAgentWork()).toEqual({
+      acme: '',
+      alice: 'fix-typo agent work\n agent work'
+    })
+
+    // Relinked to another merge request whose fork is not known yet.
+    await updateWorktreePushRoute(
+      worktreePath,
+      { ...linked, pushTarget },
+      { linkedGitLabMR: 8 },
+      host
+    )
+    expect((await pushAgentWork()).acme).toBe('')
   }
 )

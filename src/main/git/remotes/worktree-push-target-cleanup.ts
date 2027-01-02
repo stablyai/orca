@@ -11,6 +11,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
+import { parseRemoteProjectRefCandidate } from '../../gitlab/projects/project-ref-parser'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { iterateProcessOutputLines } from '#shared/process-observation/process-output-field-scanner'
@@ -30,11 +31,19 @@ export function sameGitHubRemoteUrl(left: string, right: string): boolean {
   }
   const parsedLeft = parseGitHubRemoteIdentity(left)
   const parsedRight = parseGitHubRemoteIdentity(right)
-  return Boolean(
-    parsedLeft &&
-    parsedRight &&
-    githubRepoIdentityKey(parsedLeft) === githubRepoIdentityKey(parsedRight)
-  )
+  if (parsedLeft || parsedRight) {
+    return Boolean(
+      parsedLeft &&
+      parsedRight &&
+      githubRepoIdentityKey(parsedLeft) === githubRepoIdentityKey(parsedRight)
+    )
+  }
+  // GitLab projects in subgroups.
+  const [projectLeft, projectRight] = [left, right].map((url) => {
+    const project = parseRemoteProjectRefCandidate(url)
+    return project && `${project.host}/${project.path}`.toLowerCase()
+  })
+  return Boolean(projectLeft) && projectLeft === projectRight
 }
 
 export function referencesPushTargetRemote(

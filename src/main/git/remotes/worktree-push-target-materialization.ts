@@ -1,6 +1,7 @@
 import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
+import { hasStoredGlabLogin } from '../../gitlab/projects/glab-remote-host-login'
 import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -90,7 +91,9 @@ export async function prepareWorktreePushTarget(
             hostId
           )
         : false,
-    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions),
+    async (host) =>
+      (await isGitHubHostAuthenticated(host, repoPath, null, gitOptions)) ||
+      hasStoredGlabLogin(host, repoPath, null, gitOptions),
     queueConfig
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.

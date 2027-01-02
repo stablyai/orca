@@ -3,6 +3,7 @@ import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { configureCreatedWorktreePushTargetWithExec } from '../../git/remotes/worktree-push-target-setup'
 import { prepareCreatedWorktreePushRoute } from '../../git/remotes/worktree-fork-push-route'
 import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
+import { resolveRuntimeGitLabIssueSourceRemote } from '../../runtime/integrations/gitlab/runtime-gitlab-issue-source-remote'
 import { createsBranchOfUnknownFork } from '../../github/pull-requests/start-points/unknown-pull-request-forks'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
@@ -54,7 +55,12 @@ export type LocalWorktreeCheckoutArgs = {
   sparseDirectories: string[]
   pushTarget: GitPushTarget | undefined
   /** The request's own values, before the create settles them. */
-  review: { linkedPR?: number | null; baseBranch?: string; branchNameOverride?: string }
+  review: {
+    linkedPR?: number | null
+    linkedGitLabMR?: number | null
+    baseBranch?: string
+    branchNameOverride?: string
+  }
   generatedNameToRetire: string | undefined
   gitOptions: LocalGitExecOptions
   onCheckoutProgress: WorktreeCheckoutProgressListener | undefined
@@ -130,9 +136,17 @@ export async function addLocalWorktreeCheckout(
       pushTarget:
         configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, created.branch),
       forkIsUnknown: createsBranchOfUnknownFork(repo.path, args.review),
-      reusesUnlinkedBranch: args.checkoutExistingBranch && args.review.linkedPR == null
+      reusesUnlinkedBranch:
+        args.checkoutExistingBranch &&
+        args.review.linkedPR == null &&
+        args.review.linkedGitLabMR == null
     },
-    { repo, gitOptions }
+    {
+      repo,
+      gitOptions,
+      review: args.review,
+      findMergeRequestRemote: resolveRuntimeGitLabIssueSourceRemote
+    }
   )
   return { addResult, configuredPushTarget, created, worktrees, listingComplete }
 }

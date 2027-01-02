@@ -17,15 +17,35 @@ import { forkRemoteConfigQueueFor } from './worktree-push-target-materialization
 // Only stops waiting: killing a Git config write could leave its lock file behind.
 const PUSH_ROUTE_WAIT_MS = 2_000
 
+type LinkedReview = Partial<Pick<WorktreeMeta, 'linkedPR' | 'linkedGitLabMR'>>
+
 type WorktreeGitHost = {
   repo: Pick<Repo, 'issueSourcePreference' | 'ghAccount'> | null | undefined
   gitOptions: { wslDistro?: string }
+  /** Decides whether GitHub's or GitLab's rules pick the main repository's remote. */
+  review?: LinkedReview
+  /** GitLab's rules, which live in a layer above this one. */
+  findMergeRequestRemote?: (
+    worktreePath: string,
+    preference: Repo['issueSourcePreference'],
+    gitOptions: { wslDistro?: string }
+  ) => Promise<string>
+}
+
+/** A pull request comes first, as when creating a workspace. */
+function linkedReviewKey(review: LinkedReview | undefined): string | null {
+  if (isPositiveHostedReviewNumber(review?.linkedPR)) {
+    return `github:${review?.linkedPR}`
+  }
+  return isPositiveHostedReviewNumber(review?.linkedGitLabMR)
+    ? `gitlab:${review?.linkedGitLabMR}`
+    : null
 }
 
 /** Never rejects: a start or a create goes ahead without its push route. */
 async function runPushRoute(
   worktreePath: string,
-  { repo, gitOptions }: WorktreeGitHost,
+  { repo, gitOptions, review, findMergeRequestRemote }: WorktreeGitHost,
   change: (context: ForkPushRouteContext) => Promise<void>
 ): Promise<void> {
   const work = async (): Promise<void> => {
@@ -35,12 +55,14 @@ async function runPushRoute(
       worktreePath,
       queueConfig: await forkRemoteConfigQueueFor(worktreePath, gitOptions),
       findMainRemote: () =>
-        resolveGitHubReviewHeadRemote({
-          repoPath: worktreePath,
-          issueSourcePreference: repo?.issueSourcePreference,
-          localGitOptions: { ...gitOptions, ghAccount: repo?.ghAccount },
-          gitExec: (args) => execGit(args, worktreePath)
-        }),
+        findMergeRequestRemote && linkedReviewKey(review)?.startsWith('gitlab:')
+          ? findMergeRequestRemote(worktreePath, repo?.issueSourcePreference, gitOptions)
+          : resolveGitHubReviewHeadRemote({
+              repoPath: worktreePath,
+              issueSourcePreference: repo?.issueSourcePreference,
+              localGitOptions: { ...gitOptions, ghAccount: repo?.ghAccount },
+              gitExec: (args) => execGit(args, worktreePath)
+            }),
       validate: (target) => validateGitPushTarget(worktreePath, target, gitOptions)
     })
   }
@@ -79,7 +101,7 @@ export function prepareCreatedWorktreePushRoute(
     : Promise.resolve()
 }
 
-type ReviewMeta = Pick<WorktreeMeta, 'linkedPR' | 'pushTarget'>
+type ReviewMeta = LinkedReview & Pick<WorktreeMeta, 'pushTarget'>
 
 /** Moves the branch's push route along when its review or fork changes; otherwise runs no Git. */
 export async function updateWorktreePushRoute(
@@ -91,15 +113,13 @@ export async function updateWorktreePushRoute(
   const [previous, next] = [before?.pushTarget, after.pushTarget]
   const keepsTarget =
     previous?.remoteUrl === next?.remoteUrl && previous?.branchName === next?.branchName
-  const keepsReview = (before?.linkedPR ?? null) === (after.linkedPR ?? null)
-  const mayBeRouted = Boolean(
-    previous?.remoteUrl || next?.remoteUrl || isPositiveHostedReviewNumber(before?.linkedPR)
-  )
-  if (!mayBeRouted || (keepsTarget && (next || keepsReview))) {
+  const [previousReview, nextReview] = [linkedReviewKey(before), linkedReviewKey(after)]
+  const mayBeRouted = Boolean(previous?.remoteUrl || next?.remoteUrl || previousReview !== null)
+  if (!mayBeRouted || (keepsTarget && (next || previousReview === nextReview))) {
     return
   }
-  const awaitsFork = !next && isPositiveHostedReviewNumber(after.linkedPR)
-  await runPushRoute(worktreePath, host, async (context) => {
+  const awaitsFork = !next && nextReview !== null
+  await runPushRoute(worktreePath, { ...host, review: after }, async (context) => {
     await releaseForkPushRoute(context, previous, awaitsFork)
     if (next) {
       await routeBranchPushToFork(context, next)

@@ -19,9 +19,14 @@ export function trackWorktreePushRoute(
   store: PushRouteStore,
   target: HostWorktreeTarget
 ): (saved: WorktreeMeta) => Promise<void> {
-  const { linkedPR, pushTarget } = store.peekWorktreeMetaForHost(target.id, target.hostId) ?? {}
+  const { linkedPR, linkedGitLabMR, pushTarget } =
+    store.peekWorktreeMetaForHost(target.id, target.hostId) ?? {}
   return async (saved) => {
-    if (linkedPR === saved.linkedPR && pushTarget === saved.pushTarget) {
+    if (
+      linkedPR === saved.linkedPR &&
+      linkedGitLabMR === saved.linkedGitLabMR &&
+      pushTarget === saved.pushTarget
+    ) {
       return
     }
     const parsed = splitWorktreeIdForFilesystem(target.id)
@@ -38,11 +43,16 @@ export function trackWorktreePushRoute(
       if (await blockedWslDistroForPath(parsed.worktreePath, gitOptions.wslDistro)) {
         return
       }
-      const { updateWorktreePushRoute } =
-        await import('../../../git/remotes/worktree-fork-push-route')
-      await updateWorktreePushRoute(parsed.worktreePath, { linkedPR, pushTarget }, saved, {
+      const [{ updateWorktreePushRoute }, { resolveRuntimeGitLabIssueSourceRemote }] =
+        await Promise.all([
+          import('../../../git/remotes/worktree-fork-push-route'),
+          import('../../integrations/gitlab/runtime-gitlab-issue-source-remote')
+        ])
+      const before = { linkedPR, linkedGitLabMR, pushTarget }
+      await updateWorktreePushRoute(parsed.worktreePath, before, saved, {
         repo,
-        gitOptions
+        gitOptions,
+        findMergeRequestRemote: resolveRuntimeGitLabIssueSourceRemote
       })
     } catch (error) {
       console.warn(`[git] failed to update where ${parsed.worktreePath} pushes:`, error)

@@ -4,6 +4,7 @@ import { escapeRegex } from '#shared/text/regex-escaping'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-command-resolution'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
+import { parseRemoteProjectRefCandidate } from '../../gitlab/projects/project-ref-parser'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
 import { doesBranchOwnPushTargetSync } from './worktree-push-target-ownership'
 import type { ForkRemoteConfigQueue } from './worktree-push-target-setup'
@@ -25,14 +26,19 @@ type ForkBranch = { branchName: string; remoteUrl: string }
 
 type PushRouteWrites = Partial<Record<'remote' | 'merge' | 'pushRemote', string | null>>
 
+/** Also reads the host of a GitLab project in a subgroup. */
+export function pushTargetHost(remoteUrl: string): string | undefined {
+  return (parseGitHubRemoteIdentity(remoteUrl) ?? parseRemoteProjectRefCandidate(remoteUrl))?.host
+}
+
 /** The part of the host check that never needs the network. */
 export function isPushTargetHostInUse(remoteUrls: Iterable<string>, remoteUrl: string): boolean {
-  const host = parseGitHubRemoteIdentity(remoteUrl)?.host
+  const host = pushTargetHost(remoteUrl)
   if (!host || host === 'github.com') {
     return Boolean(host)
   }
   for (const url of remoteUrls) {
-    const knownHost = parseGitHubRemoteIdentity(url)?.host
+    const knownHost = pushTargetHost(url)
     // Enterprise SSH-over-443 remotes use ssh.<host> while the API reports <host>.
     if (knownHost === host || knownHost === `ssh.${host}`) {
       return true
