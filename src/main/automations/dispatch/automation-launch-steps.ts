@@ -20,7 +20,7 @@ export const TERMINAL_AGENT_START_LIMIT_MS = 90_000
 
 /** A terminal already requested may still open and can't be asked for again, so its answer gets this
  *  long in all; past it the automation's next runs matter more. */
-export const REQUESTED_TERMINAL_LIMIT_MS = 10 * 60_000
+const REQUESTED_TERMINAL_LIMIT_MS = 10 * 60_000
 
 export function requestedTerminalStep(): AutomationLaunchStep {
   return {

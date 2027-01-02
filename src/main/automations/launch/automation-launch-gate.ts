@@ -28,9 +28,7 @@ export type AutomationLaunchGate = {
 }
 
 /** `stillWaiting` is read synchronously; a throw counts as no longer waiting. */
-export function createAutomationLaunchGate(
-  stillWaiting: () => boolean
-): AutomationLaunchGate & {
+export function createAutomationLaunchGate(stillWaiting: () => boolean): AutomationLaunchGate & {
   withdraw(): void
   begun(): boolean
   accepted(): AutomationLaunch | null

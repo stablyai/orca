@@ -253,7 +253,12 @@ describe('a launch step that timed out is withdrawn', () => {
           if (first === 'asks, then waits') {
             await slow.wait()
           }
-          return { handle: 'term-1', tabId: 'tab-1', paneKey: 'tab-1:11111111-1111-4111-8111-111111111111', ptyId: 'pty-1' }
+          return {
+            handle: 'term-1',
+            tabId: 'tab-1',
+            paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
+            ptyId: 'pty-1'
+          }
         }
       }
       type LaunchArgs = ConstructorParameters<typeof AgentTerminalLaunches>
