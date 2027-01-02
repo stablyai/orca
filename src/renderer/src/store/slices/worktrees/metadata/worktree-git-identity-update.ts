@@ -51,7 +51,7 @@ export function createUpdateWorktreeGitIdentity(
   set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
-  const rereading = new Set<string>()
+  const rereads = new Map<string, Promise<boolean>>()
 
   /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
   const clearAfterUnseenSwitch = (
@@ -66,25 +66,30 @@ export function createUpdateWorktreeGitIdentity(
         hostedReviewClearUpdates(savedHostedReviewOwner(row), branch, row) !== null
       )
     }
-    const key = `${ownerHostId ?? ''}\0${worktreeId}`
-    if (rereading.has(key) || !isStale()) {
+    if (!isStale()) {
       return
     }
-    rereading.add(key)
-    // Another window or device may have linked a new review since this row was read.
-    void Promise.resolve()
-      .then(() =>
-        get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId), {
-          forceFresh: true,
-          ...(ownerHostId ? { executionHostId: ownerHostId } : {})
-        })
-      )
-      .then((reread) => {
-        if (reread && isStale()) {
-          update(worktreeId, { branch }, ownerHostId, true)
-        }
-      })
-      .finally(() => rereading.delete(key))
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const key = `${ownerHostId ?? ''}\0${repoId}`
+    // One listing covers every stale workspace of the repo.
+    let reread = rereads.get(key)
+    if (!reread) {
+      // Another window or device may have linked a new review since this row was read.
+      reread = Promise.resolve()
+        .then(() =>
+          get().fetchWorktrees(repoId, {
+            forceFresh: true,
+            ...(ownerHostId ? { executionHostId: ownerHostId } : {})
+          })
+        )
+        .finally(() => rereads.delete(key))
+      rereads.set(key, reread)
+    }
+    void reread.then((listed) => {
+      if (listed && isStale()) {
+        update(worktreeId, { branch }, ownerHostId, true)
+      }
+    })
   }
 
   const update = (

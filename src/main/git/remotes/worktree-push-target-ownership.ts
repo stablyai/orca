@@ -136,7 +136,7 @@ export async function assertBranchOwnsPushTarget(
   const owner = canonicalHostedReviewBranchIdentity(localBranchName)
   if (currentBranch && canonicalHostedReviewBranchIdentity(currentBranch) !== owner) {
     throw new Error(
-      `fatal: '${remoteName}/${branchName}' belongs to branch '${owner}', but '${currentBranch}' is checked out. Refresh to use the current branch.`
+      `fatal: '${remoteName}/${branchName}' belongs to '${owner}', but '${currentBranch}' is checked out.`
     )
   }
 }
