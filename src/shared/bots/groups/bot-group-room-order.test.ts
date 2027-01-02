@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
+import { activeBotGroupRemoteBotCount } from './bot-group'
 import { botGroupRoomTimeline, phoneRowHasPeerLine } from './bot-group-room-order'
-import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
+import type {
+  BotGroupMessage,
+  BotGroupPostedReply,
+  BotGroupRemoteAsk,
+  BotGroupTurn
+} from './bot-group-schema'
 import { botGroupTurnEndFields } from './bot-group-turn-end'
 import { isBotGroupPersonPost } from './bot-group-turn-takeovers'
 
@@ -306,4 +312,58 @@ it('says on the phone who followed up over a local line, not over an answer from
     }
   ]
   expect([own, { ...own, turns: [], remoteAsks }].map(phoneRowHasPeerLine)).toEqual([true, false])
+})
+
+it('counts distinct active remote bots in the stop window and respects fromSequence', () => {
+  const ask = (overrides: Partial<BotGroupRemoteAsk> = {}): BotGroupRemoteAsk => ({
+    environmentId: 'env-1',
+    botId: 'atlas',
+    chatSessionId: 'chat',
+    computer: 'Build Box',
+    joinedAfter: 0,
+    name: 'Atlas',
+    avatar: null,
+    agent: 'claude',
+    requestId: 'q-1',
+    state: 'sent',
+    ...overrides
+  })
+  const cases: [Partial<BotGroupRemoteAsk>, number][] = [
+    [{ state: 'sending' }, 1],
+    [{ state: 'sent' }, 1],
+    [{ reply: { kind: 'answer', text: 'Done' } }, 0],
+    [{ reply: { kind: 'answer', text: '' } }, 0],
+    [{ reply: { kind: 'notice' } }, 0],
+    [{ stopped: true }, 0],
+    [{ state: 'failed' }, 0],
+    [{ state: 'unknown' }, 0]
+  ]
+  expect(
+    cases.map(([overrides]) =>
+      activeBotGroupRemoteBotCount([{ sequence: 1, remoteAsks: [ask(overrides)] }])
+    )
+  ).toEqual(cases.map(([, expected]) => expected))
+  const handoff = { ...line('handoff:t1:remote', 2, ['t1']), turns: [], remoteAsks: [ask()] }
+  const filler = Array.from({ length: 39 }, (_, i) => ({ sequence: i + 2 }))
+  expect([
+    activeBotGroupRemoteBotCount([handoff]),
+    activeBotGroupRemoteBotCount([
+      { sequence: 1, remoteAsks: [ask()] },
+      { sequence: 2, remoteAsks: [ask({ requestId: 'q-2' })] }
+    ]),
+    activeBotGroupRemoteBotCount([
+      { sequence: 1, remoteAsks: [ask(), ask({ botId: 'nova', requestId: 'q-2' })] }
+    ]),
+    activeBotGroupRemoteBotCount([
+      { sequence: 1, remoteAsks: [ask(), ask({ environmentId: 'env-2', requestId: 'q-2' })] }
+    ]),
+    activeBotGroupRemoteBotCount([{ sequence: 1, remoteAsks: [ask()] }, ...filler]),
+    activeBotGroupRemoteBotCount([
+      { sequence: 1, remoteAsks: [ask()] },
+      ...filler,
+      { sequence: 41 }
+    ]),
+    activeBotGroupRemoteBotCount([{ sequence: 5, remoteAsks: [ask()] }], 6),
+    activeBotGroupRemoteBotCount([{ sequence: 5, remoteAsks: [ask()] }], 5)
+  ]).toEqual([1, 1, 2, 2, 1, 0, 0, 1])
 })

@@ -1,4 +1,4 @@
-import { botGroupRoom } from '#shared/bots/groups/bot-group'
+import { activeBotGroupRemoteBotCount, botGroupRoom } from '#shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
 import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
@@ -254,7 +254,12 @@ export function MobileBotGroupRoom({
       setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
-  const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
+  const remoteCount = useMemo(
+    () => activeBotGroupRemoteBotCount(data?.messages, data?.recentFromSequence),
+    [data?.messages, data?.recentFromSequence]
+  )
+  const workingCount =
+    (group?.members.filter((member) => working.has(member.sessionId)).length ?? 0) + remoteCount
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   const agentHost = mobileAgentHostKey(hostId, executionHost)
   return (

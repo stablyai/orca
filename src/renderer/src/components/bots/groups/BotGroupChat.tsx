@@ -14,6 +14,7 @@ import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { useBotGroupTranscript } from './use-bot-group-transcript'
 import { useBotGroupRoomRead } from './use-bot-group-room-read'
 import {
+  activeBotGroupRemoteBotCount,
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
@@ -130,8 +131,14 @@ export function BotGroupChat({
   const chosenId = group?.members.find((member) => member.botId === recipientId)?.sessionId
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)
+  const recentFromSequence = data?.recentFromSequence
+  const remoteWorking = useMemo(
+    () => activeBotGroupRemoteBotCount(loaded, recentFromSequence) > 0,
+    [loaded, recentFromSequence]
+  )
   const working =
-    group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
+    remoteWorking ||
+    (group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false)
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const ownerRows = useMemo(
     () =>

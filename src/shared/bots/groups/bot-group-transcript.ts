@@ -10,6 +10,8 @@ export type BotGroupTranscript = {
   nextReply?: BotGroupReplyRange['after']
   replyCursor?: number
   beforeSequence?: number
+  /** Client-only (`bots.groups.read` omits it): first sequence refreshed by the newest recent page. */
+  recentFromSequence?: number
   hasEarlier: boolean
 }
 
@@ -170,13 +172,18 @@ export function acceptsEarlierBotGroupPage(
   )
 }
 
+const withRecentFrom = (page: BotGroupTranscript): BotGroupTranscript => ({
+  ...page,
+  recentFromSequence: page.messages[0]?.sequence
+})
+
 /** The one place a room's loaded transcript changes, shared by desktop and mobile. */
 export function reduceBotGroupTranscript(
   current: BotGroupTranscript | null,
   action: BotGroupTranscriptAction
 ): BotGroupTranscript | null {
   if (!current) {
-    return action.kind === 'recent' ? action.page : current
+    return action.kind === 'recent' ? withRecentFrom(action.page) : current
   }
   if (action.kind === 'sent') {
     return { ...current, messages: upsert(current.messages, [action.message]) }
@@ -188,7 +195,8 @@ export function reduceBotGroupTranscript(
           hasEarlier: action.page.hasEarlier,
           // Loaded lines are newer: one may have moved down since this page was read.
           messages: upsert(action.page.messages, current.messages),
-          replies: mergeReplies(current, action.page)
+          replies: mergeReplies(current, action.page),
+          recentFromSequence: current.recentFromSequence ?? current.messages[0]?.sequence
         }
       : current
   }
@@ -207,9 +215,10 @@ export function reduceBotGroupTranscript(
             group: recentGroup(current.group, group),
             messages: upsert(current.messages, page.messages),
             replies: mergeReplies(current, page),
-            replyCursor: page.replyCursor
+            replyCursor: page.replyCursor,
+            recentFromSequence: page.messages[0]?.sequence
           }
-        : page
+        : withRecentFrom(page)
     }
     case 'group':
       // A member change waits for the next read, which brings the rows that change rewrote.

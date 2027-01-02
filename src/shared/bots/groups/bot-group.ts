@@ -161,6 +161,33 @@ export function botGroupRoomSeatOfTarget(
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
 
+/** Matches `readBotGroup` and `stopBotGroup`'s 40-message tail window so Stop clears what lights it up. */
+const BOT_GROUP_STOP_WINDOW = 40
+
+/** Distinct remote bots with an unanswered, unstopped ask active in the current stop window. */
+export function activeBotGroupRemoteBotCount(
+  messages: readonly Pick<BotGroupMessage, 'sequence' | 'remoteAsks'>[] | undefined,
+  fromSequence?: number
+): number {
+  if (!messages?.length) {
+    return 0
+  }
+  let active: Set<string> | undefined
+  for (let i = Math.max(0, messages.length - BOT_GROUP_STOP_WINDOW); i < messages.length; i += 1) {
+    const { sequence, remoteAsks } = messages[i]
+    if (!remoteAsks?.length || (fromSequence !== undefined && sequence < fromSequence)) {
+      continue
+    }
+    for (const ask of remoteAsks) {
+      if (!ask.reply && !ask.stopped && (ask.state === 'sending' || ask.state === 'sent')) {
+        active ??= new Set()
+        active.add(botGroupRemoteKey(ask))
+      }
+    }
+  }
+  return active?.size ?? 0
+}
+
 export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]): string | null {
   return botGroupCompletedReply(items)?.text ?? null
 }
