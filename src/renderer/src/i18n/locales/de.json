@@ -36720,7 +36720,7 @@
         "programs": "Die Werkzeuge des Bots brauchen Programme, die auf {{computer}} fehlen: {{list}}.",
         "title": "{{name}} nach {{computer}} verschieben?",
         "confirm": "Verschieben",
-        "hostTools": "Die Tools, die der Bot von {{computer}} nutzt, bleiben dort.",
+        "hostTools": "Die Werkzeuge, die der Bot von {{computer}} nutzt, bleiben dort.",
         "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas."
       }
     },
