@@ -17,22 +17,23 @@ import {
   probeWorktreeLock,
   refreshRemovalRegistration
 } from './worktree-removal-lock'
-import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import { readFinderCleanupRootId } from '../../filesystem/host-tree-removal'
 import { runHook } from '../../workspace-hooks/hooks'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   createLockedWorktreeRemovalError,
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
+  WorktreePreflightRefusal,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
-} from '../../../shared/worktree/removal/removal'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/removal/removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertRegisteredLocalWorktreePreflight,
   readRegisteredWorktreeForRemoval,
@@ -156,6 +157,22 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
+export function removalPreflightError(
+  error: unknown,
+  path: string,
+  options: { force: boolean; beforeArchiveHook?: boolean }
+): Error {
+  if (error instanceof CheckoutIdentityRefusal) {
+    return error
+  }
+  const message =
+    error instanceof WorktreeStatusRefusal
+      ? [error.message, path, error.stdout?.trim()].filter(Boolean).join('\n')
+      : formatWorktreeRemovalError(error, path, options.force)
+  // A refusal after an archive hook cannot prove the checkout was untouched.
+  return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
+}
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -168,7 +185,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
   verifyCompanions?: () => Promise<void>
-  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
+  /** Runs once the checkout guard is taken, so what it accepts stays pinned until deletion. */
+  beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => Promise<void>
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
@@ -217,7 +235,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
     )
   }
-  args.beforeUnlockCheck?.(refreshed)
+  await args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
   const guard = reads.guard()
@@ -249,15 +267,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       await assertCheckoutDeletable(canonicalWorktreePath)
     }
   } catch (error) {
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+    throw removalPreflightError(error, canonicalWorktreePath, {
+      force,
+      beforeArchiveHook: args.canSkipLocked
+    })
   }
   return {
     refreshed,
@@ -352,7 +365,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
-export async function removeVerifiedWorktreeLinkedPaths(
+async function removeVerifiedWorktreeLinkedPaths(
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,

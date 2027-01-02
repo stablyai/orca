@@ -22,7 +22,7 @@ import {
 } from './wsl-move-main-rewrite-stores'
 import { registerWslMoveOrchestrationHistoryStore } from './wsl-move-orchestration-history-rewrite'
 
-export type WslMoveDesktopRewriteRegistryDependencies = {
+type WslMoveDesktopRewriteRegistryDependencies = {
   userDataPath: string
   profile: WslMoveMainRewriteProfile & WslMoveLocalAutomationsProfile
   orchestrationDatabasePath: string

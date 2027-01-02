@@ -39,6 +39,7 @@ type EditorPanelShellProps = {
   renameError: string | null
   disableRenameBrowse: boolean
   onCopyPath: () => void
+  onCopyMarkdown?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -56,6 +57,7 @@ type EditorPanelShellProps = {
   onReloadContent: (file: OpenFile) => void
   onReloadFromDisk: (ui?: EditorReloadUi) => void
   onCloseMarkdownTableOfContents: () => void
+  onClearRenameError: () => void
   onCloseRenameDialog: () => void
   onRenameConfirm: (newRelPath: string) => Promise<void>
   markdownAnnotationsEnabled: boolean
@@ -81,6 +83,7 @@ export function EditorPanelShell({
   renameError,
   disableRenameBrowse,
   onCopyPath,
+  onCopyMarkdown,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -98,6 +101,7 @@ export function EditorPanelShell({
   onReloadContent,
   onReloadFromDisk,
   onCloseMarkdownTableOfContents,
+  onClearRenameError,
   onCloseRenameDialog,
   onRenameConfirm,
   markdownAnnotationsEnabled
@@ -131,6 +135,7 @@ export function EditorPanelShell({
           openFileState={model.openFileState}
           executableBitChange={model.executableBitChange}
           onCopyPath={onCopyPath}
+          onCopyMarkdown={onCopyMarkdown}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
           onOpenMarkdownPreview={onOpenMarkdownPreview}
@@ -193,6 +198,7 @@ export function EditorPanelShell({
         }
         disableBrowse={disableRenameBrowse}
         externalError={renameError}
+        onClearExternalError={onClearRenameError}
         onClose={onCloseRenameDialog}
         onConfirm={onRenameConfirm}
       />

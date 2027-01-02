@@ -6,8 +6,9 @@ import {
   mapNormalizedRange,
   normalizePaletteText,
   type NormalizedText
-} from '../../../../../shared/palette-match/normalized-text'
-import { NON_ASCII } from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/normalized-text'
+import { NON_ASCII } from '#shared/quick-open/quick-open-path-search'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 
 export type ScoredProjectOption = {
   option: NewWorkspaceProjectOption
@@ -194,7 +195,7 @@ function rankProjectOptions(
   scored.sort(
     (a, b) =>
       b.score - a.score ||
-      a.option.displayName.localeCompare(b.option.displayName) ||
+      compareDisplayName(a.option.displayName, b.option.displayName) ||
       a.option.detail.localeCompare(b.option.detail)
   )
   return liftUsedAboveEqualUnused(scored, recencyById)
@@ -238,13 +239,14 @@ function sectionProjectOptions(
   matches: readonly ScoredProjectOption[],
   query: string,
   recentIds: readonly string[],
+  recentLimit: number,
   t: Translate = translate
 ): ProjectOptionSection[] {
   if (query.trim() !== '' || matches.length < SECTION_THRESHOLD) {
     return [{ key: 'results', heading: null, items: [...matches] }]
   }
   const recentSet = new Set(
-    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, RECENT_LIMIT)
+    recentIds.filter((id) => matches.some((m) => m.option.id === id)).slice(0, recentLimit)
   )
   const recent = recentIds.flatMap((id) =>
     recentSet.has(id) ? matches.filter((m) => m.option.id === id) : []
@@ -274,9 +276,15 @@ function sectionProjectOptions(
 export function projectComboboxSections(
   options: readonly NewWorkspaceProjectOption[],
   query: string,
-  recentIds: readonly string[]
+  recentIds: readonly string[],
+  recentLimit = RECENT_LIMIT
 ): ProjectOptionSection[] {
-  return sectionProjectOptions(rankProjectOptions(options, query, recentIds), query, recentIds)
+  return sectionProjectOptions(
+    rankProjectOptions(options, query, recentIds),
+    query,
+    recentIds,
+    recentLimit
+  )
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

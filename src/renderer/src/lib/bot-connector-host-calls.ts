@@ -1,38 +1,48 @@
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  isSharedBotHost,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isRuntimeRequestUnsent, RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { BotRequestUnsent } from '#shared/bots/connectors/bot-github-connect-run'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
   type ConnectorBotSlackViaOrcaResponse,
   type SlackPostAs
-} from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
+import { CHAT_CONNECT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource,
   type ConnectorSignInSource
-} from '../../../shared/connectors/connector-cloud-contract'
-import type { ConnectorLinkKey } from '../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorLinkKey } from '#shared/connectors/connector-links-contract'
 import type {
   ConnectorLinkedAccount,
   ConnectorTripResult,
   ConnectorTripStart,
   ConnectorTripWait
 } from '#shared/connectors/connector-connect-result'
+import { BOT_TEAMS_STATES } from '#shared/connector-bot-teams-contract'
+import { isMicrosoftPageUrl } from '#shared/connectors/microsoft-page-url'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
-  type BotSlackSetUp as SlackSetUpArgs
-} from '../../../shared/rpc-contract/bots-connector-setup-params'
+  type BotSlackSetUp as SlackSetUpArgs,
+  type SlackPersonLink
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
-import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 
 /** The methods that answer `{ ok, value }` themselves. */
 type ConnectorMethod = {
@@ -52,6 +62,7 @@ type CallScope = { requiredCapability?: string; expectedEnvironmentPairingRevisi
 const TRIP_WAIT_TIMEOUT_MS = 60_000
 export const CONNECTOR_TRIP_EXPIRED = 'expired'
 export const CONNECTOR_TRIP_CANCELLED = 'cancelled'
+const TEAMS_OWNER_UPDATES = 'owner_updates'
 
 export { call as connectorHostCall }
 
@@ -94,7 +105,7 @@ function call(
               target.kind === 'environment' &&
               !status?.capabilities?.includes(requiredCapability)
             ) {
-              throw new Error('host_lacks_scoped_slack_remove')
+              throw new Error('host_lacks_capability')
             }
             return params
           }
@@ -118,8 +129,8 @@ export function botSlackCalls(hostId: ExecutionHostId) {
         (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
           ok: false,
           error:
-            error instanceof RuntimeRpcCallError &&
-            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+            isMethodMissing(error, HOSTS_BEFORE.v1_4_291) ||
+            (error instanceof RuntimeRpcCallError && error.code === CONNECT_ACCOUNT_CHANGED)
               ? CONNECT_ACCOUNT_CHANGED
               : BOT_SLACK_DESKTOP_ERRORS.failed
         })
@@ -172,6 +183,32 @@ export function botGitHubCalls(hostId: ExecutionHostId) {
   }
 }
 
+/** Hears of the send itself: before it, the computer's version is asked, which fails in the same ways. */
+async function unlessUnsent<Result>(
+  call: (options: { beforeSend: () => void }) => Promise<Result>
+): Promise<Result> {
+  let wasSent = false
+  return await call({ beforeSend: () => (wasSent = true) }).catch((error: unknown) => {
+    throw !wasSent || isRuntimeRequestUnsent(error) ? new BotRequestUnsent() : error
+  })
+}
+
+/** Connecting an account to one bot; each call fails as the host's refusal or its absence does. */
+export function botGitHubConnectCalls(hostId: ExecutionHostId, botId: string) {
+  const target = botHostTarget(hostId)
+  return {
+    start: () =>
+      unlessUnsent((sent) => callRuntimeRpc(target, 'bots.github.connectAccount', { botId }, sent)),
+    state: (connectId: string) => callRuntimeRpc(target, 'bots.github.connectState', { connectId }),
+    use: (connectId: string) =>
+      unlessUnsent((sent) => callRuntimeRpc(target, 'bots.github.useAccount', { connectId }, sent)),
+    cancel: (connectId: string) =>
+      callRuntimeRpc(target, 'bots.github.cancelConnect', { connectId }),
+    disconnect: (login: string) =>
+      callRuntimeRpc(target, 'bots.github.disconnectAccount', { botId, login })
+  }
+}
+
 export function botDiscordCalls(hostId: ExecutionHostId) {
   return {
     /** A server too old to have Discord reads as needing an update, not a plain failure. */
@@ -179,10 +216,9 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
       callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
         (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
           ok: false,
-          error:
-            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-              ? CONNECT_UPDATE_HOST
-              : BOT_SLACK_DESKTOP_ERRORS.failed
+          error: isMethodMissing(error, HOSTS_BEFORE.v1_4_299)
+            ? CONNECT_UPDATE_HOST
+            : BOT_SLACK_DESKTOP_ERRORS.failed
         })
       ),
     install: () => call(hostId, 'bots.discord.install'),
@@ -227,6 +263,134 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botTeamsCalls(hostId: ExecutionHostId) {
+  return {
+    /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
+    offered: () =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.teams.offered').catch(
+        (error: unknown): RpcResultByMethod['bots.teams.offered'] => ({
+          ok: false,
+          // An owner's older Orca refuses a teammate every question about Teams but its state.
+          error:
+            isSharedBotHost(hostId) &&
+            (isMethodMissing(error, HOSTS_BEFORE.v1_4_327) ||
+              (error instanceof RuntimeRpcCallError && error.code === 'forbidden'))
+              ? TEAMS_OWNER_UPDATES
+              : BOT_SLACK_DESKTOP_ERRORS.failed
+        })
+      ),
+    state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
+      const state = await call(hostId, 'bots.teams.state', args)
+      return state.ok
+        ? {
+            ok: true,
+            value: {
+              companies: state.value.companies.map(({ actionUrl, ...company }) => ({
+                ...company,
+                // A newer server's own state reads as one nobody here can check.
+                state: BOT_TEAMS_STATES.includes(company.state) ? company.state : 'unknown',
+                ...(actionUrl && isMicrosoftPageUrl(actionUrl) ? { actionUrl } : {})
+              }))
+            }
+          }
+        : state
+    },
+    people: (args: { botId: string; companyId: string; query: string }) =>
+      call(hostId, 'bots.teams.people', args),
+    /** Answers with the page where the company's admin deletes what is left, if something is. */
+    disconnect: async (args: {
+      botId: string
+      companyId: string
+    }): Promise<BotSlackResult<{ adminUrl: string } | undefined>> => {
+      const removed = await call(hostId, 'bots.teams.disconnect', args)
+      const adminUrl = removed.ok ? removed.value?.adminUrl : undefined
+      return removed.ok
+        ? { ok: true, value: adminUrl && isMicrosoftPageUrl(adminUrl) ? { adminUrl } : undefined }
+        : removed
+    },
+    /** Whether Teams shows the bot's name of today; it asks Microsoft every time. */
+    name: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.name', args),
+    /** The app for the company's Teams admin to upload, made anew on each ask. */
+    file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
+  }
+}
+
+/** "Link Orca account" in Teams: starts the sign-in of whom `pressed` was made for, at this computer's own account. */
+export const teamsLinkMeStart =
+  (hostId: ExecutionHostId, pressed: string): ConnectorTripCalls['start'] =>
+  async () => {
+    const started = await call(hostId, 'bots.teams.linkMe', { pressed })
+    return !started.ok || isMicrosoftPageUrl(started.value.authorizeUrl)
+      ? started
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
+
+/** A Teams trip starts with its bot, in place of `connectorTripCalls().start`. */
+export function teamsSetupStart(
+  hostId: ExecutionHostId,
+  botId: string,
+  expectedEnvironmentPairingRevision?: number
+): ConnectorTripCalls['start'] {
+  return async (switchAccount, _addAccess, returnTo, clientLoopback) => {
+    const started = await call(
+      hostId,
+      'bots.teams.setUp',
+      {
+        botId,
+        switchAccount,
+        ...(returnTo ? { returnTo } : {}),
+        ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
+      },
+      undefined,
+      expectedEnvironmentPairingRevision === undefined
+        ? undefined
+        : { expectedEnvironmentPairingRevision }
+    )
+    if (!started.ok) {
+      return started
+    }
+    const { allowUrl, ...trip } = started.value
+    return isMicrosoftPageUrl(trip.authorizeUrl)
+      ? {
+          ok: true,
+          value: { ...trip, ...(allowUrl && isMicrosoftPageUrl(allowUrl) ? { allowUrl } : {}) }
+        }
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
+}
+
+/** Past the time a plugin has to connect, twice where unreadable logins are given up: first to try the login. */
+const PLUGIN_CONNECT_TIMEOUT_MS = 2 * CHAT_CONNECT_TIMEOUT_MS + 30_000
+
+export function botPluginCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call(hostId, 'bots.plugin.state'),
+    connect: (args: {
+      botId: string
+      pluginKey: string
+      app: string
+      login: Record<string, string>
+      accountId?: string
+      replaceUnreadable?: true
+    }) => call(hostId, 'bots.plugin.connect', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    /** The answer that ends it also connects the account. */
+    signIn: (args: {
+      botId: string
+      signIn: string
+      answer?: { ask: string; typed: Record<string, string> }
+    }) => call(hostId, 'bots.plugin.signIn', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    stopSignIn: (args: { botId: string; signIn: string }) =>
+      call(hostId, 'bots.plugin.stopSignIn', args),
+    claimState: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.claimState', args),
+    retry: (args: { botId: string; accountId: string }) => call(hostId, 'bots.plugin.retry', args),
+    disconnect: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.disconnect', args),
+    people: (args: { botId: string; accountId: string; query: string }) =>
+      call(hostId, 'bots.plugin.people', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -234,7 +398,7 @@ export function connectorLinksCalls(hostId: ExecutionHostId) {
   }
 }
 
-type ConnectorTripCalls = {
+export type ConnectorTripCalls = {
   /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
    *  back from a host that has them. */
   start: (
@@ -245,7 +409,8 @@ type ConnectorTripCalls = {
   ) => Promise<BotSlackResult<ConnectorTripStart>>
   /** One slice of waiting for the trip's end. */
   wait: (tripId: string) => Promise<ConnectorTripWait>
-  cancel: () => Promise<unknown>
+  /** With a trip, ends that one alone. */
+  cancel: (tripId?: string) => Promise<unknown>
   redeem: (result: string) => Promise<BotSlackResult<ConnectorLinkedAccount>>
 }
 
@@ -253,7 +418,8 @@ type ConnectorTripCalls = {
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls
 export function connectorTripCalls(
   hostId: ExecutionHostId,
@@ -263,12 +429,27 @@ export function connectorTripCalls(
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls {
   const scope =
     expectedEnvironmentPairingRevision === undefined
       ? undefined
       : { expectedEnvironmentPairingRevision }
+  // A teammate's own trip on a shared bot's host, which takes nothing else of theirs.
+  const shared = source === 'teams' ? sharedBotHostOf(hostId) : null
+  const own = shared && {
+    wait: (tripId: string) =>
+      callRuntimeRpc(
+        botHostTarget(hostId),
+        'bots.teams.wait',
+        { botId: shared.botId, tripId },
+        { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
+      ),
+    cancel: () => call(hostId, 'bots.teams.cancel', { botId: shared.botId }, undefined, scope),
+    redeem: (result: string) =>
+      call(hostId, 'bots.teams.redeem', { botId: shared.botId, result }, undefined, scope)
+  }
   return {
     start: (switchAccount, addAccess, returnTo, clientLoopback) =>
       call(
@@ -278,6 +459,7 @@ export function connectorTripCalls(
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
+          ...slackLink,
           ...(returnTo ? { returnTo } : {}),
           ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
@@ -291,12 +473,13 @@ export function connectorTripCalls(
         { tripId },
         { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
-    cancel: () =>
+    cancel: (tripId) =>
       (scope
-        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
-        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
+        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId }, scope)
+        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId })
       ).catch(() => {}),
-    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope)
+    redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
+    ...own
   }
 }
 

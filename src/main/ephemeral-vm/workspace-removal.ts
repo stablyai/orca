@@ -1,23 +1,26 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { WorktreeRemove } from '../../shared/rpc-contract/workspaces/worktree-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { WorktreeRemove } from '#shared/rpc-contract/workspaces/worktree-params'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
   findEphemeralVmWorkspaceOwner,
-  isProvisionedRootRuntime
-} from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
-import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+  isProvisionedRootRuntime,
+  needsVmForCommitRecovery
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   RecipeWorkspaceRemovalError,
   type RecipeEnvironmentDescription,
   type RecipeHostRemovalState
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import { toRuntimeExecutionHostId } from '../../shared/execution-host/execution-host'
-import { listRemainingVmWorkspaceIds, type CallVmEnvironment } from './remaining-vm-workspaces'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { findVmKeptAfterDeletion, type CallVmEnvironment } from './remaining-vm-workspaces'
+import { trackRelayedRemoval } from './relayed-workspace-removal'
 
 export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 
@@ -42,30 +45,38 @@ const Removed = lazyZodSchema(() =>
 )
 
 function findRecipeRemovalOwner(
-  userDataPath: string,
+  runtimes: readonly EphemeralVmRuntimeRecord[],
   params: { worktree: string; hostId?: string }
 ): EphemeralVmRuntimeRecord | undefined {
   if (!params.hostId || !params.worktree.startsWith('id:')) {
     return undefined
   }
-  const owner = findEphemeralVmWorkspaceOwner(
-    listEphemeralVmRuntimes(userDataPath),
-    params.worktree.slice(3),
-    params.hostId
-  )
+  const owner = findEphemeralVmWorkspaceOwner(runtimes, params.worktree.slice(3), params.hostId)
   // Without a serving Orca host there is nobody to ask for Git removal; SSH-only workspaces keep the ordinary path.
   return owner?.runtimeEnvironmentId ? owner : undefined
 }
 
-/**
- * Only a caller that asked for the environment's destroy (`destroyHost`) is routed here; every
- * other removal of the same workspace keeps today's path, so no existing client changes behavior.
- */
-export function ownsRecipeWorkspaceRemoval(
-  userDataPath: string,
-  params: RecipeWorkspaceRemoveParams
-): boolean {
-  return params.destroyHost === true && findRecipeRemovalOwner(userDataPath, params) !== undefined
+export function recipeWorkspaceRemovalRouting(userDataPath: () => string) {
+  return {
+    owns: (params: RecipeWorkspaceRemoveParams) =>
+      params.destroyHost === true &&
+      findRecipeRemovalOwner(listEphemeralVmRuntimes(userDataPath()), params) !== undefined,
+    // A relayed sibling can leave an unreferenced commit on the owner's disk.
+    trackRelayed: (environmentId: string, sshTargetId?: string) =>
+      trackRelayedRemoval(userDataPath(), environmentId, sshTargetId, (path, matches) => {
+        for (const runtime of listEphemeralVmRuntimes(path)) {
+          if (
+            matches(runtime) &&
+            !runtime.keepForCommitRecovery &&
+            !isProvisionedRootRuntime(runtime) &&
+            runtime.status !== 'cleaned' &&
+            runtime.cleanupStatus !== 'succeeded'
+          ) {
+            updateEphemeralVmRuntimeStatus(path, runtime.id, { keepForCommitRecovery: true })
+          }
+        }
+      })
+  }
 }
 
 function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
@@ -153,7 +164,7 @@ export async function removeRecipeWorkspace(
   orderDestroy: <T>(destroy: () => Promise<T>) => Promise<T> = (destroy) => destroy(),
   waitForRemoval: CheckoutRemovalWait = DEFAULT_CHECKOUT_REMOVAL_WAIT
 ): Promise<RecipeWorkspaceRemoval> {
-  const runtime = findRecipeRemovalOwner(userDataPath, params)
+  const runtime = findRecipeRemovalOwner(await listEphemeralVmRuntimesAsync(userDataPath), params)
   if (!runtime?.runtimeEnvironmentId) {
     throw new Error('Recipe workspace ownership changed. Refresh and try again.')
   }
@@ -173,12 +184,12 @@ export async function removeRecipeWorkspace(
       hostId: 'local',
       waitForBackgroundRemoval: true
     })
-    // The environment positively reporting no such workspace (an earlier removal whose destroy
-    // failed or whose reply was lost) proves the checkout is gone; anything else blocks the destroy.
+    // A missing checkout confirms removal but cannot tell us about an unreferenced commit.
     const alreadyGone = !response.ok && response.error.code === 'selector_not_found'
     if (!response.ok && !alreadyGone) {
       throw rpcFailure(response)
     }
+    let hasFinalReply = false
     if (response.ok) {
       // The qualifier travels only as a literal alongside the kept gate, never through a spread.
       const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
@@ -195,8 +206,9 @@ export async function removeRecipeWorkspace(
       }
       // An older environment Orca answers on acceptance; wait for the checkout to disappear, since
       // afterwards the phone can no longer find the row to ask again.
+      hasFinalReply = removed.removed === true && removed.removing !== true
       if (
-        (removed.removing === true || removed.removed !== true) &&
+        !hasFinalReply &&
         !(await waitForCheckoutGone(ports, environmentId, params.worktree, waitForRemoval))
       ) {
         throw new Error(
@@ -205,21 +217,27 @@ export async function removeRecipeWorkspace(
       }
       checkoutResult = { ...removed, removed: true }
     }
-    // Other workspaces on the same environment keep it alive; no answer is not proof it's empty.
-    const remaining = await listRemainingVmWorkspaceIds(
-      ports.call,
-      environmentId,
-      params.worktree.slice(3)
+    const kept = await findVmKeptAfterDeletion(
+      userDataPath,
+      runtime,
+      {
+        workspaceId: params.worktree.slice(3),
+        keepForCommitRecovery: !hasFinalReply || needsVmForCommitRecovery(checkoutResult)
+      },
+      undefined,
+      ports.call
     )
-    if (!remaining || remaining.length > 0) {
-      if (remaining) {
-        // Deleting the last workspace on the environment then still destroys it.
-        updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { workspaceId: remaining[0] })
+    if (kept) {
+      if (kept.update) {
+        updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, kept.update)
       }
       return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
     }
   }
   const cleaned = await orderDestroy(() => ports.cleanup(runtime.id))
+  if (cleaned.keepForCommitRecovery && cleaned.status !== 'cleaned') {
+    return { ...checkoutResult, removed: true, host: { runtimeId: runtime.id, state: 'kept' } }
+  }
   if (cleaned.status !== 'cleaned') {
     throw new RecipeWorkspaceRemovalError(
       'recipe_host_destroy_failed',

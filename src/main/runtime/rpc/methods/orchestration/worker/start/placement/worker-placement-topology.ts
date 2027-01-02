@@ -10,12 +10,13 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+  workerChatPermissionMode,
+  workerChatPermissionSupport,
+  type CoordinatorChatPermission
+} from '../worker-chat-permission'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { savedChatPermissionMode } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
@@ -70,9 +71,10 @@ export type WorkerSetupReceipt = {
 
 export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHandle: string) {
   const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
-  const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(terminalHandle)
+  const paneKey = authority?.paneKey ?? runtime.parts.records.getTerminalPaneKey(terminalHandle)
   const processIncarnation =
-    authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(terminalHandle)
+    authority?.processIncarnation ??
+    runtime.parts.records.getTerminalProcessIncarnation(terminalHandle)
   if (!paneKey || !processIncarnation) {
     throw new Error('stable_pane_required')
   }
@@ -104,7 +106,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
       "This worker's starter doesn't share this agent, so Orca can't open its terminal in the agent's Home. Start it from a chat or terminal of someone the agent is shared with."
     )
   }
-  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
+  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.parts.bots.records.list())
   const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
@@ -133,7 +135,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
 export async function createStructuredWorkerSessionForWorktree(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
-  agent: TuiAgent
+  agent: string
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
@@ -141,7 +143,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const settings = args.runtime.requireStore().getSettings()
+  const settings = args.runtime.parts.host.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
@@ -152,7 +154,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
         })
       )
     : requested
-  const support = agentChatPermissionModes(args.agent)
+  const support = workerChatPermissionSupport(args.agent)
   const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
   // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
@@ -282,6 +284,7 @@ export function createWorkerTerminalBinder(args: {
   retained: { assertStarting: (dispatchId: string) => void } | undefined
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
+  briefOnResume?: true
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
@@ -302,8 +305,8 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
-        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
-        stage: args.reusedProcess && 'dispatch_input',
+        // A restart from here can interrupt a typed brief or an argv pointer's first fetch.
+        stage: (args.reusedProcess || args.briefOnResume) && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

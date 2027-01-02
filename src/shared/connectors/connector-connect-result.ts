@@ -17,6 +17,8 @@ export type ConnectorTripStart = {
   authorizeUrl: string
   addAccess?: true
   clientLoopback?: true
+  /** Teams: the page where a company's admin allows Orca. */
+  allowUrl?: string
 }
 
 /** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */

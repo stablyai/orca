@@ -2,8 +2,14 @@
 // Publish link, or its live link and what Update link would send. The desktop's BotShareFlow.
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
-import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
-import { candidateFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
+import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
+import { botShareFlagLabel } from '#shared/bots/sharing/bot-share-flag-copy'
+import {
+  botShareFlagPage,
+  botSharePageTitle,
+  type BotSharePage
+} from '#shared/bots/sharing/bot-share-pages'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -19,12 +25,7 @@ import { BOT_HERO_FACE, BOT_INLINE_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileShareLinkCopyButton } from './MobileShareLinkCopyButton'
-import {
-  botShareDate,
-  botShareErrorMessage,
-  botShareFlagLabel,
-  botShareUrlText
-} from './bot-share-copy'
+import { botShareDate, botShareErrorMessage, botShareUrlText } from './bot-share-copy'
 import {
   botShareErrorCode,
   publishPhoneBotShare,
@@ -36,15 +37,11 @@ import type { PhoneShareLinkState } from './use-phone-bot-share-link'
 import { ShareFoot, ShareOverview, type Phase } from './MobileBotShareOverview'
 import { SharePartFiles } from './MobileBotShareFiles'
 import { ShareListPage } from './MobileBotShareParts'
-import {
-  shareFlagPage,
-  shareListTitle,
-  type ShareContext,
-  type SharePage
-} from './mobile-share-pages'
+import type { ShareContext } from './mobile-share-pages'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { failToast } from '../../components/feedback/fail-toast'
 
-export type ShareFlowProps = {
+type ShareFlowProps = {
   client: RpcClient | null
   bot: { id: string; name: string }
   avatar: MobileBotAvatarSource
@@ -72,7 +69,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const { candidate } = state
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [error, setError] = useState<{ message: string; moved: boolean } | null>(null)
-  const [nav, setNav] = useState<SharePage[]>([])
+  const [nav, setNav] = useState<BotSharePage[]>([])
   const clipboard = useClipboardWriter()
   const signIn = useHostOrcaSignIn(client, reread)
   const popPage = nav.length > 0 ? () => setNav((current) => current.slice(0, -1)) : null
@@ -91,7 +88,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: SharePage) =>
+  const open = (page: BotSharePage) =>
     setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const upToDate =
     link && candidate && state.committed && link.digest !== null
@@ -103,7 +100,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       await clipboard.writeText(url)
       props.showToast(t('bots.share.linkCopied', 'Link copied'))
     } catch {
-      props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+      failToast(props.showToast, t('bots.share.copyFailed', 'Couldn’t copy the link'))
     }
   }
 
@@ -200,21 +197,19 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
     : null
 
   const page = nav.at(-1)
-  const pageTitle = (entry: SharePage) =>
-    entry.kind === 'part' ? entry.title : shareListTitle(entry.list, t)
   // Each list or part slides in over the one it opened from.
   const levelNode = (): ReactNode => {
     if (page && ctx) {
       const backLabel =
         nav.length > 1
-          ? pageTitle(nav.at(-2)!)
+          ? botSharePageTitle(nav.at(-2)!, t)
           : props.sharingOffered
             ? t('bots.share.shareCopy', 'Send a copy…')
             : t('bots.share.shareBot', 'Share bot…')
       return (
         <>
           <SheetHeader
-            title={pageTitle(page)}
+            title={botSharePageTitle(page, t)}
             subtitle={
               page.kind === 'part'
                 ? page.detail
@@ -313,11 +308,11 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                     line: secret.flag.line ?? 1
                   })}
                   accessory={
-                    shareFlagPage(secret, t) ? (
+                    botShareFlagPage(secret, t) ? (
                       <MobileBotTextButton
                         label={t('bots.share.view', 'View')}
                         onPress={() => {
-                          const target = shareFlagPage(secret, t)
+                          const target = botShareFlagPage(secret, t)
                           if (target) {
                             open(target)
                           }

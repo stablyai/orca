@@ -59,8 +59,7 @@ export class AgentSessionRecordTabs {
     this.transactions.state.sessionTabs?.backgroundBackfilled === true &&
     !(this.isSessionTabVisible(id) || this.isSessionInBackground(id))
 
-  /** TEMPORARY (delete after the next release): adds once the tabless chats `select` names that
-   *  predate the background list. Returns the ids added. */
+  /** COMPAT(background-chat-backfill): adds once the tabless chats `select` names that predate the background list; returns their ids. */
   backfillBackgroundSessions(
     select: (conversation: AgentSessionConversationView) => boolean
   ): Promise<string[]> {

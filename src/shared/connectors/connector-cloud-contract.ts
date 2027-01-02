@@ -3,15 +3,15 @@ import type { ConnectorTurnActivity } from './connector-turn-activity-contract'
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import type { ConnectorPrompt } from '../connector-prompt-contract'
 export * from '../connector-prompt-contract'
-export * from '../connector-item-ask-contract'
+export * from './connector-item-ask-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
 import type { AgentCard } from '../bots/sharing/agent-card-contract'
 import type { ConnectorWebhookTrigger } from '../connector-webhook-contract'
-import type { ConnectorWorkLink } from '../connector-work-link-contract'
+import type { ConnectorWorkLink } from './connector-work-link-contract'
 import type { AutomationConnectorEventTrigger } from '../automation-event-triggers'
 import type { JournalConnectorReplyOutcome } from '../agent-session/journal/journal-connector-reply'
-import type { ConnectorBotShare } from '../connector-share-contract'
+import type { ConnectorBotShare } from './connector-share-contract'
 import type { ConnectorActsFor, ConnectorConversation } from './connector-cloud-schemas'
 
 export {
@@ -45,6 +45,8 @@ export {
 
 /** An operation fenced to an Orca account that is no longer active. */
 export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
+/** A later sign-in took the place of this one: the cloud keeps one per account, whatever its source. */
+export const CONNECT_REPLACED = 'sign_in_replaced'
 
 export const CONNECTOR_FEATURES = [
   'answer',
@@ -112,6 +114,8 @@ export type ConnectorBot = {
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
   /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
   sharedWith?: ConnectorBotShare[]
+  /** The team it is shared with everyone of; gives nobody access. */
+  sharedWithEveryoneOf?: string
   /** What it is for, shown to the people it is shared with; absent when it says nothing. */
   botPurpose?: string
   /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
@@ -168,6 +172,8 @@ export type ConnectorEvent =
       prompt: ConnectorPrompt
       /** Answered in Orca; a connector that predates it reads the prompt as still shown, as before. */
       answered?: true
+      /** With answered: no answer in the conversation is known. Only to a cloud listing `prompts.closed`. */
+      closed?: true
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers; an older cloud ignores it.
@@ -209,6 +215,8 @@ export type ConnectorEvent =
       turnId?: number
       /** A no_answer turn that ran a tool call that may have acted; an older cloud ignores it. */
       toolsRan?: true
+      /** The prose is Orca's own fixed line, shown small; an older cloud posts it as ordinary text. */
+      systemNote?: true
     } & { /** How long an answered turn ran. */ tookMs?: number })
   /** Whether workers its agent started still run; `{ open, active, tasks }` sent to a cloud listing `workers.status`. */
   | (PaneEvent & {

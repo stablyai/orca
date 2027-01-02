@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
@@ -11,15 +11,15 @@ import { readSourceControlBranchCompare, type ReviewCompareBase } from './read-b
 import { useWslRefusalRecovery } from './use-refresh-on-host-contact'
 import { useAppStore } from '@/store/index'
 import { createLoadingBranchCompareSummary } from '@/store/slices/editor/git/branch-compare-state'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import { shouldClearBranchCompareForMissingBase } from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { shouldClearBranchCompareForMissingBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { slowTaskRequiredIdleMs } from '../../../../lib/source-control/refresh/coalesced-poll-runner'
 import { useBranchCompareRefreshTriggers } from './use-branch-compare-refresh-triggers'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
 // Slow polls idle for their own duration; explicit mutation/base/manual refreshes remain immediate.
-export const BRANCH_REFRESH_INTERVAL_MS = 30_000
+const BRANCH_REFRESH_INTERVAL_MS = 30_000
 const BRANCH_REFRESH_IDLE_MULTIPLIER = 1
 const BRANCH_REFRESH_MAX_INTERVAL_MS = 5 * 60_000
 

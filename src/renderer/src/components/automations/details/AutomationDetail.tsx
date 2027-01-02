@@ -1,5 +1,5 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
-import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -36,6 +36,8 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 
 type AutomationDetailProps = {
   automation: Automation | null
+  /** The paused bot stopping it. */
+  pausedBot?: string
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
@@ -76,7 +78,7 @@ function DetailPropertySection({
   return (
     <section className="min-w-0 rounded-lg border border-border/60">
       <h3
-        className={`border-b border-border/60 px-4 py-2.5 text-muted-foreground ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
+        className={`border-b border-border/60 px-4 py-2.5 ${AUTOMATION_EDITOR_SECTION_LABEL_CLASS}`}
       >
         {title}
       </h3>
@@ -126,6 +128,7 @@ function DetailNotice({ children }: { children: React.ReactNode }): React.JSX.El
 
 export function AutomationDetail({
   automation,
+  pausedBot,
   runs,
   projectName,
   workspaceName,
@@ -175,13 +178,19 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  const newestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  // A pending run is not in lastRunAt yet; dropping it would show an older run or "Not run yet".
+  const latestRun =
+    runsNotice && newestRun && (automation.lastRunAt ?? 0) >= newestRun.createdAt
+      ? undefined
+      : newestRun
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
-  const statusLabel = !automation.enabled
+  const on = automation.enabled && !pausedBot
+  const statusLabel = !on
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
@@ -320,8 +329,8 @@ export function AutomationDetail({
             <AutomationsPageTitle back={back} title={automation.name}>
               {automation.name}
             </AutomationsPageTitle>
-            <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-              {automation.enabled && !needsMigration ? (
+            <Badge variant={on ? 'secondary' : 'outline'} className="shrink-0">
+              {on && !needsMigration ? (
                 <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
               ) : null}
               {statusLabel}
@@ -338,7 +347,7 @@ export function AutomationDetail({
         </header>
 
         {automation.bot ? (
-          <AutomationWontFireNote automation={automation} className="pt-5" />
+          <AutomationBotNotes automation={automation} host={hostEntry} className="pt-5" />
         ) : null}
 
         <Collapse open={needsMigration || automation.executionTargetType === 'ssh'}>
@@ -417,6 +426,7 @@ export function AutomationDetail({
         runsUnavailable={Boolean(runsNotice)}
         latestRun={latestRun}
         now={now}
+        pausedBot={pausedBot}
         onOpenRun={onOpenRun}
       />
 

@@ -122,7 +122,7 @@ export function createBrowserScreencastFrameHandler(
         return
       }
       if (isDuplicateRawLiveFrame?.(data, metadata)) {
-        bumpSnapshotGeneration()
+        // A repaint of the same pixels must not cancel a sharper capture of them.
         clearNavigationCaptureTimer()
         ;(ackDuplicateScreencastFrame ?? ackScreencastFrame)(sessionId)
         return

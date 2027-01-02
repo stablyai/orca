@@ -1,9 +1,8 @@
 import { webContents, WebContentsView, type BrowserWindow, type WebContents } from 'electron'
-import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import { onBrowserInputPress } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** Long enough for an X11 window manager to focus the next window after the popup's blur. */
-export const BROWSER_EXTENSION_POPUP_FOCUS_SETTLE_MS = 100
+const BROWSER_EXTENSION_POPUP_FOCUS_SETTLE_MS = 100
 
 /** Orca's window, its pages, and views laid over it such as docked DevTools. */
 function orcaWindowContents(mainWindow: BrowserWindow): Set<WebContents> {
@@ -54,8 +53,8 @@ export function watchBrowserExtensionPopupDismissal(
     settleTimer ??= setTimeout(dismissUnlessOrcaFocused, BROWSER_EXTENSION_POPUP_FOCUS_SETTLE_MS)
   }
   const stopWatchingInput = [...orcaWindowContents(mainWindow)].map((contents) =>
-    onBrowserInputPress(contents, () => {
-      if (!isAgentInjectingInput(contents)) {
+    onBrowserInputPress(contents, (_kind, byAgent) => {
+      if (!byAgent) {
         dismiss()
       }
     })

@@ -1,5 +1,5 @@
 // How bots work, as switches: the default for a whole computer, and one bot's own answers.
-import { useContext } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { MessageCircleQuestion, Network } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { botDefaultPermissionBadgeLabel } from '@/components/bots/settings-view/bot-default-permission-copy'
@@ -8,7 +8,11 @@ import {
   SettingsInsetRow
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
-import { type Translate, useTranslate } from '@/i18n/use-translate'
+import { type Translate, useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useBotWorkSaves, useHostBots } from '@/lib/bot-catalog'
+import { botWorkSaveKey } from '@/lib/bot-catalog-snapshot'
+import { useBotHostLinkRead } from '@/lib/bot-host-link-read'
+import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '#shared/bot-types'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -18,6 +22,8 @@ import {
   type BotWorkChoicesEdit
 } from '#shared/bots/settings/bot-work-choices'
 import { BOT_WORK_SWITCHES, listedBotWorkChoices } from '#shared/bots/settings/bot-work-switches'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
 const ICONS = { codeWork: Network, questions: MessageCircleQuestion }
@@ -43,11 +49,34 @@ export function botWorkChoiceCopy(
       }
 }
 
+/** The bots a default doesn't reach. `count` is the listed parts: Russian would read 21 bots as one. */
+function OwnSettingLine(at: { hostId: ExecutionHostId; choice: keyof BotWorkChoices }) {
+  const t = useTranslate()
+  const list = new Intl.ListFormat(useIntlLocale())
+  const bots = useHostBots(at.hostId, useBotHostLinkRead(at.hostId))
+  const names = bots.flatMap((bot) => (bot[at.choice] === undefined ? [] : bot.name))
+  if (names.length > 3) {
+    const more = t('settings.bots.moreBots', '{{count}} more', { count: names.length - 2 })
+    names.splice(2, Infinity, more)
+  }
+  return names.length === 0 ? null : (
+    <span className="mt-1 block wrap-anywhere">
+      {t('settings.bots.keepOwnSetting', '{{names}} keep their own setting.', {
+        names: list.format(names),
+        count: names.length,
+        defaultValue_one: '{{names}} keeps its own setting.'
+      })}
+    </span>
+  )
+}
+
 /** The default for every bot on one computer. */
 export function BotWorkChoiceDefaultRows({
+  hostId,
   settings,
   onChange
 }: {
+  hostId: ExecutionHostId
   /** Null until that computer answers. */
   settings: BotWorkChoiceDefaults | null
   onChange: (updates: BotWorkChoiceDefaults) => void
@@ -55,21 +84,27 @@ export function BotWorkChoiceDefaultRows({
   const t = useTranslate()
   const choices = botWorkChoices(null, settings)
   return (
-    <>
+    <div id={botWorkChoicesRowId(hostId)} data-settings-target-rows="">
       {BOT_WORK_SWITCHES.map(({ key, isOn, editDefault }) => {
         const { title, description } = botWorkChoiceCopy(key, t)
         return (
           <SettingsSwitchRow
             key={key}
+            id={botWorkChoicesRowId(hostId, key)}
             label={title}
-            description={description}
+            description={
+              <>
+                {description}
+                <OwnSettingLine hostId={hostId} choice={key} />
+              </>
+            }
             checked={settings !== null && isOn(choices)}
             disabled={settings === null}
             onChange={() => onChange(editDefault(!isOn(choices)))}
           />
         )
       })}
-    </>
+    </div>
   )
 }
 
@@ -83,6 +118,15 @@ export function BotWorkChoiceRows({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const controlsOff = useContext(SettingsControlsOffContext)
+  const lit = useLitBotWorkPlace(bot)
+  const litRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (lit) {
+      litRow.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [lit])
+  // One save at a time per choice: a second would take the first's unsaved answer for the saved one.
+  const saves = useBotWorkSaves()
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -93,9 +137,12 @@ export function BotWorkChoiceRows({
         const Icon = ICONS[key]
         const { title } = botWorkChoiceCopy(key, t)
         const own = bot[key] !== undefined
+        const busy = saves.has(botWorkSaveKey(bot, key))
         return (
           <SettingsInsetRow
             key={key}
+            ref={lit?.lit === key ? litRow : undefined}
+            className={lit?.lit === key ? 'settings-target-highlight' : undefined}
             icon={<Icon />}
             title={title}
             wrapDetail
@@ -108,7 +155,7 @@ export function BotWorkChoiceRows({
                   <span aria-hidden>·</span>
                   <button
                     type="button"
-                    disabled={controlsOff}
+                    disabled={controlsOff || busy}
                     aria-label={`${title}: ${t('settings.bots.permissionReset', 'Reset to default')}`}
                     onClick={(event) => {
                       // The button goes away with the answer it resets.
@@ -134,7 +181,14 @@ export function BotWorkChoiceRows({
                 className="after:absolute after:-inset-2"
                 checked={isOn(choices)}
                 aria-label={title}
-                onCheckedChange={() => void update(edit(!isOn(choices)))}
+                pending={busy ? 'saving' : undefined}
+                // Not `disabled`, which would drop the focus.
+                aria-disabled={busy}
+                onCheckedChange={() => {
+                  if (!busy) {
+                    void update(edit(!isOn(choices)))
+                  }
+                }}
               />
             }
           />

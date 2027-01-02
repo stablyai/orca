@@ -5,7 +5,7 @@ import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match
 import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
 import { finishedWorkerDispatch } from './finished-worker-mail'
 
-export const DISPATCH_FENCED_MESSAGE =
+const DISPATCH_FENCED_MESSAGE =
   'This process no longer owns its Dispatch: the Attempt was re-attached to another worker or settled. Stop; do not send worker_done and do not retry the check.'
 
 export function dispatchFenced(): OrchestrationError {

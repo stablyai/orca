@@ -167,6 +167,7 @@ export function SettingsGroupScrollRows({
   label,
   rowsRef,
   preserveRowState = false,
+  showFullLastRow = false,
   inset = false,
   rowsClassName,
   children
@@ -176,6 +177,8 @@ export function SettingsGroupScrollRows({
   label: string
   /** Keep controls mounted when a live list crosses the scroll threshold. */
   preserveRowState?: boolean
+  /** Show the entire sixth row when a partial preview would run into a fixed row below. */
+  showFullLastRow?: boolean
   /** The element rows sit in, for lists that place retained row hosts themselves. */
   rowsRef?: React.Ref<HTMLDivElement>
   /** Rows of a list with its own frame (an inset or bordered list), not a SettingsGroup card: the
@@ -185,13 +188,14 @@ export function SettingsGroupScrollRows({
   rowsClassName?: string
   children?: React.ReactNode
 }): React.JSX.Element {
-  const capped = rowCount > SETTINGS_GROUP_SCROLL_ROW_LIMIT
+  const capped = rowCount > SETTINGS_GROUP_SCROLL_ROW_LIMIT + (showFullLastRow ? 1 : 0)
   if (!capped && !rowsRef && (rowCount === 0 || !(inset || rowsClassName || preserveRowState))) {
     return <>{children}</>
   }
   return (
     <CappedSettingsRows
       capped={capped}
+      showFullLastRow={showFullLastRow}
       label={label}
       rowsRef={rowsRef}
       inset={inset}
@@ -207,6 +211,7 @@ const FOCUSABLE_SELECTOR =
 
 function CappedSettingsRows({
   capped,
+  showFullLastRow,
   label,
   rowsRef: externalRowsRef,
   inset,
@@ -214,6 +219,7 @@ function CappedSettingsRows({
   children
 }: {
   capped: boolean
+  showFullLastRow: boolean
   label: string
   rowsRef?: React.Ref<HTMLDivElement>
   inset: boolean
@@ -226,7 +232,7 @@ function CappedSettingsRows({
   // Why: Tab reaches rows below the cap through their controls; read-only rows have none, so the
   // scroller itself takes focus for the arrow and page keys.
   const [scrollerFocusable, setScrollerFocusable] = useState(false)
-  // Why: the cap is halfway down the sixth row, measured, not a row-height constant: Settings
+  // Why: measure the sixth row instead of assuming a fixed height: Settings
   // density, a wrapped narrow row or an install line all change row heights. The height is
   // written straight to style, no re-render.
   // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- track() re-observes rows on the one ResizeObserver; cleanup disconnects it and both mutation observers.
@@ -259,7 +265,9 @@ function CappedSettingsRows({
     const fit = (): void => {
       const next = watched[SETTINGS_GROUP_SCROLL_ROW_LIMIT]
       const box = next?.getBoundingClientRect()
-      const height = box ? box.top + box.height / 2 - rows.getBoundingClientRect().top : 0
+      const height = box
+        ? box.top + box.height * (showFullLastRow ? 1 : 0.5) - rows.getBoundingClientRect().top
+        : 0
       scroller.style.maxHeight = height > 0 ? `${height}px` : ''
     }
     const readFocusable = (): void =>
@@ -270,7 +278,7 @@ function CappedSettingsRows({
       readFocusable()
       return
     }
-    // Why: only the first six rows set the cap (where the sixth starts, plus half its height), so
+    // Why: only the first six rows set the cap, so
     // the one resize observer watches exactly those; the rows block alone would miss a row above
     // the boundary growing while one below shrinks. A child-list observer re-targets it when rows
     // are added, removed or replaced.
@@ -306,7 +314,7 @@ function CappedSettingsRows({
       controls.disconnect()
       resize.disconnect()
     }
-  }, [capped, inset])
+  }, [capped, inset, showFullLastRow])
   return (
     // Why: the scroller bleeds to the card edges so the bar sits in the card's right inset. The
     // container gives 100cqi = the scroller's full width while 100% = its width minus a classic

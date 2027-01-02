@@ -6,7 +6,7 @@ const SIDEBAR_BOTS_MIN_STORED_HEIGHT = 48
 export const SIDEBAR_THREADS_MIN_HEIGHT = 136
 const SIDEBAR_BOTS_MAX_STORED_HEIGHT = 4000
 
-/** A saved Bots section cap in px, or null for the default content-sized 40% cap. */
+/** A saved Bots section height in px, or null for the default content-sized 40% cap. */
 export function normalizeSidebarBotsHeight(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
     return null

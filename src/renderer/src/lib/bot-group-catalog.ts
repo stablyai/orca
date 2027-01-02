@@ -1,5 +1,6 @@
 import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
@@ -50,6 +51,18 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
+/** The last thread shown here, unless it is the one in front, from where a pick goes to the room. */
+function threadToRestore(state: AppState, group: BotGroup): ReturnType<typeof lastShownThread> {
+  const last = lastShownThread(state, group)
+  return last?.tab === selectFrontTab(state) ? null : last
+}
+
+/** The room `openBotGroup` would show, as Cmd+K names it; null where another window decides. */
+export function roomOpenedByGroup(group: BotGroup): string | null {
+  const thread = threadToRestore(useAppStore.getState(), group)
+  return isBotHomeOnlyHere(group) ? paletteChatId(group.hostId, thread?.threadId ?? group.id) : null
+}
+
 /**
  * Restores the group's last local thread when returning, or opens the requested room. With no thread
  * asked for, a window elsewhere holding the home picks the room it last showed.
@@ -59,8 +72,7 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   cancelPendingChatOpen()
   const state = useAppStore.getState()
   // Activation can change the remembered tab, so resolve the destination before opening the home.
-  const last = threadId === undefined ? lastShownThread(state, group) : null
-  const front = last?.tab === selectFrontTab(state) ? null : last
+  const front = threadId === undefined ? threadToRestore(state, group) : null
   const roomId = threadId ?? front?.threadId ?? group.id
   const current = front
     ? () => {
@@ -94,7 +106,7 @@ export async function startBotGroupThread(
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+    const { group: saved, threadId } = await callBotGroupRpc(
       group,
       'bots.groups.newThread',
       openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
@@ -157,8 +169,8 @@ async function openRoom(
   const picks = request.picks ?? watchTabPicks()
   // Read before the first await: the routed open's mark lasts only for its synchronous part.
   const fromOwnerRouting = isFromOwnerRouting()
-  // A caller with its own `current` already watches for a newer navigation.
-  const intent = current ? null : watchChatOpenIntent()
+  // On return, `current` checks only the remembered tab, so we still need to watch navigation.
+  const intent = picked && current ? null : watchChatOpenIntent()
   const superseded = () =>
     current?.() === false || intent?.moved() === true || signal?.aborted === true
   try {

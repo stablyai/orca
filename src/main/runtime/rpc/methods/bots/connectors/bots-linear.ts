@@ -7,23 +7,79 @@ import {
   BotLinearMembers,
   BotLinearWorkspace
 } from '#shared/rpc-contract/bots-connector-setup-params'
-import { clearWorkspaceLogin } from '../../../../../linear/accounts/linear-login-store'
+import { botLinearWorkspaces } from '#shared/bot-types'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { readLinearSignIn } from '../../../../../linear/accounts/linear-sign-in'
+import { linearWorksAs } from '../../../../../bots/connectors/bot-linear-works-as'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { disconnectLinearLogin } from '../../../../../linear/accounts/linear-login-store'
 import { defineMethod } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
+
+/** Whose name each bot works under; nothing while the account isn't on for it. */
+async function worksAsOf(
+  runtime: OrcaRuntimeService,
+  linked: ConnectorLinearState['workspaces']
+): Promise<Pick<ConnectorLinearState, 'worksAs'>> {
+  const { bots } = runtime.parts
+  if (!bots.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)) {
+    return {}
+  }
+  const signIns = new Map(
+    await Promise.all(
+      linked.map(
+        async ({ workspaceId, userName }) =>
+          [
+            workspaceId,
+            // One that can't be read is left unsaid for an own bot; the linked workspaces still show.
+            { signIn: await readLinearSignIn(workspaceId).catch(() => undefined), userName }
+          ] as const
+      )
+    )
+  )
+  return {
+    worksAs: bots.records.list().flatMap((bot) =>
+      botLinearWorkspaces(bot).flatMap(({ workspaceId }) => {
+        const there = signIns.get(workspaceId)
+        const onTeam = bots.records.shareRoles.onTeam(bot.id)
+        const signIn = onTeam ? null : there?.signIn
+        return there && signIn !== undefined
+          ? [{ botId: bot.id, workspaceId, as: linearWorksAs(signIn, there.userName, onTeam) }]
+          : []
+      })
+    )
+  }
+}
 
 export const BOT_LINEAR_METHODS = [
   defineMethod({
     name: 'bots.linear.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
-    handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
-      viewedAnswer(
-        await withHostCloudClient(context, (client) => client.linearState()),
-        botShareScopedView(context)?.['bots.linear.state']
+    handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> => {
+      const shared = botShareScopedView(context)?.['bots.linear.state']
+      return viewedAnswer(
+        await withHostCloudClient(context, async (client) => {
+          const state = await client.linearState()
+          // Whose sign-in it is stays with the owner.
+          return state.ok && !shared
+            ? {
+                ...state,
+                value: {
+                  ...state.value,
+                  ...(await worksAsOf(context.runtime, state.value.workspaces))
+                }
+              }
+            : state
+        }),
+        shared
       )
+    }
   }),
   defineMethod({
     name: 'bots.linear.unlink',
@@ -36,7 +92,7 @@ export const BOT_LINEAR_METHODS = [
         const unlinked = await client.unlinkLinear(workspaceId)
         // The login came with the link; it goes with it.
         if (unlinked.ok) {
-          await clearWorkspaceLogin(workspaceId)
+          await disconnectLinearLogin(workspaceId)
         }
         return unlinked
       })

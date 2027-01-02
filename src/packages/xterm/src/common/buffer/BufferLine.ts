@@ -9,7 +9,8 @@ import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
 import { stringFromCodePoint } from '../input/TextDecoder';
 import { isFastPathOn } from '../fast/FastPath';
-import { compactIndices, compactPalette, fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, recordStyle, sameStyleEnd } from '../fast/LineCells';
+import { fillCells, isWideRun, lastUsedCell, movePlainCells, packedText, packUniform, sameStyleEnd } from '../fast/LineCells';
+import { compactIndices, compactPalette, recordStyle } from './CompactStyles';
 
 // Buffer memory layout:
 //
@@ -116,32 +117,12 @@ function compactText(codes: number[]): string {
   return text;
 }
 
-// Compact rows share immutable style data. Editing unpacks into private storage.
-const splitIndices: (Uint8Array | undefined)[] = [];
-const splitPalettes: (Uint32Array | undefined)[] = [];
-
-function getSplitIndices(cols: number, split: number): Uint8Array {
-  const slot = (cols + 31 * split) & 255;
-  const cached = splitIndices[slot];
-  // Each entry contains one run of zeros followed by one run of ones.
-  if (cached && cached.length === cols && cached[split - 1] === 0 && cached[split] === 1) {
-    return cached;
+function cellText(data: Uint32Array, cols: number): string {
+  const codes = new Array<number>(cols);
+  for (let i = 0; i < cols; i++) {
+    codes[i] = data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
   }
-  const indices = new Uint8Array(cols).fill(1, split);
-  splitIndices[slot] = indices;
-  return indices;
-}
-
-function getSplitPalette(): Uint32Array {
-  const slot = ($compactPalette[0] ^ $compactPalette[2]) & 63;
-  const cached = splitPalettes[slot];
-  if (cached && cached[0] === $compactPalette[0] && cached[1] === $compactPalette[1] &&
-      cached[2] === $compactPalette[2] && cached[3] === $compactPalette[3]) {
-    return cached;
-  }
-  const palette = $compactPalette.slice(0, 4);
-  splitPalettes[slot] = palette;
-  return palette;
+  return compactText(codes);
 }
 
 
@@ -267,7 +248,7 @@ export class BufferLine implements IBufferLine {
       let needsU16 = false;
       let paletteCount = 0;
       let lastPalIdx = -1;
-      let split = 0; // Zero for uniform, positive for one transition, negative for more.
+      let runStart = 0;
       let lastFg = 0;
       let lastBg = 0;
       for (let i = canPack ? 0 : usedCols; i < usedCols; i++) {
@@ -286,6 +267,10 @@ export class BufferLine implements IBufferLine {
         }
         const fg = this._data[idx + Cell.FG];
         if (lastPalIdx < 0 || fg !== lastFg || bg !== lastBg) {
+          if (i > 0) {
+            recordStyle(runStart, i, lastPalIdx);
+          }
+          runStart = i;
           let found = -1;
           for (let p = 0; p < paletteCount; p++) {
             const pi = p * 2;
@@ -303,70 +288,27 @@ export class BufferLine implements IBufferLine {
             $compactPalette[found * 2] = fg;
             $compactPalette[found * 2 + 1] = bg;
           }
-          split = split === 0 ? i : -1;
           lastPalIdx = found;
           lastFg = fg;
           lastBg = bg;
         }
         if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
-          const end = i === 0 && firstRunEnd ? firstRunEnd : sameStyleEnd(this._data, i | 0, usedCols | 0);
-          recordStyle(i, end, lastPalIdx);
-          i = end - 1;
+          i = (i === 0 && firstRunEnd ? firstRunEnd : sameStyleEnd(this._data, i | 0, usedCols | 0)) - 1;
           needsU16 = needsU16 || isWideRun();
         }
       }
       const charsBytes = needsU16 ? usedCols * 2 : usedCols;
       const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
       if (canPack && (charsBytes + attrBytes) * 2 <= this._data.byteLength) {
-        const text = __HEADLESS_FAST_PATH__ ? packedText(this._data, usedCols, needsU16) : null;
-        const singleSplit = split > 0 && usedCols <= 256;
-        if (__HEADLESS_FAST_PATH__ && text !== null) {
-          this._compactChars = text;
-          this._compactAttrIdx = paletteCount > 1 ? compactIndices(usedCols) : null;
-          this._compactPalette = paletteCount > 1 ? compactPalette($compactPalette, paletteCount) : null;
-          this._compactFg = paletteCount > 1 ? 0 : $compactPalette[0];
-          this._compactBg = paletteCount > 1 ? 0 : $compactPalette[1];
-        } else if (paletteCount === 1 || singleSplit) {
-          const chars = new Array<number>(usedCols);
-          for (let i = 0; i < usedCols; i++) {
-            chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
-          }
-          this._compactChars = compactText(chars);
-          this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
-          this._compactPalette = singleSplit ? getSplitPalette() : null;
-          this._compactFg = singleSplit ? 0 : $compactPalette[0];
-          this._compactBg = singleSplit ? 0 : $compactPalette[1];
-        } else {
-          const chars = new Array<number>(usedCols);
-          const attrIdx = new Uint8Array(usedCols);
-          const palette = $compactPalette.slice(0, paletteCount * 2);
-          let curPal = 0;
-          let curFg = palette[0];
-          let curBg = palette[1];
-          for (let i = 0; i < usedCols; i++) {
-            const idx = i * Constants.CELL_INDICIES;
-            chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
-            const fg = this._data[idx + Cell.FG];
-            const bg = this._data[idx + Cell.BG];
-            if (fg !== curFg || bg !== curBg) {
-              for (let p = 0; p < paletteCount; p++) {
-                const pi = p * 2;
-                if (palette[pi] === fg && palette[pi + 1] === bg) {
-                  curPal = p;
-                  curFg = fg;
-                  curBg = bg;
-                  break;
-                }
-              }
-            }
-            attrIdx[i] = curPal;
-          }
-          this._compactChars = compactText(chars);
-          this._compactAttrIdx = attrIdx;
-          this._compactPalette = palette;
-          this._compactFg = 0;
-          this._compactBg = 0;
+        const hasStyles = paletteCount > 1;
+        if (hasStyles) {
+          recordStyle(runStart, usedCols, lastPalIdx);
         }
+        this._compactChars = (__HEADLESS_FAST_PATH__ ? packedText(this._data, usedCols, needsU16) : null) ?? cellText(this._data, usedCols);
+        this._compactAttrIdx = hasStyles ? compactIndices(usedCols) : null;
+        this._compactPalette = hasStyles ? compactPalette($compactPalette, paletteCount) : null;
+        this._compactFg = hasStyles ? 0 : $compactPalette[0];
+        this._compactBg = hasStyles ? 0 : $compactPalette[1];
         this._data = EMPTY_LINE_DATA;
         this._combined = undefined;
         this._extendedAttrs = undefined;
@@ -877,7 +819,7 @@ export class BufferLine implements IBufferLine {
         data.set(this._data);
         this._data = data;
       }
-      for (let i = this.length; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {
         this.setCell(i, fillCellData);
       }
     } else if (this._compactChars !== null) {
@@ -1071,6 +1013,26 @@ export class BufferLine implements IBufferLine {
       }
     }
     return 0;
+  }
+
+  // Orca: dim prompt glyphs still determine the first style, but don't count as typed text.
+  public getUndimmedText(end: number): { text: string; firstVisibleColumn: number } {
+    let text = '';
+    let firstVisibleColumn = -1;
+    const limit = Math.min(end, this.length);
+    for (let x = 0; x < limit; x++) {
+      if (this.getWidth(x) === 0) {
+        continue;
+      }
+      const chars = this.getString(x) || ' ';
+      if (firstVisibleColumn === -1 && chars !== ' ' && chars.trim()) {
+        firstVisibleColumn = x;
+      }
+      if (!(this.getBg(x) & BgFlags.DIM)) {
+        text += chars;
+      }
+    }
+    return { text, firstVisibleColumn };
   }
 
   // Orca: each code unit of a serialization run must reproduce one cell with the first cell's style.

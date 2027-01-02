@@ -1,12 +1,14 @@
 // Listing reserves nothing; actions reserve offers and settle them as completed or failed.
 
+import { continueAfterClaudeUpdate } from './structured-agent-session-claude-update'
+import { isUsageLimitChatOpen } from './structured-agent-session-usage-limit-disposition'
 import { randomUUID } from 'node:crypto'
 import { createRestartResumeProgress } from './structured-agent-session-restart-resume-progress'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalFromReference
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   createNewerOrcaChats,
   createStructuredAgentSessionRestartCandidateReaders
@@ -27,10 +29,12 @@ import { createRestartVerdictTracker } from './structured-agent-session-restart-
 import type { StructuredAgentSessionRestartResume } from './structured-agent-session-restart-resume-contract'
 import {
   continuationDeps,
+  RestartContinuationSupersededError,
   startStructuredAgentSessionContinuation,
   type StructuredAgentSessionContinuationHost,
   type StructuredAgentSessionContinuationOutcome
 } from './structured-agent-session-restart-continuation'
+import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import { restartContinuationId } from './structured-agent-session-restart-continuation-envelope'
 import { createInterruptedContinuation } from './structured-agent-session-interrupted-continuation'
 import {
@@ -60,6 +64,8 @@ export function createStructuredAgentSessionRestartResume(
     | 'agents'
     | 'journalDatabase'
     | 'ephemeralSession'
+    | 'chatPaused'
+    | 'resolveWorkspacePath'
   >,
   sessions: ReadonlyMap<string, LiveSession>,
   surfaces: StructuredAgentSessionRestartResumeSurfaces
@@ -165,13 +171,21 @@ export function createStructuredAgentSessionRestartResume(
     const requested = new Set(sessionIds ?? markers.map((marker) => marker.sessionId))
     const derived = await derive(markers, 'may-be-held')
     retireSuperseded(derived.superseded)
-    const eligible = restartRowsFor(derived.candidates, audience).filter(
+    const resumable = restartRowsFor(derived.candidates, audience).filter(
       (candidate) =>
         requested.has(candidate.sessionId) &&
         candidate.recordedAt >= recordedSince &&
         // Look around and Tidy-up are background runs, not interrupted user requests.
-        (!automatic || !deps.ephemeralSession?.(candidate.sessionId))
+        (!automatic ||
+          !(deps.ephemeralSession?.(candidate.sessionId) || deps.chatPaused?.(candidate.sessionId)))
     )
+    // An app start is no user action: a chat in a stopped distro keeps its offer for a click.
+    const asleep = automatic
+      ? await Promise.all(
+          resumable.map(({ sessionId }) => readBackgroundStartHold(deps, sessionId, 'restart'))
+        )
+      : []
+    const eligible = resumable.filter((_, index) => !asleep[index])
     progress.skipExcluded(sessionIds ?? [], eligible)
     if (eligible.length === 0) {
       return null
@@ -327,6 +341,30 @@ export function createStructuredAgentSessionRestartResume(
     onDismissed: dismissals.onDismissed,
     continueAfterRestart,
     onAgentStarted: withdrawal.onAgentStarted,
+    continueAfterClaudeUpdate: (id, update, retry) => {
+      // No finish event tells of an update made outside Orca, which only a retry verifies.
+      const verified = update.then((result) => {
+        if (result.ok) {
+          deps.adapter.noteCliUpdated?.(id)
+        }
+        return result
+      })
+      void verified.catch(() => {})
+      return continueAfterClaudeUpdate(
+        continuationHost,
+        id,
+        () =>
+          isUsageLimitChatOpen(deps.store, id) &&
+          deps.store.getRecord(id)?.provider === 'claude' &&
+          !surfaces.childWorkOpen(id),
+        verified,
+        retry
+      ).catch((error) => {
+        if (!(error instanceof RestartContinuationSupersededError)) {
+          deps.logger.warn('Claude update resume failed', { sessionId: id, scope: 'claude-update' })
+        }
+      })
+    },
     continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)
   }
 }

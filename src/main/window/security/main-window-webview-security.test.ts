@@ -88,7 +88,11 @@ class FakeWebContents extends EventEmitter {
   readonly id = nextWebContentsId++
   readonly session: Electron.Session
   readonly debugger = Object.assign(new EventEmitter(), { isAttached: () => false })
-  readonly navigationHistory = { canGoBack: () => false, canGoForward: () => false }
+  readonly navigationHistory = {
+    canGoBack: () => false,
+    canGoForward: () => false,
+    getActiveIndex: () => 0
+  }
   readonly mainFrame: {
     frameTreeNodeId: number
     url: string

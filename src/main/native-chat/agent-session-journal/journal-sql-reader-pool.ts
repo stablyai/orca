@@ -9,8 +9,8 @@ import type { JournalForkPreparationInput } from './forks/journal-fork-preparati
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import type { JournalOutlineCache } from './outline/journal-domain-outline'
+} from '#shared/concurrency/abort-signal-reason'
+import type { JournalOutlineCache } from './outline/journal-outline-checkpoint'
 import type {
   JournalLegacyChatComparison,
   JournalSqlReaderOperation
@@ -20,13 +20,14 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
+import type { ReceivedChat } from './forks/chat-move-file-check'
 import type { JournalSqlDatabaseRead } from './chat-reads/journal-sql-database-read'
 import type { JournalSqlPointRead } from './journal-sql-point-read'
 import {
   requestJournalSqlPoint,
   type BackfillPromptEligibility
 } from './chat-reads/journal-sql-point-request'
-import type { AgentSessionHistoryResult } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionHistoryResult } from '#shared/agent-session/agent-session-wire'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
@@ -55,13 +56,18 @@ export class JournalSqlReaderPool {
   private readonly retiring = new Set<Promise<void>>()
   private readonly idleShrink = new JournalSqlReaderIdleShrink(this.slots, (index, fullyIdle) => {
     const slot = this.slots[index]!
-    const held = fullyIdle ? !this.line.isEmpty : slot === this.conversionSlot
+    const held = fullyIdle
+      ? !this.line.isEmpty
+      : slot === this.conversionSlot ||
+        // The newer reader still opening can't serve reads yet.
+        (slot.outdated && this.slots.every((other) => other === slot || other.opening))
     if (this.closed || slot.pendingCount > 0 || slot.opening || slot === this.forkSlot || held) {
       return
     }
     this.retireSlot(slot)
   })
   private closed = false
+  private triedNewerHost = false
   private closing?: Promise<void>
   private conversionSlot?: ReaderSlot
   private sourceLease?: AbortController
@@ -172,7 +178,11 @@ export class JournalSqlReaderPool {
   /** Conversions and the proof open the original, so they wait out a retirement's lease. */
   private async runConversion<T>(run: (slot: ReaderSlot) => Promise<T>): Promise<T> {
     await this.releaseSourceLease()
-    if (!this.conversionSlot || this.conversionSlot.failed) {
+    if (
+      !this.conversionSlot ||
+      this.conversionSlot.failed ||
+      this.conversionSlot.exportingTranscript
+    ) {
       this.assertPoolReadable()
       this.conversionSlot = this.line.pinSlot()
     }
@@ -218,6 +228,13 @@ export class JournalSqlReaderPool {
     if (this.sourceLease) {
       this.sourceLease.abort()
       await this.sourceRelease?.promise
+    }
+  }
+
+  async checkReceivedChat(chat: ReceivedChat): Promise<void> {
+    const response = await this.dispatch({ kind: 'chat-file-check', chat })
+    if (response.type !== 'chat-file-checked') {
+      throw new Error('journal reader did not check the chat')
     }
   }
 
@@ -285,6 +302,41 @@ export class JournalSqlReaderPool {
     }
   }
 
+  /** Outdated readers keep serving until one on the newer host is ready, so no read waits for it. */
+  private replaceOutdatedReaders(): void {
+    const outdated = this.slots.filter((slot) => slot.outdated)
+    const idle = outdated.filter(
+      (slot) =>
+        slot.pendingCount === 0 &&
+        !slot.opening &&
+        slot !== this.forkSlot &&
+        slot !== this.conversionSlot
+    )
+    const newer = this.slots.find((slot) => !slot.outdated)
+    if (newer) {
+      if (newer.opening || newer.failed || outdated.length === 0) {
+        return
+      }
+      if (newer.hosted) {
+        idle.forEach((slot) => this.retireSlot(slot))
+      } else if (newer.pendingCount === 0 && newer !== this.forkSlot) {
+        // Its host never started, so it runs in main; the outdated readers are better.
+        this.retireSlot(newer)
+      }
+      return
+    }
+    if (idle.length === 0 || this.triedNewerHost) {
+      return
+    }
+    this.triedNewerHost = true
+    // May be one over the limit until it is ready; closing a reader first would make reads wait.
+    try {
+      this.createSlot()
+    } catch {
+      // The outdated readers still work; they close when idle as usual.
+    }
+  }
+
   private createSlot(): ReaderSlot {
     const slot: ReaderSlot = new ReaderSlot(
       this.filename,
@@ -299,6 +351,7 @@ export class JournalSqlReaderPool {
             this.line.onSlotFailed(failure.error, failure.wasOpening)
           } else {
             this.line.serve()
+            this.replaceOutdatedReaders()
           }
         }
       }

@@ -10,7 +10,8 @@ import {
   BOT_ITEM_NO_FILTER,
   isBotItemFilterOn,
   type BotItemFilter,
-  type BotItemGroups
+  type BotItemGroups,
+  type BotItemReadMarks
 } from '../../../../../../shared/bots/bot-item-groups'
 import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
@@ -36,6 +37,7 @@ export function BotItemsSection({
   list,
   listKey,
   seenEventId,
+  readMarks,
   filter,
   onFilter,
   now,
@@ -55,6 +57,7 @@ export function BotItemsSection({
   listKey: string
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
+  readMarks: BotItemReadMarks
   filter: BotItemFilter
   onFilter: (filter: BotItemFilter) => void
   now: number
@@ -180,6 +183,7 @@ export function BotItemsSection({
         groups={groups}
         listKey={listKey}
         seenEventId={seenEventId ?? ''}
+        readMarks={readMarks}
         closedTotal={list.closedTotal}
         onMoreClosed={list.loadMoreClosed}
         staleDays={staleDays}

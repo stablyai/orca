@@ -1,4 +1,4 @@
-import { isUSKeyboardText } from '../../../shared/emulator/emulator-keyboard-frame'
+import { isUSKeyboardText } from '#shared/emulator/emulator-keyboard-frame'
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { sensitiveStreamLost } from '../sensitive-text-input'
@@ -12,7 +12,7 @@ import { sendScrcpyGesture, sendScrcpyTap } from './scrcpy-control-input'
 import { sendScrcpyKey, sendScrcpyText } from './scrcpy-input-queue'
 import type { ScrcpyControlTarget } from './scrcpy-stream-session'
 
-export type AndroidDeviceInputDeps = {
+type AndroidDeviceInputDeps = {
   runner: AndroidCommandRunner
   sdk: () => AndroidSdkPaths
   resolveSerial: (deviceId: string) => Promise<string>

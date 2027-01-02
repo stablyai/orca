@@ -180,6 +180,82 @@ function isValidLeaseRecord(record) {
   )
 }
 
+/** Retries deleting a lease whose release could not delete it. True if `filePath` is such a lease. */
+function retryReleasedUnlink(filePath, { releasedPendingUnlinkPaths, onReleasedPathUnlinked }) {
+  if (!releasedPendingUnlinkPaths.has(filePath)) {
+    return false
+  }
+  if (tryUnlinkSync(filePath)) {
+    releasedPendingUnlinkPaths.delete(filePath)
+    onReleasedPathUnlinked(filePath)
+  }
+  return true
+}
+
+/** Leases of earlier scans that still hold memory, for when the directory cannot be listed. */
+function leasesStillHeld(lastKnownLeases, released) {
+  const held = []
+  for (const [name, lease] of lastKnownLeases) {
+    if (retryReleasedUnlink(lease.filePath, released) || !isLeaseRecordAlive(lease)) {
+      lastKnownLeases.delete(name)
+      continue
+    }
+    try {
+      statSync(lease.filePath)
+      held.push(lease)
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        lastKnownLeases.delete(name)
+      } else {
+        held.push(lease)
+      }
+    }
+  }
+  return held
+}
+
+/** Whether nobody holds the lease any more. An owner whose PID may be reused must look stale in two
+ *  scans `staleMs` apart, without a heartbeat between them. */
+function isLeaseAbandoned(name, record, mtimeMs, { nowMs, staleMs, staleSuspectedSince }) {
+  const parentAlive = isProcessAlive(record.pid)
+  const childAlive = isTrackedChildAlive(record)
+  const childIdentityVerified =
+    childAlive &&
+    typeof record.childStartTicks === 'string' &&
+    readProcessStartTicks(record.childPid) === record.childStartTicks
+  if (!parentAlive && !childAlive) {
+    return true
+  }
+  const unseenMs = nowMs - Math.max(record.startedAtMs, mtimeMs)
+  const recycledPidCeilingMs = Math.max(staleMs * 30, MIN_RECYCLED_PID_CEILING_MS)
+  const unverifiedOrphanCeilingMs = Math.max(
+    recycledPidCeilingMs * 4,
+    MIN_UNVERIFIED_ORPHAN_CHILD_CEILING_MS
+  )
+  // Surviving verified compiler children cannot heartbeat after wrapper SIGKILL; bound unverified/wrapper-only PIDs against PID reuse.
+  const overWrapperCeiling = parentAlive && !childAlive && unseenMs > recycledPidCeilingMs
+  const overUnverifiedOrphanCeiling =
+    !parentAlive && childAlive && !childIdentityVerified && unseenMs > unverifiedOrphanCeilingMs
+  if (!overWrapperCeiling && !overUnverifiedOrphanCeiling) {
+    staleSuspectedSince.delete(name)
+    return false
+  }
+  const suspected = staleSuspectedSince.get(name)
+  if (!suspected || suspected.observedMtimeMs !== mtimeMs) {
+    staleSuspectedSince.set(name, { seenAtMs: nowMs, observedMtimeMs: mtimeMs })
+    return false
+  }
+  return nowMs - suspected.seenAtMs >= staleMs
+}
+
+function deleteMissing(map, presentNames) {
+  for (const name of map.keys()) {
+    if (!presentNames.has(name)) {
+      map.delete(name)
+    }
+  }
+}
+
 export function scanLeaseDir(
   leaseDir,
   nowMs,
@@ -191,6 +267,7 @@ export function scanLeaseDir(
     staleSuspectedSince = new Map()
   }
 ) {
+  const released = { releasedPendingUnlinkPaths, onReleasedPathUnlinked }
   let entries
   try {
     entries = readdirSync(leaseDir)
@@ -200,55 +277,22 @@ export function scanLeaseDir(
       staleSuspectedSince.clear()
       return { leases: [], waiters: [], indeterminate: false }
     }
-    // Preserve still-live observed reservations across transient directory enumeration failures.
-    const retained = []
-    for (const [cachedName, cached] of lastKnownLeases) {
-      if (releasedPendingUnlinkPaths.has(cached.filePath)) {
-        if (tryUnlinkSync(cached.filePath)) {
-          releasedPendingUnlinkPaths.delete(cached.filePath)
-          onReleasedPathUnlinked(cached.filePath)
-        }
-        lastKnownLeases.delete(cachedName)
-        continue
-      }
-      if (!isLeaseRecordAlive(cached)) {
-        lastKnownLeases.delete(cachedName)
-        continue
-      }
-      try {
-        statSync(cached.filePath)
-        retained.push(cached)
-      } catch (statError) {
-        if (statError?.code === 'ENOENT') {
-          lastKnownLeases.delete(cachedName)
-        } else {
-          retained.push(cached)
-        }
-      }
-    }
-    return { leases: retained, waiters: [], indeterminate: true }
+    return { leases: leasesStillHeld(lastKnownLeases, released), waiters: [], indeterminate: true }
   }
   const presentNames = new Set(entries)
-  for (const cachedName of lastKnownLeases.keys()) {
-    if (!presentNames.has(cachedName)) {
-      lastKnownLeases.delete(cachedName)
-    }
-  }
-  for (const suspectedName of staleSuspectedSince.keys()) {
-    if (!presentNames.has(suspectedName)) {
-      staleSuspectedSince.delete(suspectedName)
-    }
-  }
+  deleteMissing(lastKnownLeases, presentNames)
+  deleteMissing(staleSuspectedSince, presentNames)
   const leases = []
   const waiters = []
   let indeterminate = false
-  const recycledPidCeilingMs = Math.max(staleMs * 30, MIN_RECYCLED_PID_CEILING_MS)
-  const unverifiedOrphanCeilingMs = Math.max(
-    recycledPidCeilingMs * 4,
-    MIN_UNVERIFIED_ORPHAN_CHILD_CEILING_MS
-  )
 
-  const retainKnownLeaseIfAlive = (name) => {
+  const forget = (name) => {
+    lastKnownLeases.delete(name)
+    staleSuspectedSince.delete(name)
+  }
+  // Never delete a lease or waiter that cannot be read now; a lease seen earlier keeps its memory.
+  const keepUnreadable = (name) => {
+    indeterminate = true
     const cached = lastKnownLeases.get(name)
     if (!cached) {
       return
@@ -262,11 +306,7 @@ export function scanLeaseDir(
 
   for (const name of entries) {
     const filePath = join(leaseDir, name)
-    if (releasedPendingUnlinkPaths.has(filePath)) {
-      if (tryUnlinkSync(filePath)) {
-        releasedPendingUnlinkPaths.delete(filePath)
-        onReleasedPathUnlinked(filePath)
-      }
+    if (retryReleasedUnlink(filePath, released)) {
       continue
     }
     if (TMP_NAME_RE.test(name)) {
@@ -283,34 +323,16 @@ export function scanLeaseDir(
     if (!isLease && !WAITER_NAME_RE.test(name)) {
       continue
     }
-    let fileStat
-    try {
-      fileStat = statSync(filePath)
-    } catch (error) {
-      if (error?.code !== 'ENOENT') {
-        indeterminate = true
-        if (isLease) {
-          retainKnownLeaseIfAlive(name)
-        }
-      } else {
-        lastKnownLeases.delete(name)
-        staleSuspectedSince.delete(name)
-      }
-      continue
-    }
+    let mtimeMs
     let raw
     try {
+      mtimeMs = statSync(filePath).mtimeMs
       raw = readFileSync(filePath, 'utf8')
     } catch (error) {
-      if (error?.code !== 'ENOENT') {
-        // Never delete an unreadable active lease/waiter on EBUSY/EPERM/EACCES; preserve known reservation.
-        indeterminate = true
-        if (isLease) {
-          retainKnownLeaseIfAlive(name)
-        }
+      if (error?.code === 'ENOENT') {
+        forget(name)
       } else {
-        lastKnownLeases.delete(name)
-        staleSuspectedSince.delete(name)
+        keepUnreadable(name)
       }
       continue
     }
@@ -318,15 +340,11 @@ export function scanLeaseDir(
     try {
       record = JSON.parse(raw)
     } catch {
-      if (nowMs - fileStat.mtimeMs > staleMs) {
+      if (nowMs - mtimeMs > staleMs) {
         tryUnlinkSync(filePath)
-        lastKnownLeases.delete(name)
-        staleSuspectedSince.delete(name)
+        forget(name)
       } else {
-        indeterminate = true
-        if (isLease) {
-          retainKnownLeaseIfAlive(name)
-        }
+        keepUnreadable(name)
       }
       continue
     }
@@ -334,51 +352,23 @@ export function scanLeaseDir(
       // Ignore files that do not match our schema instead of deleting foreign records.
       continue
     }
-    const lastSeenMs = Math.max(record.startedAtMs, fileStat.mtimeMs)
+    const entry = { name, filePath, ...record }
     if (isLease) {
-      const parentAlive = isProcessAlive(record.pid)
-      const childAlive = isTrackedChildAlive(record)
-      const childIdentityVerified =
-        childAlive &&
-        typeof record.childStartTicks === 'string' &&
-        readProcessStartTicks(record.childPid) === record.childStartTicks
-      if (!parentAlive && !childAlive) {
+      if (isLeaseAbandoned(name, record, mtimeMs, { nowMs, staleMs, staleSuspectedSince })) {
         tryUnlinkSync(filePath)
-        lastKnownLeases.delete(name)
-        staleSuspectedSince.delete(name)
+        forget(name)
         continue
       }
-      // Surviving verified compiler children cannot heartbeat after wrapper SIGKILL; bound unverified/wrapper-only PIDs against PID reuse.
-      const overWrapperCeiling =
-        parentAlive && !childAlive && nowMs - lastSeenMs > recycledPidCeilingMs
-      const overUnverifiedOrphanCeiling =
-        !parentAlive &&
-        childAlive &&
-        !childIdentityVerified &&
-        nowMs - lastSeenMs > unverifiedOrphanCeilingMs
-      if (overWrapperCeiling || overUnverifiedOrphanCeiling) {
-        const suspected = staleSuspectedSince.get(name)
-        if (!suspected || suspected.observedMtimeMs !== fileStat.mtimeMs) {
-          staleSuspectedSince.set(name, { seenAtMs: nowMs, observedMtimeMs: fileStat.mtimeMs })
-        } else if (nowMs - suspected.seenAtMs >= staleMs) {
-          tryUnlinkSync(filePath)
-          lastKnownLeases.delete(name)
-          staleSuspectedSince.delete(name)
-          continue
-        }
-      } else {
-        staleSuspectedSince.delete(name)
-      }
-      const entry = { name, filePath, ...record }
       lastKnownLeases.set(name, entry)
       leases.push(entry)
-      continue
-    }
-    if (nowMs - lastSeenMs > staleMs || !isProcessAlive(record.pid)) {
+    } else if (
+      nowMs - Math.max(record.startedAtMs, mtimeMs) > staleMs ||
+      !isProcessAlive(record.pid)
+    ) {
       tryUnlinkSync(filePath)
-      continue
+    } else {
+      waiters.push(entry)
     }
-    waiters.push({ name, filePath, ...record })
   }
   return { leases, waiters, indeterminate }
 }

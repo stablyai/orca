@@ -1,3 +1,4 @@
+import { captureRpcDispatchScope } from './remote-runtime-dispatch-observation'
 import { throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { SharedControlRawRequest } from '../control/remote-runtime-shared-control-types'
 import { RemoteRuntimeClientError, stripRequestSentData } from '../remote-runtime-client-error'
@@ -6,7 +7,7 @@ import * as staged from '../rpc/runtime-rpc-staged-reply'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from './runtime-rpc-staged-reply-read'
 
-export type StagedReplyOutcome =
+type StagedReplyOutcome =
   | 'ok'
   | 'expired'
   | 'malformed'
@@ -14,6 +15,12 @@ export type StagedReplyOutcome =
   | 'disconnected'
   | 'aborted'
   | 'capacity'
+
+export type StagedReplyMethodPolicy = {
+  onOutcome?: (outcome: StagedReplyOutcome) => void
+  /** A longer reply answers `reply_too_large` without reading its parts. */
+  maxLength?: number
+}
 
 const CODE_OUTCOME: Record<string, StagedReplyOutcome> = {
   not_found: 'expired',
@@ -53,7 +60,7 @@ export async function readStagedReplyWithBudget<TResult>(
     p: staged.RuntimeRpcReadStagedReplyParams,
     ms: number
   ) => Promise<RuntimeRpcResponse<staged.RuntimeRpcStagedReplyPart>>,
-  onOutcome?: (outcome: StagedReplyOutcome) => void
+  { onOutcome, maxLength }: StagedReplyMethodPolicy = {}
 ): Promise<RuntimeRpcResponse<TResult>> {
   if (!response.ok && response.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE) {
     onOutcome?.('capacity')
@@ -78,8 +85,9 @@ export async function readStagedReplyWithBudget<TResult>(
         }
         return reply
       },
-      { code }
+      { code, maxLength }
     )
+    throwIfSignalAborted(signal)
     const capacity = !joined.ok && joined.error.code === staged.RUNTIME_RPC_REPLY_TOO_LARGE_CODE
     onOutcome?.(
       partCode !== null ? (CODE_OUTCOME[partCode] ?? 'disconnected') : capacity ? 'capacity' : 'ok'
@@ -117,7 +125,7 @@ export async function sendSharedControlRequestInParts<TResult>(
   refusal: StagedReplyRefusal,
   rawRequest: SharedControlRawRequest,
   captureSocketGuard: () => () => void,
-  onOutcome: ((outcome: StagedReplyOutcome) => void) | undefined,
+  policy: StagedReplyMethodPolicy,
   ...[method, params, timeoutMs, envelope, signal, send]: Parameters<SharedControlRawRequest>
 ): Promise<RuntimeRpcResponse<TResult>> {
   if (refusedOnThisSocket(refusal)) {
@@ -161,6 +169,7 @@ export async function sendSharedControlRequestInParts<TResult>(
       message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {
     refusal.assertSameSocket = assertSameSocket
+    captureRpcDispatchScope()?.reset()
     throwIfSignalAborted(signal)
     const ms = remainingBudgetMs(deadline)
     return rawRequest<TResult>(method, params, ms, envelope, signal, {
@@ -191,6 +200,6 @@ export async function sendSharedControlRequestInParts<TResult>(
         signal,
         partSend(ms)
       ),
-    onOutcome
+    policy
   )
 }

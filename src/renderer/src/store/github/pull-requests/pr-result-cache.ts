@@ -2,13 +2,13 @@ import type { PRCheckContract } from '@/lib/source-control/checks/pr-check-obser
 import {
   acceptPRCheckObservation,
   completePRCheckOwnerScope
-} from '../../../../../shared/github/checks/complete-pr-check-owner'
+} from '#shared/github/checks/complete-pr-check-owner'
 import { applyCachedChecksStatus } from '../checks/pr-check-status-cache'
 import type { LinkedReviewClearScope } from './linked-review-clear'
 import type { AppState } from '../../types'
-import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { RuntimeFocusSettings } from '#shared/github/cache/github-cache-key'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
@@ -49,7 +49,7 @@ type GitHubPRResultCacheArgs = {
   requestStartedEntry?: AppState['hostedReviewCache'][string]
 }
 
-export function applyPRCacheResult(
+function applyPRCacheResult(
   cache: AppState['prCache'],
   cacheKey: string,
   pr: PRInfo | null,
@@ -159,13 +159,68 @@ export function setGitHubPRResultCaches(
   }
 }
 
-export function applyGitHubPRResultToCaches(
-  args: GitHubPRResultCacheArgs & {
-    prCache: AppState['prCache']
-    hostedReviewCache: AppState['hostedReviewCache']
-    state: AppState
+type ApplyGitHubPRResultArgs = GitHubPRResultCacheArgs & {
+  prCache: AppState['prCache']
+  hostedReviewCache: AppState['hostedReviewCache']
+  state: AppState
+}
+
+/** The PR with the checks its contract accepts, and whether the supplied checks count as proven. */
+function acceptObservedPR(
+  args: ApplyGitHubPRResultArgs,
+  pr: PRInfo,
+  checkContract: PRCheckContract,
+  currentPR: PRInfo | null | undefined
+): { pr: PRInfo; suppliedChecksTrusted: boolean } {
+  const publication = checkContract.publicationContext()
+  const scope = `${publication.scope}:${args.prCacheKey}`
+  const complete = publication.complete || completePRCheckOwnerScope(currentPR ?? {}) === scope
+  const trusted = publication.trusted && args.checksProof !== false
+  const accepted = acceptPRCheckObservation(pr, currentPR, {
+    ...publication,
+    scope,
+    complete,
+    trusted
+  })!
+  return {
+    pr:
+      complete || !args.overlayChecks
+        ? accepted
+        : applyCachedChecksStatus(
+            args.state,
+            { cacheKey: args.prCacheKey, ...args },
+            accepted,
+            args.fetchedAt,
+            getRepoExecutionHostId(args)
+          ),
+    suppliedChecksTrusted:
+      !complete || (trusted && Boolean(pr.headSha) && Boolean(pr.checksSummary))
   }
-): {
+}
+
+/** The coordinator delivers each outcome twice; skip duplicates only while both caches name the same PR. */
+function isResultAlreadyCached(
+  pr: PRInfo | null,
+  fetchedAt: number,
+  current: AppState['prCache'][string] | undefined,
+  hostedReviewEntry: AppState['hostedReviewCache'][string] | undefined
+): boolean {
+  const prNumber = pr?.number ?? null
+  const hosted = hostedReviewEntry?.data
+  return (
+    completePRCheckOwnerScope(current?.data ?? {}) === completePRCheckOwnerScope(pr ?? {}) &&
+    current?.fetchedAt === fetchedAt &&
+    (current.data?.number ?? null) === prNumber &&
+    current.data?.url === pr?.url &&
+    current.data?.checksStatus === pr?.checksStatus &&
+    JSON.stringify(current.data?.checksSummary) === JSON.stringify(pr?.checksSummary) &&
+    JSON.stringify(hosted?.checksSummary) === JSON.stringify(pr?.checksSummary) &&
+    hosted?.url === pr?.url &&
+    (hosted?.provider === 'github' ? hosted.number : null) === prNumber
+  )
+}
+
+export function applyGitHubPRResultToCaches(args: ApplyGitHubPRResultArgs): {
   prCache: AppState['prCache']
   hostedReviewCache: AppState['hostedReviewCache']
 } {
@@ -186,49 +241,12 @@ export function applyGitHubPRResultToCaches(
       return { prCache: args.prCache, hostedReviewCache: args.hostedReviewCache }
     }
     if (args.pr) {
-      const publication = args.checkContract.publicationContext()
-      const scope = `${publication.scope}:${args.prCacheKey}`
-      const complete =
-        publication.complete || completePRCheckOwnerScope(current?.data ?? {}) === scope
-      const trusted = publication.trusted && args.checksProof !== false
-      suppliedChecksTrusted =
-        !complete || (trusted && Boolean(args.pr.headSha) && Boolean(args.pr.checksSummary))
-      const accepted = acceptPRCheckObservation(args.pr, current?.data, {
-        ...publication,
-        scope,
-        complete,
-        trusted
-      })!
-      args = {
-        ...args,
-        pr:
-          complete || !args.overlayChecks
-            ? accepted
-            : applyCachedChecksStatus(
-                args.state,
-                { cacheKey: args.prCacheKey, ...args },
-                accepted,
-                args.fetchedAt,
-                getRepoExecutionHostId(args)
-              )
-      }
+      const observed = acceptObservedPR(args, args.pr, args.checkContract, current?.data)
+      suppliedChecksTrusted = observed.suppliedChecksTrusted
+      args = { ...args, pr: observed.pr }
     }
   }
-  const prNumber = args.pr?.number ?? null
-  // The coordinator delivers each outcome twice; skip duplicates only while both caches name the same PR.
-  if (
-    completePRCheckOwnerScope(current?.data ?? {}) === completePRCheckOwnerScope(args.pr ?? {}) &&
-    current?.fetchedAt === args.fetchedAt &&
-    (current.data?.number ?? null) === prNumber &&
-    current.data?.url === args.pr?.url &&
-    current.data?.checksStatus === args.pr?.checksStatus &&
-    JSON.stringify(current.data?.checksSummary) === JSON.stringify(args.pr?.checksSummary) &&
-    JSON.stringify(hostedReviewEntry?.data?.checksSummary) ===
-      JSON.stringify(args.pr?.checksSummary) &&
-    hostedReviewEntry?.data?.url === args.pr?.url &&
-    (hostedReviewEntry?.data?.provider === 'github' ? hostedReviewEntry.data.number : null) ===
-      prNumber
-  ) {
+  if (isResultAlreadyCached(args.pr, args.fetchedAt, current, hostedReviewEntry)) {
     return { prCache: args.prCache, hostedReviewCache: args.hostedReviewCache }
   }
   const preserveExistingPRForFallbackMiss = shouldPreserveExistingPRForFallbackMiss({

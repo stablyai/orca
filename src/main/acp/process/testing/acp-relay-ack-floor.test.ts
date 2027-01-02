@@ -1,7 +1,8 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
+import { attachContinuation } from '../../../provider-relay/relayed-provider-continuation'
 import { RelayedProviderOutput } from '../../../provider-relay/relayed-provider-output'
-import { AcpRelayTurns } from '../acp-relay-turns'
+import { AcpRelayTurns, acpRelayFloors } from '../acp-relay-turns'
 
 const update = (sessionUpdate: string, rest: Record<string, unknown> = {}): string =>
   JSON.stringify({
@@ -112,4 +113,34 @@ describe('ACP relay ack floor', () => {
     await output.flush()
     expect(acks).toEqual([2])
   })
+})
+
+it.each(['cancelled', 'aborted'])('ends a cut relay replay when its child is %s', (status) => {
+  const { continuation } = acpRelayFloors(true)
+  const replay = attachContinuation(continuation, 'relay', 1, {
+    replayThroughSeq: 2,
+    pending: [],
+    maxClientRequestId: null,
+    initializeResultSent: true,
+    stderrTail: '',
+    exit: null,
+    cutKeys: ['["child","m"]'],
+    openWork: { subagent: [['child']] }
+  })
+  const child = (fields: Record<string, unknown>) =>
+    JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'opencode/session/child_update',
+      params: { rootSessionId: 's', childSessionId: 'child', ...fields }
+    })
+  const update = {
+    sessionUpdate: 'agent_message_chunk',
+    messageId: 'm',
+    content: { type: 'text', text: 'tail' }
+  }
+  replay?.lines(2, child({ type: 'update', update }), undefined)
+  continuation.agentTurnEnded()
+  expect(replay?.done).toBe(false)
+  replay?.lines(3, child({ type: 'status', status }), undefined)
+  expect(replay?.done).toBe(true)
 })

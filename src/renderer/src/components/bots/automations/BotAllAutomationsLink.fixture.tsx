@@ -10,10 +10,10 @@ import {
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeAutomation, makeAutomationListRow } from '../../automations/automations-page-fixtures'
 import {
   AutomationListFilterMenu,
@@ -131,11 +131,7 @@ function AutomationsListHarness({ pageRows }: { pageRows: typeof PAGE_ROWS }): R
     botHost: listFilter.bot ? automationListBotHost(listFilter.bot.hostId, null) : null,
     rows: pageRows,
     externalAutomationEntries: [],
-    repoMap: NO_REPOS,
-    selectedRowKey: null,
-    selectedExternalKey: null,
-    selectAutomationRow: () => {},
-    selectExternalKey: () => {}
+    repoMap: NO_REPOS
   })
   const emptyStateInput = {
     resolution: ALL_HOSTS_READY,

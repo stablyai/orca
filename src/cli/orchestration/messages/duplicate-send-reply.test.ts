@@ -42,3 +42,39 @@ it.each([
     expect(process.exitCode).toBeUndefined()
   }
 )
+
+it('refuses a whitespace-only --subject without sending and still sends real text', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  const call = vi.fn(async () => ({ result: { message: { id: 'msg_1' } } }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with these flags only uses call.
+  const client = { call } as unknown as RuntimeClient
+  const baseFlags = [
+    ['from', 'term_worker'],
+    ['to', 'dispatch:d1'],
+    ['body', 'do X']
+  ] as const
+
+  await expect(
+    ORCHESTRATION_HANDLERS['orchestration send']({
+      flags: new Map([...baseFlags, ['subject', '   ']]),
+      client,
+      cwd: '/tmp',
+      json: true
+    })
+  ).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: 'Missing required --subject'
+  })
+  expect(call).not.toHaveBeenCalled()
+
+  await ORCHESTRATION_HANDLERS['orchestration send']({
+    flags: new Map([...baseFlags, ['subject', '  do X  ']]),
+    client,
+    cwd: '/tmp',
+    json: true
+  })
+  expect(call).toHaveBeenCalledWith(
+    'orchestration.send',
+    expect.objectContaining({ subject: '  do X  ' })
+  )
+})

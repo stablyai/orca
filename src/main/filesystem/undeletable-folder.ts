@@ -3,7 +3,7 @@ import { access } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { lstat, readdirWithFileTypes } from './asar-transparent-fs'
+import { lstat, opendir } from './asar-transparent-fs'
 import { describeRemovalFailure } from './host-tree-removal-failure'
 
 const FOLDER_CHECK_BATCH = 32
@@ -51,18 +51,24 @@ async function canDeleteEntries(folder: string, names: readonly string[]): Promi
 
 /** Subfolders to check next, or null when the entries of `folder` cannot be deleted. */
 async function readDeletableFolder(folder: string): Promise<string[] | null> {
-  let entries
+  const names: string[] = []
+  const subfolders: string[] = []
   try {
-    entries = await readdirWithFileTypes(folder)
+    // Streamed: listing a folder with 200,000 entries at once blocks the main thread for over 16 ms.
+    for await (const entry of await opendir(folder, { bufferSize: 256 })) {
+      names.push(entry.name)
+      if (entry.isDirectory()) {
+        subfolders.push(join(folder, entry.name))
+      }
+    }
   } catch (error) {
     return getErrorCode(error) === 'EACCES' ? null : []
   }
-  const names = entries.map((entry) => entry.name)
   // An empty folder needs write access to its parent only.
   if (names.length > 0 && !(await canDeleteEntries(folder, names))) {
     return null
   }
-  return entries.filter((entry) => entry.isDirectory()).map((entry) => join(folder, entry.name))
+  return subfolders
 }
 
 function permissionError(path: string, syscall: 'rmdir' | 'scandir'): unknown {

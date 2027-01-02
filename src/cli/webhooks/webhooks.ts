@@ -8,7 +8,6 @@ import type { Automation } from '#shared/automations/automation-definition'
 import { hookIdOfRule, type WebhookFilters } from '#shared/connector-webhook-contract'
 import type {
   WebhookCallRow,
-  WebhookCallText,
   WebhookCheckResult,
   WebhookSummary
 } from '#shared/rpc-contract/webhooks-params'
@@ -19,7 +18,7 @@ import { formatAutomationShow, printAutomationResult } from '../automations/auto
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getEventTriggersFlag } from '../automations/automation-event-triggers-cli'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 
 /** What --json shows of a hook: no URL, which alone is half a credential; the owner copies the
  *  whole URL from the automation's card in Orca. */
@@ -100,6 +99,7 @@ export function printSavedAutomation(
   saved: RuntimeRpcSuccess<{ automation: Automation }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
+  botPaused: boolean,
   before?: Automation
 ): void {
   const rule = automationWebhookTrigger(saved.result.automation)
@@ -109,15 +109,17 @@ export function printSavedAutomation(
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
   const note = made ? webhookNote(saved.result.automation) : null
+  // A save's reply does not say that the bot is paused.
+  const pausedBotAutomationIds = botPaused ? [saved.result.automation.id] : undefined
   printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow(value), ...(note ? [note] : [])].join('\n')
+    [formatAutomationShow({ ...value, pausedBotAutomationIds }), ...(note ? [note] : [])].join('\n')
   )
 }
 
 export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
   'webhooks list': async ({ flags, client, json }) => {
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
-    const result = await client.call<{ hooks: WebhookSummary[] }>('webhooks.list', {
+    const result = await client.call('webhooks.list', {
       botId: bot.id
     })
     if (json) {
@@ -133,7 +135,7 @@ export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'webhooks show': async ({ flags, client, json }) => {
-    const result = await client.call<WebhookSummary>('webhooks.card', {
+    const result = await client.call('webhooks.card', {
       hookId: getRequiredStringFlag(flags, 'hook')
     })
     if (json) {
@@ -146,7 +148,7 @@ export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
     const hookId = getRequiredStringFlag(flags, 'hook')
     const callId = getPresentNonBlankStringFlag(flags, 'call')
     if (callId) {
-      const result = await client.call<WebhookCallText>('webhooks.call', { hookId, callId })
+      const result = await client.call('webhooks.call', { hookId, callId })
       printResult(result, json, ({ text, ignored }) =>
         ignored
           ? text
@@ -157,7 +159,7 @@ export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
       )
       return
     }
-    const result = await client.call<{ calls: WebhookCallRow[] }>('webhooks.calls', {
+    const result = await client.call('webhooks.calls', {
       hookId
     })
     printResult(result, json, ({ calls }) =>
@@ -166,7 +168,7 @@ export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
   },
   'webhooks check': async ({ flags, client, json }) => {
     const filters = filtersFlag(flags)
-    const result = await client.call<WebhookCheckResult>('webhooks.check', {
+    const result = await client.call('webhooks.check', {
       hookId: getRequiredStringFlag(flags, 'hook'),
       ...(filters ? { filters } : {})
     })

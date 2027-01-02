@@ -70,13 +70,18 @@ try {
   report.rendering = await verifyRendering(app, page, outputDir)
   console.log(`Rendering checks passed: ${JSON.stringify(report.rendering)}`)
   if (!values['verify-only']) {
+    // The checks above listened for animationiteration; Chromium keeps dispatching it to a page that ever did.
+    await page.reload()
+    await page.waitForFunction(() => Boolean(window.spinnerBenchmark))
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Performance.enable')
     // Redraw gate: running rings may draw at their own step rate, never on the main thread or while scrolled away.
     const FRAME_SCENARIOS = {
       idle: { count: 0 },
-      visible: { count },
-      'scrolled away': { count, offset: 5000 },
+      'ring visible': { count },
+      'ring scrolled away': { count, offset: 5000 },
+      'braille visible': { count, braille: true },
+      'braille scrolled away': { count, offset: 5000, braille: true },
       'baseline visible': { count, baseline: true }
     }
     for (const [name, options] of Object.entries(FRAME_SCENARIOS)) {
@@ -96,35 +101,47 @@ try {
       frames['baseline visible'].windowRedrawsPerSecond >= 8,
       'a visible 12-step ring drew under 8 window redraws/s; the measurement is broken (a hidden window draws no frames on some hosts, e.g. Windows)'
     )
-    // 12 steps/s plus slack for a stray frame.
-    expect(
-      frames.visible.windowRedrawsPerSecond <= frames.idle.windowRedrawsPerSecond + 14,
-      'visible rings redraw the window faster than their 12 steps/s'
-    )
-    expect(
-      frames.visible.mainFramesPerSecond <= frames.idle.mainFramesPerSecond + 2,
-      'visible rings run main-thread frames; they must stay on the compositor'
-    )
-    for (const metric of ['windowRedrawsPerSecond', 'mainFramesPerSecond']) {
+    for (const loader of ['ring', 'braille']) {
+      const visible = frames[`${loader} visible`]
+      const away = frames[`${loader} scrolled away`]
       expect(
-        frames['scrolled away'][metric] <= frames.idle[metric] + 1,
-        `scrolled-away rings still cost ${metric} over idle`
+        visible.windowRedrawsPerSecond >= 8,
+        `the visible ${loader} drew under 8 window redraws/s; it is not animating`
       )
+      // 12 steps/s plus slack for a stray frame.
+      expect(
+        visible.windowRedrawsPerSecond <= frames.idle.windowRedrawsPerSecond + 14,
+        `the visible ${loader} redraws the window faster than its 12 steps/s`
+      )
+      expect(
+        visible.mainFramesPerSecond <= frames.idle.mainFramesPerSecond + 2,
+        `the visible ${loader} runs main-thread frames; it must stay on the compositor`
+      )
+      expect(
+        visible.iterationEvents === 0,
+        `the visible ${loader} dispatched ${visible.iterationEvents} animationiteration events; each round wakes the page`
+      )
+      for (const metric of ['windowRedrawsPerSecond', 'mainFramesPerSecond']) {
+        expect(
+          away[metric] <= frames.idle[metric] + 1,
+          `the scrolled-away ${loader} still costs ${metric} over idle`
+        )
+      }
     }
     for (const total of [0, ...new Set([1, count])]) {
       for (const offset of total === 0 ? [0] : [0, 5000]) {
         // Interleave A/B/B/A to reduce temperature and background-load bias.
-        for (const baseline of total === 0 ? [true] : [true, false, false, true]) {
+        for (const braille of total === 0 ? [false] : [false, true, true, false]) {
           await page.evaluate((options) => window.spinnerBenchmark.render(options), {
             count: total,
             offset,
-            baseline
+            braille
           })
           await pause(1000)
           const sample = {
             count: total,
             offset,
-            baseline,
+            loader: braille ? 'braille' : 'ring',
             ...(await sampleCpu(app, cdp, sampleMs))
           }
           report.samples.push(sample)

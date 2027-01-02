@@ -5,10 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../src/shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type * as HostQueryPersistence from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -16,7 +13,7 @@ import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { useMobileTasksProviderLoadActions } from './use-mobile-tasks-provider-load-actions'
 import { useTaskStreams, type TaskStreamsModel } from './use-task-streams'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 vi.mock('react-native', () => ({}))
 vi.mock('../../query/host-query-persistence', async (importOriginal) => {
@@ -203,6 +200,7 @@ function createForYouHarness(options: {
       setItems,
       setJiraConnection: noop,
       setLinearConnected: noop,
+      setLinearNeedsReconnect: noop,
       setLinearTeams: noop,
       setLinearWorkspaces: noop,
       setSelectedLinearTeamIds: noop,

@@ -197,7 +197,7 @@ async function readLocalGitEvidence(
     )
   if (worktree.prunable === true && !isFolderRepo(repo)) {
     const missing = await read(
-      () => isMissingPrunableWorktreeRegistration(worktree, localGitOptions),
+      () => isMissingPrunableWorktreeRegistration(worktree, repo.path, localGitOptions),
       'Timed out checking missing worktree path.'
     )
     if (!missing) {
@@ -279,7 +279,7 @@ async function readRefGitEvidence(
   }
   // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
   const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
-    worktree,
+    effectiveWorktree,
     repo,
     repoRefs,
     missingCheckout,

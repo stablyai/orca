@@ -46,6 +46,8 @@ type RemovalFlag =
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
   | 'requireMissingCheckout'
+  | 'keepCompanionChanges'
+  | 'keepUncommittedChanges'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
@@ -263,28 +265,42 @@ export function queueWorkspaceDelete<T>(
     Pick<RemoveManagedWorktreeOptions, 'deleteBranch'> & {
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
       replyBeforeCallerStop?: boolean
+      approvedArchiveHash?: string
+      shownCheckoutId?: string | null
+      worktreeInstanceId?: string
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
     target: RuntimeWorktreeRemovalTarget,
     removal: Record<RemovalFlag, boolean> &
-      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch'>
+      Pick<
+        RemoveManagedWorktreeOptions,
+        'hostId' | 'deleteBranch' | 'approvedArchiveHash' | 'shownCheckoutId'
+      >
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
     ...(requested.deleteBranch !== undefined ? { deleteBranch: requested.deleteBranch } : {}),
+    approvedArchiveHash: requested.approvedArchiveHash,
+    shownCheckoutId: requested.shownCheckoutId,
     force: requested.force === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
-    requireMissingCheckout: requested.requireMissingCheckout === true
+    requireMissingCheckout: requested.requireMissingCheckout === true,
+    keepCompanionChanges: requested.keepCompanionChanges === true,
+    keepUncommittedChanges: requested.keepUncommittedChanges === true
   }
+  const plan = requested.approvedNestedWorktrees
+  // A nested delete checks its reviewed plan instead of the shown id.
+  const keyed = plan ? { ...removal, shownCheckoutId: undefined } : removal
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.
+    // Nor may a delete meant for another workspace at this path.
     // A caller-first delete owns its own early-reply callback and must never coalesce with another.
     key: requested.replyBeforeCallerStop
       ? null
-      : `${getRuntimeWorktreeRemovalOptionsKey(removal)}${requested.approvedNestedWorktrees ? `:nested:${JSON.stringify(requested.approvedNestedWorktrees)}` : ''}`,
+      : `${getRuntimeWorktreeRemovalOptionsKey(keyed)}${plan ? `:nested:${JSON.stringify(plan)}` : ''}${requested.worktreeInstanceId ? `:instance:${requested.worktreeInstanceId}` : ''}`,
     force: removal.allowUnverifiedPtyStop,
     label: getExplicitWorktreeIdSelector(selector) ?? selector
   }

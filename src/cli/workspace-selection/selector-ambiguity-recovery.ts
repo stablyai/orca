@@ -1,6 +1,6 @@
 // The runtime omits the typed selector from ambiguity errors; only the CLI can supply it.
 
-export type SelectorAmbiguityRecovery = {
+type SelectorAmbiguityRecovery = {
   ambiguousSelectors: { flag: string; selector: string }[]
   nextSteps: readonly string[]
 }

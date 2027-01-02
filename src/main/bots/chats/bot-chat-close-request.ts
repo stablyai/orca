@@ -1,13 +1,19 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
-// its own: its agent stops, its history stays and `orca bot chats open` brings it back.
+// its own: its agent stops, its history stays and `orca bot chats open` brings it back. One that
+// answers a conversation in another app only loses its tab, as the tab's own close does.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import type { BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  captureStructuredSessionSurface,
+  closeStructuredAgentSessionChild,
+  retireCapturedStructuredSessionSurface
+} from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   canonicalOrcaSessionId,
@@ -23,6 +29,7 @@ import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { isThreadLinkedChat, sideChatOwesNothingSync } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 import { sideChatBoundAutomations } from '../runs/bot-side-chat-handover'
+import { savedSessionId } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
@@ -46,7 +53,7 @@ export async function closeBotChatOnRequest(
     resolved?.kind !== 'here' ||
     !isOrcaSessionId(resolved.sessionId) ||
     !botOfHomeWorkspace([bot], resolved.record.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, resolved.record)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, resolved.record)
   ) {
     return { chatId, title: null, status: 'refused', reason: `${bot.name} has no such chat here.` }
   }
@@ -68,7 +75,7 @@ export async function closeBotChatOnRequest(
 
   /** Why it must stay open, from facts that can be read again right before its agent stops. */
   const keptOpenBecause = (): string | null => {
-    const liveBot = runtime.bots.list().find((entry) => entry.id === bot.id)
+    const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
     if (!liveBot) {
       return CHANGED
     }
@@ -86,28 +93,40 @@ export async function closeBotChatOnRequest(
     if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
       return 'It belongs to a group chat.'
     }
-    const { starter, tab } = chatPersonOf(runtime, runtime.bots.list(), sessionId)
+    const { starter, tab } = chatPersonOf(runtime, runtime.parts.bots.records.list(), sessionId)
     if (starter !== 'owner' || tab !== 'owner') {
       return "It is a teammate's chat."
     }
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (isThreadLinkedChat(runtime, chatIds)) {
-      return 'It answers a conversation in another app, such as Slack.'
-    }
-    if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
+    if (
+      sideChatBoundAutomations(runtime.parts.commands.automations.list(), bot.id, matchIds).length >
+      0
+    ) {
       return 'An automation runs in it.'
     }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
+    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds, 'unfinished')) {
+      return 'It has running workers, an unfinished task, unread mail or an unanswered request.'
     }
     const status = host.readStatusSummary(sessionId)
-    if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
+    if (
+      status?.status === 'attention' ||
+      status?.awaitsAnswer ||
+      status?.usageLimitContinue ||
+      status?.usageLimitSwitch
+    ) {
       return WORKING
     }
     return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
   }
+
+  const tabPinned = (): boolean =>
+    (
+      runtime.parts.host.requireStore().getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[
+        resolved.record.location.workspaceId
+      ] ?? []
+    ).some((tab) => tab.isPinned && savedSessionId(tab) === sessionId)
 
   if (
     askingChatId &&
@@ -124,19 +143,35 @@ export async function closeBotChatOnRequest(
   if (reason) {
     return refused(reason)
   }
-  const itemsRev = runtime.botItems?.itemWrites?.value
+  const itemsRev = runtime.parts.bots.botItems?.itemWrites?.value
   try {
-    const items = await runtime.botItems?.existingStore?.()
+    const items = await runtime.parts.bots.botItems?.existingStore?.()
     if (items && (await items.openInChats(bot.id, chatIds, 1)).total > 0) {
       return refused('It has open items.')
     }
   } catch {
     return refused('Orca could not read its items. Try again.')
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    // While it switches accounts no turn runs, but Orca continues the cut one.
+    (await host.usageLimitContinue.readCleanupUsageLimitWait(sessionId).catch(() => 'waiting')) ===
+      'waiting'
+  ) {
     return refused(WORKING)
   }
-  const late: { reason: string | null } = { reason: UNKNOWN }
+  const threadLinked = isThreadLinkedChat(runtime, chatIds)
+  if (threadLinked) {
+    if (place(sessionId) === 'background') {
+      return { chatId, title, status: 'already-closed' }
+    }
+    // Hiding the tab drops the offer to continue work a restart cut.
+    const cut = await host.deps.recoveryCapsule?.holds(sessionId).catch(() => null)
+    if (cut || cut === null) {
+      return refused(cut ? 'It has work to continue after a restart.' : UNKNOWN)
+    }
+  }
+  const late: { reason: string | null; tabClosed?: Promise<unknown> } = { reason: UNKNOWN }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     evictedBy: 'bot-chat-close-requested',
@@ -149,12 +184,35 @@ export async function closeBotChatOnRequest(
           ? work.state === 'busy'
             ? WORKING
             : UNKNOWN
-          : !same || runtime.botItems?.itemWrites?.value !== itemsRev
+          : !same ||
+              runtime.parts.bots.botItems?.itemWrites?.value !== itemsRev ||
+              isThreadLinkedChat(runtime, chatIds) !== threadLinked
             ? CHANGED
-            : keptOpenBecause()
+            : threadLinked && tabPinned()
+              ? 'Its tab is pinned. Unpin it in Orca first.'
+              : keptOpenBecause()
+      if (threadLinked && late.reason === null) {
+        // Closed fully, it takes no mail, so its next message could not hear back from workers.
+        // Queued here, before a message that comes in can start work.
+        const surface = captureStructuredSessionSurface(host, sessionId, runtime)
+        late.tabClosed = retireCapturedStructuredSessionSurface(
+          host,
+          sessionId,
+          surface,
+          runtime,
+          true
+        )
+        return false
+      }
       return late.reason === null
     }
   })
+  if (late.tabClosed) {
+    await late.tabClosed
+    return place(sessionId) === 'background'
+      ? { chatId, title, status: 'tab-closed' }
+      : refused(CHANGED)
+  }
   if (outcome.stopped && place(sessionId) === 'closed') {
     return { chatId, title, status: 'closed' }
   }

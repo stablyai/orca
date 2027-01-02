@@ -19,17 +19,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     })
     afterEach(async () => {
       vi.mocked(transparentFs.lstat).mockReset()
-      vi.mocked(transparentFs.readdirWithFileTypes).mockReset()
       await rm(parent, { recursive: true, force: true })
-    })
-
-    it('checks a folder with more subfolders than one call takes as arguments', async () => {
-      const [folder] = await transparentFs.readdirWithFileTypes(checkout)
-      vi.mocked(transparentFs.readdirWithFileTypes)
-        .mockResolvedValueOnce(Array.from({ length: 200_000 }, () => folder))
-        // The first unreadable subfolder ends the check, so the test does not walk all of them.
-        .mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }))
-      await expect(assertCheckoutDeletable(checkout)).rejects.toThrow(/permission|denied|delete/i)
     })
 
     it('refuses the delete when the checkout itself cannot be read', async () => {

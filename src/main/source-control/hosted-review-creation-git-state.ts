@@ -26,7 +26,11 @@ import {
   parsePorcelainV1Records,
   type PorcelainV1Record
 } from '../git/source-control/status/porcelain-v1-records'
-import { resolveDefaultBaseRefViaExec } from '#shared/git/refs/git-default-base-ref'
+import { listUntrackedDirectoryFiles } from '../git/source-control/status/status-untracked-directories'
+import {
+  readRecordedDefaultBaseRefViaExec,
+  readUnrecordedDefaultBranchViaExec
+} from '#shared/git/refs/git-default-base-ref'
 import { readCachedRemoteVerbose } from '../git/remotes/remote-verbose-cache'
 import { isUnmappedRemoteBranch } from '../git/remotes/unmapped-remote-branch'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
@@ -167,8 +171,17 @@ export async function getDefaultBaseRef(
       return null
     }
   }
-  const refName = await resolveDefaultBaseRefViaExec(run)
-  return refName ? { refName, localBranchName: normalizeHostedReviewBaseRef(refName) } : null
+  try {
+    const recorded = await readRecordedDefaultBaseRefViaExec(run)
+    const refName = recorded ?? (await readUnrecordedDefaultBranchViaExec(run))
+    const localBranchName = refName ? normalizeHostedReviewBaseRef(refName) : ''
+    // A guess that names the reviewed branch itself is no base for it.
+    return refName && (recorded || localBranchName !== stripRefPrefix(options.branch))
+      ? { refName, localBranchName }
+      : null
+  } catch {
+    return null
+  }
 }
 
 async function savedReviewBase(
@@ -391,13 +404,48 @@ async function anyRecordIsUserDirt(
   }
   const candidates = links.paths.filter((path) => {
     const safe = getSafeRelativePath(path)
-    return safe.safe && untracked.has(safe.rel)
+    if (!safe.safe) {
+      return false
+    }
+    // Only a collapsed directory row (including its trailing slash) can hide a nested link.
+    const { rel } = safe
+    for (let i = rel.indexOf('/'); i !== -1; i = rel.indexOf('/', i + 1)) {
+      if (untracked.has(rel.slice(0, i + 1))) {
+        return true
+      }
+    }
+    return untracked.has(rel)
   })
+  if (!candidates.length) {
+    return true
+  }
+  const gitOptions = getHostedReviewLocalGitOptions(options)
   const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, candidates, {
-    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro,
+    wslDistro: gitOptions.wslDistro,
     removalRepo: { path: links.repoPath }
   }).catch(() => [])
-  return records.some((record) => !isAtOrInsideLink(record.path, sharedLinks))
+  const directories: string[] = []
+  for (const { path } of records) {
+    if (isAtOrInsideLink(path, sharedLinks)) {
+      continue
+    }
+    if (!path.endsWith('/') || !sharedLinks.some((link) => link.startsWith(path))) {
+      return true
+    }
+    directories.push(path)
+  }
+  if (!directories.length) {
+    return false
+  }
+  // Exclude verified junctions before asking Git for the first untracked sibling.
+  const files = await listUntrackedDirectoryFiles(
+    worktreePath,
+    directories,
+    1,
+    gitOptions,
+    sharedLinks
+  ).catch(() => null)
+  return !files || directories.some((dir) => files.get(dir)?.length !== 0)
 }
 
 export async function getHostedReviewUpstreamStatus(

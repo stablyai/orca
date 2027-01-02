@@ -4,7 +4,7 @@ import { splitWorktreeId } from '#shared/worktree/id'
 
 const MAX_RECOVERY_GENERATIONS = 512
 
-export type SshRelayRecoveryHost = {
+type SshRelayRecoveryHost = {
   getRepos(): readonly Repo[]
   listSessionWorktreeIds(): readonly string[]
   hydrateRuntimeOwnedTabs(worktreeId: string): void

@@ -95,12 +95,10 @@ export function normalizeCompatibleLifecycleEvent(
   return normalizeAgentStatusPayload({
     state: stateName,
     agentType: source,
-    prompt: resolvePrompt(
-      state,
-      paneKey,
-      source === 'codebuddy' && eventName === 'Notification' ? '' : promptText,
-      { resetOnNewTurn }
-    ),
+    // Why: Notification.message is status text, not the user prompt.
+    prompt: resolvePrompt(state, paneKey, eventName === 'Notification' ? '' : promptText, {
+      resetOnNewTurn
+    }),
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,

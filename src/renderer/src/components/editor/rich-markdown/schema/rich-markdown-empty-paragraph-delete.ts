@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react'
 import { Fragment, type Node as PmNode, type Schema } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
+import { joinListsAt, LIST_NODE_NAMES } from '../lists/rich-markdown-ordered-task-list'
 
 const BLOCKED_CONTAINER_TYPES = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader'])
 const PARAGRAPH_JOIN_NEIGHBOR_TYPES = new Set(['paragraph', 'heading'])
@@ -177,7 +178,16 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       }
       // Delete only the blank block to avoid Backspace join converting preceding soft newlines to hardBreaks.
       const tr = editor.state.tr.delete(currentStart, currentEnd)
-      setSelectionNear(tr, currentStart - 1)
+      joinListsAt(tr, currentStart)
+      // After a list, "near" would be the next block. A selected rule or formula would be typed over.
+      const listEnd = LIST_NODE_NAMES.has(before.type.name)
+        ? Selection.findFrom(tr.doc.resolve(currentStart - 1), -1)
+        : null
+      if (listEnd instanceof TextSelection) {
+        tr.setSelection(listEnd)
+      } else {
+        setSelectionNear(tr, currentStart - 1)
+      }
       editor.view.dispatch(tr)
       return true
     }
@@ -212,6 +222,7 @@ export function deleteAdjacentEmptyParagraph(editor: Editor, direction: 'backwar
       return false
     }
     const tr = editor.state.tr.delete(currentStart, currentEnd)
+    joinListsAt(tr, currentStart)
     setSelectionNear(tr, currentStart)
     editor.view.dispatch(tr)
     return true

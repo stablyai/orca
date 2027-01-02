@@ -1,12 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   formatToolInput,
   truncateToolDetail
-} from '../../../shared/native-chat/tools/native-chat-tool-summary'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
+import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
@@ -25,7 +26,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   isAgentJournalPromptIntent,
   type AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
@@ -39,7 +40,11 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
-  const { toolCall, options } = request
+  const { options, toolCall: sent } = request
+  const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
+  // OpenCode's title is the command; its arguments say it too, and where it runs.
+  const isTitle = typeof command === 'string' && command.trim() === sent.title?.trim()
+  const toolCall = isTitle ? { ...sent, title: undefined, name: sent.name ?? 'shell' } : sent
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
   const announced = untitled ? call?.() : undefined
@@ -145,6 +150,13 @@ function permissionReason({ title, rawInput, content }: ToolCallUpdate): string 
 }
 
 function toolInputDetail(input: unknown): string | null {
+  if (isPlainRecord(input) && typeof input.command === 'string') {
+    // Whole and first: only the other arguments are cut, and the detail stays readable JSON.
+    const { command, ...others } = input
+    const rest = truncateToolDetail(JSON.stringify(others))
+    const shown = rest.endsWith('}') ? others : { otherArguments: rest }
+    return formatToolInput({ command: boundJournalPromptText(command), ...shown })
+  }
   const detail = truncateToolDetail(formatToolInput(input))
   return detail === '' || detail === '{}' || detail === '[]' ? null : detail
 }

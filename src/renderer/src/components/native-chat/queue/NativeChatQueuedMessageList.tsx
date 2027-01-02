@@ -1,6 +1,9 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import {
@@ -33,6 +36,7 @@ export function NativeChatQueuedMessageList({
   agentName,
   statedFailures,
   steerHeld = false,
+  botPaused = false,
   hideSwitchBadge = false,
   retrySwitches,
   focusComposer,
@@ -45,6 +49,7 @@ export function NativeChatQueuedMessageList({
   statedFailures?: readonly AgentSessionFailureFact[]
   /** The chat reads Stopping: no card steers into the turn a Stop is ending. */
   steerHeld?: boolean
+  botPaused?: boolean
   /** Hide the "Switches to <agent>" badge before any turn has started. */
   hideSwitchBadge?: boolean
   /** Whether the agent picked for the next turn is another one; undefined with no pick. */
@@ -55,6 +60,8 @@ export function NativeChatQueuedMessageList({
   editAttachTo?: QueuedEditAttachTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const blocked = useContext(QueuedMessagesBlockedReason) !== null
   const regionRef = useRef<HTMLDivElement>(null)
   const queueRef = useRef<HTMLDivElement>(null)
   const foldRef = useRef<HTMLButtonElement>(null)
@@ -125,12 +132,23 @@ export function NativeChatQueuedMessageList({
   // The first attention card that states a failure: an unconfirmed one has no caption and must not hide a later Retry.
   const attentionCaption = listShown
     ? null
-    : (cards
-        .filter(queuedMessageCardNeedsAttention)
-        .map((card) =>
-          queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
-        )
-        .find((caption) => caption !== null) ?? null)
+    : recomputeOn(
+        [agentsVersion],
+        () =>
+          cards
+            .filter(queuedMessageCardNeedsAttention)
+            .map((card) =>
+              queuedMessageCardCaption(
+                card,
+                agentName,
+                statedFailures,
+                t,
+                controller.isWorking,
+                controller.executionHostId
+              )
+            )
+            .find((caption) => caption !== null) ?? null
+      )
   const newestIsPersons = newest !== undefined && !newest.from
   const shownIds = useRef<ReadonlySet<string> | null>(null)
   // Before paint, so the new card never shows a frame before the scroll.
@@ -236,12 +254,13 @@ export function NativeChatQueuedMessageList({
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
-            clearable={clearable}
+            clearable={clearable && !blocked}
             clearCapable={controller.clearCapable}
             expanded={listShown}
             listId={listId}
             onToggle={toggle}
             onClearAll={() => refocusAfter(controller.clear())}
+            resumeHeld={botPaused}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
               sendAll && !usageLimitHoldsCard(limitHeld, cards[0])
@@ -277,7 +296,7 @@ export function NativeChatQueuedMessageList({
                   cards={shownCards}
                   allCards={cards}
                   reorder={
-                    controller.editor || controller.queuePending === 'sendAll'
+                    blocked || controller.editor || controller.queuePending === 'sendAll'
                       ? undefined
                       : controller.reorder
                   }
@@ -287,6 +306,7 @@ export function NativeChatQueuedMessageList({
                       card={card}
                       drag={drag}
                       chatWorktreeId={chatWorktreeId}
+                      executionHostId={controller.executionHostId}
                       agentName={agentName}
                       statedFailures={statedFailures}
                       showsSteerShortcut={card === steerableHead}

@@ -3,21 +3,17 @@
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { withLocalClock } from '@/i18n/i18n'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import type {
-  NamedUsageLimitStop,
-  UsageLimitStop
-} from '../../../../../shared/bots/core/bot-usage-limit-stop'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { NamedUsageLimitStop, UsageLimitStop } from '#shared/bots/core/bot-usage-limit-stop'
 
 /** A worker row's short meta: its name keeps the room; the mark's tooltip says the rest. */
-export function usageLimitStopMeta(t: Translate, stop: UsageLimitStop): string {
+export function usageLimitStopMeta(t: Translate, stop: UsageLimitStop, locale: string): string {
   return stop.auto
     ? t('bots.usageLimit.continuesShort', 'Continues {{time}}', {
-        time: formatUsageLimitResetClock(stop.at)
+        time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
       })
     : t('bots.usageLimit.hitShort', 'Hit limit')
 }
@@ -25,19 +21,18 @@ export function usageLimitStopMeta(t: Translate, stop: UsageLimitStop): string {
 /** One line: the reassurance while Orca continues it, else whose limit stopped it. */
 export function usageLimitStopTip(
   t: Translate,
-  stop: Pick<NamedUsageLimitStop, 'at' | 'auto' | 'agent'>
+  stop: Pick<NamedUsageLimitStop, 'at' | 'auto' | 'agent'>,
+  locale: string
 ): string {
   if (stop.auto) {
     return t('bots.usageLimit.continuesTip', 'Continues automatically at {{time}}', {
-      time: formatUsageLimitResetClock(stop.at)
+      time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
     })
   }
-  const agent = isTuiAgent(stop.agent)
-    ? getAgentLabel(stop.agent)
-    : formatAgentTypeLabel(stop.agent)
+  const agent = getAgentLabel(stop.agent)
   return t('bots.usageLimit.hitTip', '{{agent}} hit its usage limit · resets {{time}}', {
     agent,
-    time: formatUsageLimitResetClock(stop.at)
+    time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
   })
 }
 
@@ -52,7 +47,7 @@ export function usageLimitStopBadgeTip(
   locale: string
 ): UsageLimitStopBadgeTip {
   // The app's language, not the OS's, so the date reads like the words around it.
-  const time = formatUsageLimitResetClock(stop.at, now, locale)
+  const time = formatUsageLimitResetClock(stop.at, now, withLocalClock(locale))
   return {
     title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
     detail: stop.auto
@@ -69,7 +64,7 @@ export function UsageLimitStopMark({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const tip = usageLimitStopTip(t, stop)
+  const tip = usageLimitStopTip(t, stop, useIntlLocale())
   return (
     <StateIndicatorTooltip label={tip}>
       <span role="img" aria-label={tip} className="inline-flex shrink-0">

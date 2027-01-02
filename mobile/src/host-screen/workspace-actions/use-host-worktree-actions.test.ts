@@ -7,7 +7,7 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeActions } from './use-host-worktree-actions'
@@ -55,7 +55,8 @@ function mountHome() {
         hostCapabilities: [],
         // Without a host id the hook leaves the phone's own pin store alone.
         hostId: undefined,
-        onRowTaken: () => {},
+        leaveHostList: () => {},
+        listElsewhere: true,
         pathname: '/',
         router: mountFixture<Args['router']>({}),
         state
@@ -76,9 +77,9 @@ function mountHome() {
   }
 }
 
-it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', () => {
+it('unpins the pinned row a list elsewhere shows, whatever this unread list holds', async () => {
   const home = mountHome()
-  act(() => home.actions()?.togglePin(pinnedRow))
+  await act(async () => home.actions()?.togglePin(pinnedRow))
   expect(home.writes()).toEqual([
     ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: false }]
   ])
@@ -91,10 +92,10 @@ it.each([true, false])(
   async (isPinned) => {
     const row = { ...pinnedRow, isPinned }
     const home = mountHome()
-    act(() => home.actions()?.togglePin(row))
+    await act(async () => home.actions()?.togglePin(row))
     await act(async () => home.fake.requests[0].resolve(rpcSuccess('1', {})))
     expect(home.actions()?.isRowPinned(row)).toBe(isPinned)
-    act(() => home.actions()?.togglePin(row))
+    await act(async () => home.actions()?.togglePin(row))
     const write = ['worktree.set', { worktree: 'id:repo-1::/w/feature', isPinned: !isPinned }]
     expect(home.writes()).toEqual([write, write])
     home.unmount()

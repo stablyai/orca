@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
@@ -50,10 +50,7 @@ function onStoreChange(state: Inputs, previous: Inputs): void {
 }
 
 /** One store subscription for every parked surface, so a write costs O(changed workspaces), not O(retained layouts). */
-export function subscribeReleasedLayoutInputs(
-  worktreeId: string,
-  listener: () => void
-): () => void {
+function subscribeReleasedLayoutInputs(worktreeId: string, listener: () => void): () => void {
   const listeners = listenersByWorktree.get(worktreeId) ?? new Set()
   listeners.add(listener)
   listenersByWorktree.set(worktreeId, listeners)

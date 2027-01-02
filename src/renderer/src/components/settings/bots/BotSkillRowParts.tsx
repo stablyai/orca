@@ -2,7 +2,7 @@
 // and a folder line with Open folder.
 import React, { useId, useState } from 'react'
 import { Folder, LoaderCircle, Search, Trash2 } from 'lucide-react'
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,9 +13,11 @@ import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotSkillProjectView } from '../../../../../shared/bots/skills/bot-skill-projects'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+} from '#shared/execution-host/execution-host'
+import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+import type { Bot } from '#shared/bot-types'
+import { visibleWithOverflow } from '#shared/list-overflow'
+import { useSharedBotProjects } from '@/components/bots/settings-view/use-shared-bot-projects'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
 const SHOWN_SKILLS = 5
@@ -202,9 +204,34 @@ export function ReadingRow(props: { name: string; onRemove?: () => void }): Reac
 }
 
 /** Why Link a project lists nothing: the bot's host has no projects, or its list isn't here yet. */
-export function NoHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
+export function NoHostProjects({ bot }: { bot: Bot }): React.JSX.Element {
+  const shared = useSharedBotProjects(bot)
+  return shared ? (
+    <NoProjects
+      loading={shared.state !== 'ready'}
+      canRetry={shared.state === 'failed'}
+      retrying={false}
+      retry={shared.retry}
+    />
+  ) : (
+    <NoOwnHostProjects bot={bot} />
+  )
+}
+
+function NoOwnHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
+  return <NoProjects {...useHostProjectsCatalog(botTarget(bot))} />
+}
+
+function NoProjects({
+  loading,
+  canRetry,
+  retrying,
+  retry
+}: Pick<
+  ReturnType<typeof useHostProjectsCatalog>,
+  'loading' | 'canRetry' | 'retrying' | 'retry'
+>): React.JSX.Element {
   const t = useTranslate()
-  const { loading, canRetry, retrying, retry } = useHostProjectsCatalog(botTarget(bot))
   if (!loading) {
     return <>{t('settings.bots.skills.noProjects', 'No projects on this bot’s host yet.')}</>
   }

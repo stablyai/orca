@@ -85,7 +85,6 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
         | 'rewindUnconfirmed'
         | 'turnActive'
         | 'savedConversationMissing'
-        | 'providerRejected'
         | 'launchFolderMissing' = 'savedConversationMissing'
     ): never => {
       const refusal =
@@ -223,7 +222,7 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       selected.latest &&
       !selected.checkpoint.settled
     ) {
-      const launchEnv = { ...process.env, ...(await host.deps.resolveLaunchEnv?.(input.agent)) }
+      const launchEnv = (await host.deps.resolveLaunchEnv?.(input.agent)) ?? process.env
       selected.checkpoint.settled = await importedAgentSessionForkTipSettled({
         record,
         providerSessionId,

@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -26,7 +27,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   constructor(
     private readonly agents: StructuredAgentRegistry,
-    private readonly closeAdapters: () => Promise<void>
+    private readonly closeAdapters: () => Promise<void>,
+    private readonly extraAdapters?: () => readonly Adapter[]
   ) {}
 
   supportsCreate = (location: AgentSessionExecutionLocation, agent: string): boolean =>
@@ -45,7 +47,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   async releaseAcquisition(input: { sessionId: string }): Promise<boolean> {
-    return releaseSessionRoute(input, this.routes, () => this.adapters())
+    return releaseSessionRoute(input, this.routes, () => this.allAdapters())
   }
 
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
@@ -60,7 +62,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
   launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
-  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) === true
+  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) ?? false
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
@@ -89,7 +91,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
     const owner = this.capabilityOwner(sessionId, agent)
-    return !owner?.definition.capabilities.rewind
+    return isBotGroupMemberSession(sessionId) || !owner?.definition.capabilities.rewind
       ? { supported: false, reason: 'unsupported' }
       : owner.definition.capabilities.portableRewind
         ? { supported: true, portable: true }
@@ -117,11 +119,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     )?.adapter.nameProviderConversation?.(input)
 
   stopProviderNaming = (): void =>
-    this.adapters().forEach((adapter) => adapter.stopProviderNaming?.())
+    this.allAdapters().forEach((adapter) => adapter.stopProviderNaming?.())
 
   // Every adapter, so a session still starting hears it; only one that holds the session acts.
   promptSuggestionInterestChanged = (sessionId: string, wanted: boolean): void => {
-    for (const adapter of this.adapters()) {
+    for (const adapter of this.allAdapters()) {
       adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
     }
   }
@@ -161,6 +163,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
@@ -175,7 +178,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
+  noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesMailNow = (id: string) => !!this.live(id)?.takesMailNow?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
@@ -189,15 +195,17 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.
   startupEnding = (sessionId: string, acquisitionGeneration: string) =>
-    this.adapters()
+    this.allAdapters()
       .map((adapter) => adapter.startupEnding?.(sessionId, acquisitionGeneration))
       .find((ending) => ending !== undefined)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
-    this.adapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
+    this.allAdapters().some((each) => each.endedBeforeAcquire?.(sessionId, generation))
 
   retireStartup = (sessionId: string, acquisitionGeneration: string): void =>
-    this.adapters().forEach((adapter) => adapter.retireStartup?.(sessionId, acquisitionGeneration))
+    this.allAdapters().forEach((adapter) =>
+      adapter.retireStartup?.(sessionId, acquisitionGeneration)
+    )
 
   awaitStoppedRequestEnd = async (sessionId: string, stoppedAt: number) =>
     this.liveOwnerOrNull(sessionId)?.awaitStoppedRequestEnd?.(sessionId, stoppedAt)
@@ -243,11 +251,13 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
     }
+  helperBackgroundCommand: Adapter['helperBackgroundCommand'] = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.helperBackgroundCommand?.(sessionId)
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)
@@ -378,4 +388,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   private adapters = (): Adapter[] => this.agents.registrations().map((r) => r.adapter)
+
+  private allAdapters = (): Adapter[] => {
+    const extra = this.extraAdapters?.()
+    return extra?.length ? [...this.adapters(), ...extra] : this.adapters()
+  }
 }

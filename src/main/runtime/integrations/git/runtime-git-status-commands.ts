@@ -1,10 +1,7 @@
-import type {
-  GitHistoryOptions,
-  GitHistoryResult
-} from '../../../../shared/git/history/git-history-types'
-import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
+import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
+import type { GitMutationInFlight } from '#shared/git/commands/git-mutation-in-flight'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
-import type { BranchSwitchTarget } from '../../../../shared/git/branch-switch-target'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
 import {
   BranchSwitchLandedWithWarningError,
   switchBranchGuarded
@@ -13,12 +10,12 @@ import type {
   GitConflictOperation,
   GitStagingArea,
   GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type {
   RuntimeGitSwitchResult,
   RuntimeGitCheckoutResult,
   RuntimeGitLocalBranches
-} from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
@@ -31,18 +28,16 @@ import {
   assertRuntimeReadWslDistroRunning,
   readRuntimeGitUnlessWslStopped
 } from './runtime-wsl-background-read-gate'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
-
-const FOLDER_PROJECT_STATUS_READ_ERROR =
-  'fatal: not a git repository (or any of the parent directories): .git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them.
 async function resolveGatedGitTarget(
@@ -71,14 +66,15 @@ export class RuntimeGitStatusCommands {
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
     // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
-    if (
-      target.repo &&
-      isFolderRepo(target.repo) &&
-      getRepoExecutionHostId(target.repo) === target.executionHostId
-    ) {
+    const repo =
+      target.repo && getRepoExecutionHostId(target.repo) === target.executionHostId
+        ? target.repo
+        : undefined
+    if (repo && isFolderRepo(repo)) {
       return {
         entries: [],
         conflictOperation: 'unknown',
+        folderProject: true,
         readError: FOLDER_PROJECT_STATUS_READ_ERROR
       }
     }
@@ -90,14 +86,17 @@ export class RuntimeGitStatusCommands {
       Object.keys(statusOptions).length > 0
         ? provider.getStatus(target.worktree.path, statusOptions)
         : provider.getStatus(target.worktree.path)
-    if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
-      return read()
-    }
     // A client's poll must not boot a stopped distro, as the desktop IPC twin refuses it.
-    return guardWslUncPathAccess(target.worktree.path, read, {
-      wake: wakeWslDistro === true,
-      wslDistro: localGitOptionsForTarget(target).wslDistro
-    })
+    const status =
+      target.executionHostId !== LOCAL_EXECUTION_HOST_ID
+        ? await read()
+        : await guardWslUncPathAccess(target.worktree.path, read, {
+            wake: wakeWslDistro === true,
+            wslDistro: localGitOptionsForTarget(target).wslDistro
+          })
+    return repo && status.readError === FOLDER_PROJECT_STATUS_READ_ERROR
+      ? { ...status, folderProject: false }
+      : status
   }
 
   /**

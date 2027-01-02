@@ -14,7 +14,6 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { WorkspaceCreationTargetResolution } from '@/lib/workspace/creation/project-host-workspace-target'
@@ -29,7 +28,7 @@ export function quickLaunchRoutes(
     choice,
     ...args
   }: Omit<AgentLaunchRouteArgs, 'agent'> & {
-    agent: TuiAgent | null
+    agent: string | null
     choice?: AgentLaunchChoice
   }
 ): Pick<AgentLaunchChoice, 'requestedSurface'> & {
@@ -88,7 +87,7 @@ export type QuickCreationRequestInput = {
   linkedIssue: number | null
   linkedPR: number | null
   pushTarget: GitPushTarget | undefined
-  agent: TuiAgent | null
+  agent: string | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
   requestedSurface?: WorktreeCreationRequest['requestedSurface']
   canSwitchToChat?: boolean
@@ -132,7 +131,11 @@ export type QuickSubmitOptions = {
   startPageDraft?: WorktreeCreationRequest['startPageDraft']
   /** Shows the form a failed create kept; false where it is gone and has to be opened anew. */
   onReopen?: () => boolean
+  /** Opens a form as this one was when Create was pressed. */
+  openForm: () => void
   launchChoice?: AgentLaunchChoice
+  /** The pick or its default asks for a chat, even where no host exists yet to open it. */
+  preferChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
 }
@@ -214,6 +217,15 @@ export function buildQuickCreationRequest(
     ...(input.suppressTerminalFocusOnCompletion ? { suppressTerminalFocusOnCompletion: true } : {}),
     ...(input.agent === null ? { setupOnly: input.setupOnly } : {})
   }
+}
+
+export function setupChangedError(): Error {
+  return new Error(
+    translate(
+      'auto.hooks.useComposerState.setupChangedDuringCreate',
+      'The setup script or its run setting was changed elsewhere. Check it, then create again.'
+    )
+  )
 }
 
 export function setupStartupPolicyError(): Error {

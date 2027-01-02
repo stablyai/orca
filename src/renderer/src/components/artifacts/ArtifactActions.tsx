@@ -1,6 +1,6 @@
 import { ExternalLink, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,7 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openArtifactInBrowser } from './artifact-link-actions'
 
@@ -56,9 +57,9 @@ export function ArtifactActions({
             <ExternalLink />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
+        <ImagePreviewTooltipContent side="bottom" sideOffset={6}>
           {t('auto.components.artifacts.openInBrowser', 'Open in browser')}
-        </TooltipContent>
+        </ImagePreviewTooltipContent>
       </Tooltip>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

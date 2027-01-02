@@ -14,10 +14,14 @@ import {
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
 import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
+import { startedWorkIsFor } from '../../../../bots/turns/bot-read-for'
+import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
+import { noteLarkWork } from '../../../../lark/lark-own-answers'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -49,10 +53,10 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { ConnectorReplyAnswer } from '#shared/rpc-contract/connectors/connector-rpc-results'
 
-export function requireSeam(
-  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
-): ExternalConversationSeam {
-  const seam = runtime.getExternalConversationSeam()
+export function requireSeam(runtime: {
+  parts: { bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam'> }
+}): ExternalConversationSeam {
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   if (!seam) {
     throw new Error('connectors_disabled')
   }
@@ -82,7 +86,9 @@ export const CONNECTOR_METHODS = [
       // A bot posts only into the conversation its chat is bound to, as that bot.
       const botRefusal = botReplyRefusal(
         target,
-        context.runtime.bots.enabled() ? context.runtime.bots.list() : []
+        context.runtime.parts.bots.records.enabled()
+          ? context.runtime.parts.bots.records.list()
+          : []
       )
       if (botRefusal) {
         throw new Error(botRefusal)
@@ -98,6 +104,21 @@ export const CONNECTOR_METHODS = [
         // with the turn's final message.
         if (review) {
           throw localTextOnlyRefusal(target.key.source)
+        }
+        if (target.key.source === 'lark') {
+          const { sessionId } = target
+          const chats = runtimeChatHost(context.runtime)
+          const running = () =>
+            sessionId && chats.current()?.publishedWork(sessionId)?.activeTurn?.turnId
+          const before = running()
+          const people = await startedWorkIsFor(context.runtime, sessionId, true)
+          noteLarkWork(
+            target.key.externalId,
+            target.turnId,
+            sessionId && running() === before
+              ? requireSeam(context.runtime).turnAnswerDeliveryId(chats, sessionId, people ?? [])
+              : undefined
+          )
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
         if (files?.length) {
@@ -131,7 +152,7 @@ export const CONNECTOR_METHODS = [
       if (!text) {
         throw new InvalidArgumentError('Missing text')
       }
-      const cloud = context.runtime.getConnectorCloud()
+      const cloud = context.runtime.parts.bots.getConnectorCloud()
       const acknowledge =
         cloud && 'sessionId' in params
           ? connectorAcknowledgement(params.sessionId, target)
@@ -149,11 +170,11 @@ export const CONNECTOR_METHODS = [
         params.pagesAsFiles &&
         conversation.source === 'slack' &&
         'sessionId' in params &&
-        context.runtime.bots.enabled() &&
+        context.runtime.parts.bots.records.enabled() &&
         (['actions', 'files.direct', 'reply.files'] satisfies ConnectorCloudFeature[]).every(
           (feature) => features?.has(feature)
         ) &&
-        botOfSession(context.runtime.bots, params.sessionId) &&
+        botOfSession(context.runtime.parts.bots.records, params.sessionId) &&
         splitSlackHtmlReply(text) !== null
       ) {
         throw new Error(CONNECTOR_REPLY_HTML_PAGE_AS_FILE)
@@ -219,12 +240,14 @@ export const CONNECTOR_METHODS = [
       context
     ): Promise<RpcResultByMethod['connector.wakeReplyPlace']> => {
       const { runtime } = context
-      const bot = runtime.bots.enabled() ? botOfSession(runtime.bots, sessionId) : null
+      const bot = runtime.parts.bots.records.enabled()
+        ? botOfSession(runtime.parts.bots.records, sessionId)
+        : null
       // Only the chat itself names where its own turn started.
       if (!bot || sessionCallerOf(context.orchestrationCaller)?.sessionId !== sessionId) {
         return { place: null }
       }
-      const seam = runtime.getExternalConversationSeam()
+      const seam = runtime.parts.bots.getExternalConversationSeam()
       const target = seam?.replyTarget(chatPaneKey(sessionId)) ?? null
       // The note explains a later turn of its own, so an agent not known to start one gets none.
       const provider =

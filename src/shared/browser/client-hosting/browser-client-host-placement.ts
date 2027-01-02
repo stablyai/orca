@@ -32,7 +32,9 @@ export const BrowserClientHostPlacementPreparationRequest = lazyZodSchema(() =>
     /** Fail on an unanswered status probe; without it that answers server placement. */
     requireStatus: z.boolean().optional(),
     /** A tab is being opened: check an unanswered host once more, and never place it on a host without a browser. */
-    openingTab: z.boolean().optional()
+    openingTab: z.boolean().optional(),
+    /** Settings next-tab check: when local hosting is off and the host does not answer, keep server placement if it could stream. */
+    nextTab: z.boolean().optional()
   })
 )
 
@@ -46,6 +48,13 @@ export const BrowserPageCreationPlacement = lazyZodSchema(() =>
     z.object({
       kind: z.literal('client'),
       browserHostClientId: z.string().min(1).max(256)
+    }),
+    // The window of the desktop that takes the call, on that computer's network. Older hosts refuse it.
+    z.object({
+      kind: z.literal('thisDevice'),
+      /** The caller's \\wsl.localhost folder, when no workspace of this runtime contains it. A workspace on
+       * its WSL host that does goes before `worktree`, the caller's own. */
+      wslFolder: z.string().min(1).max(4096).optional()
     })
   ])
 )

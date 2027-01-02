@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { setsEqual } from '#shared/collections/sets-equal'
+import { subscribeChromiumAccessibility } from './chromium-accessibility-state'
 import {
   extractLanguageFromClassList,
   highlightMarkdownCodeIndex,
@@ -24,7 +26,7 @@ export type HighlightableCodeBlockTarget = {
   readonly readCode: () => string
 }
 
-export type MarkdownCodeCssHighlightController = {
+type MarkdownCodeCssHighlightController = {
   /** Recompute visible ranges immediately (e.g. after mount, content update, or ProseMirror edit). */
   syncNow: (force?: boolean) => void
   /** Coalesce a sync into the next animation frame (e.g. on scroll or resize). */
@@ -66,18 +68,6 @@ function getViewportVerticalBounds(scrollRoot: HTMLElement | null): {
     top: Math.max(0, rect.top),
     bottom: Math.min(winHeight, rect.bottom)
   }
-}
-
-function setsEqual(a: Set<HTMLElement>, b: Set<HTMLElement>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const el of a) {
-    if (!b.has(el)) {
-      return false
-    }
-  }
-  return true
 }
 
 function mergeWindowRanges(windows: readonly CachedCodeBlockWindow[]): Map<number, StaticRange[]> {
@@ -395,6 +385,14 @@ function mutationsAffectCodeBlocks(records: readonly MutationRecord[]): boolean 
   return false
 }
 
+export function useSupportsMarkdownCodeCssHighlights(): boolean {
+  return useSyncExternalStore(
+    subscribeChromiumAccessibility,
+    supportsMarkdownCodeCssHighlights,
+    supportsMarkdownCodeCssHighlights
+  )
+}
+
 /** Paint viewport-windowed CSS.highlights on all `<pre><code>` blocks inside a Markdown preview container. */
 export function useMarkdownCodeCssHighlights(
   containerElement: HTMLElement | null,
@@ -402,9 +400,10 @@ export function useMarkdownCodeCssHighlights(
   contentSignature: unknown
 ): void {
   const controllerRef = useRef<MarkdownCodeCssHighlightController | null>(null)
+  const supported = useSupportsMarkdownCodeCssHighlights()
 
   useLayoutEffect(() => {
-    if (!containerElement || !supportsMarkdownCodeCssHighlights()) {
+    if (!containerElement || !supported) {
       return
     }
     const controller = createMarkdownCodeCssHighlightController({
@@ -429,9 +428,9 @@ export function useMarkdownCodeCssHighlights(
         controllerRef.current = null
       }
     }
-  }, [containerElement, scrollRootElement])
+  }, [containerElement, scrollRootElement, supported])
 
   useLayoutEffect(() => {
     controllerRef.current?.syncNow(false)
-  }, [containerElement, scrollRootElement, contentSignature])
+  }, [containerElement, scrollRootElement, contentSignature, supported])
 }

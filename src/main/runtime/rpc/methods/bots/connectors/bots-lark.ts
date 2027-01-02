@@ -1,6 +1,8 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
   LARK_APP_ID_PATTERN,
+  larkAppKey,
+  larkAppOfKey,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
@@ -25,6 +27,7 @@ import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../../../lark/lark-rest-client'
 import { checkLarkHearsApps } from '../../../../../lark/lark-send-permission'
 import { listLarkCandidatePeople } from '../../../../../lark/lark-people-directory'
+import { botMcpAppHost } from '#shared/bots/connectors/bot-mcp-apps'
 import { botLarkApps } from '../../../../../../shared/bot-types'
 import {
   cancelLarkQrSession,
@@ -35,12 +38,16 @@ import {
   toLarkAppStatus
 } from '../../../../../lark/lark-setup-service'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  holdToSharedAgent,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedReplyField<
   ConnectorLarkCheckApprovalResult,
@@ -52,7 +59,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
       viewedAnswer(
@@ -72,8 +79,20 @@ export const BOT_LARK_METHODS = [
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
-        return bot ? startLarkQrSession(bot, region, host ?? recovery) : fail('bot_not_found')
+        const bot = ctx.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startLarkQrSession(bot, region, host ?? recovery)
+        if (started.ok) {
+          const { sessionId } = started.value
+          endSignInWithAccess(ctx, {
+            ownerConnects: true,
+            isOpen: () => larkQrBotId(sessionId) !== undefined,
+            end: () => cancelLarkQrSession(sessionId)
+          })
+        }
+        return started
       })
   }),
   defineMethod({
@@ -88,7 +107,12 @@ export const BOT_LARK_METHODS = [
     ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> => {
       holdToSharedAgent(ctx, larkQrBotId(sessionId))
       return larkRpc.withSetupHost(ctx, (host, recovery) =>
-        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId, recovery)
+        pollLarkQrSession(
+          host,
+          (id, u) => ctx.runtime.parts.bots.records.update(id, u),
+          sessionId,
+          recovery
+        )
       )
     }
   }),
@@ -116,11 +140,13 @@ export const BOT_LARK_METHODS = [
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const targetBot = bots.find((bot) => bot.id === params.botId)
         if (!targetBot) {
           return fail('bot_not_found')
         }
+        const appId = params.replaceAppId ?? larkAppKey(params.appId, params.serverAddress)
+        const { appId: wireAppId, serverAddress } = larkAppOfKey(appId)
         let existingApp: ReturnType<typeof botLarkApps>[number] | undefined
         if (params.replaceAppId) {
           if (params.replaceAppId !== params.appId) {
@@ -136,22 +162,34 @@ export const BOT_LARK_METHODS = [
         }
         if (
           bots.some(
-            (bot) =>
-              bot.id !== params.botId && botLarkApps(bot).some((app) => app.appId === params.appId)
+            (bot) => bot.id !== params.botId && botLarkApps(bot).some((app) => app.appId === appId)
           )
         ) {
           return fail('app_already_linked')
         }
-        // The SDK's socket never starts for any other shape, with no error to show.
-        if (!LARK_APP_ID_PATTERN.test(params.appId)) {
+        // The SDK's socket never starts for any other shape, with no error to show. What is typed as
+        // an App ID can't name a server either: only the id of a linked app does.
+        if (
+          !LARK_APP_ID_PATTERN.test(params.replaceAppId ? wireAppId : params.appId) ||
+          (serverAddress && botMcpAppHost(serverAddress) !== serverAddress)
+        ) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })
         }
+        // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
+        const ended = new AbortController()
+        let isOpen = true
+        endSignInWithAccess(ctx, {
+          ownerConnects: true,
+          isOpen: () => isOpen,
+          end: () => ended.abort(new Error('denied'))
+        })
         try {
           const res = await saveAndConnectLarkApp(
             host,
-            (id, u) => ctx.runtime.bots.update(id, u),
+            (id, u) => ctx.runtime.parts.bots.records.update(id, u),
             {
               ...params,
+              appId,
               ...(!host && existingApp
                 ? {
                     ownerOpenId: existingApp.ownerOpenId,
@@ -160,7 +198,8 @@ export const BOT_LARK_METHODS = [
                   }
                 : {})
             },
-            recovery
+            recovery,
+            ended.signal
           )
           if (res.status === 'auth_error') {
             return ok(res)
@@ -172,7 +211,14 @@ export const BOT_LARK_METHODS = [
                 app: res.app
               })
         } catch (error) {
-          return reportLarkConnectError(params.region, error, params.appSecret)
+          return reportLarkConnectError(
+            params.region,
+            error,
+            params.appSecret,
+            serverAddress !== undefined
+          )
+        } finally {
+          isOpen = false
         }
       })
   }),
@@ -246,13 +292,13 @@ export const BOT_LARK_METHODS = [
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           })
-          const savedEntry = ctx.runtime.bots
+          const savedEntry = ctx.runtime.parts.bots.records
             .list()
             .find((b) => b.id === cred.botId)
             ?.larkApps?.find((entry) => entry.appId === appId)
           const nextBotName = probe.botName ?? cred.botName
           if (nextBotName && nextBotName !== savedEntry?.botName) {
-            await ctx.runtime.bots
+            await ctx.runtime.parts.bots.records
               .update(cred.botId, (saved) => ({
                 larkApps: (saved.larkApps ?? []).map((entry) =>
                   entry.appId === appId ? { ...entry, botName: nextBotName } : entry
@@ -302,7 +348,7 @@ export const BOT_LARK_METHODS = [
         }
         host.router.clearPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
-        await ctx.runtime.bots
+        await ctx.runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId),
             members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === appId))

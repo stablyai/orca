@@ -6,7 +6,6 @@ import { botErrorMessage, botFailureMessage } from '../core/bot-presentation'
 import { changed, subscribe } from '@/lib/bots/settings/bot-tools-revision'
 import type {
   BotOwnTool,
-  BotTools,
   BotToolInput,
   BotToolDetails,
   BotToolContext
@@ -22,8 +21,11 @@ import {
   openAgentMcpRemoteLoopback
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isMcpServerTypedFailureCode } from '../../../../../shared/mcp-servers/mcp-servers'
 import {
@@ -76,7 +78,7 @@ export function botToolErrorMessage(error: unknown): string {
 }
 
 export async function addBotTool(bot: BotRef, source: string, name?: string): Promise<BotOwnTool> {
-  const { tool } = await callBotRpc<{ tool: BotOwnTool }>(bot, 'bots.tools.add', {
+  const { tool } = await callBotRpc(bot, 'bots.tools.add', {
     botId: bot.id,
     source,
     ...(name ? { name } : {})
@@ -96,11 +98,11 @@ export async function saveBotTool(
   config: BotToolInput,
   edit?: { name: string; version: string }
 ): Promise<BotOwnTool> {
-  const { tool } = await callBotRpc<{ tool: BotOwnTool }>(
-    bot,
-    edit ? 'bots.tools.update' : 'bots.tools.add',
-    { botId: bot.id, config, ...edit }
-  )
+  const { tool } = await callBotRpc(bot, edit ? 'bots.tools.update' : 'bots.tools.add', {
+    botId: bot.id,
+    config,
+    ...edit
+  })
   changed()
   return tool
 }
@@ -109,12 +111,6 @@ export async function removeBotTool(bot: BotRef, name: string): Promise<void> {
   await callBotRpc(bot, 'bots.tools.remove', { botId: bot.id, name })
   changed()
 }
-
-type ConnectAnswer =
-  /** The tool's agent CLI signs in: the page to open, or null when the CLI opened it. */
-  | { authorizationUrl: string | null }
-  /** Orca signs in: the host opened the browser itself. */
-  | { attemptId: string; authorizationOrigin: string }
 
 /** Opens the tool's sign-in page, and returns it when it can be opened again (null: it can't, or
  *  nothing to sign in to); the host finishes once the browser comes back. `owned`: Orca signs in
@@ -144,7 +140,7 @@ export async function connectBotTool(
     const mode = bot.hostId !== LOCAL_EXECUTION_HOST_ID && target === 'regular' ? 'paste' : 'routed'
     return signInOnHost(bot, name, mode, target)
   }
-  const answer = await callBotRpc<ConnectAnswer>(bot, 'bots.tools.connect', {
+  const answer = await callBotRpc(bot, 'bots.tools.connect', {
     botId: bot.id,
     name
   })
@@ -230,7 +226,7 @@ const SIGN_IN_WATCH_MS = 600_000
 type SignInStatus = { status: string; progress?: BotToolSignInProgress }
 
 function readSignInStatus(bot: BotRef, name: string): Promise<SignInStatus> {
-  return callBotRpc<SignInStatus>(bot, 'bots.tools.signInStatus', {
+  return callBotRpc(bot, 'bots.tools.signInStatus', {
     botId: bot.id,
     name
   }).catch(() => ({ status: 'pending' }))
@@ -316,7 +312,7 @@ export function useBotToolSignIn(bot: BotRef, name: string): BotToolSignInView {
 
 /** The bot's own tools as the host has them now, past any cached read. */
 export async function readBotOwnTools(bot: BotRef): Promise<readonly BotOwnTool[]> {
-  const tools = await callBotRpc<BotTools>(bot, 'bots.tools.list', { botId: bot.id })
+  const tools = await callBotRpc(bot, 'bots.tools.list', { botId: bot.id })
   return 'own' in tools ? tools.own : []
 }
 

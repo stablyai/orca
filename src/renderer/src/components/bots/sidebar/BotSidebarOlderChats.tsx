@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { Worktree } from '#shared/worktree/types'
@@ -64,15 +65,11 @@ export function BotSidebarOlderToggle({
       type="button"
       data-bot-sidebar-older-toggle=""
       aria-expanded={open}
+      {...keepPaneFocusPressProps}
       className="h-auto min-h-6 justify-start text-left whitespace-normal"
       onClick={toggle}
     >
-      <ChevronRight
-        className={cn(
-          'mr-0.5 size-3 transition-transform motion-reduce:transition-none',
-          open && 'rotate-90'
-        )}
-      />
+      <ChevronRight className={cn('mr-0.5 size-3', open && 'rotate-90')} />
       {open
         ? t('bots.chats.hideOlder', 'Hide older')
         : t('bots.chats.older', 'Show {{count}} older', { count })}

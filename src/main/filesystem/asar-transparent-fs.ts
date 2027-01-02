@@ -46,6 +46,8 @@ export const rm: typeof nodeFs.promises.rm = (path, options) =>
 export const readdir = (path: string): Promise<string[]> => nativeFs().promises.readdir(path)
 export const readdirWithFileTypes = (path: string): Promise<nodeFs.Dirent[]> =>
   nativeFs().promises.readdir(path, { withFileTypes: true })
+export const opendir: typeof nodeFs.promises.opendir = (path, options) =>
+  nativeFs().promises.opendir(path, options)
 export const unlink = (path: string): Promise<void> => nativeFs().promises.unlink(path)
 export const rename = (oldPath: string, newPath: string): Promise<void> =>
   nativeFs().promises.rename(oldPath, newPath)
@@ -57,6 +59,8 @@ export const realpath = (path: string): Promise<string> => nativeFs().realpath(p
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
   nativeFs().promises.open(path, flags, mode)
 export const lstatBigInt = (path: string) => nativeFs().promises.lstat(path, { bigint: true })
+export const readFileBytes = (path: string, options?: { signal?: AbortSignal }): Promise<Buffer> =>
+  nativeFs().promises.readFile(path, options)
 export const readUtf8File = (path: string): Promise<string> =>
   nativeFs().promises.readFile(path, 'utf8')
 

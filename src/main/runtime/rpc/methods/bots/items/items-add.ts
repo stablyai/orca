@@ -3,26 +3,35 @@
 // in the chat the request landed in, right after it is stored and before that chat is woken. A crash
 // between the two leaves mail naming an item never made.
 import { randomUUID } from 'node:crypto'
-import type { BotItemsAddParams } from '../../../../../../shared/rpc-contract/bots-items-params'
+import type { BotItemsAddParams } from '#shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
+import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
   assertBotItemAddable,
   uniqueBotItemLinks,
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
+import {
+  failureHeldChat,
+  heldChatWaitsUntil
+} from '../../../../../bots/chats/bot-held-chat-request'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
+import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { keptAskers } from './close-acts-for'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  assertLinkedItemsExist,
+  itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
   writeResult,
@@ -37,13 +46,21 @@ export async function addItem(
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const writer = writerOf(params, context)
-  const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
-  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
+  // Before the first item is there, which would read as earlier use.
+  await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
+  const store = runtime.parts.bots.botItems.store()
   const target = params.forBot
-    ? botNamed(params.forBot, writer.bot, runtime.bots.list())
+    ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
     : writer.bot
+  const typed = await Promise.all(
+    (params.links ?? []).map((ref) =>
+      itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
+    )
+  )
+  await assertLinkedItemsExist(store, typed)
+  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
+  const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const fields = {
     title: params.title,
     ...(params.description !== undefined ? { description: params.description } : {}),
@@ -51,7 +68,8 @@ export async function addItem(
     status: params.status ?? 'planned',
     links,
     ...(startedIn ? { startedIn } : {}),
-    ...(actsFor ? { actsFor } : {})
+    ...(actsFor ? { actsFor } : {}),
+    ...(workIsFor ? { workIsFor } : {})
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
     const outcome = await store.add(
@@ -75,12 +93,14 @@ export async function addItem(
   const sent = await sendItemRequest(context, {
     type: 'handoff',
     to,
-    messageId: `msg_item_${uid.replaceAll('-', '')}`,
+    messageId: botItemHandoffMailId(uid),
     ...botItemRequestMail({ uid, ...fields, doneMeans: params.doneMeans ?? null })
   })
   try {
-    const chatId = runtime.botItems.chatRootOf(sent.landed)
-    const title = runtime.botItems.chatTitleOf(chatId)
+    const home = sent.landed === target.chatSessionId
+    const held = home ? await failureHeldChat(runtime, sent.landed, home) : null
+    const chatId = runtime.parts.bots.botItems.chatRootOf(sent.landed)
+    const title = runtime.parts.bots.botItems.chatTitleOf(chatId)
     const actsForAccounts = botItemPeopleOfChat(runtime, chatId)
     const outcome = await store.add(
       {
@@ -88,10 +108,10 @@ export async function addItem(
         uid,
         ownerBotId: target.id,
         chatId,
-        source: runtime.botItems.chatSource(
+        source: runtime.parts.bots.botItems.chatSource(
           target,
           chatId,
-          (id) => runtime.botItems.chatRootOf(id),
+          (id) => runtime.parts.bots.botItems.chatRootOf(id),
           title
         ),
         madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId },
@@ -99,7 +119,9 @@ export async function addItem(
       },
       writer.actor
     )
-    return await writeResult(context, outcome, writer)
+    const result = await writeResult(context, outcome, writer)
+    const waits = heldChatWaitsUntil(target.name, held)
+    return waits ? { ...result, waits } : result
   } finally {
     sent.nudge()
   }

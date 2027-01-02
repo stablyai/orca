@@ -2,6 +2,7 @@ import React from 'react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 import { getRepoForkParent } from '../../../../../../shared/project/host-setup/repo-fork-parent'
 
@@ -14,6 +15,7 @@ import {
   getStickyHeaderRowProps,
   GROUP_HEADER_ROW_HEIGHT,
   HOST_STICKY_PINNED_HEIGHT,
+  SECONDARY_GROUP_HEADER_TOP_MARGIN,
   type StickyPushRange
 } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
@@ -140,7 +142,13 @@ export function renderWorktreeSectionHeaderRow(
         vItem,
         isActiveStickyHeader,
         args.stickyPush,
-        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT,
+        // The pinned host is the only content above; the dropped top spacing still counts.
+        args.hasStickyHost
+          ? vItem.start -
+              HOST_STICKY_PINNED_HEIGHT +
+              (args.hasHeaderTopSpacing ? SECONDARY_GROUP_HEADER_TOP_MARGIN : 0)
+          : 0
       )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
@@ -204,6 +212,7 @@ export function renderWorktreeSectionHeaderRow(
                 ? (event) => ctx.onWorkspaceStatusDrop(event, headerWorkspaceStatus)
                 : undefined
             }
+            {...(canToggle && drag.isDraggable ? keepPaneFocusPressProps : null)}
             onPointerDown={drag.onPointerDown}
             onClick={(event) => {
               if (!shouldIgnoreRepoHeaderToggle(event)) {

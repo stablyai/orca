@@ -1,5 +1,5 @@
 import { captureOffscreenPage } from '../backends/offscreen-page-viewport-capture-gate'
-import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+import type { BrowserCleanPageCapture } from '#shared/browser/element-grab/browser-grab-clean-capture'
 import {
   isNativeCaptureBusy,
   occupyNativeCaptureLane,
@@ -14,9 +14,9 @@ type ReadbackImage = {
 type ReadbackGuest = { isDestroyed: () => boolean; capturePage: () => Promise<ReadbackImage> }
 
 /** Matches the renderer's former capture deadline, so a lost native completion cannot hold Draw. */
-export const CLEAN_CAPTURE_DEADLINE_MS = 10_000
+const CLEAN_CAPTURE_DEADLINE_MS = 10_000
 /** Bounds how long an abandoned readback keeps the guest unthrottled if Electron never settles it. */
-export const ABANDONED_READBACK_PAINT_CAP_MS = 60_000
+const ABANDONED_READBACK_PAINT_CAP_MS = 60_000
 
 function once(run: () => void): () => void {
   let done = false
@@ -34,7 +34,7 @@ function once(run: () => void): () => void {
  * in flight. Draw waits (within its deadline) for a native capture already in flight on the guest's
  * capture lane. A cancelled capture's late bytes are dropped.
  */
-export async function captureCleanGuestPage(
+async function captureCleanGuestPage(
   guest: ReadbackGuest,
   signal: AbortSignal,
   holdPaint: () => () => void,

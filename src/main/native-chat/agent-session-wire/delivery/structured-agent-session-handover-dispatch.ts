@@ -1,3 +1,4 @@
+import { STOP_WITHDRAWAL } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
   readAgentSessionExecutionOptions,
   type AgentSessionExecutionOptions
@@ -20,7 +21,10 @@ import {
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
-import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionInputOwner
+} from './structured-agent-session-input-admission'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionFailureFact,
@@ -33,15 +37,20 @@ export async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
   {
     clientMessageId,
-    liveTurnId
-  }: Pick<StructuredAgentSessionDispatchInput, 'clientMessageId' | 'liveTurnId'>,
+    liveTurnId,
+    sentNow,
+    automaticRelease,
+    unwatched
+  }: Pick<
+    StructuredAgentSessionDispatchInput,
+    'clientMessageId' | 'liveTurnId' | 'sentNow' | 'automaticRelease' | 'unwatched'
+  >,
   body: AgentJournalMessageItem,
   own: AgentJournalMessageItem,
   requestedAt: number,
   executionOptions: AgentSessionExecutionOptions | undefined,
-  queued: boolean,
   isCurrent: () => boolean,
-  prepare: (fence: number) => Promise<AgentJournalMessageItem>,
+  owner: StructuredAgentSessionInputOwner,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
@@ -50,13 +59,16 @@ export async function dispatchSafely(
       sessionId: ctx.sessionId,
       clientMessageId,
       ...(liveTurnId !== undefined ? { liveTurnId } : {}),
+      ...(automaticRelease ? { automaticRelease } : {}),
+      ...(unwatched ? { unwatched } : {}),
+      ...(sentNow ? { sentNow } : {}),
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) => {
-              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              const pending = admitFreshInput(enqueue, signal, owner, kind)
               if (liveTurnId === undefined) {
                 return pending
               }
@@ -70,6 +82,7 @@ export async function dispatchSafely(
       fence: ctx.fence,
       requestedAt,
       onInputPreparation: ctx.recordRanOptions?.prepareInput,
+      onModelCommandAdmitted: ctx.recordRanOptions?.modelCommand,
       onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
     })
     return outcome
@@ -79,7 +92,7 @@ export async function dispatchSafely(
     }
     // This signal affects preparation only; its original reason proves no provider write.
     if (isAbortSignalReason(signal, error)) {
-      throw new StructuredAgentSessionInputNotAdmitted(abortedDispatch(ctx, signal, queued))
+      throw new StructuredAgentSessionInputNotAdmitted(abortedDispatch(ctx, signal))
     }
     if (isAgentSessionOptionRejectedError(error)) {
       return {
@@ -114,7 +127,7 @@ export function dispatchedBody(
 
 /** Where Orca's context ends in `sent`: every prepend keeps the person's own blocks after it, or
  *  merges a words-only message into one text block ending with its words. */
-export function prependedContextOf(
+function prependedContextOf(
   own: AgentJournalMessageItem,
   sent: AgentJournalMessageItem
 ): AgentSessionPrependedContext | undefined {
@@ -135,8 +148,7 @@ export function prependedContextOf(
 /** An unexpected exit of the bound child before provider write is an exit failure, never user Stop. */
 export function abortedDispatch(
   ctx: Pick<AgentSessionHandoverContext, 'failureTextContext'>,
-  signal: AbortSignal | undefined,
-  queued: boolean
+  signal: AbortSignal | undefined
 ): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
   if (isBoundProviderChildExitedError(signal?.reason)) {
     const fact = signal.reason.failure ?? agentSessionFailureFact('providerExited')
@@ -148,20 +160,7 @@ export function abortedDispatch(
       )
     }
   }
-  return cancelledDispatch(queued)
-}
-
-/** Non-delivery proof applies only to queued handoffs; direct sends still owe stopped-history handling. */
-export function cancelledDispatch(
-  neverReachedAgent: boolean
-): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(
-      agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {}),
-      { surface: 'rejection' }
-    )
-  }
+  return { state: 'rejected', ...STOP_WITHDRAWAL }
 }
 
 /** A message from before a switch leaves the old agent's options for those saved with the new one. */
