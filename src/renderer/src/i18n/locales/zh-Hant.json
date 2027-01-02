@@ -25719,6 +25719,9 @@
         "failedCount": "{{count}} 個失敗",
         "needsYouCount": "{{count}} 個需要你",
         "newQuestions_other": "{{count}} 個新的工作者問題等待你回覆",
+        "incoming": "新增工作者請求: {{count}}",
+        "pending": "佇列中的工作者請求: {{count}}",
+        "coordinatorCanApprove": "{{name}} · 協調者可批准",
         "waitingOnYouName": "{{name}} · 等待你處理",
         "moreQuestions": "還有 {{count}} 個等待你處理",
         "questions": "{{count}} 個等待你處理",
@@ -27269,6 +27272,10 @@
           "loadFailed": "無法從 {{host}} 載入通知。",
           "retry": "重試"
         }
+      },
+      "approvalColors": {
+        "title": "區分審批卡片顏色",
+        "description": "需要你回答的問題和審批顯示為藍色，協調者可批准的請求顯示為琥珀色。"
       },
       "TerminalRendering": {
         "boldBrightTitle": "以亮色繪製粗體文字",

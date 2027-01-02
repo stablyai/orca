@@ -25724,6 +25724,9 @@
         "needsYouCount": "Braucht dich: {{count}}",
         "newQuestions_one": "{{count}} neue Worker-Frage wartet auf dich",
         "newQuestions_other": "{{count}} neue Worker-Fragen warten auf dich",
+        "incoming": "Neue Worker-Anfragen: {{count}}",
+        "pending": "Ausstehende Worker-Anfragen: {{count}}",
+        "coordinatorCanApprove": "{{name}} · Koordinator kann genehmigen",
         "waitingOnYouName": "{{name}} · Wartet auf dich",
         "moreQuestions": "{{count}} weitere auf dich wartend",
         "questions": "{{count}} auf dich wartend",
@@ -27272,6 +27275,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"
+      },
+      "approvalColors": {
+        "title": "Freigabekarten einfärben",
+        "description": "Eigene Fragen und Freigaben erscheinen blau, vom Koordinator genehmigbare Anfragen bernsteinfarben."
       },
       "TerminalRendering": {
         "boldBrightTitle": "Fetter Text in hellen Farben",

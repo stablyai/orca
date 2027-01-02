@@ -258,6 +258,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   serverAutomaticUpdates?: boolean
   /** Coordinator agents may allow workers' permission prompts on this machine; absent means off. Not in any agent-writable settings RPC. */
   orchestrationCoordinatorApprovalsEnabled?: boolean
+  colorApprovalCards?: boolean
   /** Only toggles the sidebar shortcut; Artifacts stay reachable from Settings. */
   showArtifactsButton?: boolean
   /** Controls the shortcut when the Skills page is available. */

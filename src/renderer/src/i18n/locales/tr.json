@@ -25749,6 +25749,9 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "newQuestions_one": "Sizi bekleyen {{count}} yeni çalışan sorusu",
         "newQuestions_other": "Sizi bekleyen {{count}} yeni çalışan sorusu",
+        "incoming": "Yeni çalışan istekleri: {{count}}",
+        "pending": "Sıradaki çalışan istekleri: {{count}}",
+        "coordinatorCanApprove": "{{name}} · Koordinatör onaylayabilir",
         "waitingOnYouName": "{{name}} · Sizi bekliyor",
         "moreQuestions": "{{count}} tane daha sizi bekliyor",
         "questions": "{{count}} sizi bekliyor",
@@ -27272,6 +27275,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"
+      },
+      "approvalColors": {
+        "title": "Onay kartlarını renklendir",
+        "description": "Size yönelik soru ve onayları mavi, koordinatörün onaylayabileceği istekleri kehribar renginde göster."
       },
       "TerminalRendering": {
         "boldBrightTitle": "Kalın metni parlak renklerle çiz",

@@ -1,3 +1,4 @@
+import { useApprovalColors, USER_CARD } from './approval-card-color'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
@@ -62,6 +63,7 @@ export function NativeChatQuestionCard({
   joinedAbove = null,
   attachments
 }: NativeChatQuestionCardProps): React.JSX.Element {
+  const colors = useApprovalColors()
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
@@ -373,7 +375,10 @@ export function NativeChatQuestionCard({
           {joinedAbove}
           <div
             ref={surfaceRef}
-            className={nativeChatQuestionSurfaceClassName(joinedAbove !== null, look)}
+            className={cn(
+              nativeChatQuestionSurfaceClassName(joinedAbove !== null, look),
+              colors && !look && [USER_CARD, 'bg-none!']
+            )}
           >
             <div
               ref={scrollRef}

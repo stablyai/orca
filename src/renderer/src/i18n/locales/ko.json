@@ -24433,6 +24433,9 @@
         "needsYouCount": "확인 필요 {{count}}개",
         "newQuestions_one": "사용자 응답을 기다리는 새 워커 질문 {{count}}개",
         "newQuestions_other": "사용자 응답을 기다리는 새 워커 질문 {{count}}개",
+        "incoming": "새 작업자 요청: {{count}}",
+        "pending": "대기 중인 작업자 요청: {{count}}",
+        "coordinatorCanApprove": "{{name}} · 코디네이터 승인 가능",
         "waitingOnYouName": "{{name}} · 사용자 대기 중",
         "moreQuestions": "사용자 대기 중 {{count}}개 더",
         "questions": "사용자 대기 중 {{count}}개",
@@ -25935,6 +25938,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"
+      },
+      "approvalColors": {
+        "title": "승인 카드 색상 구분",
+        "description": "직접 답할 질문과 승인은 파란색으로, 코디네이터가 승인할 수 있는 요청은 호박색으로 표시합니다."
       },
       "TerminalRendering": {
         "boldBrightTitle": "굵은 텍스트를 밝은 색으로 표시",

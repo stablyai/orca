@@ -1,3 +1,5 @@
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { NativeChatQuestionCard } from '../prompts/NativeChatQuestionCard'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
@@ -233,6 +235,39 @@ function pane(
     </div>
   )
 }
+
+export const coordinatorAndUser = defineFixture({
+  width: 760,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      orchestrationCoordinatorApprovalsEnabled: true
+    }
+  },
+  render: () => (
+    <div className="native-chat-appearance flex flex-col bg-chat-pane py-3">
+      <NativeChatWorkerDockFrame>
+        <NativeChatWorkerApprovalStack approvals={[openDocs]} target={target} />
+      </NativeChatWorkerDockFrame>
+      <NativeChatQuestionCard
+        prompt={{
+          questions: [
+            {
+              question: 'Where should this run?',
+              multiSelect: false,
+              options: [
+                { label: 'Local', description: 'Use this computer.' },
+                { label: 'Remote', description: 'Use the connected host.' }
+              ]
+            }
+          ]
+        }}
+        onAnswer={() => {}}
+        onCancel={() => {}}
+      />
+    </div>
+  )
+})
 
 export const oneOpen = defineFixture({ width: 760, render: () => pane([openBash]) })
 

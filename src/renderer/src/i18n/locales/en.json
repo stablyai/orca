@@ -25942,6 +25942,9 @@
         "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
+        "incoming": "New worker requests: {{count}}",
+        "pending": "Queued worker requests: {{count}}",
+        "coordinatorCanApprove": "{{name}} · Coordinator can approve",
         "waitingOnYouName": "{{name}} · Waiting on you",
         "moreQuestions": "{{count}} more waiting on you",
         "questions": "{{count}} waiting on you",
@@ -26529,6 +26532,10 @@
       "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
+      "approvalColors": {
+        "title": "Color approval cards",
+        "description": "Show questions and approvals for you in blue and requests a coordinator can approve in amber."
+      },
       "TerminalRendering": {
         "boldBrightTitle": "Bold text in bright colors",
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."

@@ -24130,6 +24130,9 @@
         "failedCount": "失敗 {{count}} 件",
         "needsYouCount": "要対応 {{count}} 件",
         "newQuestions_other": "ワーカーからの新規質問 {{count}} 件が回答待ちです",
+        "incoming": "新しいワーカーのリクエスト: {{count}}",
+        "pending": "待機中のワーカーのリクエスト: {{count}}",
+        "coordinatorCanApprove": "{{name}} · コーディネーターが承認可能",
         "waitingOnYouName": "{{name}} · 対応待ち",
         "moreQuestions": "ほかに対応待ち {{count}} 件",
         "questions": "対応待ち {{count}} 件",
@@ -25933,6 +25936,10 @@
           "keywordDelete": "削除",
           "keywordMerged": "マージ済み"
         }
+      },
+      "approvalColors": {
+        "title": "承認カードを色分け",
+        "description": "あなたへの質問と承認は青、コーディネーターが承認できる依頼は琥珀色で表示します。"
       },
       "TerminalRendering": {
         "boldBrightTitle": "太字を明るい色で描画",

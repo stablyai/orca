@@ -1,3 +1,5 @@
+import { cn } from '@/lib/class-names'
+import { useApprovalColors, USER_CARD } from './approval-card-color'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
@@ -80,6 +82,7 @@ export function NativeChatApprovalCard({
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
+  const colors = useApprovalColors()
   const t = useTranslate()
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -207,7 +210,7 @@ export function NativeChatApprovalCard({
               }}
               // The chat's own approval keeps its title and choices visible as the dock fits a short pane.
               data-native-chat-dock-clip={stacked ? undefined : ''}
-              className={frame.card}
+              className={cn(frame.card, colors && !worker && !newerSubject && USER_CARD)}
             >
               <NativeChatApprovalHeader
                 title={title}

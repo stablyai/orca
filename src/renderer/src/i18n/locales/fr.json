@@ -25504,6 +25504,9 @@
         "newQuestions_one": "{{count}} nouvelle question d’un worker attend votre réponse",
         "newQuestions_other": "{{count}} nouvelles questions de workers attendent votre réponse",
         "newQuestions_many": "{{count}} nouvelles questions de workers attendent votre réponse",
+        "incoming": "Nouvelles demandes des agents: {{count}}",
+        "pending": "Demandes des agents en attente: {{count}}",
+        "coordinatorCanApprove": "{{name}} · Approbation possible par le coordinateur",
         "waitingOnYouName": "{{name}} · En attente de votre réponse",
         "moreQuestions": "Autres questions en attente de votre réponse : {{count}}",
         "questions": "En attente de votre réponse : {{count}}",
@@ -27163,6 +27166,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Nom d'utilisateur Git sur {{host}}"
+      },
+      "approvalColors": {
+        "title": "Colorer les cartes d’approbation",
+        "description": "Vos questions et approbations apparaissent en bleu et les demandes que le coordinateur peut approuver en ambre."
       },
       "TerminalRendering": {
         "boldBrightTitle": "Texte en gras en couleurs vives",

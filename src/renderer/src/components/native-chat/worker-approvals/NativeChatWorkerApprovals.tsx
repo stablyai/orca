@@ -1,3 +1,12 @@
+import {
+  useApprovalColors,
+  workerCardColor,
+  COORDINATOR_CARD
+} from '../prompts/approval-card-color'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useServerSettingValue } from '@/components/settings/host-scope/use-host-setting'
+import { readHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { CircleHelp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -43,6 +52,10 @@ import { errorMessage } from '#shared/errors/error-message'
 // The person's own Deny: the worker gets this, word for word where its agent takes a message.
 const OWNER_DENY_REASON = 'Denied by the owner.'
 
+function readCoordinatorApprovals(settings: HostSettingsReply) {
+  return readHostOwnedSetting(settings, 'orchestrationCoordinatorApprovalsEnabled')
+}
+
 const NONE_SUBMITTING: ReadonlyMap<string, WorkerApprovalAnswerDecision> = new Map()
 
 /** A worker's answered or lapsed prompt, in the transcript where the worker first asked. */
@@ -68,18 +81,10 @@ export function NativeChatWorkerApprovalReceipt({
   )
 }
 
-/** Workers' prompts pinned above the composer, oldest first: open ones as cards, and ones only the
- *  worker's terminal can answer as their receipt. A card here never takes focus or cancels the chat's turn. */
-export function NativeChatWorkerApprovalStack({
-  approvals: liveApprovals,
-  target,
-  isVisible = true
-}: {
-  approvals: readonly NativeChatWorkerApproval[]
-  target: RuntimeClientTarget
-  /** A hidden pane's countdown stands still; it shows the time again once visible. */
-  isVisible?: boolean
-}): React.JSX.Element | null {
+function useWorkerApprovalAnnouncement(
+  liveApprovals: readonly NativeChatWorkerApproval[],
+  colors: boolean
+) {
   const t = useTranslate()
   const opensWorkers = useChatOpensAgentAt()()
   const seenPrompts = useRef(new Set<string>())
@@ -95,17 +100,39 @@ export function NativeChatWorkerApprovalStack({
     if (arrived.length) {
       setAnnouncement({
         id: arrived.at(-1)!.approval.approvalId,
-        text: t(
-          'components.native-chat.workerDock.newQuestions',
-          '{{count}} new worker questions waiting on you',
-          {
-            count: arrived.length,
-            defaultValue_one: '{{count}} new worker question waiting on you'
-          }
-        )
+        text: colors
+          ? t('components.native-chat.workerDock.incoming', 'New worker requests: {{count}}', {
+              count: arrived.length
+            })
+          : t(
+              'components.native-chat.workerDock.newQuestions',
+              '{{count}} new worker questions waiting on you',
+              {
+                count: arrived.length,
+                defaultValue_one: '{{count}} new worker question waiting on you'
+              }
+            )
       })
     }
-  }, [liveApprovals, t])
+  }, [colors, liveApprovals, t])
+  return announcement
+}
+
+/** Workers' prompts pinned above the composer, oldest first: open ones as cards, and ones only the
+ *  worker's terminal can answer as their receipt. A card here never takes focus or cancels the chat's turn. */
+export function NativeChatWorkerApprovalStack({
+  approvals: liveApprovals,
+  target,
+  isVisible = true
+}: {
+  approvals: readonly NativeChatWorkerApproval[]
+  target: RuntimeClientTarget
+  /** A hidden pane's countdown stands still; it shows the time again once visible. */
+  isVisible?: boolean
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const colors = useApprovalColors()
+  const announcement = useWorkerApprovalAnnouncement(liveApprovals, colors)
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState(false)
@@ -129,6 +156,20 @@ export function NativeChatWorkerApprovalStack({
         .sort((a, b) => Date.parse(b.askedAt ?? b.at) - Date.parse(a.askedAt ?? a.at)),
     [approvals]
   )
+  const local = useAppStoreKey(
+    'settings',
+    (settings) => settings?.orchestrationCoordinatorApprovalsEnabled
+  )
+  const { setting } = useServerSettingValue({
+    environmentId:
+      colors && open.length && target.kind === 'environment' ? target.environmentId : null,
+    read: readCoordinatorApprovals,
+    updateFailedMessage: ''
+  })
+  const coordinator =
+    target.kind === 'local' ? local : setting.state === 'ready' ? setting.value : undefined
+  const color = (entry: NativeChatWorkerApproval) =>
+    workerCardColor(entry.approval, coordinator, colors)
   // Each prompt being answered here, and with which decision: the card waits on the host's outcome.
   // Kept with the tab, so a chat view released mid-answer still waits on it when it returns.
   const [submitting, setSubmitting] = useNativeChatViewState(
@@ -199,6 +240,7 @@ export function NativeChatWorkerApprovalStack({
   const shown = compact
     ? undefined
     : (selectedEntry ?? open.find((entry) => !folded.has(entry.approval.approvalId)))
+  const shownColor = shown && color(shown)
   const queued = open.filter((entry) => entry !== shown)
   const card = (entry: NativeChatWorkerApproval) => {
     const { approval } = entry
@@ -251,15 +293,28 @@ export function NativeChatWorkerApprovalStack({
         {announcement?.text}
       </span>
       {shown ? (
-        <div data-native-chat-worker-approval={shown.approval.approvalId}>
-          <div className="flex min-h-8 items-center gap-2 px-4 pt-1 text-xs text-chat-warning">
+        <div className={shownColor} data-native-chat-worker-approval={shown.approval.approvalId}>
+          <div
+            className={cn(
+              'flex min-h-8 items-center gap-2 px-4 pt-1 text-xs',
+              shownColor ? 'text-foreground' : 'text-chat-warning'
+            )}
+          >
             <CircleHelp className="size-4" />
             <span>
-              {t(
-                'components.native-chat.workerDock.waitingOnYouName',
-                '{{name}} · Waiting on you',
-                { name: shown.worker.label }
-              )}
+              {colors && !shownColor
+                ? shown.worker.label
+                : shownColor === COORDINATOR_CARD
+                  ? t(
+                      'components.native-chat.workerDock.coordinatorCanApprove',
+                      '{{name}} · Coordinator can approve',
+                      { name: shown.worker.label }
+                    )
+                  : t(
+                      'components.native-chat.workerDock.waitingOnYouName',
+                      '{{name}} · Waiting on you',
+                      { name: shown.worker.label }
+                    )}
             </span>
           </div>
           {card(shown)}
@@ -268,15 +323,21 @@ export function NativeChatWorkerApprovalStack({
       {queued.length ? (
         <>
           <p className="flex h-6 items-center px-4 text-2xs text-muted-foreground">
-            {shown
+            {colors
               ? t(
-                  'components.native-chat.workerDock.moreQuestions',
-                  '{{count}} more waiting on you',
+                  'components.native-chat.workerDock.pending',
+                  'Queued worker requests: {{count}}',
                   { count: queued.length }
                 )
-              : t('components.native-chat.workerDock.questions', '{{count}} waiting on you', {
-                  count: queued.length
-                })}
+              : shown
+                ? t(
+                    'components.native-chat.workerDock.moreQuestions',
+                    '{{count}} more waiting on you',
+                    { count: queued.length }
+                  )
+                : t('components.native-chat.workerDock.questions', '{{count}} waiting on you', {
+                    count: queued.length
+                  })}
           </p>
           <div
             role="region"
@@ -290,7 +351,10 @@ export function NativeChatWorkerApprovalStack({
               <div
                 key={entry.approval.approvalId}
                 data-native-chat-worker-question-summary={entry.approval.approvalId}
-                className="flex h-11 min-w-0 shrink-0 scroll-mt-11 items-center gap-2 px-4 text-xs"
+                className={cn(
+                  'flex h-11 min-w-0 shrink-0 scroll-mt-11 items-center gap-2 px-4 text-xs',
+                  color(entry)
+                )}
               >
                 <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-chat-warning" />
                 <span className="min-w-0 flex-1 truncate">
@@ -335,7 +399,7 @@ export function NativeChatWorkerApprovalStack({
               <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
               <DialogDescription>{selectedEntry.worker.label}</DialogDescription>
             </DialogHeader>
-            {card(selectedEntry)}
+            <div className={color(selectedEntry)}>{card(selectedEntry)}</div>
           </DialogContent>
         </Dialog>
       ) : null}

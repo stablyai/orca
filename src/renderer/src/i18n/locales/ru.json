@@ -26587,6 +26587,9 @@
         "newQuestions_other": "{{count}} нового вопроса от исполнителей ждут вашего ответа",
         "newQuestions_few": "{{count}} новых вопроса от исполнителей ждут вашего ответа",
         "newQuestions_many": "{{count}} новых вопросов от исполнителей ждут вашего ответа",
+        "incoming": "Новые запросы исполнителей: {{count}}",
+        "pending": "Запросы исполнителей в очереди: {{count}}",
+        "coordinatorCanApprove": "{{name}} · Координатор может одобрить",
         "waitingOnYouName": "{{name}} · Ждёт вашего ответа",
         "moreQuestions": "Ещё ждут вашего ответа: {{count}}",
         "questions": "Ждут вашего ответа: {{count}}",
@@ -28276,6 +28279,10 @@
       },
       "git": {
         "branchPrefixHostGitUsername": "Имя пользователя Git на {{host}}"
+      },
+      "approvalColors": {
+        "title": "Цвет карточек согласования",
+        "description": "Вопросы и согласования для вас выделены синим, а запросы, которые может одобрить координатор, — янтарным."
       },
       "TerminalRendering": {
         "boldBrightTitle": "Жирный текст яркими цветами",

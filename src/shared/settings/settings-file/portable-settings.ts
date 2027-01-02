@@ -239,6 +239,7 @@ const PORTABLE_SETTINGS = {
     words([null, 'auto'], ['blank', 'none'])
   ),
   agentDefaultSurface: setting('agents.openAs', oneOf('agentDefaultSurface')('chat', 'terminal')),
+  colorApprovalCards: setting('chat.colorApprovalCards', bool),
   nativeChatAutoName: setting('chat.autoName', bool),
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
