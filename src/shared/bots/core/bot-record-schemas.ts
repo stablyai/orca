@@ -183,7 +183,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
-const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+export const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */

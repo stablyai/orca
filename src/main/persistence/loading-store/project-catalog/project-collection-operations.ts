@@ -70,6 +70,44 @@ export class ProjectCollectionOperations {
     return this.hosts().getRepos()
   }
 
+  getProjectOwner(repoId: string) {
+    const { projectHostSetups, projects } = this.runtime.state
+    let setupIndex = projectHostSetups.findIndex((row) => row.repoId === repoId)
+    const setup = projectHostSetups[setupIndex]
+    if (!setup) {
+      return undefined
+    }
+    let projectIndex = projects.findIndex((row) => row.id === setup.projectId)
+    const project = projects[projectIndex]
+    if (!project) {
+      return undefined
+    }
+    const { id: setupId, projectId, updatedAt } = setup
+    // Repo writes rebuild the catalog. Reuse each position until its row moves.
+    const current = () => {
+      const { projectHostSetups, projects } = this.runtime.state
+      let liveSetup = projectHostSetups[setupIndex]
+      if (liveSetup?.id !== setupId) {
+        setupIndex = projectHostSetups.findIndex((row) => row.id === setupId)
+        liveSetup = projectHostSetups[setupIndex]
+      }
+      if (
+        liveSetup?.repoId !== repoId ||
+        liveSetup.projectId !== projectId ||
+        liveSetup.updatedAt !== updatedAt
+      ) {
+        return undefined
+      }
+      let liveProject = projects[projectIndex]
+      if (liveProject?.id !== projectId) {
+        projectIndex = projects.findIndex((row) => row.id === projectId)
+        liveProject = projects[projectIndex]
+      }
+      return liveProject ? { setup: liveSetup, project: liveProject } : undefined
+    }
+    return { setup, project, current }
+  }
+
   getProjects(): Project[] {
     return this.hosts().getProjects()
   }

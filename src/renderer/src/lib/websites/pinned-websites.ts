@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import {
   MAX_PINNED_WEBSITES,
   normalizePinnedWebsites,
+  pinnedWebsiteHost,
   websitePageKey,
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
@@ -112,7 +113,12 @@ export async function updatePinnedWebsite(
     appStoreActions.switchBrowserTabProfile(websiteBrowserId(websiteId), after.profileId)
   }
   // "Pin this page instead" saves the address already on screen.
-  if (after.url !== before.url && websiteBrowserPage(websiteId)?.url !== after.url) {
+  const page = websiteBrowserPage(websiteId)
+  if (page && after.url !== before.url && page.url !== after.url) {
+    // The page keeps its icon until the new one loads, which would be saved as the new site's.
+    if (pinnedWebsiteHost(after.url) !== pinnedWebsiteHost(page.url)) {
+      appStoreActions.updateBrowserPageState(page.id, { faviconUrl: null })
+    }
     showPinnedAddress(after)
   }
 }

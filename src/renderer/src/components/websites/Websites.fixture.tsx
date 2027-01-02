@@ -1,5 +1,6 @@
 import type React from 'react'
 import { AppRail } from '@/components/app-rail/AppRail'
+import { WebsitesPluginGroup } from '@/components/plugins/list/WebsitesPluginGroup'
 import { PluginPageIconRow } from '@/components/sidebar/chrome/PluginPageIconRow'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -197,4 +198,10 @@ export const signInGuide = defineFixture({
   width: 860,
   store,
   render: () => <WebsiteSignInGuide site={TRACKER} browserPageId="fixture-page" />
+})
+
+export const pluginsPageRow = defineFixture({
+  width: 860,
+  store,
+  render: () => <WebsitesPluginGroup />
 })
