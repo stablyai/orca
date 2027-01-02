@@ -4,6 +4,7 @@ import {
 } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
+import { hasLocalUnsavedEdits } from '../closing/edits-dropped-on-close'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { isMarkdownPreviewTab } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
@@ -51,12 +52,17 @@ export function noRestoredFiles(): RestoredFiles {
   }
 }
 
-/** Starts from the files of the workspaces the session does not replace. */
+/** Starts from the files of the workspaces the session does not replace, plus local unsaved edits. */
 export function keepUnreplacedFiles(
-  current: Pick<AppState, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>,
+  current: Pick<
+    AppState,
+    'openFiles' | 'editorDrafts' | 'strandedEditorDrafts' | 'editorBufferIdOf' | 'editorBufferViews'
+  >,
   replaceKeys: ReadonlySet<string>
 ): RestoredFiles {
-  const openFiles = current.openFiles.filter((file) => !replaceKeys.has(file.worktreeId))
+  const openFiles = current.openFiles.filter(
+    (file) => !replaceKeys.has(file.worktreeId) || hasLocalUnsavedEdits(current, file)
+  )
   const fileIds = new Set(openFiles.map((file) => file.id))
   return {
     openFiles,
@@ -95,6 +101,24 @@ export function restoreSavedEditorFiles(
     const savedTabEntityIds = new Set((savedTabs ?? []).map((tab) => tab.entityId))
     for (const file of restoredFiles) {
       const legacyId = legacyFileIndex.resolve(file, worktreeId)
+      if (replaceKeys?.has(worktreeId)) {
+        const kept = restored.openFiles.find(
+          (open) =>
+            open.mode === 'edit' &&
+            open.worktreeId === worktreeId &&
+            open.filePath === file.filePath &&
+            (open.runtimeEnvironmentId ?? undefined) === (file.runtimeEnvironmentId ?? undefined)
+        )
+        if (kept) {
+          addEditorFileIdMigration(
+            restored.fileIdMigrationsByWorktree,
+            worktreeId,
+            legacyId,
+            kept.id
+          )
+          continue
+        }
+      }
       // Floating/runtime IDs must survive peers disappearing; collision-derived IDs drift when other paths close.
       const ownedId = buildOwnedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId)
       const id =

@@ -36,6 +36,8 @@ type ScopedEditorHydration = {
     AppState,
     | 'openFiles'
     | 'editorBuffers'
+    | 'editorBufferIdOf'
+    | 'editorBufferViews'
     | 'editorBufferDetached'
     | 'editorDrafts'
     | 'markdownFrontmatterVisible'

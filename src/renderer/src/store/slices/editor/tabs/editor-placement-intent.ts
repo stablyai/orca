@@ -12,6 +12,7 @@ import {
   type EditorOpenCall
 } from '../opening/open-in-window-showing-file'
 import { editorContentIsReferenced } from './workspace-editor-files'
+import { hasLocalDraft } from '../closing/edits-dropped-on-close'
 
 /** Protect the content before a reducer publishes it, until the synchronous or main-owned tab settles. */
 export function editorPlacementIntent(
@@ -30,7 +31,7 @@ export function editorPlacementIntent(
       outcome !== null &&
       outcome !== proposedTabId &&
       isTabShownElsewhere(get(), workspaceId, outcome)
-    const isUnused = outcome === null || (isElsewhere && !(entityId in get().editorDrafts))
+    const isUnused = outcome === null || (isElsewhere && !hasLocalDraft(get(), entityId))
     if (isUnused && entityId && !editorContentIsReferenced(get(), entityId)) {
       get().closeFile(entityId, {
         captureRecentlyClosed: false,

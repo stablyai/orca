@@ -4,6 +4,7 @@ import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { rekeyEditorFileRecords } from '../file-ids/open-file-path-rekey'
 import { rekeyEditorBuffers, writeEditorBuffer } from '../buffers/editor-buffer-record'
+import { rekeyEditorBytesDocuments } from '../buffers/editor-bytes-document-boxes'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -28,7 +29,9 @@ export function buildRestoredEditorOwnerTransition(
   args: RestoredEditorOwnerMigration,
   assignResult: (result: RestoredEditorOwnerResult) => void,
   /** The group main was asked to append to. */
-  proposedTargetGroupId?: string
+  proposedTargetGroupId?: string,
+  /** False when planning a layout-owner command; bytes boxes move only when the transition commits. */
+  commit = true
 ): ActiveWorktreeStateTransition {
   return (s) => {
     const destination = resolveRestoredEditorOwnerDestination(s, args)
@@ -48,6 +51,11 @@ export function buildRestoredEditorOwnerTransition(
         ? parsedHost.targetId
         : undefined
     const migrations = new Map([[source.id, newFileId], ...previewIdMigrations])
+    if (commit) {
+      rekeyEditorBytesDocuments(
+        [...migrations].map(([oldFileId, migratedId]) => ({ oldFileId, newFileId: migratedId }))
+      )
+    }
     const sourceWorktreeId = source.worktreeId
     const targetWorktreeId = args.targetWorktreeId
     const movedTabs = (s.unifiedTabsByWorktree[sourceWorktreeId] ?? []).filter((tab) =>

@@ -18,6 +18,19 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
+import { bytesDocumentBoxes, bytesEditingViews } from '../buffers/editor-bytes-document-boxes'
+import {
+  editorBytesDocument,
+  hasEditorBytesDraft,
+  loadEditorBytes,
+  setEditorBytesDraft
+} from '@/components/editor/save/bytes/editor-bytes-documents'
+import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { editorPlacementIntent } from '../tabs/editor-placement-intent'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -76,6 +89,8 @@ afterEach(() => {
   main.close()
   vi.useRealTimers()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  bytesDocumentBoxes.clear()
+  bytesEditingViews.clear()
   vi.unstubAllGlobals()
 })
 
@@ -416,3 +431,102 @@ it.each([
     expect(layoutApplyTestTransport.sentOfType('renameEditorFiles')).toHaveLength(sent)
   }
 )
+
+it('preserves unsaved PDF/plugin bytes across workspace move, scoped restore, late close, and shown-elsewhere open', async () => {
+  const PDF = '/repo/form.pdf'
+  const WT2 = 'wt-2'
+  useAppStore.setState({
+    repos: [{ id: 'repo-1', path: '/repo', displayName: 'r', addedAt: 1, badgeColor: '' }],
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' }),
+        makeWorktree({ id: WT2, repoId: 'repo-1', path: '/repo-2', hostId: 'local' })
+      ]
+    }
+  })
+  void state().openFile(
+    {
+      filePath: PDF,
+      relativePath: 'form.pdf',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    },
+    { preview: false }
+  )
+  await main.settle()
+  const pdf = () => state().openFiles.find((f) => f.filePath === PDF)!
+  loadEditorBytes(pdf().id, { fileType: 'pdf', bytes: new Uint8Array([1]) }, 'base', undefined)
+  setEditorBytesDraft(pdf().id, { fileType: 'pdf', bytes: new Uint8Array([7]) })
+
+  // Place 8: scoped restore keeps local unsaved bytes without duplicating the file.
+  const session = buildWorkspaceSessionPayload(state())
+  state().hydrateEditorSession(session, {
+    replaceWorkspaceKeys: ['wt-1'],
+    additionalValidWorkspaceKeys: [],
+    preserveActiveSelection: true
+  })
+  expect(state().openFiles.filter((f) => f.filePath === PDF)).toHaveLength(1)
+  expect(pdf().isDirty).toBe(true)
+  expect(editorBytesDocument(pdf().id)?.bytes[0]).toBe(7)
+
+  // Place 3: layout-owner move plans without mutating boxes, then carries bytes when main's frame lands.
+  const localHost: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  const migration = {
+    fileId: pdf().id,
+    targetWorktreeId: WT2,
+    targetRelativePath: PDF,
+    targetExecutionHostId: localHost,
+    targetRuntimeEnvironmentId: null,
+    targetOperationProvenance: captureEditorFileOperationProvenance(state(), WT2, null, true)
+  }
+  const moved = state().reparentRestoredEditorFileOwner(migration)
+  expect(moved.ok).toBe(true)
+  await main.settle()
+  const movedId = moved.ok ? moved.fileId : ''
+  expect(hasEditorBytesDraft(movedId)).toBe(true)
+  expect(editorBytesDocument(movedId)?.bytes[0]).toBe(7)
+
+  // Place 10: shown-elsewhere placement keeps unsaved bytes open.
+  const ws2Id = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, WT2)
+  setWindowOwnershipSnapshot(
+    { claims: [], ownerByWorkspace: { [ws2Id]: 'w2' } },
+    { hydrated: true }
+  )
+  const intent = editorPlacementIntent(state, WT2)
+  intent.register(movedId)
+  const settle = beginPendingTab('proposed-pdf', WT2, movedId, { kind: 'open' })
+  intent.finish(() => 'proposed-pdf')
+  settle('other-window-tab')
+  expect(state().openFiles.some((f) => f.id === movedId)).toBe(true)
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+
+  // Place 9: bytes edited while a clean close is in flight survive into editorBufferKept and reopen.
+  const LATE = '/repo/late.pdf'
+  void state().openFile(
+    {
+      filePath: LATE,
+      relativePath: 'late.pdf',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    },
+    { preview: false }
+  )
+  await main.settle()
+  const late = () => state().openFiles.find((f) => f.filePath === LATE)
+  const lateId = late()!.id
+  loadEditorBytes(lateId, { fileType: 'pdf', bytes: new Uint8Array([1]) }, 'base', undefined)
+  state().closeUnifiedTab(
+    state().unifiedTabsByWorktree['wt-1'].find((t) => t.entityId === lateId)!.id
+  )
+  setEditorBytesDraft(lateId, { fileType: 'pdf', bytes: new Uint8Array([9]) })
+  await main.settle()
+  expect(late()).toBeUndefined()
+  expect(bytesDocumentBoxes.has(lateId)).toBe(true)
+
+  expect(state().reopenClosedEditorTab('wt-1')).toBe(true)
+  await main.settle()
+  expect(late()?.isDirty).toBe(true)
+  expect(editorBytesDocument(late()!.id)?.bytes[0]).toBe(9)
+})

@@ -132,12 +132,17 @@ export function planRestoredEditorMove(
     return null
   }
   const groupId = placement?.groupId ?? restoredEditorTargetGroupId(state, to)
-  const transitionOf = (s: AppState) => {
+  const transitionOf = (s: AppState, commit = true) => {
     let ok = false
-    const next = buildRestoredEditorOwnerTransition(args, (result) => (ok = result.ok), groupId)(s)
+    const next = buildRestoredEditorOwnerTransition(
+      args,
+      (result) => (ok = result.ok),
+      groupId,
+      commit
+    )(s)
     return ok ? next : null
   }
-  const planned = transitionOf(state)
+  const planned = transitionOf(state, false)
   if (!planned) {
     return null
   }

@@ -10,6 +10,7 @@ import {
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import { flushEditorViewsForSave } from '@/store/slices/editor/buffers/editor-pending-flush'
 import type { RestoredEditorOwnerResult as RestoredEditorOwnerMigrationResult } from '@/store/slices/editor/types/restored-editor-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
@@ -84,6 +85,10 @@ async function migrateOnce(
   // Wait for pending opens so main rekeys every tab instead of leaving undrawn tabs on the old ID.
 
   await pendingTabsOfFileAnswered(source.worktreeId, fileId)
+  if (!(await flushEditorViewsForSave(useAppStore.getState, fileId).catch(() => false))) {
+    useAppStore.getState().setRestoredEditorOwnerMigrationPending(fileId, false)
+    return { ok: false, reason: 'owner-changed' }
+  }
 
   const currentState = useAppStore.getState()
   const currentSource = currentState.openFiles.find((file) => file.id === fileId)

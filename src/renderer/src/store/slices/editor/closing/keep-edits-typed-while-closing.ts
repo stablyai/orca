@@ -4,6 +4,7 @@ import type { AppState, AppStoreGet } from '../../../types'
 import type { EditorBufferKeepRequest, KeptLateEditWorkspace } from '../buffers/editor-buffer-kept'
 import { flushClosingEditorBuffers } from '../buffers/editor-pending-flush'
 import { openFileIndex } from '../tabs/workspace-editor-files'
+import { hasLocalDraft } from './edits-dropped-on-close'
 
 /** Keeps text typed after a clean file's close was sent, so opening the file again restores it. */
 export function keepEditsTypedWhileClosing(
@@ -19,7 +20,7 @@ export function keepEditsTypedWhileClosing(
     if (
       openFileIndex(before.openFiles).get(id)?.isDirty === false &&
       file?.isDirty === true &&
-      state.editorDrafts[id] !== undefined
+      hasLocalDraft(state, id)
     ) {
       const host = parseExecutionHostId(resolveEditorModelOwner(file, state).hostId)
       typed.set(id, { worktreeId: file.worktreeId, hostId: host?.id ?? null })

@@ -7,7 +7,16 @@ import {
   flushNativeChatComposerDrafts,
   nativeChatComposerDraftWritesSettled
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
-import { editorFileWorkspaces } from '@/store/slices/editor/tabs/workspace-editor-files'
+import {
+  editorFileWorkspaces,
+  editorPlacementIndex
+} from '@/store/slices/editor/tabs/workspace-editor-files'
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import {
+  hasLocalBytes,
+  hasUnsavedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
@@ -25,7 +34,7 @@ import {
 import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
-import { createUnsavedDiffTextHandover } from './unsaved-diff-text-handover'
+import { createUnsavedDiffTextHandover, isFileOnHostOf } from './unsaved-diff-text-handover'
 import { handOverRemovedTexts } from './removed-window-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
@@ -38,6 +47,51 @@ type ReleaseScope = {
 
 function isGroupScopedRelease(scope: ReleaseScope): boolean {
   return (scope.groupIds?.length ?? 0) > 0 || (scope.tabIds?.length ?? 0) > 0
+}
+
+/** Unsaved PDF/plugin bytes cannot travel in the saved session; refuse handover when no view stays here. */
+function hasMovingLocalBytes(
+  workspaces: readonly WorkspaceIdentity[],
+  scope: ReleaseScope
+): boolean {
+  const state = useAppStore.getState()
+  const groupScoped = isGroupScopedRelease(scope)
+  const { tabIdsByEntityId, tabById, workspaceByTabId } = editorPlacementIndex(
+    state.unifiedTabsByWorktree
+  )
+  const leavesHere = (workspaceKey: string | undefined, file: OpenFile): boolean =>
+    workspaces.some(
+      (workspace) =>
+        getWorktreeIdFromHostIdentity(workspace) === workspaceKey &&
+        (workspaceKey !== file.worktreeId || isFileOnHostOf(workspace, file))
+    )
+  const fileLeaves = (file: OpenFile): boolean => {
+    const tabs = [...(tabIdsByEntityId.get(file.id) ?? [])].flatMap((id) => tabById.get(id) ?? [])
+    if (tabs.length === 0) {
+      return !groupScoped && leavesHere(file.worktreeId, file)
+    }
+    return tabs.every(
+      (tab) =>
+        (!groupScoped ||
+          scope.tabIds?.includes(tab.id) === true ||
+          scope.groupIds?.includes(tab.groupId) === true) &&
+        leavesHere(workspaceByTabId.get(tab.id), file)
+    )
+  }
+  const openById = new Map(state.openFiles.map((file) => [file.id, file]))
+  return state.openFiles.some((file) => {
+    if (!hasUnsavedEdits(file) || !hasLocalBytes(state, file.id)) {
+      return false
+    }
+    const siblings =
+      state.editorBufferIdOf && state.editorBufferViews
+        ? editorBufferSiblingViewIds(state, file.id)
+        : [file.id]
+    return siblings.every((id) => {
+      const view = openById.get(id)
+      return !view || fileLeaves(view)
+    })
+  })
 }
 
 /** Terminal tab ids of the moving groups or tabs; null when the whole workspace moves. */
@@ -269,14 +323,16 @@ export function installWindowOwnershipReleaseListener(deps: {
     } = flushDraftsAndSessionForWorkspaces(
       workspaceKeys,
       () =>
-        diffTexts.handOver(
-          request.transferId,
-          request.workspaces,
-          (tab) =>
-            !isGroupScopedRelease(request) ||
-            request.tabIds?.includes(tab.id) === true ||
-            request.groupIds?.includes(tab.groupId) === true
-        ),
+        hasMovingLocalBytes(request.workspaces, request)
+          ? []
+          : diffTexts.handOver(
+              request.transferId,
+              request.workspaces,
+              (tab) =>
+                !isGroupScopedRelease(request) ||
+                request.tabIds?.includes(tab.id) === true ||
+                request.groupIds?.includes(tab.groupId) === true
+            ),
       () => {
         void flushPureClientDesktopOverlays()
         return deps.flushPendingSessionWrite()
@@ -294,7 +350,11 @@ export function installWindowOwnershipReleaseListener(deps: {
         )
       }
     }).finally(() => {
-      if (hasFailed() || diffTexts.hasNewText(request.transferId)) {
+      if (
+        hasFailed() ||
+        diffTexts.hasNewText(request.transferId) ||
+        hasMovingLocalBytes(request.workspaces, request)
+      ) {
         flushIncomplete = true
       }
       const heldInput = takeOwnershipHeldInput(request.transferId)

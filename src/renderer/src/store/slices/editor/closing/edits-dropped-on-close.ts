@@ -19,18 +19,19 @@ type LocalDraftState = Partial<
   Pick<AppState, 'editorDrafts' | 'editorBufferIdOf' | 'editorBufferViews'>
 >
 
-export function hasLocalDraft(
-  { editorDrafts, editorBufferIdOf, editorBufferViews }: LocalDraftState,
+export function hasLocalBytes(
+  { editorBufferIdOf, editorBufferViews }: LocalDraftState,
   fileId: string
 ): boolean {
-  return (
-    editorDrafts?.[fileId] !== undefined ||
-    hasEditorBytesDraftInViews(
-      editorBufferIdOf && editorBufferViews
-        ? editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, fileId)
-        : [fileId]
-    )
+  return hasEditorBytesDraftInViews(
+    editorBufferIdOf && editorBufferViews
+      ? editorBufferSiblingViewIds({ editorBufferIdOf, editorBufferViews }, fileId)
+      : [fileId]
   )
+}
+
+export function hasLocalDraft(state: LocalDraftState, fileId: string): boolean {
+  return state.editorDrafts?.[fileId] !== undefined || hasLocalBytes(state, fileId)
 }
 
 /** Whether this window itself holds unsaved text or bytes for the file (not only a host dirty flag). */

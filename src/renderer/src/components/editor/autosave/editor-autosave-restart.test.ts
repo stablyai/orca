@@ -9,6 +9,16 @@ import { prepareAndInvokeAppRestart } from '../../../../../preload/renderer/rest
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
+  bytesDocumentBoxes,
+  bytesEditingViews
+} from '@/store/slices/editor/buffers/editor-bytes-document-boxes'
+import {
+  holdEditorBytesEdits,
+  loadEditorBytes,
+  releaseEditorBytesEdits,
+  setEditorBytesDraft
+} from '../save/bytes/editor-bytes-documents'
+import {
   createEditorStore,
   createFakeEditorDisk,
   stubEditorWindowWithDisk,
@@ -41,6 +51,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   server.reachable = true
   server.files.clear()
+  bytesDocumentBoxes.clear()
+  bytesEditingViews.clear()
   __clearSelfWriteRegistryForTests()
 })
 
@@ -175,6 +187,60 @@ it('does not reload Orca Web over unsaved text, which its saved session cannot h
 
     expect(await requestLazyChunkRecoveryReload(window)).toBe('checkpoint-refused')
     expect(reload).not.toHaveBeenCalled()
+  } finally {
+    detach()
+  }
+})
+
+it('asks about unsaved PDF and plugin bytes on restart, and ignores host-only or clean bytes', async () => {
+  const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/form.pdf': '' }))
+  const store = createEditorStore()
+  store.setState({
+    workspaceSessionReady: true,
+    hydrationSucceeded: true,
+    settings: { ...store.getState().settings!, editorAutoSave: false }
+  })
+  store.getState().openFile({
+    filePath: '/repo/form.pdf',
+    relativePath: 'form.pdf',
+    worktreeId: 'wt-1',
+    language: 'plaintext',
+    mode: 'edit'
+  })
+  const file = store.getState().openFiles[0]
+  const detach = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+  const preload = new EventTarget()
+  preload.dispatchEvent = (event) =>
+    window.dispatchEvent(event instanceof CustomEvent ? new CustomEvent(event.type) : event)
+  const restarted = vi.fn(async () => {})
+  const asked: string[] = []
+  window.addEventListener(ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT, (event) => {
+    if (event instanceof CustomEvent) {
+      asked.push(event.detail.fileId)
+    }
+  })
+  const restart = (): Promise<void> =>
+    prepareAndInvokeAppRestart(preload, restarted, async () => {})
+  const holder = Symbol('pdf-holder')
+  try {
+    // Clean tab and host-only dirty tab restart without asking.
+    await restart()
+    store.getState().markFileDirty(file.id, true)
+    await restart()
+    expect(asked).toEqual([])
+
+    // Serialized bytes draft stops restart and asks.
+    loadEditorBytes(file.id, { fileType: 'pdf', bytes: new Uint8Array([1]) }, 'base', undefined)
+    setEditorBytesDraft(file.id, { fileType: 'pdf', bytes: new Uint8Array([2]) })
+    await expect(restart()).rejects.toThrow('unsaved editor changes')
+    expect(asked).toEqual([file.id])
+
+    // Unserialized live holder also stops restart.
+    bytesDocumentBoxes.clear()
+    holdEditorBytesEdits(file.id, holder)
+    await expect(restart()).rejects.toThrow('unsaved editor changes')
+    expect(asked).toEqual([file.id, file.id])
+    releaseEditorBytesEdits(file.id, holder)
   } finally {
     detach()
   }
