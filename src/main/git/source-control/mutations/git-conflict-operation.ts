@@ -143,18 +143,23 @@ export async function pathExists(target: string): Promise<boolean> {
   }
 }
 
-/** Git's --abort puts tracked files back without asking, even over a local file that Git ignores. */
+/** Git's --abort puts tracked files back without asking, even over a local file that Git ignores.
+ *  `startFiles` can name the commit the run started from; without one, HEAD has not moved. */
 export async function refuseAbortOverIgnoredFile(
-  execution: ReturnType<typeof gitOptionsForWorktree>
+  execution: ReturnType<typeof gitOptionsForWorktree>,
+  startFiles: readonly string[] = []
 ): Promise<void> {
   const gitDir = await resolveGitDir(execution.cwd, execution)
-  // Where the run started; a merge or a single pick has not moved HEAD.
-  const starts = await Promise.all(
-    ['rebase-merge/orig-head', 'rebase-apply/orig-head', 'sequencer/head'].map((file) =>
-      readFile(path.join(gitDir, file), 'utf8').catch(() => '')
-    )
-  )
-  const target = starts.find(Boolean)?.trim() ?? 'HEAD'
+  let target = 'HEAD'
+  for (const file of startFiles) {
+    try {
+      target = (await readFile(path.join(gitDir, file), 'utf8')).trim()
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    }
+  }
   const { stdout } = await gitExecFileAsync(
     ['diff-index', '--cached', '-R', ...INCOMING_DIFF_ARGS, '--diff-filter=A', target, '--'],
     { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
@@ -192,7 +197,10 @@ export async function abortRebase(
       // Checked inside the lane, so no Orca operation can start a new run between check and abort.
       await assertOperationRunIdentity(worktreePath, 'rebase', request.expectedRunIdentity, options)
       const execution = gitOptionsForWorktree(worktreePath, lifetime.options)
-      await refuseAbortOverIgnoredFile(execution)
+      await refuseAbortOverIgnoredFile(execution, [
+        'rebase-merge/orig-head',
+        'rebase-apply/orig-head'
+      ])
       return runWithGitReadCacheInvalidation(() =>
         gitExecFileAsync(['rebase', '--abort'], {
           ...execution,

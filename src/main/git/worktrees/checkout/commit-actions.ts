@@ -310,7 +310,7 @@ export async function recoverSequencer(
         request.expectedRunIdentity,
         options
       )
-      await refuseAbortOverIgnoredFile(execution)
+      await refuseAbortOverIgnoredFile(execution, ['sequencer/head'])
     }
     return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
