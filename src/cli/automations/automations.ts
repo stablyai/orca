@@ -71,6 +71,7 @@ import {
 import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
 import { watchPrCreateFlags } from './automation-watch-pr'
+import { readScheduleHealth, scheduleHealthOptions } from './automation-schedule-health'
 
 type AutomationUpdateParams = AutomationUpdateInput & {
   repo?: string
@@ -113,9 +114,27 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {
+    const options = scheduleHealthOptions(flags)
     const result = await client.call('automation.show', {
       id: getRequiredStringFlag(flags, 'id')
     })
+    if (options) {
+      const scheduleHealth = await readScheduleHealth(client, result.result.automation, options)
+      const { state, completed, noWork, slots } = scheduleHealth
+      printAutomationResult(
+        { ...result, result: { ...result.result, scheduleHealth } },
+        json,
+        (value) =>
+          [
+            formatAutomationShow(value),
+            `schedule health: ${state} (${slots.length}/${options.slots} slots, ${completed} completed, ${noWork} no work)`,
+            ...slots.map(
+              (slot) => `  ${new Date(slot.scheduledFor).toISOString()}  ${slot.outcome}`
+            )
+          ].join('\n')
+      )
+      return
+    }
     printAutomationResult(result, json, formatAutomationShow)
   },
   'automations create': async ({ flags, client, cwd, json }) => {

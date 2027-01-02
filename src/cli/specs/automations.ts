@@ -34,10 +34,20 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'show'],
     summary: 'Show one Orca automation',
     rootHelp: { section: 'Automations' },
-    usage: 'orca automations show <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    usage: 'orca automations show <id> [--health-slots <n> [--no-work-exit <code>]] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'health-slots', 'no-work-exit'],
     positionalArgs: ['id'],
-    examples: ['orca automations show 2f9e...', 'orca automations show --id 2f9e... --json']
+    notes: [
+      '--health-slots checks the last 1–25 slots in the saved time zone. Each start window closes after four minutes or when the next slot begins, whichever comes first.',
+      'A completed run counts only if it started on time. Manual runs and reruns never count. Use --no-work-exit to count timely prechecks with that positive exit code separately. Errors and timeouts never count as no work.',
+      'The result is completed if any slot qualified, otherwise no_work or no_completion. Missing evidence on the latest page makes the result unknown. Paused and non-recurring schedules are inactive.',
+      'With --json, result.scheduleHealth.slots lists each outcome, newest first.'
+    ],
+    examples: [
+      'orca automations show 2f9e...',
+      'orca automations show --id 2f9e... --json',
+      'orca automations show 2f9e... --health-slots 3 --no-work-exit 1 --json'
+    ]
   },
   {
     path: ['automations', 'create'],
