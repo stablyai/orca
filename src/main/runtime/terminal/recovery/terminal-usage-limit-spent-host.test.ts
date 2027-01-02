@@ -800,20 +800,3 @@ it.each(['before commit', 'after stop', 'sibling'] as const)(
     }
   }
 )
-
-it('refuses to follow a suspended Antigravity selection for terminals while leaving Claude and Codex untouched', async () => {
-  for (const spent of [[], ['b']] as const) {
-    const h = await setup({ provider: 'antigravity', host: 'b', spent: [...spent] })
-    AGY_HOST_SELECTION.noteSuspended('b')
-    expect(await h.stop()).toEqual({ outcome: 'unmoved' })
-    expect(h.paneAccount()).toBe('a')
-    expect(h.hostAccount()).toBe('b')
-    expect(h.switchSpy).not.toHaveBeenCalled()
-  }
-  for (const provider of ['claude', 'codex'] as const) {
-    const h = await setup({ provider, host: 'b', spent: [], order: ['a', 'b'] })
-    AGY_HOST_SELECTION.noteSuspended('b')
-    expect(await h.stop()).toEqual(MOVED)
-    expect(h.paneAccount()).toBe('b')
-  }
-})

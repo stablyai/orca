@@ -825,7 +825,10 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
       reasons: [expect.objectContaining({ reason: 'no-other-account' })]
     })
     expect(onlyB.vault().selectedAccountId).toBe('a')
-    // A re-added account gets a new id, so automatic switching picks it without pruning old marks.
+    // Removing B clears its mark and re-adding gets a new id, so automatic switching picks it.
+    AGY_HOST_SELECTION.noteRemoved('b')
+    AGY_HOST_SELECTION.noteSuspended('b')
+    expect(AGY_HOST_SELECTION.isSuspended('b')).toBe(false)
     const readdedB = await createAgyHarness({
       accounts: [
         storedAccount('a', SOURCE),
@@ -835,9 +838,7 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
     })
     expect(
       await readdedB.runSwitch([await readdedB.makeCut('chat-readded-b', 'a', MODEL)])
-    ).toMatchObject({
-      movedTo: 'b@example.invalid'
-    })
+    ).toMatchObject({ movedTo: 'b@example.invalid' })
   } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }

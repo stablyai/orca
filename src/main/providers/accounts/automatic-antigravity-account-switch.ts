@@ -189,7 +189,7 @@ export async function switchAntigravityAfterLimit(
           stops.push(cutId)
         }
         const reason =
-          !onwardState.exhausted && resolution.reason === 'no-other-account'
+          !onward && resolution.reason === 'no-other-account'
             ? snapshot.noBackupReason
             : resolution.reason
         await onwardState.pushReason(reason)

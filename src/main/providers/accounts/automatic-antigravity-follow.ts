@@ -1,4 +1,3 @@
-import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { UNNAMED_LOGIN } from '../../antigravity/login/agy-login-key'
 import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
@@ -23,7 +22,6 @@ export function followAgyHostMove(
     const from = source
     if (
       !target ||
-      AGY_HOST_SELECTION.isSuspended(target) ||
       !from ||
       from === UNNAMED_LOGIN ||
       from.startsWith('auth:') ||

@@ -37,6 +37,7 @@ import {
   PANE_KEY
 } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import { RESET } from './automatic-antigravity-account-switch.test-fixture'
 import { followAgyHostMove } from './automatic-antigravity-follow'
 
 it.each([true, false])(
@@ -266,7 +267,12 @@ it('never marks a healthy terminal account across all six unverified states, and
         }
       })
     )
-    return { a: AGY_HOST_SELECTION.isSuspended('a'), b: AGY_HOST_SELECTION.isSuspended('b') }
+    const result = {
+      a: AGY_HOST_SELECTION.isSuspended('a'),
+      b: AGY_HOST_SELECTION.isSuspended('b')
+    }
+    rt.agyTerminalNotes.get(pty.ptyId)?.exit()
+    return result
   }
 
   try {
@@ -324,4 +330,25 @@ it('never marks a healthy terminal account across all six unverified states, and
     resetTerminalPaneAccountRegistryForTests()
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }
+})
+
+it('still reports no-other-account when moving on again with no marks and one paused backup', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  h.settings().pausedAccounts = { antigravity: ['c'] }
+  const cutA = await h.makeCut('chat-onward-paused', 'a', AGY_MODEL)
+  expect(await h.runSwitch([cutA])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  const onwardB = {
+    ...cutA,
+    onward: {
+      accountId: 'b',
+      signedOutAt: NOW + 1_000,
+      cause: 'quota' as const,
+      resetsAt: RESET
+    }
+  }
+  expect(await h.runSwitch([onwardB], NOW + 2_000)).toMatchObject({
+    reasons: [expect.objectContaining({ reason: 'no-other-account' })]
+  })
+  expect(h.vault().selectedAccountId).toBe('b')
 })

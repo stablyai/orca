@@ -13,6 +13,7 @@ export class AgyAccountProcessTracker {
   private driftGen = 0
   hasProcesses = (): boolean => this.processes.size > 0
   hasProcess = (p: TrackedAgyProcess): boolean => this.processes.has(p)
+  hasSavedId = (id: string): boolean => this.savedIds.has(id)
   accountOf = (proc: TrackedAgyProcess): string | undefined => {
     const entry = this.processes.get(proc)
     return entry && !entry.tentative && this.isNamed(entry.key) ? entry.key : undefined

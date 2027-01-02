@@ -2,7 +2,6 @@ import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { UNNAMED_LOGIN } from '../../../antigravity/login/agy-login-key'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -234,12 +233,10 @@ export async function continueLimitedTerminal(
   const root = automaticSwitchCutIdentity(originalId, originalCut)
   let requireRoot = !!onward
   const ackFollow = () => {
-    const host = terminal.hostAccount()
     const accepted =
       !!account &&
-      (!agy || !host || !AGY_HOST_SELECTION.isSuspended(host)) &&
       (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, requireRoot, true) ??
-        host !== account)
+        terminal.hostAccount() !== account)
     // A retry must not reinsert an evicted stop and displace another pending terminal.
     requireRoot ||= accepted
     return accepted

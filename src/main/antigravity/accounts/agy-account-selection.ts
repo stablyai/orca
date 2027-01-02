@@ -66,6 +66,9 @@ export class AgyAccountSelection {
       vault.selectedAccountId,
       vault.driftingAccountIds
     )
+    if (vault.accounts.length === 0) {
+      this.suspended.clear()
+    }
     if (
       vault.accounts.length === 0 &&
       vault.selectedAccountId === null &&
@@ -73,7 +76,6 @@ export class AgyAccountSelection {
     ) {
       this.stuck = null
       this.pendingRepair = null
-      this.suspended.clear()
     }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
@@ -136,14 +138,15 @@ export class AgyAccountSelection {
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
+    this.suspended.delete(accountId)
     if (this.tracked.noteRemoved(accountId)) {
       this.emitDriftingChanged()
     }
   }
 
-  /** Marks a saved account id as suspended for automatic switching until Orca restarts. */
+  /** Marks a saved account id as suspended for automatic switching until removed or Orca restarts. */
   noteSuspended(accountId: string): void {
-    if (accountId && accountId !== UNNAMED_LOGIN) {
+    if (accountId && accountId !== UNNAMED_LOGIN && this.tracked.hasSavedId(accountId)) {
       this.suspended.add(accountId)
     }
   }
