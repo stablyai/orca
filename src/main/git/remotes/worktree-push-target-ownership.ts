@@ -111,7 +111,8 @@ export async function resolveDefaultWorktreePushTarget(
   const configured = await readConfiguredBranchUpstream(worktreePath, currentBranch, options)
   if (configured) {
     const matches =
-      configured.remote === pushTarget.remoteName &&
+      // The branch names the fork's URL until its remote is set up.
+      [pushTarget.remoteName, pushTarget.remoteUrl].includes(configured.remote) &&
       configured.merge === `refs/heads/${pushTarget.branchName}`
     return matches ? { pushTarget, currentBranch } : { pushTarget: undefined, currentBranch }
   }

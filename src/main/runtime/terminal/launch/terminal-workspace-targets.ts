@@ -154,10 +154,10 @@ export class TerminalWorkspaceTargets {
     }
   }
 
-  private worktreeTarget(
+  private async worktreeTarget(
     worktree: ResolvedWorktree,
     options: LaunchOptions
-  ): ResolvedTerminalWorkspaceLaunchTarget {
+  ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
     const store = this.sources.getStore()
     // Repo ids are host-blind; resolve the worktree owner or refuse as unresolved rather than spawn locally with a remote cwd (#11163).
     const host = resolveWorktreeLaunchHost(store?.getRepos() ?? [], worktree)
@@ -166,7 +166,7 @@ export class TerminalWorkspaceTargets {
     }
     // Metadata only (display name, hook settings); the routing decision is `host.connectionId`.
     const repo = host.repo ?? store?.getRepo(worktree.repoId) ?? null
-    triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, store, options)
+    await triggerWorktreeLaunchPushTargetMaterialization(worktree, repo, store, options)
     return {
       scope: {
         id: worktree.id,

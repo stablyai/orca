@@ -16,12 +16,20 @@ import {
   structuredAgentLaunchSources
 } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  createsBranchOfUnknownFork,
+  recordPullRequestForkLookup
+} from '../../github/pull-requests/start-points/unknown-pull-request-forks'
 import { agentModelCatalogDeps } from '../../runtime/session-tabs/chat/agent-model-catalog-deps'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
   hasBranchConfigUsingRemote,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
+import {
+  prepareCreatedWorktreePushRoute,
+  updateWorktreePushRoute
+} from './worktree-fork-push-route'
 import { materializeWorktreePushTargetRemote } from './worktree-push-target-materialization'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
@@ -293,25 +301,57 @@ it.skipIf(process.platform === 'win32')(
   }
 )
 
-it.skipIf(process.platform === 'win32')(
-  "sends a chat agent's plain push to the PR's fork, not the main repository",
-  async () => {
-    const { repoPath, git, execGit } = createRealGitRepo('orca-fork-chat-')
-    const [hub, worktreePath] = [join(repoPath, 'hub'), join(repoPath, 'fix-typo')]
-    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
-    for (const owner of ['acme', 'alice']) {
-      mkdirSync(join(hub, owner), { recursive: true })
-      git('clone', '--quiet', '--bare', repoPath, join(hub, owner, 'app.git'))
+/** `acme/app` is the main repository, and `alice/app` the fork whose `fix-typo` branch is checked out. */
+function createForkPullRequestRepo(sshGuard = '') {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-fork-pr-')
+  const [hub, worktreePath] = [join(repoPath, 'hub'), join(repoPath, 'fix-typo')]
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  for (const owner of ['acme', 'alice']) {
+    mkdirSync(join(hub, owner), { recursive: true })
+    git('clone', '--quiet', '--bare', repoPath, join(hub, owner, 'app.git'))
+  }
+  git('push', '--quiet', join(hub, 'alice', 'app.git'), 'HEAD:refs/heads/fix-typo')
+  const ssh = join(repoPath, 'ssh.sh')
+  writeFileSync(ssh, `#!/bin/sh\n${sshGuard}\ncd '${hub}' && eval "$2"\n`, { mode: 0o755 })
+  vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
+  git('config', 'core.sshCommand', `'${ssh}'`)
+  git('config', 'ssh.variant', 'simple')
+  git('config', 'push.autoSetupRemote', 'true')
+  git('remote', 'add', 'origin', 'git@github.com:acme/app.git')
+  git('worktree', 'add', '--quiet', '-b', 'fix-typo', worktreePath)
+  const pushed = async (owner: string) => {
+    const args = ['log', '--branches', '--format=%D %s', '--grep=agent work']
+    return (await execGit(args, join(hub, owner, 'app.git'))).stdout.trim()
+  }
+  /** A plain push, as an agent runs it, and the branch each repository got it on. */
+  const pushAgentWork = async () => {
+    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm']
+    await execGit([...commit, 'agent work'], worktreePath)
+    await execGit(['push', '--quiet'], worktreePath).catch(() => undefined)
+    return { acme: await pushed('acme'), alice: await pushed('alice') }
+  }
+  return { repoPath, worktreePath, git, pushAgentWork }
+}
+
+// Each case once put the contributor's commits in the main repository.
+it.skipIf(process.platform === 'win32').each([
+  ['is ready', '', {}, 'fix-typo agent work'],
+  ['could not be fetched', 'case "$2" in *upload-pack*) exit 1;; esac', {}, 'fix-typo agent work'],
+  ['was deleted', 'case "$2" in *alice*) exit 1;; esac', {}, ''],
+  ['is not the default push remote', '', { 'remote.pushDefault': 'origin' }, 'fix-typo agent work'],
+  [
+    'was pushed past by an earlier launch',
+    'case "$2" in *upload-pack*) exit 1;; esac',
+    { 'branch.fix-typo.remote': 'origin', 'branch.fix-typo.merge': 'refs/heads/fix-typo' },
+    'fix-typo agent work'
+  ]
+])(
+  "never sends a chat agent's plain push to the main repository when the PR's fork %s",
+  async (_case, sshGuard, config, inFork) => {
+    const { repoPath, worktreePath, git, pushAgentWork } = createForkPullRequestRepo(sshGuard)
+    for (const [key, value] of Object.entries(config)) {
+      git('config', key, value)
     }
-    git('push', '--quiet', join(hub, 'alice', 'app.git'), 'HEAD:refs/heads/fix-typo')
-    const ssh = join(repoPath, 'ssh.sh')
-    writeFileSync(ssh, `#!/bin/sh\ncd '${hub}' && eval "$2"\n`, { mode: 0o755 })
-    vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
-    git('config', 'core.sshCommand', `'${ssh}'`)
-    git('config', 'ssh.variant', 'simple')
-    git('config', 'push.autoSetupRemote', 'true')
-    git('remote', 'add', 'origin', 'git@github.com:acme/app.git')
-    git('worktree', 'add', '--quiet', '-b', 'fix-typo', worktreePath)
 
     const store = new Store({ serializedState: '{}' })
     store.addRepo({ id: 'repo', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 })
@@ -361,24 +401,43 @@ it.skipIf(process.platform === 'win32')(
       },
       spawnToken: 'token'
     })
-    // The launch doesn't wait for the remote; without one, the push below shows where commits went.
-    await vi
-      .waitUntil(
-        () => store.getWorktreeMetaForHost(worktree.id, 'local')?.pushTarget?.remoteCreated,
-        { timeout: 5000 }
-      )
-      .catch(() => undefined)
-    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm']
-    await execGit([...commit, 'agent work'], worktreePath)
-    await execGit(['push', '--quiet'], worktreePath)
+    // Push without waiting for the remote, which the launch adds in the background.
+    expect(await pushAgentWork()).toEqual({ acme: '', alice: inFork })
+  }
+)
 
-    const pushed = async (owner: string) => {
-      const args = ['log', '--branches', '--format=%D %s', '--grep=agent work']
-      return (await execGit(args, join(hub, owner, 'app.git'))).stdout.trim()
+it.skipIf(process.platform === 'win32')(
+  'refuses plain pushes while the fork of a PR is unknown, and sends them there once it is found',
+  async () => {
+    const { repoPath, worktreePath, pushAgentWork } = createForkPullRequestRepo()
+    const host = { repo: null, gitOptions: {} }
+    recordPullRequestForkLookup(repoPath, 7, { branchName: 'fix-typo', headSha: 'abc' })
+    const review = { linkedPR: 7, baseBranch: 'abc' }
+    expect(
+      [
+        { ...review, branchNameOverride: 'fix-typo' },
+        review,
+        { ...review, branchNameOverride: 'my-own-branch' },
+        { linkedPR: 7, baseBranch: 'origin/main' }
+      ].map((request) => createsBranchOfUnknownFork(repoPath, request))
+    ).toEqual([true, true, false, false])
+
+    await prepareCreatedWorktreePushRoute(
+      worktreePath,
+      { forkIsUnknown: true, reusesUnlinkedBranch: false },
+      host
+    )
+    expect(await pushAgentWork()).toEqual({ acme: '', alice: '' })
+
+    const pushTarget = {
+      remoteName: 'pr-alice-app',
+      branchName: 'fix-typo',
+      remoteUrl: 'git@github.com:alice/app.git'
     }
-    expect({ acme: await pushed('acme'), alice: await pushed('alice') }).toEqual({
+    await updateWorktreePushRoute(worktreePath, { linkedPR: 7 }, { linkedPR: 7, pushTarget }, host)
+    expect(await pushAgentWork()).toEqual({
       acme: '',
-      alice: 'fix-typo agent work'
+      alice: 'fix-typo agent work\n agent work'
     })
   }
 )

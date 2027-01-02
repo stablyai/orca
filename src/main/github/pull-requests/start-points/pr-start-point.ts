@@ -6,6 +6,7 @@ import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
 import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
+import { recordPullRequestForkLookup } from './unknown-pull-request-forks'
 import { getPullRequestPushTarget } from '../../client/lookup/pull-request-push-target'
 import {
   githubPullRequestHeadLocalRef,
@@ -169,10 +170,16 @@ async function fetchPullHead(
 
 /** Keeps the contributor's branch name locally; a push still targets the fork. */
 function startAtPullHead(
+  { repoPath, prNumber }: ResolveGitHubPrStartPointArgs,
   head: PullHead,
   headRefName: string,
   { pushTarget, maintainerCanModify }: PushAccess
 ): GitHubPrStartPoint {
+  recordPullRequestForkLookup(
+    repoPath,
+    prNumber,
+    pushTarget ? null : { branchName: headRefName, headSha: head.baseBranch }
+  )
   return {
     ...head,
     headSha: head.baseBranch,
@@ -214,7 +221,7 @@ export async function resolveGitHubPrStartPoint(
 
       if (isCrossRepository) {
         const head = await fetchPullHead(args, remote, baseRefName)
-        return 'error' in head ? head : startAtPullHead(head, headRefName, forkPushAccess)
+        return 'error' in head ? head : startAtPullHead(args, head, headRefName, forkPushAccess)
       }
 
       let compareBaseRef: string | undefined
@@ -228,7 +235,7 @@ export async function resolveGitHubPrStartPoint(
           // Return the actionable pull-head fallback failure instead of the earlier branch miss.
           return 'error' in head
             ? head
-            : startAtPullHead(head, headRefName, await findPushAccess(args))
+            : startAtPullHead(args, head, headRefName, await findPushAccess(args))
         }
         return reviewStartPointFailure('fetchFailed', {
           ref: `${remote}/${headRefName}`,

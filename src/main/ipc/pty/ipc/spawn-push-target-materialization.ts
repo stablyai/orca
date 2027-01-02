@@ -5,12 +5,12 @@ import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 export function triggerPtySpawnPushTargetMaterialization(
   deps: PtySpawnIpcDeps,
   args: PtySpawnIpcArgs
-): void {
+): Promise<void> | undefined {
   // An SSH pane's git runs on its host, not here.
   if (!args.worktreeId || !deps.store || args.connectionId) {
-    return
+    return undefined
   }
-  triggerLocalWorktreePushTargetMaterialization(args.worktreeId, deps.store, {
+  return triggerLocalWorktreePushTargetMaterialization(args.worktreeId, deps.store, {
     // Mounting a held pane's view (attach-only) starts nothing, so it is no user start either.
     wslUserStart: args.wslPassiveRestore !== true && args.attachOnlyView !== true
   })

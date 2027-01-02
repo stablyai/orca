@@ -80,8 +80,9 @@ export async function runPtyIpcSpawn(
     }
   }
   validateRestore()
+  let pushRoute: Promise<void> | undefined
   const admit = () => {
-    triggerPtySpawnPushTargetMaterialization(deps, args)
+    pushRoute = triggerPtySpawnPushTargetMaterialization(deps, args)
     return checkPtyIpcLaunchPane(ctx)
   }
   const admission = args.replacesPtyId === undefined ? admit() : undefined
@@ -117,6 +118,10 @@ export async function runPtyIpcSpawn(
       }
       if (ctx.deferredStartupPromise) {
         await ctx.deferredStartupPromise
+      }
+      // A view of a running terminal starts nothing that could push.
+      if (pushRoute && !attachOnlyViewOf(ctx.args)) {
+        await pushRoute
       }
       validateRestore()
       await preparePtyIpcSpawnPreflight(ctx)

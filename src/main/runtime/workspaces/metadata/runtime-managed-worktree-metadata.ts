@@ -40,6 +40,7 @@ import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachment
 import { pickWorkspaceAttachmentFields } from '#shared/workspace-attachments/workspace-attachment-legacy'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
+import { trackWorktreePushRoute } from './worktree-push-route-updates'
 
 export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -201,7 +202,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const written = onlyIfNameAutomatic
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)
     : metadataUpdates
-  args.store.setWorktreeMeta(target, written)
+  const followPushRoute = trackWorktreePushRoute(args.store, target)
+  const meta = args.store.setWorktreeMeta(target, written)
   // Push explicitly for CLI mutations outside renderer optimistic updates.
   args.ports.invalidateResolved()
   args.ports.notifyChanged(worktree.repoId)
@@ -212,6 +214,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
       }
     }
   }
+  await followPushRoute(meta)
   return args.ports.showWorktree(`id:${worktree.id}`)
 }
 

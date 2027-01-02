@@ -4,6 +4,8 @@ import { isNoUpstreamError, isUnmappedUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
+  getGitConfigValue,
+  hasConfiguredRemote,
   resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
@@ -98,21 +100,26 @@ async function getConfiguredUpstream(
       return null
     }
     // Push records the branch even in a clone that never fetches it.
-    const pushed = isUnmappedUpstreamError(error) ? await getPushedUpstream(runGit) : null
-    if (pushed) {
+    const branch = isUnmappedUpstreamError(error) ? await getGitCurrentBranchName(runGit) : null
+    if (!branch) {
+      throw error
+    }
+    const pushed = await getConfiguredBranchRemoteUpstream(
+      runGit,
+      branch,
+      (remoteName, branchName) => remoteTrackingRefExists(runGit, remoteName, branchName)
+    )
+    if (pushed || !(await tracksConfiguredRemote(runGit, branch))) {
       return pushed
     }
     throw error
   }
 }
 
-async function getPushedUpstream(runGit: GitCommandRunner): Promise<EffectiveGitUpstream | null> {
-  const branch = await getGitCurrentBranchName(runGit)
-  return branch
-    ? getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, branchName) =>
-        remoteTrackingRefExists(runGit, remoteName, branchName)
-      )
-    : null
+/** False for a URL or a name without a remote, such as a fork whose remote isn't set up yet. */
+async function tracksConfiguredRemote(runGit: GitCommandRunner, branch: string): Promise<boolean> {
+  const remote = await getGitConfigValue(runGit, `branch.${branch}.remote`)
+  return remote === null || hasConfiguredRemote(runGit, remote)
 }
 
 function stripRefPrefix(refName: string, prefix: string): string | null {

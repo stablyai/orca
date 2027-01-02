@@ -1,6 +1,9 @@
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { configureCreatedWorktreePushTargetWithExec } from '../../git/remotes/worktree-push-target-setup'
+import { prepareCreatedWorktreePushRoute } from '../../git/remotes/worktree-fork-push-route'
+import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
+import { createsBranchOfUnknownFork } from '../../github/pull-requests/start-points/unknown-pull-request-forks'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import type { WorktreeCheckoutProgressListener } from '../../git/worktrees/creation/worktree-checkout-progress'
@@ -50,6 +53,8 @@ export type LocalWorktreeCheckoutArgs = {
   verifiedBase: VerifiedWorktreeBase | undefined
   sparseDirectories: string[]
   pushTarget: GitPushTarget | undefined
+  /** The request's own values, before the create settles them. */
+  review: { linkedPR?: number | null; baseBranch?: string; branchNameOverride?: string }
   generatedNameToRetire: string | undefined
   gitOptions: LocalGitExecOptions
   onCheckoutProgress: WorktreeCheckoutProgressListener | undefined
@@ -102,7 +107,7 @@ export async function addLocalWorktreeCheckout(
   // Retire the generated name before fallible metadata work can leave a real workspace name reusable.
   await retireGeneratedName()
 
-  // Upstream assignment needs an existing remote; fork remotes materialize at first push/pull/fetch (#17828).
+  // Upstream assignment needs an existing remote; fork remotes materialize at first use (#17828).
   const configuredPushTarget =
     args.pushTarget && !args.pushTarget.remoteUrl
       ? await configureCreatedWorktreePushTargetWithExec(
@@ -118,6 +123,17 @@ export async function addLocalWorktreeCheckout(
   if (listingComplete) {
     timing.recordWorktreeCount(worktrees.length)
   }
+  // Setup scripts and agents can push before the fork's remote exists.
+  await prepareCreatedWorktreePushRoute(
+    worktreePath,
+    {
+      pushTarget:
+        configuredPushTarget && pushTargetWithLocalBranch(configuredPushTarget, created.branch),
+      forkIsUnknown: createsBranchOfUnknownFork(repo.path, args.review),
+      reusesUnlinkedBranch: args.checkoutExistingBranch && args.review.linkedPR == null
+    },
+    { repo, gitOptions }
+  )
   return { addResult, configuredPushTarget, created, worktrees, listingComplete }
 }
 
