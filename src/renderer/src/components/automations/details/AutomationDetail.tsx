@@ -1,7 +1,10 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
-import { MessageSquare } from 'lucide-react'
+import { ArrowUpRight, MessageSquare } from 'lucide-react'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -41,8 +44,8 @@ type AutomationDetailProps = {
   runs: AutomationRun[]
   projectName: string
   workspaceName: string
-  /** The name of the bot a bot automation runs as; absent when the bot is unknown. */
-  botName?: string | null
+  /** The bot on the automation's host, when available. */
+  bot?: Bot
   projectDefaultBaseRef: string | null
   /** The catalog entry the selected row was listed from; absent for legacy unscoped rows. */
   hostEntry?: AutomationHostCatalogEntry | null
@@ -99,6 +102,30 @@ function DetailPropertySection({
   )
 }
 
+function botChatLocation(target: AutomationBotTarget, bot?: Bot): React.ReactNode {
+  const label = botRunsInChatLabel(target, bot?.name)
+  const chat = target.runsIn === 'chat' ? target.chat : undefined
+  if (!bot || !chat) {
+    return label
+  }
+  return (
+    <Button
+      type="button"
+      variant="link-underlined"
+      size="inlineInherit"
+      className="inline max-w-full text-left wrap-anywhere whitespace-normal"
+      onClick={() => openBotSession(bot, chat.sessionId)}
+    >
+      {label}
+      {'\u2060'}
+      <ArrowUpRight
+        aria-hidden
+        className="ml-0.5 inline size-3 align-[-0.125em] text-muted-foreground"
+      />
+    </Button>
+  )
+}
+
 function formatGrace(minutes: number, t: Translate = translate): string {
   if (minutes <= 0) {
     return t('auto.components.automations.AutomationDetail.noGrace', 'No grace')
@@ -132,7 +159,7 @@ export function AutomationDetail({
   runs,
   projectName,
   workspaceName,
-  botName,
+  bot,
   projectDefaultBaseRef,
   hostEntry,
   hostLabelById,
@@ -165,7 +192,7 @@ export function AutomationDetail({
       ? (automation.baseBranch ??
         projectDefaultBaseRef ??
         t('auto.components.automations.AutomationDetail.projectDefault', 'Project default'))
-      : ((automation.bot && botRunsInChatLabel(automation.bot, botName)) ?? workspaceName)
+      : ((automation.bot && botChatLocation(automation.bot, bot)) ?? workspaceName)
   const sessionLabel = onChatAgent
     ? t('automations.botTarget.sessionInChat', 'Continues the chat')
     : automation.reuseSession
