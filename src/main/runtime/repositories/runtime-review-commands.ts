@@ -15,6 +15,7 @@ import {
   LazyRuntimeGitLabMutationCommands,
   LazyRuntimeGitLabQueryCommands
 } from '../integrations/gitlab/lazy-runtime-gitlab-commands'
+import { LazyRuntimeAzureDevOpsReviewCommands } from '../integrations/azure-devops/lazy-runtime-azure-devops-review-commands'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import {
   LazyRuntimeGitHubRepositoryQueryCommands,
@@ -33,7 +34,7 @@ type RuntimeReviewCommandHost = {
   getPRCache: () => HostPRCache | null
 }
 
-/** The GitHub and GitLab commands this host serves: reviews, issues, projects and their comments. */
+/** The GitHub, GitLab and Azure DevOps commands this host serves: reviews, issues, projects and their comments. */
 export class RuntimeReviewCommands {
   readonly hostedReviews: LazyRuntimeHostedReviewCommands
   readonly gitHubRepositoryQueries: LazyRuntimeGitHubRepositoryQueryCommands
@@ -43,6 +44,7 @@ export class RuntimeReviewCommands {
   readonly gitHubReviewMutations: LazyRuntimeGitHubReviewMutationCommands
   readonly gitHubIssueComments: LazyRuntimeGitHubIssueCommentCommands
   readonly gitHubProjects = new LazyRuntimeGitHubProjectCommands()
+  readonly azureDevOpsReviews: LazyRuntimeAzureDevOpsReviewCommands
 
   constructor(host: RuntimeReviewCommandHost) {
     const { getStore, resolveRepo, getLocalGitArgs, resolveTarget } = host
@@ -60,6 +62,7 @@ export class RuntimeReviewCommands {
       recordPROutcome: (...args) => host.getPRCache()?.record(...args)
     })
     this.gitHubRepositoryQueries = new LazyRuntimeGitHubRepositoryQueryCommands(repo)
+    this.azureDevOpsReviews = new LazyRuntimeAzureDevOpsReviewCommands(repo)
     this.gitLabQueries = new LazyRuntimeGitLabQueryCommands({
       ...repo,
       recordProjectRecent: (projectRef) => {

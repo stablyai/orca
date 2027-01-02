@@ -193,6 +193,15 @@ import {
   AutomationUpdate
 } from './automations/automation-params'
 import {
+  AzureDevOpsPr,
+  AzureDevOpsPrBranch,
+  AzureDevOpsPrBuild,
+  AzureDevOpsPrComment,
+  AzureDevOpsPrFiles,
+  AzureDevOpsPrVote
+} from './azure-devops/azure-devops-pr-review-params'
+import { AzureDevOpsRepo } from './azure-devops/azure-devops-repo-params'
+import {
   BotAvatarRead,
   BotAvatarUpload,
   BotSlackIconUpload,
@@ -1579,6 +1588,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
   'automation.update': AutomationUpdate,
+  'azureDevOps.pr': AzureDevOpsPr,
+  'azureDevOps.prAwaitingReview': AzureDevOpsRepo,
+  'azureDevOps.prBuild': AzureDevOpsPrBuild,
+  'azureDevOps.prChecks': AzureDevOpsPr,
+  'azureDevOps.prComment': AzureDevOpsPrComment,
+  'azureDevOps.prFiles': AzureDevOpsPrFiles,
+  'azureDevOps.prForBranch': AzureDevOpsPrBranch,
+  'azureDevOps.prThreads': AzureDevOpsPr,
+  'azureDevOps.prVote': AzureDevOpsPrVote,
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,

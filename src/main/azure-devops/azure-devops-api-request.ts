@@ -69,6 +69,8 @@ type AzureDevOpsRequestOptions = {
   onResponse?: (response: Response) => void
   // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
   allowNotFound?: boolean
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
+  body?: unknown
 }
 
 function envValue(name: string): string | null {
@@ -190,12 +192,25 @@ function apiUrl(
   const url = new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
   const params = {
     ...searchParams,
-    'api-version': azureDevOpsApiVersionForOrigin(url.origin)
+    // Why: a pinned version names an endpoint that exists only there; negotiation is for the rest.
+    'api-version': searchParams?.['api-version'] ?? azureDevOpsApiVersionForOrigin(url.origin)
   }
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, String(value))
   }
   return url
+}
+
+/** A 400's own message (bad vote, unknown thread) is what lets a caller fix the request. */
+function azureDevOpsErrorReason(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const message =
+      parsed && typeof parsed === 'object' && 'message' in parsed ? parsed.message : null
+    return typeof message === 'string' && message.trim() ? message.trim().slice(0, 300) : null
+  } catch {
+    return null
+  }
 }
 
 export async function requestAzureDevOpsJsonAtBase<T>(
@@ -208,10 +223,13 @@ export async function requestAzureDevOpsJsonAtBase<T>(
   const config = getAzureDevOpsAuthConfig()
   const doFetch = (url: URL): Promise<Response> =>
     mainSessionFetch(url, {
+      method: options.method ?? 'GET',
       headers: {
         Accept: 'application/json',
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...azureDevOpsAuthHeadersForUrl(url, config)
       },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
   try {
@@ -229,10 +247,14 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       }
       if (
         attempt >= AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS ||
+        options.searchParams?.['api-version'] !== undefined ||
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)
       ) {
         if (throwOnFailure) {
-          throw new Error(`Azure DevOps request failed: HTTP ${response.status}`)
+          const reason = azureDevOpsErrorReason(body)
+          throw new Error(
+            `Azure DevOps request failed: HTTP ${response.status}${reason ? `: ${reason}` : ''}`
+          )
         }
         return null
       }
