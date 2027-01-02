@@ -6,6 +6,7 @@ import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-ad
 import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import {
+  noteSweepRefusal,
   noteSweepRetry,
   rotateAfter,
   type ActivePass,
@@ -205,7 +206,7 @@ async function runInactiveClaudeAccountsPass(
     !host.isEnabled(nativeChatPreview)
   const hasDenial = () =>
     getClaudeUsageHostDenialSeq() !== startSeq || host.coord.sweepRetryAtMs > Date.now()
-  let [stoppedByDenial, pacedAbort, batchMarked] = [false, false, false]
+  let [stoppedByDenial, pacedAbort, batchMarked, anyRead] = [false, false, false, false]
   let [lastRealDispatchAt, currentIndex]: [number | null, number] = [null, 0]
   const checkStop = (sig?: AbortSignal): boolean => {
     const denied = hasDenial()
@@ -273,13 +274,14 @@ async function runInactiveClaudeAccountsPass(
           paceBeforeDispatch,
           shouldCancelBeforeSend: () => checkStop(signal),
           onAdmissionOutcome: (o, r) => void ((row.o = o), (row.r = r)),
-          onFreshDenial: (ms) => noteSweepRetry(host.coord, ms),
+          onFreshDenial: (ms, n) => noteSweepRefusal(host.coord, !only, ms, n),
           signal
         })
         if (isCancelled() || !currentIds.has(account.id)) {
           break
         }
         const { o: outcome, r: retryAt } = row
+        anyRead ||= fresh.status === 'ok'
         if (retrying && outcome === 'fresh-http-denial') {
           host.coord.lastDeniedRetryId = account.id
         } else if (
@@ -325,6 +327,9 @@ async function runInactiveClaudeAccountsPass(
     }
     // A switch's pass leaves the menu's own pause and retries alone.
     if (!isCancelled() && !only) {
+      if (anyRead && !stoppedByDenial && !retryOnly) {
+        host.coord.sweepStrikes = Math.max(0, host.coord.sweepStrikes - 1)
+      }
       const skipped = wantsRetry() || stoppedByDenial ? [] : held
       host.coord.unretriedIds = new Set(skipped.map((a) => a.id))
       // A retry-only pass read no other account, so it must not delay their next read.
