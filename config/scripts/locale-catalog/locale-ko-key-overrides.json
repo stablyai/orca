@@ -4362,7 +4362,7 @@
     "ko": "연결된 Coding Plan의 실시간 할당량 구간입니다. 상태 표시줄의 사용량 갱신 주기에 맞춰 새로고침됩니다."
   },
   "auto.components.settings.ZcodePlanAccountsSection.hostOnly": {
-    "ko": "요금제 사이트와 API 키는 Orca를 실행 중인 컴퓨터의 데스크톱 앱에서 변경하세요."
+    "ko": "요금제 사이트, API 키 및 사용량 추적 전용 모드는 Orca를 실행 중인 컴퓨터의 데스크톱 앱에서 변경하세요."
   },
   "auto.components.settings.ZcodePlanAccountsSection.detailsUnavailable": {
     "ko": "요금제 자격 증명 세부 정보는 Orca를 실행 중인 컴퓨터에서만 볼 수 있습니다."
@@ -4392,7 +4392,7 @@
     "ko": "설정 터미널 닫기"
   },
   "auto.components.settings.ZcodeCliSetupSection.description": {
-    "ko": "GLM을 사용하려면 ZCode에 로그인하세요. 할당량 키는 사용량만 추적합니다."
+    "ko": "Start Plan을 포함한 내 GLM 계정을 사용하려면 ZCode에 로그인하세요. Coding Plan API 키도 함께 저장하는 경우 위에서 사용량 추적 전용 모드를 켜세요."
   },
   "auto.components.settings.ZcodeCliSetupSection.help": {
     "ko": "브라우저 또는 입력 내용이 가려지는 ZCode의 API 키 입력창에서 로그인하세요. ZCode에서 /model을 실행해 GLM 모델을 선택하세요."

@@ -13,7 +13,10 @@ export const ZCODE_SEARCH_KEYWORDS = [
   'zhipu',
   'bigmodel',
   'coding plan',
+  'start plan',
   'usage',
+  'usage only',
+  'quota',
   'rate limit',
   'zcode'
 ]
@@ -44,6 +47,17 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
     description: translate(
       'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
       'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
+    )
+  },
+  {
+    targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,
+    title: translate(
+      'auto.components.settings.ZcodePlanAccountsSection.usageOnlyTitle',
+      'Use saved key for usage tracking only'
+    ),
+    description: translate(
+      'auto.components.settings.ZcodePlanAccountsSection.usageOnlyDescription',
+      'Use the saved API key only for status-bar quota and keep ZCode’s own sign-in and accounts (including Start Plan) for chats. Turn off to also use the saved key for ZCode Coding Plan chats.'
     )
   }
 ])

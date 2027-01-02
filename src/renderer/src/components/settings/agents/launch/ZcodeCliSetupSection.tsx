@@ -29,7 +29,7 @@ export function ZcodeCliSetupSection(): React.JSX.Element {
   const title = t('auto.components.settings.ZcodeCliSetupSection.title', 'Use GLM with ZCode')
   const description = t(
     'auto.components.settings.ZcodeCliSetupSection.description',
-    'Sign in to ZCode to use GLM. The quota key only tracks usage.'
+    'Sign in to ZCode to use your own GLM accounts, including Start Plan. Turn on usage-only mode above if you also save a Coding Plan API key.'
   )
 
   return (

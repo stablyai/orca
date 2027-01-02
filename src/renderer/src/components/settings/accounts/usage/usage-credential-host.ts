@@ -150,17 +150,17 @@ export function zcodePlanKeyDescription(
   if (host.label === null) {
     return t(
       'auto.components.settings.ZcodePlanAccountsSection.keyDescription',
-      'Paste the API key from the selected console’s API Keys page. Stored locally, encrypted when the OS supports it, and sent only to that site for usage refreshes.'
+      'Paste the API key from the selected console’s API Keys page. Stored locally, encrypted when the OS supports it, and sent to that site for usage refreshes (and ZCode Coding Plan chats unless usage-only mode is on).'
     )
   }
   return !hostNamed
     ? t(
         'auto.components.settings.ZcodePlanAccountsSection.keyOnHostDescriptionNoName',
-        'Paste the API key from the selected console’s API Keys page. Stored on the remote server and sent from there only to that site for usage refreshes.'
+        'Paste the API key from the selected console’s API Keys page. Stored on the remote server and sent from there to that site for usage refreshes (and ZCode Coding Plan chats unless usage-only mode is on).'
       )
     : t(
         'auto.components.settings.ZcodePlanAccountsSection.keyOnHostDescription',
-        'Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there only to that site for usage refreshes.',
+        'Paste the API key from the selected console’s API Keys page. Stored on {{host}} and sent from there to that site for usage refreshes (and ZCode Coding Plan chats unless usage-only mode is on).',
         { host: host.label }
       )
 }

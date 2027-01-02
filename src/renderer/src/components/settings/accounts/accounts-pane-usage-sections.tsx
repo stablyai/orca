@@ -1,4 +1,5 @@
 import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -45,6 +46,9 @@ export function renderAccountsUsageSections(options: {
   usageCredentialHost: UsageCredentialHost
   /** Whether the remote label is the environment's real name, not the prose fallback. */
   usageCredentialHostNamed: boolean
+  hostAvailable: boolean
+  localSettings: GlobalSettings
+  updateLocalSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
@@ -58,6 +62,9 @@ export function renderAccountsUsageSections(options: {
     remoteCliUsage,
     usageCredentialHost,
     usageCredentialHostNamed,
+    hostAvailable,
+    localSettings,
+    updateLocalSettings,
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
@@ -132,7 +139,10 @@ export function renderAccountsUsageSections(options: {
         <ZcodePlanAccountsSection
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
+          hostAvailable={hostAvailable}
           usageSettings={usageHostSettings}
+          localSettings={localSettings}
+          updateLocalSettings={updateLocalSettings}
         />
       </SettingsSearchScope>
     ) : null,

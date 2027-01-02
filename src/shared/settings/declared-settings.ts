@@ -1,7 +1,9 @@
 type OnOffSetting = {
   byDefault: boolean
   /** Its name in settings.json, or why it stays out of a file people share. See portable-settings.ts. */
-  settingsFile: string | { leftOut: 'permission' | 'new-profiles-only' | 'changed-by-orca' }
+  settingsFile:
+    | string
+    | { leftOut: 'permission' | 'account' | 'new-profiles-only' | 'changed-by-orca' }
   /** What phones, browsers and other paired devices may do with it. */
   clients:
     | 'no-access'
@@ -14,7 +16,7 @@ type OnOffSetting = {
 
 /** Clients are told `byDefault` for a missing value, which is wrong in a profile from before the setting. */
 type NewProfilesOnlyStaysHere =
-  | { settingsFile: string | { leftOut: 'permission' | 'changed-by-orca' } }
+  | { settingsFile: string | { leftOut: 'permission' | 'account' | 'changed-by-orca' } }
   | { clients: 'no-access' }
 
 /** On/off settings, one entry each: the type, default, settings.json name and access of paired devices follow from it. */
@@ -40,6 +42,12 @@ const DECLARED_SETTINGS = {
   codexTerminalServerIsolation: {
     byDefault: true,
     settingsFile: { leftOut: 'permission' },
+    clients: 'change-on-host'
+  },
+  /** Why: lets a saved GLM Coding Plan key track status-bar quota without overriding ZCode chat sign-in. */
+  zcodePlanKeyUsageOnly: {
+    byDefault: false,
+    settingsFile: { leftOut: 'account' },
     clients: 'change-on-host'
   }
 } as const satisfies Record<string, OnOffSetting & NewProfilesOnlyStaysHere>

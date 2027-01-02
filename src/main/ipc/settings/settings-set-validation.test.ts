@@ -23,6 +23,7 @@ import { StoreRuntimeState } from '../../persistence/loading-store/store-runtime
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from '../../persistence/loading-store/profile-loading/loaded-state-parsing'
 import { SettingsFileService } from '../../settings-file/settings-file-service'
+import { agentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { handleSettingsSet, type SettingsSetHostEffects } from './settings-set-handler'
 
 vi.mock('electron', () => ({
@@ -371,5 +372,41 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     await first
     expect(store.getSettings().theme).toBe('light')
     expect(themes).toEqual(['light', 'light'])
+  })
+
+  it('defaults zcodePlanKeyUsageOnly to false, persists toggles across reload, and expires cached ZCode catalogs', async () => {
+    const store = createStore()
+    expect(store.getSettings().zcodePlanKeyUsageOnly).toBe(false)
+    await set(store, { zcodePlanSite: 'bigmodel' })
+
+    const expireSpy = vi.spyOn(agentModelCatalogStore, 'expireAgent')
+    const clearUnavailableSpy = vi.spyOn(agentModelCatalogStore, 'clearAgentUnavailable')
+    try {
+      await expect(sendRaw(store, { zcodePlanKeyUsageOnly: 'yes' })).rejects.toThrow(
+        /Invalid settings update/
+      )
+      await set(store, { zcodePlanKeyUsageOnly: true })
+      expect(store.getSettings().zcodePlanKeyUsageOnly).toBe(true)
+      expect(store.getSettings().zcodePlanSite).toBe('bigmodel')
+      expect(expireSpy).toHaveBeenCalledWith('zcode')
+      expect(clearUnavailableSpy).toHaveBeenCalledWith('zcode', 'notSignedIn')
+
+      await flushClose(store)
+      const { loaded } = loadAuthority()
+      expect(loaded.settings.zcodePlanKeyUsageOnly).toBe(true)
+      expect(loaded.settings.zcodePlanSite).toBe('bigmodel')
+
+      expireSpy.mockClear()
+      clearUnavailableSpy.mockClear()
+      const reopened = createStore()
+      expect(reopened.getSettings().zcodePlanKeyUsageOnly).toBe(true)
+      await set(reopened, { zcodePlanKeyUsageOnly: false })
+      expect(reopened.getSettings().zcodePlanKeyUsageOnly).toBe(false)
+      expect(expireSpy).toHaveBeenCalledWith('zcode')
+      expect(clearUnavailableSpy).toHaveBeenCalledWith('zcode', 'notSignedIn')
+    } finally {
+      expireSpy.mockRestore()
+      clearUnavailableSpy.mockRestore()
+    }
   })
 })

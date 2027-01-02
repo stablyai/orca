@@ -26,6 +26,7 @@ export const webRuntimeState: {
   activeEnvironment: StoredWebRuntimeEnvironment | null
   zcodePlanSiteRuntimeOwner: string | null
   zcodePlanSiteRuntimeValue: ZcodePlanSite | null
+  zcodePlanKeyUsageOnlyRuntimeValue: boolean | null
   worktreeVisibilityDefaultsRuntimeEnvironmentId: string | null
   worktreeVisibilityDefaultsRuntimeValue: WorktreeVisibilityDefaults | null
   worktreeCardDetailsRowRuntimeEnvironmentId: string | null
@@ -37,6 +38,7 @@ export const webRuntimeState: {
   activeEnvironment: null,
   zcodePlanSiteRuntimeOwner: null,
   zcodePlanSiteRuntimeValue: null,
+  zcodePlanKeyUsageOnlyRuntimeValue: null,
   worktreeVisibilityDefaultsRuntimeEnvironmentId: null,
   worktreeVisibilityDefaultsRuntimeValue: null,
   worktreeCardDetailsRowRuntimeEnvironmentId: null,
