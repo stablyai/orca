@@ -25,6 +25,15 @@ import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { tryRuntimeTargetForWorktreeOwner } from '@/store/slices/worktrees/listing/worktree-owner-target'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -52,6 +61,18 @@ function resolveTuiAgent(value: string | null | undefined): TuiAgent | null {
   return value && Object.hasOwn(TUI_AGENT_CONFIG, value) ? (value as TuiAgent) : null
 }
 
+function formatParentSessionAddress(value: string | null | undefined): string | null {
+  if (!value) {
+    return null
+  }
+  const parsed = parseOrcaSessionAddress(value)
+  return parsed
+    ? formatOrcaSessionAddress(parsed)
+    : isOrcaSessionId(value)
+      ? formatOrcaSessionAddress(value)
+      : null
+}
+
 function getUsableForkBase(
   worktree:
     | { branch?: string | null; isArchived?: boolean; isBare?: boolean; repoId?: string }
@@ -74,23 +95,66 @@ function getUsableForkBase(
   return branch
 }
 
-export function prepareAgentSessionForkFromPane({
+export async function prepareAgentSessionForkFromPane({
   pane,
   tabId,
   worktreeId
-}: ForkAgentSessionFromPaneArgs): PreparedAgentSessionFork | null {
+}: ForkAgentSessionFromPaneArgs): Promise<PreparedAgentSessionFork | null> {
   const paneKey = makePaneKey(tabId, pane.leafId)
   const state = useAppStore.getState()
-  const sourceAgent = resolveTuiAgent(state.agentStatusByPaneKey.get(paneKey)?.agentType)
+  const sourceStatus = state.agentStatusByPaneKey.get(paneKey)
+  const sourceAgent = resolveTuiAgent(sourceStatus?.agentType)
   const tabAgent = resolveTuiAgent(
     state.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.launchAgent
   )
   const agent = sourceAgent ?? tabAgent
+  let parentSessionId = sourceStatus?.orcaSessionId
+  let parentProviderSession = sourceStatus?.providerSession
+    ? `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
+    : undefined
+  if (parentSessionId === null && sourceStatus?.providerSession) {
+    const target = tryRuntimeTargetForWorktreeOwner(useAppStore.getState(), worktreeId)
+    if (target) {
+      try {
+        const resolved = await callRuntimeRpc(target, 'terminal.agentId', {
+          paneKey: toHostSessionPaneKey(paneKey),
+          worktreeId
+        })
+        const currentState = useAppStore.getState()
+        const current = currentState.agentStatusByPaneKey.get(paneKey)
+        const sleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+        const providerUnchanged = agentProviderSessionsEqual(
+          sourceStatus.agentType,
+          sourceStatus.providerSession,
+          current?.providerSession ?? sleeping?.providerSession
+        )
+        if (providerUnchanged) {
+          parentSessionId = resolved.orcaSessionId
+          parentProviderSession = `${sourceStatus.providerSession.key}=${sourceStatus.providerSession.id}`
+        } else {
+          parentSessionId = undefined
+          parentProviderSession = undefined
+        }
+      } catch {
+        // Identity lookup is best effort; the captured context remains forkable.
+      }
+    }
+  }
+  const currentState = useAppStore.getState()
+  const currentStatus = currentState.agentStatusByPaneKey.get(paneKey)
+  const sleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+  const sessionUnchanged = agentProviderSessionsEqual(
+    sourceStatus?.agentType,
+    sourceStatus?.providerSession,
+    currentStatus?.providerSession ?? sleeping?.providerSession
+  )
   // This forks context, not the process; xterm capture works for both local and SSH panes.
   const prompt = buildAgentSessionForkPrompt({
     capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
-    agentLabel: agent
+    agentLabel: agent,
+    parentSessionId: sessionUnchanged ? formatParentSessionAddress(parentSessionId) : null,
+    parentProviderSession: sessionUnchanged ? parentProviderSession : undefined
   })
 
   if (!prompt) {

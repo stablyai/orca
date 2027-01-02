@@ -8,6 +8,9 @@ import {
 } from '../session-fork/terminal-agent-session-fork'
 import { prepareAgentSessionContinuationFromPane } from '../session-continuation/terminal-agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store/index'
 
 type TerminalPaneMenuAgentSessionContext = {
   paneCwdRef: React.RefObject<PaneCwdMap>
@@ -19,6 +22,8 @@ type TerminalPaneMenuAgentSessionContext = {
   onAgentSessionContinuationReady: (request: AgentSessionContinuationRequest) => void
 }
 
+let latestForkRequestId = 0
+
 const forkAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
@@ -26,9 +31,29 @@ const forkAgentSessionFromMenuPane = async (
   if (!pane) {
     return
   }
+  const requestId = ++latestForkRequestId
+  const initialCwd = context.paneCwdRef.current.get(pane.id)?.cwd
   const { tabId, worktreeId, groupId } = context
-  const fork = prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
-  if (fork) {
+  const paneKey = makePaneKey(tabId, pane.leafId)
+  const sourceStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+  const fork = await prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
+  const currentState = useAppStore.getState()
+  const currentStatus = currentState.agentStatusByPaneKey.get(paneKey)
+  const currentSleeping = currentState.sleepingAgentSessionsByPaneKey[paneKey]
+  const currentAgent = currentStatus?.agentType ?? currentSleeping?.agent
+  const currentProviderSession = currentStatus?.providerSession ?? currentSleeping?.providerSession
+  const sourceIdentityUnchanged =
+    sourceStatus?.agentType === currentAgent &&
+    agentProviderSessionsEqual(
+      sourceStatus?.agentType,
+      sourceStatus?.providerSession,
+      currentProviderSession
+    )
+  const isCurrent =
+    requestId === latestForkRequestId &&
+    context.paneCwdRef.current.get(pane.id)?.cwd === initialCwd &&
+    sourceIdentityUnchanged
+  if (fork && isCurrent) {
     context.onAgentSessionForkReady(fork)
   }
 }
