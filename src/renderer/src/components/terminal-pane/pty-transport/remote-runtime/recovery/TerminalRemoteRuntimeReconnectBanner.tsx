@@ -12,6 +12,7 @@ import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 import type { WslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
+import { runtimeHostBlockedCopy } from '@/components/status-bar/host-connections/remote-host-connection-status'
 import { WslHostUnavailableBanner } from '../../recovery/wsl/WslHostUnavailableBanner'
 import { RemoteRuntimeRecoveryCard } from './RemoteRuntimeRecoveryCard'
 import { paneRecoveryCause, remoteRuntimeRecoveryCopy } from './remote-runtime-recovery-copy'
@@ -25,10 +26,12 @@ type BannerProps = {
   tailscaleHost?: string | null
   /** The pane's WSL host cannot run: nothing is retrying, so say why instead. */
   wslHostUnavailable?: WslHostUnavailableReason | null
-  /** The pane's managed server refuses this desktop and pairing again over SSH failed. */
+  /** The pane's server refuses this computer; for a managed one, pairing again over SSH failed. */
   pairingRefused?: boolean
   /** Opens Settings on the pane's server when its host now runs another server: Forget, then Connect. */
   onOpenReplacedServerSettings?: (() => void) | null
+  /** Opens Re-pair when only a new pairing link brings the pane's server back. */
+  onRepair?: (() => void) | null
   /** Main refused because the SSH host is waiting for the user to sign in; it resumes after. */
   awaitingSignIn?: boolean
 }
@@ -55,6 +58,7 @@ export function TerminalRemoteRuntimeReconnectBanner({
   wslHostUnavailable = null,
   pairingRefused = false,
   onOpenReplacedServerSettings = null,
+  onRepair = null,
   awaitingSignIn = false
 }: BannerProps): React.JSX.Element {
   const t = useTranslate()
@@ -80,6 +84,21 @@ export function TerminalRemoteRuntimeReconnectBanner({
             'Open server settings'
           ),
           onClick: onOpenReplacedServerSettings
+        }}
+      />
+    )
+  }
+  if (pairingRefused && onRepair) {
+    const copy = runtimeHostBlockedCopy('access-revoked', undefined, 'access-link', t)
+    return (
+      <RemoteRuntimeRecoveryCard
+        icon="stopped"
+        data={{ 'data-terminal-remote-runtime-reconnect-banner': 'access-revoked' }}
+        title={copy.summary}
+        body={copy.explanation}
+        action={{
+          label: t('auto.components.status.bar.RuntimeHostStatusRow.repair', 'Re-pair…'),
+          onClick: onRepair
         }}
       />
     )
