@@ -28,10 +28,20 @@ Napi::Value GetFocusAssistState(const Napi::CallbackInfo& info) {
   return Napi::Number::New(env, profile);
 }
 
+Napi::Value IsScreenReaderRunning(const Napi::CallbackInfo& info) {
+  const auto env = info.Env();
+  BOOL active = FALSE;
+  if (!SystemParametersInfoW(SPI_GETSCREENREADER, 0, &active, 0)) {
+    return Napi::Boolean::New(env, false);
+  }
+  return Napi::Boolean::New(env, active != FALSE);
+}
+
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("getFocusAssistState", Napi::Function::New(env, GetFocusAssistState));
+  exports.Set("isScreenReaderRunning", Napi::Function::New(env, IsScreenReaderRunning));
   return exports;
 }
 
