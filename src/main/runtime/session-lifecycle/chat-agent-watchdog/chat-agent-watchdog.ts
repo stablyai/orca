@@ -70,10 +70,29 @@ export class ChatAgentWatchdog {
   /** A send reads the pane: a shell in front records the exit now, an agent back (a manual restart) ends a cached
    *  exit verdict, and an unreadable pane keeps it, or a Ctrl+Z's hold (its shell takes the typing). A shell in front
    *  is never typed into, with or without a record (an agent that exited before the first heartbeat saw it). */
+  /** Any program in front passes for a running agent, but only the agent itself clears a recorded exit: an editor
+   *  opened after it left must not receive the chat's text. A restart Orca launched is proven by its own read. */
+  private async readForeground(
+    pane: ChatAgentWatchdogPane
+  ): Promise<'agent' | 'shell' | 'unknown'> {
+    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    if (
+      foreground !== 'agent' ||
+      !this.deps.readExactForeground ||
+      !this.isAgentGone(pane.paneKey) ||
+      this.restartProofDeadline.has(pane.paneKey)
+    ) {
+      return foreground
+    }
+    return (await this.deps.readExactForeground(pane.ptyId, pane.agent)) === 'agent'
+      ? 'agent'
+      : 'unknown'
+  }
+
   async confirmGone(pane: ChatAgentWatchdogPane): Promise<boolean> {
     const gone = this.isAgentGone(pane.paneKey) || this.finishes.isSuspended(pane.ptyId)
     const seen = this.records.get(pane.paneKey)?.seenPtyId === pane.ptyId
-    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    const foreground = await this.readForeground(pane)
     if (foreground === 'agent' && !this.restartsInFlight.has(pane.paneKey)) {
       this.noteRunning(pane, this.records.get(pane.paneKey))
     }
@@ -176,7 +195,7 @@ export class ChatAgentWatchdog {
     if (this.restartsInFlight.has(pane.paneKey)) {
       return
     }
-    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    const foreground = await this.readForeground(pane)
     const record = this.records.get(pane.paneKey)
     if (foreground === 'agent') {
       this.noteRunning(pane, record)
@@ -312,7 +331,7 @@ export class ChatAgentWatchdog {
     const stillWanted = (): boolean =>
       uncancelled() && this.deps.autoRestartEnabled() && this.isChatPane(pane)
     // Someone resumed it by hand meanwhile: never two agents on one session.
-    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    const foreground = await this.readForeground(pane)
     if (this.records.get(paneKey) !== record || !stillWanted()) {
       return
     }

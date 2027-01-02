@@ -302,6 +302,44 @@ describe('ChatAgentWatchdog when a chat send arrives after a manual restart', ()
     foreground = 'shell'
     expect(await watchdog.confirmGone(pane)).toBe(true)
   })
+
+  it('keeps a recorded exit while another program, not the agent, is in front', async () => {
+    let exact: 'agent' | 'unknown' = 'unknown'
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'agent',
+      readExactForeground: async () => exact,
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => false,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: 'pty-1',
+          state: { phase: 'gave-up', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+
+    expect(await watchdog.confirmGone(pane)).toBe(true)
+    await watchdog.tick()
+    expect(watchdog.isAgentGone(pane.paneKey)).toBe(true)
+    exact = 'agent'
+    expect(await watchdog.confirmGone(pane)).toBe(false)
+    expect(watchdog.isAgentGone(pane.paneKey)).toBe(false)
+  })
 })
 
 describe('ChatAgentWatchdog when the heartbeat sees the shell before the finish', () => {

@@ -26,6 +26,8 @@ export type ChatAgentRestartOutcome = { ok: true } | { ok: false; reason: string
 export type ChatAgentWatchdogDeps = {
   listChatPanes: () => ChatAgentWatchdogPane[]
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
+  /** Names `agent` only for the agent's own process, never for another program in front. */
+  readExactForeground?: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
   readOomKill: (sinceMs: number) => Promise<boolean>
   restart: (
     pane: ChatAgentWatchdogPane,

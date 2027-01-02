@@ -186,6 +186,8 @@ export class ChatAgentWatchdogHost {
           agent,
           watchdog.finishes.isSuspended(ptyId)
         ),
+      readExactForeground: (ptyId, agent) =>
+        this.deps.agents.readCommandMarkForeground(ptyId, agent),
       readOomKill: readKernelOomKillSince,
       restart: (pane, record, stillWanted) => this.restartChatAgentPane(pane, record, stillWanted),
       autoRestartEnabled: () =>
