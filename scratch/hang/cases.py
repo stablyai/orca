@@ -320,12 +320,16 @@ def trace(round_):
         guarded(case, lambda: body(case, pipe))
     together([lambda: one('publish', True), lambda: one('healthy', False)])
 
-# ---- 5. a server that gives up by itself --------------------------------------
-def give_up(case):
-    """The desktop's own start, twice and more, on an account whose `nohup` sends the Bun server's output into a full pipe."""
+# ---- 5. from a Bun server that never publishes to a working Node server ---------
+def moved(case, how, limit):
+    """A served run with a terminal, a clean stop, then only the desktop's own retries against a Bun server that always hangs.
+    `exit`: full output pipe, the server ends itself. `main`: the same with its main thread stuck, so it cannot.
+    `loop`: a start file that never opens; taken away once the Bun process is gone, or the Node server would read it too."""
+    case.data = f'{case.home}/.orca'
     def body():
         case.install()
-        full_pipe(f'/run/probe-{case.user}', case.own)
+        if how != 'loop':
+            full_pipe(f'/run/probe-{case.user}', case.own)
         sh(f'install -d -o {case.user} {case.home}/fake')
         with open(f'{case.home}/fake/nohup', 'w') as f:
             f.write(f'#!/bin/sh\n[ -e ~/block ] && case "$1" in *{BUN}*) exec /usr/bin/nohup "$@" > /run/probe-{case.user};; esac\nexec /usr/bin/nohup "$@"\n')
@@ -334,8 +338,8 @@ def give_up(case):
         sh(f'chmod 755 {case.home}/fake/nohup; chown {case.user}: {case.home}/.bashrc')
         case.note('pair', **case.drive('pair'))
         case.note('first', **case.drive('wake', '1'))
-        pid_file = f'{case.slot}/.orcad-pid'
-        case.pid = int(read(pid_file))
+        bun_pid = f'{case.slot}/.orcad-pid'
+        first = case.pid = int(read(bun_pid))
         sh(f'cp {HERE}/terminal.py /tmp/terminal.py; chmod 755 /tmp/terminal.py')
         tick = "while :; do date +%s >> ~/ticks; sleep 1; done"
         case.note('terminal', answer=sh(f"runuser -u {case.user} -- python3 /tmp/terminal.py {case.data} '{tick}' 2>&1", check=False)[-400:])
@@ -345,14 +349,20 @@ def give_up(case):
         os.kill(case.pid, signal.SIGTERM)
         wait(lambda: not case.alive(), 40)
         case.note('stopped', alive=case.alive(), lock=os.path.exists(f'{case.data}/orcad.lock'), daemons=daemons())
-        open(f'{case.home}/block', 'w').close()
-        seen, touched, stop = [], [], threading.Event()
+        late = f"{case.data}/{FILES['loop-mid']}"
+        if how == 'loop':
+            sh(f'rm -f {late}')
+            silent_fifo(case, FILES['loop-mid'])
+        else:
+            open(f'{case.home}/block', 'w').close()
+        seen, touched, stop, stuck = [], [], threading.Event(), {}
         def watch():
             last = None
             while not stop.is_set():
-                try: pid = int(read(pid_file))
+                try: pid = int(read(bun_pid))
                 except (OSError, ValueError): pid = None
-                up = pid and os.path.exists(f'/proc/{pid}') and read(f'/proc/{pid}/stat').rpartition(') ')[2][0] != 'Z'
+                try: up = pid != first and read(f'/proc/{pid}/stat').rpartition(') ')[2][0] != 'Z'
+                except OSError: up = False
                 try: lock = json.loads(read(f'{case.data}/orcad.lock')).get('pid')
                 except (OSError, ValueError): lock = None
                 try: at = round(os.stat(f'{case.data}/orcad.lock').st_mtime, 1)
@@ -361,14 +371,33 @@ def give_up(case):
                 now = (pid, bool(up), lock, tuple(daemons()))
                 if now != last:
                     seen.append([round(time.time(), 1), *now]); last = now
+                if up:
+                    case.pid = pid
+                    stuck.setdefault(pid, time.time())
+                    if how == 'main' and stuck[pid] and time.time() - stuck[pid] > 25:
+                        stuck[pid] = 0
+                        block_main_thread(case)
+                elif how == 'loop' and stuck and os.path.islink(late):
+                    os.unlink(late)
                 time.sleep(0.5)
         watcher = threading.Thread(target=watch); watcher.start()
-        case.note('wakes', **case.drive('wake', '16', '5000'))
+        answer = case.drive('client', str(limit + 60))
+        ended = time.time()
+        time.sleep(20)
         stop.set(); watcher.join()
+        case.note('client', **answer)
         ticks = [int(x) for x in read(f'{case.home}/ticks').split()]
-        case.note('gave-up', seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
+        case.note('moved', how=how, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
                   longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
     guarded(case, body)
+
+EXIT_LIMIT, HUNG_LIMIT = 300, 480
+
+def group_exit(round_):
+    together([lambda i=i: moved(Case(f'giveup-{round_}{i}', kind='giveup', expect='MOVED'), 'exit', EXIT_LIMIT) for i in 'ab'])
+
+def group_recover(round_):
+    together([lambda h=h: moved(Case(f'recover-{h}-{round_}', kind='recover-' + h, expect='MOVED'), h, HUNG_LIMIT) for h in ('main', 'loop')])
 
 # ---- 6. a publish that is slow for a good reason must never end in an exit -----------
 HOLD = 90
@@ -397,8 +426,26 @@ def paused(case, how):
     if how == 'freeze':
         open(f'{at}/cgroup.freeze', 'w').write('1')
         return lambda: open(f'{at}/cgroup.freeze', 'w').write('0')
+    # The step needs under 10 ms of CPU, so 1 ms per second alone ends too soon: endless loops share it.
+    hogs = [subprocess.Popen(['sh', '-c', 'while :; do :; done']) for _ in range(30)]
+    for hog in hogs:
+        open(f'{at}/cgroup.procs', 'w').write(str(hog.pid))
     open(f'{at}/cpu.max', 'w').write('1000 1000000')
-    return lambda: open(f'{at}/cpu.max', 'w').write('max 1000000')
+    def lift():
+        for hog in hogs:
+            hog.kill()
+        open(f'{at}/cpu.max', 'w').write('max 1000000')
+    return lift
+
+def outbid(case):
+    """Every core full of ordinary loops, and the server at the lowest class there is: it gets what they leave."""
+    at = group_of(case)
+    hogs = [subprocess.Popen(['sh', '-c', 'while :; do :; done']) for _ in range(32 * os.cpu_count())]
+    for hog in hogs:
+        open(f'{at}/cgroup.procs', 'w').write(str(hog.pid))
+    for pid, _ in case.family():
+        sh(f'chrt --idle -a -p 0 {pid}', check=False)
+    return lambda: [hog.kill() for hog in hogs]
 
 def keep(case, how):
     """Freezes the terminal daemon as the server starts to publish: its self-test then takes its full 3 s. The trouble starts inside them."""
@@ -411,8 +458,7 @@ def keep(case, how):
             port, stall = media.relay(2049)
             case.mount = media.nfs(case.user, backing, port, ',sync')
             sh(f'ln -s {case.mount} {case.home}/.orca-remote && chown -h {case.user}: {case.home}/.orca-remote && chown {case.user}: {case.mount} && chmod 700 {case.mount}')
-        hogs = [subprocess.Popen(['sh', '-c', 'while :; do :; done']) for _ in range(8 * os.cpu_count())] if how == 'busy' else []
-        caught, over = {}, threading.Event()
+        caught, over, lift = {}, threading.Event(), None
         def catch():
             daemon, until = None, time.time() + 120
             while time.time() < until and not over.is_set():
@@ -431,14 +477,15 @@ def keep(case, how):
             watcher.join()
             if not caught:
                 raise RuntimeError('the publish step was not caught')
-            time.sleep(max(0, caught['at'] + 1 - time.time()))
+            if how not in ('starve', 'busy'):
+                time.sleep(max(0, caught['at'] + 1 - time.time()))
             begun = case.published()
             at, before = time.time(), case.main_thread()
             if how == 'nfs':
                 open(stall, 'w').close()
                 lift = lambda: os.unlink(stall)
             elif how == 'busy':
-                lift = lambda: None
+                lift = outbid(case)
             else:
                 lift = paused(case, how)
             if how in ('starve', 'busy'):
@@ -450,17 +497,17 @@ def keep(case, how):
                 case.note('during', main=during)
                 time.sleep(HOLD - 4)
             held = time.time() - at
-            lift()
+            lift(); lift = None
             done = wait(lambda: case.published() or not case.alive(), 120, 0.1)
             shown = time.time() - at
             os.kill(caught['daemon'], signal.SIGCONT)
             time.sleep(75)
-            case.note('kept', how=how, published_before=begun, held=round(held, 1), published=case.published(), published_after=round(shown, 1), settled=done,
+            case.note('kept', how=how, step='publish', caught_ago=round(at - caught['at'], 2), published_before=begun, held=round(held, 1), published=case.published(), published_after=round(shown, 1), settled=done,
                       alive=case.alive(), answers=answers(case) if case.published() else None, main_before=before, log=[l for l in case.log_tail(60) if 'did not publish' in l])
         finally:
             over.set()
-            for hog in hogs:
-                hog.kill()
+            if lift:
+                lift()
     guarded(case, body)
 
 def abused(case):
@@ -511,7 +558,9 @@ for round_ in range(1, rounds + 1):
     elif group == 'keep':
         group_keep(round_)
     elif group == 'exit':
-        together([lambda i=i: give_up(Case(f'giveup-{round_}{i}', kind='giveup', expect='MOVED')) for i in 'ab'])
+        group_exit(round_)
+    elif group == 'recover':
+        group_recover(round_)
     elif group == 'fs':
         group_fs(round_)
     elif group == 'slow':

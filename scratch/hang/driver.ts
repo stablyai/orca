@@ -5,6 +5,10 @@ import { getRemoteHostPlatform } from '../../src/main/ssh/remote-host/ssh-remote
 import { findHungUnpublishedServer } from '../../src/main/managed-server/lifecycle/orcad-never-published-server'
 import { findHungUnpublishedServer as findHungBefore } from './check-before'
 import { wakeManagedOrcadUnlessCrashLooping } from '../../src/main/managed-server/lifecycle/orcad-managed-crash-loop'
+import { ensureManagedOrcadServing } from '../../src/main/managed-server/lifecycle/orcad-managed-serving'
+import { setManagedOrcadStartListener } from '../../src/main/managed-server/lifecycle/orcad-managed-start-listener'
+import { RuntimeHostStatusOwner } from '../../src/shared/remote-runtime/host-status/runtime-host-status-owner'
+import { runtimeHostStatusFailure } from '../../src/shared/remote-runtime/host-status/runtime-host-status'
 import { leaveFailedBunServer } from '../../src/main/managed-server/lifecycle/orcad-bun-departure'
 import { orcadLaunchCommand } from '../../src/main/managed-server/install/launch/orcad-remote-launch'
 import { recordOrcadRuntimePair } from '../../src/main/managed-server/activation/orcad-runtime-fallback-store'
@@ -17,20 +21,21 @@ import {
   withActivatedVersion
 } from '../../src/main/managed-server/activation/orcad-activation-record'
 
+import { readFileSync } from 'node:fs'
+import { get } from 'node:http'
+
 const [command, user, home, bun, node, ...rest] = process.argv.slice(2)
 const port = Number(process.env.PROBE_SSH_PORT ?? 22)
-const conn = new SshConnection(
-  {
-    id: `probe-${user}`,
-    label: user,
-    host: '127.0.0.1',
-    port,
-    username: user,
-    identityFile: process.env.PROBE_KEY,
-    identitiesOnly: true
-  },
-  { onStateChange: () => {} }
-)
+const target = {
+  id: `probe-${user}`,
+  label: user,
+  host: '127.0.0.1',
+  port,
+  username: user,
+  identityFile: process.env.PROBE_KEY,
+  identitiesOnly: true
+}
+const conn = new SshConnection(target, { onStateChange: () => {} })
 const host = getRemoteHostPlatform(process.arch === 'arm64' ? 'linux-arm64' : 'linux-x64')
 const root = `${home}/.orca-remote`
 const bunDir = `${root}/orcad-${bun}`
@@ -46,6 +51,89 @@ const options = {
   port: serverPort
 }
 const say = (value: object): void => console.log(`RESULT ${JSON.stringify(value)}`)
+
+/** The server the record names, if the live process it started has published and answers at its port. */
+async function answering(): Promise<{ version: string; health: unknown } | null> {
+  const version = (await readOrcadActivationRecord(options)).active
+  try {
+    const slot = `${root}/orcad-${version}`
+    const pid = readFileSync(`${slot}/.orcad-pid`, 'utf8').trim()
+    const line = readFileSync(`${slot}/.orcad-readiness`, 'utf8')
+      .split('\n')
+      .find((l) => l.includes('orca_server_ready'))
+    const ready = JSON.parse(line ?? 'null')
+    if (!version || String(ready?.health?.pid) !== pid) {
+      return null
+    }
+    const url = ready.boundEndpoint.replace(/^ws/u, 'http')
+    const ok = await new Promise<boolean>((resolve) => {
+      const request = get(url, { timeout: 5_000 }, (response) => {
+        response.resume()
+        resolve(true)
+      })
+      request.on('timeout', () => request.destroy())
+      request.on('error', () => resolve(false))
+    })
+    return ok ? { version, health: ready.health } : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The desktop's own retry timer and its own "is it serving, else start it" step, with nobody clicking. Left out: the
+ * tunnel, the pairing and the window. They are replaced by a plain HTTP request to the published port.
+ */
+async function client(limitMs: number): Promise<void> {
+  const began = Date.now()
+  const at = (): number => Math.round((Date.now() - began) / 100) / 10
+  const tries: object[] = []
+  const shown: object[] = []
+  const cards: object[] = []
+  setManagedOrcadStartListener({
+    starting: () => cards.push({ at: at(), card: 'starting' }),
+    settled: (_target, _id, serving) => cards.push({ at: at(), card: serving }),
+    answered: () => cards.push({ at: at(), card: 'answered' })
+  })
+  const environment = { id: 'probe', name: user } as never
+  let up: Awaited<ReturnType<typeof answering>> = null
+  const finished = Promise.withResolvers<void>()
+  const owner = new RuntimeHostStatusOwner({
+    environmentId: 'probe',
+    pairingRevision: 1,
+    request: async () => {
+      const started = at()
+      const serving = await ensureManagedOrcadServing({
+        environment,
+        target: target as never,
+        connection: conn,
+        remotePort: serverPort,
+        probe: async () => (await answering()) !== null
+      })
+      up = await answering()
+      const detail = 'detail' in serving ? serving.detail.slice(0, 260) : undefined
+      tries.push({ started, ended: at(), state: serving.state, detail, up: up?.version })
+      return up
+        ? ({ id: 'probe', ok: true, result: {}, _meta: { runtimeId: 'probe' } } as never)
+        : runtimeHostStatusFailure('runtime_unavailable', detail ?? 'no answer')
+    },
+    verified: () => false,
+    publish: (snapshot) => {
+      shown.push({ at: at(), verification: snapshot.verification })
+      if (snapshot.verification === 'verified' || snapshot.verification === 'blocked') {
+        finished.resolve()
+      }
+    }
+  })
+  const limit = setTimeout(() => finished.resolve(), limitMs)
+  owner.activate()
+  await finished.promise
+  clearTimeout(limit)
+  const total = at()
+  owner.dispose()
+  setManagedOrcadStartListener(null)
+  say({ total, up, tries, shown, cards })
+}
 
 async function run(): Promise<void> {
   if (command === 'pair') {
@@ -103,7 +191,6 @@ async function run(): Promise<void> {
     })
   } else if (command === 'wake') {
     // What the desktop does each time the host does not answer; its failure count lives in this process.
-    // The desktop asks a silent host again after 5 s at the earliest (VERDICT_REUSE_MS).
     const wakes: object[] = []
     for (let n = 0; n < Number(rest[0] ?? 1); n += 1) {
       const started = Date.now()
@@ -120,9 +207,10 @@ async function run(): Promise<void> {
       if (wake.outcome === 'started') {
         break
       }
-      await new Promise((resolve) => setTimeout(resolve, Number(rest[1] ?? 0)))
     }
     say({ wakes })
+  } else if (command === 'client') {
+    await client(Number(rest[0]) * 1000)
   } else if (command === 'exec') {
     say({ out: await execCommand(conn, rest.join(' ')) })
   } else {

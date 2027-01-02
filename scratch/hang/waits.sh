@@ -17,7 +17,8 @@ def futex():
 def pipe(): os.read(os.pipe()[0], 1)
 def fifo():
     os.mkfifo('/tmp/waiter.fifo'); open('/tmp/waiter.fifo').read()
-def unix(): socket.socketpair()[0].recv(1)
+def unix():
+    a, b = socket.socketpair(); a.recv(1)
 def tcp():
     s = socket.create_server(('127.0.0.1', 0)); s.accept()
 def waitchild():

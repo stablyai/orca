@@ -101,35 +101,48 @@ def judge(directory):
         result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'old': answer.get('old', {}).get('answer'), 'took': round(answer.get('tookMs', 0) / 1000),
                        'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
                        'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples'], 'hit': long['hit'], 'odd': long['odd']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
-    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'wakes', 'gave-up', 'kept')]
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'moved', 'kept')]
 
 def judge_exit(name, notes):
     """One row per server that gave up, or that had to be kept through trouble."""
     for n in notes:
         if n['kind'] == 'kept':
-            bad = n['published_before'] or n['held'] < 85 and n['how'] not in ('starve', 'busy')
+            loaded = n.get('step') == 'publish' and n['how'] in ('starve', 'busy')
+            # Under load it counts as tested only if the step really lasted longer than the 60 turns would in peace.
+            bad = n['published_before'] or n['held'] < (60 if loaded else 85)
             good = n['published'] and n['alive'] and n['answers'] not in (None, '000')
             yield ('INVALID' if bad else 'PASS' if good else 'FAIL'), f"{n['how']}: held {n['held']} s, published after {n.get('published_after')} s, alive={n['alive']}, answers={n['answers']}"
-    up = next((n for n in notes if n['kind'] == 'gave-up'), None)
+    up = next((n for n in notes if n['kind'] == 'moved'), None)
     if not up:
         return
-    wakes = next(n for n in notes if n['kind'] == 'wakes')['wakes']
+    client = next(n for n in notes if n['kind'] == 'client')
+    first = next(n for n in notes if n['kind'] == 'first')['wakes'][0]
     runs, seen = [], up['seen']
     for a, b in zip(seen, seen[1:]):
         if a[2] and (not b[2] or b[1] != a[1]):
             runs.append({'pid': a[1], 'from': next(s[0] for s in seen if s[1] == a[1] and s[2]), 'to': b[0]})
-    last = wakes[-1]
-    health = last.get('health') or {}
+    server = client.get('up') or {}
+    health = server.get('health') or {}
+    tries = client.get('tries', [])
     facts = {
-        'bun runs': len(runs), 'seconds': [round(r['to'] - r['from'], 1) for r in runs],
+        'how': up['how'], 'connect to working Node (s)': client.get('total'), 'limit': up['limit'],
+        'bun runs': [round(r['to'] - r['from'], 1) for r in runs],
         'lock held by each run': all(any(s[1] == r['pid'] and s[3] == r['pid'] for s in seen) for r in runs),
+        'from last Bun end to Node (s)': round(up['ended'] - runs[-1]['to'], 1) if runs else None,
+        'tries': [[t['started'], t['ended'], t['state'], (re.search(r'U:[A-Z_:]+', t.get('detail') or '') or [''])[0]] for t in tries],
+        'shown': [s['verification'] for s in client.get('shown', [])],
+        'cards down': [c for c in client.get('cards', []) if isinstance(c['card'], dict) and any(c['card'].get(k) for k in ('programMissing', 'hostWrites', 'notStarted'))],
         'node took the lock over': (health.get('previousUnexpectedExit') or {}).get('pid') == (runs[-1]['pid'] if runs else None),
-        'logged': sum('did not publish' in l for l in up['log']), 'outcomes': [w['outcome'] for w in wakes], 'active': last['active'],
-        'same daemon': up['daemons_before'] == up['daemons_after'] and (health.get('terminalDaemon') or {}).get('pid') in up['daemons_before'],
+        'logged': sum('did not publish' in l for l in up['log']),
+        'moved': first.get('active') != server.get('version') and bool(server.get('version')),
+        'same daemon': bool(up['daemons_before']) and up['daemons_before'] == up['daemons_after'] and (health.get('terminalDaemon') or {}).get('pid') in up['daemons_before'],
         'longest terminal gap': up['longest_gap'], 'last tick ago': up['last_tick_ago']}
-    good = (len(runs) == 2 and all(55 <= s <= 95 for s in facts['seconds']) and facts['lock held by each run'] and facts['node took the lock over']
-            and facts['logged'] >= 2 and last['outcome'] == 'started' and last['active'] != wakes[0]['active'] and facts['same daemon']
-            and facts['longest terminal gap'] <= 3 and facts['last tick ago'] <= 4)
+    good = (client.get('total', 1e9) <= up['limit'] and facts['moved'] and facts['same daemon'] and not facts['cards down'] and 'blocked' not in facts['shown']
+            and facts['longest terminal gap'] <= 3 and facts['last tick ago'] <= 4 and facts['lock held by each run'] and facts['node took the lock over'])
+    if up['how'] == 'exit':
+        good = good and len(runs) == 2 and all(55 <= s <= 95 for s in facts['bun runs']) and facts['logged'] >= 2
+    else:
+        good = good and len(runs) == 1
     yield ('PASS' if good else 'FAIL'), json.dumps(facts)
 
 if __name__ == '__main__':
@@ -145,6 +158,6 @@ if __name__ == '__main__':
         for verdict, text in judge_exit(name, notes):
             print(f'{verdict:8} {name:26} {text}')
         for note in notes:
-            print('   ', name, json.dumps({k: v for k, v in note.items() if k != 't'})[:2600 if note['kind'] in ('wakes', 'gave-up') else 330])
+            print('   ', name, json.dumps({k: v for k, v in note.items() if k != 't'})[:2600 if note['kind'] in ('client', 'moved') else 330])
         for fault in faults:
             print('    FAULT', name, fault[:400])
