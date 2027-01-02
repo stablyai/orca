@@ -13,7 +13,6 @@ import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
-import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
 import {
@@ -65,7 +64,7 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
   const blocked = useAppStoreFields(
     ['activeView', 'activeContextualTourId', 'activeModal', 'appRailIntroStage'],
     (s) =>
-      s.activeView === 'settings' ||
+      s.activeView !== 'terminal' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
       s.appRailIntroStage === 'preview'
@@ -166,12 +165,11 @@ async function answer(accept: boolean): Promise<void> {
     if (
       !state.settings.experimentalUnifiedSidebar ||
       state.activeModal !== 'none' ||
-      state.activeView === 'settings' ||
+      state.activeView !== 'terminal' ||
       state.activeContextualTourId !== null
     ) {
       return
     }
-    returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
     appStoreActions.setSidebarBody('workspaces')
     appStoreActions.setSidebarOpen(true)
     if (state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {

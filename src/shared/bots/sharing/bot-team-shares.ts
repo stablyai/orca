@@ -8,6 +8,7 @@ import {
   BOT_SHARE_LEVELS,
   BotShareViewerRoleFields,
   botShareOwnLevel,
+  isTeamShareId,
   type BotShareLevel,
   type BotTeam
 } from './bot-share-role'
@@ -42,6 +43,9 @@ const AddedByField = lazyZodSchema(() =>
     .catch(undefined)
 )
 
+/** On somebody saved without a level: the owner has seen the card about levels. */
+const OwnerSawLevelsField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
+
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
 const BotShareRowSchema = lazyZodSchema(() =>
@@ -55,6 +59,11 @@ const BotShareRowSchema = lazyZodSchema(() =>
       level: BotShareLevelField,
       addedAt: z.number(),
       addedBy: AddedByField,
+      ownerSawLevels: OwnerSawLevelsField,
+      /** On one saved without a level: they saw their card, or took the bot only after levels came. */
+      personLevels: lazyZodSchema(() =>
+        z.enum(['seen', 'joinedSince']).optional().catch(undefined)
+      ),
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -79,6 +88,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       level: BotShareLevelField,
       addedAt: z.number(),
       addedBy: AddedByField,
+      ownerSawLevels: OwnerSawLevelsField,
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
     })
@@ -153,7 +163,7 @@ export const BotSharePeopleFields = {
           })
           .optional()
           .catch(undefined),
-        /** With full access: everybody it is shared with, whose Members they add and remove. */
+        /** Everybody it is shared with; with full access, whose Members they add and remove. */
         people: lazyZodSchema(() => BotSharesSchema.optional().catch(undefined)),
         ownerName: z
           .string()
@@ -238,6 +248,50 @@ export function withBotShareLevel(
   )
 }
 
+/** Somebody who had the bot, or was asked, before there were levels: everybody since is saved with one. */
+export const isFromBeforeLevels = (share: BotShare): boolean =>
+  share.level === undefined && !isTeamShareId(share.shareId)
+
+/** What the owner knows of levels by this list: nothing yet, or they have seen the card about them;
+ *  absent where it is about nobody. */
+function botLevelsNews(shares: readonly BotShare[] = []): 'new' | 'seen' | undefined {
+  if (shares.some((share) => share.ownerSawLevels)) {
+    return 'seen'
+  }
+  return shares.some(
+    (share) => isFromBeforeLevels(share) && (share.kind === 'invite' || botShareUsable(share))
+  )
+    ? 'new'
+    : undefined
+}
+
+/** The same for one person the bot is shared with. */
+export function personLevelsNews(share: BotAccountShare | undefined): 'new' | 'seen' | undefined {
+  if (!share || !isFromBeforeLevels(share) || share.personLevels === 'joinedSince') {
+    return undefined
+  }
+  return share.personLevels ?? 'new'
+}
+
+/** What the viewer of a listed bot knows of levels, as its owner or as somebody it is shared with. */
+export const viewerLevelsNews = (bot: {
+  shares?: readonly BotShare[]
+  shareViewer?: { levelsNews?: 'new' | 'seen' }
+}): 'new' | 'seen' | undefined =>
+  bot.shareViewer ? bot.shareViewer.levelsNews : botLevelsNews(bot.shares)
+
+/** The list once its owner, or the person of `accountId`, has seen the card about levels. */
+export const withBotLevelsSeen = (shares: readonly BotShare[], accountId?: string): BotShare[] =>
+  shares.map((share) =>
+    !isFromBeforeLevels(share)
+      ? share
+      : accountId === undefined
+        ? { ...share, ownerSawLevels: true }
+        : share.kind === 'account' && share.accountId === accountId
+          ? { ...share, personLevels: 'seen' }
+          : share
+  )
+
 /** Whether its invite email is still to go out, as far as the list tells. */
 export function botShareUnemailed(share: BotShare): boolean {
   return share.kind === 'invite' ? share.emailedAt === undefined : share.unemailed === true
@@ -297,7 +351,7 @@ export function withBotShareResolved(
     const kept =
       theirs.declinedAt === undefined &&
       botShareOwnLevel(share) === 'admin' &&
-      theirs.level === 'member'
+      botShareOwnLevel(theirs) === 'member'
         ? { ...theirs, level: 'admin' as const }
         : theirs
     return shares.flatMap((entry) => (entry === share ? [] : entry === theirs ? kept : entry))
@@ -311,6 +365,7 @@ export function withBotShareResolved(
     ...(share.level ? { level: share.level } : {}),
     addedAt: share.addedAt,
     ...(share.addedBy ? { addedBy: share.addedBy } : {}),
+    ...(share.ownerSawLevels ? { ownerSawLevels: true } : {}),
     ...(botShareUnemailed(share) ? { unemailed: true } : {}),
     ...(theirs?.homeSessionId
       ? {
@@ -383,7 +438,14 @@ export function withBotShareAnswer(
   if (!share || share.acceptedAt !== undefined) {
     return shares
   }
-  return shares.map((entry) => (entry === share ? { ...share, [field]: at } : entry))
+  // Who takes the bot only now lost nothing: the invite's window says what they see.
+  const known = answer.answer === 'accepted' && isFromBeforeLevels(share)
+  const answered: BotShare = {
+    ...share,
+    [field]: at,
+    ...(known ? { personLevels: 'joinedSince' } : {})
+  }
+  return shares.map((entry) => (entry === share ? answered : entry))
 }
 
 /** The list with each account share whose teammate already reaches the bot marked accepted: shares
@@ -415,6 +477,8 @@ export function withBotShareRenewed(
       return share
     }
     const { acceptedAt: _accepted, declinedAt: _declined, unemailed: _owed, ...rest } = share
-    return { ...rest, ...mint() }
+    // Asked since there are levels, so saved with theirs, as an older Orca has to read it.
+    const level = botShareOwnLevel(share) === 'member' ? { level: 'member' as const } : {}
+    return { ...rest, ...level, ...mint() }
   })
 }

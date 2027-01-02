@@ -105,12 +105,16 @@ export class BotItemOrcaWrites {
   }
 
   /** A linked automation ended: one line on each item linking it, owing no mail (its run, if any,
-   *  already went to its chat). */
-  waitEnded(ended: ItemWaitEnded, now = Date.now()): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
+   *  already went to its chat). `gone`: the bots another computer has now, whose items nobody sees here. */
+  waitEnded(
+    ended: ItemWaitEnded,
+    gone: readonly string[] = [],
+    now = Date.now()
+  ): Pick<BotItemRecord, 'uid' | 'ownerBotId'>[] {
     return this.transactions.run(() =>
       this.reads.itemsLinking('automation', [ended.id]).flatMap((uid) => {
         const item = this.tables.get(uid)
-        if (!item) {
+        if (!item || gone.includes(item.ownerBotId)) {
           return []
         }
         this.transactions.appendEvent(

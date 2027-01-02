@@ -112,7 +112,7 @@ it('stops for a chat that was deleted meanwhile, before it locks any', async () 
     here(() => 'locked'),
     async () => ['home']
   )
-  expect(moved).toEqual({ stopped: 'changed', sessionId: 'larks' })
+  expect(moved).toEqual({ stopped: 'changed' })
   expect(asked).toEqual([])
 })
 
@@ -126,7 +126,7 @@ it('stops at the first chat that can not be locked, and lets go of every stop', 
     local,
     async () => ['home', 'larks', 'third']
   )
-  expect(moved).toMatchObject({ stopped: 'mail', sessionId: 'larks' })
+  expect(moved).toMatchObject({ stopped: 'mail' })
   // The stop of both is over: one goes on, the locked one waits for the answer.
   expect(asked.filter((step) => step.startsWith('end'))).toEqual(['end home', 'end larks'])
 })

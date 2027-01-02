@@ -24,11 +24,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 
-export const AUTOSTASH_FILES = [
-  'rebase-merge/autostash',
-  'rebase-apply/autostash',
-  'MERGE_AUTOSTASH'
-]
+const AUTOSTASH_FILES = ['rebase-merge/autostash', 'rebase-apply/autostash', 'MERGE_AUTOSTASH']
 
 async function readAutostashCommits(
   execution: ReturnType<typeof gitReadOptionsForWorktree>

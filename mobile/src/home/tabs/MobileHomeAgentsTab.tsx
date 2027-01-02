@@ -62,7 +62,7 @@ const clearsHere = (row: AgentListRow) => row.clearable && !row.thread
 export function MobileHomeAgentsTab(props: {
   data: MobileHomeData
   handlers: AgentListRowHandlers
-  /** The tab is showing; a hidden tab keeps its list but drops its bar. */
+  /** The tab is showing. */
   active: boolean
   /** What the bar and keyboard cover, for Home's toasts. */
   onBarHeightChange: (height: number) => void
@@ -367,19 +367,17 @@ export function MobileHomeAgentsTab(props: {
         refreshControl={refreshControl}
       />
       <SearchScroll query={filterQuery} list={tabTitle.list} />
-      {props.active ? (
-        <MobileHomeAgentsBottomBar
-          query={query}
-          onQueryChange={onQueryChange}
-          onCoveredHeightChange={onBarHeight}
-          onNewWorkspace={props.onNewWorkspace}
-          hosts={hosts}
-          view={view}
-          onViewChange={setView}
-          agentList={activeAgentList}
-          hostFilter={hostFilter}
-        />
-      ) : null}
+      <MobileHomeAgentsBottomBar
+        query={query}
+        onQueryChange={onQueryChange}
+        onCoveredHeightChange={onBarHeight}
+        onNewWorkspace={props.onNewWorkspace}
+        hosts={hosts}
+        view={view}
+        onViewChange={setView}
+        agentList={activeAgentList}
+        hostFilter={hostFilter}
+      />
       <PullDownMenu
         visible={menuOpen}
         anchorRef={moreRef}

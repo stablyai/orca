@@ -25,7 +25,8 @@ import {
 import { isPinnedInstallAllowedByDelay } from '../../../updater/releases/updater-pinned-remote-target'
 import {
   hasReachedRequestedTarget,
-  validateRemoteServerReleaseTarget
+  validateRemoteServerReleaseTarget,
+  type RemoteServerTargetValidation
 } from '../../../updater/releases/remote-server-release-target'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
@@ -40,6 +41,67 @@ import {
 } from './remote-server-updater-policy-responses'
 
 type RemoteServerUpdaterPolicyMethod = 'updater.check' | 'updater.download' | 'updater.install'
+
+/** The server did not tell its version or support: a managing team refuses, others let it decide. */
+function decideWithoutHostStatus(
+  request: { method: RemoteServerUpdaterPolicyMethod; params: unknown; runtimeId: string | null },
+  team: RemoteServerPolicyContext['teamPolicy'],
+  requestsExactTarget: boolean
+): RemoteServerUpdaterPolicyDecision {
+  const { method, runtimeId } = request
+  if (isTeamUpdatesDisabled(team) && !team?.minimumVersion) {
+    return blockedByPolicy(method, runtimeId)
+  }
+  if (managesUpdates(team)) {
+    return fail(
+      method,
+      'remote_update_policy_blocked',
+      'Could not verify server update policy support.',
+      runtimeId
+    )
+  }
+  return requestsExactTarget
+    ? requestedVersionUnavailable(method, runtimeId)
+    : { kind: 'forward', params: request.params }
+}
+
+/** Sends the server to the release that was found, or answers the check in its place. */
+function answerReleaseLookup(
+  method: RemoteServerUpdaterPolicyMethod,
+  hostStatus: RuntimeStatus,
+  hostRuntimeId: string,
+  resolved: RemoteServerTargetValidation
+): RemoteServerUpdaterPolicyDecision {
+  if (resolved.kind === 'refused') {
+    return resolved.code === 'remote_update_policy_blocked'
+      ? blockedByPolicy(method, hostRuntimeId)
+      : requestedVersionUnavailable(method, hostRuntimeId)
+  }
+  if (resolved.kind === 'disabled') {
+    return blockedByPolicy(method, hostRuntimeId)
+  }
+  if (resolved.kind === 'not-available') {
+    return snap(method, hostStatus, {
+      state: 'not-available',
+      userInitiated: true,
+      ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
+    })
+  }
+  if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
+    const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
+    const coded =
+      (resolved.kind === 'unavailable' && resolved.codedFailure) || updaterCodedMessage(code)
+    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
+  }
+  return {
+    kind: 'forward',
+    params: {
+      targetTag: resolved.targetTag,
+      ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
+    },
+    validatedRuntimeId: hostRuntimeId
+  }
+}
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -64,20 +126,11 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     return cancelled(method, runtimeId)
   }
   if (!hostStatus) {
-    const team = policyContext.teamPolicy
-    if (isTeamUpdatesDisabled(team) && !team?.minimumVersion) {
-      return blockedByPolicy(method, runtimeId)
-    }
-    return managesUpdates(team)
-      ? fail(
-          method,
-          'remote_update_policy_blocked',
-          'Could not verify server update policy support.',
-          runtimeId
-        )
-      : requestsExactTarget
-        ? requestedVersionUnavailable(method, runtimeId)
-        : { kind: 'forward', params: options.params }
+    return decideWithoutHostStatus(
+      { method, runtimeId, params: options.params },
+      policyContext.teamPolicy,
+      requestsExactTarget
+    )
   }
 
   const currentVersion = hostStatus.appVersion?.trim() ?? ''
@@ -186,35 +239,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
     return cancelled(method, hostRuntimeId)
   }
 
-  if (resolved.kind === 'refused') {
-    return resolved.code === 'remote_update_policy_blocked'
-      ? blockedByPolicy(method, hostRuntimeId)
-      : requestedVersionUnavailable(method, hostRuntimeId)
-  }
-  if (resolved.kind === 'disabled') {
-    return blockedByPolicy(method, hostRuntimeId)
-  }
-  if (resolved.kind === 'not-available') {
-    return snap(method, hostStatus, {
-      state: 'not-available',
-      userInitiated: true,
-      ...(resolved.delayedUpdate ? { delayedUpdate: resolved.delayedUpdate } : {})
-    })
-  }
-  if (resolved.kind === 'not-ready' || resolved.kind === 'unavailable') {
-    const code = resolved.kind === 'not-ready' ? 'releaseNotReady' : 'updateServerUnreachable'
-    const coded =
-      (resolved.kind === 'unavailable' && resolved.codedFailure) || updaterCodedMessage(code)
-    return snap(method, hostStatus, { state: 'error', ...coded, userInitiated: true })
-  }
-  return {
-    kind: 'forward',
-    params: {
-      targetTag: resolved.targetTag,
-      ...(isPerfPrereleaseTag(resolved.targetTag) ? { includePerfPrerelease: true } : {})
-    },
-    validatedRuntimeId: hostRuntimeId
-  }
+  return answerReleaseLookup(method, hostStatus, hostRuntimeId, resolved)
 }
 
 export function gateDesktopUpdaterCall(
@@ -242,6 +267,25 @@ export function gateDesktopUpdaterCall(
   })
 }
 
+/** The status already held for this server; null unless verified on the pairing and runtime asked for. */
+function readVerifiedHostStatus(expected: {
+  environmentId: string
+  expectedPairingRevision?: number
+  expectedRuntimeId?: string
+}): RuntimeStatus | null {
+  const snapshot = getRuntimeEnvironmentStatusSnapshot(expected.environmentId)
+  return snapshot &&
+    !snapshot.retired &&
+    snapshot.verification === 'verified' &&
+    snapshot.transport === 'ready' &&
+    (expected.expectedPairingRevision === undefined ||
+      snapshot.pairingRevision === expected.expectedPairingRevision) &&
+    (expected.expectedRuntimeId === undefined ||
+      snapshot.status?.runtimeId === expected.expectedRuntimeId)
+    ? snapshot.status
+    : null
+}
+
 export async function dispatchRemoteServerUpdaterPolicy(options: {
   userDataPath: string
   environmentId: string
@@ -265,18 +309,7 @@ export async function dispatchRemoteServerUpdaterPolicy(options: {
         : readTeamRemoteServerPolicyContext(options.settingsReader),
     getHostStatus: async () => {
       if (options.method !== 'updater.install') {
-        const snapshot = getRuntimeEnvironmentStatusSnapshot(options.environmentId)
-        const cached =
-          snapshot &&
-          !snapshot.retired &&
-          snapshot.verification === 'verified' &&
-          snapshot.transport === 'ready' &&
-          (options.expectedPairingRevision === undefined ||
-            snapshot.pairingRevision === options.expectedPairingRevision) &&
-          (options.expectedRuntimeId === undefined ||
-            snapshot.status?.runtimeId === options.expectedRuntimeId)
-            ? snapshot.status
-            : null
+        const cached = readVerifiedHostStatus(options)
         if (cached?.appVersion) {
           return cached
         }

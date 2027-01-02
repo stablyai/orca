@@ -1,6 +1,5 @@
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
-import { NativeChatNeedsYouIsland } from './bot-items/NativeChatNeedsYouIsland'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatTranscriptColumn } from './NativeChatTranscriptColumn'
@@ -106,11 +105,11 @@ export function NativeChatMessageList({
   runtimeContext,
   executionHostId,
   botHome,
+  setupFailure = null,
   turnBot,
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
-  const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
     journalItems,
@@ -213,7 +212,7 @@ export function NativeChatMessageList({
     isVisible,
     botHome,
     loadedMessageIds,
-    receipts,
+    receipts: useNativeChatQuestionReceipts(journalItems),
     turnStatuses: tail.turnBars,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
@@ -308,6 +307,7 @@ export function NativeChatMessageList({
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
     pausesFill: historyRetention.selecting,
+    selectionRootRef: contentRef,
     catchUp: historyRetention.autoLoadCatchUp,
     fillsWhileWaiting: !scope.inSheet && latestWait,
     onManualLoad: readerLeavesEnd,
@@ -409,7 +409,7 @@ export function NativeChatMessageList({
   )
 
   const list = (
-    <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
+    <NativeChatBotHomeScope kickoff={botHome} startFailure={setupFailure} isVisible={isVisible}>
       <NativeChatPullRequestChangeContext.Provider value={openedPullRequests.latestChangeKey}>
         <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
           {scope.header}
@@ -421,15 +421,6 @@ export function NativeChatMessageList({
             // An older window's end isn't the latest, so the jump stays offered there.
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
-            besideJump={
-              isVisible && (
-                <NativeChatNeedsYouIsland
-                  slots={slots}
-                  range={transcriptWindow.visibleRange}
-                  scrollRef={scrollRef}
-                />
-              )
-            }
             label={scope.regionLabel}
             memoryKey={transcriptKey}
             overlays={

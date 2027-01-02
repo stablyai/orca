@@ -1,3 +1,4 @@
+import { isWebsitePageKey } from '#shared/browser/pinned-websites'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { PluginsSettingsSection } from './list/PluginsSettingsSection'
 import { PluginPage } from './pages/PluginPage'
@@ -11,6 +12,10 @@ export default function PluginsPage(): React.JSX.Element | null {
   const closePluginsPage = appStoreActions.closePluginsPage
   const openPage = useOpenPluginPage()
   if (!settings) {
+    return null
+  }
+  // PinnedWebsitesHost shows it, over this page.
+  if (openPage && isWebsitePageKey(openPage.tabKey)) {
     return null
   }
   if (openPage && settings.pluginSystemEnabled) {

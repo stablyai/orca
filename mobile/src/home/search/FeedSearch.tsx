@@ -131,7 +131,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       />
     </MotionView>
   ) : null
-  const bar = props.active ? (
+  const bar = (
     <BottomSearchBar
       value={query}
       onChangeText={changeQuery}
@@ -141,6 +141,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       grouped
       prominent
       inColumn
+      hidden={!props.active}
       onFocus={() => {
         if (!open) {
           setDebouncedQuery('')
@@ -165,7 +166,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       }}
       onCoveredHeightChange={onBarHeightChange}
     />
-  ) : null
+  )
   // Kept mounted after the last bot goes, so a pick still runs once Start finishes closing.
   const sheet = (
     <HomeFeedStartSheet

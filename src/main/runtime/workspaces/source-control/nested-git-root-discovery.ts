@@ -87,6 +87,31 @@ async function probeGitMarker(
   }
 }
 
+type QueuedFolder = { dirPath: string; relPath: string; depth: number }
+
+function enqueueChildFolders(
+  queue: QueuedFolder[],
+  parent: QueuedFolder,
+  entries: Dirent[],
+  ignoreSet: ReadonlySet<string>
+): void {
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink() || DEFAULT_SKIP_DIRS.has(entry.name)) {
+      continue
+    }
+    const relPath = parent.relPath === '.' ? entry.name : `${parent.relPath}/${entry.name}`
+    if (ignoreSet.has(relPath)) {
+      continue
+    }
+    queue.push({
+      dirPath: path.join(parent.dirPath, entry.name),
+      relPath,
+      depth: parent.depth + 1
+    })
+  }
+}
+
 /** Discover Git repositories (both `.git` dirs and `.git` worktree/submodule files) inside a workspace folder
  * using bounded async BFS so large monorepo/nested-repo trees stay fast and predictable. */
 export async function discoverNestedGitRoots(
@@ -110,9 +135,7 @@ export async function discoverNestedGitRoots(
   )
 
   const results: DiscoveredGitRepoRoot[] = []
-  const queue: { dirPath: string; relPath: string; depth: number }[] = [
-    { dirPath: workspaceRoot, relPath: '.', depth: 0 }
-  ]
+  const queue: QueuedFolder[] = [{ dirPath: workspaceRoot, relPath: '.', depth: 0 }]
 
   while (queue.length > 0 && results.length < maxRepos) {
     const current = queue.shift()!
@@ -148,24 +171,7 @@ export async function discoverNestedGitRoots(
       continue
     }
 
-    entries.sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.isSymbolicLink()) {
-        continue
-      }
-      if (DEFAULT_SKIP_DIRS.has(entry.name)) {
-        continue
-      }
-      const nextRel = current.relPath === '.' ? entry.name : `${current.relPath}/${entry.name}`
-      if (ignoreSet.has(nextRel)) {
-        continue
-      }
-      queue.push({
-        dirPath: path.join(current.dirPath, entry.name),
-        relPath: nextRel,
-        depth: current.depth + 1
-      })
-    }
+    enqueueChildFolders(queue, current, entries, ignoreSet)
   }
 
   return results

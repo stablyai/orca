@@ -1144,6 +1144,7 @@
       "weeklyHasReset": "{{agent}}: limite semanal redefinido",
       "weeklyModelHasReset": "{{agent}}: limite semanal do modelo redefinido",
       "creditsHasReset": "{{agent}}: limite de uso extra redefinido",
+      "canContinueNow": "{{agent}} já pode continuar",
       "limitHasReset": "{{agent}}: limite redefinido",
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3744,7 +3745,8 @@
       "useAppHostList": "Remova este host pela lista de hosts no app Orca."
     },
     "routeNotice": {
-      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host."
+      "worktreeMissing": "Esse espaço de trabalho não existe mais neste host.",
+      "botMoved": "Este bot agora está em outro computador."
     }
   },
   "hostScreen": {
@@ -3923,6 +3925,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Falha ao confiar no script de arquivamento.",
+      "archiveTimeoutKept": "O tempo limite do script de arquivamento foi atingido e o Orca não pôde confirmar que ele parou. Por isso, o espaço de trabalho foi mantido. Verifique os processos em execução e tente novamente.",
       "archiveUnreadable": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "keptUnconfirmed": "Não foi possível verificar com o Git, então o Orca manteve o espaço de trabalho.",
       "keptListed": "O Git lista um checkout neste caminho, então o Orca manteve o espaço de trabalho.",
@@ -4668,6 +4671,7 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} só consegue fazer fork da resposta mais recente em \"{{detail}}\". Abra esse chat e faça o fork da resposta mais recente quando ela terminar.",
       "accountSwitchInProgress": "A configuração de {{agent}} está sendo alterada neste host. Tente novamente quando terminar.",
       "agentCommandNotRunnable": "O Comando do {{agent}} em Configurações → Agentes deve começar com um programa que o Orca consiga encontrar. Variáveis, pipes e outras sintaxes de shell não são compatíveis; use a configuração Ambiente para variáveis. Altere ou redefina o comando.",
+      "agentCommandNotPlain": "O Comando do {{agent}} em Configurações → Agentes deve ser um programa simples, sem pipes nem variáveis. As variáveis ficam em Ambiente.",
       "agentCommandFailed": "O Comando do {{agent}} em Configurações → Agentes não iniciou o {{agent}}: {{detail}}. Altere ou redefina o comando.",
       "antigravityAccountTypeUnsupported": "O Antigravity não oferece suporte ao tipo de conta selecionado. Atualize o Antigravity ou altere o tipo de conta em Configurações.",
       "antigravityCloudProjectMissing": "O Google Agent Platform precisa de um projeto do Google Cloud. Execute `gcloud config set project <id>` ou informe um projeto em Configurações.",
@@ -4780,6 +4784,7 @@
       "providerRetrying": "{{agent}} encontrou um problema temporário e está tentando novamente.",
       "providerRetryingQuoted": "{{agent}} está tentando novamente: {{detail}}.",
       "providerStartFailed": "{{agent}} parou antes de terminar de iniciar.",
+      "providerStoppedWhileStarting": "{{agent}} parou ao iniciar.",
       "savedConversationMissing": "{{agent}} não conseguiu encontrar a conversa salva deste chat.",
       "claudeBackgroundSessionOwned": "O Claude já está executando esta conversa em uma sessão em segundo plano. Para continuar aqui, encontre essa sessão com `claude agents` e encerre-a. Isso interrompe o trabalho dela.",
       "queueFull": "Havia mensagens demais aguardando o agente, por isso esta mensagem não foi enviada.",
@@ -8012,7 +8017,6 @@
       "nameTaken": "Outro bot já tem esse nome.",
       "deleteFailed": "Algo deu errado. Tente novamente.",
       "deleteTitle": "Excluir {{name}}?",
-      "deleteDetail": "A pasta dele continua em {{path}}, com a alma e a memória.",
       "deleteConfirm": "Excluir bot",
       "useWorkers": "Usar agentes worker",
       "trackTasks": "Acompanhar tarefas e perguntas",
@@ -8069,7 +8073,6 @@
       "computerFoot": "Os conectores, ferramentas e arquivos dele ficam em {{host}}.",
       "computerDetail": "Executa os chats, ferramentas e automações deste bot",
       "copyFailed": "Não foi possível copiar",
-      "deleteDetailNoPath": "A pasta dele continua em {{host}}, com a alma e a memória.",
       "backToAgent": "Voltar para Agente e modelo",
       "useChatDefaults": "Usar os padrões dos chats",
       "requests_many": "{{count}} pedidos",
@@ -8791,16 +8794,21 @@
       },
       "tab": "Itens",
       "field": {
-        "doneMeansLower": "o critério de conclusão",
-        "description": "a descrição",
-        "title": "o título",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Critério de conclusão",
         "snoozed": "Adiado"
       },
       "activity": {
-        "changed": "alterou {{field}}",
+        "edited": "editou este item",
+        "titleChanged": "alterou o título",
+        "renamed": "renomeou isto para {{value}}",
+        "descriptionSet": "definiu a descrição como {{value}}",
+        "descriptionChanged": "alterou a descrição",
+        "descriptionRemoved": "removeu a descrição",
+        "doneMeansSet": "definiu o critério de conclusão como {{value}}",
+        "doneMeansChanged": "alterou o critério de conclusão",
+        "doneMeansRemoved": "removeu o critério de conclusão",
         "closed": "marcou isto como concluído",
         "canceled": "cancelou isto",
         "reopened": "reabriu isto",
@@ -9111,6 +9119,7 @@
       "reachSlack": "Postar no Slack como {{name}}",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
       "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubAsBots": "Trabalhar no GitHub como orca-bots",
       "reachGoogleEmail": "Ler e enviar seu e-mail",
       "reachGoogleCalendar": "Usar sua agenda",
       "reachGoogleDrive": "Usar seus arquivos do Drive",
@@ -9322,41 +9331,20 @@
       "generic": "Algo deu errado. Tente novamente."
     },
     "firstScreen": {
-      "settingUp": "Configurando {{name}}",
-      "fewMoments": "Isso leva alguns instantes.",
-      "stepCreate": "Criar bot",
-      "startAgent": "Iniciar {{agent}}",
-      "stepReply": "Primeira mensagem",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
+      "starting": "Iniciando {{agent}}…",
+      "importing": "Preparando a importação…",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
-      "reading": "Conhecendo sua configuração…",
-      "read": "Conhecendo sua configuração",
-      "namesMore": "{{names}} e mais {{count}}",
-      "projectsReading": "Projetos: vendo o que você tem no Orca…",
-      "projectsDone": "Analisei seus projetos",
-      "projectsNone": "Ainda não há projetos no Orca",
-      "projectsOne": "Encontrei 1 projeto: {{names}}",
-      "projectsMany": "Encontrei {{count}} projetos: {{names}}",
-      "githubReading": "GitHub: lendo seus PRs abertos…",
-      "githubDone": "GitHub: analisei seu trabalho",
-      "githubOne": "GitHub: 1 PR seu aberto",
-      "githubMany": "GitHub: {{count}} PRs seus abertos",
-      "linearReading": "Linear: lendo suas issues abertas…",
-      "linearDone": "Linear: analisei suas issues",
-      "linearMore": "Linear: mais de {{count}} issues abertas atribuídas a você",
-      "linearOne": "Linear: 1 issue aberta atribuída a você",
-      "linearMany": "Linear: {{count}} issues abertas atribuídas a você",
-      "workspacesReading": "Espaços de trabalho: vendo o que seus agentes estão fazendo…",
-      "workspacesDone": "Analisei seus espaços de trabalho",
-      "workspacesNone": "Nenhum espaço de trabalho com um agente aberto",
-      "workspacesOne": "Espaços de trabalho: 1 com um agente aberto",
-      "workspacesMany": "Espaços de trabalho: {{count}} com um agente aberto",
-      "toolsReading": "Suas ferramentas: servidores MCP…",
-      "toolsDone": "Analisei seus servidores MCP",
-      "toolsNone": "Ainda não há servidores MCP",
-      "toolsOne": "1 servidor MCP: {{names}}",
-      "toolsMany": "{{count}} servidores MCP: {{names}}"
+      "namesMore": "{{names}} e mais {{count}}"
+    },
+    "move": {
+      "row": {
+        "moving": "Movendo para {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} está sendo movido para {{computer}}. Você poderá escrever para o bot lá em instantes."
+      }
     },
     "accessRequest": {
       "review": "Revisão"
@@ -9629,7 +9617,8 @@
         "issueClosed": "Quando uma issue for fechada",
         "deployFinished": "Quando uma implantação terminar",
         "securityAlert": "Em um alerta de segurança",
-        "workflowFinished": "Quando uma execução de workflow terminar"
+        "workflowFinished": "Quando uma execução de workflow terminar",
+        "releasePublished": "Quando uma versão for publicada"
       },
       "linear": {
         "assigned": "Quando atribuído no Linear",
@@ -10840,7 +10829,8 @@
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
-      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}.",
+      "botOnly": "Isto exclui para sempre {{name}}. Os chats e arquivos dele continuam."
     },
     "people": {
       "title": "Pessoas",
@@ -10851,6 +10841,10 @@
       "invited": "Convidado"
     },
     "member": {
+      "sharedBotsNotice": "Os bots compartilhados agora têm permissões. Agora você vê apenas seus próprios chats. O proprietário do bot pode dar mais acesso a você.",
+      "otherChat": "Você não pode abrir este chat",
+      "otherChatAsk": "Como membro, você vê apenas seus próprios chats com {{bot}}. Se precisar de algo deste, fale com {{owner}}.",
+      "itsOwner": "o proprietário",
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso."
     }

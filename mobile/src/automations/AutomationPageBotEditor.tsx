@@ -21,6 +21,7 @@ import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 export function AutomationPageBotEditor(props: {
   visible: boolean
   row: MobileAutomationRow
+  changedAt?: number
   client: RpcClient | null
   hostId: string
   executionHost?: ExecutionHostId
@@ -103,6 +104,7 @@ export function AutomationPageBotEditor(props: {
           hostKey={key}
           automationId={row.automation.id}
           expectedOwner={expectedOwner}
+          changedAt={props.changedAt}
           bots={hostBots?.bots ?? []}
           threadReplies={hostBots?.threadReplies ?? false}
           online={props.connected}
