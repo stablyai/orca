@@ -19,6 +19,7 @@ import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/pr
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import { buildCustomAcpLaunchSpec } from '../launch/custom-acp-launch-spec'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -36,6 +37,15 @@ const SESSION = 'native-session'
 const MAIL_TEXT = 'Follow the coordinator instructions.'
 const STEERING = { steering: { supported: true } }
 const CHATS = {
+  'custom-example': {
+    spec: buildCustomAcpLaunchSpec({
+      id: 'custom-example',
+      name: 'Example',
+      command: 'example',
+      args: []
+    }),
+    home: process.platform === 'win32' ? 'USERPROFILE' : 'HOME'
+  },
   omp: { spec: acpLaunchSpecFor('omp')!, home: 'PI_CODING_AGENT_DIR' },
   cursor: { spec: CURSOR_LAUNCH_SPEC, home: 'CURSOR_CONFIG_DIR' },
   dsh: { spec: DSH_LAUNCH_SPEC, home: 'DSH_HOME' }
@@ -226,6 +236,42 @@ async function openChat(
     endedTurns
   }
 }
+
+it('steers a user follow-up only when the custom ACP agent announces support', async () => {
+  const plain = await openChat(undefined, 'custom-example')
+  expect(plain.adapter.steeringMode?.(HOST_TEST_SESSION)).toBe('queue')
+  expect(await plain.rig.send('Follow up', 'queue-if-active').result).toMatchObject({
+    ok: true,
+    value: { queued: expect.anything() }
+  })
+  expect(plain.methods()).toEqual([PROMPT])
+
+  const chat = await openChat(STEERING, 'custom-example')
+  expect(chat.adapter.steeringMode?.(HOST_TEST_SESSION)).toBe('inject')
+  const sent = chat.rig.send('Follow up')
+  const steer = await chat.request(EXTENSION)
+  expect(steer.params).toEqual({
+    sessionId: SESSION,
+    prompt: [{ type: 'text', text: 'Follow up' }]
+  })
+  chat.agent.reply(steer, { outcome: 'injected' })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await chat.finish()
+  expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+})
+
+it('keeps the custom agent working when it declines a user steer', async () => {
+  const chat = await openChat(STEERING, 'custom-example')
+  expect(await chat.rig.send('Correction').result).toMatchObject({ ok: true })
+  chat.agent.reply(await chat.request(EXTENSION), { outcome: 'failed' })
+  await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+  expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+  await chat.finish()
+  const next = await chat.request(PROMPT, 1)
+  expect(next.params).toMatchObject({ prompt: [{ type: 'text', text: 'Correction' }] })
+  chat.agent.reply(next, { stopReason: 'end_turn' })
+  expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
+})
 
 describe('ACP orchestration mail steering', () => {
   it('settles an injected card once and places its original message in the running turn', async () => {

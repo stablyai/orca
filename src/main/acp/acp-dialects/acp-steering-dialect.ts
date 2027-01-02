@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AcpAgentError } from '../transport/acp-errors'
 import type { ContentBlock, InitializeResponse } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 
@@ -41,4 +42,22 @@ export const ACP_EXTENSION_SESSION_STEERING = {
     steeringReplySchema.safeParse(
       await connection.requestExtension('_session/steering', { sessionId, prompt })
     ).data?.outcome
+} satisfies AcpSessionSteering
+
+/** Hold a refused follow-up for the next turn. A missing reply cannot prove refusal. */
+export const ACP_STEERING_WAIT_ON_REFUSAL = {
+  ...ACP_EXTENSION_SESSION_STEERING,
+  live: true,
+  steer: async (...steer) => {
+    try {
+      const outcome = await ACP_EXTENSION_SESSION_STEERING.steer(...steer)
+      // A refusal leaves the original prompt running. Cancelling it could also stop its subagents.
+      return outcome === 'promptRequired' || outcome === 'failed' ? 'turnEndRequired' : outcome
+    } catch (error) {
+      if (error instanceof AcpAgentError) {
+        return 'turnEndRequired'
+      }
+      throw error
+    }
+  }
 } satisfies AcpSessionSteering
