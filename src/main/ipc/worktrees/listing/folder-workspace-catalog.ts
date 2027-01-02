@@ -61,10 +61,15 @@ function folderMetaWriter(
   }
 }
 
-export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): Worktree[] {
+export function listFolderWorkspaces(
+  store: Store,
+  repo: Repo,
+  persist = true,
+  hostMetadata?: Record<string, WorktreeMeta>
+): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo, persist)
-  const ownerCount = store.getRepoRegistrations(repo.id).length
-  const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
+  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount, hostMetadata)
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
   return ids
     .map((worktreeId) => {
@@ -96,7 +101,8 @@ export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): 
 export function listFolderRepoWorktrees(
   store: Store,
   repo: Repo,
-  persist = true
+  persist = true,
+  hostMetadata?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] | null {
   const rootId = getFolderWorkspaceRootId(repo)
   const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
@@ -110,17 +116,18 @@ export function listFolderRepoWorktrees(
     : projectWorktreeLineageWithHostPeers(
         store,
         repo,
-        buildFolderDetectedWorktrees(store, repo, persist)
+        buildFolderDetectedWorktrees(store, repo, persist, hostMetadata)
       )
 }
 
 export function buildFolderDetectedWorktrees(
   store: Store,
   repo: Repo,
-  persist = true
+  persist = true,
+  hostMetadata?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] {
   const settings = store.getSettings()
-  const worktrees = listFolderWorkspaces(store, repo, persist)
+  const worktrees = listFolderWorkspaces(store, repo, persist, hostMetadata)
   const readMeta = persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   const worktreeVisibilitySourceMatcher = createWorktreeVisibilitySourceMatcher(
     [repo.path, ...worktrees.map((worktree) => worktree.path)],

@@ -12,11 +12,13 @@ import { getIndexedFolderWorkspaceInstanceIds } from '../../persistence/loading-
 export function readFolderWorkspaceListing(
   store: HostQualifiedWorktreeMetaStore,
   repo: Repo,
-  ownerCount: number
+  ownerCount: number,
+  hostMetadata?: Record<string, WorktreeMeta>
 ): { ids: string[]; metadata: Record<string, WorktreeMeta> } {
   const rootId = getRepoMainWorktreeId(repo)
   const hostId = getRepoExecutionHostId(repo)
-  const metadata = store.getAllWorktreeMetaForHost?.(hostId, repo.id) ?? store.getAllWorktreeMeta()
+  const metadata =
+    hostMetadata ?? store.getAllWorktreeMetaForHost?.(hostId, repo.id) ?? store.getAllWorktreeMeta()
   const ids = [rootId]
   const indexed = getIndexedFolderWorkspaceInstanceIds(metadata, rootId)
   const owned = (id: string): boolean => ownerCount === 1 || metadata[id]?.hostId === hostId

@@ -20,6 +20,7 @@ import { getAuthoritativelyRemovedWorktreeIds } from './authoritative-worktree-r
 import type { WorktreeHostMatchOptions } from './worktree-slice-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import { MAX_KNOWN_WORKTREE_BATCH_REQUESTS } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
 export function appendMissingWorktreesForHost<
   T extends { id: string; hostId?: ExecutionHostId; runtimeOwnerEnvironmentId?: string }
@@ -97,7 +98,60 @@ export async function runKnownSshWorktreeFetch(
   if (typeof listKnown !== 'function') {
     return null
   }
-  const result = await listKnown({ repoId, executionHostId })
+  return admitKnownSshWorktreeResult(
+    set,
+    repoId,
+    executionHostId,
+    await listKnown({ repoId, executionHostId })
+  )
+}
+
+/** Batched reads by `repoId\0hostId`; each resolves with its own chunk to whether its rows were admitted. */
+export function prefetchKnownSshWorktreesForRepos(
+  set: AppStoreSet,
+  requests: readonly { repoId: string; executionHostId: SshExecutionHostId }[]
+): Map<string, Promise<boolean>> {
+  const admissions = new Map<string, Promise<boolean>>()
+  if (requests.length === 0) {
+    return admissions
+  }
+  const listKnownBatch = window.api.worktrees.listKnownForExecutionHosts
+  // Without the batch IPC, callers read each uncovered repo individually.
+  if (typeof listKnownBatch !== 'function') {
+    return admissions
+  }
+  let previousChunk: Promise<unknown> = Promise.resolve()
+  for (let offset = 0; offset < requests.length; offset += MAX_KNOWN_WORKTREE_BATCH_REQUESTS) {
+    const batch = requests.slice(offset, offset + MAX_KNOWN_WORKTREE_BATCH_REQUESTS)
+    const chunk = previousChunk
+      .then(() => listKnownBatch({ requests: batch }))
+      .then((results) =>
+        batch.map(({ repoId, executionHostId }, index) => {
+          const result = results?.[index]
+          return !!result && !!admitKnownSshWorktreeResult(set, repoId, executionHostId, result)
+        })
+      )
+      .catch((err): boolean[] => {
+        console.error('Failed to fetch persisted SSH worktrees:', err)
+        return []
+      })
+    previousChunk = chunk
+    batch.forEach(({ repoId, executionHostId }, index) => {
+      admissions.set(
+        `${repoId}\0${executionHostId}`,
+        chunk.then((admitted) => admitted[index] ?? false)
+      )
+    })
+  }
+  return admissions
+}
+
+function admitKnownSshWorktreeResult(
+  set: AppStoreSet,
+  repoId: string,
+  executionHostId: SshExecutionHostId,
+  result: HostQualifiedKnownWorktreeResult
+): DetectedWorktreeListResult | null {
   if (!isAdmittedKnownSshWorktreeResult(result, repoId, executionHostId)) {
     return null
   }

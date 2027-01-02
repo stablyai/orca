@@ -31,6 +31,7 @@ export const WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS = [
 ] as const
 export const WORKTREE_HOST_CATALOG_CHANNELS = [
   'worktrees:listKnownForExecutionHost',
+  'worktrees:listKnownForExecutionHosts',
   'worktrees:listKnownLocal',
   'worktrees:forgetRemovedForExecutionHost'
 ] as const
