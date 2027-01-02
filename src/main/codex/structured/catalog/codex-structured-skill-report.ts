@@ -2,6 +2,9 @@ import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-sessi
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { isCodexSkillsListUnsupported, requestCodexSkillReport } from './codex-skill-list'
+import { readTaskFolderMemberRepoPaths } from '../../../skills/discovery/task-folder-skill-discovery'
+import { access, stat } from 'node:fs/promises'
+import path from 'node:path'
 
 type CodexSkillReportDeps = {
   connection: Pick<CodexAppServerConnection, 'request' | 'skillGeneration'>
@@ -97,14 +100,23 @@ export class CodexSkillReport {
 
   private async list(generation: number): Promise<void> {
     try {
-      const { commands, incomplete } = await requestCodexSkillReport(
-        this.deps.connection,
-        this.deps.cwd,
-        {
-          forceReload: generation > 0 || this.retryIncomplete,
-          ...(this.deps.timeoutMs !== undefined ? { timeoutMs: this.deps.timeoutMs } : {})
+      const members = await readTaskFolderMemberRepoPaths(this.deps.cwd)
+      const cwds = [this.deps.cwd]
+      for (const member of members) {
+        try {
+          const skillRoot = path.join(member, '.agents', 'skills')
+          await access(skillRoot)
+          if ((await stat(skillRoot)).isDirectory()) {
+            cwds.push(member)
+          }
+        } catch {
+          // A missing member skill root does not block the rest of the report.
         }
-      )
+      }
+      const { commands, incomplete } = await requestCodexSkillReport(this.deps.connection, cwds, {
+        forceReload: generation > 0 || this.retryIncomplete,
+        ...(this.deps.timeoutMs !== undefined ? { timeoutMs: this.deps.timeoutMs } : {})
+      })
       if (!this.deps.isCurrent() || generation !== this.generation) {
         return
       }

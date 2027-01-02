@@ -143,6 +143,8 @@ export function buildSkillDiscoverySources(
     cwd?: string
     repos?: Repo[]
     includeCwd?: boolean
+    /** Materialized member checkouts from the current multi-repo TaskFolder. */
+    taskFolderRepoPaths?: readonly string[]
     pathApi?: SkillDiscoveryPathApi
     providerRootOverrides?: SkillProviderRootOverrides
     /** A bot home's linked-project skills folder, which every chat of that bot loads. */
@@ -268,6 +270,9 @@ export function buildSkillDiscoverySources(
   }
   if (args.includeCwd !== false) {
     projectPaths.add(cwd)
+  }
+  for (const repoPath of args.taskFolderRepoPaths ?? []) {
+    projectPaths.add(repoPath)
   }
 
   for (const repoPath of projectPaths) {
