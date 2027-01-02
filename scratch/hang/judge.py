@@ -101,7 +101,7 @@ def judge(directory):
         result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'old': answer.get('old', {}).get('answer'), 'took': round(answer.get('tookMs', 0) / 1000),
                        'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
                        'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples'], 'hit': long['hit'], 'odd': long['odd']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
-    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'terminals', 'printed', 'moved', 'kept')]
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'first', 'client', 'client-later', 'terminals', 'printed', 'moved', 'kept')]
 
 def judge_exit(name, notes):
     """One row per server that gave up, or that had to be kept through trouble."""
@@ -124,14 +124,17 @@ def judge_exit(name, notes):
     server = client.get('up') or {}
     health = server.get('health') or {}
     tries = client.get('tries', [])
+    later = next((n for n in notes if n['kind'] == 'client-later'), {})
     held = terminals(up, notes, health)
     facts = {
         'how': up['how'], 'connect to working server (s)': client.get('total'), 'limit': up['limit'],
         'bun runs': [round(r['to'] - r['from'], 1) for r in runs],
         'lock held by each run': all(any(s[1] == r['pid'] and s[3] == r['pid'] for s in seen) for r in runs),
-        'from last Bun end to it (s)': round(up['ended'] - runs[-1]['to'], 1) if runs else None,
+        'from last Bun end to it (s)': round(client.get('began', 0) / 1000 + (client.get('total') or 0) - runs[-1]['to'], 1) if runs else None,
         'tries': [[t['started'], t['ended'], t['state'], (re.search(r'U:[A-Z_:]+', t.get('detail') or '') or [''])[0]] for t in tries],
-        'shown': [s['verification'] for s in client.get('shown', [])],
+        'shown': [s['verification'] + (f"({s['reason']})" if s.get('reason') else '') for s in client.get('shown', [])],
+        'shown 60 s later': [s['verification'] for s in later.get('shown', [])], 'signed-in answers': [a['ok'] or a.get('code') for a in client.get('answers', [])],
+        'after closing': [s['verification'] for s in client.get('closing', [])],
         'cards down': [c for c in client.get('cards', []) if isinstance(c['card'], dict) and any(c['card'].get(k) for k in ('programMissing', 'hostWrites', 'notStarted'))],
         'node took the lock over': (health.get('previousUnexpectedExit') or {}).get('pid') == (runs[-1]['pid'] if runs else None),
         'logged': sum('did not publish' in l for l in up['log']),
@@ -140,7 +143,8 @@ def judge_exit(name, notes):
         'OLD RULE same daemon pid': bool(up['daemons_before']) and up['daemons_before'] == up['daemons_after'] and (health.get('terminalDaemon') or {}).get('pid') in up['daemons_before'],
         'terminals': held, 'daemon log': up['goal_log']}
     lost = [k for k, v in held.items() if v is False]
-    good = client.get('total') is not None and client['total'] <= up['limit'] and facts['moved'] and not facts['cards down'] and 'blocked' not in facts['shown'] and not lost
+    good = client.get('total') is not None and client['total'] <= up['limit'] and facts['moved'] and not facts['cards down'] and not lost and all(
+        s and s[-1] == 'verified' and not any(x.startswith('blocked') for x in s) for s in (facts['shown'], facts['shown 60 s later']))
     if up['how'] in ('plain', 'update'):
         good = good and not runs
     else:

@@ -145,3 +145,9 @@ Four terminals are open during the whole case: one prints a numbered line every 
 `control-plain` and `control-update`: the same terminals through a start with no failure before it, from the published Bun server to its Node server and to another Bun build. They show what an ordinary move or update does today. At least 3 per chip, same demands.
 
 The median time from first connect to a working server is reported. The time spent waiting for the lock to be 30 s old is a known cost.
+
+### Script fault in pilot 53252297070 (not counted)
+
+All 16 handover cases were marked FAIL by one term only, "never `blocked`". The script closed the status owner after the first good answer; the owner's own `dispose` then publishes `blocked` with `retired`, and the script had recorded that too. `trace-status.ts` shows it: an ordinary move from the published Bun to the published Node server stays `verified` until the script closes the owner, and a wrong token is seen as `blocked` with a reason.
+
+The term stays and is now stricter: the status request is the product's own, signed in with the pairing kept from the first server; the status must end `verified` and never be `blocked`, both for 9 s after the first good answer and again 60 s later. What closing the owner publishes is recorded apart.

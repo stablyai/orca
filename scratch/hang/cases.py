@@ -341,6 +341,10 @@ def moved(case, how, limit):
         case.note('first', **case.drive('wake', '1'))
         bun_pid = f'{case.slot}/.orcad-pid'
         first = case.pid = int(read(bun_pid))
+        # The desktop keeps the pairing it got first, whatever server answers later. Not printed.
+        pairing = f'/tmp/pairing-{case.user}'
+        with open(pairing, 'w') as f:
+            f.write(next(json.loads(l)['pairing']['url'] for l in read(f'{case.slot}/.orcad-readiness').splitlines() if 'orca_server_ready' in l))
         sh(f'cp {HERE}/terminals.py /tmp/terminals.py; chmod 755 /tmp/terminals.py')
         def ask(what):
             out = sh(f"runuser -u {case.user} -- env HOME={case.home} python3 /tmp/terminals.py {case.data} {what} 2>&1", check=False)
@@ -401,17 +405,19 @@ def moved(case, how, limit):
                     os.unlink(late)
                 time.sleep(0.5)
         watcher = threading.Thread(target=watch); watcher.start()
-        answer = case.drive('client', str(limit + 60))
+        answer = case.drive('client', str(limit + 60), pairing)
         ended = time.time()
         # Early enough for the last 1000 lines of the fast printer to reach back before a handover.
         soon = ask('look')
         time.sleep(60)
         stop.set(); watcher.join()
         later, after = ask('look'), processes()
+        again = case.drive('client', '60', pairing)
         now = daemons()
         typed = ask('type')
         printed = {n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')}
         case.note('client', **answer)
+        case.note('client-later', **{k: again.get(k) for k in ('total', 'answers', 'shown', 'error')})
         case.note('terminals', soon=soon, later=later, typed=typed)
         case.note('printed', **printed)
         case.note('moved', how=how, goal=goal, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=now,
