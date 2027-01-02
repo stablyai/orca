@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { withFreshOmpLaunch } from '#shared/agent-launch/startup/omp-fresh-launch'
-import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
+import { CODEX_SHELL_FUNCTION_HELPER_NAME } from '#shared/shell/launch/agents/codex-shell-function'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
@@ -235,12 +235,10 @@ describe('Windows PowerShell spawn chain startup command', () => {
       shellPath: 'powershell.exe',
       cwd: 'C:\\repo',
       defaultCwd: 'C:\\Users\\alice',
-      startupCommand: "codex --profile work 'fix it'",
+      startupCommand: `${CODEX_SHELL_FUNCTION_HELPER_NAME} --profile work 'fix it'`,
       launchAgent: 'codex',
-      resolveOptions: {
-        ...resolveOptions,
-        env: { [CODEX_SHELL_FUNCTION_BINARY_ENV]: 'C:\\Program Files\\Codex\\codex.exe' }
-      }
+      codexBinary: 'C:\\Program Files\\Codex\\codex.exe',
+      resolveOptions
     })
     expect(attempts[0].startupCommand).toBeUndefined()
     expect(attempts[1].startupCommand).toBe(

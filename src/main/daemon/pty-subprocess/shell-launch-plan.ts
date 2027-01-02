@@ -22,6 +22,10 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../../providers/shell-launch/windows/shell-args'
+import { restoreCodexShellFunctionBinary } from '#shared/agent-launch/startup/codex-shell-function-launch'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
+import { shellWrapsCodexLaunch } from '../../pty/host-env/remote-viewer-clipboard-env'
 import { resolveUnixShell } from '../../providers/local-pty/local-pty-executable-spawn'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -196,6 +200,18 @@ export function createPtyShellLaunchPlan(
       console.warn(
         `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
       )
+    }
+    if (!shellWrapsCodexLaunch(shellPath) && env[CODEX_SHELL_FUNCTION_BINARY_ENV]) {
+      const codexBinary = env[CODEX_SHELL_FUNCTION_BINARY_ENV]
+      delete env[CODEX_SHELL_FUNCTION_BINARY_ENV]
+      const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+      if (sequenced) {
+        env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = restoreCodexShellFunctionBinary(
+          sequenced,
+          codexBinary,
+          'posix'
+        )
+      }
     }
     const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES

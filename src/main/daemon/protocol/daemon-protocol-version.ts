@@ -1,6 +1,8 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v79 routes full-path Codex launches through Orca's `__orca_codex_launch` helper and `ORCA_CODEX_BINARY`.
+// v78 is never a daemon's own version: it is the address v79 daemons move aside to. Bump by two to keep one free.
 // v77 lets a daemon with chats give up its address to a same-version successor (see CHATS_ASIDE_PROTOCOL_VERSION).
-// v76 is never a daemon's own version: it is the address v77 daemons move aside to. Bump by two to keep one free.
+// v76 was the move-aside address for v77 daemons.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).
 // v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
@@ -35,7 +37,8 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 77
+export const PROTOCOL_VERSION = 79
+export const CODEX_FULL_PATH_SHELL_FUNCTION_DAEMON_PROTOCOL_VERSION = 79
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
 /** Address and hello version of a current daemon moved aside, so every scan for older daemons finds it. */
 export const CHATS_ASIDE_PROTOCOL_VERSION = PROTOCOL_VERSION - 1

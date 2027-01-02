@@ -19,6 +19,7 @@ import {
 } from './agent-command-line-entrypoint'
 import { isFreshOmpLaunchCommand } from '../../agent-launch/startup/omp-fresh-launch'
 import { unwrapCodexStartupImageCommand } from '../../agent-launch/startup/codex-startup-image-command'
+import { CODEX_SHELL_FUNCTION_HELPER_NAME } from '../../shell/launch/agents/codex-shell-function'
 import { isCustomCliAgentId, recognizeCustomCliProcess } from './custom-cli-process-registry'
 
 export type RecognizedAgentProcess = { agent: TerminalAgent; processName: string }
@@ -272,7 +273,10 @@ export function recognizeAgentProcessFromCommandLine(
   // Shell-agnostic: only PowerShell's call operator starts a line with a lone `&`.
   const tokens = commandTokens[0] === '&' ? commandTokens.slice(1) : commandTokens
   const firstNormalized = normalizeProcessName(tokens[0])
-  let direct = recognizedAgentForProcess(firstNormalized)
+  let direct =
+    firstNormalized === CODEX_SHELL_FUNCTION_HELPER_NAME
+      ? recognizedAgentForProcess('codex')
+      : recognizedAgentForProcess(firstNormalized)
   // A native install can exec its numeric target. Only a live terminal group can prove ownership.
   if (
     !direct &&

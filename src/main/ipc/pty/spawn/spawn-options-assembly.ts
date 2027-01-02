@@ -11,12 +11,9 @@ import {
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-startup/git-bash'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { routeCodexLaunchThroughShellFunction } from '#shared/agent-launch/startup/codex-shell-function-launch'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
-import { shellWrapsCodexLaunch } from '../../../pty/host-env/remote-viewer-clipboard-env'
+import { applyCodexShellFunctionLaunch } from '../../../pty/host-env/codex-shell-function-launch-env'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
@@ -42,51 +39,6 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/iden
 import type { PtySpawnIpcArgs } from './spawn-types'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
-
-function applyCodexShellFunctionLaunch(options: {
-  connectionId: string | undefined
-  codexRuntime: CodexAccountSelectionTarget['runtime']
-  expectedWslDistro: string | null
-  effectiveWindowsShell: string | undefined
-  effectiveShellOverride: string | undefined
-  defaultShell: string | undefined
-  shell: ReturnType<typeof resolveStartupShell>
-  launchCommand: string | undefined
-  env: Record<string, string>
-  envToDelete: string[]
-}): string | undefined {
-  const hostShellPath =
-    options.codexRuntime === 'wsl' || options.expectedWslDistro
-      ? 'wsl'
-      : process.platform === 'win32'
-        ? options.effectiveWindowsShell
-        : (options.effectiveShellOverride ?? options.defaultShell ?? process.env.SHELL)
-  if (options.connectionId || !shellWrapsCodexLaunch(hostShellPath)) {
-    return options.launchCommand
-  }
-  const routedDirect =
-    options.launchCommand !== undefined
-      ? routeCodexLaunchThroughShellFunction(options.launchCommand, options.shell)
-      : null
-  const sequenced = options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  const routedSequenced =
-    !routedDirect && sequenced
-      ? routeCodexLaunchThroughShellFunction(sequenced, options.shell)
-      : null
-  const routed = routedDirect ?? routedSequenced
-  if (!routed) {
-    return options.launchCommand
-  }
-  options.env[CODEX_SHELL_FUNCTION_BINARY_ENV] = routed.binary
-  const deleteIndex = options.envToDelete.indexOf(CODEX_SHELL_FUNCTION_BINARY_ENV)
-  if (deleteIndex !== -1) {
-    options.envToDelete.splice(deleteIndex, 1)
-  }
-  if (routedSequenced) {
-    options.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = routedSequenced.command
-  }
-  return routedDirect ? routedDirect.command : options.launchCommand
-}
 
 export type PtySpawnLaunchOptionsInput = {
   args: {

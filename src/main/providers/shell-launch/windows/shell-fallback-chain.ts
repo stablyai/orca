@@ -135,13 +135,16 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   startupCommand?: string
   /** Set when Orca built the line to launch this agent. */
   launchAgent?: TuiAgent
+  /** Routed full-path Codex binary; restored if the launch falls back to `cmd.exe`. */
+  codexBinary?: string
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
   const basename = pathWin32.basename(args.shellPath).toLowerCase()
   if (basename !== 'pwsh.exe' && basename !== 'powershell.exe') {
     return []
   }
-  const codexBinary = args.resolveOptions?.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
+  const codexBinary =
+    args.codexBinary ?? args.resolveOptions?.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
   return chain.map((candidate) => {
     const startupCommand =

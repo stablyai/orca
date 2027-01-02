@@ -1,5 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { CODEX_SHELL_FUNCTION_BINARY_ENV } from '#shared/shell/launch/agents/codex-shell-function'
 import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 import {
   isPotentialWindowsGitBashShell,
@@ -160,7 +161,8 @@ function createWindowsLocalPtyLaunchPlan(
       defaultCwd,
       wslContext: seed.launchWslContext,
       startupCommand: args.command,
-      launchAgent: args.launchAgent
+      launchAgent: args.launchAgent,
+      codexBinary: args.env?.[CODEX_SHELL_FUNCTION_BINARY_ENV]
     })
     const primaryAttempt = windowsFallbackAttempts[0]
     if (primaryAttempt) {

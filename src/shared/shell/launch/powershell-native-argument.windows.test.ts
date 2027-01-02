@@ -140,7 +140,7 @@ it.skipIf(!isWindows)(
             "$ErrorActionPreference = 'Stop'",
             getPowerShellEscapeNativeArgsFunction(),
             getPowerShellCodexShellLaunchPreflight(),
-            "codex --profile work 'hello world'",
+            "__orca_codex_launch --profile work 'hello world'",
             '$s = if ($env:SSH_CONNECTION) { $env:SSH_CONNECTION } else { "<unset>" }; $b = if ($env:ORCA_CODEX_BINARY) { $env:ORCA_CODEX_BINARY } else { "<unset>" }; Write-Output "AFTER:$s|$b"'
           ].join('\n')
         ],
