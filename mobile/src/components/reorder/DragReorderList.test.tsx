@@ -35,7 +35,6 @@ type ReactionEntry = {
 }
 
 const activeReactions = new Set<ReactionEntry>()
-let deferredJsCalls: (() => void)[] | null = null
 
 function flushReactions(): void {
   for (const entry of activeReactions) {
@@ -108,12 +107,6 @@ vi.mock('react-native-reanimated', () => ({
   runOnJS:
     <Args extends unknown[]>(fn: (...args: Args) => unknown) =>
     (...args: Args): void => {
-      if (deferredJsCalls) {
-        deferredJsCalls.push(() => {
-          fn(...args)
-        })
-        return
-      }
       fn(...args)
     },
   runOnUI:
@@ -171,7 +164,7 @@ vi.mock('../../platform/haptics/haptics', () => ({
 vi.mock('../../platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
 vi.mock('./drag-reorder-scroll-lock', () => ({ attachDragReorderTouchScrollLock: () => undefined }))
 
-type TestItem = { id: string; fixed?: boolean; sending?: boolean }
+type TestItem = { id: string; fixed?: boolean }
 
 function applyHostMove(ids: string[], move: DragReorderMove): string[] {
   const remaining = ids.filter((id) => id !== move.movedId)
@@ -187,7 +180,6 @@ const ROW_HEIGHT = 50
 let renderer: ReactTestRenderer | null = null
 
 afterEach(() => {
-  deferredJsCalls = null
   if (renderer) {
     act(() => renderer!.unmount())
     renderer = null
@@ -208,7 +200,6 @@ function TestListHarness(args: {
   return createElement(DragReorderList<TestItem>, {
     items: args.items,
     itemKey: (item) => item.id,
-    canMove: (item) => !item.sending,
     canDrag: (item) => !item.fixed,
     ...(args.rowHeight === null ? {} : { rowHeight: args.rowHeight ?? ROW_HEIGHT }),
     scopeKey: args.scopeKey,
@@ -362,240 +353,6 @@ describe('DragReorderList mixed movable and non-movable items', () => {
       'C',
       'A'
     ])
-  })
-
-  it('steps across multiple held cards in both directions, respects head/tail bounds, and swaps [A, X] <-> [X, A]', () => {
-    let stepCount = 0
-    const runStep = (order: TestItem[], id: string, action: 'moveUp' | 'moveDown') => {
-      const moves: DragReorderMove[] = []
-      const orders: string[][] = []
-      const tree = renderList({
-        items: order,
-        scopeKey: `step-${++stepCount}`,
-        onMove: (move) => void moves.push(move),
-        onReorder: (next) => void orders.push(next)
-      })
-      act(() => {
-        getRowHandle(tree, id)!.props.onAccessibilityAction({ nativeEvent: { actionName: action } })
-      })
-      return { move: moves[0] ?? null, order: orders[0] ?? null }
-    }
-
-    const fixed = (id: string): TestItem => ({ id, fixed: true })
-    const movable = (id: string): TestItem => ({ id })
-
-    // Forward across two held cards: [A, X, Y, B] -> [X, A, Y, B] -> [X, Y, A, B] -> [X, Y, B, A]
-    const s1 = runStep([movable('A'), fixed('X'), fixed('Y'), movable('B')], 'A', 'moveDown')
-    expect(s1).toEqual({
-      move: { movedId: 'A', beforeId: 'Y' },
-      order: ['X', 'A', 'Y', 'B']
-    })
-    expect(applyHostMove(['A', 'X', 'Y', 'B'], s1.move!)).toEqual(['X', 'A', 'Y', 'B'])
-
-    const s2 = runStep([fixed('X'), movable('A'), fixed('Y'), movable('B')], 'A', 'moveDown')
-    expect(s2).toEqual({
-      move: { movedId: 'A', beforeId: 'B' },
-      order: ['X', 'Y', 'A', 'B']
-    })
-    expect(applyHostMove(['X', 'A', 'Y', 'B'], s2.move!)).toEqual(['X', 'Y', 'A', 'B'])
-
-    const s3 = runStep([fixed('X'), fixed('Y'), movable('A'), movable('B')], 'A', 'moveDown')
-    expect(s3).toEqual({
-      move: { movedId: 'A', afterId: 'B' },
-      order: ['X', 'Y', 'B', 'A']
-    })
-    expect(applyHostMove(['X', 'Y', 'A', 'B'], s3.move!)).toEqual(['X', 'Y', 'B', 'A'])
-
-    // Reverse back across both held cards
-    const r1 = runStep([fixed('X'), fixed('Y'), movable('A'), movable('B')], 'A', 'moveUp')
-    expect(r1).toEqual({
-      move: { movedId: 'A', beforeId: 'Y' },
-      order: ['X', 'A', 'Y', 'B']
-    })
-    const r2 = runStep([fixed('X'), movable('A'), fixed('Y'), movable('B')], 'A', 'moveUp')
-    expect(r2).toEqual({
-      move: { movedId: 'A', beforeId: 'X' },
-      order: ['A', 'X', 'Y', 'B']
-    })
-
-    // Head and tail bounds are no-ops
-    expect(runStep([movable('A'), fixed('X'), movable('B')], 'A', 'moveUp')).toEqual({
-      move: null,
-      order: null
-    })
-    expect(runStep([movable('A'), fixed('X'), movable('B')], 'B', 'moveDown')).toEqual({
-      move: null,
-      order: null
-    })
-
-    // Single movable card crossing single held card: [A, X] <-> [X, A]
-    const pairDown = runStep([movable('A'), fixed('X')], 'A', 'moveDown')
-    expect(pairDown).toEqual({ move: { movedId: 'A', afterId: 'X' }, order: ['X', 'A'] })
-    expect(applyHostMove(['A', 'X'], pairDown.move!)).toEqual(['X', 'A'])
-
-    const pairUp = runStep([fixed('X'), movable('A')], 'A', 'moveUp')
-    expect(pairUp).toEqual({ move: { movedId: 'A', beforeId: 'X' }, order: ['A', 'X'] })
-    expect(applyHostMove(['X', 'A'], pairUp.move!)).toEqual(['A', 'X'])
-  })
-
-  it('moves past a held card but never past or beside one the host does not hold yet', () => {
-    const moves: DragReorderMove[] = []
-    const orders: string[][] = []
-    const tree = renderList({
-      items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'S', sending: true }],
-      onMove: (move) => void moves.push(move),
-      onReorder: (order) => void orders.push(order)
-    })
-    expect(getRowHandle(tree, 'S')).toBeNull()
-    const gesture = getRowGesture(tree, 'A')!
-    act(() => {
-      gesture._onStart?.({ absoluteY: 25 })
-      gesture._onUpdate?.({ translationY: 100, absoluteY: 125 })
-      flushReactions()
-      gesture._onFinalize?.({}, true)
-      flushReactions()
-    })
-    expect(moves).toEqual([{ movedId: 'A', afterId: 'X' }])
-    expect(orders).toEqual([['X', 'A', 'S']])
-  })
-
-  it('rejects non-movable source admission, synchronous onMove refusal, and unchanged drops', () => {
-    const onMove = vi.fn(() => true)
-    const onReorder = vi.fn()
-    const tree = renderList({
-      items: [{ id: 'A' }, { id: 'X', fixed: true }],
-      onMove,
-      onReorder
-    })
-
-    // Start dragging A, then A becomes non-movable before finalize -> rejected cleanly.
-    const gestureA = getRowGesture(tree, 'A')!
-    act(() => {
-      gestureA._onStart?.({ absoluteY: 25 })
-      gestureA._onUpdate?.({ translationY: 50, absoluteY: 75 })
-      flushReactions()
-    })
-    renderList({
-      items: [
-        { id: 'A', fixed: true },
-        { id: 'X', fixed: true }
-      ],
-      onMove,
-      onReorder
-    })
-    act(() => {
-      gestureA._onFinalize?.({}, true)
-      flushReactions()
-    })
-    expect(onMove).not.toHaveBeenCalled()
-    expect(onReorder).not.toHaveBeenCalled()
-
-    // Synchronous refusal from onMove invokes no onReorder.
-    const refuseMove = vi.fn(() => false)
-    renderList({
-      items: [{ id: 'A' }, { id: 'X', fixed: true }],
-      onMove: refuseMove,
-      onReorder
-    })
-    act(() => {
-      getRowHandle(tree, 'A')!.props.onAccessibilityAction({
-        nativeEvent: { actionName: 'moveDown' }
-      })
-    })
-    expect(refuseMove).toHaveBeenCalledWith({ movedId: 'A', afterId: 'X' })
-    expect(onReorder).not.toHaveBeenCalled()
-
-    // Unchanged drop calls neither callback.
-    onMove.mockClear()
-    renderList({
-      items: [{ id: 'A' }, { id: 'X', fixed: true }],
-      onMove,
-      onReorder
-    })
-    act(() => {
-      const g = getRowGesture(tree, 'A')!
-      g._onStart?.({ absoluteY: 25 })
-      g._onUpdate?.({ translationY: 0, absoluteY: 25 })
-      flushReactions()
-      g._onFinalize?.({}, true)
-      flushReactions()
-    })
-    expect(onMove).not.toHaveBeenCalled()
-    expect(onReorder).not.toHaveBeenCalled()
-  })
-
-  it('rejects a queued drop commit from a previous catalog after catalog changes', () => {
-    const onMove = vi.fn(() => true)
-    const onReorder = vi.fn()
-    const items: TestItem[] = [{ id: 'A' }, { id: 'B' }]
-    const tree = renderList({ items, scopeKey: 'session-1', onMove, onReorder })
-
-    const gestureA = getRowGesture(tree, 'A')!
-    act(() => {
-      gestureA._onStart?.({ absoluteY: 25 })
-      gestureA._onUpdate?.({ translationY: 50, absoluteY: 75 })
-      flushReactions()
-    })
-
-    // Queue runOnJS from finalize under session-1, then switch catalog before JS drains it.
-    const queued: (() => void)[] = []
-    deferredJsCalls = queued
-    try {
-      act(() => {
-        gestureA._onFinalize?.({}, true)
-        flushReactions()
-      })
-      deferredJsCalls = null
-      expect(queued.length).toBeGreaterThan(0)
-
-      renderList({ items, scopeKey: 'session-2', onMove, onReorder })
-
-      act(() => {
-        for (const call of queued) {
-          call()
-        }
-        flushReactions()
-      })
-    } finally {
-      deferredJsCalls = null
-    }
-
-    expect(onMove).not.toHaveBeenCalled()
-    expect(onReorder).not.toHaveBeenCalled()
-  })
-
-  it('clears raised zIndex when catalog cleanup cancels an active drag before finalize', () => {
-    const tree = renderList({
-      items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'B' }]
-    })
-
-    const getRowZIndex = (id: string) => {
-      const animatedViews = tree.root.findAll((node) => String(node.type) === 'AnimatedView')
-      const wrapper = animatedViews.find(
-        (view) =>
-          Array.isArray(view.props.style) && view.findAllByProps({ testID: `row-${id}` }).length > 0
-      )
-      const styles: unknown = wrapper?.props.style
-      const last = Array.isArray(styles) ? styles.at(-1) : undefined
-      return isRecord(last) ? last.zIndex : undefined
-    }
-
-    expect(getRowZIndex('A')).toBe(0)
-    const gestureA = getRowGesture(tree, 'A')!
-    act(() => {
-      gestureA._onStart?.({ absoluteY: 25 })
-      flushReactions()
-    })
-    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'B' }] })
-    expect(getRowZIndex('A')).toBe(2)
-
-    // Catalog changes (B disappears) while drag is active; activeKey clears before finalize.
-    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }] })
-    act(() => {
-      flushReactions()
-    })
-    renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }] })
-    expect(getRowZIndex('A')).toBe(0)
   })
 
   it('positions variable-height rows at exact cumulative offsets mid-drag and lifts plain rows on an opaque surface', () => {

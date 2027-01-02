@@ -294,16 +294,6 @@ export function DragReorderList<ItemT>({
       if (currentCatalog.current !== catalog) {
         return
       }
-      const source = items.find((item) => itemKey(item) === movedId)
-      if (!source || canMove?.(source) === false || canDrag?.(source) === false) {
-        if (dragged) {
-          runOnUI(() => {
-            'worklet'
-            positions.value = initialPositions.value
-          })()
-        }
-        return
-      }
       const movableKeys = new Set(items.filter((item) => !canMove || canMove(item)).map(itemKey))
       const nextMovable = orderedKeys.filter((key) => movableKeys.has(key))
       let at = 0
@@ -334,27 +324,12 @@ export function DragReorderList<ItemT>({
       keySignature,
       catalog,
       canMove,
-      canDrag,
       items,
       itemKey,
       keys,
       positions,
       initialPositions
     ]
-  )
-
-  const commitReorderRef = useRef(commitReorder)
-  useLayoutEffect(() => {
-    commitReorderRef.current = commitReorder
-  }, [commitReorder])
-  const handleCommit = useCallback(
-    (orderedKeys: string[], movedId: string, dragged = false) => {
-      if (currentCatalog.current !== catalog) {
-        return
-      }
-      commitReorderRef.current(orderedKeys, movedId, dragged)
-    },
-    [catalog]
   )
 
   // Why: screen-reader users can't long-press-drag; the handle exposes
@@ -431,7 +406,7 @@ export function DragReorderList<ItemT>({
           scrollOffsetY={scrollOffsetY}
           updateDragPosition={updateDragPosition}
           onDragActiveChange={handleDragActiveChange}
-          onCommit={handleCommit}
+          onCommit={commitReorder}
           onAccessibilityMove={moveRowByAccessibilityAction}
           renderContent={(handle) => renderRow(item, handle)}
         />
