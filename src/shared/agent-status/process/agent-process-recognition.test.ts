@@ -43,6 +43,8 @@ it.each([
 })
 
 it.each([
+  ['qodercli --list-models', null],
+  ['qoderclicn status --output json', null],
   ['qodercn .', null],
   ['qodercn --resume s1', 'qoder-cn'],
   ['/bin/bash /Users/me/.qoder-cn/entry/qodercn .', null],
@@ -60,7 +62,7 @@ it.each([
   ['qodercn --worktree=/a/b', 'qoder-cn'],
   ['qodercn https://example.com/a/b', 'qoder-cn'],
   ['qodercn 修复登录页面的错误', 'qoder-cn']
-])('tells a Qoder IDE launch from a CLI prompt in %s', (commandLine, agent) => {
+])('recognizes interactive Qoder launches in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
