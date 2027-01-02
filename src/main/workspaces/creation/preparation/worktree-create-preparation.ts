@@ -71,6 +71,7 @@ export type PreparedWorktreeCreateAttempt =
       origin: PreparedCheckoutOrigin
       buildMs: number
       idleMs: number
+      preparedPath: string
       result: AddWorktreeResult
       /** Run after materialization/startup completes, before returning the create result. */
       rearm: () => void
@@ -295,6 +296,7 @@ async function attemptPreparedWorktreeCreate(
       reset: preparedCheckoutReset(claim.retargeted, preparedHeadReset),
       origin: entry.activity.origin(),
       ...entry.activity.timesAt(claim.claimedAt),
+      preparedPath: entry.preparedPath,
       result,
       rearm
     }

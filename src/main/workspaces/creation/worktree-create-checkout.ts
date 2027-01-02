@@ -14,6 +14,7 @@ import type {
 } from '../../git/worktrees/worktree-operation-options'
 import { resolveCreatedWorktree } from './created-worktree-reconciliation'
 import {
+  recordOrcaWorktreeFinalizedPreparation,
   runOrcaWorktreeMutation,
   WORKTREE_CREATE_MUTATION_MAX_HOLD_MS
 } from '../catalog/orca-worktree-mutation-echo'
@@ -206,6 +207,7 @@ async function runWorktreeAdd(args: LocalWorktreeCheckoutArgs): Promise<AddWorkt
       args.rearm.fire = prepared.rearm
     }
     if (prepared.status === 'hit') {
+      recordOrcaWorktreeFinalizedPreparation(repo.id, prepared.preparedPath)
       return prepared.result
     }
   } else {

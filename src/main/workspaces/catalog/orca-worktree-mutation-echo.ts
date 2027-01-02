@@ -1,7 +1,6 @@
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { parseWorktreePreparationIdOwnerPid } from '#shared/worktree/creation/create-preparation'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
-import { headIdentityEntryKey } from '../watchers/head-identity/worktree-head-identity-scope'
 import {
   invalidatedSinceWorktreeChange,
   nextWorktreeChangeSeq,
@@ -23,12 +22,12 @@ export const WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS = 60_000 + ORCA_WORKTREE_MUTAT
 
 export type WatchedWorktreeStructureAttribution =
   | { kind: 'worktree-path'; path: string; isDelete?: boolean }
-  | { kind: 'git-admin-entry'; entryKey: string; isDelete?: boolean }
+  | { kind: 'git-admin-entry'; entryName: string; isDelete?: boolean; mutableState?: boolean }
   | { kind: 'external' }
 
 type WorktreeMutationTarget = {
   worktreePaths: string[]
-  adminBaseKeys: string[]
+  adminBaseNames: string[]
 }
 
 type WorktreeMutationHold = {
@@ -58,6 +57,8 @@ const activeMutations = new Map<string, number>()
 const holds = new Map<string, WorktreeMutationHold>()
 // Retained across hold expiry so out-of-phase watches (git-common + base) read the same release outcome.
 const settledCreateHolds = new Map<string, SettledCreateHold>()
+// Lowercased basenames of preparations finalized into live checkouts (never treated as hidden rearm).
+const finalizedPreparationNames = new Set<string>()
 
 const GIT_ADMIN_COLLISION_SUFFIX = /^[1-9]\d*$/
 
@@ -71,14 +72,21 @@ function buildMutationTarget(
   if (worktreePaths.length === 0) {
     return null
   }
-  const adminBaseKeys = [
+  const adminBaseNames = [
     ...new Set(
       worktreePaths
-        .map((path) => headIdentityEntryKey(getRuntimePathBasename(path)))
-        .filter((baseKey) => baseKey.length > 0)
+        .map((path) => getRuntimePathBasename(path))
+        .filter((baseName) => baseName.length > 0)
     )
   ]
-  return { worktreePaths, adminBaseKeys }
+  return { worktreePaths, adminBaseNames }
+}
+
+function normalizeAdminEntryName(name: string, platform: NodeJS.Platform): string {
+  if (platform === 'win32') {
+    return name.toLowerCase()
+  }
+  return platform === 'darwin' ? name.normalize('NFC') : name
 }
 
 function matchesCreateTargetPath(
@@ -93,15 +101,18 @@ function matchesCreateTargetPath(
   )
 }
 
-function matchesAdminEntryBaseKey(
-  entryKey: string,
-  baseKey: string,
+function matchesAdminEntryBaseName(
+  entryName: string,
+  baseName: string,
+  platform: NodeJS.Platform,
   allowCollisionSuffix: boolean
 ): boolean {
-  if (!baseKey) {
+  const normalizedBase = normalizeAdminEntryName(baseName, platform)
+  if (!normalizedBase) {
     return false
   }
-  if (entryKey === baseKey) {
+  const normalizedEntry = normalizeAdminEntryName(entryName, platform)
+  if (normalizedEntry === normalizedBase) {
     return true
   }
   if (!allowCollisionSuffix) {
@@ -109,7 +120,8 @@ function matchesAdminEntryBaseKey(
   }
   // Git resolves admin-dir collisions with positive decimal suffixes; sanitized `.lock`/`..` names safely bypass.
   return (
-    entryKey.startsWith(baseKey) && GIT_ADMIN_COLLISION_SUFFIX.test(entryKey.slice(baseKey.length))
+    normalizedEntry.startsWith(normalizedBase) &&
+    GIT_ADMIN_COLLISION_SUFFIX.test(normalizedEntry.slice(normalizedBase.length))
   )
 }
 
@@ -210,6 +222,19 @@ export async function runOrcaWorktreeMutation<T>(
   }
 }
 
+/** Marks a consumed preparation as a live checkout while keeping it matched on the active create hold. */
+export function recordOrcaWorktreeFinalizedPreparation(repoId: string, preparedPath: string): void {
+  const baseName = getRuntimePathBasename(preparedPath)
+  if (!baseName) {
+    return
+  }
+  finalizedPreparationNames.add(baseName.toLowerCase())
+  const hold = liveHold(repoId, Date.now())
+  if (hold) {
+    hold.targets.push({ worktreePaths: [], adminBaseNames: [baseName] })
+  }
+}
+
 function matchesCreateTarget(
   hold: WorktreeMutationHold,
   attribution: Exclude<WatchedWorktreeStructureAttribution, { kind: 'external' }>,
@@ -226,15 +251,22 @@ function matchesCreateTarget(
       )
     )
   }
-  if (parseWorktreePreparationIdOwnerPid(attribution.entryKey) === process.pid) {
+  if (
+    parseWorktreePreparationIdOwnerPid(attribution.entryName) === process.pid &&
+    !finalizedPreparationNames.has(attribution.entryName.toLowerCase())
+  ) {
     return true
   }
   if (attribution.isDelete) {
     return false
   }
+  if (attribution.mutableState && hold.announcedAtSeq !== null) {
+    // Standard desktop runs a spawn-free head patch; headMovesNeedListing takes at most 1 listing on a late own HEAD echo.
+    return false
+  }
   return hold.targets.some((target) =>
-    target.adminBaseKeys.some((baseKey) =>
-      matchesAdminEntryBaseKey(attribution.entryKey, baseKey, allowAdminSuffix)
+    target.adminBaseNames.some((baseName) =>
+      matchesAdminEntryBaseName(attribution.entryName, baseName, platform, allowAdminSuffix)
     )
   )
 }
