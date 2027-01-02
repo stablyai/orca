@@ -4,7 +4,7 @@
 import { Client } from 'ssh2'
 import { execFileSync } from 'node:child_process'
 import { setAppEnvironment } from '../../src/shared/app-lifecycle/app-environment'
-import type { Readable } from 'node:stream'
+import type { Duplex } from 'node:stream'
 import { createInterface } from 'node:readline'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { SshConnectionManager } from '../../src/main/ssh/connection/ssh-connection-manager'
@@ -68,17 +68,8 @@ const unwrapped = (sent: string): string => {
     : sent
 }
 type Exec = typeof Client.prototype.exec
-// Where this desktop stops itself, like a laptop that goes to sleep: before the first command under its new lock,
-// before the command that starts the server, or before it waits for that server's port.
-const pauseAt = process.env.PROBE_PAUSE
-let holderAsked = false
-let startSent = false
-let resumed = false
-const exec = Client.prototype.exec as (...args: unknown[]) => Client
-Client.prototype.exec = function (this: Client, ...args: unknown[]) {
-  const command = unwrapped(String(args[0]))
-  const label = command.replace(/^printf %s __ORCA_SSH_CAPTURE_BEGIN_\S* \S*\n/u, '')
-  const what = command.includes('HUNG ')
+const whatOf = (command: string): string =>
+  command.includes('HUNG ')
     ? 'check'
     : command.includes('nohup')
       ? 'start'
@@ -89,14 +80,25 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
           : command.includes('HOLDER_EXITED ')
             ? 'fence-asked'
             : 'other'
+// Where this desktop stops itself, like a laptop that goes to sleep: before the first command under its new lock,
+// before the command that starts the server, or before it waits for that server's port.
+const pauseAt = process.env.PROBE_PAUSE
+let holderAsked = false
+let startSent = false
+let resumed = false
+type Sent = { what: string; held: boolean; at: number }
+/** Called right before the command's text leaves this desktop. */
+const sending = (command: string): Sent => {
+  const label = command.replace(/^printf %s __ORCA_SSH_CAPTURE_BEGIN_\S* \S*\n/u, '')
+  const what = whatOf(command)
   const isHolder = command.includes('orca-install-lock-holder') && command.includes('HOLDER_READY')
-  const reached =
-    (pauseAt === 'lock' && holderAsked && !isHolder && command.includes('.orca-fence-owner')) ||
-    (pauseAt === 'launch' && holderAsked && what === 'start') ||
-    (pauseAt === 'wait' && startSent && command.includes('orcad_readiness_wait_end'))
+  const held =
+    !resumed &&
+    ((pauseAt === 'lock' && holderAsked && !isHolder && command.includes('.orca-fence-owner')) ||
+      (pauseAt === 'launch' && holderAsked && what === 'start') ||
+      (pauseAt === 'wait' && startSent && command.includes('orcad_readiness_wait_end')))
   holderAsked ||= isHolder
   startSent ||= what === 'start'
-  const held = reached && !resumed
   if (held) {
     say('paused-at', { point: pauseAt, what, head: plain(label).slice(0, 200) })
     process.kill(process.pid, 'SIGSTOP')
@@ -105,34 +107,53 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
   }
   const at = Date.now() / 1000
   say('exec', { what, held, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
+  return { what, held, at }
+}
+const exec = Client.prototype.exec as (...args: unknown[]) => Client
+Client.prototype.exec = function (this: Client, ...args: unknown[]) {
+  const command = unwrapped(String(args[0]))
+  // A long command, such as the one that starts the server, goes over stdin once the channel is open.
+  const overStdin = command.includes('orca-ssh-stdin-exec')
+  let sent = overStdin ? null : sending(command)
   const done = args.at(-1)
-  if ((what !== 'other' || resumed) && typeof done === 'function') {
+  if (typeof done === 'function' && (overStdin || resumed || sent?.what !== 'other')) {
     // Only looks on as the bytes arrive: a 'data' listener here would start the stream before the product listens.
-    args[args.length - 1] = (error: unknown, channel?: Readable) => {
+    args[args.length - 1] = (error: unknown, channel?: Duplex) => {
       let text = ''
       if (error) {
-        say('exec-failed', { what, held, text: plain(String(error)) })
+        say('exec-failed', { what: sent?.what, held: sent?.held, text: plain(String(error)) })
       }
       if (channel) {
+        if (overStdin) {
+          const end = channel.end as (...args: unknown[]) => Duplex
+          channel.end = function (this: Duplex, ...rest: unknown[]) {
+            if (!sent && rest[0]) {
+              sent = sending(String(rest[0]))
+            }
+            return end.apply(this, rest)
+          } as typeof channel.end
+        }
         const push = channel.push
-        channel.push = function (this: Readable, chunk: unknown, ...more: []) {
+        channel.push = function (this: Duplex, chunk: unknown, ...more: []) {
           text += chunk ? String(chunk) : ''
           return push.call(this, chunk, ...more)
         }
-        channel.on('close', () =>
-          say('exec-done', {
-            what,
-            held,
-            lost: text.includes('__ORCAD_FENCE_LOST__'),
-            began: at,
-            said:
-              what === 'check'
-                ? (/HUNG \d+ \d+|OTHER/u.exec(text)?.[0] ?? plain(text))
-                : what === 'start'
-                  ? text.length
-                  : plain(text)
-          })
-        )
+        channel.on('close', () => {
+          if (sent && (sent.what !== 'other' || resumed)) {
+            say('exec-done', {
+              what: sent.what,
+              held: sent.held,
+              lost: text.includes('__ORCAD_FENCE_LOST__'),
+              began: sent.at,
+              said:
+                sent.what === 'check'
+                  ? (/HUNG \d+ \d+|OTHER/u.exec(text)?.[0] ?? plain(text))
+                  : sent.what === 'start'
+                    ? text.length
+                    : plain(text)
+            })
+          }
+        })
       }
       done(error, channel)
     }

@@ -393,3 +393,9 @@ Points: `lock`, right after it has the lock; `launch`, when it is about to send 
 - The terminals are looked at as soon as the host is back.
 
 `reused`, `owner_*` run once more, now with the new process's start time in the record. The gap stays 3 s and not 5: in `reused` the desktop's first try comes 3 s after the server ends and checks the number about a second later.
+
+## After the first `sleep_*` cases of pilot 53307408715 (not counted)
+
+- `sleep_launch_*` and `sleep_wait_*`: INVALID on both chips, script fault. The command that starts the server is long and goes over stdin, so the script never saw it and never stopped there. It now looks at what is sent over stdin too, and at `launch` it stops after the channel is open and before the text is sent.
+- No limit and no demand changed. All six `sleep_*` rows run again, two cases each per chip, on the same servers.
+- The earlier unknown is known: this machine's ssh server has `ClientAliveInterval 120` and `ClientAliveCountMax 3`, so it drops a silent client after about 480 s. That fits the holder's end at 499 s in `fence_paused`; `sleep_wait_drop` shows it in the log.
