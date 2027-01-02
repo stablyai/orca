@@ -60,7 +60,8 @@ const KIND_BY_TYPE: Readonly<Record<PluginCatalogType, PluginFilterKind>> = {
 /** The filter kinds one plugin belongs to: known kinds, or the raw category when unmapped.
  *  Without catalog categories (local, dev, bundled) its contributed types decide. */
 export function pluginFilterKinds(
-  entry: Pick<PluginListEntry, 'categories'> & Partial<Pick<PluginListEntry, 'types'>>
+  entry: Pick<PluginListEntry, 'categories'> &
+    Partial<Pick<PluginListEntry, 'types' | 'installed' | 'listing'>>
 ): Set<string> {
   const kinds = new Set<string>()
   for (const category of entry.categories) {
@@ -69,8 +70,11 @@ export function pluginFilterKinds(
     }
   }
   if (kinds.size === 0) {
+    const hasChatApp =
+      entry.installed?.chatApps?.length ||
+      entry.listing?.release?.contributes?.some(({ kind }) => kind === 'chatApps')
     for (const type of entry.types ?? []) {
-      kinds.add(KIND_BY_TYPE[type])
+      kinds.add(type === 'worker' && hasChatApp ? 'integrations' : KIND_BY_TYPE[type])
     }
   }
   return kinds

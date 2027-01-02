@@ -28,6 +28,7 @@ they made or endorse your plugin.
 - No obfuscated or minified-to-hide code. Bundled output is fine if the source is in the
   repository.
 - No tracking, analytics or data collection about the user.
+- A plugin that sends data to a server its author runs must say so in its description.
 
 ## No explicit content
 

@@ -154,10 +154,8 @@ describe('PluginWorkerManager', () => {
     expect(started[0]!.closeLimits).toEqual([2_000])
   })
 
-  it('treats a chat app plugin like any other while the developer switch is off', async () => {
-    const specOf = async (on: boolean, contributes: object) => {
-      vi.resetModules()
-      vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', on ? 'main' : 'off')
+  it('keeps only a plugin with a chat app connected', async () => {
+    const specOf = async (contributes: object) => {
       const { testPluginManifest } = await import('../plugin-service.test-fixture')
       const { buildPluginWorkerSpawnSpec } =
         await import('./worker-admission/plugin-worker-spawn-spec')
@@ -180,10 +178,8 @@ describe('PluginWorkerManager', () => {
     }
     const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
 
-    await expect(specOf(false, { chatApps })).rejects.toThrow('chatApps')
-    expect(await specOf(false, {})).not.toHaveProperty('holdsConnection')
-    expect(await specOf(true, {})).not.toHaveProperty('holdsConnection')
-    expect(await specOf(true, { chatApps })).toMatchObject({
+    expect(await specOf({})).not.toHaveProperty('holdsConnection')
+    expect(await specOf({ chatApps })).toMatchObject({
       keepWarm: true,
       holdsConnection: true
     })

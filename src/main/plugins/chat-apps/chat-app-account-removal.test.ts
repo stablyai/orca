@@ -431,17 +431,6 @@ describe('Removing the accounts of a chat app', () => {
     expect(changed).toHaveBeenCalledWith({ kinds: ['settings'] })
   })
 
-  it('writes nothing while the switch is off', async () => {
-    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
-    const { bots, call, disconnect } = await startApp()
-    const listed = { id: 'a', pluginKey: 'samples.my-app', appName: 'My App' }
-    bots[0] = { ...bots[0]!, pluginAccounts: [listed] }
-    const off = { ok: false, error: 'plugin_chat_off' }
-    expect(await disconnect('a')).toEqual(off)
-    expect(await call('people', { accountId: 'a', query: '' })).toEqual(off)
-    expect(bots[0]!.pluginAccounts).toEqual([listed])
-  })
-
   // Else whoever connects it next would become its owner.
   it('keeps an account whose login is lost, with its owner, while others come and go', async () => {
     const { bots, connect, disconnect } = await startApp()
@@ -589,7 +578,8 @@ describe('Removing the accounts of a chat app', () => {
         ...noConversations
       }
     })
-    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    // On the pretended clock: a loaded machine is still importing when one second of it is over.
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false), { timeout: 20_000 })
     expect(data.keys()).toEqual(['own'])
     expect(world.plugin.tries).toHaveLength(1)
     host.stop()

@@ -32,7 +32,7 @@ export function desktopCoreBuildArgs(alreadyBundled, root) {
   const defines = {
     __ORCA_DESKTOP_AOT_CORE_WORKERS__: JSON.stringify(workerPaths),
     'import.meta.env.MODE': JSON.stringify('production'),
-    ...darkBuildSwitches.reusableBuildDefines()
+    ...darkBuildSwitches.darkBuildDefines()
   }
   return {
     entries: workers.map((entry) => join(root, entry)),

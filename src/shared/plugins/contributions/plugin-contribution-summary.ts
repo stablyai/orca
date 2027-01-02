@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import {
-  PLUGIN_READABLE_CONTRIBUTION_POINTS,
+  PLUGIN_CONTRIBUTION_POINTS,
   type PluginContributionPoint
 } from './plugin-contribution-points'
 import type { PluginManifest } from '../manifest/plugin-manifest'
@@ -30,7 +30,7 @@ export const pluginContributionSummarySchema = lazyZodSchema(() =>
       z
         .object({
           kind: z
-            .enum(PLUGIN_READABLE_CONTRIBUTION_POINTS)
+            .enum(PLUGIN_CONTRIBUTION_POINTS)
             .meta(pluginFieldDoc('Contribution point.', NEXT, ['themes'])),
           name: safePluginDisplayText(z.string().min(1).max(160)).meta(
             pluginFieldDoc('What the item is called in Orca.', NEXT, ['Dusk'])

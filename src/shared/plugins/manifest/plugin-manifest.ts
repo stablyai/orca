@@ -9,8 +9,7 @@ import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
 import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
-  pluginReservedContributesFields,
-  pluginSwitchedContributesFields
+  pluginReservedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
 import { createPluginManifestDetailFields } from '../catalog/plugin-detail-fields'
@@ -146,7 +145,6 @@ const createPluginManifestFields = () => ({
   contributes: z
     .object({
       ...pluginContributesFields,
-      ...pluginSwitchedContributesFields,
       ...pluginReservedContributesFields
     })
     .strict()

@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { PluginCliInstallCandidate } from './plugin-cli-install-candidates'
 import type { PluginCliInstallDeps } from './plugin-cli-install'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
@@ -6,15 +6,11 @@ import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-f
 const KEY = 'samples.chat'
 const PLACE = { kind: 'folder' as const, path: '/chat' }
 
-afterEach(() => vi.unstubAllGlobals())
-
 // `--all` runs without anybody looking, and new code could read and write in the owner's name.
 it.each([
   ['is turned off', { disabled: true, main: 'worker.js' }],
   ['only brings a theme now', { disabled: false, main: undefined }]
 ])('asks before it replaces a chat app plugin that %s', async (_name, { disabled, main }) => {
-  vi.resetModules()
-  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { settlePluginCliCandidate } = await import('./plugin-cli-install')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
   const base = { id: 'chat', engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` } }

@@ -1,5 +1,4 @@
 import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 
@@ -19,9 +18,6 @@ const listeners = new Set<() => void>()
 
 /** The plugin service comes and goes with the plugin system; the accounts outlive it. */
 export function bindChatAppPlugins(next: PluginService | null): void {
-  if (!PLUGIN_CHAT_APPS_ENABLED) {
-    return
-  }
   stopWatching?.()
   service = next
   stopWatching = next?.onChanged(notify) ?? null

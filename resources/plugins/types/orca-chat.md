@@ -1,7 +1,8 @@
 # A plugin that connects a chat app
 
-A trial: only builds of Orca made with `ORCA_CHAT_APP_PLUGINS=main` know it. `orca plugin types` writes
-this page beside the types. Everything else stands in `index.d.ts` here.
+`orca plugin types` writes this page beside the types. Everything else stands in `index.d.ts` here.
+
+Experimental: the types can still change, and a plugin then needs an update before Orca runs it again.
 
 The manifest, `orca-plugin.json`. No capability is needed.
 
@@ -13,7 +14,7 @@ The manifest, `orca-plugin.json`. No capability is needed.
   "id": "my-chat",
   "name": "My Chat",
   "version": "0.1.0",
-  "engines": { "orca": ">=FIRST_ORCA" },
+  "engines": { "orca": ">=1.4.331" },
   "main": "main.ts",
   "contributes": {
     "chatApps": [
@@ -150,6 +151,18 @@ export default function activate(orca: OrcaWorkerApi) {
 
 ## Try it
 
-`orca plugin validate .`, then `orca plugin dev load .`; the app stands under Connectors of a bot. Use a bot
-and a chat made for it. For the types of Node, `npm i -D @types/node` and write
-`/// <reference types="node" />` as the first line of `main.ts`.
+`orca plugin validate .`, then `orca plugin dev load .`. The first load lists what the plugin may do; approve
+it with the command it prints, or in Settings → Plugins. Then the app stands under Connectors of a bot. Use a
+bot and a chat made for it. Orca reloads the folder when you change the code, without asking again.
+
+For the types of Node, `npm i -D @types/node` and write `/// <reference types="node" />` as the first line
+of `main.ts`.
+
+## Before others use it
+
+- **Say truthfully who wrote.** Orca lets people use a bot by the sender ids your plugin passes on. Take
+  them from the chat app itself, never from a name or the text.
+- People approve the plugin when they install it and before every update, as it can read their chats and
+  give their bot orders in their name.
+- Publish and list it as any other, see
+  [Writing an Orca plugin](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md).

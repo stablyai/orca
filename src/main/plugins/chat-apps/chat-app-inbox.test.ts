@@ -10,7 +10,6 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { InstalledChatAppHost } from './chat-app-host-install'
 import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 import {
   answerAllInTestChat,
@@ -101,7 +100,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
     () => owed,
     (next) => (owed = next)
   )
-  const host = (installed = installChatAppHost({
+  const host = installChatAppHost({
     userDataPath: world.folder,
     deps: {
       botExists: () => true,
@@ -113,7 +112,7 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
       journal: async () => journal,
       tellOwner: () => undefined
     }
-  }))
+  })
   const started = await host.ensureStarted()
   if (started.status !== 'ready') {
     throw new Error(started.status)
@@ -141,7 +140,6 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER, connects = true
   return { host, seam, keeper: started.host, state }
 }
 
-let installed: InstalledChatAppHost
 let keeperNow: Awaited<ReturnType<typeof startOrca>>['keeper']
 let ids = 0
 const write = (message: Partial<ChatIncoming> = {}) =>
@@ -699,25 +697,6 @@ it('believes only the app about who was tagged, and only in a message it lets in
   )
   expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
-})
-
-it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
-  const { state } = await startOrca()
-  await dm({ id: 'q1' })
-  owed = [answerTo('q1', 'hello')]
-  await world.quitOrca()
-  const before = readFileSync(state, 'utf8')
-  vi.resetModules()
-  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
-  await expect(startOrca()).rejects.toThrow('off')
-  const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
-  expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()
-  expect(world.plugin.tries).toHaveLength(1)
-  installed.repliesFilled()
-  await world.passed(60_000)
-  expect(world.plugin.posts).toEqual([])
-  expect(owed).toHaveLength(1)
-  expect(readFileSync(state, 'utf8')).toBe(before)
 })
 
 // Such as a forwarded "yes" to a question that is open.

@@ -10,9 +10,6 @@ import { botShareScopedView } from './bot-share-scoped-view'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 
-vi.hoisted(() => {
-  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
-})
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const AGENT = makeTestBot({
