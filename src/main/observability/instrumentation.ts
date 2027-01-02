@@ -1,3 +1,6 @@
+import { win32 } from 'node:path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 import type { PreparedCheckoutOutcome } from '../../shared/worktree/create-types'
 import { withSpan, type ActiveSpan } from './tracer'
 
@@ -103,11 +106,41 @@ type WorktreeRemoveStage =
 export async function withWorktreeRemoveStageSpan<T>(
   stage: WorktreeRemoveStage,
   flow: 'folder' | 'remote' | 'local',
-  fn: () => Promise<T>
+  fn: (span: ActiveSpan) => Promise<T>
 ): Promise<T> {
   return withSpan(`worktree.remove.${stage}`, fn, {
     attributes: { kind: 'worktree', 'worktree.flow': flow }
   })
+}
+
+export function addWindowsRemovalFailureAttributes(
+  span: ActiveSpan,
+  root: string,
+  error: unknown
+): void {
+  if (!(error instanceof Error)) {
+    return
+  }
+  // describeRemovalFailure keeps the original filesystem error as the cause.
+  const failure: NodeJS.ErrnoException = error.cause instanceof Error ? error.cause : error
+  if (!failure.code || !failure.syscall || typeof failure.path !== 'string') {
+    return
+  }
+  const relative = relativePathInsideRoot(
+    win32.normalize(stripWin32LongPathPrefix(root)),
+    win32.normalize(stripWin32LongPathPrefix(failure.path))
+  )
+  if (relative === null) {
+    return
+  }
+  span.setAttribute('worktree.remove.code', failure.code)
+  span.setAttribute('worktree.remove.syscall', failure.syscall)
+  if (typeof failure.errno === 'number') {
+    span.setAttribute('worktree.remove.errno', failure.errno)
+  }
+  span.setAttribute('worktree.remove.target', relative ? 'entry' : 'root')
+  // The path suffix lets the server redactor strip the name from uploaded traces.
+  span.setAttribute('worktree.remove.relative_path', relative || '.')
 }
 
 type UpdaterSpanArgs = {

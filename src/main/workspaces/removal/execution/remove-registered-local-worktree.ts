@@ -20,7 +20,10 @@ import {
 import { leftoverCheckoutRefusal } from '../leftover-checkout-refusal'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../local-orphaned-worktree-cleanup'
 import { recoverPartialLocalWorktreeRemoval } from '../local-worktree-removal-recovery'
-import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
+import {
+  addWindowsRemovalFailureAttributes,
+  withWorktreeRemoveStageSpan
+} from '../../../observability/instrumentation'
 import { assertNestedWorktreeRemovalApproval } from '../nested-worktree-removal-plan'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
@@ -205,9 +208,16 @@ export async function removeRegisteredLocalWorktree({
             beforeCheckoutDelete: () => prepared.verifyBeforeDelete(checkoutDeleteSignal)
           }
           removalResult = preserveBranchHeadFallback(
-            await withWorktreeRemoveStageSpan('git_remove', 'local', async () =>
-              removeWorktree(repo.path, canonicalWorktreePath, force, removeOptions)
-            ),
+            await withWorktreeRemoveStageSpan('git_remove', 'local', async (span) => {
+              try {
+                return await removeWorktree(repo.path, canonicalWorktreePath, force, removeOptions)
+              } catch (error) {
+                if (usesNativeWindowsRemoval(canonicalWorktreePath, cleanupOptions)) {
+                  addWindowsRemovalFailureAttributes(span, canonicalWorktreePath, error)
+                }
+                throw error
+              }
+            }),
             refreshedRegisteredWorktree.head
           )
         } catch (error) {
