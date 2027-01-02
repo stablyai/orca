@@ -21,6 +21,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedEditKeptImages,
+  queuedEditStanding,
   queuedEditTextForKeptImages,
   type QueuedMessageImageBlock
 } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
@@ -29,6 +30,10 @@ import {
   setMobileNativeChatDraftText,
   type MobileComposerWriter
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { readMobileNativeChatDraft } from '../../composer/drafts/mobile-native-chat-draft-table'
+import { flushMobileNativeChatDraftSave } from '../../composer/drafts/mobile-native-chat-draft-persistence'
+import { requestStructuredAgentSessionMutation } from '../../agent-session/mobile-structured-agent-session-rpc'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatTextWithFileReferences } from '../../composer/attachments/mobile-native-chat-file-attachment'
 
@@ -72,6 +77,7 @@ export type MobileQueuedEditDraft = {
     cards: readonly MobileQueuedMessageCard[]
     messages: readonly AgentSessionQueuedMessage[] | null
     submissions: readonly AgentJournalSubmission[]
+    fence: number | null
   }
   scopeKey: string
   destination: MobileNativeChatDraftDestination | null
@@ -93,6 +99,44 @@ export type MobileQueuedEditDraft = {
   lease: QueuedEditLease
 }
 
+/** Only the person's own message to this agent, unchanged since the edit began, that this edit still holds. */
+function replacesQueuedMessage(edit: MobileQueuedEditDraft): boolean {
+  const { published, sessionId, messageId, fingerprint } = edit
+  const card = published.cards.find((entry) => entry.messageId === messageId)
+  // The chat box keeps neither who else wrote a message nor which other agent it was for.
+  if (!card || card.from || card.itemOwner || card.typist || card.targetsOtherAgent) {
+    return false
+  }
+  return (
+    !edit.pendingClose &&
+    !edit.uncertain &&
+    !edit.attempt &&
+    !edit.leaseLoss &&
+    edit.kept.every(({ block }) => block.path !== undefined) &&
+    !mobileQueuedEditSaveHeld(edit, true) &&
+    queuedEditStanding(published, sessionId, messageId, fingerprint) === 'holds'
+  )
+}
+
+/** Removes the queued message once the chat box, which has its changed text now, is `stored`. */
+async function removeReplacedMessage(
+  { client, sessionId, messageId, published }: MobileQueuedEditDraft,
+  stored: Promise<boolean>
+): Promise<void> {
+  const method = 'agentSession.queuedMessageDelete'
+  if (await stored) {
+    await requestStructuredAgentSessionMutation({
+      client,
+      method,
+      fingerprintMethod: method,
+      sessionId,
+      expectedRuntimeFence: published.fence,
+      fields: { messageId }
+    })
+  }
+}
+
+/** Unsaved typing goes to the chat box and replaces its queued message there, or the agent would get both. */
 export function closeMobileQueuedEditDraft(
   edit: MobileQueuedEditDraft,
   handBack: boolean,
@@ -102,44 +146,49 @@ export function closeMobileQueuedEditDraft(
     return
   }
   edit.closed = true
-  edit.lease.end()
-  if (handBack && (edit.destination?.active ?? true)) {
-    const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
-    // An emptied edit has nothing to hand back.
-    const attached = inputs.images.length + inputs.files.length + (inputs.pending ?? 0)
-    const emptied = !edit.text.trim() && attached === 0
-    const dirty =
-      !emptied && (edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey)
-    const kept = edit.kept.filter((entry) =>
-      inputs.images.some((image) => sameMobileQueuedEditImage(entry.image, image))
-    )
-    const text = dirty
-      ? queuedEditTextForKeptImages(
-          edit.text,
-          inputs.images.map(({ id }) => id),
-          inputs.images
-            .filter((image) => !kept.some((entry) => sameMobileQueuedEditImage(entry.image, image)))
-            .map(({ id }) => id)
-        )
-      : ''
-    if (dirty && edit.destination) {
-      setMobileNativeChatDraftText(edit.destination, (before) =>
-        appendReturnedDraftText(before, text)
-      )
-    } else if (dirty) {
-      edit.handBackText?.(text)
-    }
-    closeMobileNativeChatEditInputs(
-      edit.scopeKey,
-      edit.destination ?? undefined,
-      kept.map(({ image }) => image),
-      !dirty
-    )
-    if (dirty) {
-      notice?.(translate('chat.queuedMessages.editInChatBox', 'Your edit is in the chat box.'))
-    }
-  } else {
+  const { destination } = edit
+  if (!handBack || destination?.active === false) {
+    edit.lease.end()
     closeMobileNativeChatEditInputs(edit.scopeKey)
+    return
+  }
+  const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
+  // An emptied edit has nothing to hand back.
+  const attached = inputs.images.length + inputs.files.length + (inputs.pending ?? 0)
+  const emptied = !edit.text.trim() && attached === 0
+  const dirty =
+    !emptied && (edit.uncertain || mobileQueuedEditValueKey(edit.text, inputs) !== edit.baseKey)
+  const replaces = dirty && destination !== null && replacesQueuedMessage(edit)
+  const stays = (image: MobileNativeChatDraftInputs['images'][number]): boolean =>
+    !replaces && edit.kept.some((entry) => sameMobileQueuedEditImage(entry.image, image))
+  const inBox = destination ? readMobileNativeChatDraftInputs(destination.scope).images : []
+  const text = dirty
+    ? queuedEditTextForKeptImages(
+        edit.text,
+        inputs.images.map(({ id }) => id),
+        [...inBox, ...inputs.images.filter((image) => !stays(image))].map(({ id }) => id)
+      )
+    : ''
+  if (dirty && destination) {
+    setMobileNativeChatDraftText(destination, (before) => appendReturnedDraftText(before, text))
+  } else if (dirty) {
+    edit.handBackText?.(text)
+  }
+  closeMobileNativeChatEditInputs(
+    edit.scopeKey,
+    destination ?? undefined,
+    inputs.images.filter(stays),
+    !dirty
+  )
+  if (replaces) {
+    const { scope } = destination
+    const stored = flushMobileNativeChatDraftSave(scope, readMobileNativeChatDraft(scope)?.text)
+    edit.lease.end(() => removeReplacedMessage(edit, stored))
+  } else {
+    edit.lease.end()
+  }
+  if (dirty) {
+    notice?.(translate('chat.queuedMessages.editInChatBox', 'Your edit is in the chat box.'))
   }
 }
 
@@ -203,7 +252,10 @@ export function seedMobileQueuedEditInputs(
   updateMobileNativeChatDraftInputs(scopeKey, () => ({
     skills: body.skills ?? [],
     files: [],
-    images: queuedEditKeptImages(body).map(({ id, block }) => mobileDraftImageOfBlock(id, block))
+    // Ids of their own: the chat box may take the pictures of more than one edited message.
+    images: queuedEditKeptImages(body).map(({ block }) =>
+      mobileDraftImageOfBlock(createUuidV4(), block)
+    )
   }))
 }
 
@@ -243,6 +295,8 @@ export type MobileStructuredQueuedEditArgs = {
   composerScopeKey?: string | null
   messages: readonly AgentSessionQueuedMessage[] | null
   submissions?: readonly AgentJournalSubmission[]
+  /** What the host expects with a change to this session. */
+  fence: number | null
   cards: readonly MobileQueuedMessageCard[]
   mutate: MobileStructuredAgentMutate
   /** The card's own Delete, which saving an emptied message runs. */
