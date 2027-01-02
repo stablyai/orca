@@ -283,12 +283,12 @@ async function applyLocalSshBrowserProxy(
 }
 
 export async function restorePinnedLocalSshBrowserProxies(): Promise<void> {
-  const seen = new Set<string>()
+  const seen = new Set<PreparedLocalSshPartition>()
   const restore = async (state: PreparedLocalSshPartition): Promise<void> => {
-    if (!state.proxyEndpoint.certificate || seen.has(state.partition)) {
+    if (!state.proxyEndpoint.certificate || seen.has(state)) {
       return
     }
-    seen.add(state.partition)
+    seen.add(state)
     await session.fromPartition(state.partition).resolveProxy('http://127.0.0.1/')
     await state.applying?.catch(() => {})
     if (preparedByPartition.get(state.partition) !== state) {
