@@ -46,6 +46,14 @@ const daemon = spawn(
 let stderr = ''
 daemon.stderr.on('data', (chunk) => (stderr += String(chunk)))
 const exited = once(daemon, 'exit')
+// The build stops a slow recording with SIGTERM, which skips `finally`.
+process.once('SIGTERM', () => {
+  daemon.kill('SIGTERM')
+  void Promise.race([exited, delay(5_000)]).then(() => {
+    daemon.kill('SIGKILL')
+    process.exit(1)
+  })
+})
 
 const output = new Map<string, string>()
 
