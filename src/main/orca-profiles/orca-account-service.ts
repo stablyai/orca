@@ -15,7 +15,6 @@ import type {
 } from '../../shared/orca-profiles/orca-profiles'
 import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
 import { getProfileUserDataPath } from './profile-storage-paths'
-import { resolveGoogleConnect } from '../google/google-connect-slot'
 import { loadOrCreateHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
 import type { ServerSignInMoveContext } from './orca-cloud-server-sign-in-requests'
 import {
@@ -76,6 +75,8 @@ export type AccountBoundLinks = {
    *  given to the new account, it rests. The answer is called as that sign-in is over. */
   takeOver?: {
     bots: () => { id: string; name: string }[]
+    /** Whose Google accounts are connected here, as far as it can tell. */
+    google: (ownerEmail: string | undefined) => Promise<'theirs' | 'some' | undefined>
     begin: (
       old: { accountId: string; name: string; orgId: string; to: string },
       named: readonly string[]
@@ -152,7 +153,9 @@ export class OrcaAccountService {
       links?.ownerUserIds.length === 1 && bots.length > 0 && bots.length <= MOVE_CONTEXT_MAX_BOTS
         ? await loadOrCreateHostInstallationId(this.userDataPath()).catch(() => null)
         : null
-    const google = machineId ? await googleOnThisHost(previous?.email) : undefined
+    const google = machineId
+      ? await this.accountBoundLinks?.takeOver?.google(previous?.email)
+      : undefined
     return {
       ...(previous ? { previousUserId: previous.userId, previousEmail: previous.email } : {}),
       ...(links
@@ -313,20 +316,6 @@ export class OrcaAccountService {
     this.hooks.onBeforeSignOut?.()
     return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
   }
-}
-
-/** Orca knows an account's address, not who connected it. */
-async function googleOnThisHost(
-  ownerEmail: string | undefined
-): Promise<'theirs' | 'some' | undefined> {
-  const connect = await resolveGoogleConnect().catch(() => null)
-  const accounts = (await connect?.accounts().catch(() => null)) ?? []
-  const owner = ownerEmail?.toLowerCase()
-  return accounts.length === 0
-    ? undefined
-    : accounts.length === 1 && accounts[0]!.email.toLowerCase() === owner
-      ? 'theirs'
-      : 'some'
 }
 
 function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
