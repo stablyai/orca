@@ -2,11 +2,13 @@ import type React from 'react'
 import { useCallback, useEffect } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorEvents } from '@tiptap/core'
+import type { Transaction } from '@tiptap/pm/state'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
+import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
-  createEditableMarkdownLinkBubble,
+  createNewMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble,
   removeRichMarkdownSelectedLink
 } from './rich-markdown-selected-link-actions'
@@ -74,6 +76,18 @@ export function applyRichMarkdownLinkSave(
   })
 }
 
+/** Where the words of a link box are now, or null when they are gone or others. */
+function sameWordsAfter(
+  transactions: readonly [Transaction, ...Transaction[]],
+  { from, to }: { from: number; to: number }
+): { from: number; to: number } | null {
+  const start = positionAfterTransactions(transactions, from, 1)
+  const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
+  const words = transactions[0].before.textBetween(from, to)
+  const isSame = (transactions.at(-1) ?? transactions[0]).doc.textBetween(start, end) === words
+  return isSame ? { from: start, to: end } : null
+}
+
 function applyRichMarkdownLinkRemove(
   editor: Editor,
   targetRange?: { from: number; to: number }
@@ -121,21 +135,25 @@ export function useLinkBubble(
     if (!editor) {
       return
     }
-    const dismissStaleBubble = ({ transaction }: EditorEvents['transaction']): void => {
+    const dismissStaleBubble = ({
+      transaction,
+      appendedTransactions
+    }: EditorEvents['transaction']): void => {
       if (!transaction.docChanged) {
         return
       }
       cancelHoverBubble()
       // A reload from disk or another view must not take away the address being typed.
       if (linkBubble && isEditingLink && transaction.getMeta('preventUpdate')) {
-        const { targetRange } = linkBubble
-        const moved = targetRange && {
-          from: transaction.mapping.map(targetRange.from, 1),
-          to: transaction.mapping.map(targetRange.to, -1)
-        }
-        if (!moved || moved.from < moved.to) {
-          const position = getLinkBubblePosition(editor, rootRef.current)
-          setLinkBubble({ ...linkBubble, ...position, targetRange: moved })
+        const { targetRange, newLinkAt } = linkBubble
+        const at = targetRange ?? newLinkAt
+        const moved = at && sameWordsAfter([transaction, ...appendedTransactions], at)
+        if (moved) {
+          setLinkBubble({
+            ...linkBubble,
+            ...getLinkBubblePosition(editor, rootRef.current, moved.from),
+            ...(targetRange ? { targetRange: moved } : { newLinkAt: moved })
+          })
           return
         }
       }
@@ -170,7 +188,7 @@ export function useLinkBubble(
     const pos = getLinkBubblePosition(editor, rootRef.current)
     if (pos) {
       cancelHoverBubble()
-      setLinkBubble(createEditableMarkdownLinkBubble('', pos))
+      setLinkBubble(createNewMarkdownLinkBubble(editor, pos))
       setIsEditingLink(true)
     }
   }, [cancelHoverBubble, editor, rootRef, setIsEditingLink, setLinkBubble])
