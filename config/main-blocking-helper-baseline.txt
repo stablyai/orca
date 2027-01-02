@@ -1472,8 +1472,8 @@
 1 src/main/ssh/file-transfer/ssh-connection-file-transfers.ts
 1 src/main/ssh/port-forwarding/system-ssh-port-forward-provider.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-file-binary-transfer.ts
-6 src/main/ssh/system-transport/file-transfer/system-ssh-file-transfer.ts
-5 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
+4 src/main/ssh/system-transport/file-transfer/system-ssh-file-transfer.ts
+4 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 5 src/main/ssh/system-transport/file-transfer/system-ssh-windows-write-strategy.ts
 2 src/main/ssh/system-transport/forwarding/system-ssh-dynamic-forward-process.ts
 3 src/main/ssh/system-transport/forwarding/system-ssh-forward-process.ts
