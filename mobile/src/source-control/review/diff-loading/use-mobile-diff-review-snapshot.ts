@@ -62,6 +62,7 @@ type SnapshotInput = {
 // Review's files, notes and branch compare, built on the git.status entry Changes shares.
 export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   const { client, connState, hostId, worktreeId, commitOid, filter, setActionError } = input
+  const mountedRef = useRef(true)
   const loadGenerationRef = useRef(0)
   const [screenState, setScreenState] = useState<ReviewScreenState>({ kind: 'loading' })
   // Bumped by an explicit reload whose status read came back unchanged, so the notes and compare are read again.
@@ -215,7 +216,8 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
           const base = onShown && prev.kind === 'ready' ? prev : built
           return compare ? withMobileDiffReviewBranch(base, compare, worktreeId) : base
         })
-        if (loaded) {
+        // A late compare must leave the action error posted after the files refreshed.
+        if (!onShown) {
           setActionError(null)
         }
         settleWaiters()
@@ -280,13 +282,14 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   useCommitReviewOpenRead(worktreeId, commitOid, client !== null && connState === 'connected')
 
   // Closing Review ends its build, so a compare it is still reading is not read again for later git changes.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
       loadGenerationRef.current += 1
       settleWaiters()
-    },
-    []
-  )
+    }
+  }, [])
 
   // A status read that changed what Changes shows rebuilds the snapshot; one in flight already brings its own.
   // A read that lands unchanged rebuilds too once a git change marked the shown compare stale; a compare
@@ -347,6 +350,9 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
       })
     } catch {
       // The status query holds the failure; the rebuild below reports it.
+    }
+    if (!mountedRef.current) {
+      return
     }
     const rebuilt = new Promise<void>((settle) => buildWaitersRef.current.push(settle))
     // A changed read rebuilds through the status effect; an unchanged one still re-reads the notes.

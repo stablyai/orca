@@ -4,6 +4,7 @@ import {
 } from '#shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
+import { runOnShownHead } from '../../git/worktrees/checkout/shown-head'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
@@ -139,8 +140,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     },
     bulkUnstageFiles: (worktreePath, filePaths) =>
       bulkUnstageFiles(worktreePath, filePaths, interactive),
-    discardChanges: (worktreePath, filePath, otherProjects) =>
-      discardChanges(worktreePath, filePath, interactive, otherProjects),
+    discardChanges: (worktreePath, filePath, otherProjects, shownHead) =>
+      runOnShownHead(worktreePath, shownHead, interactive, () =>
+        discardChanges(worktreePath, filePath, interactive, otherProjects)
+      ),
     bulkDiscardChanges: (worktreePath, filePaths, otherProjects) =>
       bulkDiscardChanges(worktreePath, filePaths, interactive, otherProjects),
     discardStagedChanges: (worktreePath, filePaths) =>

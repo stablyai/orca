@@ -1,5 +1,6 @@
 /** Why a host could not switch or create a branch, part of HOST_COPY. */
 export const BRANCH_SWITCH_HOST_COPY = {
+  branchChanged: 'The branch changed on your computer.',
   branchNameInvalid: 'This branch name is invalid. Choose a different name.',
   branchNoLongerAvailable:
     'This branch is no longer available. Refresh the branch list and choose another branch.',

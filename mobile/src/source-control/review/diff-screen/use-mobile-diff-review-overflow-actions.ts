@@ -9,6 +9,7 @@ import {
   Undo2
 } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { shownDiscardHead } from '../../git/use-mobile-git-requests'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../../navigation/workspace-execution-host'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
@@ -24,6 +25,7 @@ export function useMobileDiffReviewOverflowActions(
   const { showPullRequest, isGitLab = false } = options
   return useMemo<ActionSheetAction[]>(() => {
     const item = controller.currentItem
+    const shownHead = shownDiscardHead(controller.reviewStatus ?? null)
     const busy = controller.busyAction !== null
     return [
       ...(item?.canUnstage
@@ -110,7 +112,7 @@ export function useMobileDiffReviewOverflowActions(
               disabled: busy,
               // The confirm is a sheet; iOS can't present it over the menu.
               closeBeforePress: true,
-              onPress: () => controller.openSheet({ kind: 'discard', target: item })
+              onPress: () => controller.openSheet({ kind: 'discard', target: item, shownHead })
             }
           ]
         : [])

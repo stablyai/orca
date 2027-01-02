@@ -7,7 +7,7 @@ import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { useMobileGitRequests } from './git/use-mobile-git-requests'
+import { shownDiscardHead, useMobileGitRequests } from './git/use-mobile-git-requests'
 import { withStagingMoves } from './changes/staging-moves'
 import { useStagingQueue } from './changes/use-staging-queue'
 import { useLostBranchWork } from './changes/use-lost-branch-work'
@@ -73,7 +73,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     warning: string | null
     existing: boolean
   } | null>(null)
-  const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
+  const [discardTarget, setDiscard] = useState<{
+    path: string
+    shownHead: string | undefined
+  } | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
   const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
   const staging = useStagingQueue(hostId, client, worktreeId)
@@ -118,6 +121,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
         ? { ...readStatus, entries: withStagingMoves(readStatus.entries, staging.moves) }
         : readStatus,
     [readStatus, staging.moves]
+  )
+  const shownHead = shownDiscardHead(readStatus)
+  const setDiscardTarget = useCallback(
+    (item: MobileGitStatusEntry | null) => setDiscard(item && { path: item.path, shownHead }),
+    [shownHead]
   )
   const noteLostWork = useLostBranchWork(status, loaders.statusReadAt, setWorkflowError)
   const setActionError = useCallback(

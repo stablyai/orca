@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalTuiAgent } from '../workspaces/worktree-params'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { FullGitObjectId, WorktreeSelector } from './git-core-params'
+import { FullGitObjectId, GitFilePath, WorktreeSelector } from './git-core-params'
 
 export * from './git-core-params'
 
@@ -126,6 +126,10 @@ export const GitBulkStage = lazyZodSchema(() =>
   GitBulkPaths.extend({
     scope: z.enum(['all', 'tracked']).optional()
   })
+)
+
+export const GitDiscard = lazyZodSchema(() =>
+  GitFilePath.extend({ shownHead: z.string().min(1).optional() })
 )
 
 export const GitBulkDiscard = lazyZodSchema(() =>

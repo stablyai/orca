@@ -18,6 +18,7 @@ import {
   GitCommit,
   GitCommitCompare,
   GitContinueRebase,
+  GitDiscard,
   GitFilePath,
   GitResolveConflict,
   GitForkSync,
@@ -281,9 +282,9 @@ export const GIT_METHODS = [
     name: 'git.discard',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitFilePath,
+    params: GitDiscard,
     handler: async (params, { runtime }) =>
-      runtime.discardRuntimeGitPath(params.worktree, params.filePath)
+      runtime.discardRuntimeGitPath(params.worktree, params.filePath, params.shownHead)
   }),
   defineGitUserActMethod({
     name: 'git.bulkDiscard',

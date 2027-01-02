@@ -6,6 +6,7 @@ import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import type * as GitDiscardPathSafety from '#shared/git/paths/git-discard-path-safety'
+import { createLocalGitProvider } from '../../../providers/git/local-provider'
 import { bulkStageFiles, bulkUnstageFiles, stageFile, unstageFile } from './staging'
 import { bulkDiscardChanges, discardChanges } from './discard-changes'
 import { applyEmptyIndexRemovals } from './intent-to-add-discard'
@@ -81,6 +82,42 @@ describe('staging and discard preserve index authority', () => {
     }
     return (action === 'unstage' ? unstageFile : discardChanges)(repo, filePaths[0])
   }
+
+  it('protects edits after switching away from the shown branch or detached commit', async () => {
+    const file = path.join(repo, 'file.txt')
+    const provider = createLocalGitProvider()
+    const discard = (shownHead?: string) =>
+      provider.discardChanges(repo, 'file.txt', undefined, shownHead)
+    await git(['symbolic-ref', 'HEAD', 'refs/heads/A'])
+    await writeFile(file, 'untracked')
+    await discard('refs/heads/A')
+    await expect(readFile(file)).rejects.toMatchObject({ code: 'ENOENT' })
+
+    await writeFile(file, 'base')
+    gitCommit(repo, 'initial')
+    const first = (await git(['rev-parse', 'HEAD'])).trim()
+    await git(['checkout', '-b', 'B'])
+    await writeFile(file, 'B edits')
+    await expect(discard('refs/heads/A')).rejects.toThrow('The branch changed on your computer.')
+    expect(await readFile(file, 'utf8')).toBe('B edits')
+    await discard()
+    expect(await readFile(file, 'utf8')).toBe('base')
+
+    gitCommit(repo, 'second')
+    await git(['checkout', '--detach'])
+    await writeFile(file, 'detached edits')
+    await expect(discard(first)).rejects.toThrow('The branch changed on your computer.')
+    expect(await readFile(file, 'utf8')).toBe('detached edits')
+    await discard((await git(['rev-parse', 'HEAD'])).trim())
+    expect(await readFile(file, 'utf8')).toBe('base')
+
+    await git(['checkout', '-b', 'topic'])
+    const topic = (await provider.getStatus(repo)).branch
+    await git(['checkout', '-b', 'topic\u00a0'])
+    await writeFile(file, 'topic edits')
+    await expect(discard(topic)).rejects.toThrow('The branch changed on your computer.')
+    expect(await readFile(file, 'utf8')).toBe('topic edits')
+  })
 
   it.each(modes)('preserves staged MM content during bulk=$bulk discard', async (mode) => {
     await writeFile(path.join(repo, 'file.txt'), 'committed\n')

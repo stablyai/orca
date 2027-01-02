@@ -144,6 +144,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     branch,
     setActionError,
     setBusyAction,
+    mountedRef,
     loadReviewData
   })
 

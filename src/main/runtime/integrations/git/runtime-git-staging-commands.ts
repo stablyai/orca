@@ -102,7 +102,11 @@ export class RuntimeGitStagingCommands {
     }
   }
 
-  async discardRuntimeGitPath(worktreeSelector: string, filePath: string): Promise<{ ok: true }> {
+  async discardRuntimeGitPath(
+    worktreeSelector: string,
+    filePath: string,
+    shownHead?: string
+  ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = keepDiscardDirectoryMarker(
       filePath,
@@ -111,7 +115,8 @@ export class RuntimeGitStagingCommands {
     await requireRuntimeGitProvider(target).discardChanges(
       target.worktree.path,
       relativePath,
-      await this.host.getOtherProjectsInside?.(target.worktree)
+      await this.host.getOtherProjectsInside?.(target.worktree),
+      shownHead
     )
     return { ok: true }
   }
