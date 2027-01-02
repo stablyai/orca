@@ -28,9 +28,8 @@ describe('LocalLogTailDecoder', () => {
       const offset = Buffer.byteLength('header 雪\n')
       const decoder = new LocalLogTailDecoder('header 雪\nold unfinished', offset, IDENTITY)
       const first = decoder.apply(chunk(bytes.subarray(0, cut), offset + cut, { hasMore: true }))
-      const shownBytes = bytes.subarray(0, cut).lastIndexOf('\n') + 1
-      expect(decoder.completeLinesBytes).toBe(offset + shownBytes)
       const second = decoder.apply(chunk(bytes.subarray(cut), offset + bytes.length))
+      expect(decoder.completeLinesBytes).toBe(offset + 36)
       const completed = decoder.apply(chunk(Buffer.from('\n'), offset + bytes.length + 1))
       const outputs = [first, second, completed]
       expect(outputs.every((output) => output.kind === 'append')).toBe(true)

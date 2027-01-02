@@ -136,6 +136,8 @@ export function useLocalLogTail({
       } finally {
         session.reading = false
         if (appendedContent && !discardAppends && !session.closed) {
+          // Read now: a later read can move the decoder before React runs this update.
+          const { completeLinesBytes } = session.decoder
           setFileContents((previous) => {
             const current = previous[session.fileId]
             if (!current || current.isBinary || current.loadError) {
@@ -146,7 +148,7 @@ export function useLocalLogTail({
               [session.fileId]: {
                 ...current,
                 content: current.content + appendedContent,
-                completeLinesBytes: session.decoder.completeLinesBytes
+                completeLinesBytes
               }
             }
           })
