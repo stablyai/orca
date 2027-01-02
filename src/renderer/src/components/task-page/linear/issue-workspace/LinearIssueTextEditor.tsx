@@ -1,4 +1,5 @@
 import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
@@ -274,10 +275,12 @@ export function LinearIssueTextEditor({
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
             onFocus={() => setTitleFocused(true)}
-            onBlur={() => {
-              setTitleFocused(false)
-              void trackSave(saveField('title'))
-            }}
+            onBlur={(event) =>
+              runOnFieldLeave(event.currentTarget, () => {
+                setTitleFocused(false)
+                void trackSave(saveField('title'))
+              })
+            }
             onKeyDown={handleTitleKeyDown}
             disabled={savingField === 'title'}
             rows={1}
