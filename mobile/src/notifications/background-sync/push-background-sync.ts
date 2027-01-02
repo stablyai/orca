@@ -1,5 +1,20 @@
 import { AppState, Platform } from 'react-native'
 import * as z from 'zod'
+import { AGENT_SESSION_HISTORY_DEFAULT_LIMIT } from '../../../../src/shared/agent-session/agent-session-history-limits'
+import type { AgentSessionHistoryPage } from '../../../../src/shared/agent-session/agent-session-wire'
+import { agentSessionHasOlderTranscript } from '../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '../../../../src/shared/agent-session/journal/agent-session-journal-identity'
+import { mergeSubmissions } from '../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
+import {
+  mergeItems,
+  replacePage
+} from '../../../../src/shared/agent-session/view/structured-agent-session-history-state'
+import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group-member-session'
+import { throwIfSignalAborted } from '../../../../src/shared/concurrency/abort-signal-reason'
+import { yieldToEventLoop } from '../../../../src/shared/concurrency/event-loop-yield'
+import { parseRoutableExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { encodeNativeChatTranscriptIdentity } from '../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
 import { showPassOf } from '../../account/computers/phone-pass'
@@ -23,14 +38,26 @@ import {
 } from '../../query/host-query-persistence'
 import { keepNativeHostQueries } from '../../query/native-query-persistence'
 import { createOrcaQueryClient, getActiveNativeQueryClient } from '../../query/orca-query-client'
+import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { withRememberedNativeChatIdentity } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
+import { encodeStoredChatTranscript } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-encode'
+import {
+  chatTranscriptStoreKey,
+  storedChatTranscriptFromValue,
+  structuredChatTranscriptIdentity,
+  type StoredStructuredChatTranscript,
+  type StoredStructuredJournal
+} from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
+import { storedStructuredCopy } from '../../session/native-chat/transcript/persistence/mobile-native-chat-transcript-writer'
 import { sessionTabsFamily, sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { sessionTabsListRead } from '../../session/tabs/mobile-session-tab-read-operations'
 import { prepareMobileDeviceKeyAuthSession } from '../../transport/encryption/mobile-device-key-auth-session'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
 import { waitForAuthenticated } from '../../transport/relay/replacement-session-authentication'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { homeWorktreeCountsQuery } from '../../worktree/catalog/home-host-worktree-fetch'
+import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { OrcaPushPayload } from '../payload-identity/push-payload'
 import { resolveHostIdForFingerprint } from '../payload-identity/push-host-fingerprint'
 
@@ -62,11 +89,111 @@ function recordSyncAttempt(fingerprint: string, now: number): void {
   lastSyncByFingerprint.set(fingerprint, now)
 }
 
+function oldestSequence(items: readonly { sequence: number }[]): number | null {
+  let oldest: number | null = null
+  for (const item of items) {
+    if (oldest === null || item.sequence < oldest) {
+      oldest = item.sequence
+    }
+  }
+  return oldest
+}
+
+function cursorAfterPrefetch(
+  saved: AgentJournalCursor | null,
+  page: AgentSessionHistoryPage
+): AgentJournalCursor {
+  const incoming = page.liveCursor ?? page.window.nextCursor
+  if (saved && saved.epoch === incoming.epoch && incoming.sequence < saved.sequence) {
+    return saved
+  }
+  return incoming
+}
+
+function journalAfterPrefetch(
+  saved: StoredStructuredChatTranscript | null,
+  page: AgentSessionHistoryPage
+): StoredStructuredJournal {
+  const fresh = storedStructuredCopy(replacePage(page, page.fence ?? null), 0).journal
+  // A different epoch is another journal. An empty tail must not wipe the rows already saved.
+  if (!saved || saved.journal.epoch !== page.epoch || saved.journal.items.length === 0) {
+    return fresh
+  }
+  if (page.items.length === 0 && page.removedItemIds.length === 0) {
+    return {
+      ...saved.journal,
+      cursor: cursorAfterPrefetch(saved.journal.cursor, page),
+      fence: page.fence ?? saved.journal.fence,
+      submissions: mergeSubmissions(
+        saved.journal.submissions,
+        page.submissions,
+        saved.journal.items
+      )
+    }
+  }
+  const items = mergeItems(saved.journal.items, page.items, page.removedItemIds)
+  const oldestIncoming = oldestSequence(page.items)
+  const keptEarlier =
+    oldestIncoming !== null && items.some((item) => item.sequence < oldestIncoming)
+  return {
+    epoch: page.epoch,
+    cursor: cursorAfterPrefetch(saved.journal.cursor, page),
+    fence: page.fence ?? saved.journal.fence,
+    items,
+    submissions: mergeSubmissions(saved.journal.submissions, page.submissions, items),
+    hasOlder: agentSessionHasOlderTranscript(
+      items,
+      keptEarlier ? saved.journal.hasOlder : page.hasOlder
+    )
+  }
+}
+
+async function prefetchTranscript(
+  client: RpcClient,
+  hostId: string,
+  worktreeId: string,
+  sessionId: string,
+  signal: AbortSignal
+): Promise<void> {
+  const result = await callAgentSession(
+    client,
+    'agentSession.history',
+    { sessionId, direction: 'tail', limit: AGENT_SESSION_HISTORY_DEFAULT_LIMIT },
+    BACKGROUND_SYNC_RPC_TIMEOUT_MS,
+    { failWhenDisconnected: true }
+  )
+  if (signal.aborted || !result.ok || result.page.sessionId !== sessionId) {
+    return
+  }
+  const { page } = result
+  const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
+  const key = chatTranscriptStoreKey(structuredChatTranscriptIdentity(source, sessionId))
+  // A missed read must not replace a copy this wake could not see.
+  const read = await processDeviceStore().read(hostId, 'cache', [key])
+  if (signal.aborted || read.status !== 'ok') {
+    return
+  }
+  const parsed = storedChatTranscriptFromValue(read.values[0] ?? null)
+  const saved = parsed?.kind === 'structured' ? parsed : null
+  // Join the tail onto the saved journal of this epoch. Encoding still keeps at most 500 rows.
+  const stored: StoredStructuredChatTranscript = {
+    kind: 'structured',
+    savedAt: Date.now(),
+    journal: journalAfterPrefetch(saved, page)
+  }
+  const value = await encodeStoredChatTranscript(stored, async () => {
+    await yieldToEventLoop()
+    throwIfSignalAborted(signal)
+  })
+  if (value && !signal.aborted) {
+    await processDeviceStore().write(hostId, 'cache', [{ key, value }])
+  }
+}
+
 /**
  * Best-effort headless E2EE sync triggered by a background push alert (#86942).
- * Refreshes the notified host's Home counts, catalog, and target workspace tabs into the
- * mounted native QueryClient (when warm) and encrypted DeviceStore so opening the app paints
- * up-to-date data on frame 1 without waiting for a cold connect.
+ * Refreshes Home, workspace tabs and the notified chat in encrypted DeviceStore.
+ * A mounted native QueryClient also gets the Home and tab updates.
  */
 export async function syncPushNotificationInBackground(payload: OrcaPushPayload): Promise<void> {
   if (Platform.OS === 'web' || AppState.currentState === 'active') {
@@ -228,17 +355,21 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
         })
     ]
 
-    if (
-      payload.worktreeId &&
-      (!payload.executionHost || payload.executionHost === 'local') &&
-      sessionTabsFamily.persist
-    ) {
+    let transcript: Promise<void> | undefined
+    const exec = parseRoutableExecutionHostId(payload.executionHost ?? 'local')
+    if (payload.worktreeId && exec && sessionTabsFamily.persist) {
+      // Match notification navigation: SSH workspaces belong to the paired desktop.
+      const workspaceHost = exec.kind === 'runtime' ? exec.id : 'local'
+      const workspaceClient =
+        workspaceHost === 'local'
+          ? activeClient
+          : scopeRpcClientToExecutionHost(activeClient, workspaceHost)
       const targetWorktreeId = payload.worktreeId
       const tabsPersist = sessionTabsFamily.persist
       reads.push(
         sessionTabsListRead
           .request(
-            activeClient,
+            workspaceClient,
             { worktree: `id:${targetWorktreeId}` },
             { timeoutMs: BACKGROUND_SYNC_RPC_TIMEOUT_MS }
           )
@@ -259,7 +390,7 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             ) {
               return
             }
-            const key = sessionTabsKey(host.id, 'local', targetWorktreeId)
+            const key = sessionTabsKey(host.id, workspaceHost, targetWorktreeId)
             const stored = persistedHostQueryKey(sessionTabsFamily, key)
             await targetPersistence?.restore(stored ? [stored] : [])
             if (abortController.signal.aborted) {
@@ -277,12 +408,25 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
             )
           })
       )
+      const sessionId = payload.paneKey && structuredSessionIdFromNotificationPane(payload.paneKey)
+      if (sessionId && !isBotGroupMemberSession(sessionId)) {
+        transcript = prefetchTranscript(
+          workspaceClient,
+          host.id,
+          targetWorktreeId,
+          sessionId,
+          abortController.signal
+        )
+      }
     }
 
-    await Promise.race([Promise.allSettled(reads), abortedPromise])
-    if (!abortController.signal.aborted) {
-      await targetPersistence?.flush()
-    }
+    // Flush Home and tabs even if history consumes the rest of the wake budget.
+    const queries = Promise.allSettled(reads).then(() => {
+      if (!abortController.signal.aborted) {
+        return targetPersistence?.flush()
+      }
+    })
+    await Promise.race([Promise.allSettled([queries, transcript]), abortedPromise])
   } catch {
     // Background prefetch is strictly best-effort; never crash the headless notification task.
   } finally {

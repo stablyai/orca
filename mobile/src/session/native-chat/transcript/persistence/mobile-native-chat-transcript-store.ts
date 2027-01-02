@@ -124,6 +124,11 @@ function readStoredValue(raw: string): StoredChatTranscript | null {
   return null
 }
 
+/** The transcript one device-store value holds; null when it is absent or another version. */
+export function storedChatTranscriptFromValue(raw: string | null): StoredChatTranscript | null {
+  return raw ? readStoredValue(raw) : null
+}
+
 // Evicting a decoded copy must never retire an unrelated read in flight.
 const pending = new Map<string, Promise<StoredChatTranscript | null>>()
 const settled = new Map<string, StoredChatTranscript | null>()
