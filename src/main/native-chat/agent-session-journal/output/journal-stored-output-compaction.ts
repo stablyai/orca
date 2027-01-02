@@ -53,7 +53,7 @@ export type JournalStoredOutputCompaction = {
 }
 
 type SliceBudget = { work: number; rewrite: number; inspected: number; rows: number }
-type StoredRowOutcome =
+type RowOutcome =
   | { status: 'changed' | 'unchanged'; workBytes: number; rewriteBytes: number }
   | { status: 'oversized' }
   | { status: 'defer' }
@@ -77,20 +77,30 @@ function compactInlineRow(
   cache: StoredOutputStatementCache,
   rowid: number,
   wireVersion: number | null,
-  sizes: JournalItemReplaceableBytes
-): boolean {
+  sizes: JournalItemReplaceableBytes,
+  budget: SliceBudget
+): RowOutcome {
+  const unchanged: RowOutcome = {
+    status: 'unchanged',
+    workBytes: sizes.payloadBytes,
+    rewriteBytes: 0
+  }
+  const rewriteBytes = Math.max(SQLITE_PAGE_BYTES, sizes.recordBytes)
+  if (budget.rows > 0 && budget.rewrite + rewriteBytes > PAGE_REWRITE_BYTES) {
+    return { status: 'defer' }
+  }
   const row = cachedStoredOutputStmt(db, cache, SELECT_INLINE_SQL).get(rowid)
   if (!row) {
-    return false
+    return unchanged
   }
   const rawPayload = String(row.payload_json)
   const item: AgentJournalRenderItem = JSON.parse(rawPayload)
   if (hasJournalStoredOutput(item)) {
-    return false
+    return unchanged
   }
   const stored = storeVerifiedOutput(item)
   if (!stored) {
-    return false
+    return unchanged
   }
   const retained = journalItemRetainedBytes(sizes, {
     wireColumns: false,
@@ -101,7 +111,7 @@ function compactInlineRow(
     retained + Buffer.byteLength(stored.payload, 'utf8') + stored.blob.byteLength >
     STORED_OUTPUT_WRITER_MAX_BYTES
   ) {
-    return false
+    return unchanged
   }
   if (hasStoredOutputWireCache(wireVersion)) {
     const wireBytes =
@@ -112,14 +122,14 @@ function compactInlineRow(
       stored.blob,
       rowid
     )
-    return true
+    return { status: 'changed', workBytes: sizes.payloadBytes, rewriteBytes }
   }
   cachedStoredOutputStmt(db, cache, UPDATE_STORED_NO_WIRE_SQL).run(
     stored.payload,
     stored.blob,
     rowid
   )
-  return true
+  return { status: 'changed', workBytes: sizes.payloadBytes, rewriteBytes }
 }
 
 function compactStoredRow(
@@ -128,7 +138,7 @@ function compactStoredRow(
   rowid: number,
   sizes: JournalItemReplaceableBytes,
   budget: SliceBudget
-): StoredRowOutcome {
+): RowOutcome {
   const row = cachedStoredOutputStmt(db, cache, SELECT_STORED_PAYLOAD_SQL).get(rowid)
   if (!row) {
     return { status: 'unchanged', workBytes: sizes.payloadBytes, rewriteBytes: 0 }
@@ -237,36 +247,15 @@ export function compactJournalStoredOutputPage(
       oversizedRowId = rowid
       break
     }
-    if (inline) {
-      const rowRewrite = Math.max(SQLITE_PAGE_BYTES, sizes.recordBytes)
-      if (
-        (budget.inspected > 0 && budget.work + sizes.payloadBytes > PAGE_WORK_BYTES) ||
-        (budget.rows > 0 && budget.rewrite + rowRewrite > PAGE_REWRITE_BYTES)
-      ) {
-        more = true
-        break
-      }
-      scanned++
-      cursor = rowid
-      budget.inspected++
-      budget.work += sizes.payloadBytes
-      try {
-        if (compactInlineRow(db, cache, rowid, wireVersion, sizes)) {
-          budget.rows++
-          budget.rewrite += rowRewrite
-        }
-      } catch (error) {
-        console.warn('[agent-session-journal] kept a saved tool output as-is', error)
-      }
-      continue
-    }
     if (budget.inspected > 0 && budget.work + sizes.payloadBytes > PAGE_WORK_BYTES) {
       more = true
       break
     }
-    let outcome: StoredRowOutcome
+    let outcome: RowOutcome
     try {
-      outcome = compactStoredRow(db, cache, rowid, sizes, budget)
+      outcome = inline
+        ? compactInlineRow(db, cache, rowid, wireVersion, sizes, budget)
+        : compactStoredRow(db, cache, rowid, sizes, budget)
     } catch (error) {
       console.warn('[agent-session-journal] kept a saved tool output as-is', error)
       outcome = { status: 'unchanged', workBytes: sizes.payloadBytes, rewriteBytes: 0 }

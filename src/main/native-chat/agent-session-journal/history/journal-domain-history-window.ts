@@ -105,6 +105,88 @@ function windowTargetReached(
     : own >= limit
 }
 
+/** Reads whole sequence groups until the target is met, then on to the turns those rows belong to. */
+function readRowsToTurnTarget(
+  newestFirst: Iterable<SqliteRow>,
+  limit: number,
+  maxOwnRows: number,
+  turnTarget: JournalDomainHistoryTurnTarget
+): SqliteRow[] {
+  const rows: SqliteRow[] = []
+  let groupSeq: number | undefined
+  let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
+  let hasSubagentGroup = false
+  const seenItemIds = new Set<string>()
+  let groupTurnIds: string[] = []
+  let missingTurnIds: Set<string> | undefined
+  // Like main's 2×limit candidates: a window holding a subagent group reads on to twice its rows.
+  let stopAt: number | undefined
+  for (const row of newestFirst) {
+    const sequence = Number(row.sequence)
+    if (groupSeq !== undefined && sequence !== groupSeq) {
+      own += groupOwn
+      turns += groupTurns
+      if (
+        stopAt === undefined &&
+        groupOwn > 0 &&
+        windowTargetReached(own, turns, limit, turnTarget)
+      ) {
+        stopAt = (hasSubagentGroup ? 2 : 1) * rows.length
+        if (own < maxOwnRows) {
+          const missing = groupTurnIds.filter((id) => !seenItemIds.has(id))
+          missingTurnIds = missing.length > 0 ? new Set(missing) : undefined
+        }
+      }
+      groupOwn = 0
+      groupTurns = 0
+      groupTurnIds = []
+      if (stopAt !== undefined) {
+        if (missingTurnIds && (missingTurnIds.size === 0 || own >= maxOwnRows)) {
+          if (missingTurnIds.size === 0 && hasSubagentGroup) {
+            stopAt = Math.max(stopAt, 2 * rows.length)
+          }
+          missingTurnIds = undefined
+        }
+        if (!missingTurnIds && rows.length >= stopAt) {
+          break
+        }
+      }
+    }
+    rows.push(row)
+    groupSeq = sequence
+    const itemId = String(row.item_id)
+    seenItemIds.add(itemId)
+    missingTurnIds?.delete(itemId)
+    if (row.root === 1 && row.subagent_row === 0) {
+      groupOwn += 1
+      groupTurns += Number(row.turn_marker === 1)
+      if (stopAt === undefined && typeof row.turn_item_id === 'string') {
+        groupTurnIds.push(row.turn_item_id)
+      }
+    }
+    hasSubagentGroup ||= row.subagent_group_key !== null
+  }
+  return rows
+}
+
+function historyHeader(row: SqliteRow): JournalDomainHistoryHeader {
+  return {
+    itemId: String(row.item_id),
+    sequence: Number(row.sequence),
+    sequenceIndex: Number(row.sequence_index),
+    ordinal: Number(row.ordinal),
+    own: row.root === 1 && row.subagent_row === 0,
+    turnMarker: row.turn_marker === 1,
+    turnItemId: row.turn_item_id === null ? null : String(row.turn_item_id),
+    subagentGroupKey: row.subagent_group_key === null ? null : String(row.subagent_group_key),
+    bytes: row.bytes === null ? null : Number(row.bytes),
+    itemBytes: Number(row.item_bytes),
+    submissionBytes: Number(row.submission_bytes),
+    possibleDshRepair: row.possible_dsh === 1,
+    boundedExact: row.bounded_exact === 1
+  }
+}
+
 type HistoryHeadersQuery = {
   db: Database.Database
   where: string
@@ -140,65 +222,14 @@ function selectJournalDomainHistoryHeaders({
     )
   const cap = 2 * maxOwnRows
   const query = select('sequence>=? AND sequence<?')
-  let rows: SqliteRow[]
-  if (hydrateTarget) {
-    rows = []
-    let groupSeq: number | undefined
-    let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
-    let hasSubagentGroup = false
-    const seenItemIds = new Set<string>()
-    let groupTurnIds: string[] = []
-    let missingTurnIds: Set<string> | undefined
-    // Like main's 2×limit candidates: a window holding a subagent group reads on to twice its rows.
-    let stopAt: number | undefined
-    for (const row of query.iterate(...prefix, from, end, cap)) {
-      const sequence = Number(row.sequence)
-      if (groupSeq !== undefined && sequence !== groupSeq) {
-        own += groupOwn
-        turns += groupTurns
-        if (
-          stopAt === undefined &&
-          groupOwn > 0 &&
-          windowTargetReached(own, turns, limit, hydrateTarget)
-        ) {
-          stopAt = (hasSubagentGroup ? 2 : 1) * rows.length
-          if (own < maxOwnRows) {
-            const missing = groupTurnIds.filter((id) => !seenItemIds.has(id))
-            missingTurnIds = missing.length > 0 ? new Set(missing) : undefined
-          }
-        }
-        groupOwn = 0
-        groupTurns = 0
-        groupTurnIds = []
-        if (stopAt !== undefined) {
-          if (missingTurnIds && (missingTurnIds.size === 0 || own >= maxOwnRows)) {
-            if (missingTurnIds.size === 0 && hasSubagentGroup) {
-              stopAt = Math.max(stopAt, 2 * rows.length)
-            }
-            missingTurnIds = undefined
-          }
-          if (!missingTurnIds && rows.length >= stopAt) {
-            break
-          }
-        }
-      }
-      rows.push(row)
-      groupSeq = sequence
-      const itemId = String(row.item_id)
-      seenItemIds.add(itemId)
-      missingTurnIds?.delete(itemId)
-      if (row.root === 1 && row.subagent_row === 0) {
-        groupOwn += 1
-        groupTurns += Number(row.turn_marker === 1)
-        if (stopAt === undefined && typeof row.turn_item_id === 'string') {
-          groupTurnIds.push(row.turn_item_id)
-        }
-      }
-      hasSubagentGroup ||= row.subagent_group_key !== null
-    }
-  } else {
-    rows = query.all(...prefix, from, end, cap)
-  }
+  const rows = hydrateTarget
+    ? readRowsToTurnTarget(
+        query.iterate(...prefix, from, end, cap),
+        limit,
+        maxOwnRows,
+        hydrateTarget
+      )
+    : query.all(...prefix, from, end, cap)
   if (rows.length === cap) {
     const boundary = rows.at(-1)!.sequence
     const first = rows.findIndex((row) => row.sequence === boundary)
@@ -213,21 +244,7 @@ function selectJournalDomainHistoryHeaders({
     }
     rows.splice(first, rows.length - first, ...group)
   }
-  return rows.map((row: SqliteRow) => ({
-    itemId: String(row.item_id),
-    sequence: Number(row.sequence),
-    sequenceIndex: Number(row.sequence_index),
-    ordinal: Number(row.ordinal),
-    own: row.root === 1 && row.subagent_row === 0,
-    turnMarker: row.turn_marker === 1,
-    turnItemId: row.turn_item_id === null ? null : String(row.turn_item_id),
-    subagentGroupKey: row.subagent_group_key === null ? null : String(row.subagent_group_key),
-    bytes: row.bytes === null ? null : Number(row.bytes),
-    itemBytes: Number(row.item_bytes),
-    submissionBytes: Number(row.submission_bytes),
-    possibleDshRepair: row.possible_dsh === 1,
-    boundedExact: row.bounded_exact === 1
-  }))
+  return rows.map(historyHeader)
 }
 
 /** Strict lower bound on an item's wire bytes without reading its body. */
