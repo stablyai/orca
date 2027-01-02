@@ -6015,8 +6015,8 @@
             "b4cdd9314e": "画面をクリア",
             "resetTerminal": "ターミナルをリセット",
             "8c17d6786d": "ペインを閉じる",
-            "copyTerminalId": "ターミナル ID をコピー",
-            "2cf85a6a55": "ペイン ID をコピー",
+            "copyTerminalId": "ターミナル ID",
+            "2cf85a6a55": "ペイン ID",
             "06c2b0f043": "ペインのサイズを均等にする",
             "98bccf4fa2": "ペインを下に分割",
             "20e565d865": "ペインを右に分割",
@@ -6428,9 +6428,7 @@
             "cb3eadefd2": "青",
             "20baa43c05": "なし",
             "60f958ec75": "タブを固定する",
-            "417722e9c2": "タブの固定を解除する",
-            "splitTerminalRight": "ペインを右に分割",
-            "splitTerminalDown": "ペインを下に分割"
+            "417722e9c2": "タブの固定を解除する"
           },
           "TabBar": {
             "b1a132357f": "新規タブ",
@@ -6533,13 +6531,10 @@
             "left": "左",
             "down": "下",
             "up": "上",
-            "moveToPaneColumn": "タブを分割ペインに移動"
+            "moveToPaneColumn": "分割ペイン"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "タブを閉じる"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "ターミナルを分割"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "未読の Agent 完了"
@@ -24862,8 +24857,7 @@
         "BrowserTab": {
           "closeOthers": "その他を閉じる",
           "muteTab": "ミュート",
-          "unmuteTab": "ミュート解除",
-          "moveToSplit": "分割ペインに移動"
+          "unmuteTab": "ミュート解除"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "その他を閉じる"
@@ -25129,11 +25123,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "ID をコピー",
-        "copySessionId": "セッション ID をコピー",
+        "copySessionId": "セッション ID",
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",
         "copySessionIdUnavailable": "コピーできるセッション ID がありません",
-        "copyOrcaSessionId": "Orca セッション ID をコピー",
+        "copyOrcaSessionId": "Orca セッション ID",
         "orcaSessionIdTooltip": "この Agent に対する Orca の ID です。Agent CLI 独自のセッション ID とは別のものです。Agent は Orca を通じて互いを指すときにこれを使います。",
         "orcaSessionIdCopied": "Orca セッション ID をコピーしました",
         "orcaSessionIdCopyFailed": "Orca セッション ID をコピーできませんでした"
@@ -37677,8 +37671,8 @@
     "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
   },
   "tabWindow": {
-    "moveToNewWindow": "新規ウィンドウへ移動",
-    "moveToWindow": "ウィンドウへ移動",
+    "moveToNewWindow": "新規ウィンドウ",
+    "moveToWindow": "ウィンドウ",
     "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",
     "moveGroupToWindow": "グループをウィンドウへ移動",
     "busy": "このワークスペースはすでにウィンドウ間で移動中です。",
@@ -38245,13 +38239,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "移動先…",
     "busy": "このタブはまだ起動中です。しばらくしてからもう一度お試しください。",
     "stays": "このタブは元のワークスペースから移動できません。",
     "unsaved": "別のウィンドウに移動する前に、このファイルを保存してください。",
     "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
     "failed": "タブをそのワークスペースに移動できませんでした。",
     "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。",
-    "menuItem": "ワークスペースへ移動"
+    "menuItem": "ワークスペース"
   },
   "pullRequestSidebar": {
     "changes": "変更点",
