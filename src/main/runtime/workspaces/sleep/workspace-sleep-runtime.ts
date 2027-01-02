@@ -86,7 +86,11 @@ function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   )
 }
 
-export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: ChatWorkerRelease }
+export type LocalSleepRequest = WorkspaceSleepRequest & {
+  workerRelease?: ChatWorkerRelease
+  /** A WSL move's: also sleep a workspace the lookup misses. */
+  savedIfUnlisted?: boolean
+}
 
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
@@ -105,7 +109,7 @@ export class WorkspaceSleepCoordinator {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(request), this.queue(), request, admit)
   }
 
   /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
@@ -283,13 +287,17 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
+  private deps({
+    workerRelease,
+    savedIfUnlisted
+  }: Pick<LocalSleepRequest, 'workerRelease' | 'savedIfUnlisted'> = {}): WorkspaceSleepDeps {
     const { runtime } = this
     const { stops, resume } = this.parts
     const platform = runtime.parts.workspaces.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.parts.workspaces.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
+      sleepOwnTerminals: (id) =>
+        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.parts.chatHost.ensureStructuredAgentSessionHost()

@@ -70,7 +70,7 @@ function offerDraft(page: StartPageState): void {
     return
   }
   toast.message(
-    translate('startPage.keptAsDraft', "This didn't go through, so Orca kept it as a draft."),
+    translate('startPage.keptAsDraft', "This didn't go through. Your draft is saved."),
     {
       description: text,
       action: {
@@ -85,7 +85,7 @@ function offerDraft(page: StartPageState): void {
 
 /** With the terminal still picked, the reopened page would show no sign of its task. */
 function withDefaultAgent(resume: ComposerModalData): Record<string, unknown> {
-  const { resumed, recovery: _recovery, ...rest } = resume
+  const { resumed, ...rest } = resume
   return { ...rest, resumed: resumed && { ...resumed, agent: undefined, command: '' } }
 }
 

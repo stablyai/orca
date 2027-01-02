@@ -4,18 +4,18 @@ import {
   readAdminRefFile,
   UNRESOLVED_HEAD_REF
 } from '#shared/git/worktrees/git-worktree-ref-reader'
-import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
-import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { annotateWorktreeLocksFromAdmin } from '#shared/git/worktrees/git-worktree-admin'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import {
   hasUnsupportedRevParsePathFormatEcho,
   isUnsupportedRevParsePathFormatError,
   isUnsupportedWorktreeListZError
-} from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
+} from '#shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import {
   WORKTREE_LIST_TIMEOUT_MS,
@@ -27,6 +27,7 @@ import {
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
+import { withCheckoutIds } from './checkout-id'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
@@ -314,12 +315,17 @@ export async function readTranslatedWorktreeGraph(
       ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
       : null
   if (recorded) {
-    return normalizeMainWorktreePath(repoPath, recorded, options)
+    return withCheckoutIds(
+      repoPath,
+      await normalizeMainWorktreePath(repoPath, recorded, options),
+      options
+    )
   }
   const listed = await readWorktreeList(repoPath, options)
   rememberListedPrunableWorktrees(repoPath, listed)
-  return listed.map((worktree) => {
+  const translated = listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
+  return withCheckoutIds(repoPath, translated, options)
 }

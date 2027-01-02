@@ -8,14 +8,13 @@ import {
 } from '@/components/tab-bar/strip/tab-strip-scroll-metrics'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { getWheelScrollDeltaY } from '@/lib/dom/wheel-scroll-delta'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   boardColumnPage,
   projectBotItemsBoardColumns
 } from '#shared/bots/items/bot-item-board-columns'
 import { botItemGroupName, botItemStatusName } from '#shared/bots/items/bot-item-status-name'
-import { isBotItemUnseen } from '#shared/bots/bot-item-groups'
 import type { BotItem, BotItemStatus } from '#shared/bots/items/bot-items'
 import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { BotNeedsYouSection } from '../../needs-you/BotNeedsYouSection'
@@ -164,6 +163,7 @@ function BotItemsBoard({
   groups,
   now,
   seenEventId,
+  readMarks,
   personMark,
   focusUid,
   onOpen,
@@ -176,7 +176,7 @@ function BotItemsBoard({
   snoozed: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const owner = listOwner(bot, seenEventId, personMark)
+  const owner = listOwner(bot, seenEventId, personMark, readMarks)
   const open = useLatestHandler(onOpen)
   const [expanded, setExpanded] = useState<Partial<Record<BotItemStatus, boolean>>>(() => {
     if (!focusUid) {
@@ -212,7 +212,7 @@ function BotItemsBoard({
       item={item}
       now={now}
       stale={stale.has(item)}
-      unseen={isBotItemUnseen(item, owner.seenOf(item))}
+      unseen={owner.isUnseen(item)}
       context={owner.placeOf(item) ?? owner.personOf(item)}
       onOpen={open}
     />

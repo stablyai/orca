@@ -7,7 +7,7 @@ import {
   ORCAD_STANDALONE_WINDOWS_EXECUTABLE
 } from './orcad-standalone-executable'
 
-export const ORCAD_BUILD_HASH_LENGTH = 16
+const ORCAD_BUILD_HASH_LENGTH = 16
 export const ORCAD_BUILD_HASH_FILENAME = '.build-hash'
 
 const BUILD_HASH_RE = /^[0-9a-f]{16}$/

@@ -20,6 +20,7 @@ import {
 import { TEAMS_ID_PATTERN } from './connector-bot-teams-contract'
 import type { NativeChatBlock } from './native-chat/native-chat-types'
 import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
+import { pluginTagsPlainText } from './connectors/plugin-chat-tags'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
@@ -46,6 +47,8 @@ const DISCORD_USER_ID = /^\d{17,19}$/
 const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
 // A channel's id, which `orca teams post` takes; a chat's (…@thread.v2) names no place to post in.
 const TEAMS_CHANNEL_ID = /^19:[\w-]+@thread\.(?:tacv2|skype)$/
+// Its place is the group's title, or the assistant's own handle where a group has none.
+const OWN_HANDLE = /^@\w+$/
 const LABEL = /^\[Orca: [^\n]*\]$/
 const OPENER = /^<{3,}$/
 
@@ -59,6 +62,11 @@ function placeText(source: ConnectorSource, asker: ConnectorAsker): string {
   const discordPlace = source === 'discord' ? discordPlaceOf(asker) : null
   if (discordPlace) {
     return `${discordPlace} (${PLACE_KINDS[kind]})`
+  }
+  // People write this name: cleaned, then quoted, so it reads as neither Orca's words nor a header.
+  if (source === 'telegram' && kind !== 'direct_message') {
+    const title = OWN_HANDLE.test(id) ? null : shownName(id)
+    return title === null ? PLACE_KINDS[kind] : `"${title}" (${PLACE_KINDS[kind]})`
   }
   const isId =
     source === 'teams' ? CHANNEL_KINDS.has(kind) && TEAMS_CHANNEL_ID.test(id) : SOURCE_ID.test(id)
@@ -124,7 +132,8 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   const via = asker.via
     ? ` · written for them by their Orca bot ${personText(source, asker.via)}, so the words are that bot's`
     : ''
-  return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
+  const app = (source === 'plugin' && shownName(asker.appName)) || CONNECTOR_SOURCE_NAMES[source]
+  return `[Orca: ${app} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
 }
 
 function contextPart(
@@ -132,9 +141,11 @@ function contextPart(
   asker: ConnectorAsker,
   item: ConnectorContextItem
 ): string {
+  // A chain of quotes in a group's stream starts from what the whole group said last.
+  const where = source === 'lark' && asker.place.kind === 'group_message' ? 'group' : 'thread'
   switch (item.kind) {
     case 'earlier':
-      return `[Orca: earlier in the thread, from ${personText(source, item)} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: earlier in the ${where}, from ${personText(source, item)} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'no_access':
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
@@ -148,12 +159,12 @@ function contextPart(
       return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     }
     case 'bot':
-      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: posted in the ${where} by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
-      if (source === 'telegram' || source === 'teams') {
+      const read = threadReadCommand(source, asker)
+      if (source === 'telegram' || (source === 'teams' && !read)) {
         return '[Orca: more was posted in this thread than fits here; older messages are not available]'
       }
-      const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
     }
   }
@@ -224,10 +235,10 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
 export type ConnectorMessageTiming = { askedAt: number; waitedMs: number }
 
 /** A later message from the same person, queued behind the first while the machine was away. */
-export type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
+type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
 
 // Shorter waits than this read as live, and say nothing of when.
-export const CONNECTOR_LATE_MS = 60_000
+const CONNECTOR_LATE_MS = 60_000
 
 function waitedText(ms: number): string {
   const minutes = Math.round(ms / 60_000)
@@ -368,7 +379,8 @@ export function connectorMessageShown(message: ShownMessage): {
   }
   // Slack's markup stays in what the agent reads; the chat shows it as Slack does.
   const slack = message.asker?.source === 'slack' ? slackMarkupShownText(shown) : null
-  const updated = blocks.map((b) => (b === only ? { ...b, text: slack ? slack.text : shown } : b))
+  const plain = message.asker?.source === 'plugin' ? pluginTagsPlainText(shown) : shown
+  const updated = blocks.map((b) => (b === only ? { ...b, text: slack ? slack.text : plain } : b))
   return slack ? { blocks: updated, drawnMarkdown: slack.markdown } : { blocks: updated }
 }
 

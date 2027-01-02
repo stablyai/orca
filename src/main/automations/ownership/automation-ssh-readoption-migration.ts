@@ -51,7 +51,7 @@ function migratedRun(
     : { ...run, runContext, sourceContext }
 }
 
-export type AutomationSshReadoptionInput = {
+type AutomationSshReadoptionInput = {
   automations: Automation[]
   automationRuns: readonly AutomationRun[]
   /** Receives the run history when a run moved to the new host. */

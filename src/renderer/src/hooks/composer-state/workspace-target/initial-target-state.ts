@@ -1,9 +1,10 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useMemo, useRef, useState } from 'react'
-import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/workspace-statuses'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorkspaceStatusId } from '#shared/workspace/status/workspace-statuses'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { resolveInitialWorkspaceRunSeed } from '../composer-decisions'
 
 export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'composerTargetStore'>) {
@@ -86,6 +87,9 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
     awaitingProjectChoice ? null : resolvedInitialRepoId
   )
 
+  /** Set when several hosts share the requested repo id. */
+  const [requestedRepoHostId, setRequestedRepoHostId] = useState<ExecutionHostId | null>(null)
+
   const [selectedProjectHostSetupOverrideId, setSelectedProjectHostSetupOverrideId] = useState<
     string | null
   >(
@@ -125,10 +129,13 @@ export function useComposerInitialTargetState(groups: Pick<ComposerGroups, 'comp
 
   const pendingProjectGroupId = selectedProjectGroup ? null : selectedProjectGroupId
   return {
+    resolvedInitialWorkspaceTarget,
     pendingInitialWorkspaceTarget,
     setPendingInitialWorkspaceTarget,
     resolvedInitialWorkspaceStatus,
     setRequestedRepoId,
+    requestedRepoHostId,
+    setRequestedRepoHostId,
     selectedProjectHostSetupOverrideId,
     setSelectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId,

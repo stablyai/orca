@@ -1,10 +1,11 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { newAgentLoaderEnabled } from '#shared/settings/new-agent-loader'
 import {
   SETTINGS_CHANGED_WHITELIST,
   type SettingsChangedKey
 } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../../persistence/loading-store/store'
-import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-setting-telemetry'
 import { track } from '../../telemetry/client'
 import { unifiedSidebarMode } from '../../telemetry/unified-sidebar-mode'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
@@ -58,6 +59,10 @@ export function trackChangedSettings({ sanitizedArgs, before, result }: Settings
     if (previousMode !== mode) {
       track('unified_sidebar_changed', { previous_mode: previousMode, mode })
     }
+  }
+  const loaderEnabled = newAgentLoaderEnabled(result)
+  if (newAgentLoaderEnabled(before) !== loaderEnabled) {
+    track('new_agent_loader_changed', { enabled: loaderEnabled })
   }
   // Generic settings_changed reports allowlisted boolean keys only, never raw values.
   for (const key of Object.keys(sanitizedArgs)) {

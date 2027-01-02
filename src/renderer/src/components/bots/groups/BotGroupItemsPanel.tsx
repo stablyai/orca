@@ -1,4 +1,4 @@
-import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import React, { useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,10 +17,12 @@ import {
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
+  NO_BOT_ITEM_READ_MARKS,
+  withBotItemRead,
   type BotItemFilter
 } from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
+import { botNeedWaits, botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
@@ -124,6 +126,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const pictures = useBotGroupFacePictures()
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
+  const [readMarks, noteRead] = useReducer(withBotItemRead, NO_BOT_ITEM_READ_MARKS)
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
   const walkList = isHeld ? loadedBotItemWalkList(groups) : { ...merged.list, groups }
   const walk = useBotItemWalk(walkList, walkKey, {
@@ -321,6 +324,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               walk={walk}
               offline={merged.reads.some((read) => isSameBot(read.bot, openBot) && read.offline)}
               onBack={back}
+              onRead={noteRead}
               named
               onColdRestoreOutcome={coldPhase === 'cold_pending' ? settleColdRestore : undefined}
             />
@@ -356,7 +360,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
                     })),
                     scope: { value: scope, groupName: group.name, onChange: setScope },
                     needsYouCount: botNeedsYouCount(
-                      merged.needs.length,
+                      merged.needs.filter(botNeedWaits).length,
                       merged.list.groups.needs_you.length
                     ),
                     onClear: clearFilters,
@@ -388,6 +392,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             groups={groups}
             listKey={`${walkKey}:${shownScope}`}
             seenEventId=""
+            readMarks={readMarks}
             closedTotal={merged.list.closedTotal}
             onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
             staleDays={null}

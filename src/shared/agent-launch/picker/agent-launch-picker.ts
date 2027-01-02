@@ -18,6 +18,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { isTuiAgent } from '../catalog/tui-agent-config'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -67,6 +68,8 @@ export type AgentPickerEntry = {
   /** The workspace's chat seed could not be read: the host applies its own default, so no
    *  listed model is shown as chosen. */
   structuredDefaultsUnread?: boolean
+  /** Offers Codex models on the user's own providers; a pick is never kept as a launch default. */
+  ownProviders?: true
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {
@@ -214,7 +217,7 @@ export function agentPickerEntriesFromRows(
 ): AgentPickerEntry[] {
   // Why: rows are grouped by surface, so first appearance would rank every chat agent above every CLI one.
   const entries = orderAgentLaunchPickerAgents(defaultAgent, [
-    ...new Set(rows.map((row) => row.agent))
+    ...new Set(rows.map((row) => row.agent).filter(isTuiAgent))
   ]).map((agent): AgentPickerEntry => {
     const own = rows.filter((row) => row.agent === agent)
     const chatDefault = own.some((row) => row.kind === 'chat')

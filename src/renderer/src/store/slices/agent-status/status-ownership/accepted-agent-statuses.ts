@@ -1,13 +1,13 @@
 import { AgentStatusProjection } from '../projection/agent-status-projection'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { isDeliveryOnlyStatusChange } from './delivery-only-status-change'
 import {
   AcceptedAgentStatusSessionTabIndex,
   collectSessionRevisionChanges
 } from './accepted-agent-status-session-tab-index'
 
-export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
+type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
 const EMPTY_PENDING_MAP = new Map<string, AgentStatusEntry | null>()
 const EMPTY_CHANGES: AgentStatusChange[] = []

@@ -7,4 +7,5 @@ export type ManagedRuntimeRpcResults = {
   'managedRuntime.cancel': ManagedRuntimeOperation | null
   'managedRuntime.install': ManagedRuntimeInstallState
   'managedRuntime.remove': ManagedRuntimeInstallState
+  'managedRuntime.unsubscribe': { unsubscribed: boolean }
 }

@@ -1,4 +1,4 @@
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '#shared/text-generation/text-generation-client-timeout'
 import {
   resolveLocalWorktreePath,
   type RuntimeDiscoverCommitMessageModelsResult,
@@ -10,7 +10,8 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 // Apart from generation so agent pickers list models without the generation error copy.
 export async function discoverRuntimeCommitMessageModels(
   context: RuntimeGitContext,
-  agentId: string
+  agentId: string,
+  options: { forTextGeneration?: boolean } = {}
 ): Promise<RuntimeDiscoverCommitMessageModelsResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -28,7 +29,8 @@ export async function discoverRuntimeCommitMessageModels(
       agentId,
       ...(context.prefs?.agentCmdOverrides
         ? { agentCmdOverrides: context.prefs.agentCmdOverrides }
-        : {})
+        : {}),
+      ...(options.forTextGeneration ? { forTextGeneration: true } : {})
     },
     { timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS }
   )

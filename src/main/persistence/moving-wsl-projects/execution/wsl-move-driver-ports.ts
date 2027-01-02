@@ -32,7 +32,6 @@ import type {
   WslMoveSessionTabs
 } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
-import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import type {
@@ -45,9 +44,7 @@ import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drive
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
 /** Throws `WslMoveScopeChangedError` when a planned row is gone: plan again. */
-export type WslMoveManifestExporter = (
-  request: WslMoveManifestExportRequest
-) => WslMoveManifestExport
+type WslMoveManifestExporter = (request: WslMoveManifestExportRequest) => WslMoveManifestExport
 
 export type WslMoveHostServerState = 'update-pending' | 'restart-offered' | 'current'
 
@@ -124,6 +121,12 @@ export type WslMoveDriverDeps = {
     distro: string,
     paths: readonly string[]
   ) => Promise<ReadonlySet<string>>
+  /** The real path of each of them that is there, links followed. Reads only; throws when it can't tell. */
+  realFolders: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlyMap<string, string>>
   /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
   foldersAbsent?: (
     environmentId: string,
@@ -157,11 +160,10 @@ export type WslMoveDriverDeps = {
   ) => readonly WslMoveRestoreHintPane[]
   /** Live bridge panes' shell folders by session id, read in their distro; absent off Windows. */
   shellCwds?: (panes: readonly WslMoveRestoreHintPane[]) => Promise<ReadonlyMap<string, string>>
-  /** Whether this desktop's saved session holds the file's unsaved text, which the move carries. */
-  holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
     | 'sleepWorkspaces'
+    | 'lateSleepEnds'
     | 'livePtyIds'
     | 'terminalName'
     | 'captureRestoreHints'
@@ -196,6 +198,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** After a move, once nothing waits for it: workspaces the host doesn't show, by name. */
+  noteUnlistedWorkspaces?: (distro: string, names: readonly string[]) => void
   /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string
@@ -213,5 +217,5 @@ export type WslMoveDriverDeps = {
    * Asked once the move is prepared, right before it pauses any terminal: false ends it as
    * cancelled, nothing slept. Orca's own move asks whether the user is still away.
    */
-  mayPause?: () => boolean
+  mayPause?: () => boolean | Promise<boolean>
 }

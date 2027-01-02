@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { access, mkdir, readdir } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { join, win32 as winPath } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
@@ -46,15 +45,25 @@ const HOST_SUBDIR = 'daemon-host'
 // Keep runtimes out of roaming storage; match the NSIS uninstall root in config/nsis/orca-installer-hooks.nsh.
 const LOCAL_HOST_ROOT_NAME = 'Orca'
 
+async function pathExists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false
+  )
+}
+
 // Match getDaemonEntryPath() so relocation copies the same entry the install runtime would fork.
-function resolveEntrySourcePath(resourcesPath: string, observedEntryPath?: string): string {
+async function resolveEntrySourcePath(
+  resourcesPath: string,
+  observedEntryPath?: string
+): Promise<string> {
   const unpackedRoot = join(resourcesPath, 'app.asar.unpacked')
   const direct = join(unpackedRoot, 'daemon-entry.js')
-  if (existsSync(direct)) {
+  if (await pathExists(direct)) {
     return direct
   }
   const nested = join(unpackedRoot, 'out', 'main', 'daemon-entry.js')
-  return existsSync(nested) ? nested : (observedEntryPath ?? nested)
+  return (await pathExists(nested)) ? nested : (observedEntryPath ?? nested)
 }
 
 /** orcad is packaged plain Node; require an Electron asar root before attempting relocation. */
@@ -67,7 +76,7 @@ export function isPackagedElectronWin32(): boolean {
   )
 }
 
-function collectDaemonHostSources(): DaemonHostSources | null {
+async function collectDaemonHostSources(): Promise<DaemonHostSources | null> {
   if (!isPackagedElectronWin32()) {
     return null
   }
@@ -77,7 +86,7 @@ function collectDaemonHostSources(): DaemonHostSources | null {
   }
   const execPath = process.execPath
   const appDir = winPath.dirname(execPath)
-  const entrySourcePath = resolveEntrySourcePath(
+  const entrySourcePath = await resolveEntrySourcePath(
     resourcesPath,
     observedEntrySourcePath({ execPath, resourcesPath })
   )
@@ -95,10 +104,13 @@ function processTreeRelDir(sources: DaemonHostSources): string {
   return toPosixRelative(sources.appDir, sources.windowsProcessTreeDir)
 }
 
-function missingProcessTreeFiles(packageDir: string): boolean {
-  return WINDOWS_PROCESS_TREE_REQUIRED.some(
-    (relative) => !existsSync(join(packageDir, ...relative.split('/')))
+async function processTreeFilesPresent(packageDir: string): Promise<boolean> {
+  const present = await Promise.all(
+    WINDOWS_PROCESS_TREE_REQUIRED.map((relative) =>
+      pathExists(join(packageDir, ...relative.split('/')))
+    )
   )
+  return present.every(Boolean)
 }
 
 // Keep profile roots separate from legacy pruners; this profile cannot prove another profile's daemon dead.
@@ -137,7 +149,7 @@ export function getRelocatedDaemonHost(): Promise<RelocatedDaemonHost | null> {
 
 // App version alone cannot identify same-version builds; require matching runtime and code inventory.
 async function findPublishedHost(): Promise<RelocatedDaemonHost | null> {
-  const sources = collectDaemonHostSources()
+  const sources = await collectDaemonHostSources()
   if (!sources || !(await hasBuildCandidates())) {
     return null
   }
@@ -198,21 +210,17 @@ async function candidateFilesPresent(
   sources: DaemonHostSources,
   candidate: RelocatedBuildCandidate
 ): Promise<boolean> {
-  if (
-    !existsSync(candidate.execPath) ||
-    !existsSync(candidate.entryPath) ||
-    missingProcessTreeFiles(destPath(candidate.dest, processTreeRelDir(sources)))
-  ) {
-    return false
-  }
   const rustPtyBin = destPath(
     candidate.dest,
     toPosixRelative(sources.appDir, daemonHostRustPtyBinPath(sources))
   )
-  return access(rustPtyBin).then(
-    () => true,
-    () => false
-  )
+  const present = await Promise.all([
+    pathExists(candidate.execPath),
+    pathExists(candidate.entryPath),
+    pathExists(rustPtyBin),
+    processTreeFilesPresent(destPath(candidate.dest, processTreeRelDir(sources)))
+  ])
+  return present.every(Boolean)
 }
 
 async function findRelocatedDaemonHostAsync(
@@ -251,7 +259,7 @@ async function hasBuildCandidates(): Promise<boolean> {
 async function materializeOnce(): Promise<RelocatedDaemonHost | null> {
   // Join (or start) the shared lookup so a hook refresh and this launch hash each tree once.
   const existing = await getRelocatedDaemonHost()
-  const sources = collectDaemonHostSources()
+  const sources = await collectDaemonHostSources()
   if (existing || !sources) {
     return existing
   }
@@ -275,7 +283,7 @@ async function publishRelocatedHost(
   daemonChunkPaths: readonly string[]
 ): Promise<RelocatedDaemonHost | null> {
   // Reject incomplete sources before copying a runtime the mirror check would refuse anyway.
-  if (missingProcessTreeFiles(sources.windowsProcessTreeDir)) {
+  if (!(await processTreeFilesPresent(sources.windowsProcessTreeDir))) {
     return null
   }
   const version = getAppEnvironment().getVersion()

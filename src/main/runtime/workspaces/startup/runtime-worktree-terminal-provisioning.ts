@@ -13,13 +13,14 @@ type TerminalSurfacing = Pick<
   'surfaceOwner' | 'wslUserAct' | 'terminalImageViewerSupported' | 'signal'
 >
 
-export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
+type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
   /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string
   title?: string
   command?: string
+  userWroteCommand?: true
   env?: Record<string, string>
   activate?: boolean
   keepPaneOnStartFailure?: true
@@ -99,7 +100,7 @@ export async function createWorktreeDefaultTabTerminals(
       const command = template.command?.trim()
       const terminal = await host.createTerminal(selector, {
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command } : {}),
+        ...(command && defaultTabs.runCommands ? { command, userWroteCommand: true } : {}),
         ...surfacing
       })
       handles.push(terminal.handle)
@@ -159,7 +160,7 @@ async function startDefaultTabsInLayout(
         tabId: tab.tabId,
         leafId: tab.leafId,
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command } : {}),
+        ...(command && defaultTabs.runCommands ? { command, userWroteCommand: true } : {}),
         ...surfacing
       })
       handles.push(terminal.handle)

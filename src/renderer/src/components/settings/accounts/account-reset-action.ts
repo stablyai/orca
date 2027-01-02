@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { canOfferAccountReset, type AccountCardResetAction } from './account-card-usage'
 import type { AccountsPaneCodexResetAction } from './accounts-pane-types'
 

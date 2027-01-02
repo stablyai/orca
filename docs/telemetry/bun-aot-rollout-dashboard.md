@@ -16,11 +16,11 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 ## Tracked Events
 
-| Event                       | Key Properties                                                                                          | Emitted From                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                      | `src/main/telemetry/client.ts`                    |
-| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`      | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
-| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?` | Desktop helper spawners / startup                 |
+| Event                       | Key Properties                                                                                                          | Emitted From                                      |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `app_opened`                | `bun_aot_runtime_enabled: boolean`                                                                                      | `src/main/telemetry/client.ts`                    |
+| `bun_aot_runtime_lifecycle` | `action`, `platform`, `arch`, `duration_ms?`, `bytes?`, `error_code?`, `daemon_app_version_match?`, `ended_by_restart?` | `src/main/bun-runtime/bun-aot-runtime-manager.ts` |
+| `bun_aot_runtime_health`    | `runtime_mode` (`bun_aot` \| `electron_node`), `child_role`, `ready_ms?`, `rss_mb?`, `fallback_reason?`                 | Desktop helper spawners / startup                 |
 
 ---
 
@@ -40,17 +40,18 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row is:
 
-| `phase`   | Sent                                                                      | Fields                                                             |
-| --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)   |
-| `adopted` | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                        |
-| `exited`  | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                      |
-| `busy`    | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                               |
-| `memory`  | Once per helper and session, after 30 minutes. macOS and Linux only       | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback) |
+| `phase`       | Sent                                                                      | Fields                                                                 |
+| ------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| absent        | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)       |
+| `adopted`     | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                            |
+| `exited`      | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                          |
+| `found_ended` | The last macOS terminal daemon had ended before the app started           | `daemon_job`, `exit_code` or `exit_signal`, `daemon_app_version_match` |
+| `busy`        | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                                   |
+| `memory`      | Once per helper and session, after 30 minutes. macOS and Linux only       | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback)     |
 
 - `busy` is sent once per daemon runtime and session, after five bursts of heavy output (256 KB within 250 ms, at least 10 s apart). `busy_reply_ms` is the median and `busy_reply_max_ms` the slowest time the daemon took to answer an empty request then. Ctrl+C and typing wait about as long.
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
-- Quitting, idle stops and planned restarts are not `exited`. A scanner stopped for missing a request deadline is not either, even if it had to be killed, so the scanner's `exit_free_pct` below misses those. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
+- Quitting, idle stops and planned restarts are not `exited`. A scanner stopped for missing a request deadline is not either, even if it had to be killed, so the scanner's `exit_free_pct` below misses those. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field, except on macOS, see [How a macOS terminal daemon ended](#how-a-macos-terminal-daemon-ended).
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
 - `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` or later switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
 - `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` or later switch, a terminal daemon row reports that switch if it was asked in this app session, and otherwise the older daemon switch, such as `macos-daemon` on macOS below 13.5. A good start reports the last answer that helper's switch gave in this app session, even if this launch did not ask it, such as a sidecar restarted on Node after Bun failed. It is absent when the switch was never asked, such as for people outside the Bun rollout, and on provider relay rows on Linux and Windows. Failed-start and fallback rows never carry it, whatever the switch said. `helper_switch_name` is the switch's key in the policy file, on the same rows, in builds after 1.4.325.
@@ -120,6 +121,75 @@ FROM (
 )
 GROUP BY version, platform, helper, runtime
 ORDER BY version DESC, platform, helper, runtime
+```
+
+### How a macOS terminal daemon ended
+
+launchd starts the daemon on macOS, so the app never sees its exit code. Before the next start takes over the old launchd job, the app keeps what launchd says about it, for Node and Bun alike. `daemon_job` says what it found:
+
+| `daemon_job` | Meaning                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `stopped`    | The job was still there and named this daemon, so `exit_code` or `exit_signal` is this daemon's                 |
+| `missing`    | The job was gone. A logout does that, but so does a crash followed by a logout: never count it as harmless      |
+| `unread`     | Nothing certain: the job was not readable, named another daemon, or the daemon did not run under launchd at all |
+
+- **`exited`** rows are ends the running app saw. `exit_code = 0` means the daemon was asked to stop, which the count of `exited` rows alone does not show.
+- **`found_ended`** rows are ends the app found when it started. A clean exit sends nothing. `stopped` rows follow the same rule on Node and Bun. `missing` and `unread` rows come only from Bun, which leaves a file behind when it ends without being asked. **Never compare those two with Node.**
+- **One row per ended daemon, with one rare exception.** Only the daemon named by the current pid record is reported, and every later daemon replaces that record. An app session never reports the same daemon twice. A repeat needs all of this: the start found the end, launchd then failed to remove the old job, no new daemon started, and the app was started again.
+- `SIGKILL` can be a force quit, macOS ending the daemon under memory pressure, or macOS refusing its signature. Nothing here tells these apart.
+- `exit_code = 1` can be a crash, or a daemon that ended itself because its login session was gone.
+- Ends are missed when the daemon held the second launchd slot after a live handover, when Orca itself ended it, and after a restart of the Mac. The first is missed on Node and shows as `unread` on Bun.
+- A daemon that crashed just before a planned restart or replacement may show as `unread` in its `exited` row, because Orca can't always tell that crash from its own stop.
+
+**Node against Bun, per 1,000 app sessions.** `exited` and `found_ended` rows are never sampled, but a Node daemon the app found running sends its `adopted` row only 1 time in 10. So don't divide by installs or by raw `adopted` counts: this query gives such a session the weight 10. Compare within one version and chip.
+
+```sql
+SELECT version, arch, runtime,
+  round(sum(weight)) AS sessions,
+  sum(seen) AS ends_seen, sum(found_same) AS ends_found, sum(found_other) AS ends_found_other_version,
+  round(1000 * (sum(seen) + sum(found_same)) / nullIf(sum(weight), 0), 2) AS ends_per_1000_sessions
+FROM (
+  SELECT properties.session_id AS session, properties.app_version AS version, properties.arch AS arch,
+    properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    multiIf(starts > 0, 1, adoptions > 0, 1 / ifNull(max(toFloat(properties.sample_rate)), 1), 0) AS weight,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'exited'
+      AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')) AS seen,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended'
+      AND properties.daemon_app_version_match = 'same') AS found_same,
+    countIf(properties.daemon_job = 'stopped' AND properties.phase = 'found_ended'
+      AND ifNull(properties.daemon_app_version_match, 'unknown') != 'same') AS found_other
+  FROM events
+  WHERE event = 'bun_aot_runtime_health'
+    AND properties.platform = 'darwin'
+    AND properties.child_role = 'daemon'
+    AND properties.daemon_kind = 'terminal'
+    AND timestamp >= now() - INTERVAL 7 DAY
+  GROUP BY session, version, arch, runtime
+)
+GROUP BY version, arch, runtime
+ORDER BY version DESC, arch, runtime
+```
+
+- `version` is the app that reports. Only `ends_found` (`daemon_app_version_match = 'same'`) belongs to that version's daemon. `ends_found_other_version` is about a daemon from another or an unknown version, so the rate leaves it out. `exited` rows don't carry that field, so `ends_seen` can include a daemon that an older version started.
+- A session that only found an ended daemon has the weight 0, because that daemon ran in an earlier session, which is counted under its own runtime. So the rate is empty if the window has no session on that runtime, and an end near the start of the window can lack its session.
+
+**How they ended**, in plain counts:
+
+```sql
+SELECT properties.app_version AS version, properties.arch AS arch, properties.runtime_mode AS runtime,
+  properties.phase AS phase,
+  ifNull(toString(properties.exit_signal), concat('code ', toString(properties.exit_code))) AS how,
+  uniq(distinct_id) AS macs, count() AS ends
+FROM events
+WHERE event = 'bun_aot_runtime_health'
+  AND properties.phase IN ('exited', 'found_ended')
+  AND properties.daemon_job = 'stopped'
+  AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')
+  AND timestamp >= now() - INTERVAL 7 DAY
+GROUP BY version, arch, runtime, phase, how
+ORDER BY version DESC, arch, phase, runtime, ends DESC
 ```
 
 **What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero. For `electron_node` both `installs_kept` columns count only the 10% sample.
@@ -251,7 +321,7 @@ Never turn these two on (CI rejects it): every app that reads them has the slow 
 
 The `*-daemon-v2` and `*-daemon-v3` names are retired and must never be used: 1.4.323 reads v2 but has an older, slower daemon, and 1.4.324 reads v3 but starts a crashed daemon on Bun again, so the next crash loses terminals once more. CI rejects any entry with these names, even one at 0.
 
-From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. Quitting, updates, idle stops, restarts from the app, signing out and restarting the computer do not count.
+From v4 on, one crash of a running Bun terminal daemon sends the next ones of that app version to Node, also when the app was closed at the time. `auto_disabled` rows then carry `error_code = 'jit_daemon_crashed'`, or `jit_daemon_hung` when Orca had to end a daemon that no longer answered. On macOS a restart from the app counts as `jit_daemon_hung` too, but only if the daemon was silent at that moment; the row then has `ended_by_restart = true`. Quitting, updates, idle stops, restarts of a daemon that answers, signing out and restarting the computer do not count.
 
 A daemon can outlive an update. The version that started it is then the one that moves to Node, not the version that finds the crash. `daemon_app_version_match` on these two rows says which it was: `different` means the crashed daemon came from another version than the row's `app_version`, so leave those rows out when you judge that version. `unknown` means the daemon did not record its version; it counts against the current one. The event never says which other version it was.
 
@@ -261,6 +331,20 @@ A daemon can outlive an update. The version that started it is then the one that
 - **Later builds read `macos-daemon-v5` on Apple silicon and `macos-daemon-v5-x64` on Intel**, so the chips ramp apart. Earlier apps skip both names.
 - **Before a build with these names ships, both files need a 0% entry for both.** Without one, that build runs the daemon on Node even for people who opted in.
 - `helper_switch_name` on `bun_aot_runtime_health` says which name an install read. Rows without it come from 1.4.325 or earlier.
+- **A Bun start that misses its deadline** (`launchd_deadline`) no longer ends Bun for that app version at once. Builds whose rows carry `failure_counted` use Node until the app restarts and then try Bun again; the second miss in a row ends it, and a good start clears the first. A crash, a hang in use and `launchd_exited-before-ready` still end it at once. Every miss still sends its fallback row, so the limits below count it as before. The row also has:
+
+| Field               | Values                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `failure_counted`   | `no`: its time was gone before bootstrap, so nothing is remembered. `first`: remembered for the next start. `off`: Bun is off for this app version on that Mac |
+| `launch_step`       | How far it got: `before_bootstrap`, `bootstrap` (`launchctl` itself timed out) or `waiting_for_answer`                                                         |
+| `launch_job`        | What launchd last said about the job: `starting` (never ran), `running`, `stopped`, `missing` or `unreadable`                                                  |
+| `launch_time_left`  | How much of the 15 s was left when Bun's part began: `none`, `lt_5s`, `5s_10s`, `gte_10s`. Looking for a running daemon and replacing it uses the same 15 s    |
+| `previous_job_wait` | Time to release the previous launchd job: `lt_1s`, `1s_3s`, `gte_3s`                                                                                           |
+| `launch_slept`      | The Mac woke from sleep during Bun's part. Sleep counts towards both the deadline and `failure_ms`                                                             |
+
+`failure_ms` covers Bun's part up to the switch to Node, including stopping its job and the wait for Node's copy, so it can exceed 15 s without sleep. `after_slow_start = true` on a good start says the one before it was given up on without an answer: that Mac was slow, Bun was not broken.
+
+- **A failed download is a `bun_aot_runtime_lifecycle` row** with `action = 'download_failed'` and `component = 'daemon_jit'`. `signature_invalid` and `self_check_failed` block the version on that Mac. `signature_timeout` and `self_check_timeout` keep the download and check it again at the next app start; the third one ends in `_gave_up` and blocks the version. Apps without these four values send the first two for a timeout as well.
 
 ### Fast terminal daemon on Linux
 

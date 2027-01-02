@@ -8,7 +8,11 @@ import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/proje
 import { requestStartPageProjectShortcut } from '@/lib/workspace/creation/start-page-project-shortcut'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
-import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { isUnsavedDraftDialogOpen } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  isModalBackdropShown,
+  isModalShownAboveDefaultLayer
+} from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
@@ -113,6 +117,9 @@ export function openNewWorkspaceFromShortcut(
   startInChat = false
 ): void {
   if (state.activeModal === 'new-workspace-composer') {
+    return
+  }
+  if (isModalShownAboveDefaultLayer() || isUnsavedDraftDialogOpen()) {
     return
   }
   const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined

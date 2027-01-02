@@ -8,9 +8,9 @@ import type { Unicode11Addon } from '@xterm/addon-unicode11'
 import type { WebLinksAddon } from '@xterm/addon-web-links'
 import type { WebglAddon } from '@xterm/addon-webgl'
 import type { SerializeAddon } from '@xterm/addon-serialize'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ScrollState } from './terminal-scroll/pane-scroll-snapshot'
 import type { TerminalWebglAutoDecision } from './terminal-rendering/terminal-webgl-auto-policy'
 
@@ -135,7 +135,11 @@ export type ManagedPane = {
   terminal: Terminal
   container: HTMLElement
   linkTooltip: PaneLinkTooltip
-  fitAddon: FitAddon
+  fitAddon: FitAddon & {
+    recordFit?: (source?: 'geometry-report') => void
+    adoptPrewarmGrid?: (pane: ManagedPane, cols: number, rows: number) => void
+    proposeColsNarrowedBy?: (lostWidth: number) => number | undefined
+  }
   searchAddon: SearchAddon
   getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
@@ -184,8 +188,8 @@ export type ManagedPaneInternal = {
   fitResizeObserver: ResizeObserver | null
   // Last successful fit’s host pixels distinguish real hidden-time resizes from cell-metric wobble.
   lastFitClientSize?: { width: number; height: number }
-  // Whether the PTY's grid came from WebGL's floored cells; predicted until the first visible fit.
-  lastFitUsedWebgl: boolean
+  // A hidden pane predicts its renderer only until the first measurable fit.
+  lastFitUsedWebgl?: boolean
   // Stored so disposePane() can cancel the first post-open fit if a pane closes before paint.
   pendingInitialFitRafId?: number | null
   pendingWebglRefreshRafId?: number | null

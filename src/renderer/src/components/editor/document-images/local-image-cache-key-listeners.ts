@@ -1,4 +1,30 @@
-const keyListeners = new Map<string, { listeners: Set<() => void>; retryRevision: number }>()
+import {
+  readRuntimeHostContact,
+  runtimeHostContactRegainedSince,
+  type RuntimeHostContact
+} from '@/runtime/hosts/connections/runtime-host-contact-regained'
+
+type KeyEntry = {
+  listeners: Set<() => void>
+  retryRevision: number
+  readContact?: RuntimeHostContact
+}
+
+const keyListeners = new Map<string, KeyEntry>()
+
+export function noteLocalImageReadContact(key: string): void {
+  const entry = keyListeners.get(key)
+  const [environmentId] = key.split('\0', 1)
+  if (entry && environmentId !== 'client') {
+    entry.readContact = readRuntimeHostContact(environmentId)
+  }
+}
+
+/** Whether a shown image's last read began on the host's current connection. */
+export function wasLocalImageReadOnThisContact(key: string): boolean {
+  const contact = keyListeners.get(key)?.readContact
+  return contact !== undefined && !runtimeHostContactRegainedSince(contact, key.split('\0', 1)[0])
+}
 
 export function getLocalImageRetryRevision(key: string): number {
   return keyListeners.get(key)?.retryRevision ?? 0

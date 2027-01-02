@@ -1,6 +1,6 @@
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 
-export type BrowserPasswordCsvRow = {
+type BrowserPasswordCsvRow = {
   url: string
   username: string
   password: string
@@ -8,13 +8,13 @@ export type BrowserPasswordCsvRow = {
   name: string
 }
 
-export type BrowserPasswordCsvParseError =
+type BrowserPasswordCsvParseError =
   | 'too-large'
   | 'too-many-rows'
   | 'missing-columns'
   | 'malformed-csv'
 
-export type BrowserPasswordCsvParseResult = {
+type BrowserPasswordCsvParseResult = {
   rows: BrowserPasswordCsvRow[]
   /**
    * Rows over a field-length limit or with text after a closing quote.
@@ -25,7 +25,7 @@ export type BrowserPasswordCsvParseResult = {
 }
 
 export const BROWSER_PASSWORD_CSV_MAX_BYTES = 1024 * 1024
-export const BROWSER_PASSWORD_CSV_MAX_ROWS = 3000
+const BROWSER_PASSWORD_CSV_MAX_ROWS = 3000
 const MAX_URL_LENGTH = 2048
 const MAX_FIELD_LENGTH = 1000
 

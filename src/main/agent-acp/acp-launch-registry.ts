@@ -62,6 +62,7 @@ import { CODEBUDDY_LAUNCH_SPEC } from '../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { customAcpLaunchSpecFor } from '../acp/launch/custom-acp-launch-registry'
 import {
   OPENCODE_MINIMUM_VERSIONS,
   OPENCODE2_MINIMUM_VERSIONS
@@ -246,8 +247,12 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
-  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
+  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? customAcpLaunchSpecFor(agent)
 }
+
+/** Whether its chats' commands all run in one process, with one environment. */
+export const sharesToolProcess = (agent: string): boolean =>
+  acpLaunchSpecFor(agent)?.sharedToolProcess !== undefined
 
 /** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
 export function acpAutoVersionFallbackAllowed(

@@ -10,13 +10,13 @@ const TRUNCATION_NOTE = '\n\n…'
 
 type OmpPlanReviewOption = { id: string; label: string }
 
-export type OmpPlanReviewPrompt = {
+type OmpPlanReviewPrompt = {
   reviewId: string
   plan: string
   options: { label: string; send: string }[]
 }
 
-export function buildOmpPlanReviewAnswer(reviewId: string, choice: string): string {
+function buildOmpPlanReviewAnswer(reviewId: string, choice: string): string {
   return `${OMP_PLAN_REVIEW_ANSWER_PREFIX}${reviewId};${choice}\x07`
 }
 

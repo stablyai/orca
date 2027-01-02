@@ -1,5 +1,5 @@
 /** Forward warnings over IPC because the sidecar's piped stdout/stderr are unread. */
-export type ComputerSidecarDiagnostic = {
+type ComputerSidecarDiagnostic = {
   kind: 'computer-sidecar-diagnostic'
   message: string
 }

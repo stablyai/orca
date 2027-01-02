@@ -16,6 +16,8 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   /** A connected PTY on this host backs the row. */
   hasLivePty?: true
   worktreeId?: string
+  /** The status it was read from. */
+  status: AgentStatusIpcPayload
   connectionId: string | null
   state: ParsedAgentStatusPayload['state']
   workingMode?: ParsedAgentStatusPayload['workingMode']
@@ -32,7 +34,7 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   interrupted: boolean
   mainAgent?: AgentMainAgentStatus
   stateStartedAt: number
-  /** A session-boundary idle's turn time (`agentAttentionTurnAt`); absent when it is `stateStartedAt`. */
+  /** The turn unread is judged by (`agentAttentionTurnAt`) for a session-boundary idle or a quiet answer; absent when it is `stateStartedAt`. */
   attentionTurnAt?: number
   restoredUnconfirmed?: true
   /** True when backed by a sleeping pane (live paneSleep hook row or saved worktree-sleep record). */

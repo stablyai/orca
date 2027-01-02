@@ -7,9 +7,9 @@ import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { buildAgentPickedPayload } from './agent-picked-payload'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
 import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
@@ -64,6 +64,7 @@ export function useOnboardingFlow(
     [skipIntegrations, skipWindowsTerminal]
   )
   const remappedLastCompletedStep = remapOpenOnboardingLastCompletedStep(onboarding)
+  const agentStepCompleted = remappedLastCompletedStep >= 1
   const initialStep = resolveStepIndex(
     stepIndexAfterCompletedStep(remappedLastCompletedStep),
     skipOptions,
@@ -146,7 +147,7 @@ export function useOnboardingFlow(
     useOnboardingAgentSurface({
       settings,
       // Step 1 saves the surface, so only a flow that finished it has a choice to reflect.
-      surfaceChosen: remappedLastCompletedStep >= 1,
+      surfaceChosen: agentStepCompleted,
       selectedAgent,
       agentInteractedRef,
       setSelectedAgent
@@ -230,31 +231,34 @@ export function useOnboardingFlow(
     waitingForSettings
   })
 
-  // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.
+  // On resume, wait for settings because both a confirmed blank and an unchosen agent appear as null.
+  const waitingForAgentSettings = agentStepCompleted && settings === null
+  const confirmedBlank = agentStepCompleted && settings?.defaultTuiAgent === 'blank'
   const didAutoSelectRef = useRef(false)
   useEffect(() => {
-    if (didAutoSelectRef.current) {
+    if (didAutoSelectRef.current || waitingForAgentSettings) {
       return
     }
     didAutoSelectRef.current = true
     // Refresh PATH on mount; pre-hydration session-cache entries can falsely report no agents.
     // First-run setup is a user act: it may start the default WSL distro to find its agents.
     void refreshDetectedAgents(undefined, { wakeWslDistro: true }).then((ids) => {
-      if (selectedAgentRef.current !== null) {
+      if (confirmedBlank || selectedAgentRef.current !== null) {
         return
       }
       const preferred = getAgentCatalog().find((agent) => ids.includes(agent.id))?.id ?? null
       setSelectedAgent(preferred)
     })
-  }, [refreshDetectedAgents])
+  }, [confirmedBlank, refreshDetectedAgents, waitingForAgentSettings])
 
-  const closeWith = useCloseWith({
+  const { closeWith, closedRef } = useCloseWith({
     onOnboardingChange,
     startTimeRef,
     setError
   })
 
   const persistCurrentStep = usePersistCurrentStep({
+    closedRef,
     currentStepId: currentStep.id,
     agentSurface,
     selectedAgent,
@@ -290,6 +294,8 @@ export function useOnboardingFlow(
     setStepIndex,
     selectedAgent,
     agentSurface,
+    yoloPermissions,
+    yoloPermissionsChosen,
     themeLookBaseline,
     setTheme,
     updateSettings: updateSettingsOrThrow,

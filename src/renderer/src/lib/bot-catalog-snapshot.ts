@@ -83,6 +83,7 @@ export function publishBots(
   answer?: {
     threadReplies: boolean
     webhooks: boolean | undefined
+    teamsEvents?: boolean
     waits?: BotListWaits
     pairedServerAskBotIds?: readonly string[]
     needsYou?: Readonly<Record<string, number>>
@@ -104,10 +105,12 @@ export function publishBots(
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
+    entry.confirmed = entry.bots
     entry.listed = 'read'
     entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
+    entry.teamsEvents = answer.teamsEvents
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
     entry.pairedServerAskBotIds = reuseEqualJson(
       entry.pairedServerAskBotIds,
@@ -149,6 +152,47 @@ export function publishBots(
   reflatten()
   publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.notify()
+}
+
+/** Keeps a bot its host just made, until a list read has it. */
+export function confirmNewBot(hostId: ExecutionHostId, bot: Bot): void {
+  const entry = entryOf(hostId)
+  if (entry && !entry.confirmed.some(({ id }) => id === bot.id)) {
+    entry.confirmed = [...entry.confirmed, bot]
+  }
+}
+
+/** Keeps what a call just changed on the host. Only its own `fields`: answers can land out of order. */
+export function confirmBotFields(
+  { hostId, id }: BotRef,
+  answer: Bot,
+  fields: readonly (keyof Bot)[]
+): void {
+  const entry = entryOf(hostId)
+  if (entry) {
+    entry.confirmed = withBotFields(entry.confirmed, id, answer, fields)
+  }
+}
+
+/** Shows `fields` of the bot as its host last confirmed them. */
+export function showConfirmedBotFields(
+  { hostId, id }: BotRef,
+  fields: readonly (keyof Bot)[]
+): void {
+  const confirmed = entryOf(hostId)?.confirmed.find((bot) => bot.id === id)
+  if (confirmed) {
+    publishBots(withBotFields(readHostBots(hostId), id, confirmed, fields), undefined, hostId)
+  }
+}
+
+function withBotFields(
+  bots: readonly Bot[],
+  id: string,
+  from: Bot,
+  fields: readonly (keyof Bot)[]
+): readonly Bot[] {
+  const taken = Object.fromEntries(fields.map((field) => [field, from[field]]))
+  return bots.map((bot) => (bot.id === id ? { ...bot, ...taken } : bot))
 }
 
 let workSaves: ReadonlySet<string> = new Set()
@@ -308,6 +352,11 @@ export function readHasBot(): boolean | null {
   return pending ? null : false
 }
 
+/** Whether any bot is listed, or one still may be: a connected host's first read hasn't ended. */
+export function readBotsListedOrPending(): boolean {
+  return flattened.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
+}
+
 /**
  * Whether every listed host has answered this session with no bot. A host shown from its kept last
  * read, still pending (offline included) or whose read failed may have bots, so it isn't known.
@@ -359,6 +408,10 @@ export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> 
 
 export function readBotWebhooks(hostId: ExecutionHostId): boolean | undefined {
   return entryOf(hostId)?.webhooks
+}
+
+export function readBotTeamsEvents(hostId: ExecutionHostId): boolean | undefined {
+  return entryOf(hostId)?.teamsEvents
 }
 
 /** The bot's waits still waiting, soonest deadline first. */

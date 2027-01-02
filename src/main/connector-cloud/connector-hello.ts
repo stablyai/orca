@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // What a hello says about this machine, always within the cloud's request cap.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -13,7 +13,8 @@ import {
   type ConnectorBot,
   type ConnectorCloudFeature,
   type ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import {
   CONNECTOR_WAKE_FEATURE,
   ConnectorHelloWakeOfferSchema
@@ -21,13 +22,18 @@ import {
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_CLOUD_TEAMS_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE,
   CONNECTOR_DISCORD_READ_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
   CONNECTOR_SHARE_PHONES_FEATURE,
-  CONNECTOR_SHARES_HELD_FEATURE
-} from '../../shared/connector-cloud-features'
+  CONNECTOR_SHARES_HELD_FEATURE,
+  CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE,
+  CONNECTOR_FILES_OFFERED_FEATURE,
+  CONNECTOR_TEAMS_READ_FEATURE,
+  listsTeams
+} from '#shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
@@ -45,7 +51,8 @@ import { jsonBytes } from './connector-snapshot'
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
 // (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
-// deliveries, listed only while enabled and this machine handles itemAnswer.
+// deliveries, listed only where this machine handles itemAnswer.
+// bots.ownName: a bot without a connected account can work on GitHub and Linear under its own name.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -67,7 +74,8 @@ const FEATURES = [
   CONNECTOR_SHARES_HELD_FEATURE,
   ITEM_LINKS_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
-  CONNECTOR_DISCORD_READ_FEATURE
+  CONNECTOR_DISCORD_READ_FEATURE,
+  CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations. Teams joins
@@ -75,7 +83,7 @@ const PROMPT_KINDS = ['approval', 'question']
 const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
-export const ConnectorHelloAnswer = lazyZodSchema(() =>
+const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
     wake: ConnectorHelloWakeOfferSchema,
     // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
@@ -83,7 +91,7 @@ export const ConnectorHelloAnswer = lazyZodSchema(() =>
   })
 )
 
-export type ConnectorHelloSaid = {
+type ConnectorHelloSaid = {
   /** Null: left out, so the cloud keeps the bots it has until its answer says whether it takes pages. */
   bots: ConnectorBot[] | null
   /** Sent in pages before the hello, which names them. */
@@ -93,12 +101,14 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
-  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  /** Whether this machine advertises `item.ask.card` (itemAnswer wired). */
   itemAskCard: boolean
   /** Whether this machine advertises `shares.phones`. */
   sharePhones: boolean
   /** The cloud lists Teams; before its first answer, a bot here is in a Teams company. */
   teams?: true
+  /** The cloud lists Teams, by its own answer alone. */
+  teamsRead?: true
 }
 
 /**
@@ -112,20 +122,23 @@ export function connectorHelloSaid(
   cloudFeatures: ReadonlySet<string> | null
 ): ConnectorHelloSaid {
   const bots = machine.bots()
-  const triggers = machine.triggers()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
-  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
+  const itemAskCard = machine.itemAnswer !== undefined
   const sharePhones = machine.takesSharePhones?.() === true
   const teams =
     cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??
     bots.some((bot) => bot.sharedAppWorkspaces?.some(({ source }) => source === 'teams'))
+  // Before the first answer they go with the bots, so a restart never tells the cloud that they are gone.
+  const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
+  const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
   const same = {
     triggers,
     hostKey,
     itemAskCard,
     sharePhones,
-    ...(teams ? { teams: true as const } : {})
+    ...(teams ? { teams: true as const } : {}),
+    ...(listsTeams(cloudFeatures) ? { teamsRead: true as const } : {})
   }
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
@@ -226,8 +239,11 @@ export function connectorHello(
     features: [
       ...FEATURES,
       ...(machine.prEvent ? ['prEvents'] : []),
+      ...(said.teamsRead && machine.fileWanted ? [CONNECTOR_FILES_OFFERED_FEATURE] : []),
       ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
-      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : [])
+      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : []),
+      ...(said.teamsRead ? [CONNECTOR_TEAMS_READ_FEATURE] : []),
+      ...(said.teams ? [CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE] : [])
     ],
     sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})

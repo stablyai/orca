@@ -3,8 +3,8 @@ import type {
   ActiveRightSidebarTab,
   ActivityBarPosition,
   RightSidebarExplorerView
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+} from '#shared/ui-chrome/ui-chrome-types'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 

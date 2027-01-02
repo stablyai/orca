@@ -13,7 +13,10 @@ import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
 import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
-import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
+import {
+  clearCombinedDiffViewMemory,
+  type CombinedDiffViewSuccession
+} from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
 import { useCombinedDiffViewPersist } from './use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
@@ -54,27 +57,54 @@ const reviewFile = makeOpenFile({
   uncommittedEntriesSnapshot: [edited, other]
 })
 
+const changesFile = {
+  ...reviewFile,
+  combinedAreaFilter: 'unstaged',
+  sourceControlOwnerHostId: 'local' as const
+}
+const created: GitStatusEntry = {
+  path: 'new.ts',
+  status: 'untracked',
+  area: 'untracked',
+  added: 1,
+  removed: 0
+}
+
 function publishStatus(entries: GitStatusEntry[]): void {
   useAppStore
     .getState()
-    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' })
+    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' }, 'local')
 }
 
-async function openReview(file = reviewFile) {
+async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
+  const succession: CombinedDiffViewSuccession = {
+    contentKey: 'uncommitted',
+    scopeId: file.id,
+    isScopeOpen: () => false
+  }
   const view = renderHook(() => {
     const [sections, setSections] = useState<DiffSection[]>([])
     const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
     const [generation, setGeneration] = useState(0)
     const gitStatusEntries = useAppStore((state) => state.gitStatusByWorktree[file.worktreeId])
-    const [viewSeed] = useState(() => readCombinedDiffViewSeed(file.id, file.worktreeId))
+    const [viewSeed] = useState(() =>
+      readCombinedDiffViewSeed(
+        file.id,
+        file.worktreeId,
+        succession,
+        file.uncommittedEntriesSnapshot
+      )
+    )
     const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
     const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
     const registry = useCombinedDiffSectionLoadRegistry(sections)
+    const [shownSnapshot, setShownSnapshot] = useState(file.uncommittedEntriesSnapshot)
     const entrySet = useCombinedDiffEntrySet({
       file,
       gitStatusEntries,
       liveBranchEntries: [],
       sectionsRef: registry.sectionsRef,
+      shownSnapshot,
       viewSeed,
       viewSeedConsumed
     })
@@ -86,11 +116,13 @@ async function openReview(file = reviewFile) {
       setGeneration,
       setSectionHeights,
       setSections,
+      succession,
       viewSeed,
+      onSnapshotShown: setShownSnapshot,
       onViewSeedConsumed: markViewSeedConsumed,
       viewStateKey: file.id
     })
-    useCombinedDiffSectionLoader({
+    const { loadSection } = useCombinedDiffSectionLoader({
       entrySet,
       file,
       isVisible: true,
@@ -100,8 +132,8 @@ async function openReview(file = reviewFile) {
       setSectionHeights,
       setSections
     })
-    // No virtualizer here: every row counts as on screen, so reloads are not deferred to mount.
-    registry.renderedIndicesRef.current = new Set(sections.keys())
+    // No virtualizer here: by default only the files the tab was opened with are on screen.
+    registry.renderedIndicesRef.current = new Set(renderedIndices)
     const { baselineReloads } = useCombinedDiffSectionRowKeys({ generation, sections })
     useCombinedDiffStaleBaselineRefresh({ baselineReloads, registry })
     const { requestSectionReload } = useCombinedDiffSectionRetry({
@@ -114,6 +146,7 @@ async function openReview(file = reviewFile) {
       combinedGitStatusSignature: '',
       entryCount: entrySet.entries.length,
       entrySignature: entrySet.entrySignature,
+      listSnapshot: file.uncommittedEntriesSnapshot,
       loadedIndicesRef: registry.loadedIndicesRef,
       memoryLeaseRef,
       scrollContainerRef: { current: null },
@@ -121,10 +154,10 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, requestSectionReload }
+    return { generation, sections, setSections, loadSection, requestSectionReload }
   })
   await waitFor(() =>
-    expect(view.result.current.sections).toMatchObject([
+    expect(view.result.current.sections.slice(0, 2)).toMatchObject([
       { path: edited.path, loading: false },
       { path: other.path, modifiedContent: 'on disk\n' }
     ])
@@ -132,13 +165,27 @@ async function openReview(file = reviewFile) {
   return view
 }
 
+type ReviewResult = Awaited<ReturnType<typeof openReview>>['result']
+
 /** What typing in a section's editor records. */
-function typeInEditedSection({ current }: Awaited<ReturnType<typeof openReview>>['result']): void {
+function typeInEditedSection({ current }: ReviewResult): void {
   act(() =>
     current.setSections((sections) =>
       sections.map((section) =>
         section.path === edited.path
           ? { ...section, modifiedContent: 'typed, not saved\n', dirty: true }
+          : section
+      )
+    )
+  )
+}
+
+function undoEditedSection({ current }: ReviewResult): void {
+  act(() =>
+    current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path
+          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
           : section
       )
     )
@@ -161,6 +208,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -186,15 +234,7 @@ async function stageThenUndoEdit(diff: () => Promise<unknown>) {
   act(() => view.result.current.requestSectionReload(0))
   const gitDiff = vi.fn(diff)
   vi.stubGlobal('api', { git: { diff: gitDiff } })
-  act(() =>
-    view.result.current.setSections((sections) =>
-      sections.map((section) =>
-        section.path === edited.path
-          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
-          : section
-      )
-    )
-  )
+  undoEditedSection(view.result)
   return { ...view, gitDiff }
 }
 
@@ -287,4 +327,158 @@ it('keeps unsaved edits when another file changes on disk before the tab is left
     draft,
     { path: other.path, modifiedContent: 'on disk\n', dirty: false }
   ])
+})
+
+it('keeps the review of a file committed after its tab was reopened and before it was read', async () => {
+  const closed = await openReview()
+  const setOtherCollapsed = ({ result }: typeof closed, collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === other.path ? { ...section, collapsed } : section
+        )
+      )
+    )
+  setOtherCollapsed(closed, true)
+  closed.unmount()
+
+  const reopened = await openReview({ ...reviewFile, id: 'all-changes-reopened' })
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([edited]))
+  setOtherCollapsed(reopened, false)
+  await act(async () => reopened.result.current.loadSection(1))
+
+  expect(reopened.result.current.sections[1]).toMatchObject({
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
+})
+
+// Data loss: a committed file has no diff left to read, so a rebuilt list would empty its review.
+it('keeps a committed review while a new file is created, staged and committed', async () => {
+  const { result, unmount } = await openReview(changesFile)
+  const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  const [editedSection, otherSection] = result.current.sections
+  const { generation } = result.current
+
+  await act(async () => publishStatus([other, created]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  await act(async () => publishStatus([other, { ...created, status: 'added', area: 'staged' }]))
+  await waitFor(() =>
+    expect(result.current.sections[2]).toMatchObject({ area: 'staged', loading: false })
+  )
+  await act(async () => publishStatus([other]))
+
+  expect(result.current.sections).toHaveLength(3)
+  expect(result.current.sections[0]).toBe(editedSection)
+  expect(result.current.sections[1]).toBe(otherSection)
+  expect(result.current.generation).toBe(generation)
+  expect(gitDiff).toHaveBeenCalledTimes(2)
+
+  // The new file is written again below the screen, then the tab is left and shown again.
+  act(() => result.current.requestSectionReload(2))
+  unmount()
+  const reopened = await openReview(changesFile)
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(3))
+  expect(reopened.result.current.sections[0]).toMatchObject({
+    path: edited.path,
+    originalContent: 'base\n'
+  })
+})
+
+// Data loss: rereading the committed file once its draft is undone would empty its review.
+it('keeps a committed review when a file is created while the review has a draft', async () => {
+  const { result } = await openReview(changesFile)
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([other]))
+  typeInEditedSection(result)
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  undoEditedSection(result)
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, loading: false }
+  ])
+})
+
+// Data loss: listing the drafted row twice would rebuild the list and empty the committed review.
+it('keeps a committed review when a listed file with a draft moves to another area', async () => {
+  const { result } = await openReview(changesFile)
+  const added: GitStatusEntry = { ...created, status: 'added', area: 'unstaged' }
+  await act(async () => publishStatus([other, added]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === created.path
+          ? { ...section, modifiedContent: 'draft\n', dirty: true }
+          : section
+      )
+    )
+  )
+  vi.useFakeTimers()
+  await act(async () => publishStatus([other, created]))
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+
+  expect(result.current.sections).toMatchObject([
+    { path: edited.path, originalContent: 'base\n' },
+    { path: other.path },
+    { path: created.path, modifiedContent: 'draft\n', dirty: true }
+  ])
+})
+
+// Data loss: a reload left over from the status change would read the committed file as an empty diff.
+it('keeps the review of a collapsed file whose status changed before it was committed', async () => {
+  const stagedFiles: GitStatusEntry[] = [
+    { ...edited, area: 'staged' },
+    { ...other, area: 'staged' }
+  ]
+  const copied: GitStatusEntry = {
+    path: 'copy.ts',
+    oldPath: 'removed.ts',
+    status: 'renamed',
+    area: 'staged'
+  }
+  publishStatus(stagedFiles)
+  const { result } = await openReview(
+    { ...changesFile, combinedAreaFilter: 'staged', uncommittedEntriesSnapshot: stagedFiles },
+    [0, 1, 2]
+  )
+  await act(async () => publishStatus([...stagedFiles, copied]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  const setCopyCollapsed = (collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === copied.path ? { ...section, collapsed } : section
+        )
+      )
+    )
+  setCopyCollapsed(true)
+  await act(async () =>
+    publishStatus([...stagedFiles, { ...copied, status: 'added', oldPath: undefined }])
+  )
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus(stagedFiles))
+  setCopyCollapsed(false)
+  await act(async () => result.current.loadSection(2))
+
+  expect(result.current.sections[2]).toMatchObject({
+    status: 'added',
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
 })

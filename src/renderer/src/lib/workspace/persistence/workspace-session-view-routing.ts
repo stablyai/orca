@@ -3,31 +3,31 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import {
   isTeammateViewHostId,
   isTeammateViewOwner,
   teammateViewHostId
-} from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+} from '#shared/workspace/identity/teammate-view-owner-name'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   agentHomeHostId,
   agentHomeOwnerHostId,
   type AgentHomeRow
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { SESSION_FOCUS_FIELDS } from '../../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { SESSION_FOCUS_FIELDS } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   collectTeammateViewTabIds,
   isTeammateViewVisitKey,
   stripTeammateViewSessionTabs
-} from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+} from '#shared/workspace-session/strip-teammate-view-session-entries'
 import type { TeammateViewReturnTarget } from '@/store/slices/teammate-view/teammate-view-slice'
 import type { HostIdByWorktreeId, HostSessionSlices } from './workspace-session-host-split'
 

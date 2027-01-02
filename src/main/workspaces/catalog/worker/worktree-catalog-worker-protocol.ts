@@ -1,16 +1,16 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo, WorktreeOwnership } from '../../../../shared/worktree/types'
-import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo, WorktreeOwnership } from '#shared/worktree/types'
+import { hasStrongOrcaMetadata } from '#shared/worktree/visibility/ownership'
 import { folderUpgradeBridgeOffline } from '../folder-upgrade-worktree-path'
-import type { WorktreeVisibilitySourceMatch } from '../../../../shared/worktree/visibility/visibility-sources'
+import type { WorktreeVisibilitySourceMatch } from '#shared/worktree/visibility/visibility-sources'
 
 export const META_FLAG_EXISTS = 1
 export const META_FLAG_STRONG_ORCA = 2
 export const MAX_CACHED_IMPORTED_PATH_REPOS = 512
 
-export function toDetectedListingRepoSnapshot(r: Repo) {
+export function toDetectedListingRepoSnapshot(r: Repo, selectedCheckoutCanonicalPath?: string) {
   return {
     id: r.id,
     path: r.path,
@@ -28,16 +28,17 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences,
     forgottenWorktreePaths: r.forgottenWorktreePaths,
     // Decided in main: the worker has no offline state of its own.
-    wslBridgeOffline: folderUpgradeBridgeOffline(r)
+    wslBridgeOffline: folderUpgradeBridgeOffline(r),
+    ...(selectedCheckoutCanonicalPath ? { selectedCheckoutCanonicalPath } : {})
   }
 }
 
-export type DetectedListingRepoSnapshot = Partial<
-  ReturnType<typeof toDetectedListingRepoSnapshot>
-> &
-  Pick<Repo, 'id' | 'path' | 'displayName' | 'addedAt'>
+type DetectedListingRepoSnapshot = Partial<ReturnType<typeof toDetectedListingRepoSnapshot>> &
+  Pick<Repo, 'id' | 'path' | 'displayName' | 'addedAt'> & {
+    selectedCheckoutCanonicalPath?: string
+  }
 
-export type DetectedListingSettingsSnapshot = Pick<
+type DetectedListingSettingsSnapshot = Pick<
   GlobalSettings,
   'worktreeVisibilityDefaults' | 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'
 >

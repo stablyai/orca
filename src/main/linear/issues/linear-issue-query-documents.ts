@@ -1,4 +1,5 @@
 import type { LinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
+import { COMMENT_AUTHOR_FIELDS, type RawCommentActors } from './linear-comment-author'
 import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
@@ -7,6 +8,8 @@ export type LinearIssueListOptions = {
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean
+  /** Return an error for each workspace whose saved login cannot be read ("all" only). */
+  reportUnreadableWorkspaces?: boolean
   signal?: AbortSignal
 }
 
@@ -27,6 +30,7 @@ export type LinearIssueNode = {
     name?: string | null
     type?: string | null
     color?: string | null
+    position?: number | null
   } | null
   team?: {
     id?: string | null
@@ -88,6 +92,7 @@ const LINEAR_ISSUE_SUMMARY_FIELDS = `
     name
     type
     color
+    position
   }
   team {
     id
@@ -264,10 +269,7 @@ export const ISSUE_COMMENTS_QUERY = `
           id
           body
           createdAt
-          user {
-            displayName
-            avatarUrl
-          }
+          ${COMMENT_AUTHOR_FIELDS}
         }
         pageInfo { hasNextPage endCursor }
       }
@@ -306,12 +308,11 @@ export type LinearIssueCommentsResponse = {
   issue?: {
     comments?: {
       nodes?:
-        | {
+        | (RawCommentActors & {
             id: string
             body?: string | null
             createdAt?: string | null
-            user?: { displayName?: string | null; avatarUrl?: string | null } | null
-          }[]
+          })[]
         | null
       pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null
     } | null

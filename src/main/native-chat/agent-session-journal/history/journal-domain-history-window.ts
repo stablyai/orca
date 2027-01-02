@@ -1,7 +1,7 @@
 import {
   AGENT_SESSION_HYDRATE_MAX_OWN_ROWS,
   AGENT_SESSION_HYDRATE_TARGET_TURNS
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from '../durable-rows/journal-row-schema'
@@ -13,7 +13,7 @@ import {
 } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { BOUNDED_FRAME_ROW_BYTES } from '../../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../agent-session-wire/publication/history/agent-session-item-wire-form'
-import { isStructuredAgentSessionStopNote } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
+import { isStructuredAgentSessionStopNote } from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 import {
   possibleShortenedDshSql,
   readJournalDomainClientForms
@@ -27,6 +27,7 @@ export type JournalDomainHistoryHeader = {
   ordinal: number
   own: boolean
   turnMarker?: boolean
+  turnItemId?: string | null
   subagentGroupKey: string | null
   /** Stored size without body reads; retained sources still need exact reader-form admission. */
   bytes: number | null
@@ -38,7 +39,7 @@ export type JournalDomainHistoryHeader = {
   boundedExact?: boolean
 }
 
-export type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
+type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
 
 export const HYDRATE_HISTORY_TURN_TARGET: JournalDomainHistoryTurnTarget = {
   minTurnMarkers: AGENT_SESSION_HYDRATE_TARGET_TURNS,
@@ -71,7 +72,7 @@ export function selectJournalDomainHistoryWindow(
     (source) => source.sequence >= from && source.sequence < end
   )
   const headers = [
-    ...selectJournalDomainHistoryHeaders(
+    ...selectJournalDomainHistoryHeaders({
       db,
       where,
       prefix,
@@ -79,8 +80,8 @@ export function selectJournalDomainHistoryWindow(
       end,
       limit,
       maxOwnRows,
-      inRangeSources.length === 0 ? turnTarget : undefined
-    ),
+      hydrateTarget: inRangeSources.length === 0 ? turnTarget : undefined
+    }),
     ...inRangeSources
   ].sort(
     (a, b) => b.sequence - a.sequence || b.sequenceIndex - a.sequenceIndex || b.ordinal - a.ordinal
@@ -104,19 +105,30 @@ function windowTargetReached(
     : own >= limit
 }
 
+type HistoryHeadersQuery = {
+  db: Database.Database
+  where: string
+  prefix: readonly [string, string]
+  from: number
+  end: number
+  limit: number
+  maxOwnRows: number
+  hydrateTarget?: JournalDomainHistoryTurnTarget
+}
+
 /** Newest-first keyset over every scoped row: the existing 2×limit reach also caps sparse-root chats.
  *  An epoch+sequence cursor cannot split a sequence, so the boundary sequence is completed whole. */
-function selectJournalDomainHistoryHeaders(
-  db: Database.Database,
-  where: string,
-  prefix: readonly [string, string],
-  from: number,
-  end: number,
-  limit: number,
-  maxOwnRows: number,
-  hydrateTarget?: JournalDomainHistoryTurnTarget
-): JournalDomainHistoryHeader[] {
-  const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key, turn_marker,
+function selectJournalDomainHistoryHeaders({
+  db,
+  where,
+  prefix,
+  from,
+  end,
+  limit,
+  maxOwnRows,
+  hydrateTarget
+}: HistoryHeadersQuery): JournalDomainHistoryHeader[] {
+  const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key, turn_marker, turn_item_id,
     CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
     ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
@@ -134,6 +146,9 @@ function selectJournalDomainHistoryHeaders(
     let groupSeq: number | undefined
     let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
     let hasSubagentGroup = false
+    const seenItemIds = new Set<string>()
+    let groupTurnIds: string[] = []
+    let missingTurnIds: Set<string> | undefined
     // Like main's 2×limit candidates: a window holding a subagent group reads on to twice its rows.
     let stopAt: number | undefined
     for (const row of query.iterate(...prefix, from, end, cap)) {
@@ -141,25 +156,45 @@ function selectJournalDomainHistoryHeaders(
       if (groupSeq !== undefined && sequence !== groupSeq) {
         own += groupOwn
         turns += groupTurns
-        const reached = groupOwn > 0 && windowTargetReached(own, turns, limit, hydrateTarget)
-        stopAt ??= reached ? (hasSubagentGroup ? 2 : 1) * rows.length : undefined
+        if (
+          stopAt === undefined &&
+          groupOwn > 0 &&
+          windowTargetReached(own, turns, limit, hydrateTarget)
+        ) {
+          stopAt = (hasSubagentGroup ? 2 : 1) * rows.length
+          if (own < maxOwnRows) {
+            const missing = groupTurnIds.filter((id) => !seenItemIds.has(id))
+            missingTurnIds = missing.length > 0 ? new Set(missing) : undefined
+          }
+        }
         groupOwn = 0
         groupTurns = 0
-        if (stopAt !== undefined && rows.length >= stopAt) {
-          break
+        groupTurnIds = []
+        if (stopAt !== undefined) {
+          if (missingTurnIds && (missingTurnIds.size === 0 || own >= maxOwnRows)) {
+            if (missingTurnIds.size === 0 && hasSubagentGroup) {
+              stopAt = Math.max(stopAt, 2 * rows.length)
+            }
+            missingTurnIds = undefined
+          }
+          if (!missingTurnIds && rows.length >= stopAt) {
+            break
+          }
         }
       }
       rows.push(row)
       groupSeq = sequence
+      const itemId = String(row.item_id)
+      seenItemIds.add(itemId)
+      missingTurnIds?.delete(itemId)
       if (row.root === 1 && row.subagent_row === 0) {
         groupOwn += 1
-        if (row.turn_marker === 1) {
-          groupTurns += 1
+        groupTurns += Number(row.turn_marker === 1)
+        if (stopAt === undefined && typeof row.turn_item_id === 'string') {
+          groupTurnIds.push(row.turn_item_id)
         }
       }
-      if (row.subagent_group_key !== null) {
-        hasSubagentGroup = true
-      }
+      hasSubagentGroup ||= row.subagent_group_key !== null
     }
   } else {
     rows = query.all(...prefix, from, end, cap)
@@ -185,6 +220,7 @@ function selectJournalDomainHistoryHeaders(
     ordinal: Number(row.ordinal),
     own: row.root === 1 && row.subagent_row === 0,
     turnMarker: row.turn_marker === 1,
+    turnItemId: row.turn_item_id === null ? null : String(row.turn_item_id),
     subagentGroupKey: row.subagent_group_key === null ? null : String(row.subagent_group_key),
     bytes: row.bytes === null ? null : Number(row.bytes),
     itemBytes: Number(row.item_bytes),
@@ -218,35 +254,98 @@ export function minJournalDomainHistoryItemBytes(
     : Math.min(raw, AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES)
 }
 
+function extendCutToMissingTurns(
+  headers: readonly JournalDomainHistoryHeader[],
+  group: readonly JournalDomainHistoryHeader[],
+  whole: number,
+  own: number,
+  maxOwnRows: number
+): number {
+  if (own >= maxOwnRows) {
+    return whole
+  }
+  const missing = new Set(group.flatMap((h) => (h.own && h.turnItemId ? [h.turnItemId] : [])))
+  for (const header of headers) {
+    if (header.sequence < whole || missing.size === 0) {
+      break
+    }
+    missing.delete(header.itemId)
+  }
+  if (missing.size === 0) {
+    return whole
+  }
+  let extendedOwn = own
+  let markerSeq = whole
+  for (const older of journalDomainSequenceGroups(headers)) {
+    const seq = older[0]!.sequence
+    if (seq >= whole) {
+      continue
+    }
+    extendedOwn += older.filter((header) => header.own).length
+    if (extendedOwn > maxOwnRows) {
+      break
+    }
+    for (const header of older) {
+      if (missing.delete(header.itemId)) {
+        markerSeq = seq
+      }
+    }
+    if (missing.size === 0) {
+      break
+    }
+  }
+  return markerSeq
+}
+
 /** Window by own-agent rows, retaining interleaved subagent work and its whole groups within the candidates. */
 function historyWindow(
   headers: readonly JournalDomainHistoryHeader[],
   limit: number,
   turnTarget?: JournalDomainHistoryTurnTarget
 ): JournalDomainHistoryHeader[] {
+  const maxOwnRows = turnTarget ? Math.max(limit, turnTarget.maxOwnRows) : limit
   let own = 0
   let turns = 0
+  let cutGroup: JournalDomainHistoryHeader[] | undefined
   for (const group of journalDomainSequenceGroups(headers)) {
     const count = group.filter((header) => header.own).length
     if (count === 0) {
       continue
     }
-    own += count
-    turns += group.filter((header) => header.own && header.turnMarker).length
-    if (windowTargetReached(own, turns, limit, turnTarget)) {
+    const overMax = Boolean(turnTarget && cutGroup && own + count > maxOwnRows)
+    if (!overMax) {
+      own += count
+      turns += group.filter((header) => header.own && header.turnMarker).length
+      cutGroup = group
+    }
+    if (overMax || windowTargetReached(own, turns, limit, turnTarget)) {
+      const cut = cutGroup!
+      let whole = extendCutToMissingTurns(headers, cut, cut[0]!.sequence, own, maxOwnRows)
+      const bounded = whole
       const firstOf = new Map<string, number>()
       for (const header of headers) {
         if (header.subagentGroupKey !== null) {
           firstOf.set(header.subagentGroupKey, header.sequence)
         }
       }
-      let whole = group[0]!.sequence
       for (const header of headers) {
         if (header.sequence < whole) {
           break
         }
         if (header.subagentGroupKey !== null) {
           whole = Math.min(whole, firstOf.get(header.subagentGroupKey)!)
+        }
+      }
+      if (turnTarget && whole < bounded) {
+        let expandedOwn = 0
+        for (const header of headers) {
+          if (header.sequence < whole) {
+            break
+          }
+          if (header.own && ++expandedOwn > maxOwnRows) {
+            whole = bounded
+            break
+          }
         }
       }
       return headers.filter((header) => header.sequence >= whole)

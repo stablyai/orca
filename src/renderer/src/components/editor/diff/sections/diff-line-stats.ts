@@ -6,14 +6,7 @@ const MAX_ORDERED_LINE_PAIRS = 50_000
 
 type DiffSectionLineStatsInput = Pick<
   DiffSection,
-  | 'added'
-  | 'area'
-  | 'error'
-  | 'loading'
-  | 'modifiedContent'
-  | 'originalContent'
-  | 'removed'
-  | 'status'
+  'added' | 'area' | 'error' | 'loading' | 'modifiedContent' | 'originalContent' | 'removed'
 >
 
 export function getDiffSectionLineStats(
@@ -27,11 +20,7 @@ export function getDiffSectionLineStats(
   }
 
   if (!section.loading && !section.error && !isLargeDiffLimited) {
-    const estimate = computeLineStats(
-      section.originalContent,
-      section.modifiedContent,
-      section.status
-    )
+    const estimate = computeLineStats(section.originalContent, section.modifiedContent)
     if (estimate) {
       return estimate
     }
@@ -43,19 +32,18 @@ export function getDiffSectionLineStats(
 }
 
 /** Counts added/removed lines like Git, except that CRLF and LF line endings are equal. */
-export function computeLineStats(
+function computeLineStats(
   original: string,
-  modified: string,
-  status: string
+  modified: string
 ): { added: number; removed: number } | null {
   // Avoid large render-time split allocations that would block the UI.
   if (original.length + modified.length > 500_000) {
     return null
   }
-  if (status === 'added' || status === 'deleted' || !original || !modified) {
+  if (!original || !modified) {
     return {
-      added: status === 'deleted' ? 0 : countLinesWithoutAllocation(modified),
-      removed: status === 'added' ? 0 : countLinesWithoutAllocation(original)
+      added: countLinesWithoutAllocation(modified),
+      removed: countLinesWithoutAllocation(original)
     }
   }
 

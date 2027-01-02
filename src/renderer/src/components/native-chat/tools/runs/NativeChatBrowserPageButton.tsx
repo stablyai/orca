@@ -19,14 +19,14 @@ import {
 import {
   nativeChatToolCategory,
   nativeChatToolRunCategory
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
-import { nativeChatFullCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
+} from '#shared/native-chat/tools/native-chat-tool-icon'
+import { nativeChatFullCommand } from '#shared/native-chat/tools/native-chat-tool-input-text'
 import {
   parseOrcaBrowserCommand,
   type OrcaBrowserCommand
-} from '../../../../../../shared/browser/automation/orca-browser-cli-commands'
-import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/browser/automation/orca-browser-cli-commands'
+import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // A run's page outlives the run only here: no transcript records the page a command without

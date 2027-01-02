@@ -77,15 +77,20 @@ function NewWorkspaceButton({
   const shortcutLabel = formatOptionalPrimaryShortcutLabel('workspace.create', keybindings)
   const label = t('auto.components.sidebar.SidebarHeader.92154beb7e', 'New workspace')
 
-  const handleCreateWorkspace = useCallback(() => {
-    if (projectScoped && openProjectWindowCreateComposer('sidebar')) {
-      return
-    }
-    if (windowScoped && openWorkspaceWindowCreateComposer('sidebar')) {
-      return
-    }
-    openWorkspaceCreationComposerWithTourHandoff()
-  }, [projectScoped, windowScoped])
+  const pressedFromPage = useRef(false)
+  const handleCreateWorkspace = useCallback(
+    (event: React.MouseEvent) => {
+      const restoreBrowserFocus = event.detail > 0 && pressedFromPage.current
+      if (projectScoped && openProjectWindowCreateComposer('sidebar', restoreBrowserFocus)) {
+        return
+      }
+      if (windowScoped && openWorkspaceWindowCreateComposer('sidebar', restoreBrowserFocus)) {
+        return
+      }
+      openWorkspaceCreationComposerWithTourHandoff({ restoreBrowserFocus })
+    },
+    [projectScoped, windowScoped]
+  )
 
   return (
     <Tooltip>
@@ -98,6 +103,11 @@ function NewWorkspaceButton({
           data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
           data-contextual-tour-target="workspace-create-control"
           {...keepPaneFocusPressProps}
+          onPointerDown={() => {
+            // Electron can blur the guest to the body before the button takes focus.
+            const active = document.activeElement
+            pressedFromPage.current = active === document.body || active?.tagName === 'WEBVIEW'
+          }}
           onClick={handleCreateWorkspace}
         >
           <Plus className="size-3.5" strokeWidth={2.25} />
@@ -141,7 +151,7 @@ export function SidebarHeaderActions({
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
-  const introducing = useLauncherIntro((state) => state.open)
+  const introducing = useLauncherIntro((state) => state.open || state.outro)
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open

@@ -1,5 +1,6 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useState } from 'react'
+import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -7,6 +8,7 @@ import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
 import { RowHoverControls } from './RowHoverControls'
+import { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadRunning } from './use-thread-running'
 import { placeholderTabId } from './thread-archive-rule'
 import { threadCornerMark, type ThreadMark } from './thread-mark'
@@ -16,6 +18,7 @@ import { ThreadRowControls } from './ThreadRowControls'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { ThreadRowLines } from './ThreadRowLines'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import type { ThreadWslMark } from './ThreadWslMarks'
 import { ThreadRowMarks } from './ThreadRowMarks'
 import { ThreadMarkState } from './ThreadRowState'
 import { ThreadMarkSwap } from './ThreadMarkSwap'
@@ -61,6 +64,7 @@ export function UnifiedThreadRow({
   actions,
   selected,
   revealed,
+  wslMark = null,
   view
 }: {
   thread: SidebarThread
@@ -70,6 +74,7 @@ export function UnifiedThreadRow({
   actions: UnifiedThreadActions
   selected: boolean
   revealed: boolean
+  wslMark?: ThreadWslMark | null
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const [contextOpen, setContextOpen] = useState(false)
@@ -106,7 +111,8 @@ export function UnifiedThreadRow({
     shown,
     archived,
     namesHomeHosts,
-    snoozed ? 'snoozed' : woke ? 'woke' : undefined
+    snoozed ? 'snoozed' : woke ? 'woke' : undefined,
+    useThreadChatNaming(thread)
   )
   const isThread = archived || pane !== undefined || thread.saved !== undefined
   const hasMenu = isThread || !!thread.waitingWorkers
@@ -148,14 +154,14 @@ export function UnifiedThreadRow({
         onOpen={() => actions.open(thread)}
       >
         <ThreadRowLines
-          title={facts.title}
+          title={facts.forked ? <ForkMarkedName name={facts.title} /> : facts.title}
           titleClassName={cn(
             // Colour alone: a change of weight would wrap the title anew; hover and focus match selection.
             receded &&
               'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
-          marks={<ThreadRowMarks thread={shown} view={view} />}
+          marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {hasMenu && !closing ? (
@@ -194,11 +200,7 @@ export function UnifiedThreadRow({
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
-            openThreadItems={
-              thread.saved
-                ? undefined
-                : (close) => <OpenThreadMenuItems thread={thread} onClose={close} />
-            }
+            openThreadItems={thread.saved ? undefined : <OpenThreadMenuItems thread={thread} />}
           >
             {row}
           </UnifiedThreadMenu>

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
-import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
+import { isPlaceholderRuntimeLinkName } from '#shared/remote-runtime/host-catalog/runtime-access-grants'
+import { isPlaceholderMobileDeviceLabel } from '#shared/remote-runtime/pairing/mobile-device-label'
 import type { AppState } from '@/store/types'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -54,10 +56,13 @@ export function DesktopPairingNotificationCard({
       })
   }
 
+  // A code is created under "Mobile <date>"; the phone sends its own name a moment later.
   const deviceName =
     notification.kind === 'device-paired'
-      ? notification.deviceName.trim() ||
-        t('auto.components.mobile.DesktopPairingNotificationToast.defaultDeviceName', 'A device')
+      ? isPlaceholderMobileDeviceLabel(notification.deviceName) ||
+        isPlaceholderRuntimeLinkName(notification.deviceName)
+        ? t('auto.components.mobile.DesktopPairingNotificationToast.defaultDeviceName', 'A device')
+        : notification.deviceName.trim()
       : ''
 
   if (status === 'revoked') {
