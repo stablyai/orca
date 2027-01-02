@@ -308,7 +308,7 @@ const runPhase = (phase) =>
 /** Chats open across updates; each update is its own process on one profile. */
 function proveSlots() {
   process.env.ORCA_PROOF_SLOTS_PROFILE = join(scratch, 'slots')
-  for (let update = 1; update <= 7; update++) {
+  for (let update = 1; update <= 9; update++) {
     runPhase(`slots-${update}`)
   }
 }

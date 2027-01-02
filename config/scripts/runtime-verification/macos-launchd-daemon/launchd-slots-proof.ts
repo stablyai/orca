@@ -7,7 +7,8 @@ import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executab
 import { macDaemonJobLabel } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-job-label'
 import {
   listLocalTerminalDaemonTargets,
-  stopLocalTerminalDaemons
+  stopLocalTerminalDaemons,
+  UnverifiedTerminalDaemonError
 } from '../../../../src/main/daemon/launch/local-terminal-daemon-stop'
 import { CHATS_ASIDE_ADDRESS_COUNT } from '../../../../src/main/daemon/protocol/daemon-protocol-version'
 import type {
@@ -19,11 +20,13 @@ import { restartDaemon } from '../../../../src/main/daemon/providers/lifecycle/d
 import * as daemonState from '../../../../src/main/daemon/providers/lifecycle/daemon-provider-state'
 import type { DaemonClient } from '../../../../src/main/daemon/transport/client/daemon-client'
 import { Session } from './launchd-daemon-session'
-import { check, isAlive, run } from './macos-process-inspection'
+import { check, commandLine, isAlive, run } from './macos-process-inspection'
 import { appPath, profile, report, resourcesPath, selectRuntime } from './launchd-proof-app'
 
 /** Every address taken, then one more update that has to keep the running service. */
 const FULL = CHATS_ASIDE_ADDRESS_COUNT + 1
+const TAKEOVER = FULL + 3
+const LAST_UPDATE = TAKEOVER + 1
 const KEPT = { idleStopMs: null, markers: [] }
 const AGENT = `console.log('agent-ready')
 require('node:readline').createInterface({ input: process.stdin })
@@ -136,6 +139,20 @@ async function proveShell(saved: Saved): Promise<void> {
   session.client.disconnect()
 }
 
+/** It can't verify a parked service younger than ten seconds. A parked one is listed by address and by job. */
+async function listUninstallTargets(): Promise<string[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await listLocalTerminalDaemonTargets(profile.userData)
+    } catch (error) {
+      if (attempt === 15 || !(error instanceof UnverifiedTerminalDaemonError)) {
+        throw error
+      }
+      await delay(1_000)
+    }
+  }
+}
+
 async function proveServices({ services }: Saved): Promise<void> {
   const running = () => launchdJobs().filter(([, pid]) => pid !== null)
   await waitFor(
@@ -146,8 +163,11 @@ async function proveServices({ services }: Saved): Promise<void> {
     services.every(({ pid, slot }) => slot !== 'none' && slotOf(pid) === slot),
     'every service kept its slot'
   )
-  const targets = await listLocalTerminalDaemonTargets(profile.userData)
-  check(targets.length === services.length, 'uninstall can account for every service')
+  const found = (await listUninstallTargets()).map((target): unknown => JSON.parse(target)[2])
+  check(
+    new Set(found).size === services.length && services.every(({ pid }) => found.includes(pid)),
+    'uninstall finds exactly these services'
+  )
   for (const { chat } of services) {
     if (chat) {
       await proveChatAnswers(chat)
@@ -179,13 +199,55 @@ async function proveRestart(saved: Saved): Promise<void> {
 
 async function proveUninstall(saved: Saved): Promise<void> {
   await daemonState.disconnectDaemon()
-  const targets = await listLocalTerminalDaemonTargets(profile.userData)
+  const targets = await listUninstallTargets()
   await stopLocalTerminalDaemons(profile.userData, targets)
   check(
     saved.services.every(({ pid }) => !isAlive(pid)),
     'uninstall stops every service'
   )
   check(launchdJobs().length === 0, 'uninstall leaves no launchd job')
+}
+
+async function endOldestParked(saved: Saved): Promise<void> {
+  const [oldest] = saved.services.splice(0, 1)
+  await closeChat(oldest.chat)
+  await waitFor(() => !isAlive(oldest.pid), 'a parked service ends with its last chat')
+  await proveServices(saved)
+}
+
+async function proveNewService(saved: Saved, update: number): Promise<void> {
+  const previous = saved.services.at(-1)
+  if (update === TAKEOVER) {
+    // Nothing to park, and no address for it: the successor starts beside it and takes its terminals.
+    check(previous && !previous.chat, 'the service to replace holds no chat')
+    await waitFor(() => !isAlive(previous.pid), 'the replaced service ends')
+    saved.services.pop()
+    check(commandLine(currentPid()).includes('.ho-'), 'its successor started on temporary paths')
+  }
+  const service = currentService()
+  check(
+    service.slot !== previous?.slot && saved.services.every(({ slot }) => slot !== service.slot),
+    `it runs in a slot of its own (${service.slot})`
+  )
+  saved.services.push(service)
+  const slots = saved.services.map(({ slot }) => slot).join()
+  if (update === 3) {
+    check(slots === 'plain,primary-ho,primary-ho2', `Restart starts from the slots ${slots}`)
+    await proveRestart(saved)
+  }
+  if (update === FULL + 2) {
+    check(service.slot === 'plain', 'the freed slot is used again')
+    await proveServices(saved)
+    await proveRestart(saved)
+  } else if (update !== LAST_UPDATE) {
+    const chat = `chat-${update}`
+    await startChat(chat)
+    Object.assign(saved.services.at(-1) ?? {}, { chat })
+  }
+  await proveServices(saved)
+  if (update === TAKEOVER) {
+    await endOldestParked(saved)
+  }
 }
 
 /** One app start of the version `update` stands for, then its quit. */
@@ -206,37 +268,16 @@ export async function proveSlots(update: number): Promise<void> {
   if (update === FULL + 1) {
     check(currentPid() === before, 'with every address taken, the running service stays')
     await proveServices(saved)
-    const [oldest] = saved.services.splice(0, 1)
-    await closeChat(oldest.chat)
-    await waitFor(() => !isAlive(oldest.pid), 'a parked service ends with its last chat')
-    await proveServices(saved)
+    await endOldestParked(saved)
   } else {
     check(currentPid() !== before, `update ${update} runs its own service`)
-    saved.services.push(currentService())
-    if (update === 3) {
-      const slots = saved.services.map(({ slot }) => slot).join()
-      check(slots === 'plain,primary-ho,primary-ho2', `Restart starts from the slots ${slots}`)
-      await proveRestart(saved)
-    }
-    if (update <= FULL) {
-      const chat = `chat-${update}`
-      await startChat(chat)
-      Object.assign(saved.services.at(-1) ?? {}, { chat })
-      await proveServices(saved)
-    } else {
-      check(saved.services.at(-1)?.slot === 'plain', 'the freed slot is used again')
-      await proveServices(saved)
-      await proveRestart(saved)
-      check(
-        saved.services.some(({ slot, chat }) => chat && slot === 'primary-ho3'),
-        'uninstall starts with a service parked on a later slot'
-      )
-      report.slots = { update, services: saved.services }
-      await proveUninstall(saved)
-      return
-    }
+    await proveNewService(saved, update)
+  }
+  report.slots = { update, services: saved.services }
+  if (update === LAST_UPDATE) {
+    await proveUninstall(saved)
+    return
   }
   writeFileSync(file, JSON.stringify(saved))
-  report.slots = { update, services: saved.services }
   await daemonState.disconnectDaemon()
 }
