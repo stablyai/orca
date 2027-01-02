@@ -7,6 +7,7 @@ import {
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers
 } from './bot-item-held-answers'
+import { sentBotItemCommentSkills } from './bot-item-comment-skills'
 
 const shape: BotItemQuestionShape = {
   body: '',
@@ -87,4 +88,16 @@ it('clears on delivery only the lines still holding what was sent, and lines of 
       answers: [null, 'changed since']
     })
   ).toBe(writeBotItemHeldAnswers(shape, [null, null, botItemHeldAnswer('appended later')]))
+})
+
+it('retains picked slash skills after CJK in comments while keeping paths plain', () => {
+  const cjk = { name: '审查', path: '/skills/cjk/SKILL.md' }
+  expect(sentBotItemCommentSkills('帮我/review', [review], 'claude')).toEqual([review])
+  expect(sentBotItemCommentSkills('𠮷/review', [review], 'claude')).toEqual([review])
+  expect(sentBotItemCommentSkills('。/review', [review], 'claude')).toEqual([review])
+  expect(sentBotItemCommentSkills('助けて/审查確認', [cjk], 'claude')).toEqual([cjk])
+  expect(sentBotItemCommentSkills('请看src/review', [review], 'claude')).toEqual([])
+  expect(sentBotItemCommentSkills('https://example.com/review', [review], 'claude')).toEqual([])
+  expect(sentBotItemCommentSkills('帮我/review', [], 'claude')).toEqual([])
+  expect(sentBotItemCommentSkills('帮我$review', [review], 'codex')).toEqual([review])
 })

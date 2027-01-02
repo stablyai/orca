@@ -4,7 +4,9 @@ import {
   deriveComposerAutocomplete,
   isSkillPickerTriggered
 } from './native-chat-composer-autocomplete'
-import { applyPickerSuggestion } from './native-chat-picker-triggers'
+import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { applyPickerSuggestion, MID_PROMPT_SLASH_TRIGGER } from './native-chat-picker-triggers'
+import { structuredAgentSessionSendBody } from '../../../agent-session/requests/structured-agent-session-send-mutation'
 
 const profile = { skillPrefix: '/', skillSourceOwner: 'claude' } as const
 const commands = [
@@ -78,4 +80,23 @@ it('replaces only the token, keeping surrogate pairs and the prose after the car
     draft: '助けて/review 確認',
     caret: 11
   })
+})
+
+it('preserves trigger flags, unspaced skill insertion, and dollar-only chat send', () => {
+  const skill: NativeChatPickerItem = {
+    kind: 'skill',
+    id: 'skill:review',
+    name: 'review',
+    token: '/review',
+    description: null,
+    sources: []
+  }
+  const ref = { name: 'review', path: '/skills/review/SKILL.md' }
+  expect(MID_PROMPT_SLASH_TRIGGER.flags).toBe('u')
+  expect(applyPickerSuggestion('帮我/rev', 6, skill)).toMatchObject({
+    draft: '帮我/review ',
+    caret: 10
+  })
+  expect(structuredAgentSessionSendBody('帮我/review', [], [ref]).skills).toBeUndefined()
+  expect(structuredAgentSessionSendBody('帮我$review', [], [ref]).skills).toEqual([ref])
 })

@@ -11,6 +11,7 @@ import {
 } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { StructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operations/structured-agent-session-mutation'
+import { isSlashTokenBoundaryBefore } from '../../native-chat/input/composer/native-chat-picker-triggers'
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
@@ -187,7 +188,7 @@ function textNamesSkill(text: string, name: string, sigil: '$' | '/'): boolean {
   for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
     // Match Codex mention boundaries: $review, ends at review.
     if (
-      (sigil !== '/' || at === 0 || /\s/u.test(text.charAt(at - 1))) &&
+      (sigil !== '/' || isSlashTokenBoundaryBefore(text, at)) &&
       !/[\w:-]/u.test(text.charAt(at + token.length))
     ) {
       return true

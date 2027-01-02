@@ -12,6 +12,7 @@ import {
   botMentionText,
   promptDocument
 } from '../../../../../shared/native-chat/input/composer/dom/bot-mention'
+import { isSlashTokenBoundaryBefore } from '../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
@@ -137,7 +138,7 @@ export function seedPromptSkillReferences(
         .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
       const pattern = new RegExp(`[$/](?:${names.join('|')})(?![\\w:-])`, 'gu')
       for (const match of text.matchAll(pattern)) {
-        if (match[0].startsWith('/') && match.index > 0 && !/\s/u.test(text[match.index - 1])) {
+        if (match[0].startsWith('/') && !isSlashTokenBoundaryBefore(text, match.index)) {
           continue
         }
         const name = match[0].slice(1)
