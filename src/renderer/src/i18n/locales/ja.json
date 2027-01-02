@@ -38337,9 +38337,9 @@
     "gotIt": "了解"
   },
   "websites": {
-    "unpinFromRail": "アプリバーからピン留めを外す",
-    "pinToRail": "アプリバーにピン留め",
-    "pinHost": "{{host}} をアプリバーにピン留め",
+    "unpinFromRail": "アプリレールからピン留めを外す",
+    "pinToRail": "アプリレールにピン留め",
+    "pinHost": "{{host}} をアプリレールにピン留め",
     "pinHostDescription": "どのワークスペースからでも開けます",
     "searchDescription": "ピン留めした Web サイト · {{address}}",
     "addWebsite": "Web サイト…",

@@ -39084,9 +39084,9 @@
     "gotIt": "Entendido"
   },
   "websites": {
-    "unpinFromRail": "Desanclar de la barra de aplicaciones",
-    "pinToRail": "Fijar en la barra de aplicaciones",
-    "pinHost": "Fijar {{host}} en la barra de aplicaciones",
+    "unpinFromRail": "Desanclar de la barra de apps",
+    "pinToRail": "Fijar en la barra de apps",
+    "pinHost": "Fijar {{host}} en la barra de apps",
     "pinHostDescription": "Ábrelo desde cualquier espacio de trabajo",
     "searchDescription": "Sitio web fijado · {{address}}",
     "addWebsite": "Sitio web…",

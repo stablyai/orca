@@ -39790,13 +39790,13 @@
     "gotIt": "Понятно"
   },
   "websites": {
-    "unpinFromRail": "Открепить от панели приложений",
-    "pinToRail": "Закрепить на панели приложений",
-    "pinHost": "Закрепить {{host}} на панели приложений",
+    "unpinFromRail": "Открепить от панели приложения",
+    "pinToRail": "Закрепить на панели приложения",
+    "pinHost": "Закрепить {{host}} на панели приложения",
     "pinHostDescription": "Открывайте его из любого рабочего пространства",
-    "searchDescription": "Закреплённый веб-сайт · {{address}}",
-    "addWebsite": "Веб-сайт…",
-    "groupTitle": "Веб-сайты",
+    "searchDescription": "Закреплённый сайт · {{address}}",
+    "addWebsite": "Сайт…",
+    "groupTitle": "Сайты",
     "pinned": "Закреплено: {{name}}",
     "open": "Открыть",
     "editShort": "Изменить"

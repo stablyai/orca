@@ -39081,9 +39081,9 @@
     "gotIt": "Compris"
   },
   "websites": {
-    "unpinFromRail": "Désépingler de la barre d’applications",
-    "pinToRail": "Épingler à la barre d’applications",
-    "pinHost": "Épingler {{host}} à la barre d’applications",
+    "unpinFromRail": "Désépingler de la barre d’application",
+    "pinToRail": "Épingler à la barre d’application",
+    "pinHost": "Épingler {{host}} à la barre d’application",
     "pinHostDescription": "Ouvrez-le depuis n’importe quel espace de travail",
     "searchDescription": "Site web épinglé · {{address}}",
     "addWebsite": "Site web…",

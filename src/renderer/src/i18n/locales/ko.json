@@ -38357,9 +38357,9 @@
     "gotIt": "확인"
   },
   "websites": {
-    "unpinFromRail": "앱 바에서 고정 해제",
-    "pinToRail": "앱 바에 고정",
-    "pinHost": "{{host}}을(를) 앱 바에 고정",
+    "unpinFromRail": "앱 레일에서 고정 해제",
+    "pinToRail": "앱 레일에 고정",
+    "pinHost": "{{host}}을(를) 앱 레일에 고정",
     "pinHostDescription": "어느 워크스페이스에서나 열 수 있습니다",
     "searchDescription": "고정된 웹사이트 · {{address}}",
     "addWebsite": "웹사이트…",

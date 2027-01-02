@@ -38365,9 +38365,9 @@
     "gotIt": "知道了"
   },
   "websites": {
-    "unpinFromRail": "從應用程式列取消固定",
-    "pinToRail": "固定到應用程式列",
-    "pinHost": "將 {{host}} 固定到應用程式列",
+    "unpinFromRail": "從應用程式導覽列取消固定",
+    "pinToRail": "固定到應用程式導覽列",
+    "pinHost": "將 {{host}} 固定到應用程式導覽列",
     "pinHostDescription": "可從任何工作區開啟",
     "searchDescription": "已固定的網站 · {{address}}",
     "addWebsite": "網站…",
