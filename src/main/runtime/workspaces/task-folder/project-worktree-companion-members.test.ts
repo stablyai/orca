@@ -147,18 +147,21 @@ describe('materializeCompanionMembersForWorktree', () => {
   })
 
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
-  it('undoes a companion whose post-checkout hook fails, so the same name works next time', async () => {
+  it('keeps a companion whose post-checkout hook fails, with the files the hook wrote', async () => {
     const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
     tempDirs.push(root)
     const [webPath, apiPath, docsPath] = ['web', 'api', 'docs'].map((name) => path.join(root, name))
     await Promise.all([initRepo(webPath, {}), initRepo(apiPath, {}), initRepo(docsPath, {})])
     const hookPath = path.join(apiPath, '.git', 'hooks', 'post-checkout')
     await fs.mkdir(path.dirname(hookPath), { recursive: true })
-    await fs.writeFile(hookPath, '#!/bin/sh\necho "hook failed" >&2\nexit 1\n', { mode: 0o755 })
+    await fs.writeFile(hookPath, '#!/bin/sh\necho mine > .env\necho "hook failed" >&2\nexit 1\n', {
+      mode: 0o755
+    })
     const taskRoot = path.join(root, 'task')
     const anchorCheckout = path.join(taskRoot, 'web')
     git(webPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
-    const materialize = () =>
+
+    await expect(
       materializeCompanionMembersForWorktree({
         plan: {
           projectId: 'proj',
@@ -169,16 +172,12 @@ describe('materializeCompanionMembersForWorktree', () => {
         anchorCheckoutPath: anchorCheckout,
         branchName: 'feat/x'
       })
+    ).resolves.toMatchObject({
+      members: { length: 3 },
+      staleBaseWarning: expect.stringMatching(/^api: .*hook failed$/)
+    })
 
-    await expect(materialize()).rejects.toThrow(/hook failed/)
-
-    expect(await fs.readdir(taskRoot)).toEqual(['web'])
-    for (const repoPath of [apiPath, docsPath]) {
-      expect(git(repoPath, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
-      expect(git(repoPath, 'branch', '--format=%(refname:short)')).toBe('main')
-    }
-    await fs.rm(hookPath)
-    await expect(materialize()).resolves.toMatchObject({ members: { length: 3 } })
+    expect(await fs.readFile(path.join(taskRoot, 'api', '.env'), 'utf8')).toBe('mine\n')
   }, 30_000)
 
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.

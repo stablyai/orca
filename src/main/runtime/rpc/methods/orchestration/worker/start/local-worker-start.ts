@@ -39,6 +39,7 @@ import {
   joinWorkerStartWarnings,
   reusedWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
+import { markWorkerStart } from './readiness/worker-start-waits'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
@@ -145,6 +146,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     launchReceipt: launch.receipt,
     isAway
   })
+  const startEnded = markWorkerStart(started.dispatch.id)
   releaseRetriedWorkerTerminal(runtime, db, params)
   if (params.terminal) {
     getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
@@ -323,6 +325,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     })
   } catch (error) {
     result = await failStart(error)
+  } finally {
+    startEnded()
   }
   recordOutcome(result)
   return result

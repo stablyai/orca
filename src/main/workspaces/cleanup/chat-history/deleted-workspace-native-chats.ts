@@ -12,6 +12,7 @@ import { splitWorktreeId } from '#shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
+import { closeDeletedChatEndedRelays } from '../../../provider-relay/app-provider-relays'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { ChatHistoryCleanupAgentTotals } from '../../../telemetry/deleted-chats-telemetry'
@@ -159,6 +160,7 @@ export async function forgetHostNativeChats(
         if (deleted === true) {
           // Status readers retain rows; a usage-limit stop would stay on the worker's parent chat.
           host.mutations.removeStatus([{ sessionId, agent: provider }])
+          void closeDeletedChatEndedRelays([sessionId]).catch(() => {})
           await forgetHostChatFiles(host, chat).catch(() => {})
         }
         return deleted

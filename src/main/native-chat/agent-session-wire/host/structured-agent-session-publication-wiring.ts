@@ -1,3 +1,4 @@
+import { createMoveNoteObserver } from '../recovery/structured-agent-session-move-note'
 import { forgetProviderRelayRunVerdict } from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontRefused } from '../../../provider-relay/provider-relay-front-pins'
 import { observeNativeChatPromptSubmissions } from '../../../telemetry/native-chat-prompt-submissions'
@@ -20,6 +21,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
   now: () => number
   observeRows: () => StructuredAgentSessionHostDeps['observeCommittedRows']
 }): StructuredAgentSessionConversations {
+  const observeMove = createMoveNoteObserver(input.deps)
   return new StructuredAgentSessionConversations({
     agents: () => input.deps().agents,
     observe: (id, journal, rows) => {
@@ -27,6 +29,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       input.client().turnCompletionFeed.replyEnds.noteCommit(id, rows)
       input.observeRows()?.(id, journal, rows)
       input.deps().sidecarPromptSuggestions?.observeCommit(id, journal, rows)
+      observeMove(id, journal, rows)
       observeNativeChatPromptSubmissions(journal, rows)
       const delivery = input.delivery()
       if (delivery?.hasPendingOffAccount(id)) {

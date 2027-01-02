@@ -33,3 +33,19 @@ describe('plugin chords in text fields', () => {
     )
   })
 })
+
+it('leaves app shortcuts with the app in the editors of "View all"', () => {
+  vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
+  const showExplorer = { key: 'e', code: 'KeyE', metaKey: true, shiftKey: true }
+  const editor = document.createElement('div')
+  editor.className = 'monaco-editor'
+  editor.innerHTML = '<textarea class="inputarea"></textarea><textarea class="input"></textarea>'
+  const [typingTarget, findField] = editor.querySelectorAll('textarea')
+
+  expect(
+    textFieldClaimsActionKey({ target: typingTarget, ...showExplorer }, 'sidebar.explorer.toggle')
+  ).toBe(false)
+  expect(
+    textFieldClaimsActionKey({ target: findField, ...showExplorer }, 'sidebar.explorer.toggle')
+  ).toBe(true)
+})

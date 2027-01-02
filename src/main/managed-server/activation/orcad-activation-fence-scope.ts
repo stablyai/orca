@@ -24,7 +24,7 @@ export function currentOrcadFence(): OrcadFence | null {
 export class OrcadFenceLostError extends Error {
   constructor() {
     super(
-      "This run's activation fence was taken over by another run, so it stopped before changing the host."
+      'Another Orca desktop took over this host’s server, so this one left it alone. Try connecting again.'
     )
     this.name = 'OrcadFenceLostError'
   }
@@ -46,6 +46,22 @@ export function posixOrcadFenceGuard(fence: OrcadFence, options?: { lock?: boole
         displaced
       )
     : `${posixOrcadFenceOwnedTest(fence)} || ${displaced};`
+}
+
+/** For a change sent outside `execOrcadRemote`; without a fence the command stays as it is. */
+export async function runUnderOrcadFence(
+  fence: OrcadFence | undefined,
+  command: string,
+  run: (command: string) => Promise<string>
+): Promise<string> {
+  if (!fence) {
+    return run(command)
+  }
+  try {
+    return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
+  } catch (error) {
+    throw isOrcadFenceLost(error) ? new OrcadFenceLostError() : error
+  }
 }
 
 /** Use exit status and stdout; error messages quote commands containing the marker even when no guard failed. */
