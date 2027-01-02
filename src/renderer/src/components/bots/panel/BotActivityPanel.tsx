@@ -434,13 +434,16 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         />
         {!search.searching ? (
           <>
-            <BotProjectContextChip
-              bot={bot}
-              readOnly={access === 'use' || offline}
-              onOpenBotSettings={() =>
-                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
-              }
-            />
+            {/* It reads the project's details from this person's own list. */}
+            {access === 'owner' ? (
+              <BotProjectContextChip
+                bot={bot}
+                readOnly={offline}
+                onOpenBotSettings={() =>
+                  setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+                }
+              />
+            ) : null}
             <BotUpcomingSection
               bot={bot}
               rows={automationRows}

@@ -6189,7 +6189,6 @@
         "48565a32bc": "Réessayer le téléchargement",
         "933c6fdf5b": "Activer et redémarrer",
         "1339b82cee": "Téléchargement HTTP/2 bloqué",
-        "7274ef6e59": "Ignorer l'astuce",
         "a726967bd3": "Ignorer",
         "e944c2de43": "Vérification de la mise à jour bloquée",
         "5b309b19f3": "La mise à jour n'a pas été installée",
@@ -27886,6 +27885,7 @@
       "cta": "Activer la recherche de sessions"
     },
     "eyebrowNew": "Nouveau",
+    "showMe": "Voir",
     "eyebrowTip": "Conseil",
     "orcaCli": {
       "title": "Laissez les agents piloter Orca avec Orca CLI",
@@ -28490,8 +28490,7 @@
         "backTitle": "Revenez en arrière à tout moment",
         "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
         "close": "Fermer",
-        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
-        "laterTitle": "Essayez la vue Fils à tout moment"
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
       }
     },
     "agentElsewhere": "dans {{workspace}}"
@@ -28986,6 +28985,10 @@
     "stalledDetail": "Orca a rechargé la fenêtre après un crash, mais le chargement n'a jamais été terminé.",
     "crashLoopDetail": "Orca a tenté de récupérer {{recoveryCount}} fois de suite, sans succès.",
     "driverFallback": "Si cela ne résout pas le problème, la cause est généralement un pilote graphique.",
+    "childrenEndedDetail": "Un logiciel de sécurité ou l’application qui a ouvert Orca ferme peut-être les processus d’Orca.",
+    "childrenEndedRestart": "Redémarrez Orca. Si cela ne suffit pas, quittez Orca et ouvrez-le depuis le menu Démarrer. Le redémarrage ferme toutes les fenêtres d’Orca.",
+    "childrenEndedRestartFailed": "Orca n’a pas pu redémarrer. Quittez Orca, puis ouvrez-le depuis le menu Démarrer.",
+    "childrenEndedReopen": "Quittez Orca, puis ouvrez-le depuis le menu Démarrer.",
     "genericDetail": "Il s'agit souvent d'un problème de pilote graphique ou d'installation. Rechargez pour réessayer, ou quittez et relancez Orca.",
     "title": "Orca ne parvient toujours pas à charger",
     "stalledMessage": "La fenêtre de l'application a cessé de répondre lors du rechargement après un crash.",
@@ -31979,7 +31982,6 @@
         "hostUpdate": "l'hôte doit d'abord être mis à jour",
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
-      "openAtLastTry": "Lors de la dernière tentative, ces terminaux étaient ouverts dans les dossiers des projets : {{names}}. Fermez ceux qui le sont encore, puis réessayez.",
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier.",
       "pathConflict": "Le déplacement des projets vers l'hôte {{distro}} est en pause : {{path}} existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",
       "pathConflictUnnamed": "Le déplacement des projets vers l'hôte {{distro}} est en pause : un projet existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",

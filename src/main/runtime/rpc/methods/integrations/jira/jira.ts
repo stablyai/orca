@@ -5,6 +5,7 @@ import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JIRA_PROJECT_METHODS } from './jira-project-methods'
+import { jiraStatusOptions } from './jira-refused-sites'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { JiraFavouriteFilterParams } from '#shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
@@ -105,7 +106,7 @@ export const JIRA_METHODS = [
     params: SelectSite,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraSelectSite(params.siteId.trim())
+      return context.runtime.jiraSelectSite(params.siteId.trim(), jiraStatusOptions(context))
     }
   }),
   defineMethod({
@@ -113,14 +114,14 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.jiraStatus()
+    handler: async (_params, context) => context.runtime.jiraStatus(jiraStatusOptions(context))
   }),
   defineMethod({
     name: 'jira.readStatus',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.jiraReadStatus()
+    handler: async (_params, context) => context.runtime.jiraReadStatus(jiraStatusOptions(context))
   }),
   defineMethod({
     name: 'jira.testConnection',

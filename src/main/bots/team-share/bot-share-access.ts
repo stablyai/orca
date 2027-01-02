@@ -185,7 +185,10 @@ const botShareSettingsFields = (bot: Bot) => ({
   permissionMode: bot.permissionMode,
   lookAround: bot.lookAround,
   tidyUp: bot.tidyUp,
-  itemsStale: bot.itemsStale
+  itemsStale: bot.itemsStale,
+  projectId: bot.projectId,
+  projectSecretGrants: bot.projectSecretGrants,
+  skillProjects: bot.skillProjects
 })
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;

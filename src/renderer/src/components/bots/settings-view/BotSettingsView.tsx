@@ -39,12 +39,12 @@ import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'
 import { useBotPicturePaste } from './use-bot-picture-paste'
+import { useBotProjectsOpen } from './use-shared-bot-projects'
 
 const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set([
   'permissions',
   'computer',
   'who-can-ask',
-  'skills',
   'sharing'
 ])
 
@@ -174,8 +174,11 @@ export function BotSettingsView({
   const botKey = botSettingsKey(bot)
   const asked = useBotSettingsPlace(host, bot)
   const owner = useBotAccess(bot) === 'owner'
-  // A link may name a page only the owner has.
-  const place = !owner && asked?.page && OWNER_PAGES.has(asked.page) ? null : asked
+  const projectsOpen = useBotProjectsOpen(bot)
+  // A link may name a page this person doesn't have.
+  const closed =
+    asked?.page && (asked.page === 'skills' ? !projectsOpen : !owner && OWNER_PAGES.has(asked.page))
+  const place = closed ? null : asked
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)

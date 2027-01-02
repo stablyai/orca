@@ -196,7 +196,7 @@ export function botShareScopedView(
       teammateAutomationList(
         scope,
         listed,
-        runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+        runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
       ),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,

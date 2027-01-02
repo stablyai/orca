@@ -1087,8 +1087,7 @@
         "backTitle": "Volte quando quiser",
         "settingPath": "Configurações › Experimental › Barra lateral unificada",
         "close": "Fechar",
-        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
-        "laterTitle": "Experimente Threads quando quiser"
+        "failed": "Não foi possível salvar a nova barra lateral. Tente novamente."
       }
     },
     "agentElsewhere": "em {{workspace}}"
@@ -1174,6 +1173,7 @@
       "cta": "Ativar busca de sessões"
     },
     "eyebrowNew": "Novo",
+    "showMe": "Ver como",
     "eyebrowTip": "Dica",
     "orcaCli": {
       "title": "Deixe os agentes controlarem o Orca com o Orca CLI",
@@ -1312,6 +1312,10 @@
     "stalledDetail": "O Orca recarregou a janela após uma falha, mas o carregamento nunca foi concluído.",
     "crashLoopDetail": "O Orca tentou se recuperar {{recoveryCount}} vezes consecutivas sem sucesso.",
     "driverFallback": "Se isso não ajudar, a causa geralmente é um driver de vídeo.",
+    "childrenEndedDetail": "Um software de segurança ou o aplicativo que abriu o Orca pode estar encerrando os processos do Orca.",
+    "childrenEndedRestart": "Reinicie o Orca. Se isso não ajudar, saia do Orca e abra-o pelo menu Iniciar. Ao reiniciar, todas as janelas do Orca serão fechadas.",
+    "childrenEndedRestartFailed": "Não foi possível reiniciar o Orca. Saia do Orca e abra-o pelo menu Iniciar.",
+    "childrenEndedReopen": "Saia do Orca e abra-o pelo menu Iniciar.",
     "genericDetail": "Isso costuma ser um problema de driver de vídeo ou de instalação. Recarregue para tentar novamente, ou saia e reinicie o Orca.",
     "title": "O Orca continua falhando ao carregar",
     "stalledMessage": "A janela do aplicativo parou de responder ao recarregar após uma falha.",
@@ -23095,7 +23099,6 @@
         "48565a32bc": "Tentar Download Novamente",
         "933c6fdf5b": "Ativar e Reiniciar",
         "1339b82cee": "Download HTTP/2 Bloqueado",
-        "7274ef6e59": "Descartar dica",
         "a726967bd3": "Descartar",
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",
@@ -31926,7 +31929,6 @@
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
-      "openAtLastTry": "Na última tentativa, estes terminais estavam abertos nas pastas dos projetos: {{names}}. Feche os que ainda estiverem abertos e tente novamente.",
       "pausedStep": {
         "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
         "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
