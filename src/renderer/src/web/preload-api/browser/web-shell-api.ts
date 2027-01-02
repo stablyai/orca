@@ -52,6 +52,7 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
     openPath: (path) =>
       Promise.resolve(window.open(path, '_blank', 'noopener,noreferrer') as never),
     openInFileManager: () => Promise.resolve(openResult),
+    openDirectory: () => Promise.resolve({ ok: false, reason: 'remote-runtime-unsupported' }),
     openInExternalEditor: () => Promise.resolve(openResult),
     openUrl: (url) => Promise.resolve(window.open(url, '_blank', 'noopener,noreferrer') as never),
     openFilePath: () => Promise.resolve(false),

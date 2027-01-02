@@ -26,6 +26,21 @@ export function getLocalFileManagerLabel(userAgent?: string): string {
   }
 }
 
+/** Menu label for opening a folder window directly in the OS file manager. */
+export function getOpenInFileManagerLabel(t: Translate = translate, userAgent?: string): string {
+  switch (getLocalFileManager(userAgent)) {
+    case 'finder':
+      return t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.openInFinder',
+        'Open in Finder'
+      )
+    case 'file-explorer':
+      return t('auto.components.right.sidebar.SourceControl.cc05b2d088', 'Open in File Explorer')
+    case 'file-manager':
+      return t('auto.components.terminal.pane.TerminalLinkActionPopover.openFolder', 'Open folder')
+  }
+}
+
 /** Button label for revealing a local path, keyed by `process.platform`. */
 export function getShowInFileManagerLabel(platform: string, t: Translate = translate): string {
   if (platform === 'darwin') {

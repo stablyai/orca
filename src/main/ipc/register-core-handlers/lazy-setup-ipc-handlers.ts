@@ -36,6 +36,7 @@ const LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS = ['localhostWorktreeLabels:registe
 export const SHELL_IPC_CHANNELS = [
   'shell:openPath',
   'shell:openInFileManager',
+  'shell:openDirectory',
   'shell:openInExternalEditor',
   'shell:openForwardedUrl',
   'shell:openUrl',

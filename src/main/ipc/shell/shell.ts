@@ -45,7 +45,7 @@ import {
 import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
-import { openInFileManager } from './shell-file-manager-open'
+import { openDirectoryInFileManager, openInFileManager } from './shell-file-manager-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
@@ -182,6 +182,12 @@ export function registerShellHandlers(
     'shell:openInFileManager',
     (_event, path: string, ownerHostId: unknown): Promise<ShellOpenLocalPathResult> =>
       openInFileManager(core, path, ownerHostId)
+  )
+
+  ipc.handle(
+    'shell:openDirectory',
+    (_event, path: string, ownerHostId: unknown): Promise<ShellOpenLocalPathResult> =>
+      openDirectoryInFileManager(core, path, ownerHostId)
   )
 
   ipc.handle(

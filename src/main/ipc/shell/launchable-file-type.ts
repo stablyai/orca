@@ -58,6 +58,30 @@ const ARCHIVE_EXTENSIONS: ReadonlySet<string> = new Set([
   'nupkg'
 ])
 
+// Directories the OS launches or installs as bundles rather than opening in a file manager.
+const LAUNCHABLE_DIRECTORY_BUNDLE_EXTENSIONS: ReadonlySet<string> = new Set([
+  'app',
+  'pkg',
+  'mpkg',
+  'action',
+  'workflow',
+  'scptd',
+  'prefpane',
+  'osax',
+  'kext',
+  'gadget'
+])
+
+/** True when any name in a directory's symlink chain is an OS-launchable bundle (e.g. `.app`, `.pkg`). */
+export function isLaunchableDirectoryBundleName(
+  names: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return names.some((name) =>
+    LAUNCHABLE_DIRECTORY_BUNDLE_EXTENSIONS.has(fileExtension(name, platform))
+  )
+}
+
 function fileExtension(name: string, platform: NodeJS.Platform): string {
   if (platform === 'win32') {
     // Windows ignores trailing dots/spaces, and `a.exe:stream` still has the base file's type.
