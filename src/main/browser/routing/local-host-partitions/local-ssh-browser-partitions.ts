@@ -349,6 +349,7 @@ async function prepareFresh(
     browserProfileId: input.browserProfileId,
     proxyEndpoint
   }
+  const sibling = preparedByPartition.get(derived.partition)
   preparedByPartition.set(derived.partition, prepared)
   partitionBySession.set(session.fromPartition(derived.partition), derived.partition)
   if (hosted) {
@@ -356,7 +357,18 @@ async function prepareFresh(
     const latest = latestEndpointByTarget.get(input.targetId)
     if (latest) {
       prepared.proxyEndpoint = latest
-      await applyCurrentProxy(prepared)
+      try {
+        await applyCurrentProxy(prepared)
+      } catch (error) {
+        // Release walks identity entries, so a record left behind here would keep its cookies for good.
+        if (preparedByPartition.get(derived.partition) === prepared) {
+          preparedByPartition.delete(derived.partition)
+          if (sibling) {
+            preparedByPartition.set(derived.partition, sibling)
+          }
+        }
+        throw error
+      }
     }
   }
   ensureLocalSshWebRtcGuard()
