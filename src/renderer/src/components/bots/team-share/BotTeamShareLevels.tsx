@@ -18,10 +18,10 @@ import type { Bot } from '#shared/bot-types'
 import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { BOT_SHARE_LEVELS } from '#shared/bots/sharing/bot-share-role'
+import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   shareLevelName,
   teamShareResendable,
-  type TeamSharePerson,
   type TeamSharePersonActions
 } from './bot-team-share-people'
 

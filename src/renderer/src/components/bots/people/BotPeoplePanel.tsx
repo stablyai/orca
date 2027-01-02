@@ -32,13 +32,15 @@ import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
+  teamSharePeople,
+  teamSharePersonWaiting,
+  type TeamSharePerson
+} from '#shared/bots/sharing/bot-share-people'
+import {
   nameWithEmail,
   shareLevelName,
   teamAccessLabel,
-  teamSharePeople,
-  teamSharePersonName,
-  teamSharePersonWaiting,
-  type TeamSharePerson
+  teamSharePersonName
 } from '../team-share/bot-team-share-people'
 import { personLevel } from '../team-share/BotTeamShareLevels'
 import { PersonRow, WaitingPersonRow } from './BotPersonRow'
