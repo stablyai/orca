@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createConflictingRebaseRepo } from '../../../git/source-control/mutations/rebase-real-git.test-fixture'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import {
   commitCompanionMember,
@@ -72,6 +73,29 @@ it('refuses a stale commit before touching the index and stages only reviewed li
   })
   expect(gitOutput(root, 'ls-tree', '--name-only', 'HEAD')).toBe('[a].txt\n')
   expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
+})
+
+it('refuses a commit while git am is paused', async () => {
+  const repo = createConflictingRebaseRepo(tempDirs)
+  const root = await fs.realpath(repo.repoPath)
+  const patch = path.join(root, '.git', 'a.patch')
+  await fs.writeFile(patch, repo.git('format-patch', '-1', '--stdout', 'HEAD~1'))
+  repo.git('checkout', '--quiet', 'main')
+  expect(() => repo.git('am', patch)).toThrow()
+  repo.write('d.txt', 'new\n')
+  repo.git('add', 'd.txt')
+  const head = repo.git('rev-parse', 'HEAD')
+
+  await expect(
+    commitCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      message: 'during am',
+      expectedStatus: await readStatusToken(root)
+    })
+  ).rejects.toThrow('Finish or abort the git am in progress before committing.')
+  expect(repo.git('rev-parse', 'HEAD')).toBe(head)
 })
 
 it.skipIf(process.platform === 'win32')(

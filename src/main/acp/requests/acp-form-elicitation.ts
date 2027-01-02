@@ -76,6 +76,16 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
+const isoDate = lazyZodSchema(() => z.iso.date())
+const isoDateTime = lazyZodSchema(() => z.iso.datetime({ offset: true }))
+
+function dateFieldSchema({ type, format }: Property): z.ZodType<string> | undefined {
+  if (type !== 'string') {
+    return undefined
+  }
+  return format === 'date' ? isoDate : format === 'date-time' ? isoDateTime : undefined
+}
+
 // Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
@@ -129,6 +139,9 @@ function withinLimits<T extends string | string[]>(property: Property, answer: T
 
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
+    if (dateFieldSchema(property)?.safeParse(text).success === false) {
+      throw outOfBounds(property)
+    }
     return withinLimits(property, text)
   }
   const value = parseNumberField(property, text)
@@ -161,6 +174,9 @@ export function acpFormShowsEveryField(
   params: unknown,
   presentation: AcpRequestPresentation
 ): boolean {
+  if (emptyFormSchema.safeParse(params).success) {
+    return presentation.body.kind === 'approval'
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success || presentation.body.kind !== 'question') {
     return false
@@ -361,9 +377,10 @@ export function acpFormElicitationPresentation(
         }
         if (!choices) {
           const text = answer.other ?? ''
-          // A blank optional field is left out when its minimum rules out an empty answer.
-          if (text || !question.skippable || !properties[key]!.minLength) {
-            content[key] = textFieldValue(properties[key]!, text)
+          const property = properties[key]!
+          // A blank optional field is left out when its minimum or date format rules out an empty answer.
+          if (text || !question.skippable || !(property.minLength || dateFieldSchema(property))) {
+            content[key] = textFieldValue(property, text)
           }
           continue
         }

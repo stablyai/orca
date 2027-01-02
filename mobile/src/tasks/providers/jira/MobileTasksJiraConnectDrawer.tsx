@@ -55,12 +55,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     <BottomDrawer visible={visible} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: close,
-          disabled: connecting
-        }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
         trailing={{
           label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
           onPress: () => void connect(),

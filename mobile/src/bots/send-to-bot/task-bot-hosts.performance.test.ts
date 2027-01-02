@@ -30,7 +30,6 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
 }))
-vi.mock('../../components/bottom-drawer/sheet-top-fade', () => ({ SheetTopFade: 'Fade' }))
 vi.mock('../../components/bottom-drawer/keyed-bottom-drawer', () => ({ KeyedBottomDrawer: 'D' }))
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'Input' }))
 vi.mock('../../components/icons/TaskProviderLogo', () => ({ TaskProviderLogo: 'Logo' }))

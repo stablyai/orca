@@ -43,6 +43,10 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useBotsToChange } from '@/lib/bots/use-bot-member-limit'
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
+import { botIdFromSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
@@ -67,12 +71,14 @@ import { buildSettingsNavigationMetadata } from './build-settings-navigation-met
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
 /** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
- *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide. */
+ *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide.
+ *  `openSectionId`: the page Settings shows. */
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
   enabled = true,
   optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
-  sidebarAppearanceRow?: boolean
+  sidebarAppearanceRow?: boolean,
+  openSectionId?: string
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -80,7 +86,15 @@ export function useSettingsNavigationMetadata(
   const projectGroups = useSupportedGroupHookSettings()
   const repos = useUserManagedRepos()
   const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled)
+  const listedBots = useBots(botsEnabled)
+  const botsToChange = useBotsToChange(listedBots)
+  // A page that is open stays, to say that its bot can't be changed any more.
+  const openBotKey = openSectionId ? botIdFromSettingsSectionId(openSectionId) : null
+  const bots = useMemo(
+    () =>
+      listedBots.filter((bot) => botsToChange.includes(bot) || botSettingsKey(bot) === openBotKey),
+    [botsToChange, listedBots, openBotKey]
+  )
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStoreKey('settings')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
@@ -200,59 +214,64 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  const agentsVersion = useHostStructuredAgentsVersion()
+
   return useMemo(
     () =>
       enabled
-        ? buildSettingsNavigationMetadata(
-            {
-              isMac,
-              isWindows,
-              isLocalWindowsHost,
-              isWindowsTerminalHost,
-              isWebClient,
-              botsEnabled,
-              hostQueuesMessages,
-              typedChatPermissions,
-              managedBrowserCreationEnabled,
-              mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
-              showPluginIconTheme,
-              worktreeCardStyleInSettings,
-              sidebarAppearanceInSettings,
-              floatingWorkspaceInSettings,
-              floatingWorkspaceShortcutsActive,
-              workspaceBoardAvailable,
-              skillsPageAvailable,
-              isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              isLinearConnected,
-              accountSelfDeleteAvailable,
-              mcpServersAvailable,
-              defaultWorktreeHostAvailable,
-              promptCacheTimerEnabled,
-              showZcodeCliSetup,
-              showAutomaticAccountSwitching,
-              showLocalNotifications,
-              showLocalBrowserSettings,
-              showUpdateDelay,
-              showSettingsFile,
-              showRemoteServerUpdates,
-              showUpdatesHeading,
-              selfUpdatingServerLabel,
-              repos,
-              bots,
-              projectGroups,
-              projectGrouping: {
-                projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups,
-                groupingSettings
-              }
-            },
-            t
+        ? recomputeOn([agentsVersion], () =>
+            buildSettingsNavigationMetadata(
+              {
+                isMac,
+                isWindows,
+                isLocalWindowsHost,
+                isWindowsTerminalHost,
+                isWebClient,
+                botsEnabled,
+                hostQueuesMessages,
+                typedChatPermissions,
+                managedBrowserCreationEnabled,
+                mobileEmulatorCreationEnabled,
+                showWorkspaceCardLayout,
+                showPluginIconTheme,
+                worktreeCardStyleInSettings,
+                sidebarAppearanceInSettings,
+                floatingWorkspaceInSettings,
+                floatingWorkspaceShortcutsActive,
+                workspaceBoardAvailable,
+                skillsPageAvailable,
+                isDev: import.meta.env.DEV,
+                showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+                isLinearConnected,
+                accountSelfDeleteAvailable,
+                mcpServersAvailable,
+                defaultWorktreeHostAvailable,
+                promptCacheTimerEnabled,
+                showZcodeCliSetup,
+                showAutomaticAccountSwitching,
+                showLocalNotifications,
+                showLocalBrowserSettings,
+                showUpdateDelay,
+                showSettingsFile,
+                showRemoteServerUpdates,
+                showUpdatesHeading,
+                selfUpdatingServerLabel,
+                repos,
+                bots,
+                projectGroups,
+                projectGrouping: {
+                  projects: projectHostSetupProjection.projects,
+                  projectHostSetups: projectHostSetupProjection.setups,
+                  groupingSettings
+                }
+              },
+              t
+            )
           )
         : NO_SETTINGS_NAV_SECTIONS,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
     [
+      agentsVersion,
       isMac,
       isWindows,
       isLocalWindowsHost,

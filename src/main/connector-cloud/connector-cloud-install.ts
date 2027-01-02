@@ -1,3 +1,4 @@
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
@@ -8,6 +9,7 @@ import {
 } from '#shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { outsideActiveRpcCall } from '../runtime/rpc/callers/active-call'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -23,6 +25,8 @@ import * as shares from '../bots/sharing/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
+import { deliveriesToTake } from '../bots/move/bot-move-intake'
+import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
@@ -47,6 +51,7 @@ import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connect
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
+  BotMarkStore &
   ExternalConversationLinkStore &
   Pick<
     RuntimeStore,
@@ -163,6 +168,7 @@ export function createConnectorCloud({
     (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false
   function botInventory() {
     const bots = sharedBots()
+    const { shareRoles } = runtime.parts.bots.records
     const enabled = runtime.parts.bots.records.enabled()
     const features = runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
     return {
@@ -175,7 +181,10 @@ export function createConnectorCloud({
           features,
           (botId) => purposes.of(botId),
           (botId) => google.works(botId),
-          (botId) => toldTeamOf(runtime.parts.bots.records.shareRoles, botId)
+          {
+            everyoneOf: (botId) => toldTeamOf(shareRoles, botId),
+            someMember: (botId) => isBotLevelsReleased() && shareRoles.someMember(botId)
+          }
         )
     }
   }
@@ -213,6 +222,10 @@ export function createConnectorCloud({
         return project(github ? gitHubInstallations.ids() : [])
       },
       previewBots: () => gitHubInstallations.snapshot(botInventory()),
+      botMarks: {
+        said: (account) => botMarksSaid(store, account),
+        heard: (...args) => botMarksHeard(store, ...args)
+      },
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.parts.host.machineNameReady(),
@@ -226,6 +239,7 @@ export function createConnectorCloud({
       sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+      deliveriesToTake: (raws) => deliveriesToTake(runtime, raws),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
@@ -260,7 +274,9 @@ export function createConnectorCloud({
       // A name for somebody of the team who has not answered: the team's list has it.
       shareResolved: async (delivery) =>
         runtime.parts.bots.botTeamEveryone?.offers(delivery) === true ||
-        (await shares.resolveBotShareInvite(runtime.parts.bots.records, delivery, endDevices)),
+        (await outsideActiveRpcCall(() =>
+          shares.resolveBotShareInvite(runtime.parts.bots.records, delivery, endDevices)
+        )),
       shareAccept: async (delivery) => {
         await runtime.parts.bots.botTeamEveryone?.answered(delivery)
         return await shares.acceptBotShare(

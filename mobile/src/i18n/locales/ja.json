@@ -1101,7 +1101,11 @@
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
       "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "metaReset": "リセット済み",
+      "sessionHasReset": "{{agent}} のセッションの上限がリセットされました",
+      "weeklyHasReset": "{{agent}} の週間の上限がリセットされました",
+      "weeklyModelHasReset": "{{agent}} のモデル別の週間上限がリセットされました",
+      "creditsHasReset": "{{agent}} の追加使用量の上限がリセットされました",
+      "limitHasReset": "{{agent}} の上限がリセットされました",
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動再開",
@@ -1291,7 +1295,9 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "選択したテキストを引用としてメッセージに追加します"
+      "hint": "選択したテキストを引用としてメッセージに追加します",
+      "reply": "返信",
+      "replyHint": "選択したテキストをメッセージに引用し、キーボードを開きます"
     },
     "botCards": {
       "step": {
@@ -1313,7 +1319,6 @@
         "notConnected": "接続されていませんでした",
         "declined": "拒否しました",
         "waitingOn": "{{computer}} での承認を待っています",
-        "couldNotReach": "{{name}} に接続できませんでした",
         "waiting": "回答待ち"
       },
       "offer": {
@@ -1961,6 +1966,12 @@
       "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピュータ上の {{agent}} チャットで共有されます。",
       "downloadShort": "{{size}} MB をダウンロード"
+    },
+    "stateCard": {
+      "paused": "再開するまで {{bot}} はメッセージを受け付けません。",
+      "unpaired": "{{host}} はこのスマートフォンを受け付けなくなりました。",
+      "savedAt": "{{time}} 時点のチャットです",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -2537,6 +2548,7 @@
       },
       "botRequest": {
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先"
       },
       "clientAsk": {
@@ -4729,7 +4741,9 @@
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
       "items": "アイテム",
-      "tabsAndFiles": "タブとファイル"
+      "tabsAndFiles": "タブとファイル",
+      "notPaired": "未ペアリング",
+      "limitReached": "上限に到達"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent 履歴",
@@ -5142,7 +5156,7 @@
       "historyUnusable": "このチャットを読み込めません。",
       "hostReconciling": "Orca は再起動後、このチャットをまだ確認しています。",
       "messageNotSaved": "メッセージを保存できませんでした。",
-      "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
+      "messageTooLarge": "メッセージが長すぎます。",
       "messagesUnsettled": "以前に送信したメッセージの送信状況を、まだ確認できていません。",
       "notAvailable": "このチャットでは利用できません。",
       "notDoneAnswer": "回答は送信されませんでした。",
@@ -5177,7 +5191,7 @@
       "savedByNewerOrca": "チャットは新しいバージョンの Orca で保存されました。",
       "sendOutcomeLost": "Orca はメッセージが Agent に届いたことを確認できませんでした。チャットを確認し、必要であればもう一度送信してください。",
       "settleEarlierMessage": "以前のメッセージが届くまで待つか、再試行してください。",
-      "shortenMessage": "短くするか分割してから、もう一度送信してください。",
+      "shortenMessage": "短くするか、分割してください。",
       "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
       "startNewChat": "続けるには、新しいチャットを開始してください。",
       "terminalAgentHoldsChat": "このチャットはまだターミナルの Agent で開かれています。",
@@ -6645,7 +6659,8 @@
       "connectLinear": "Linear に接続",
       "source": "作成先",
       "linearTeamsEmpty": "Linear のチームが見つかりません。コンピュータで Linear との接続を確認してください。",
-      "linearTeamsFailed": "Linear のチームを読み込めませんでした。"
+      "linearTeamsFailed": "Linear のチームを読み込めませんでした。",
+      "draftLoadFailed": "下書きを読み込めませんでした"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "ブランクターミナル"
@@ -7109,6 +7124,10 @@
       "discardChangesMessage": "この自動化への未保存の変更は失われます。",
       "discard": "破棄",
       "keepEditing": "編集を続ける",
+      "replaceUnsavedEditsTitle": "未保存の編集を置き換えますか？",
+      "replaceUnsavedEditsMessage": "「{{name}}」はすでに作成されており、別の未保存の編集があります。新しい下書きを開くと、競合する編集が置き換えられます。",
+      "replaceEdits": "編集を置き換える",
+      "openExistingEdits": "既存の編集を開く",
       "on": "オン",
       "repeats": "繰り返し",
       "moreActions": "その他の操作",
@@ -10535,6 +10554,7 @@
       "backToBots": "ボット一覧に戻る",
       "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
+      "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピュータに再接続中…"
     },
     "newAgentChatUnavailable": "利用不可",
@@ -10593,6 +10613,18 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "people": {
+      "title": "メンバー",
+      "admin": "管理者",
+      "member": "メンバー",
+      "declined": "辞退済み",
+      "emailNotSent": "メールは送信されていません",
+      "invited": "招待済み"
+    },
+    "member": {
+      "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
+      "adminOnly": "この操作は管理者のみが行えます。"
     }
   },
   "hostMutation": {
