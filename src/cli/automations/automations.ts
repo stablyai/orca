@@ -108,14 +108,23 @@ async function resolveAutomationMutationState(
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
-  'automations list': async ({ client, json }) => {
+  'automations list': async ({ flags, client, json }) => {
+    if (flags.has('metadata-only')) {
+      const result = await client.call('automation.listMetadata', {})
+      printResult(result, json, (value) => JSON.stringify(value, null, 2))
+      return
+    }
     const listed = await client.call('automation.list')
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {
-    const result = await client.call('automation.show', {
-      id: getRequiredStringFlag(flags, 'id')
-    })
+    const id = getRequiredStringFlag(flags, 'id')
+    if (flags.has('metadata-only')) {
+      const result = await client.call('automation.showMetadata', { id })
+      printResult(result, json, (value) => JSON.stringify(value, null, 2))
+      return
+    }
+    const result = await client.call('automation.show', { id })
     printAutomationResult(result, json, formatAutomationShow)
   },
   'automations create': async ({ flags, client, cwd, json }) => {

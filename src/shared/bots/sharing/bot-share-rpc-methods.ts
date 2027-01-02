@@ -96,7 +96,8 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.plugin.state',
   'bots.teams.offered',
   'google.status',
-  'automation.list'
+  'automation.list',
+  'automation.listMetadata'
 ] as const
 export type BotShareScopedMethod = (typeof BOT_SHARE_SCOPED_METHODS)[number]
 export const SHARE_SCOPED: BotShareMethodAccess = { kind: 'scoped' }

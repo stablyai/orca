@@ -1,5 +1,10 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
+import { automationMetadata } from '#shared/automations/automation-metadata'
+import { toAutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import type {
+  AutomationListParams,
+  AutomationListResult
+} from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { SHARE_BY_AUTOMATION, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
@@ -95,7 +100,50 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
   }
 }
 
+// User-facing only: internal sweeps read the unfiltered list.
+function visibleAutomations(
+  params: AutomationListParams,
+  context: RpcContext,
+  method: 'automation.list' | 'automation.listMetadata'
+) {
+  const all = withoutWslMoveHostHeldAutomations(
+    context.runtime.parts.commands.automations.listForScope(params),
+    userDataPath
+  )
+  return botShareScopedView(context)?.[method](all) ?? all
+}
+
 export const AUTOMATION_METHODS = [
+  // Older hosts ignore unknown list/show flags and send the full automation, including its prompt.
+  defineMethod({
+    name: 'automation.listMetadata',
+    permission: 'workspace',
+    share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
+    params: AutomationList,
+    handler: async (params, context) => {
+      const { automations, items } = visibleAutomations(params, context, 'automation.listMetadata')
+      const owners = new Map(
+        items.map(({ automationId, selector }) => [
+          automationId,
+          toAutomationOwnerPrecondition(selector).selector
+        ])
+      )
+      return { automations: automations.map((row) => automationMetadata(row, owners.get(row.id))) }
+    }
+  }),
+  defineMethod({
+    name: 'automation.showMetadata',
+    permission: 'workspace',
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+    params: AutomationId,
+    handler: async ({ id, expectedOwner }, context) => {
+      const { automations } = context.runtime.parts.commands
+      const row = automations.show(id, expectedOwner)
+      return { automation: automationMetadata(row, automations.ownerPrecondition(id)?.selector) }
+    }
+  }),
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',
@@ -107,12 +155,7 @@ export const AUTOMATION_METHODS = [
       params,
       context
     ): Promise<Extract<RpcResultByMethod['automation.list'], AutomationListResult>> => {
-      // User-facing only: internal sweeps read the unfiltered list.
-      const all = withoutWslMoveHostHeldAutomations(
-        context.runtime.parts.commands.automations.listForScope(params),
-        userDataPath
-      )
-      const listed = botShareScopedView(context)?.['automation.list'](all) ?? all
+      const listed = visibleAutomations(params, context, 'automation.list')
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,

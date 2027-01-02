@@ -26,16 +26,18 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'list'],
     summary: 'List scheduled Orca automations',
     rootHelp: { section: 'Automations' },
-    usage: 'orca automations list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    usage: 'orca automations list [--metadata-only] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'metadata-only'],
+    booleanFlags: ['metadata-only'],
     examples: ['orca automations list', 'orca automations list --json']
   },
   {
     path: ['automations', 'show'],
     summary: 'Show one Orca automation',
     rootHelp: { section: 'Automations' },
-    usage: 'orca automations show <id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    usage: 'orca automations show <id> [--metadata-only] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'metadata-only'],
+    booleanFlags: ['metadata-only'],
     positionalArgs: ['id'],
     examples: ['orca automations show 2f9e...', 'orca automations show --id 2f9e... --json']
   },
