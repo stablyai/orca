@@ -476,12 +476,18 @@ describe('window list persistence and sequenced restore', () => {
       chmodSync(file, 0o000)
       coordinator = new AppWindowListCoordinator({ saveDebounceMs: 0, firstPaintFallbackMs: 0 })
       await coordinator.initialize(profileDir)
-      chmodSync(file, 0o600)
+      registerFakeWindow({ kind: 'main', restore: 'window-list' })
+      registerFakeWindow({ kind: 'project', restore: 'window-list', windowKey: 'proj-2' })
 
-      const primaryWin = registerFakeWindow({ kind: 'main', restore: 'window-list' })
-      await coordinator.restoreSecondaryWindowsAfterPrimary(asBrowserWindow(primaryWin))
       coordinator.freezeAndFlushForQuit()
+      chmodSync(file, 0o600)
       expect(readFileSync(file, 'utf-8')).toBe(saved)
+
+      coordinator.resumeAfterQuitAborted()
+      await vi.waitFor(async () => {
+        const persisted = await new WindowListPersistence(file).read()
+        expect(persisted.map(({ windowKey }) => windowKey)).toEqual(['main', 'proj-2', 'proj-1'])
+      })
     }
   )
 
