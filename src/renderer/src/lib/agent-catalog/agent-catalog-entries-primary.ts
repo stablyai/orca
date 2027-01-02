@@ -43,6 +43,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://x.ai/cli'
     },
     {
+      id: 'perplexity',
+      label: translate('auto.lib.agent.catalog.perplexity_label', 'Perplexity'),
+      cmd: getTuiAgentLaunchCommand(TUI_AGENT_CONFIG.perplexity, getCatalogPlatform()),
+      searchAliases: ['pplx', 'perplexity computer'],
+      homepageUrl: 'https://github.com/perplexityai/perplexity'
+    },
+    {
       id: 'copilot',
       label: translate('auto.lib.agent.catalog.706b0fe68b', 'GitHub Copilot'),
       cmd: 'copilot',

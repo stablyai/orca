@@ -7,7 +7,8 @@ export function setAgentFullAccessPolicy(blocked: () => boolean): void {
   readBlocked = blocked
 }
 
-/** The team doesn't let agents run without asking. Orca then never starts or keeps one that way. */
+/** The team doesn't let agents run without asking. Orca then never starts or keeps one that way.
+ *  An agent with no mode that asks (`chatAsksNoApprovals`) is outside the rule. */
 export function isAgentFullAccessBlocked(): boolean {
   return readBlocked()
 }

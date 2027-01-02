@@ -3,6 +3,7 @@ import type { TuiAgent } from './tui-agent'
 /** Google favicon-service domains for agents both apps draw from a favicon. */
 export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   grok: 'x.ai',
+  perplexity: 'perplexity.ai',
   'mimo-code': 'mimo.xiaomi.com',
   'minimax-code': 'agent.minimax.io',
   ante: 'antigma.ai',

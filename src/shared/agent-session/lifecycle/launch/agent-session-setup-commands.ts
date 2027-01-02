@@ -1,4 +1,5 @@
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../agent-launch/catalog/tui-agent-display-names'
+import { withoutAgentSubcommand } from '../../../agent-launch/startup/agent-command-subcommand'
 import type { AgentSessionAccountKind } from '../../failures/agent-session-availability'
 import {
   quoteStartupArg,
@@ -191,6 +192,15 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['zcode', 'login'],
     installCommand: 'npm install -g zcode-app-cli',
     installPage: 'https://zcode.z.ai/en/docs'
+  },
+  {
+    agent: 'perplexity',
+    // The Command setting may already carry it, as the terminal launch does.
+    commandSubcommand: 'computer',
+    loginCommand: ['perplexity', 'computer', 'acp', '--login'],
+    remoteLoginCommand: ['perplexity', 'login', '--device-auth'],
+    installCommand: 'curl -fsSL https://releases.perplexity.ai/install.sh | sh',
+    windowsInstallScript: 'https://releases.perplexity.ai/install.ps1'
   }
 ] as const
 
@@ -217,7 +227,7 @@ export function agentSessionSignInCommand(
   if (!entry || (options.account === 'managed' && entry.agent !== 'claude')) {
     return null
   }
-  const head = resolveSignInOverrideHead(options)
+  const head = signInOverrideHead(entry, options)
   if (entry.agent === 'claude' && options.account === 'system') {
     return options.shell === null ? null : claudeSystemSignInCommand(options.shell ?? 'posix', head)
   }
@@ -283,9 +293,20 @@ export function agentSessionSignInDisplayCommand(
   if (argv.length === 0) {
     return null
   }
-  const head = resolveSignInOverrideHead(options)
+  const head = signInOverrideHead(entry, options)
   const effectiveHead = isStockSignInProgramOnly(head, argv[0], options.shell) ? null : head
   return effectiveHead ? [...effectiveHead, ...argv.slice(1)].join(' ') : argv.join(' ')
+}
+
+/** The Command override without a subcommand the sign-in arguments already name. */
+function signInOverrideHead(
+  entry: (typeof AGENT_SESSION_SETUP_COMMANDS)[number],
+  options: Parameters<typeof resolveSignInOverrideHead>[0]
+): string[] | null {
+  const head = resolveSignInOverrideHead(options)
+  return head && 'commandSubcommand' in entry
+    ? withoutAgentSubcommand(head, entry.loginCommand[0], entry.commandSubcommand)
+    : head
 }
 
 function signInStockArgv(

@@ -28,6 +28,7 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'codex',
   'antigravity',
   'grok',
+  'perplexity',
   'copilot',
   'opencode2',
   'opencode',

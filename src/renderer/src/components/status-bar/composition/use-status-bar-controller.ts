@@ -120,7 +120,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: like detection, the switches describe this viewer, not a remote usage owner.
   const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
   const cliUsage = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'perplexity',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
     isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
@@ -153,7 +153,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     zcodeAvailable ? visibleUsage('zcode', rateLimits.zcode) : null,
     cliUsage('muse', rateLimits.muse),
     visibleUsage('deepseek', rateLimits.deepseek),
-    visibleUsage('mistral-vibe', rateLimits.mistralVibe)
+    visibleUsage('mistral-vibe', rateLimits.mistralVibe),
+    cliUsage('perplexity', rateLimits.perplexity)
   ].filter((p): p is ProviderRateLimits => p !== null)
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')

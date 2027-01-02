@@ -209,6 +209,26 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
         'settings.appearance.statusBar.mistralVibeToggleDescription',
         'Monthly budget from the Vibe CLI.'
       )
+    },
+    {
+      id: 'perplexity',
+      title: translate(
+        'auto.components.settings.appearance.search.perplexityUsage',
+        'Perplexity usage'
+      ),
+      description: translate(
+        'auto.components.settings.appearance.search.perplexityUsageDescription',
+        'Show Perplexity subscription quota in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.perplexity', 'perplexity'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.perplexityToggleDescription',
+        'Subscription quota from the Perplexity CLI.'
+      )
     }
   ]
 }

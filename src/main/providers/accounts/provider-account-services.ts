@@ -29,6 +29,7 @@ import {
   installStatusBarUsagePolicySync,
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
+import { installPerplexityHomeUsageSync } from './perplexity-home-usage-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
 export type { ProviderAccountStatusBarVisibilitySource }
@@ -298,6 +299,8 @@ export function createProviderAccountServices(
     return { apiKey: resolved.apiKey ?? '', source: resolved.source }
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
+  rateLimits.setPerplexityLaunchSettingsResolver(() => store.getSettings())
+  installPerplexityHomeUsageSync(store, rateLimits)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
   installStatusBarUsagePolicySync(store, rateLimits, options.statusBarVisibility)
   rateLimits.setNetworkProxySettingsResolver(() => store.getSettings())

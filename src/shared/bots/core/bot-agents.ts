@@ -5,7 +5,8 @@ import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Native-chat agents a bot cannot run on yet; each waits on a live check of its preamble delivery. */
-const BOT_HELD_BACK_AGENTS = [] as const
+// Perplexity takes no standing instructions over ACP and reads only the folder's own AGENTS.md.
+const BOT_HELD_BACK_AGENTS = ['perplexity'] as const
 
 /** Bots run in a native chat; every native-chat agent but the held-back ones. */
 export const BOT_AGENTS = [

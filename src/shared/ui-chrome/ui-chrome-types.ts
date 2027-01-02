@@ -71,6 +71,7 @@ export type StatusBarItem =
   | 'muse'
   | 'deepseek'
   | 'mistral-vibe'
+  | 'perplexity'
   | 'ssh'
   | 'resource-usage'
   | 'ports'

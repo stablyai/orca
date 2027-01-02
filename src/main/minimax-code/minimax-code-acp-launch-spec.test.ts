@@ -49,13 +49,10 @@ it('pins the selected MiniMax Code profile across sign-in and later launches', a
     MINIMAX_PROFILE: ''
   })
   expect(
-    MINIMAX_CODE_LAUNCH_SPEC.commandSettingArgs?.([
-      'cli.js',
-      '--profile',
-      'personal',
-      '--config=/other/config.yaml',
-      '--ptc'
-    ])
+    MINIMAX_CODE_LAUNCH_SPEC.commandSettingArgs?.(
+      ['cli.js', '--profile', 'personal', '--config=/other/config.yaml', '--ptc'],
+      'node'
+    )
   ).toEqual(['cli.js', '--ptc'])
   expect(await resolve(['--profile=default'])).toMatchObject({ path: join(home, '.minimax') })
   expect(await resolve([])).toMatchObject({ path: join(home, '.minimax-personal') })

@@ -37,6 +37,7 @@ export type TuiAgent =
   | 'openclaw'
   | 'copilot'
   | 'grok'
+  | 'perplexity' // Perplexity Computer (`perplexity computer`)
   | 'devin'
   | 'ante' // Ante (Antigma Labs)
   | 'trae'

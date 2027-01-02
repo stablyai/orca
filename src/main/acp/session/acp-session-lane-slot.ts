@@ -3,7 +3,11 @@ import type { StructuredAgentSessionReadingControl } from '../../native-chat/age
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { AcpLoadHistory } from '../history/acp-history-replay'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
-import type { AcpChildSessionObserver, AcpTurnRetryObserver } from '../launch/acp-launch-observers'
+import type {
+  AcpChildSessionObserver,
+  AcpChildSessionObserverLaunch,
+  AcpTurnRetryObserver
+} from '../launch/acp-launch-observers'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import { ACP_SUBSTANTIVE_UPDATES } from '../timeline/acp-session-update'
@@ -43,13 +47,14 @@ export function createAcpReadingControl(
   }
 }
 
-type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env' | 'sessionStoreArgs'> & {
-  cwd?: string
-  spec: Pick<
-    AcpStructuredLaunch['spec'],
-    'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
-  >
-}
+type LaneSlotLaunch = AcpChildSessionObserverLaunch &
+  Pick<AcpStructuredLaunch, 'sessionStoreArgs'> & {
+    cwd?: string
+    spec: Pick<
+      AcpStructuredLaunch['spec'],
+      'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
+    >
+  }
 
 /** Holds the active lane, its reattach history buffer, pre-lane queue, and optional observers. */
 export class AcpSessionLaneSlot {

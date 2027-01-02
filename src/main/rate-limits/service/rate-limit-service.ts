@@ -382,6 +382,14 @@ export class RateLimitService {
     this.parts.preparation.geminiCliOAuthEnabledResolver = resolver
   }
 
+  setPerplexityLaunchSettingsResolver(resolver: config.PerplexityLaunchSettingsResolver): void {
+    this.parts.preparation.perplexityLaunchSettingsResolver = resolver
+  }
+
+  discardPerplexityUsage(): void {
+    this.parts.selectedAccounts.discardPerplexityUsage()
+  }
+
   getCursorAccountStatus(): Promise<CursorAccountStatus | null> {
     return this.parts.siblings.cursor.getAccountStatus()
   }
