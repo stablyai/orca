@@ -402,15 +402,13 @@ export function AgentModelPicker({
             return
           }
           const row = event.target instanceof Element && event.target.closest('[cmdk-item]')
-          // The card is about to change models, so keys must stop acting on it.
-          if (
-            row &&
-            row !== shownRow.current &&
-            setupPanel.current?.contains(document.activeElement)
-          ) {
-            focusSearch()
+          if (row && row !== shownRow.current && row.getAttribute('aria-disabled') !== 'true') {
+            setKeyboardNavigation(false)
+            // The card is about to change models, so keys must stop acting on it.
+            if (setupPanel.current?.contains(document.activeElement)) {
+              focusSearch()
+            }
           }
-          setKeyboardNavigation(false)
           highlight.command.onPointerMoveCapture()
         }}
         onPointerLeave={() => {
