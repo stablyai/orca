@@ -7,6 +7,7 @@ import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { CLEARED_HOSTED_REVIEW_LINK_UPDATES } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '#shared/worktree/types'
+import { buildCreatedWorktreeMeta } from '../../../workspaces/creation/worktree-create-meta'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 const hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
@@ -54,6 +55,34 @@ it('keeps only what a create at a reused path supplies', () => {
   expect(withoutMintedFields(reused)).toStrictEqual(
     withoutMintedFields(mergeWorktreeMetaForWrite(undefined, create))
   )
+})
+
+// Without the branch, a switch made while Orca is closed would push into this review.
+it('remembers the branch of a review a create names only as an attachment', () => {
+  const created = buildCreatedWorktreeMeta({
+    request: { linkedItems: [{ provider: 'gitlab', type: 'mr', number: 12 }] },
+    source: 'runtime',
+    repo: { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: 'blue', addedAt: 1 },
+    projectHostSetups: [],
+    settings: { workspaceDir: '/workspaces', nestWorkspaces: true },
+    createdAt: 1,
+    taskFolder: null,
+    baseRef: 'main',
+    branchName: 'task',
+    checkoutExistingBranch: false,
+    pushTarget: undefined,
+    sparseDirectories: [],
+    sparsePresetId: undefined,
+    displayName: {
+      requested: undefined,
+      kind: 'generated',
+      fallback: { requestedName: 'task', sanitizedName: 'task' }
+    },
+    createdWithAgent: undefined
+  })
+  const saved = mergeWorktreeMetaForWrite(undefined, created)
+  expect(saved.linkedGitLabMR).toBe(12)
+  expect(saved.reviewLinkBranch).toBe('task')
 })
 
 it('keeps the row when lineage pruning rotates only the instance id', () => {
