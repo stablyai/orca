@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: scratch-win-first-terminal
+  group: scratch-win-first-terminal-${{ github.sha }}
   cancel-in-progress: false
 env:
   ORCA_BACKGROUND_LAUNCH: '1'

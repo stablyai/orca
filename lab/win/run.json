@@ -1,4 +1,1 @@
-{ "jobs": [
-  { "cases": "probe", "round": 1, "defender": "on", "tag": "probe", "trial": "1" },
-  { "cases": "probe", "round": 1, "defender": "off", "tag": "probe", "trial": "1" }
-] }
+{ "jobs": [ { "cases": "hunt", "round": 1, "defender": "on", "tag": "hunt", "trial": "1" } ] }

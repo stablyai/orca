@@ -31,3 +31,14 @@ On that runner 2 of 3 Bun sessions beside 10 MB/s had one key with nothing drawn
 STALL check: 2 runners, 6 sessions each of node, node2, bun, bun2, 300 keys per session beside 10 MB/s. A stall = a key not drawn for 1 s or more. While it lasts: is the other tab's output still accepted, does the app's runtime already hold the key, CPU of daemon and app.
 REAL BUN FAULT = stalls in 2 or more Bun sessions and in no Node session. NOT BUN ALONE = Node has them too. NOT SEEN AGAIN = none in Bun's 24 sessions; then it stays an open question, not a pass.
 Memory runner 3 lost its connection to GitHub and left no data (machine fault); it is run again once, whole.
+
+## Missing daemon: rule, added before its first run
+In stall runner 2 one Bun session had a visible prompt and `no live daemon: []`. 1 in about 286 Bun sessions, 0 in about 308 Node.
+HUNT: same app version, Defender on, 4 runners of 145 minutes, Bun and Node in turn. One session = new profile, real window, two terminals opened by hand, prompt visible, then the daemon is looked up, and again 3 s later. Kept for each bad session: app log, daemon log, run and pid files with the time each appeared or went, exit code, Windows crash and Defender events, crash dumps.
+Each bad session gets one cause, from its own files and not from which arm it was in:
+- BUN FAULT = the Bun program crashed, ended, hung or was not ready in time, or only the Bun path of the app failed. One is enough, and it blocks the switch until fixed.
+- SHARED FAULT = the cause lies in code or a limit that Node's launch uses in the same way, shown by the log; or the same failure is also seen in a Node session. Reported, and its rate compared.
+- SCRIPT FAULT = a live daemon of the right kind was there and the script missed it, or the script did what no user can. Named, and the script fixed.
+- UNEXPLAINED = anything else. It counts as a Bun fault if it is only ever seen in Bun sessions.
+No bad Bun session: NOT SEEN AGAIN, given with the 95 % upper limit 3/n. That alone does not clear the old session, but the rate is then known.
+Runners that end early keep their sessions; the count is what really ran.
