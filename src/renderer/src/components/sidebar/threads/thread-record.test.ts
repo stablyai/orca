@@ -273,6 +273,7 @@ it('settles a deleted chat when its last activity follows it to another workspac
         settledStops: [],
         sentTabs: new Map(),
         expiryTick: null,
+        doneAfterMs: Infinity,
         stableRows: new WeakMap(),
         keepOpenThreads: true
       },

@@ -325,9 +325,7 @@ export class ThreadsPart implements Threads {
     const tabs = readThreadTabs(this.deps)
     const quiet = this.chatsWithoutRow().filter((chat) => !tabs.isShown(chat))
     const listed = new Set(quiet.map(threadKey))
-    const closed = Object.values(this.store.records()).filter(
-      (record) => !listed.has(threadKey(record))
-    )
+    const closed = Object.values(this.store.records()).filter((row) => !listed.has(threadKey(row)))
     const records = [...closed, ...quiet]
     if (!records.some(({ last }) => last)) {
       return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
@@ -353,6 +351,7 @@ export class ThreadsPart implements Threads {
     const now = Date.now()
     const threads = closedThreads(records, {
       now,
+      doneAfterMs: this.store.doneAfterMs(),
       summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
       isOpen: (record) =>
         tabs.isShown(record) ||

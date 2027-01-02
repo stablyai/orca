@@ -36,7 +36,7 @@ export type LocatedThread = {
 
 type SavedState = {
   choice?: ThreadChoice
-  /** Done by a week without activity, not by the person. */
+  /** Done by inactivity, not by the person. */
   settled?: true
   snooze?: ThreadNotificationSnooze
 }
@@ -319,7 +319,7 @@ export class ThreadChanges {
     const snooze = store.savedSnooze(thread)?.row
     const settledAt =
       record?.last && !row && choice?.state !== 'done'
-        ? closedThreadDoneAt(record, Date.now(), snooze?.returnedAt)
+        ? closedThreadDoneAt(record, Date.now(), snooze?.returnedAt, store.doneAfterMs())
         : undefined
     return settledAt === undefined
       ? { choice, snooze }

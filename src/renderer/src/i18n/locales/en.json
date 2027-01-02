@@ -1868,6 +1868,15 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "threadDoneAfter": {
+        "daysSuffix": "days",
+        "title": "Mark inactive threads done after",
+        "description": "Closed threads move to Done after this long without activity. Saved sessions are kept.",
+        "keyword": {
+          "cleanUp": "clean up",
+          "archive": "archive"
+        }
       }
     },
     "browser": {

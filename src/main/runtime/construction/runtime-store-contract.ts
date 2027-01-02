@@ -169,6 +169,7 @@ export type RuntimeStore = {
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
     experimentalUnifiedSidebar?: GlobalSettings['experimentalUnifiedSidebar']
     unifiedSidebarView?: GlobalSettings['unifiedSidebarView']
+    threadDoneAfterDays?: GlobalSettings['threadDoneAfterDays']
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']

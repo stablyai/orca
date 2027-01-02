@@ -1,6 +1,10 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
+import {
+  MAX_THREAD_DONE_AFTER_DAYS,
+  MIN_THREAD_DONE_AFTER_DAYS
+} from '../../threads/thread-inactivity'
 
 type ValueCheck = (value: unknown) => boolean
 type StringSettingKey = {
@@ -95,6 +99,10 @@ const PORTABLE_SETTINGS = {
   showSkillsButton: setting('sidebar.showSkills', bool),
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
+  threadDoneAfterDays: setting(
+    'sidebar.markThreadsDoneAfterDays',
+    range(MIN_THREAD_DONE_AFTER_DAYS, MAX_THREAD_DONE_AFTER_DAYS)
+  ),
 
   // Terminal
   terminalFontSize: setting('terminal.fontSize', range(4, 100)),

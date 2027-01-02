@@ -9,7 +9,7 @@ import {
 import type { SyncedThread } from '#shared/threads/thread-sync-wire'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { choiceRevision, snoozeOf } from '../snooze/snooze-history'
-import { WEEK, type SavedThread } from '../thread-record'
+import type { SavedThread } from '../thread-record'
 
 export type HostThreads = {
   /** What to add to a time on the host's clock. Turns and `last` stay on the host's: rows carry them so too. */
@@ -50,19 +50,24 @@ export function hostIdentity(row: SavedThread): HostIdentity | undefined {
   return identity ?? undefined
 }
 
-/** Whether a closed row is done only because nobody touched it for a week, as every computer decides alike. */
+/** How long older versions, which kept no `restedFrom`, let every thread rest. */
+const OLDER_REST_MS = 7 * 24 * 60 * 60 * 1000
+
+/** Whether a closed row is done only because nobody touched it, which each computer decides by its own setting. */
 function settledItself(row: SavedThread): boolean {
   if (row.restedAt !== undefined) {
     return row.restedAt === row.completionAt
   }
   // Older versions did not mark it.
   const usedAt = Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0)
-  return row.completionAt === usedAt + WEEK
+  return row.completionAt === usedAt + OLDER_REST_MS
 }
 
-/** When the person last chose for it. Nobody chose a week of rest: that began with its last use. */
-const chosenAt = (row: SavedThread): number =>
-  (row.completionAt ?? 0) - (settledItself(row) ? WEEK : 0)
+/** When the person last chose for it. Nobody chose its rest: that began with its last use. */
+function chosenAt(row: SavedThread): number {
+  const at = row.completionAt ?? 0
+  return settledItself(row) ? (row.restedFrom ?? at - OLDER_REST_MS) : at
+}
 
 /** What the host chose, unless a newer turn began here. */
 const hostChoice = (host: SyncedThread | undefined, row: SavedThread) =>
@@ -312,12 +317,12 @@ function isNewChoice(
   { isOpen, now }: Context
 ): boolean {
   if (!known) {
-    // A closed thread settles after a week on the host too, unless it hears that this one was reopened.
+    // A closed thread settles by itself on the host too, unless it hears that this one was reopened.
     return own.state !== 'open' || !isOpen
   }
   const newerBy = own.at - known.at - behind
   if (own.state === known.state) {
-    // The host counts a week of rest from its own, older time of the same choice. It takes no time from the future.
+    // The host counts the rest from its own, older time of the same choice. It takes no time from the future.
     return own.state === 'open' && !isOpen && newerBy - Math.max(0, own.at - now) > RENEWED_MS
   }
   return own.state === 'deleted' || !!own.reopened || (known.state !== 'deleted' && newerBy > 0)

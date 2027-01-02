@@ -15,7 +15,8 @@ import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agen
 import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { runtimeWorkerKeys } from './thread-inventory-changes'
-import { closedDeadline, type SavedThread } from './thread-record'
+import type { SavedThread } from './thread-record'
+import { closedDeadline } from './thread-rest'
 import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
@@ -100,7 +101,8 @@ export function useClosedThreads(
   workerKeys: Set<string>,
   store: Store,
   isBot: (worktree: Worktree) => boolean,
-  keepOpenThreads: boolean
+  keepOpenThreads: boolean,
+  doneAfterMs: number
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
@@ -164,9 +166,9 @@ export function useClosedThreads(
       if (!worktree || worktree.isArchived || worktree.orchestrationProvenance || isBot(worktree)) {
         continue
       }
-      candidates.push({ row, worktree, deadline: closedDeadline(row) })
+      candidates.push({ row, worktree, deadline: closedDeadline(row, doneAfterMs) })
     }
-    return { project: createClosedProjection(candidates, catalog), removed, used }
+    return { project: createClosedProjection(candidates, catalog, doneAfterMs), removed, used }
   }, [
     rows,
     visible,
@@ -177,7 +179,8 @@ export function useClosedThreads(
     isBot,
     dismissed,
     usedChats,
-    unusedChats
+    unusedChats,
+    doneAfterMs
   ])
   const [now, setNow] = useState(Date.now)
   const result = useMemo(() => {

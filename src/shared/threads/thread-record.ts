@@ -1,5 +1,6 @@
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
 import { isAgentStatusHeldOpenByChildWork } from '../agent-status/lifecycle/agent-lead-status-fold'
+import { threadDoneAfterMs } from './thread-inactivity'
 
 /** What makes a thread the same one, whichever pane shows it. */
 export type ThreadIdentity = {
@@ -41,7 +42,6 @@ export type ThreadRecords = Readonly<Record<string, ThreadRecord>>
 
 /** For threads and bare deletes each: a new delete must not push out an older thread. */
 const MAX_RECORDS = 300
-const SETTLE_AFTER_MS = 7 * 24 * 60 * 60 * 1000
 
 export function threadKey({ workspace, agent, chat, provider, pane }: ThreadIdentity): string {
   return JSON.stringify([
@@ -178,17 +178,18 @@ export function putThreadRecord(
   }
 }
 
-/** A closed thread nobody touched for a week counts as done. */
+/** A closed thread nobody touched for `doneAfterMs` counts as done. */
 export function closedThreadDoneAt(
   { choice, last }: ThreadRecord,
   now: number,
-  returnedAt = 0
+  returnedAt = 0,
+  doneAfterMs = threadDoneAfterMs(null)
 ): number | undefined {
   const held = choiceHolds(choice, last?.turn) ? choice : undefined
   if (held?.state === 'done') {
     return held.doneAt ?? held.at
   }
-  const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
+  const settledAt = Math.max(last?.at ?? 0, held?.at ?? 0, returnedAt) + doneAfterMs
   return now >= settledAt ? settledAt : undefined
 }
 

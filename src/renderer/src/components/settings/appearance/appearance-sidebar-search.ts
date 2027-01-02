@@ -102,6 +102,21 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getThreadInactivityEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.appearance.threadDoneAfter.title', 'Mark inactive threads done after'),
+  description: translate(
+    'settings.appearance.threadDoneAfter.description',
+    'Closed threads move to Done after this long without activity. Saved sessions are kept.'
+  ),
+  keywords: searchKeywords([
+    ['threads.title', 'Threads'],
+    ['threads.done', 'Done'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['settings.appearance.threadDoneAfter.keyword.cleanUp', 'clean up'],
+    ['settings.appearance.threadDoneAfter.keyword.archive', 'archive']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +173,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getThreadInactivityEntry()
 ])
