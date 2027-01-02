@@ -12,6 +12,7 @@ import {
   type StructuredAgentCommandSettings
 } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
+import { managedAgentCli } from '../managed-agent-cli/managed-agent-cli-registry'
 import { PI_RPC_MINIMUM_VERSIONS } from './rpc/launch/rpc-launch-resolution'
 import { resolveDiscoveryWindowsPiShimAsync } from './rpc/launch/rpc-windows-shim-resolution'
 import { lazyModelCatalogProbe } from '../runtime/agent-session/model-catalog/lazy-model-catalog-probe'
@@ -66,7 +67,8 @@ export const PI_RPC_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     resolve: async (env, commandSettings) => ({
       ...(await resolvePiRpcProgramAsync(env, commandSettings)),
       env
-    })
+    }),
+    installable: () => managedAgentCli('pi').available()
   },
   resolveAccountHome: async ({ launchEnv }) => {
     const tildeHome = resolveAbsoluteDirOverride(
