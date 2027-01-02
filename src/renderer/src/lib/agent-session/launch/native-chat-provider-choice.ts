@@ -8,10 +8,13 @@ import {
 } from '#shared/native-chat/settings/native-chat-providers'
 import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { chatProviderAgents } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { useAppStore } from '../../../store/index'
+import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readChatProgram, resolveChatProgramContext } from './inventory/host-chat-program'
 import {
   readPairedComputerAgents,
   type PairedComputerAgents
@@ -26,20 +29,60 @@ type SettingsWriter = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
-/** Agents set for themselves to the other surface, among those whose row offers Chat | CLI. */
+type SurfaceFacts = {
+  cliDetected: boolean | null
+  chatProgramHere: boolean
+  paired: PairedComputerAgents
+}
+
+/** Whether this computer itself offers the agent's Chat | CLI choice. */
+export const agentChoiceHere = (agent: TuiAgent, settings: GlobalSettings): boolean =>
+  chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent) &&
+  isTuiAgentEnabled(agent, settings.disabledTuiAgents)
+
+/** The one rule for what an agent can be set to; no Chat anywhere means no choice to make. */
+function selectableSurfaces(
+  agent: TuiAgent,
+  settings: GlobalSettings,
+  { cliDetected, chatProgramHere, paired }: SurfaceFacts
+) {
+  const here = agentChoiceHere(agent, settings)
+  const pairedOnly = !here && paired.has(`chat:${agent}`)
+  return {
+    chat: here || pairedOnly,
+    // A paired-only agent needs a CLI someone found; one offered here keeps CLI until it is known missing.
+    cli:
+      paired.has(`cli:${agent}`) ||
+      (pairedOnly ? cliDetected === true : !chatProgramHere || cliDetected !== false)
+  }
+}
+
+/** The rule against what is known right now, for acting on a click. */
+function canOpenAgentsAs(surface: AgentDefaultSurface, settings: GlobalSettings) {
+  const [state, statuses] = [useAppStore.getState(), readRuntimeStatuses()]
+  const paired = readPairedComputerAgents(state, statuses)
+  const detected = readNativeDetectedAgents(state)
+  const context = resolveChatProgramContext(state, { kind: 'floating' })
+  return (agent: TuiAgent): boolean => {
+    const { chat, cli } = selectableSurfaces(agent, settings, {
+      cliDetected: detected && detected.includes(agent),
+      chatProgramHere: readChatProgram(statuses, agent, context, detected) === 'available',
+      paired
+    })
+    return chat && (surface === 'chat' || cli)
+  }
+}
+
+/** Agents set for themselves to the other surface, among those that can be set to this one. */
 export function agentsKeepingOwnSurface(
   settings: GlobalSettings,
   surface: AgentDefaultSurface
 ): TuiAgent[] {
   const choices = normalizeNativeChatProviderChoices(settings.nativeChatProviders)
-  const paired = readPairedComputerAgents(useAppStore.getState(), readRuntimeStatuses())
   const here = chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined)
-  return [...new Set([...here, ...paired.keys()])].filter(
-    (agent) =>
-      (paired.has(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)) &&
-      typeof choices[agent] === 'boolean' &&
-      choices[agent] !== (surface === 'chat')
-  )
+  return [...new Set([...here, ...Object.keys(choices).filter(isTuiAgent)])]
+    .filter((agent) => choices[agent] === (surface !== 'chat'))
+    .filter(canOpenAgentsAs(surface, settings))
 }
 
 export function saveAgentDefaultSurface({
@@ -67,7 +110,7 @@ export function followAgentDefaultSurface({
         return {}
       }
       const choices = normalizeNativeChatProviderChoices(latest.nativeChatProviders)
-      for (const agent of agents) {
+      for (const agent of agents.filter(canOpenAgentsAs(surface, latest))) {
         delete choices[agent]
       }
       return { nativeChatProviders: choices }
@@ -90,7 +133,10 @@ function saveNativeChatProviderChoice({
     getSettings: () => useAppStore.getState().settings,
     fallbackSettings,
     updateSettings,
-    buildUpdate: (latest) => buildNativeChatProviderUpdate(latest, agent, on)
+    buildUpdate: (latest) =>
+      canOpenAgentsAs(on ? 'chat' : 'terminal', latest)(agent)
+        ? buildNativeChatProviderUpdate(latest, agent, on)
+        : {}
   })
 }
 
@@ -98,7 +144,7 @@ export type AgentOpensAs = {
   value: 'chat' | 'cli'
   /** Chat runs from a downloaded program and no paired computer has the CLI: no terminal to open. */
   cliMissing: boolean
-  /** Turned off here and on no paired computer, so the choice decides nothing. */
+  /** Turned off here with no Chat on a paired computer, so the choice decides nothing. */
   disabled?: boolean
   onChange: (value: 'chat' | 'cli') => void
 }
@@ -106,36 +152,26 @@ export type AgentOpensAs = {
 // This computer's preference also routes paired-host launches, independently of local inventory.
 export function buildAgentOpensAs({
   agent,
-  cliDetected,
-  chatProgramHere,
-  paired,
   settings,
   updateSettings,
-  includeDisabled = false
-}: {
+  includeDisabled = false,
+  ...facts
+}: SurfaceFacts & {
   agent: TuiAgent
-  cliDetected: boolean | null
-  chatProgramHere: boolean
-  paired: PairedComputerAgents
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Keep the choice for a turned-off agent so its row can show it grayed out. */
   includeDisabled?: boolean
 }): AgentOpensAs | undefined {
-  const onPaired = paired.get(agent)
-  const disabled = !onPaired && !isTuiAgentEnabled(agent, settings.disabledTuiAgents)
-  const offered =
-    onPaired !== undefined ||
-    (chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent) &&
-      (includeDisabled || !disabled))
-  if (!offered) {
+  const { chat, cli } = selectableSurfaces(agent, settings, facts)
+  const listedHere = chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent)
+  if (!chat && !(includeDisabled && listedHere)) {
     return undefined
   }
   return {
     value: nativeChatPreferenceFor(settings, agent) ? 'chat' : 'cli',
-    cliMissing:
-      onPaired !== 'cli' && cliDetected === false && (chatProgramHere || onPaired === 'chat-only'),
-    disabled,
+    cliMissing: !cli,
+    disabled: !chat,
     onChange: (value) =>
       void saveNativeChatProviderChoice({
         agent,

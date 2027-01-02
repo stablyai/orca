@@ -17,7 +17,6 @@ import {
 } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { usePairedComputerAgents } from '@/lib/agent-session/launch/inventory/paired-computer-agents'
-import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { useAppStore } from '@/store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { agentLaunchRouteStoreFor } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -28,6 +27,7 @@ import {
   useAgentChatRuntimeInstall
 } from '../../agent/launch-settings/AgentChatChoiceControls'
 import {
+  agentChoiceHere,
   buildAgentOpensAs,
   type AgentOpensAs
 } from '../../../lib/agent-session/launch/native-chat-provider-choice'
@@ -70,7 +70,12 @@ export function ChatAgentLaunchSettings({
     managedRuntimeChatAgents(LOCAL_EXECUTION_HOST_ID, undefined)
   )
   const entry = getChatLaunchEntriesByKey(t).agents
-  const rows = getAgentCatalog().flatMap((agent) => {
+  const offeredHere = (agent: { id: TuiAgent }): boolean => agentChoiceHere(agent.id, settings)
+  // Paired-only agents go last, so a late answer adds below the rows already in use.
+  const catalog = recomputeOn([hostAgentsVersion], () =>
+    getAgentCatalog().toSorted((a, b) => Number(offeredHere(b)) - Number(offeredHere(a)))
+  )
+  const rows = catalog.flatMap((agent) => {
     const opensAs = recomputeOn([hostAgentsVersion], () =>
       buildAgentOpensAs({
         agent: agent.id,
@@ -84,9 +89,9 @@ export function ChatAgentLaunchSettings({
     if (!opensAs) {
       return []
     }
-    const installOffered =
-      managedChatAgents.has(agent.id) && isTuiAgentEnabled(agent.id, settings.disabledTuiAgents)
-    return installOffered && !chatUnavailableOnThisDesktop(agent.id) ? (
+    return managedChatAgents.has(agent.id) &&
+      offeredHere(agent) &&
+      !chatUnavailableOnThisDesktop(agent.id) ? (
       <ManagedChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
     ) : (
       <ChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
@@ -95,7 +100,7 @@ export function ChatAgentLaunchSettings({
   return (
     <SettingsGroup title={entry.title} description={entry.description}>
       {/* Why: one row per agent; past five the card scrolls. */}
-      <SettingsGroupScrollRows rowCount={rows.length} label={entry.title}>
+      <SettingsGroupScrollRows preserveRowState rowCount={rows.length} label={entry.title}>
         {rows}
       </SettingsGroupScrollRows>
     </SettingsGroup>
