@@ -56,7 +56,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul: Pick<BotSoulRecord, 'found' | 'isNew'>
+  soul: Pick<BotSoulRecord, 'version' | 'found' | 'isNew'>
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -194,13 +194,14 @@ export function endBotTurnMemory(
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
         }
+        const soulVersion = soul.version(entry.botId)
         const soulNow = edited ? await fs.readText(join(entry.folder, 'SOUL.md')) : null
         if (
           soulNow !== null &&
           soul.isNew(entry.botId, soulNow) &&
           (writtenHomeFileText(ended, entry.folder, 'SOUL.md') || (await alone()))
         ) {
-          soul.found(entry.botId, soulNow, { kind: 'chat', sessionId })
+          soul.found(entry.botId, soulNow, { kind: 'chat', sessionId }, soulVersion)
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from

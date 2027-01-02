@@ -18,6 +18,9 @@ export type BotSoulChange = { botId: string; before: string; after: string; by: 
 
 export class BotSoulRecord {
   private readonly seen = new Map<string, string>()
+  /** Counts each bot's changes, and both ends of a write: a read started before one is an old one. */
+  private readonly versions = new Map<string, number>()
+  private readonly writing = new Map<string, number>()
   private readonly listeners = new Set<(change: BotSoulChange) => void>()
 
   constructor(private readonly fs: Pick<BotHomeFilesystem, 'replaceText'>) {}
@@ -34,23 +37,58 @@ export class BotSoulRecord {
     after: string,
     by: BotSoulAuthor
   ): Promise<boolean> {
-    const wrote = await this.fs.replaceText(join(botHomeFolder(bot), 'SOUL.md'), before, after)
-    if (wrote) {
-      this.saved(bot.id, before, after, by)
+    this.writing.set(bot.id, (this.writing.get(bot.id) ?? 0) + 1)
+    this.moveOn(bot.id)
+    try {
+      const wrote = await this.fs.replaceText(join(botHomeFolder(bot), 'SOUL.md'), before, after)
+      if (wrote) {
+        this.saved(bot.id, before, after, by)
+      }
+      return wrote
+    } finally {
+      this.writing.set(bot.id, (this.writing.get(bot.id) ?? 1) - 1)
+      this.moveOn(bot.id)
     }
-    return wrote
   }
 
   /** A save that landed, and the text it replaced: what differs from the one seen before that is not its own. */
   saved(botId: string, before: string, after: string, by: BotSoulAuthor): void {
-    this.found(botId, before, { kind: 'outside' })
-    this.found(botId, after, by)
+    // A read was faster and has told of it.
+    if (this.seen.get(botId) !== after) {
+      this.see(botId, before, { kind: 'outside' })
+      this.see(botId, after, by)
+    }
   }
 
-  /** What the file holds now. The first text seen of a bot is where its record starts. */
-  found(botId: string, text: string, by: BotSoulAuthor): void {
+  /** What a launch read, where the record starts if nothing was seen before; it can be old by now. */
+  started(botId: string, text: string): void {
+    if (!this.seen.has(botId)) {
+      this.see(botId, text, { kind: 'outside' })
+    }
+  }
+
+  /** Taken before a read whose text goes to `found`. */
+  version(botId: string): number {
+    return this.versions.get(botId) ?? 0
+  }
+
+  /** What the file held when it was read at `version`; nothing if it changed through here since. */
+  found(botId: string, text: string, by: BotSoulAuthor, version: number): void {
+    if (version === this.version(botId) && !this.writing.get(botId)) {
+      this.see(botId, text, by)
+    }
+  }
+
+  private moveOn(botId: string): void {
+    this.versions.set(botId, this.version(botId) + 1)
+  }
+
+  private see(botId: string, text: string, by: BotSoulAuthor): void {
     const before = this.seen.get(botId)
-    this.seen.set(botId, text)
+    if (before !== text) {
+      this.seen.set(botId, text)
+      this.moveOn(botId)
+    }
     if (before !== undefined && before !== text) {
       for (const listener of this.listeners) {
         listener({ botId, before, after: text, by })
