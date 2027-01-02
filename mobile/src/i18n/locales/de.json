@@ -10554,6 +10554,7 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
+      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",
