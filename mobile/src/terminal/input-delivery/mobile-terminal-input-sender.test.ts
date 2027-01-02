@@ -1,7 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { writeUnverifiable } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { MobileTerminalInputSender } from './mobile-terminal-input-sender'
 import { noteTerminalQuestion, noteTerminalScreen } from './terminal-question'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import { sendMobileTerminalPasteChunks } from '../session/input-controls/use-mobile-terminal-paste'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -213,4 +220,191 @@ it('sends nothing to a terminal whose question just came up, then says which one
     ['1', digest, 'a6b7af6e722819c59ddc2630e3fdb7cb9dae456c149f821e86f6ab80882085d2'],
     ['b', digest, null]
   ])
+})
+
+type PasteOutcome = 'accepted' | 'refused' | 'partial-write' | 'timeout' | 'unsent'
+
+function createPasteHost(onSend: (text: string) => PasteOutcome | Promise<PasteOutcome>) {
+  let sessionCount = 0
+  let session: { id: string; blocked: boolean } | null = null
+  const writes: { sessionId?: string; seq?: number; text: string }[] = []
+  const sendReply = (handle: string, accepted: boolean, partial = false) => ({
+    id: 'r',
+    ok: true,
+    result: {
+      send: {
+        handle,
+        accepted,
+        bytesWritten: 0,
+        ...(partial ? { writeSettlement: writeUnverifiable('partial_write', true) } : {})
+      }
+    }
+  })
+  const host = {
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    sendRequest: async (
+      method: string,
+      params: {
+        text?: string
+        terminal?: string
+        inputSequence?: { sessionId: string; seq: number }
+      },
+      options?: { beforeSend?: () => void }
+    ) => {
+      options?.beforeSend?.()
+      if (method === 'terminal.openInputSession') {
+        session = { id: `sess-${++sessionCount}`, blocked: false }
+        return { id: 'o', ok: true, result: { inputSessionId: session.id } }
+      }
+      const text = params.text ?? ''
+      const seq = params.inputSequence
+      const handle = params.terminal ?? 'p'
+      if (seq && (!session || session.id !== seq.sessionId || session.blocked)) {
+        return sendReply(handle, false)
+      }
+      const outcome = await onSend(text)
+      if (outcome === 'unsent') {
+        throw new Error('Connection interrupted')
+      }
+      if (seq && session && outcome !== 'accepted') {
+        session.blocked = true
+      }
+      if (outcome === 'timeout') {
+        throw markRpcDeliveryUnknown(new Error('Request timed out: terminal.send'))
+      }
+      if (outcome === 'refused') {
+        return sendReply(handle, false)
+      }
+      writes.push({ sessionId: seq?.sessionId, seq: seq?.seq, text })
+      return sendReply(handle, outcome === 'accepted', outcome === 'partial-write')
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the RPC port used by MobileTerminalInputSender.
+  const client = host as unknown as RpcClient
+  const runPaste = (
+    payload: string,
+    orderedInputSupported: boolean,
+    { sender = new MobileTerminalInputSender(), chunkBytes = 10 } = {}
+  ) =>
+    sendMobileTerminalPasteChunks({
+      client,
+      terminal: 'p',
+      payload,
+      bracketed: true,
+      deviceToken: 'phone',
+      orderedInputSupported,
+      chunkBytes,
+      sendTerminalUserInput: (_rpc, params, options) =>
+        sender.request(client, params, options, orderedInputSupported),
+      sendTerminalUserInputChunks: (_rpc, chunks, options) =>
+        sender.requestSequence(client, chunks, options, orderedInputSupported)
+    })
+  return { client, writes, runPaste }
+}
+
+const THREE_CHUNK_PASTE = `${BRACKETED_PASTE_START}1234abcdefghij1234${BRACKETED_PASTE_END}`
+const PASTE_ERROR = 'Terminal input was not accepted'
+const settleTurn = () => new Promise((resolve) => setImmediate(resolve))
+
+it('closes strict paste on a fresh session after chunk-0 timeout or partial write', async () => {
+  let mode: 'timeout' | 'partial' | 'refused' | 'unsent' | 'tail-accepted' = 'timeout'
+  let finishFirst!: (outcome: 'timeout') => void
+  const { writes, runPaste } = createPasteHost((text) => {
+    if (text === BRACKETED_PASTE_END) {
+      return 'accepted'
+    }
+    if (mode === 'partial') {
+      return 'partial-write'
+    }
+    if (mode === 'tail-accepted') {
+      return text.startsWith(BRACKETED_PASTE_START)
+        ? new Promise<'timeout'>((resolve) => {
+            finishFirst = resolve
+          })
+        : 'accepted'
+    }
+    return text.startsWith(BRACKETED_PASTE_START) ? mode : 'refused'
+  })
+
+  await expect(runPaste(THREE_CHUNK_PASTE, true)).rejects.toThrow(PASTE_ERROR)
+  expect(writes.splice(0)).toEqual([{ sessionId: 'sess-2', seq: 1, text: BRACKETED_PASTE_END }])
+
+  mode = 'partial'
+  const singleChunk = `${BRACKETED_PASTE_START}body${BRACKETED_PASTE_END}`
+  await expect(runPaste(singleChunk, true, { chunkBytes: 64 })).rejects.toThrow(PASTE_ERROR)
+  expect(writes.splice(0)).toEqual([
+    { sessionId: 'sess-3', seq: 1, text: singleChunk },
+    { sessionId: 'sess-4', seq: 1, text: BRACKETED_PASTE_END }
+  ])
+
+  for (const refusalMode of ['refused', 'unsent'] as const) {
+    mode = refusalMode
+    await expect(runPaste(THREE_CHUNK_PASTE, true)).rejects.toThrow(PASTE_ERROR)
+    expect(writes).toEqual([])
+  }
+
+  mode = 'tail-accepted'
+  const tailAccepted = runPaste(THREE_CHUNK_PASTE, true)
+  await settleTurn()
+  finishFirst('timeout')
+  await expect(tailAccepted).rejects.toThrow(PASTE_ERROR)
+  expect(writes.map((entry) => entry.text)).toEqual(['abcdefghij', `1234${BRACKETED_PASTE_END}`])
+})
+
+it('skips chunk-0 close on legacy hosts while keeping mid-paste close', async () => {
+  let mode: 'timeout-first' | 'refuse-second' = 'timeout-first'
+  const { writes, runPaste } = createPasteHost((text) => {
+    if (text === BRACKETED_PASTE_END) {
+      return 'accepted'
+    }
+    if (mode === 'timeout-first') {
+      return 'timeout'
+    }
+    return text.startsWith(BRACKETED_PASTE_START) ? 'accepted' : 'refused'
+  })
+
+  await expect(runPaste(THREE_CHUNK_PASTE, false)).rejects.toThrow(PASTE_ERROR)
+  expect(writes).toEqual([])
+
+  mode = 'refuse-second'
+  await expect(runPaste(THREE_CHUNK_PASTE, false)).rejects.toThrow(PASTE_ERROR)
+  expect(writes.map((entry) => entry.text)).toEqual([
+    `${BRACKETED_PASTE_START}1234`,
+    BRACKETED_PASTE_END
+  ])
+})
+
+it('isolates active paste chunks from concurrent keys so close is not dropped', async () => {
+  const gates: ((outcome: 'timeout' | 'refused') => void)[] = []
+  const seenTexts: string[] = []
+  const { client, writes, runPaste } = createPasteHost((text) => {
+    seenTexts.push(text)
+    if (text === BRACKETED_PASTE_END) {
+      return 'accepted'
+    }
+    return new Promise<'timeout' | 'refused'>((resolve) => {
+      gates.push(resolve)
+    })
+  })
+  const sender = new MobileTerminalInputSender()
+  const paste = runPaste(THREE_CHUNK_PASTE, true, { sender })
+  await settleTurn()
+  expect(gates).toHaveLength(3)
+
+  const typed = sender.request(
+    client,
+    { terminal: 'p', text: 'x', enter: false, client: { id: 'phone', type: 'mobile' } },
+    undefined,
+    true
+  )
+  await settleTurn()
+  expect(seenTexts).not.toContain('x')
+
+  gates[0]!('timeout')
+  gates[1]!('refused')
+  gates[2]!('refused')
+  await expect(paste).rejects.toThrow(PASTE_ERROR)
+  await expect(typed).resolves.toMatchObject({ result: { send: { accepted: false } } })
+  expect(writes).toEqual([{ sessionId: 'sess-2', seq: 1, text: BRACKETED_PASTE_END }])
 })
