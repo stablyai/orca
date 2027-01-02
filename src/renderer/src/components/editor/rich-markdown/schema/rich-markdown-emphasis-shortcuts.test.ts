@@ -130,7 +130,12 @@ it('keeps every delimiter typed or pasted between the backticks of inline code',
     })
     expect(pasted).toBe(line)
   }
-  for (const line of ['don`t do *this*', '**Ctrl+`** opens *this*', '*args and `**kwargs`']) {
+  for (const line of [
+    'don`t do *this*',
+    'п`ять *слів*',
+    '**Ctrl+`** opens *this*',
+    '*args and `**kwargs`'
+  ]) {
     expect(savedAfterTyping(line)).toBe(line)
   }
 })

@@ -47,7 +47,7 @@ function hasLiteralDelimiterBefore($pos: ResolvedPos, delimiter: string): boolea
 }
 
 // After a word or key name a backtick is an apostrophe (don`t) or a key (Ctrl+`), not code.
-const ENDS_IN_OPEN_CODE = /(?<![\w+`-])`(?![\s`])[^`\ufffc]*$/
+const ENDS_IN_OPEN_CODE = /(?<![\w\p{Ll}\p{Lu}+`-])`(?![\s`])[^`\ufffc]*$/u
 
 /** The next backtick would turn the text up to `pos` into code, where a delimiter is just text. */
 function isInOpenCode(doc: Node, pos: number): boolean {
