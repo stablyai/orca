@@ -53,6 +53,7 @@ function Pane() {
     createElement(NativeChatComposerComputer, {
       hostId: 'local',
       name: 'Laptop',
+      repoId: undefined,
       canMove: true,
       hiddenWhenNarrow: ''
     })

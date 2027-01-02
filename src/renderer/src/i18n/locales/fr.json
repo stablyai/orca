@@ -25900,6 +25900,7 @@
       "move": {
         "continuesOn": "Se poursuit sur {{computer}}",
         "connect": "Se connecter",
+        "connecting": "Connexion…",
         "tryAgain": "Réessayer",
         "continueInCopy": "Continuer dans une copie",
         "keepHere": "Garder ici",
@@ -25910,6 +25911,7 @@
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
         "movingTo": "Déplacement vers {{computer}}…",
         "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
+        "update": "Mettre à jour",
         "deleted": "Ce chat a été supprimé sur {{computer}}.",
         "blocked": {
           "command": "Attendez la fin de /compact ou /clear.",
@@ -25968,6 +25970,7 @@
           "staysThereClearedLarge": "Les fichiers ignorés comme .env et les messages avant /clear restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés.",
           "staysThereLarge": "Les fichiers ignorés comme .env restent sur {{computer}} ; les fichiers volumineux arrivent comme espaces réservés."
         },
+        "signIn": "Se connecter",
         "title": "Déplacer vers un autre ordinateur"
       },
       "terminalInstall": {

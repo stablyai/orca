@@ -19,6 +19,9 @@ vi.mock('@/runtime/hosts/display/computer-name', () => ({ readComputerName: asyn
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, text: string) => text
 }))
+vi.mock('./NativeChatMoveRowFix', () => ({ NativeChatMoveRowFix: () => null }))
+vi.mock('@/runtime/hosts/connections/runtime-environment-explicit-connect', () => ({}))
+vi.mock('@/store/actions', () => ({ appStoreActions: {} }))
 afterEach(cleanup)
 it.each(['removed', 'disabled'])(
   'keeps focus inside the chooser when a focused computer is %s and closes on Escape',
@@ -34,6 +37,7 @@ it.each(['removed', 'disabled'])(
     const onClose = vi.fn()
     const dialog = () =>
       createElement(NativeChatMoveDialog, {
+        repoId: undefined,
         chat: { sessionId: 'chat-test', target: { kind: 'local' }, agent: 'claude' },
         opener: { current: opener },
         onClose
@@ -69,6 +73,7 @@ it('commits a settled chooser without restarting its render to rank hosts', () =
         }
       },
       createElement(NativeChatMoveDialog, {
+        repoId: undefined,
         chat: { sessionId: 'chat-test', target: { kind: 'local' }, agent: 'claude' },
         opener: { current: null },
         onClose: vi.fn()

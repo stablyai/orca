@@ -20,10 +20,12 @@ export function useMovableChat(supported: boolean): MovableChat | null {
 /** The computer's name under the message box, as a new chat has it; it opens the window. */
 export function NativeChatMoveButton({
   chat,
+  repoId,
   name,
   children
 }: {
   chat: MovableChat
+  repoId: string | undefined
   name: string
   children: React.ReactNode
 }): React.JSX.Element {
@@ -54,7 +56,12 @@ export function NativeChatMoveButton({
       </Button>
       {open ? (
         <Suspense fallback={null}>
-          <NativeChatMoveDialog chat={chat} opener={button} onClose={() => setOpen(false)} />
+          <NativeChatMoveDialog
+            chat={chat}
+            repoId={repoId}
+            opener={button}
+            onClose={() => setOpen(false)}
+          />
         </Suspense>
       ) : null}
     </>

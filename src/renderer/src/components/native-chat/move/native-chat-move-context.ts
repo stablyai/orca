@@ -13,6 +13,3 @@ export const NativeChatMoveHostsContext = createContext<ReadonlySet<string>>(new
 export const isMoveHost = (
   environment: Parameters<typeof classifyRuntimeEnvironmentHost>[0]
 ): boolean => classifyRuntimeEnvironmentHost(environment).kind === 'network'
-
-// Until this build advertises that it can move chats, the name stays plain text.
-export const CHAT_MOVE_OFFERED: boolean = false

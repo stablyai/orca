@@ -24820,6 +24820,7 @@
       "move": {
         "continuesOn": "{{computer}}에서 계속됩니다",
         "connect": "연결",
+        "connecting": "연결 중…",
         "tryAgain": "다시 시도",
         "continueInCopy": "복사본에서 계속",
         "keepHere": "여기에 유지",
@@ -24830,6 +24831,7 @@
         "cannotReach": "{{computer}}에 연결할 수 없습니다. 채팅이 이미 그곳에 있을 수 있습니다.",
         "movingTo": "{{computer}}(으)로 이동하는 중…",
         "unpaired": "이 채팅은 더 이상 페어링되지 않은 {{computer}}에 있습니다.",
+        "update": "업데이트",
         "deleted": "이 채팅은 {{computer}}에서 삭제되었습니다.",
         "blocked": {
           "command": "/compact 또는 /clear가 끝날 때까지 기다리세요.",
@@ -24888,6 +24890,7 @@
           "staysThereClearedLarge": ".env 같은 무시된 파일과 /clear 이전 메시지는 {{computer}}에 남고, 큰 파일은 자리 표시자로 옮겨집니다.",
           "staysThereLarge": ".env 같은 무시된 파일은 {{computer}}에 남고, 큰 파일은 자리 표시자로 옮겨집니다."
         },
+        "signIn": "로그인",
         "title": "다른 컴퓨터로 이동"
       },
       "piGoal": {

@@ -166,6 +166,17 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
     settled: late || rows.every((row) => row.reason !== null),
     facts: ready && 'source' in ready ? ready.source : undefined,
     ownGitTooOld,
-    thisComputer: thisComputer ?? ''
+    thisComputer: thisComputer ?? '',
+    /** Asks this one computer again; the others keep their answers. */
+    askAgain: (id: string | null) => {
+      const host = id ?? from
+      const retry = host === null ? undefined : reachable.get(host)
+      if (!retry) {
+        return
+      }
+      const keys = [...reachable.values()]
+      checks.current?.reach(keys.filter((key) => key !== retry))
+      checks.current?.reach(keys)
+    }
   }
 }

@@ -24717,6 +24717,7 @@
       "move": {
         "continuesOn": "在 {{computer}} 上继续",
         "connect": "连接",
+        "connecting": "正在连接…",
         "tryAgain": "重试",
         "continueInCopy": "在副本中继续",
         "keepHere": "留在这里",
@@ -24727,6 +24728,7 @@
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
         "movingTo": "正在移动到 {{computer}}…",
         "unpaired": "此聊天位于 {{computer}}，但它已不再配对。",
+        "update": "更新",
         "deleted": "此聊天已在 {{computer}} 上删除。",
         "blocked": {
           "command": "请等待 /compact 或 /clear 完成",
@@ -24785,6 +24787,7 @@
           "staysThereClearedLarge": ".env 等被忽略的文件和 /clear 之前的消息会留在 {{computer}} 上；大文件将以占位符形式移动",
           "staysThereLarge": ".env 等被忽略的文件会留在 {{computer}} 上；大文件将以占位符形式移动"
         },
+        "signIn": "登录",
         "title": "移动到另一台计算机"
       },
       "terminalInstall": {

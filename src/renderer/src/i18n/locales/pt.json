@@ -27527,6 +27527,7 @@
       "move": {
         "continuesOn": "Continua em {{computer}}",
         "connect": "Conectar",
+        "connecting": "Conectando…",
         "tryAgain": "Tentar novamente",
         "continueInCopy": "Continuar em uma cópia",
         "keepHere": "Manter aqui",
@@ -27537,6 +27538,7 @@
         "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
         "movingTo": "Movendo para {{computer}}…",
         "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "update": "Atualizar",
         "deleted": "Este chat foi excluído em {{computer}}.",
         "blocked": {
           "command": "Aguarde o término de /compact ou /clear.",
@@ -27595,6 +27597,7 @@
           "staysThereClearedLarge": "Arquivos ignorados como .env e mensagens anteriores a /clear ficam em {{computer}}; arquivos grandes chegam como marcadores.",
           "staysThereLarge": "Arquivos ignorados como .env ficam em {{computer}}; arquivos grandes chegam como marcadores."
         },
+        "signIn": "Entrar",
         "title": "Mover para outro computador"
       },
       "terminalInstall": {

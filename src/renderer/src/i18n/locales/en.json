@@ -26196,6 +26196,7 @@
       "move": {
         "continuesOn": "Continues on {{computer}}",
         "connect": "Connect",
+        "connecting": "Connecting…",
         "tryAgain": "Try again",
         "continueInCopy": "Continue in a copy",
         "keepHere": "Keep it here",
@@ -26206,6 +26207,7 @@
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
         "movingTo": "Moving to {{computer}}…",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "update": "Update",
         "deleted": "This chat was deleted on {{computer}}.",
         "blocked": {
           "command": "Wait for the /compact or /clear to finish.",
@@ -26264,6 +26266,7 @@
           "staysThereClearedLarge": "Ignored files like .env and messages before /clear stay on {{computer}}; large files come as placeholders.",
           "staysThereLarge": "Ignored files like .env stay on {{computer}}; large files come as placeholders."
         },
+        "signIn": "Sign in",
         "title": "Move to another computer"
       },
       "loadingLatestMessages": "Loading latest messages…",

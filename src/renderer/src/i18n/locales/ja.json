@@ -24834,6 +24834,7 @@
       "move": {
         "continuesOn": "{{computer}} で続いています",
         "connect": "接続",
+        "connecting": "接続中…",
         "tryAgain": "再試行",
         "continueInCopy": "コピーで続ける",
         "keepHere": "ここに残す",
@@ -24844,6 +24845,7 @@
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
         "movingTo": "{{computer}} に移動しています…",
         "unpaired": "このチャットは、ペアリングが解除された {{computer}} にあります。",
+        "update": "更新",
         "deleted": "このチャットは {{computer}} で削除されました。",
         "blocked": {
           "command": "/compact または /clear が完了するまでお待ちください。",
@@ -24902,6 +24904,7 @@
           "staysThereClearedLarge": ".env などの無視されたファイルと /clear より前のメッセージは {{computer}} に残り、大きなファイルはプレースホルダーになります。",
           "staysThereLarge": ".env などの無視されたファイルは {{computer}} に残り、大きなファイルはプレースホルダーになります。"
         },
+        "signIn": "サインイン",
         "title": "別のコンピューターに移動"
       },
       "terminalInstall": {
