@@ -1,7 +1,7 @@
 // Failed parts of a bot's item on the phone: older activity stays failed while its retry is out, and a
 // comment that may have arrived never offers Retry, which could post it twice.
-import { createElement, type ReactElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { createElement, type ComponentProps, type ReactElement } from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import {
@@ -107,4 +107,41 @@ it('offers Retry on an unsent comment, but only Discard on one that may have arr
     createElement(MobileBotItemUnsentLine, { notice: { kind: 'failure', canRetry: false } })
   )
   expect(words()).toEqual(['May have arrived.', 'Discard'])
+})
+
+it('ignores a second tap on Retry when that retry fails again, so it cannot discard the comment', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(FIXED_NOW)
+  const onRetry = vi.fn()
+  const onDiscard = vi.fn()
+  const line = (notice: ComponentProps<typeof MobileBotItemUnsentLine>['notice']) =>
+    show(createElement(MobileBotItemUnsentLine, { notice, onRetry, onDiscard }))
+  const advance = (ms: number) =>
+    act(async () => {
+      vi.advanceTimersByTime(ms)
+    })
+  const tapAll = () => {
+    for (const button of renderer!.root.findAll((node) => String(node.type) === 'Pressable')) {
+      let node: ReactTestInstance | null = button
+      while (node && node.props.pointerEvents !== 'none') {
+        node = node.parent
+      }
+      if (!node) {
+        button.props.onPress()
+      }
+    }
+  }
+  await line({ kind: 'failure', canRetry: true })
+  await advance(1_000)
+  await line({ kind: 'sending', showAt: FIXED_NOW + 60_000, retry: true })
+  await advance(1_000)
+  await line({ kind: 'failure', canRetry: true })
+  await advance(300)
+  tapAll()
+  expect(onRetry).not.toHaveBeenCalled()
+  expect(onDiscard).not.toHaveBeenCalled()
+  await advance(1_000)
+  tapAll()
+  expect(onRetry).toHaveBeenCalledTimes(1)
+  expect(onDiscard).toHaveBeenCalledTimes(1)
 })

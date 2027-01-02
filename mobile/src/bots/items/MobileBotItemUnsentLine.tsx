@@ -30,7 +30,8 @@ export function MobileBotItemUnsentLine({
   const styles = useThemedStyles(stylesSheet)
   const retrying = notice.kind === 'sending'
   return (
-    <ReadFirst style={styles.line} accessibilityLiveRegion="polite">
+    // A failed retry brings Discard back, so a second tap meant for Retry has to wait again.
+    <ReadFirst key={notice.kind} style={styles.line} accessibilityLiveRegion="polite">
       {retrying || notice.canRetry ? (
         <Pressable
           onPress={onRetry}
