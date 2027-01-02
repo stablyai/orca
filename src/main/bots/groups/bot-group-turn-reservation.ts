@@ -7,6 +7,7 @@ import {
 import type { Bot } from '#shared/bot-types'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { completedGroupReplies } from './bot-group-completed-replies'
+import { groupMemberSessionAgent } from './bot-group-member-agent'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { placeRemoteAnswers } from './bot-group-remote-answers'
 
@@ -52,7 +53,12 @@ export async function reserveGroupTurns(
     }
     const operationId = operationIdOf(botId) ?? mintAgentSessionOperationId(Date.now())
     contexts.set(operationId, botGroupContext(history, completed, member, neverReached))
-    const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot
+    const priorTurnAgent = page
+      .findLast((message) =>
+        message.turns.some((turn) => !turn.revoked && turn.sessionId === member.sessionId)
+      )
+      ?.turns.findLast((turn) => !turn.revoked && turn.sessionId === member.sessionId)?.agent
+    const { name: botName, avatar, avatarColor, avatarOutfit } = bot
     return [
       {
         operationId,
@@ -61,7 +67,7 @@ export async function reserveGroupTurns(
         avatar,
         ...(avatarColor ? { avatarColor } : {}),
         ...(avatarOutfit ? { avatarOutfit } : {}),
-        agent,
+        agent: groupMemberSessionAgent(member, priorTurnAgent ?? bot.agent),
         sessionId: member.sessionId,
         placed: true as const
       }

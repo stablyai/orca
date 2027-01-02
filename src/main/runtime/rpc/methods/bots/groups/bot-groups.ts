@@ -11,6 +11,7 @@ import {
   BotGroupReorder
 } from '../../../../../../shared/bots/groups/bot-group'
 import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
+import { withGroupMemberAgents } from '../../../../../bots/groups/bot-group-member-agent'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -68,7 +69,7 @@ export const BOT_GROUP_METHODS = [
       const groups = runtime.parts.bots.records.enabled()
         ? await discoverStoredBotGroups(runtime)
         : null
-      return { groups: groups?.store.listing() ?? [] }
+      return { groups: (groups?.store.listing() ?? []).map(withGroupMemberAgents) }
     }
   }),
   defineMethod({
