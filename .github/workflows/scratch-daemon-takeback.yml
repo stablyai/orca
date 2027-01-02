@@ -58,6 +58,7 @@ jobs:
           PAIRS: ${{ needs.plan.outputs.pairs }}
           DEATHS: ${{ needs.plan.outputs.deaths }}
           CROSS: ${{ matrix.cross }}
+          RAW: ${{ matrix.raw }}
         run: |
           HOST=$(ls -d "$(pwd)"/native/orca-terminal-host/.build/*/orca-terminal-host* | head -1)
           if [ "$RUNNER_OS" = Windows ]; then HOST=$(cygpath -w "$HOST"); fi

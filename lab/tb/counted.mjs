@@ -347,6 +347,25 @@ const one = async (step, rep, from, to) => {
   }
   if (STEP[step]) {
     v.stream = stream(d)
+    if (process.env.RAW) {
+      const raw = (read(join(d, 'lab-bytes')) ?? '')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+      v.raw = [...new Set(raw.map((x) => x[2]))].map((id) => {
+        const mine = raw.filter((x) => x[2] === id),
+          text = Buffer.concat(mine.map((x) => Buffer.from(x[3], 'base64'))).toString('latin1')
+        return {
+          id,
+          parts: mine.length,
+          by: [...new Set(mine.map((x) => x[1]))],
+          size: text.length,
+          head: text.slice(0, 1500),
+          tail: text.slice(-1500)
+        }
+      })
+      v.files = fs.readdirSync(d)
+    }
   }
   v.log = [d, join(ud, 'logs')]
     .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))
