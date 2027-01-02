@@ -30514,7 +30514,7 @@
         "hostUpdate": "the host needs an update first",
         "attemptsExhausted": "it didn't complete after several tries"
       },
-      "openAtLastTry": "At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.",
+      "openAtLastTry": "At the last try, these open terminals belonged to the projects or had been in their folders: {{names}}. Finish or save your work in any still open, close them, then try again.",
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
       "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",

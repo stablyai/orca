@@ -6584,7 +6584,8 @@
       "connectLinear": "連線 Linear",
       "source": "建立於",
       "linearTeamsFailed": "無法載入 Linear 團隊。",
-      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。"
+      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。",
+      "draftLoadFailed": "無法載入草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
