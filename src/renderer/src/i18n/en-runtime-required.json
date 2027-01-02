@@ -1023,6 +1023,12 @@
           "livePorts_one": "{{count}} live port",
           "livePorts_other": "{{count}} live ports"
         },
+        "WorktreeContextMenu": {
+          "muteChildWorkspaces_one": "Mute {{count}} Child Workspace",
+          "muteChildWorkspaces_other": "Mute {{count}} Child Workspaces",
+          "unmuteChildWorkspaces_one": "Unmute {{count}} Child Workspace",
+          "unmuteChildWorkspaces_other": "Unmute {{count}} Child Workspaces"
+        },
         "WorktreeList": {
           "childCount_one": "{{count}} child",
           "childCount_other": "{{count}} children",

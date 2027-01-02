@@ -10157,7 +10157,11 @@
           "projectGroupSubmenu": "Project Group",
           "muteNotifications": "Mute Notifications",
           "unmuteNotifications": "Unmute Notifications",
-          "copyAutoNameError": "Auto-Name Error"
+          "copyAutoNameError": "Auto-Name Error",
+          "unmuteChildWorkspaces_one": "Unmute {{count}} Child Workspace",
+          "unmuteChildWorkspaces_other": "Unmute {{count}} Child Workspaces",
+          "muteChildWorkspaces_one": "Mute {{count}} Child Workspace",
+          "muteChildWorkspaces_other": "Mute {{count}} Child Workspaces"
         },
         "WorktreeList": {
           "7a8b9c0d1e": "Update required",

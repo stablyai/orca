@@ -16,7 +16,10 @@ import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model
 import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/WorktreeStatusMenuItems'
 import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/WorktreeWslHostStartMenuItem'
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
-import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
+import {
+  ChildWorkspacesNotificationMuteMenuItem,
+  WorktreeNotificationMuteMenuItem
+} from './WorktreeNotificationMuteMenuItem'
 import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
@@ -64,6 +67,7 @@ export function WorktreeContextMenuPopup({
     activeContextWorktrees,
     batchDeleteWorktrees,
     contentClassName,
+    childrenByParentIdentity,
     contextDeletePending,
     contextMenuOpenedAtRef,
     contextWorkspaceStatus,
@@ -197,7 +201,17 @@ export function WorktreeContextMenuPopup({
                 </DropdownMenuItem>
               )}
               {!isMultiContext && (
-                <WorktreeNotificationMuteMenuItem worktreeId={worktree.id} disabled={isDeleting} />
+                <>
+                  <WorktreeNotificationMuteMenuItem
+                    worktreeId={worktree.id}
+                    disabled={isDeleting}
+                  />
+                  <ChildWorkspacesNotificationMuteMenuItem
+                    worktree={worktree}
+                    childrenByParentIdentity={childrenByParentIdentity}
+                    disabled={isDeleting}
+                  />
+                </>
               )}
               {!openedFromAgentRow && (
                 <>

@@ -8,7 +8,10 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectSidebarChildrenByParentIdentity,
+  selectSidebarLineageParentIdentities
+} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Worktree } from '#shared/worktree/types'
@@ -24,6 +27,7 @@ function selectWorktreeMenuData(state: AppState, statuses: RuntimeStatuses, work
     workspaceLineageByChildKey: state.workspaceLineageByChildKey,
     crossStoreLineageByStoreKey: state.crossStoreLineageByStoreKey,
     parentIdentities: selectSidebarLineageParentIdentities(state, statuses),
+    childrenByParentIdentity: selectSidebarChildrenByParentIdentity(state, statuses),
     botsEnabled: selectBotsEnabled(state),
     showsUnread: selectWorkspaceShowsUnread(state, worktree),
     tabsByWorktree: state.tabsByWorktree,
@@ -50,6 +54,7 @@ const CLOSED_MENU: WorktreeMenuData = {
   workspaceLineageByChildKey: {},
   crossStoreLineageByStoreKey: {},
   parentIdentities: undefined,
+  childrenByParentIdentity: new Map(),
   botsEnabled: false,
   showsUnread: false,
   tabsByWorktree,
