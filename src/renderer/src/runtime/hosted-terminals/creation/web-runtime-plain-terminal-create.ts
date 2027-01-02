@@ -15,10 +15,11 @@ import type {
 import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-create-params'
 
 /**
- * Refusals a host gives before it opens anything. Any other error may follow the create: a host that
+ * Refusals given before a terminal opens, by this app or by the host. Any other error may follow the create: a host that
  * stops waiting for its own window answers `runtime_error` while that window still opens the tab.
  */
 const REFUSED_BEFORE_CREATE_CODES: ReadonlySet<string> = new Set([
+  'account_preparation_failed',
   'forbidden',
   'invalid_argument',
   'repo_not_found',
