@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import type { Bot } from '#shared/bot-types'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
 import {
+  botToolCredentialsPath,
   changeBotToolCredentials,
   commitBotToolOAuth,
   readBotToolCredential,
@@ -84,7 +85,7 @@ it('brings what Orca signed in to, readable only for the new computer', async ()
   const sent = await sealed()
   const text = sent + Buffer.from(sent, 'base64url').toString('latin1')
   expect(text).not.toMatch(/from-old|OWNER_SECRET/)
-  expect(await keep(sent)).toEqual({ kept: ['tools'] })
+  expect(await keep(sent)).toEqual({ kept: ['tool:notes', 'tool:tasks'] })
   expect(tokenIn('new')).toBe('from-old')
   expect(readBotToolCredential(join(root, 'new'), 'notes')?.headers).toEqual({
     authorization: SECRET
@@ -98,7 +99,7 @@ it('keeps it on the old computer until the new one said what it kept', async () 
   await forgetSignIns(old, [], apps)
   expect(tokenIn('old')).toBe('from-old')
   await keep(await sealed())
-  await forgetSignIns(old, ['tools'], apps)
+  await forgetSignIns(old, ['tool:notes', 'tool:tasks'], apps)
   expect([tokenIn('old'), tokenIn('new')]).toEqual([undefined, 'from-old'])
 })
 
@@ -107,8 +108,29 @@ it('keeps what comes in pieces once all of them are there', async () => {
   const sent = await sealed()
   expect(await keep(sent.slice(0, 100), 0, 2)).toEqual({ kept: [] })
   expect(tokenIn('new')).toBeUndefined()
-  expect(await keep(sent.slice(100), 1, 2)).toEqual({ kept: ['tools'] })
+  expect(await keep(sent.slice(100), 1, 2)).toEqual({ kept: ['tool:notes', 'tool:tasks'] })
   expect(tokenIn('new')).toBe('from-old')
+})
+
+// A locked keychain opens nothing for a while: what wasn't sent is nowhere else.
+it('leaves a credential that could not be read on the old computer, and brings it later', async () => {
+  const path = botToolCredentialsPath(join(root, 'old'))
+  const whole = readFileSync(path, 'utf8')
+  const file = JSON.parse(whole)
+  writeFileSync(
+    path,
+    JSON.stringify({ ...file, credentials: { ...file.credentials, notes: 'sealed:AAAA' } })
+  )
+  const reply = await keep(await sealed())
+  await forgetSignIns(old, 'kept' in reply ? reply.kept : [], apps)
+  expect(tokenIn('old')).toBeUndefined()
+  expect(JSON.parse(readFileSync(path, 'utf8')).credentials).toEqual({ notes: 'sealed:AAAA' })
+
+  writeFileSync(path, whole)
+  await keep(await sealed())
+  expect(readBotToolCredential(join(root, 'new'), 'notes')?.headers).toEqual({
+    authorization: SECRET
+  })
 })
 
 // The newer one may belong to another account, and the older token may already be used up.

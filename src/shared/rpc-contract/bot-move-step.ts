@@ -75,7 +75,7 @@ export const BotMoveStep = lazyZodSchema(() =>
     z.strictObject({
       action: z.literal('forget'),
       move: BotMoveIdentity,
-      kept: z.array(z.string()).max(16)
+      kept: z.array(z.string()).max(4096)
     }),
     /** On the new one. 'take' asks the cloud for the bot. */
     z.strictObject({ action: z.enum(['take', 'give-up']), move: BotMoveIdentity })
@@ -103,8 +103,9 @@ export const BotMoveStepReply = lazyZodSchema(() =>
     z.strictObject({ programs: z.array(z.string()), keeps: z.boolean() }),
     /** Null: it can't lock them away. */
     z.strictObject({ key: z.string().nullable() }),
-    z.strictObject({ sealed: z.string() }),
-    /** The kinds of sign-ins that are saved there now. */
+    /** `isWhole`: false while some of them can't be read there, so it is asked again later. */
+    z.strictObject({ sealed: z.string(), isWhole: z.boolean() }),
+    /** Each sign-in that is saved there now. */
     z.strictObject({ kept: z.array(z.string()) }),
     /** Null while it is signed out. */
     z.strictObject({ account: z.string().nullable() }),

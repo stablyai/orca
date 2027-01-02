@@ -132,7 +132,7 @@ let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
   left.clear()
-  keep = () => ({ kept: ['tools'] })
+  keep = () => ({ kept: ['tool:notes'] })
   asked = []
   sent = []
   lost = false
@@ -209,7 +209,7 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
     case 'hear':
       return { state: cloud }
     case 'hand-over':
-      return cloud === 'gone' ? { sealed: '…' } : { state: cloud }
+      return cloud === 'gone' ? { sealed: '…', isWhole: true } : { state: cloud }
     case 'forget':
       return { kept: [] }
     case 'sign-in-key':
@@ -619,7 +619,7 @@ it('hands nothing over of a bot that stays', async () => {
 // Forgotten too early they would be on neither computer.
 it('forgets the sign-ins only once they are kept, and tries again until they are', async () => {
   let fails = 2
-  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tools'] })
+  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tool:notes'] })
   expect(await move()).toEqual({ result: 'moved', leftOut: [] })
   await vi.waitFor(() => expect(left.size).toBe(0))
   const one = ['sign-in-key', 'hand-over', 'keep']

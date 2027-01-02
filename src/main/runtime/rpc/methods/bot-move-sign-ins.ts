@@ -28,7 +28,7 @@ import {
 import { botToolRefreshesSettled } from '../../../bots/tool-oauth/bot-tool-oauth-tokens'
 import { canSeal, Entry } from '../../../bots/tools/bot-tool-credential-envelope'
 import {
-  forgetBotToolCredentialsAsync,
+  forgetBotToolEntries,
   keepBotToolEntries,
   readBotToolEntries
 } from '../../../bots/tools/bot-tool-credentials-async'
@@ -47,6 +47,9 @@ type Apps = Pick<RuntimeBotsPart, 'records' | 'telegramHostLifecycle' | 'larkHos
 
 /** One answer takes 4 MiB, and sealed it is a third longer. */
 const MAX_BYTES = 2_500_000
+
+/** What is kept is named one by one: the old computer forgets nothing else. */
+const TOOL = 'tool:'
 
 /** By move, and only in memory: after a stop the new computer makes another one. */
 const keys = new Map<string, { key: ReturnType<typeof createConnectLoginKey>; parts: string[] }>()
@@ -69,8 +72,9 @@ export async function sealSignIns(bot: Bot, key: string, apps: Apps): Promise<Bo
     botTelegramBots(bot).length > 0 ? await apps.telegramHostLifecycle?.startIfConfigured() : null
   const lark =
     botLarkApps(bot).length > 0 ? await apps.larkHostLifecycle?.startIfConfigured() : null
+  const { entries, isWhole } = await readBotToolEntries(folder)
   const signIns: z.input<typeof SignIns> = {
-    tools: await readBotToolEntries(folder),
+    tools: entries,
     ...(telegram ? { telegram: await telegramBotsToMove(telegram, bot.id) } : {}),
     ...(lark ? { lark: await larkAppsToMove(lark, bot) } : {}),
     google: await googleAccountsToMove(bot)
@@ -85,7 +89,7 @@ export async function sealSignIns(bot: Bot, key: string, apps: Apps): Promise<Bo
           telegram: signIns.telegram?.map(({ credential }) => ({ credential })),
           lark: signIns.lark?.map(({ credential, link }) => ({ credential, link }))
         })
-  return { sealed: sealToKey(key, text) }
+  return { sealed: sealToKey(key, text), isWhole }
 }
 
 /** `bot`: as it lives here. `part`: of the sealed text, as one message takes only so much. */
@@ -111,7 +115,7 @@ export async function keepSignIns(
   const kept: string[] = []
   if (signIns.tools) {
     await keepBotToolEntries(botHomeFolder(bot), signIns.tools)
-    kept.push('tools')
+    kept.push(...Object.keys(signIns.tools).map((id) => TOOL + id))
   }
   const { telegram, lark, google } = signIns
   const updateBot = records.update.bind(records)
@@ -140,9 +144,8 @@ export async function forgetSignIns(
   kept: readonly string[],
   { telegramHostLifecycle, larkHostLifecycle }: Apps
 ): Promise<void> {
-  if (kept.includes('tools')) {
-    await forgetBotToolCredentialsAsync(botHomeFolder(bot))
-  }
+  const tools = kept.flatMap((each) => (each.startsWith(TOOL) ? [each.slice(TOOL.length)] : []))
+  await forgetBotToolEntries(botHomeFolder(bot), tools)
   if (kept.includes('telegram')) {
     const host = await telegramHostLifecycle?.startIfConfigured()
     await (host && forgetMovedTelegramBots(host, bot.id))
