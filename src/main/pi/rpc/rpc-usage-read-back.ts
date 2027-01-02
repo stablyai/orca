@@ -31,7 +31,31 @@ export class PiRpcUsageReadBack {
     void stats
       .then((value) => {
         const usage = this.context.stats(value, Date.now())
-        const shown = usage.length > 0 ? usage : held
+        let shown: readonly ProviderTimelineEvent[] = usage
+        const hasTokenUsage = usage.some(
+          (e) => e.type === 'context.usage' && (e.usage.used || e.usage.window)
+        )
+        if (!hasTokenUsage && held.length > 0) {
+          // Stats omitted token facts (or failed): preserve held token facts (e.g. window / unknown) with any metrics.
+          if (usage.length > 0) {
+            shown = [
+              ...held,
+              ...usage.map((e) =>
+                e.type === 'context.usage'
+                  ? {
+                      ...e,
+                      usage: {
+                        ...(held[0]?.type === 'context.usage' ? held[0].usage : {}),
+                        ...e.usage
+                      }
+                    }
+                  : e
+              )
+            ]
+          } else {
+            shown = held
+          }
+        }
         if (!this.ended() && shown.length > 0) {
           this.deps.lane.apply(shown)
         }

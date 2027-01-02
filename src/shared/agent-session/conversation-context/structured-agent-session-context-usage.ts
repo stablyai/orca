@@ -5,7 +5,8 @@ import {
   type AgentSessionContextUsage,
   type AgentSessionContextUsageCategory,
   type AgentSessionContextUsed,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionCost
 } from './agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
@@ -27,6 +28,8 @@ export type StructuredAgentContextUsage = {
   estimated: boolean
   /** The provider's breakdown; empty for an estimate. */
   categories: readonly AgentSessionContextUsageCategory[]
+  sessionCostUsd?: number
+  sessionStartedAt?: number
 }
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
@@ -38,6 +41,8 @@ export function latestStructuredAgentContextFacts(
 ): AgentSessionContextUsage {
   let used: { sequence: number; fact: AgentSessionContextUsed } | null = null
   let window: { sequence: number; fact: AgentSessionContextWindow } | null = null
+  let sessionCost: { sequence: number; fact: AgentSessionCost } | null = null
+  let sessionStartedAt: { sequence: number; fact: number } | null = null
   for (const item of items) {
     if (isAgentSessionContextClear(item.body) && item.sequence > minimumSequence) {
       minimumSequence = item.sequence
@@ -58,8 +63,22 @@ export function latestStructuredAgentContextFacts(
     if (facts?.window && (window === null || item.sequence >= window.sequence)) {
       window = { sequence: item.sequence, fact: facts.window }
     }
+    if (facts?.sessionCost && (sessionCost === null || item.sequence >= sessionCost.sequence)) {
+      sessionCost = { sequence: item.sequence, fact: facts.sessionCost }
+    }
+    if (
+      facts?.sessionStartedAt !== undefined &&
+      (sessionStartedAt === null || item.sequence >= sessionStartedAt.sequence)
+    ) {
+      sessionStartedAt = { sequence: item.sequence, fact: facts.sessionStartedAt }
+    }
   }
-  return { ...(used ? { used: used.fact } : {}), ...(window ? { window: window.fact } : {}) }
+  return {
+    ...(used ? { used: used.fact } : {}),
+    ...(window ? { window: window.fact } : {}),
+    ...(sessionCost ? { sessionCost: sessionCost.fact } : {}),
+    ...(sessionStartedAt ? { sessionStartedAt: sessionStartedAt.fact } : {})
+  }
 }
 
 /** Loaded rows reach the live head and outrank wholeJournal; use the host answer only for missing parts from older rows. */
@@ -111,16 +130,26 @@ function mergeLiveContextUsage(
     live.window && (!persisted.window || live.window.capturedAt >= persisted.window.capturedAt)
       ? live.window
       : persisted.window
+  const sessionCost = live.sessionCost ?? persisted.sessionCost
+  const sessionStartedAt = live.sessionStartedAt ?? persisted.sessionStartedAt
   return {
     ...(used ? { used } : {}),
-    ...(window ? { window } : {})
+    ...(window ? { window } : {}),
+    ...(sessionCost ? { sessionCost } : {}),
+    ...(sessionStartedAt !== undefined ? { sessionStartedAt } : {})
   }
 }
 
 function summarizeStructuredAgentContextFacts({
   used: fact,
-  window
+  window,
+  sessionCost,
+  sessionStartedAt
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
+  const metrics = {
+    ...(sessionCost ? { sessionCostUsd: sessionCost.totalUsd } : {}),
+    ...(sessionStartedAt !== undefined ? { sessionStartedAt } : {})
+  }
   if (fact?.kind === 'report') {
     return {
       reportedModel: fact.model === 'unknown' ? undefined : fact.model,
@@ -128,7 +157,8 @@ function summarizeStructuredAgentContextFacts({
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
       estimated: false,
-      categories: fact.categories
+      categories: fact.categories,
+      ...metrics
     }
   }
   if (fact?.kind === 'percentage') {
@@ -142,10 +172,30 @@ function summarizeStructuredAgentContextFacts({
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.
   if (fact?.kind !== 'estimate') {
+    if (metrics.sessionCostUsd !== undefined || metrics.sessionStartedAt !== undefined) {
+      return {
+        usedTokens: null,
+        windowTokens: null,
+        percentage: 0,
+        estimated: false,
+        categories: [],
+        ...metrics
+      }
+    }
     return null
   }
   // The writer holds estimates back across a model change, so the newest window is this model's.
   if (!window) {
+    if (metrics.sessionCostUsd !== undefined || metrics.sessionStartedAt !== undefined) {
+      return {
+        usedTokens: null,
+        windowTokens: null,
+        percentage: 0,
+        estimated: false,
+        categories: [],
+        ...metrics
+      }
+    }
     return null
   }
   const usedTokens = contextTokensFromUsage(fact.usage)
@@ -154,6 +204,7 @@ function summarizeStructuredAgentContextFacts({
     windowTokens: window.tokens,
     percentage: Math.round((usedTokens / window.tokens) * 100),
     estimated: true,
-    categories: []
+    categories: [],
+    ...metrics
   }
 }
