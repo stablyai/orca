@@ -263,6 +263,7 @@ export async function isCaptureIndexUnchanged(input: {
     dropped.catch(() => {})
     if (worktreeDirty.length > 0) {
       const topTarget = { ...input.target, cwd: input.topLevel }
+      const skipClean = Boolean(look.dirty) && !/(?:^|\0)1 .. S/.test(status.stdout)
       // Side by side: the longer staging waits, the older the list it gets.
       if (look.dirty) {
         look.dirty.noLongerStaged = dropped
@@ -271,13 +272,14 @@ export async function isCaptureIndexUnchanged(input: {
           env
         })
         look.dirty.lfsPaths.catch(() => {})
-      } else if (!lookDiffersFromHead(status.stdout, new Set())) {
+      }
+      if (!skipClean && !lookDiffersFromHead(status.stdout, new Set())) {
         look.clean = resolveCleanHead(input.target, look.config)
         look.clean.catch(() => {})
       }
       const lfsDirty = await listLfsFilteredPaths(topTarget, worktreeDirty, lfsFilters)
       if (worktreeDirty.some((entryPath) => !lfsDirty.has(entryPath))) {
-        look.differsFromHead = Boolean(look.dirty) || lookDiffersFromHead(status.stdout, lfsDirty)
+        look.differsFromHead = skipClean || lookDiffersFromHead(status.stdout, lfsDirty)
         return false
       }
     }
