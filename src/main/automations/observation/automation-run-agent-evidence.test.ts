@@ -164,6 +164,52 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
   expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
 })
 
+it('keeps a working run open through 8 hours asleep and ends a stuck one after 6 hours awake', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: SENT_AT })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const settle = (finishes: boolean) => {
+    let waits = 0
+    return createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: {
+            waitForTerminal: async () => {
+              waits += 1
+              vi.advanceTimersByTime(waits === 2 ? 8 * 60 * 60_000 : 30_000)
+              throw new Error('timeout')
+            }
+          },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      {
+        ...makeEvidence([]),
+        getAgentStatusRowsForPane: () =>
+          finishes && waits > 4
+            ? [{ state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'The report.' }]
+            : [{ state: 'working', stateStartedAt: SENT_AT + 1 }]
+      }
+    )
+      .observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+      .then((result) => ({ ...result, waits }))
+  }
+
+  expect(await settle(true)).toMatchObject({
+    status: 'completed',
+    outputSnapshot: { content: 'The report.' }
+  })
+  // 6 hours of 30 s waits, plus the one that spanned the sleep.
+  expect(await settle(false)).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'watchTimedOut',
+    waits: 721
+  })
+})
+
 it('never fails a healthy run whose terminal is back at its shell', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
   onTestFinished(() => {

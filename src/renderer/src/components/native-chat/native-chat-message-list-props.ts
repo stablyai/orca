@@ -55,6 +55,7 @@ export type NativeChatMessageListProps = {
   /** A person's Stop is ending the live turn: its tail line reads "Stopping…". */
   stopping?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  executionHostId?: string
   /** A bot Chat's kickoff view, and a new bot's first screen over the transcript. */
   botHome?: NativeChatBotKickoffView
 }

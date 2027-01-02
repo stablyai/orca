@@ -43,6 +43,7 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import {
   getPaletteWorktreeExecutionHostId,
@@ -51,6 +52,7 @@ import {
 import { useSessionSearchPermits } from '@/runtime/hosts/connections/session-search-consent'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { PaletteLocationChip } from '../rows/worktree-jump-palette-row-content'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
@@ -321,10 +323,19 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
             return
           }
           paint.pick(chat.excerpt === undefined ? 'name' : 'message')
+          const focus = captureNativeChatComposerFocusIntent()
           void activateAiVaultStructuredSession({
             structuredSession: { sessionId: now.sessionId, workspaceId: now.workspaceId },
             agent,
             executionHostId: hostId
+          }).then((opened) => {
+            // An opened chat asks for the keyboard itself, but a room that was already in front doesn't.
+            const tab = selectActiveTabForWorktree(useAppStore.getState(), now.workspaceId)
+            if (opened && tab) {
+              focus.request(tab.id)
+            } else {
+              focus.cancel()
+            }
           })
         }
         return {

@@ -270,6 +270,8 @@ export const AgentLaunchPicker = memo(
     const { label, detail, spokenName, surfaceAside, terminalPill } = useAgentLaunchPickerFieldText(
       {
         agent,
+        executionHostId:
+          model.state === 'settled' ? model.pickerContext?.executionHostId : model.executionHostId,
         entry,
         draft,
         surface,

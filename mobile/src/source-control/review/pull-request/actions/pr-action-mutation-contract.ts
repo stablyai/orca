@@ -30,9 +30,10 @@ export type PrActionsEngineConfig = {
   mutations: PrActionMutations
   provider?: PrSidebarProvider
   prNumber: number
-  headSha?: string | null
   prRepo?: GitHubPrRepoSlug | null
   gitlabProject?: GitLabProjectRef | null
+  /** Commit SHA of the checks currently shown; clears stale rerun errors when checks advance. */
+  checksHeadSha?: string | null
   /** Re-reads what the settled action changed. */
   refetch: (action: PrActionBusyKey) => void | Promise<void>
   onChange: () => void
@@ -95,6 +96,7 @@ export type PrActionMutations = {
   rerunChecks: (args: {
     prNumber: number
     headSha?: string | null
+    expectedHeadSha?: string | null
     failedOnly?: boolean
     prRepo?: GitHubPrRepoSlug | null
   }) => Promise<GitHubPrMutationOutcome>

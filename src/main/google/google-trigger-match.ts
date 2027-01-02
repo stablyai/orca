@@ -32,23 +32,32 @@ export type GoogleRuleTarget<Rule extends AutomationGoogleTrigger = AutomationGo
   rule: Rule
 }
 
+type GoogleRuleAccounts = readonly (string | { unavailable: string })[] | null
+
 export type GoogleRuleSources = {
   automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
   bots(): readonly Pick<Bot, 'id' | 'google' | 'googleAccounts'>[]
-  /** Accounts signed in here that Google still accepts. */
-  accounts(): string[] | Promise<string[]>
+  /** Accounts signed in here that Google still accepts, and those that can't be used for now (signed
+   *  out by Google, or unreadable). Null when the list itself can't be read. */
+  accounts(): GoogleRuleAccounts | Promise<GoogleRuleAccounts>
   /** Where a rule without an account listens. */
   defaultAccount(): Promise<GoogleDefaultAccount>
 }
 
-export async function currentGoogleRuleTargets(
-  sources: GoogleRuleSources
-): Promise<{ fallback: GoogleDefaultAccount; targets: GoogleRuleTarget[] }> {
+export async function currentGoogleRuleTargets(sources: GoogleRuleSources): Promise<{
+  fallback: GoogleDefaultAccount
+  /** Every account signed in here, usable now or not; null when unknown. */
+  signedIn: string[] | null
+  targets: GoogleRuleTarget[]
+}> {
   const fallback = await sources.defaultAccount()
-  const accounts = await sources.accounts()
+  const listed = await sources.accounts()
+  const connected = (listed ?? []).filter((entry) => typeof entry === 'string')
   return {
     fallback,
-    targets: googleRuleTargets(sources.automations(), sources.bots(), accounts, fallback)
+    signedIn:
+      listed?.map((entry) => (typeof entry === 'string' ? entry : entry.unavailable)) ?? null,
+    targets: googleRuleTargets(sources.automations(), sources.bots(), connected, fallback)
   }
 }
 

@@ -32,19 +32,16 @@ export async function openBotDeepLink(
   }
   let workspaceId = linked.workspace.worktreeId
   let sessionId = linked.link.sessionId
-  if (link.sessionId && link.sessionId !== sessionId && linked.link.bot && runtime) {
-    const rows =
-      await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
-        .then(({ readSessionWorkers }) =>
-          readSessionWorkers(runtime, sessionId, { connectorOnly: true })
-        )
-        .catch(() => [])
-    const worker = rows.find(
-      (row) => row.host === 'local' && row.chatSessionId === link.sessionId && row.worktreeId
-    )
-    if (worker?.worktreeId) {
-      workspaceId = worker.worktreeId
-      sessionId = link.sessionId
+  const targetSessionId = link.sessionId
+  if (targetSessionId && targetSessionId !== sessionId && linked.link.bot && runtime) {
+    const workerWorktreeId = await import('./bot-deep-link-worker-lookup')
+      .then(({ resolveLocalConnectorWorkerWorktree }) =>
+        resolveLocalConnectorWorkerWorktree(runtime, sessionId, targetSessionId)
+      )
+      .catch(() => null)
+    if (workerWorktreeId) {
+      workspaceId = workerWorktreeId
+      sessionId = targetSessionId
     }
   }
   return {
