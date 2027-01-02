@@ -156,6 +156,7 @@ const ORDINARY_WRITERS = [
   'store/terminals/layout/terminal-layout-state.ts',
   'store/terminals/sleep/terminal-pane-hibernation.ts',
   'store/terminals/pty/terminal-pty-bindings.ts',
+  'store/terminals/pty/terminal-pty-handle-rotation.ts',
   'store/terminals/pty/terminal-pty-release.ts',
   'store/terminals/retirement/terminal-orphan-cleanup.ts',
   'store/terminals/tabs/creation/terminal-startup-queues.ts',

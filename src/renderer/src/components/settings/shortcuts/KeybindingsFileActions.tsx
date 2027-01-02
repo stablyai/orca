@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
@@ -146,6 +147,11 @@ export function KeybindingsFileActions(): React.JSX.Element {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {keybindingSnapshot?.path ? (
+            <DropdownMenuLabel className="max-w-xs wrap-anywhere">
+              <code>{keybindingSnapshot.path}</code>
+            </DropdownMenuLabel>
+          ) : null}
           <DropdownMenuItem onSelect={() => void showKeybindingsFile(openKeybindingsFile)}>
             <ExternalLink className="size-3.5" />
             {t(

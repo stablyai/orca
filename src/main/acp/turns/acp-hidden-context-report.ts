@@ -50,12 +50,13 @@ export class AcpHiddenContextReport {
     this.finish()?.deliver()
   }
 
-  /** True when the chat must not show the update now. */
+  /** True when the chat must not show the update now. `replayed` is only supplied while a kept
+   *  agent may still deliver output from an earlier app's prompt. */
   withholds(
     update: SessionUpdate | undefined,
     deliver: () => void,
-    command?: AcpContextReportCommand,
-    typed?: 'live' | 'restored'
+    replayed?: AcpContextReportCommand,
+    restored = false
   ): boolean {
     if (!OUTPUT_UPDATES.has(update?.sessionUpdate)) {
       return false
@@ -67,11 +68,11 @@ export class AcpHiddenContextReport {
     if (!this.asking) {
       // A kept agent can replay an automatic report just before the typed one.
       // Keep the reader through command updates and pass echoes through until the prompt settles.
-      const reader = this.held?.restored ?? command
-      if (typed === 'live' || text === undefined || !reader?.read(text)) {
+      const reader = this.held?.restored ?? replayed
+      if (text === undefined || !reader?.read(text)) {
         return false
       }
-      if (typed === 'restored' || this.held?.restored) {
+      if (restored || this.held?.restored) {
         this.held = { text, deliver, restored: reader }
       }
       return true

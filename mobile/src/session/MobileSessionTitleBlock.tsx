@@ -41,6 +41,7 @@ export function MobileSessionTitleBlock({
   leading,
   swipeBotAvatar,
   subtitle,
+  endsInState = false,
   status,
   accessibilityLabel,
   onPress,
@@ -56,6 +57,8 @@ export function MobileSessionTitleBlock({
   leading?: ReactNode
   swipeBotAvatar?: MobileBotAvatarSource
   subtitle: string
+  /** The line ends in "· Offline", which stays when the name is cut, alone if need be, and is read out. */
+  endsInState?: boolean
   /** The connection's dot, shown only while something is wrong with it. */
   status: { state: ConnectionState; verdict?: ConnectionVerdict } | null
   accessibilityLabel: string
@@ -73,12 +76,18 @@ export function MobileSessionTitleBlock({
   const line = [width, fontScale, subtitle].join()
   const [reasonFirstLine, setReasonFirstLine] = useState('')
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
-  const retryAt = showConnectionRetry && reasonFirstLine !== line ? subtitle.lastIndexOf(' · ') : -1
+  const retryAt =
+    (showConnectionRetry || endsInState) && reasonFirstLine !== line
+      ? subtitle.lastIndexOf(' · ')
+      : -1
+  const whole = endsInState && reasonFirstLine === line ? subtitle.split(' · ').at(-1) : subtitle
   const reason = useRef<HostInstance>(null)
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
+    // A short name needs little room: its letters are at least about a quarter as wide as they are high.
+    const least = Math.min(3, retryAt / 4) * type.navSubtitle.fontSize * fontScale
     // Zero on a covered page; one in view keeps its minWidth.
-    if (room > 0 && room < 3 * type.navSubtitle.fontSize * fontScale) {
+    if (room > 0 && room < least) {
       setReasonFirstLine(line)
     }
   })
@@ -92,7 +101,7 @@ export function MobileSessionTitleBlock({
         numberOfLines={1}
         accessibilityLiveRegion={status ? 'polite' : 'none'}
       >
-        {retryAt < 0 ? subtitle : subtitle.slice(0, retryAt)}
+        {retryAt < 0 ? whole : subtitle.slice(0, retryAt)}
       </Text>
       {retryAt < 0 ? null : (
         <Text style={[styles.subtitle, styles.retry]} numberOfLines={1}>
@@ -123,7 +132,9 @@ export function MobileSessionTitleBlock({
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'header'}
         accessibilityLabel={
-          status && !showConnectionRetry ? `${accessibilityLabel}, ${subtitle}` : accessibilityLabel
+          (status || endsInState) && !showConnectionRetry
+            ? `${accessibilityLabel}, ${subtitle}`
+            : accessibilityLabel
         }
         accessibilityHint={
           onPress ? t('session.tabBar.actionsHint', 'Shows actions for this tab') : undefined

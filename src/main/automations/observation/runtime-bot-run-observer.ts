@@ -16,6 +16,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
+import { eventHasNoThread } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
@@ -43,6 +44,9 @@ export function resolveReattachedBotRunDeliveryTarget(
   const { event } = run
   if (run.trigger !== 'event') {
     return { runsIn, resultsTo: 'none', ownsConversation: runsIn === 'new' }
+  }
+  if (eventHasNoThread(event)) {
+    return { runsIn, resultsTo: 'chat', ownsConversation: runsIn === 'new' }
   }
   if (runsIn === 'chat' && event?.conversation) {
     return {

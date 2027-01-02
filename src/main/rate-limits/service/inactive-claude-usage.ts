@@ -1,7 +1,22 @@
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow,
+  UsageReadingAccount
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import {
+  buildUsageReadingSeriesKey,
+  LOCAL_USAGE_READINGS_HOST_ID,
+  normalizeUsageReadingAccountKey,
+  type UsageReadingsSnapshot
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
+import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import type { ActiveReadings } from './active-readings'
 import { allowsClaudeUsagePanelSupplement, type ClaudeUsageAccount } from './claude-usage-account'
 import { isRetryAfterActive } from './failure-backoff'
@@ -17,6 +32,119 @@ import {
 } from './service-result-policy'
 import type { UsageReadingHistory } from './usage-reading-history'
 
+type HydratedWindowKey = 'session' | 'weekly' | 'fableWeekly' | 'monthly'
+
+function readHydratedWindow(
+  snapshot: UsageReadingsSnapshot,
+  accountKey: string,
+  windowKey: HydratedWindowKey,
+  lastAuthenticatedAt: number,
+  now: number
+): { at: number; window: RateLimitWindow } | null {
+  const series =
+    snapshot.series[
+      buildUsageReadingSeriesKey(LOCAL_USAGE_READINGS_HOST_ID, 'claude', accountKey, windowKey)
+    ]
+  const last = series?.points.at(-1)
+  if (!series || !last || last[2] === null) {
+    return null
+  }
+  const at = last[0] * 1000
+  const resetAt = validResetAt(last[2] * 1000)
+  if (at < lastAuthenticatedAt || resetAt === null || resetAt <= now) {
+    return null
+  }
+  return {
+    at,
+    window: {
+      usedPercent: last[1],
+      windowMinutes: series.windowMinutes,
+      resetsAt: resetAt,
+      resetDescription: null
+    }
+  }
+}
+
+type HydrationTarget = {
+  accountKey: string
+  lastAuthenticatedAt: number
+  readingAccount: UsageReadingAccount
+  authProvenance: string
+}
+
+function resolveHydrationTarget(account: InactiveClaudeAccount): HydrationTarget | null {
+  const accountKey = normalizeUsageReadingAccountKey(account.id)
+  const { lastAuthenticatedAt, signedOutAt } = account
+  if (
+    accountKey === 'default' ||
+    !isFiniteNumber(lastAuthenticatedAt) ||
+    (signedOutAt != null && signedOutAt >= lastAuthenticatedAt)
+  ) {
+    return null
+  }
+  if (account.managedAuthRuntime === 'wsl') {
+    const wslDistro = account.wslDistro?.trim()
+    if (!wslDistro) {
+      return null
+    }
+    return {
+      accountKey,
+      lastAuthenticatedAt,
+      readingAccount: { accountId: account.id, runtime: 'wsl', wslDistro },
+      authProvenance: `profile:${account.id}:wsl:${wslDistro}`
+    }
+  }
+  return {
+    accountKey,
+    lastAuthenticatedAt,
+    readingAccount: { accountId: account.id, runtime: 'host', wslDistro: null },
+    authProvenance: `profile:${account.id}`
+  }
+}
+
+function hydrateAccountFromSnapshot(
+  account: InactiveClaudeAccount,
+  snapshot: UsageReadingsSnapshot,
+  now: number
+): ProviderRateLimits | null {
+  const target = resolveHydrationTarget(account)
+  if (!target) {
+    return null
+  }
+  const { accountKey, lastAuthenticatedAt, readingAccount, authProvenance } = target
+  const read = (k: HydratedWindowKey) =>
+    readHydratedWindow(snapshot, accountKey, k, lastAuthenticatedAt, now)
+  const [s, w, f, m] = [read('session'), read('weekly'), read('fableWeekly'), read('monthly')]
+  if (!s && !w && !f && !m) {
+    return null
+  }
+  const updatedAt = Math.max(s?.at ?? 0, w?.at ?? 0, f?.at ?? 0, m?.at ?? 0)
+  return {
+    provider: 'claude',
+    session: s?.window ?? null,
+    weekly: w?.window ?? null,
+    ...(f ? { fableWeekly: f.window } : {}),
+    ...(m ? { monthly: m.window } : {}),
+    updatedAt,
+    error: null,
+    status: 'ok',
+    usageMetadata: { readingAccount, authProvenance, hydrated: true }
+  }
+}
+
+const MAX_HYDRATION_RETRIES = 1
+
+function canHydrateExisting(existing: ProviderRateLimits | undefined, now: number): boolean {
+  if (!existing) {
+    return true
+  }
+  return (
+    existing.status === 'error' &&
+    !hasUsageData(existing) &&
+    usageLoginRefusedAt(existing, now) === undefined
+  )
+}
+
 /** Usage of the saved Claude accounts other than the one the poll reads. */
 export class InactiveClaudeUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
@@ -24,6 +152,7 @@ export class InactiveClaudeUsage {
   private accountsResolver: (() => InactiveClaudeAccount[]) | null = null
   private generation = 0
   private lastFetchAt = 0
+  private readonly hydratedStores = new WeakSet<UsageReadingsStore>()
 
   constructor(
     private readonly deps: {
@@ -98,8 +227,72 @@ export class InactiveClaudeUsage {
   }
 
   forgetAll(): void {
+    this.discardRunningReads()
     this.cache.clear()
     this.fetching.clear()
+  }
+
+  async hydrateFromReadings(attempt = 0): Promise<void> {
+    const { history, claude, isStopped, push } = this.deps
+    const readingsStore = history.store
+    if (
+      !readingsStore ||
+      !this.accountsResolver ||
+      this.hydratedStores.has(readingsStore) ||
+      isStopped() ||
+      !claude.isOAuthEnabled()
+    ) {
+      return
+    }
+    const checkNow = Date.now()
+    const hasEligible = this.accountsResolver().some(
+      (account) =>
+        canHydrateExisting(this.cache.get(account.id), checkNow) &&
+        resolveHydrationTarget(account) !== null
+    )
+    if (!hasEligible) {
+      return
+    }
+    const startGen = this.generation
+    this.hydratedStores.add(readingsStore)
+    let snapshot: UsageReadingsSnapshot
+    try {
+      snapshot = await readingsStore.getSnapshot(LOCAL_USAGE_READINGS_HOST_ID)
+    } catch (error) {
+      this.hydratedStores.delete(readingsStore)
+      throw error
+    }
+    if (isStopped() || !claude.isOAuthEnabled()) {
+      this.hydratedStores.delete(readingsStore)
+      return
+    }
+    if (this.generation !== startGen) {
+      this.hydratedStores.delete(readingsStore)
+      if (attempt < MAX_HYDRATION_RETRIES) {
+        return this.hydrateFromReadings(attempt + 1)
+      }
+      return
+    }
+    const now = Date.now()
+    let hydratedAny = false
+    for (const account of this.accountsResolver?.() ?? []) {
+      const existing = this.cache.get(account.id)
+      if (!canHydrateExisting(existing, now)) {
+        continue
+      }
+      const hydrated = hydrateAccountFromSnapshot(account, snapshot, now)
+      if (!hydrated) {
+        continue
+      }
+      const next = existing ? applyStalePolicy(existing, hydrated) : hydrated
+      if (!existing || hasUsageData(next)) {
+        this.cache.set(account.id, next)
+        hydratedAny = true
+      }
+    }
+    if (hydratedAny) {
+      push()
+    }
   }
 
   dropQueued(): void {
@@ -130,8 +323,8 @@ export class InactiveClaudeUsage {
     current: ProviderRateLimits | null,
     startedAt: number
   ): ProviderRateLimits {
-    if (!current || current === before) {
-      return applyStalePolicy(fresh, before)
+    if (!current || current === before || current.usageMetadata?.hydrated) {
+      return applyStalePolicy(fresh, current ?? before)
     }
     const liveAccount = current.usageMetadata?.readingAccount
     const fetchedAccount = fresh.usageMetadata?.readingAccount

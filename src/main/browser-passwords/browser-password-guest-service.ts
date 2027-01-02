@@ -158,7 +158,8 @@ function installGuestHandlers(): void {
   onGuest(
     channels.navigationInput,
     readBrowserPasswordNavigationInput,
-    (ctx, { username, action }) => ctx.state.tracker.navigationInput(ctx.origin, username, action)
+    (ctx, { username, action, formSignature }) =>
+      ctx.state.tracker.navigationInput(ctx.origin, username, action, formSignature)
   )
   onGuest(channels.submitted, readBrowserPasswordSubmitted, (ctx, submitted) =>
     ctx.state.tracker.submitted(ctx.origin, submitted, ctx.state.guest.isLoadingMainFrame())

@@ -189,3 +189,45 @@ export const terminalReference = defineFixture({
   width: 920,
   render: () => <TerminalReferenceComparison />
 })
+
+const FILE_RESULTS = [
+  'src/main/runtime/agent-state-rules/codex.json',
+  'out/main/codex-account-copies-worker-entry.js',
+  'out/main/codex-history-disk-usage-worker-entry.js',
+  'out/main/codex-project-trust-worker-entry.js',
+  'out/main/codex-rollout-history-references-worker-entry.js',
+  'src/main/codex/codex-home.ts',
+  'src/main/codex/codex-hooks.ts',
+  'src/main/codex/codex-models.ts',
+  'src/main/codex/codex-trust.ts'
+]
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400))
+
+/** The list was scrolled for an earlier query; the next one must start at its agents. */
+export const typingAfterScroll = defineFixture({
+  width: 560,
+  store: {
+    ...splitContext.store,
+    detectedAgentIds: ['claude', 'codex'],
+    ensureDetectedAgents: async () => ['claude', 'codex']
+  },
+  setup: () => {
+    splitContext.setup?.()
+    window.api.fs.listFiles = async () => FILE_RESULTS
+  },
+  render: () => (
+    <div className="relative h-[440px]">
+      <SplitPaneLanding worktreeId={SPLIT_WT} groupId="g" autoFocus onClosePane={undefined} />
+    </div>
+  ),
+  interact: async (frame) => {
+    typeQuery(frame, 'code')
+    await settle()
+    const list = frame.querySelector<HTMLElement>('[cmdk-list]')
+    list?.scrollTo({ top: list.scrollHeight })
+    await settle()
+    typeQuery(frame, 'codex')
+    await settle()
+  }
+})

@@ -43,9 +43,17 @@ export type { ChecksPanelHostTarget }
 
 export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const { isPanelVisible, activeWorktree, activeWorktreeId } = target
-  const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
+  // One copy for every Git call: the sidebar may have a same-id twin on another host selected.
+  const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId, activeWorktree)
+  const repo = useAppStore(
+    (s) =>
+      // A local row may name no host, which alone matches any host's repository.
+      (activeWorktree && !activeWorktree.hostId && ownerCopyHostId
+        ? selectReviewRepositoryForWorkspace(s, { ...activeWorktree, hostId: ownerCopyHostId })
+        : null) ?? selectReviewRepositoryForWorkspace(s, activeWorktree)
+  )
   const activeConnectionId = activeWorktreeId
-    ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
+    ? (getConnectionId(activeWorktreeId, ownerCopyHostId) ?? repo?.connectionId ?? null)
     : null
   const settings = useAppStoreKey('settings')
   const statusWorktreeId = activeWorktreeId || null
@@ -194,7 +202,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
         )
       : undefined
   const runtimeEnvironmentId = useAppStore((s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, ownerCopyHostId)
   )
   const ownerSettings = useMemo<AppState['settings']>(
     () =>
@@ -206,8 +214,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     [runtimeEnvironmentId, settings]
   )
   // Route Git by workspace ownership rather than focused server.
-  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
-  const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
+  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, ownerCopyHostId ?? undefined)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
   const operationStore = getWorktreeOperationStore(
     activeWorktreeId,

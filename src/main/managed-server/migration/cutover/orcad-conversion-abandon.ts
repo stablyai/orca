@@ -1,8 +1,11 @@
 /** Registered destinations must abort/prove empty, then unregister before fence release so later starts cannot reclaim the host. Never-registered destinations held nothing. */
 import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
-import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { closeOrcadManagedTunnel } from '../../lifecycle/orcad-managed-tunnel'
+import {
+  answeringManagedOrcadServer,
+  type AnsweringOrcadServer
+} from '../../lifecycle/orcad-managed-tunnel-identity'
 import {
   abortOrcadMigrationCutover,
   type OrcadMigrationAbortResult,
@@ -20,7 +23,7 @@ export async function abandonOrcadConversion(args: {
   store: OrcadMigrationCutoverContext['store']
   claims: OrcadMigrationCutoverContext['claims']
   targetId: string
-  destinationFor: (environment: KnownRuntimeEnvironment) => OrcadMigrationDestinationCatalog
+  destinationFor: (server: AnsweringOrcadServer) => OrcadMigrationDestinationCatalog
 }): Promise<OrcadMigrationAbortResult | 'none'> {
   const cutover = findOrcadMigrationSourceCutoverForTarget(args.userDataPath, args.targetId)
   // Committed delta chains resolve only through the delta flow.
@@ -36,7 +39,8 @@ export async function abandonOrcadConversion(args: {
     await releaseUndeployedMigrationFence({ ...args, isDestinationRegistered: isRegistered })
     return 'none'
   }
-  const context = { ...args, destination: args.destinationFor(environment) }
+  const destination = args.destinationFor(await answeringManagedOrcadServer(environment))
+  const context = { ...args, destination }
   return abortOrcadMigrationCutover(context, cutover.migrationId, async (aborted) => {
     await closeOrcadManagedTunnel(environment.id).catch(() => undefined)
     await removeManagedOrcadEnvironment(args.userDataPath, environment.id)

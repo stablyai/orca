@@ -1,6 +1,6 @@
 // Calls from a teammate's device on a shared agent: over its own socket, or a message held for it.
 import { readBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
-import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import type {

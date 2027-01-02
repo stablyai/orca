@@ -7,6 +7,8 @@ export type LocalFileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
-  /** Editor baseline of `content`, when the read already hashed it. */
+  /** Live logs only: the file bytes behind `content`; encoding the text again can give another count. */
+  contentByteLength?: number
+  /** Baseline of the full file, including any unfinished line omitted from a log snapshot. */
   diskSignature?: string
 }
