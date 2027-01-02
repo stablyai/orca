@@ -1,5 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { getStandardEmojiShortcodeEntries } from '#shared/text/emoji-shortcode-catalog'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { cn } from '@/lib/class-names'
@@ -113,11 +117,12 @@ export function EmojiPicker({
     if (!trimmed) {
       return all
     }
-    const normalizedQuery = trimmed.toLowerCase().replaceAll('_', ' ')
+    const words = toSearchWords(trimmed.replaceAll('_', ' '))
     const normalizedEmojiQuery = stripVariationSelector(trimmed)
     return all.filter(
       (option) =>
-        option.searchText.includes(normalizedQuery) ||
+        (words.length > 0 &&
+          words.every((word) => includesComposedSearchText(option.searchText, word))) ||
         option.normalizedEmoji === normalizedEmojiQuery
     )
   }, [query])
