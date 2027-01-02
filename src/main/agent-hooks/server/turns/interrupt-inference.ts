@@ -16,6 +16,7 @@ import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-typ
 import {
   type AgentInterruptInferenceRequest,
   isAgentInterruptInputIntent,
+  isHookOnlyClaudeProgram,
   isNavigationEscapeIntent,
   requiresDoubleEscapeInterrupt,
   shouldIgnoreInterruptIntent
@@ -192,7 +193,8 @@ export class InterruptInference {
     // Enforce navigation exclusions here too; direct requests can bypass the renderer.
     if (
       isNavigationEscapeIntent(harness, request.intent) &&
-      !(harness === 'claude' && claudeNativeTitleConfirmed)
+      !(harness === 'claude' && claudeNativeTitleConfirmed) &&
+      !isHookOnlyClaudeProgram(payload.harness, existing.providerSession)
     ) {
       return false
     }
@@ -215,7 +217,7 @@ export class InterruptInference {
     }
     if (
       harness === 'claude' &&
-      request.intent === 'ctrl-c' &&
+      !claudeNativeTitleConfirmed &&
       existing.connectionId &&
       existing.hostTurnRevision &&
       existing.providerSession
@@ -227,7 +229,7 @@ export class InterruptInference {
           hostTurnRevision: existing.hostTurnRevision,
           launchToken: existing.launchToken,
           providerSession: existing.providerSession,
-          intent: 'ctrl-c'
+          intent: request.intent
         }
       }
       for (const listener of this.remoteInterruptListeners) {

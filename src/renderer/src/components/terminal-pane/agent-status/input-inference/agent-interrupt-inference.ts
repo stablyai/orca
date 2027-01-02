@@ -8,6 +8,7 @@ import {
 } from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_INTERRUPT_SETTLE_MS,
+  isHookOnlyClaudeProgram,
   isNavigationEscapeIntent,
   requiresDoubleEscapeInterrupt,
   shouldIgnoreInterruptIntent,
@@ -214,7 +215,11 @@ export function createAgentInterruptInference({
         return
       }
       // Navigation Escape proves no interrupt but must not revoke a prior Ctrl+C awaiting settlement.
-      if (isIgnorableNavigationEscape(harness, intent, entry.state)) {
+      if (
+        isIgnorableNavigationEscape(harness, intent, entry.state) &&
+        (pendingBaseline?.intent === 'ctrl-c' ||
+          !isHookOnlyClaudeProgram(entry.harness, entry.providerSession))
+      ) {
         return
       }
       if (requiresDoubleEscapeInterrupt(harness, intent)) {
