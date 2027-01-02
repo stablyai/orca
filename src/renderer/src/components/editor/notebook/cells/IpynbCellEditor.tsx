@@ -68,7 +68,7 @@ type IpynbCellSourceProps = {
   source: string
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
-  /** The open editor's caret and scroll before it last took its text from outside or closed. */
+  /** The open editor's caret and scroll just before its cell last changed. */
   viewStateRef: RefObject<editor.ICodeEditorViewState | null>
   onActivate: () => void
   onDeactivate: () => void
@@ -125,7 +125,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
       {editing ? (
         <IpynbSourceEditor
           {...props}
-          // An editor that comes back with its caret was not pressed here; this press was for another one.
+          // Why: with a caret to restore, this press is an old one, from another cell at this position.
           press={editing.viewState ? null : press}
           onEscape={() => {
             leftByEscapeRef.current = true
@@ -255,6 +255,14 @@ function IpynbSourceEditor({
   useLayoutEffect(() => {
     monaco.editor.setTheme(monacoTheme)
   }, [monacoTheme])
+
+  // Why: declared first, so its cleanup runs before the editor is disposed or takes another cell's text.
+  useLayoutEffect(
+    () => () => {
+      viewStateRef.current = editorRef.current?.saveViewState() ?? null
+    },
+    [cell, editorRef, viewStateRef]
+  )
 
   // Create before paint to avoid placeholders and guessed caret geometry; retain the model and undo history across external reloads.
   useLayoutEffect(() => {
@@ -391,7 +399,6 @@ function IpynbSourceEditor({
       cleanupFindShortcut()
       leaveCellKeybinding.dispose()
       leaveCellCommand.dispose()
-      viewStateRef.current = editorInstance.saveViewState()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null
@@ -415,7 +422,6 @@ function IpynbSourceEditor({
       readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
-    viewStateRef.current = editorInstance.saveViewState()
     syncingSourceRef.current = true
     try {
       syncContentUpdate(editorInstance, source)
@@ -423,7 +429,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef, viewStateRef])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
 
   return <div ref={containerRef} />
 }

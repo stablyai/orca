@@ -6,7 +6,7 @@ import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { hasIpynbSourceDraft } from './useIpynbDocumentEditing'
 
-export type IpynbEditingCell = { key: string; viewState?: editor.ICodeEditorViewState }
+export type IpynbEditingCell = { key: string; viewState?: editor.ICodeEditorViewState | null }
 type RetainedEditingCell = Required<IpynbEditingCell> & { kind: string; source: string }
 
 const retainedEditingCells = new Map<string, RetainedEditingCell>()
@@ -25,32 +25,30 @@ export function retainedIpynbEditingCell(
     : null
 }
 
-/** A cell without an id is known by its position, which another program changes by adding a cell above it.
- *  The open editor goes with its text then, and closes when no single cell has that text. */
+/** Keeps the open editor with its cell when another program moves a cell that has no id. */
 export function followIpynbEditingCell(
   editing: IpynbEditingCell | null,
   earlier: ParsedIpynb,
   latest: ParsedIpynb,
-  viewState: editor.ICodeEditorViewState | undefined
+  viewState: IpynbEditingCell['viewState']
 ): IpynbEditingCell | null {
   const index = earlier.cells.findIndex((cell, at) => getIpynbCellKey(cell, at) === editing?.key)
   const edited = earlier.cells[index]
-  if (!editing || !edited || edited.id !== null) {
+  if (!edited || edited.id !== null) {
     return editing
   }
-  const isEdited = (cell: ParsedIpynb['cells'][number] | undefined): boolean =>
-    cell?.kind === edited.kind && cell.source === edited.source
-  if (isEdited(latest.cells[index])) {
-    return editing
+  const positionsOfText = ({ cells }: ParsedIpynb): number[] =>
+    cells.flatMap((cell, at) =>
+      cell.kind === edited.kind && cell.source === edited.source ? [at] : []
+    )
+  const before = positionsOfText(earlier)
+  const after = positionsOfText(latest)
+  if (before.length !== after.length) {
+    // Why: with as many cells as before, this one was rewritten in place; otherwise it may be gone.
+    return latest.cells.length === earlier.cells.length ? editing : null
   }
-  const keys = latest.cells.flatMap((cell, at) =>
-    isEdited(cell) ? [getIpynbCellKey(cell, at)] : []
-  )
-  if (keys.length === 1) {
-    return { key: keys[0], viewState }
-  }
-  // As many cells as before: this one has new text in its old place.
-  return keys.length === 0 && latest.cells.length === earlier.cells.length ? editing : null
+  const at = after[before.indexOf(index)]
+  return at === index ? editing : { key: getIpynbCellKey(latest.cells[at], at), viewState }
 }
 
 export function useIpynbEditingCellRetention({

@@ -89,7 +89,7 @@ export default function IpynbViewer({
   )
   const cellViewStateRef = useRef<editor.ICodeEditorViewState | null>(null)
   const followEditedCell = useCallback((earlier: ParsedIpynb, latest: ParsedIpynb): void => {
-    const viewState = cellViewStateRef.current ?? undefined
+    const viewState = cellViewStateRef.current
     setEditing((current) => followIpynbEditingCell(current, earlier, latest, viewState))
   }, [])
   const {
