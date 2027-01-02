@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   closeDisposableZcodeServer,
@@ -360,6 +361,6 @@ export async function runZcodeGenerateText(input: {
     })
   } finally {
     await closeDisposableZcodeServer(connection)
-    await rm(scratchStorageDir, { recursive: true, force: true }).catch(() => {})
+    await removeTree(scratchStorageDir).catch(() => {})
   }
 }

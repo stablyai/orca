@@ -1,6 +1,7 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -118,7 +119,7 @@ export function zcodeStructuredLaunchPart() {
         ...(scratchStorageDir
           ? {
               release: async () => {
-                await rm(scratchStorageDir!, { recursive: true, force: true }).catch(() => {})
+                await removeTree(scratchStorageDir!).catch(() => {})
               }
             }
           : {})
