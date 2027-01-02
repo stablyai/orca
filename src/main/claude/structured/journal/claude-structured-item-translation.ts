@@ -189,7 +189,7 @@ export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
   /** How a command ended, beside its output. */
-  outcome?: Pick<NativeChatToolMetadata, 'exitCode' | 'durationMs'>
+  outcome?: Pick<NativeChatToolMetadata, 'exitCode' | 'durationMs' | 'commandSucceeded'>
   editPatch?: NativeChatEditPatch | null
 }): AgentJournalToolCallItem {
   return {

@@ -119,8 +119,11 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
     return null
   }
   if (
-    name === 'go test' &&
-    words.some((word) => /^--?(?:c|n|exec|(?:test\.)?list)(?:=|$)/.test(word))
+    (name === 'go test' &&
+      words.some((word) => /^--?(?:c|n|exec|help|(?:test\.)?list)(?:=|$)/.test(word))) ||
+    (name.endsWith('pytest') &&
+      words.some((word) => /^--(?:fixtures(?:-per-test)?|markers|funcargs)(?:=|$)/.test(word))) ||
+    (name.endsWith('jest') && words.some((word) => /^--clearCache(?:=|$)/.test(word)))
   ) {
     return null
   }
@@ -130,10 +133,14 @@ function testCheck(call: NativeChatToolCallBlock): Check | null {
   if (call.state === 'running') {
     return { name, result: 'running' }
   }
-  if (call.state === 'failed' || (Number.isSafeInteger(call.exitCode) && call.exitCode !== 0)) {
+  if (call.exitCode === 126 || call.exitCode === 127) {
+    return { name, result: 'unknown' }
+  }
+  if (Number.isSafeInteger(call.exitCode) && (call.exitCode !== 0 || call.state === 'failed')) {
     return { name, result: 'failed' }
   }
-  return { name, result: call.state === 'completed' && call.exitCode === 0 ? 'passed' : 'unknown' }
+  const passed = call.exitCode === 0 || (call.exitCode === undefined && call.commandSucceeded)
+  return { name, result: call.state === 'completed' && passed ? 'passed' : 'unknown' }
 }
 
 function collectTests(row: ModelSwitch, message: NativeChatMessage) {
