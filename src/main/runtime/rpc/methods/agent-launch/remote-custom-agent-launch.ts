@@ -1,11 +1,22 @@
 import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
+import {
+  customAcpFocusWarning,
+  customCliFocusWarning,
+  formatEnvironmentSwitchFlag,
+  mergeLaunchWarnings,
+  withoutLaunchWarning
+} from '#shared/agent-launch/custom-agent-focus-warning'
 import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import {
   AgentSessionRefusalError,
   agentSessionRefusalFromReference
 } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
-import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import {
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CustomAcpAgentLaunchParams } from '#shared/rpc-contract/agent-launch/custom-acp-agent-launch-params'
 import {
@@ -14,6 +25,8 @@ import {
 } from '#shared/rpc-contract/agent-launch/custom-agent-list-params'
 import type { CustomCliAgentLaunchParams } from '#shared/rpc-contract/agent-launch/custom-cli-agent-launch-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { ephemeralSetupTerminalSelectorId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -26,9 +39,12 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { isWorkspaceSelectorNotFound } from '../../../workspaces/catalog/workspace-selector-candidates'
 import { defineMethod, notShared, type RpcContext } from '../../core'
+import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
 
 // Leave headroom below the CLI's 60s reply limit while exceeding custom CLI's 45s host budget.
 const CUSTOM_AGENT_LAUNCH_REMOTE_TIMEOUT_MS = 50_000
+const CUSTOM_AGENT_LAUNCH_LOCAL_REVEAL_DEADLINE_MS = 55_000
+const CUSTOM_AGENT_LAUNCH_LOCAL_REVEAL_MAX_MS = 9_000
 const CUSTOM_AGENT_LIST_REMOTE_TIMEOUT_MS = 15_000
 
 type CustomAgentLaunchCall =
@@ -152,6 +168,65 @@ export const CUSTOM_AGENT_LIST_METHODS = [
   })
 ]
 
+async function revealRemoteCustomAgentTabOnLocalHost(
+  context: RpcContext,
+  target: TerminalRevealTarget | null,
+  startedAtMs: number
+): Promise<boolean> {
+  const remainingBudgetMs = Math.min(
+    CUSTOM_AGENT_LAUNCH_LOCAL_REVEAL_MAX_MS,
+    CUSTOM_AGENT_LAUNCH_LOCAL_REVEAL_DEADLINE_MS - (Date.now() - startedAtMs)
+  )
+  if (!target || context.signal?.aborted || remainingBudgetMs <= 0) {
+    return false
+  }
+  const terminalFocus = context.runtime.parts.queries?.terminalFocus
+  if (!terminalFocus) {
+    return false
+  }
+  const revealAbort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort: (() => void) | undefined
+  try {
+    const reveal = terminalFocus
+      .revealPane(target, { signal: revealAbort.signal })
+      .then((revealed) => revealed.navigated === true)
+      .catch(() => false)
+    const bounded = new Promise<boolean>((resolve) => {
+      const cancel = () => {
+        revealAbort.abort()
+        resolve(false)
+      }
+      timer = setTimeout(cancel, remainingBudgetMs)
+      if (context.signal) {
+        onAbort = cancel
+        context.signal.addEventListener('abort', onAbort, { once: true })
+      }
+    })
+    return await Promise.race([reveal, bounded])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+    if (onAbort) {
+      context.signal?.removeEventListener('abort', onAbort)
+    }
+  }
+}
+
+function withResolvedFocusWarning<T extends { warning?: string }>(
+  result: T,
+  navigated: boolean,
+  focusWarning: string,
+  bareRemoteFocusWarning = focusWarning
+): T {
+  const cleaned = withoutLaunchWarning(result.warning, bareRemoteFocusWarning)
+  const warning = navigated ? cleaned : mergeLaunchWarnings(cleaned, focusWarning)
+  const { warning: _previous, ...rest } = result
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rest is T without warning and warning is T['warning'].
+  return (warning ? { ...rest, warning } : rest) as T
+}
+
 /** Forward a local custom-agent launch targeting a paired or managed-SSH workspace to its owner. */
 export async function forwardCustomAgentLaunchIfRemote<
   Method extends CustomAgentLaunchCall['method']
@@ -167,6 +242,7 @@ export async function forwardCustomAgentLaunchIfRemote(
 ): Promise<
   RpcResultByMethod['customAcpAgent.launch'] | RpcResultByMethod['customCliAgent.launch'] | null
 > {
+  const startedAtMs = Date.now()
   const remote = await resolveRemoteCustomAgentHost(context, params.worktree)
   if (!remote) {
     return null
@@ -175,9 +251,12 @@ export async function forwardCustomAgentLaunchIfRemote(
     expectedEnvironmentPairingRevision: remote.pairingRevision,
     ...(context.signal ? { signal: context.signal } : {})
   }
+  const executionHostId = toRuntimeExecutionHostId(remote.environmentId)
+  const shouldFocusLocalHost =
+    params.presentation === 'focused' && agentLaunchMovesHostWindow(context)
   try {
     if (method === 'customAcpAgent.launch') {
-      return await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
+      const result = await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
         remote.environmentId,
         'customAcpAgent.launch',
         { ...params, worktree: remote.remoteWorktree },
@@ -185,14 +264,53 @@ export async function forwardCustomAgentLaunchIfRemote(
         undefined,
         internal
       )
+      if (!shouldFocusLocalHost) {
+        return result
+      }
+      const navigated = await revealRemoteCustomAgentTabOnLocalHost(
+        context,
+        {
+          worktreeId: result.worktreeId,
+          tabId: structuredAgentSessionHostTabId(result.sessionId),
+          leafId: null,
+          executionHostId
+        },
+        startedAtMs
+      )
+      return withResolvedFocusWarning(result, navigated, customAcpFocusWarning(result.sessionId))
     }
-    return await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
+    const result = await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
       remote.environmentId,
       'customCliAgent.launch',
       { ...params, worktree: remote.remoteWorktree },
       CUSTOM_AGENT_LAUNCH_REMOTE_TIMEOUT_MS,
       undefined,
       internal
+    )
+    if (!shouldFocusLocalHost) {
+      return result
+    }
+    const pane = result.terminal.paneKey ? parsePaneKey(result.terminal.paneKey) : null
+    const tabId = pane?.tabId ?? result.terminal.tabId ?? undefined
+    const navigated = await revealRemoteCustomAgentTabOnLocalHost(
+      context,
+      tabId
+        ? {
+            worktreeId: result.terminal.worktreeId,
+            tabId,
+            leafId: pane?.leafId ?? null,
+            executionHostId
+          }
+        : null,
+      startedAtMs
+    )
+    const bareFocusWarning = customCliFocusWarning(result.terminal.handle)
+    const environmentFlag = formatEnvironmentSwitchFlag(remote.environmentId)
+    return withResolvedFocusWarning(
+      result,
+      navigated,
+      customCliFocusWarning(result.terminal.handle, environmentFlag),
+      bareFocusWarning
     )
   } catch (error) {
     if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
