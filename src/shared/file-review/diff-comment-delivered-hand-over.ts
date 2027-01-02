@@ -4,7 +4,7 @@ import {
   matchesDeliveredDiffComment,
   sameNoteText,
   type DiffCommentDeliverySnapshot
-} from './diff-comment-mutation'
+} from './diff-comment-delivery-snapshot'
 import type { DiffComment } from './diff-comment-types'
 
 type Contribution = Pick<AiReviewAlsoFlagged, 'reviewerId' | 'title' | 'body' | 'severity'> &

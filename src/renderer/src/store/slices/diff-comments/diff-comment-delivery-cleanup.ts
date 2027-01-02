@@ -1,10 +1,10 @@
 import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '../../../../../shared/file-review/diff-comment-mutation'
 import {
-  createDeliveredDiffCommentMatcher,
   sameNoteText,
   type DiffCommentDeliverySnapshot
-} from '../../../../../shared/file-review/diff-comment-mutation'
+} from '#shared/file-review/diff-comment-delivery-snapshot'
 import {
   contributionKey,
   contributionKeys,

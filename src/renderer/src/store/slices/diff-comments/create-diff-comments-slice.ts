@@ -5,9 +5,9 @@ import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
-  filterRevisionsStillListed,
-  type DiffCommentDeliverySnapshot
+  filterRevisionsStillListed
 } from '../../../../../shared/file-review/diff-comment-mutation'
+import type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
 import { createDeliveredCleanup } from '#shared/file-review/diff-comment-delivered-hand-over'
 import {
   diffCommentSendKey,
@@ -61,7 +61,7 @@ export type DiffCommentsSlice = {
   ) => Promise<boolean>
 }
 
-export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-review/diff-comment-mutation'
+export type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
 
 // Exact snapshots whose host removal is queued or running, so a repeated success report adds no second command.
 const cleanupsInFlight = new Set<string>()
