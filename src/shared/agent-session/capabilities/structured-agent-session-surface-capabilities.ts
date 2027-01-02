@@ -15,6 +15,9 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY =
 // Offer Regenerate name only to hosts implementing agentSession.regenerateName.
 export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY =
   'agent-session.structured.regenerate-name.v1' as const
+// Hosts before v2 keep user-typed titles on regenerateName; gate tab-menu regeneration on v2.
+export const STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY =
+  'agent-session.structured.regenerate-name.v2' as const
 // Save names only on rename-capable hosts; older hosts retain the local tab alias.
 export const STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY =
   'agent-session.structured.rename.v1' as const
@@ -106,6 +109,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGENERATE_TITLE_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY,
   CODEX_THREAD_NAMES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY,
