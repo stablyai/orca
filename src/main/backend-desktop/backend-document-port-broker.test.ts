@@ -706,6 +706,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
   'browser.downloadCopyStream',
   'browser.grab.watch',
   'browser.screencast',
+  'botMove.step',
   'chatMove.check',
   'chatMove.start',
   'chatMove.step',

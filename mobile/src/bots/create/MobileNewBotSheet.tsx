@@ -394,13 +394,11 @@ function NewBotForm(props: NewBotSheetProps) {
             }
             leading={{
               label: t('common.cancel', 'Cancel'),
-              symbol: 'close',
               onPress: leave,
               disabled: creating
             }}
             trailing={{
               label: t('bots.new.create', 'Create'),
-              symbol: 'check',
               onPress: () => void create(),
               disabled: !ready,
               busy: creating

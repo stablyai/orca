@@ -1106,7 +1106,11 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "metaReset": "Zurückgesetzt",
+      "sessionHasReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+      "weeklyHasReset": "{{agent}}: Wochenlimit zurückgesetzt",
+      "weeklyModelHasReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+      "creditsHasReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+      "limitHasReset": "{{agent}}: Limit zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Automatisch fortsetzen",
@@ -1296,7 +1300,9 @@
     },
     "selectionQuote": {
       "action": "Zitieren",
-      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein"
+      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein",
+      "reply": "Antworten",
+      "replyHint": "Zitiert den markierten Text in der Nachricht und öffnet die Tastatur"
     },
     "botCards": {
       "step": {
@@ -4708,7 +4714,10 @@
       "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
-      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
+      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen.",
+      "promptAnswerInvalidDate": "\"{{field}}\" erfordert ein gültiges Datum (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" erfordert ein gültiges Datum mit Uhrzeit und Zeitzonenversatz (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" ist keine gültige Antwort."
     },
     "fileReader": {
       "copyReviewNotes": "Review-Notizen kopieren",
@@ -5157,7 +5166,7 @@
       "historyUnusable": "Dieser Chat konnte nicht geladen werden.",
       "hostReconciling": "Orca prüft diesen Chat nach dem Neustart noch.",
       "messageNotSaved": "Die Nachricht konnte nicht gespeichert werden.",
-      "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
+      "messageTooLarge": "Nachricht zu lang.",
       "messagesUnsettled": "Eine zuvor gesendete Nachricht ist noch nicht bestätigt.",
       "notAvailable": "Dies ist in diesem Chat nicht verfügbar.",
       "notDoneAnswer": "Die Antwort wurde nicht gesendet.",
@@ -5192,7 +5201,7 @@
       "savedByNewerOrca": "Die Chats wurden mit einer neueren Orca-Version gespeichert.",
       "sendOutcomeLost": "Orca konnte nicht bestätigen, dass die Nachricht den Agenten erreicht hat. Den Chat prüfen und die Nachricht bei Bedarf erneut senden.",
       "settleEarlierMessage": "Warten, bis die vorherige Nachricht übermittelt wurde, oder sie erneut senden.",
-      "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
+      "shortenMessage": "Kürzen oder aufteilen.",
       "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
       "startNewChat": "Zum Fortfahren einen neuen Chat starten.",
       "terminalAgentHoldsChat": "Dieser Chat ist noch in einem Terminal-Agenten geöffnet.",
@@ -5212,7 +5221,8 @@
       "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Genehmigung bitten, und dieser Chat bittet um Genehmigung, daher bleibt der Chat bei seinem Agenten.",
       "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
       "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
-      "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
+      "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist.",
+      "promptAnswerInvalid": "Diese Antwort ist ungültig."
     },
     "workerAutoClose": {
       "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
@@ -7125,6 +7135,10 @@
       "discardChangesMessage": "Nicht gespeicherte Änderungen an dieser Automatisierung gehen verloren.",
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
+      "replaceUnsavedEditsTitle": "Nicht gespeicherte Änderungen ersetzen?",
+      "replaceUnsavedEditsMessage": "„{{name}}“ wurde bereits erstellt und enthält andere nicht gespeicherte Änderungen. Wenn du deinen neuen Entwurf öffnest, werden widersprüchliche Änderungen ersetzt.",
+      "replaceEdits": "Änderungen ersetzen",
+      "openExistingEdits": "Vorhandene Änderungen öffnen",
       "on": "Ein",
       "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",
@@ -10554,6 +10568,7 @@
       "backToBots": "Zurück zu den Bots",
       "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
+      "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"
     },
     "newAgentChatUnavailable": "Nicht verfügbar",

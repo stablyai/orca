@@ -97,7 +97,9 @@ export function switchTargetHold(
         retainStale: !!auth,
         auth
       }
-      const v = dE.evaluatePayerDemand(demand, reading, now, o)
+      // Hydrated readings omit extraUsage and cannot prove overage is absent for a target hold.
+      const effectiveReading = reading?.usageMetadata?.hydrated ? null : reading
+      const v = dE.evaluatePayerDemand(demand, effectiveReading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined
     }
     if (provider === 'antigravity') {
@@ -172,7 +174,11 @@ export async function selectedAccountRoom(
       revision = service.cachedUsageRevision()
       reading = read()
     }
-    return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+    return (
+      reading?.status === 'ok' &&
+      !reading.usageMetadata?.hydrated &&
+      Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+    )
   }
   const ready = () => {
     if (!fresh() || !reading) {

@@ -1,5 +1,5 @@
 import type { AgentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
-import { parseHookBodyPayloadRecord } from '../../grok-result-discovery'
+import { parseHookBodyPayloadRecord } from '../grok/grok-result-discovery'
 import type { AgentHookEventPayload } from '../../listener-event'
 import { parseAgentHookJson } from '../../request-body'
 import { scanFileRegionsBackwardAsync } from '../../reverse-file-region-scan'
