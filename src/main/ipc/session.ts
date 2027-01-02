@@ -114,7 +114,8 @@ export function registerSessionHandlers(
     runtime,
     fencer.noteHydrated,
     ipc,
-    historyEdits.readSender
+    historyEdits.readSender,
+    historyEdits.noteLocalHydrated
   )
 
   const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>

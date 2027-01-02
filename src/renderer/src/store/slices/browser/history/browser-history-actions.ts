@@ -277,12 +277,10 @@ export function createBrowserHistoryActions(
         }
         edit.removedUrls?.forEach(markRemoved)
         const removed = takeOut(edit.removed)
-        // Even an empty capture tells main this window has applied the clear.
-        if ('since' in edit.removed) {
-          void window.api.session?.editBrowserHistory?.({
-            captured: { ...removed, removalId: edit.removed.id }
-          })
-        }
+        // Even an empty capture tells main this window has applied the removal.
+        void window.api.session?.editBrowserHistory?.({
+          captured: { ...removed, removalId: edit.removed.id }
+        })
       } else {
         get().restoreBrowserHistory(edit.restored, { share: false })
       }
