@@ -109,6 +109,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
 
     hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),
+    hideFolderRootWorkspaces: false,
+    setHideFolderRootWorkspaces: (v) => set({ hideFolderRootWorkspaces: v }),
     hideAutomationGeneratedWorkspaces: false,
     setHideAutomationGeneratedWorkspaces: (v) => set({ hideAutomationGeneratedWorkspaces: v }),
     hideCliCreatedWorkspaces: false,

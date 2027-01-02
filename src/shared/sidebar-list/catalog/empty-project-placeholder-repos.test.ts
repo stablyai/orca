@@ -40,8 +40,9 @@ describe('getEmptyProjectPlaceholderRepos', () => {
     visibleWorktrees: Worktree[],
     {
       projectGroupId = null,
-      swept = false
-    }: { projectGroupId?: string | null; swept?: boolean } = {}
+      swept = false,
+      hideFolderRootWorkspaces = false
+    }: { projectGroupId?: string | null; swept?: boolean; hideFolderRootWorkspaces?: boolean } = {}
   ): Set<string> =>
     new Set(
       getEmptyProjectPlaceholderRepos({
@@ -52,6 +53,7 @@ describe('getEmptyProjectPlaceholderRepos', () => {
         filterRepoIds: [],
         sweepsSleepingMainWorktrees: swept,
         hideDefaultBranchWorkspace: false,
+        hideFolderRootWorkspaces,
         repoOf: () => undefined,
         hiddenProjects: NO_HIDDEN_PROJECTS
       }).keys()
@@ -87,6 +89,7 @@ describe('getEmptyProjectPlaceholderRepos', () => {
         filterRepoIds: [],
         sweepsSleepingMainWorktrees: false,
         hideDefaultBranchWorkspace: true,
+        hideFolderRootWorkspaces: false,
         repoOf: ({ hostId }) => (hostId === 'local' ? local : remote),
         hiddenProjects: NO_HIDDEN_PROJECTS
       }).values()
@@ -95,6 +98,52 @@ describe('getEmptyProjectPlaceholderRepos', () => {
     expect(registrations([remote], [main, remoteMain, remoteFeature])).toEqual([])
     expect(registrations([local, remote], [main, remoteMain, remoteFeature])).toEqual([])
     expect(registrations([local], [remoteMain])).toEqual([])
+  })
+
+  it('keeps a folder project header when Hide folder roots hides its only workspace', () => {
+    const folderRepo: Repo = { ...repo, id: 'folder', kind: 'folder' }
+    const folderRoot: Worktree = {
+      ...worktree,
+      id: 'folder::/projects/folder',
+      repoId: 'folder',
+      branch: '',
+      head: '',
+      isMainWorktree: true
+    }
+    const sibling: Worktree = {
+      ...worktree,
+      id: 'folder::/projects/folder::workspace:11111111-1111-1111-1111-111111111111',
+      repoId: 'folder',
+      branch: '',
+      head: '',
+      isMainWorktree: false
+    }
+    const registrations = (
+      listed: Worktree[],
+      visible: Worktree[],
+      extra?: { swept?: boolean; isSleeping?: (worktree: Worktree) => boolean }
+    ): Repo[] => [
+      ...getEmptyProjectPlaceholderRepos({
+        groupBy: 'repo',
+        repos: [folderRepo],
+        worktreesByRepo: { folder: listed },
+        visibleWorktrees: visible,
+        filterRepoIds: [],
+        sweepsSleepingMainWorktrees: extra?.swept ?? false,
+        hideDefaultBranchWorkspace: false,
+        hideFolderRootWorkspaces: true,
+        isSleeping: extra?.isSleeping,
+        repoOf: () => folderRepo,
+        hiddenProjects: NO_HIDDEN_PROJECTS
+      }).values()
+    ]
+    expect(registrations([folderRoot], [])).toEqual([folderRepo])
+    expect(registrations([folderRoot, sibling], [])).toEqual([])
+    expect(registrations([folderRoot, sibling], [sibling])).toEqual([])
+    expect(registrations([folderRoot], [], { swept: true, isSleeping: () => false })).toEqual([
+      folderRepo
+    ])
+    expect(registrations([folderRoot], [], { swept: true, isSleeping: () => true })).toEqual([])
   })
 
   it('adds no placeholder for a filtered-out project with a main checkout', () => {

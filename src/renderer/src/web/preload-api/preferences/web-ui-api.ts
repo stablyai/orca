@@ -35,6 +35,7 @@ import {
 } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
@@ -47,24 +48,75 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   ) => { marks: WebChatReadMarks; request: Promise<void> }
 }
 
+/** Tracks per-host support for hideFolderRootWorkspaces so older hosts never reject batches. */
+function createFolderRootHostCompat() {
+  const unsupportedHosts = new Set<string>()
+  const keyOf = (hostKey: string | undefined) => hostKey ?? '__default__'
+  return {
+    observeHostRead(hostKey: string | undefined, ui: HostUiReply['ui']): void {
+      if (ui.hideFolderRootWorkspaces === undefined) {
+        unsupportedHosts.add(keyOf(hostKey))
+      } else {
+        unsupportedHosts.delete(keyOf(hostKey))
+      }
+    },
+    omitIfUnsupported(hostKey: string | undefined, updates: UIUpdates): void {
+      if (unsupportedHosts.has(keyOf(hostKey))) {
+        delete updates.hideFolderRootWorkspaces
+      }
+    },
+    absorbUnsupportedWrite(
+      hostKey: string | undefined,
+      updates: UIUpdates,
+      error: unknown
+    ): boolean {
+      const keys = Object.keys(updates)
+      if (
+        keys.length === 1 &&
+        keys[0] === 'hideFolderRootWorkspaces' &&
+        error instanceof RuntimeRpcCallError &&
+        error.code === 'invalid_argument'
+      ) {
+        unsupportedHosts.add(keyOf(hostKey))
+        return true
+      }
+      return false
+    }
+  }
+}
+
 /** Combines browser-local preferences with host persistence; acknowledged writes remain distinct from best-effort writes. */
 export function createWebUiApi(): WebUiApi {
   const explorerRoots = createWebExplorerRootSync()
   const statusBarCompat = createWebStatusBarCompat()
+  const folderRootCompat = createFolderRootHostCompat()
   const activeHostKey = () => webStatusBarHostKey(requireActiveEnvironmentOrNull())
   const prepareHostUpdates = (updates: UIUpdates) => {
     const environmentId = requireActiveEnvironmentOrNull()?.id
+    const hostKey = activeHostKey()
     const hostUpdates = omitPairingLocalUiFields(updates)
     explorerRoots.prepare(environmentId, hostUpdates)
-    return { environmentId, hostKey: activeHostKey(), hostUpdates }
+    folderRootCompat.omitIfUnsupported(hostKey, hostUpdates)
+    return { environmentId, hostKey, hostUpdates }
   }
-  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) =>
-    sendNewHostUiKeysApart(hostUpdates, (updates) =>
-      statusBarCompat.send(hostKey, updates, {
-        sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
-        isStillActive: () => activeHostKey() === hostKey
-      })
-    )
+  const sendHostUiSet = (hostKey: string | undefined, hostUpdates: UIUpdates) => {
+    if (Object.keys(hostUpdates).length === 0) {
+      return Promise.resolve(undefined)
+    }
+    return sendNewHostUiKeysApart(hostUpdates, async (updates) => {
+      try {
+        return await statusBarCompat.send(hostKey, updates, {
+          sendRpc: (payload) => callRuntimeResult('ui.set', payload, 15_000),
+          isStillActive: () => activeHostKey() === hostKey
+        })
+      } catch (error) {
+        if (folderRootCompat.absorbUnsupportedWrite(hostKey, updates, error)) {
+          return undefined
+        }
+        throw error
+      }
+    })
+  }
   const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
     const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
     await sendHostUiSet(hostKey, hostUpdates)
@@ -113,6 +165,7 @@ export function createWebUiApi(): WebUiApi {
           return readLocalWebUIState()
         }
         statusBarCompat.observeHostRead(hostKey, result.ui)
+        folderRootCompat.observeHostRead(hostKey, result.ui)
         await explorerRoots.read(environmentId, result.ui)
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()

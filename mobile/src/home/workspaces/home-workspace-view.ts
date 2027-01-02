@@ -21,8 +21,8 @@ export type HomeWorkspaceView = Readonly<{
 }>
 
 export const DEFAULT_HOME_WORKSPACE_VIEW: HomeWorkspaceView = {
-  // Nothing here comes from a desktop, so the other-devices switch is the phone's to set.
-  view: { ...INITIAL_MOBILE_VIEW, sharesOtherClientFilter: true },
+  // Nothing here comes from a desktop, so the phone's own filters are always locally supported.
+  view: { ...INITIAL_MOBILE_VIEW, sharesOtherClientFilter: true, sharesFolderRootFilter: true },
   groupByComputer: false,
   visibleComputerIds: null
 }
@@ -62,6 +62,7 @@ function decodeHomeWorkspaceView(raw: string | null): HomeWorkspaceView {
     view: {
       ...view,
       sharesOtherClientFilter: true,
+      sharesFolderRootFilter: true,
       compactWorktreeCards: stored.compactWorktreeCards === true
     },
     groupByComputer: stored.groupByComputer === true,

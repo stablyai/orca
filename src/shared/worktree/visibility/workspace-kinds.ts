@@ -34,6 +34,16 @@ export function isDefaultBranchWorkspace(
   )
 }
 
+export function isFolderRootWorkspace(
+  worktree: Pick<WorkspaceKindFields, 'isMainWorktree' | 'ephemeralVmCheckoutMode'>,
+  repo: Pick<Repo, 'kind'> | undefined
+): boolean {
+  if (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') {
+    return false
+  }
+  return repo !== undefined && isFolderRepo(repo)
+}
+
 export function isAutomationGeneratedWorkspace(
   worktree: Pick<WorkspaceKindFields, 'automationProvenance'>
 ): boolean {
@@ -55,6 +65,7 @@ export function isDetachedHeadWorkspace(
 
 export const WORKSPACE_KINDS = [
   'defaultBranch',
+  'folderRoot',
   'automationCreated',
   'cliCreated',
   'detachedHead'
@@ -63,6 +74,7 @@ export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 
 export const WORKSPACE_KIND_SWITCH = {
   defaultBranch: 'hideDefaultBranchWorkspace',
+  folderRoot: 'hideFolderRootWorkspaces',
   automationCreated: 'hideAutomationGeneratedWorkspaces',
   cliCreated: 'hideCliCreatedWorkspaces',
   detachedHead: 'hideDetachedHeadWorkspaces'
@@ -83,6 +95,7 @@ const KIND_PREDICATES: Record<
   (worktree: WorkspaceKindFields, repo: Pick<Repo, 'kind'> | undefined) => boolean
 > = {
   defaultBranch: isDefaultBranchWorkspace,
+  folderRoot: isFolderRootWorkspace,
   automationCreated: isAutomationGeneratedWorkspace,
   cliCreated: isCliCreatedWorkspace,
   detachedHead: isDetachedHeadWorkspace
@@ -102,13 +115,19 @@ export function getWorkspaceRowKindFacts(
   repo: Pick<Repo, 'kind'> | undefined
 ): Pick<
   RuntimeWorktreePsSummary,
-  'defaultBranch' | 'automationCreated' | 'automationName' | 'cliCreated' | 'detachedHead'
+  | 'defaultBranch'
+  | 'folderRoot'
+  | 'automationCreated'
+  | 'automationName'
+  | 'cliCreated'
+  | 'detachedHead'
 > {
   // Persisted provenance is not validated, so an older record may lack the snapshot.
   const snapshot: unknown = worktree.automationProvenance?.automationNameSnapshot
   const automationName = typeof snapshot === 'string' ? snapshot.trim() : ''
   return {
     defaultBranch: isDefaultBranchWorkspace(worktree, repo),
+    ...(isFolderRootWorkspace(worktree, repo) ? { folderRoot: true } : {}),
     ...(isAutomationGeneratedWorkspace(worktree)
       ? { automationCreated: true, ...(automationName ? { automationName } : {}) }
       : {}),

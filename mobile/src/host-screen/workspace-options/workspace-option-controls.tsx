@@ -310,6 +310,7 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
   hideSleepingWorkspaces: filterSwitch('hideSleepingWorkspaces'),
   alwaysShowDefaultBranchWorkspace: filterSwitch('alwaysShowDefaultBranchWorkspace'),
   hideDefaultBranchWorkspace: filterSwitch('hideDefaultBranchWorkspace'),
+  hideFolderRootWorkspaces: filterSwitch('hideFolderRootWorkspaces'),
   hideAutomationGeneratedWorkspaces: filterSwitch('hideAutomationGeneratedWorkspaces'),
   hideCliCreatedWorkspaces: filterSwitch('hideCliCreatedWorkspaces'),
   hideWorkspacesFromOtherDevices: filterSwitch('hideWorkspacesFromOtherDevices'),

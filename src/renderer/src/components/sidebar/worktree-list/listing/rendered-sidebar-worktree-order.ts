@@ -80,6 +80,8 @@ import {
   type RelayedWslCopies
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { sweepsSleepingMainWorktrees } from '#shared/workspace-view/workspace-row-filters'
+import { buildDesktopWorkspaceRowFactReader } from '@/lib/workspace/sidebar-visibility/desktop-workspace-row-facts'
+import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 function orderedHostOptions(state: AppState, statuses: RuntimeStatuses): HostSectionOption[] {
@@ -207,6 +209,22 @@ export function computeRenderedSidebarRows(
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
   const repoOf = createHostScopedRepoOf(state.repos, repoMap)
+  const sweepsSleeping = sweepsSleepingMainWorktrees({
+    hideSleepingWorkspaces: !state.showSleepingWorkspaces,
+    alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace
+  })
+  const isSleeping =
+    !projectWindowScope && sweepsSleeping
+      ? buildDesktopWorkspaceRowFactReader({
+          ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
+          ...(visibility
+            ? {
+                windowOwnership: visibility.windowOwnership,
+                thisWindowKey: visibility.thisWindowKey
+              }
+            : {})
+        }).isSleeping
+      : undefined
   const placeholderRepos = projectWindowScope
     ? new Map<string, Repo>()
     : getEmptyProjectPlaceholderRepos({
@@ -215,11 +233,10 @@ export function computeRenderedSidebarRows(
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: effectiveFilterRepoIds,
-        sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees({
-          hideSleepingWorkspaces: !state.showSleepingWorkspaces,
-          alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace
-        }),
+        sweepsSleepingMainWorktrees: sweepsSleeping,
         hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+        hideFolderRootWorkspaces: state.hideFolderRootWorkspaces,
+        isSleeping,
         repoOf,
         hiddenProjects,
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds

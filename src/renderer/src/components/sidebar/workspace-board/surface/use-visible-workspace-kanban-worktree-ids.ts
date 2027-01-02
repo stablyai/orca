@@ -59,6 +59,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
   const windowOwnershipForBoard = needsWindowOwnership ? ownershipIndex : undefined
   const thisWindowKeyForBoard = needsWindowOwnership ? thisWindowKey : undefined
   const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideFolderRootWorkspaces = useAppStoreKey('hideFolderRootWorkspaces')
   const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
   const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
   const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
@@ -125,6 +126,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
         relayedWslCopies,
         unusedBareStores,
         hideDefaultBranchWorkspace,
+        hideFolderRootWorkspaces,
         hideAutomationGeneratedWorkspaces,
         hideCliCreatedWorkspaces,
         hideDetachedHeadWorkspaces,
@@ -133,6 +135,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
           ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
           : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
         alwaysShowDefaultBranchWorkspace,
+        repos,
         repoMap,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         workspaceHostScope,
@@ -147,6 +150,7 @@ export function useVisibleWorkspaceKanbanWorktreeIds({
     browserTabsByWorktree,
     filterRepoIds,
     hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces,
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,

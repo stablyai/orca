@@ -31,12 +31,14 @@ export function haveSameVisibleOptions(
     a.relayedWslCopies === b.relayedWslCopies &&
     a.unusedBareStores === b.unusedBareStores &&
     a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
+    a.hideFolderRootWorkspaces === b.hideFolderRootWorkspaces &&
     a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
     a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
     a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
     a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
+    a.repos === b.repos &&
     a.repoMap === b.repoMap &&
     a.hiddenProjects === b.hiddenProjects &&
     a.workspaceHostScope === b.workspaceHostScope &&

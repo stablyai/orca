@@ -62,6 +62,7 @@ export type WorkspaceOptionsModel = {
   /** Whether rows from other devices may be listed, so their switch shows. */
   mayHaveServerHosts: boolean
   supportsCardDisplayOptions?: boolean
+  supportsFolderRootFilter?: boolean
   /** Folder workspaces are listed, so the branch property also names their path. */
   hasFolderWorkspaces: boolean
   /** "Saving…" while a desktop hasn't taken a change; null when nothing is pending. */
@@ -171,6 +172,7 @@ export function useHostWorkspaceOptionsModel(
     // Why the host's say-so: a host that keeps the filter to itself cannot apply the phone's value.
     mayHaveServerHosts:
       state.view.sharesOtherClientFilter === true && state.serverWorkspaces.hosts.length > 0,
+    supportsFolderRootFilter: state.view.sharesFolderRootFilter === true,
     hasFolderWorkspaces: state.worktrees.some((row) => row.workspaceKind === 'folder-workspace'),
     pendingLine: pendingViewLine(settings, t)
   }

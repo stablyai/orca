@@ -51,6 +51,7 @@ export function buildVisibleWorktreeOptionsFromState(
     thisWindowKey,
     hidePoppedOutWorkspaces: state.hidePoppedOutWorkspaces === true && actsAsMain,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces: state.hideFolderRootWorkspaces,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
@@ -59,6 +60,7 @@ export function buildVisibleWorktreeOptionsFromState(
       ? getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
       : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
+    repos: state.repos,
     repoMap,
     hiddenProjects: indexHiddenProjects(state.repos, defaultHostId),
     workspaceHostScope: state.workspaceHostScope,

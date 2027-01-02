@@ -141,17 +141,27 @@ export function buildMobileWorkspacePlan({
     )
   const filtered = listRows(filters, search)
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
-  // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
+  // Same Recent ranking as the desktop: a hidden default branch or folder root's chats still count.
   let activityOnlyItems: Worktree[] = []
+  let shownWithoutRootFilters: Worktree[] | undefined
   if (
     groupMode === 'repo' &&
-    projectCatalog.projectOrderBy === 'recent' &&
-    filters.hideDefaultBranchWorkspace
+    (filters.hideDefaultBranchWorkspace || filters.hideFolderRootWorkspaces)
   ) {
     const listed = new Set(filtered)
-    activityOnlyItems = listRows({ ...filters, hideDefaultBranchWorkspace: false }).filter(
-      (w) => !listed.has(w) && hiddenRows.isShownDefaultBranch(w)
-    )
+    shownWithoutRootFilters = listRows({
+      ...filters,
+      hideDefaultBranchWorkspace: false,
+      hideFolderRootWorkspaces: false
+    })
+    if (projectCatalog.projectOrderBy === 'recent') {
+      activityOnlyItems = shownWithoutRootFilters.filter(
+        (w) =>
+          !listed.has(w) &&
+          ((filters.hideDefaultBranchWorkspace && hiddenRows.isShownDefaultBranch(w)) ||
+            (filters.hideFolderRootWorkspaces && hiddenRows.isShownFolderRoot(w)))
+      )
+    }
   }
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const visibleRows = hiddenProjects.any
@@ -196,10 +206,18 @@ export function buildMobileWorkspacePlan({
           hiddenRows.isHidden
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
+        const unsearchedFilteredRepoIds = shownWithoutRootFilters
+          ? new Set((query ? listRows(filters) : filtered).map((w) => w.repoId))
+          : null
+        const shownWithoutRootRepoIds = shownWithoutRootFilters
+          ? new Set(shownWithoutRootFilters.map((w) => w.repoId))
+          : null
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
           projectCatalog.repos.filter(
             (repo) =>
-              !representedRepoIds.has(repo.id) &&
+              (!representedRepoIds.has(repo.id) ||
+                (shownWithoutRootRepoIds?.has(repo.id) === true &&
+                  unsearchedFilteredRepoIds?.has(repo.id) === false)) &&
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||

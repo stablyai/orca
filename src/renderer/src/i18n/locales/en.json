@@ -9874,6 +9874,7 @@
           "automationCreated": "Hide automation-created",
           "cliCreated": "Hide CLI-created",
           "detachedHead": "Hide detached HEAD",
+          "folderRoots": "Hide folder roots",
           "keepDefaultBranch": "Except default branch",
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces"
         },
@@ -9938,6 +9939,7 @@
           "automationCreated": "Hide automation-created",
           "cliCreated": "Hide CLI-created",
           "detachedHead": "Hide detached HEAD",
+          "folderRoots": "Hide folder roots",
           "keepDefaultBranch": "Except default branch",
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces",
           "otherClients": "Hide other-client workspaces",

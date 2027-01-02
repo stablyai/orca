@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { useAppStore } from '@/store'
 import { revealHostInHostFilter } from '../controls/host-filter-reveal'
 import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
@@ -27,7 +28,8 @@ import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
   isDefaultBranchWorkspace,
-  isDetachedHeadWorkspace
+  isDetachedHeadWorkspace,
+  isFolderRootWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
@@ -63,6 +65,11 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
     if (isDefaultBranchWorkspace(worktree, repo)) {
       state.setHideDefaultBranchWorkspace(false)
+    }
+  },
+  hideFolderRootWorkspaces: ({ state, worktree, repo }) => {
+    if (isFolderRootWorkspace(worktree, repo)) {
+      state.setHideFolderRootWorkspaces(false)
     }
   },
   hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {
@@ -121,7 +128,7 @@ export function useSidebarWorktreeFilters() {
   const revealWorkspaceFilters = useCallback(
     (worktree: Worktree) => {
       const state = useAppStore.getState()
-      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const repo = findRepoOfTwinSafeWorktree(state.repos, worktree)
       const targetHostId = getRevealTargetHostId(state, worktree, repo)
       const context = {
         state,

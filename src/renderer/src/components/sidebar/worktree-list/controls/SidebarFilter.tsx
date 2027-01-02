@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react'
 import {
   CalendarClock,
   Check,
+  Folder,
   FolderPlus,
   GitBranch,
   GitCommitHorizontal,
@@ -82,6 +83,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   // Expose user bindings here so the filter menu also teaches the sleeping-workspace shortcut.
   const sleepingShortcut = useShortcutLabel('sidebar.sleepingWorkspaces.toggle')
   const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideFolderRootWorkspaces = useAppStoreKey('hideFolderRootWorkspaces')
   const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
   const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
   const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
@@ -94,6 +96,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const entries = useProjectFilterEntries(repos)
   const {
     setHideDefaultBranchWorkspace,
+    setHideFolderRootWorkspaces,
     setHideAutomationGeneratedWorkspaces,
     setHideCliCreatedWorkspaces,
     setHideDetachedHeadWorkspaces,
@@ -245,6 +248,12 @@ const SidebarFilter = React.memo(function SidebarFilter({
           label={t('auto.components.sidebar.SidebarFilter.e5cb32a898', 'Hide default branch')}
           checked={hideDefaultBranchWorkspace}
           onChange={setHideDefaultBranchWorkspace}
+        />
+        <FilterToggleRow
+          icon={<Folder className="size-3.5" />}
+          label={t('auto.components.sidebar.SidebarFilter.folderRoots', 'Hide folder roots')}
+          checked={hideFolderRootWorkspaces}
+          onChange={setHideFolderRootWorkspaces}
         />
         <FilterToggleRow
           icon={<CalendarClock className="size-3.5" />}

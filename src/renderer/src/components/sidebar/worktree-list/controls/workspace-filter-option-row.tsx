@@ -1,6 +1,7 @@
 import type React from 'react'
 import {
   CalendarClock,
+  Folder,
   GitBranch,
   GitCommitHorizontal,
   MonitorSmartphone,
@@ -24,6 +25,7 @@ type WorkspaceFilterOptionKey = Extract<
   | 'hideSleepingWorkspaces'
   | 'alwaysShowDefaultBranchWorkspace'
   | 'hideDefaultBranchWorkspace'
+  | 'hideFolderRootWorkspaces'
   | 'hideAutomationGeneratedWorkspaces'
   | 'hideCliCreatedWorkspaces'
   | 'hideWorkspacesFromOtherDevices'
@@ -75,6 +77,16 @@ const FILTER_ROWS: Record<WorkspaceFilterOptionKey, FilterRow> = {
       ),
     checked: (state) => state.hideDefaultBranchWorkspace,
     set: (next) => useAppStore.getState().setHideDefaultBranchWorkspace(next)
+  },
+  hideFolderRootWorkspaces: {
+    icon: <Folder className="size-3.5" />,
+    label: () =>
+      translate(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.folderRoots',
+        'Hide folder roots'
+      ),
+    checked: (state) => state.hideFolderRootWorkspaces,
+    set: (next) => useAppStore.getState().setHideFolderRootWorkspaces(next)
   },
   hideAutomationGeneratedWorkspaces: {
     icon: <CalendarClock className="size-3.5" />,

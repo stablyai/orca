@@ -2,7 +2,12 @@
 // Main lacks renderer tab state, so sleeping stays renderer-owned; host-local rows need no paired-device ownership map.
 // Missing UI/workspace state and hidden parents with shown lineage children fail open.
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import {
+  getRepoIdFromWorktreeId,
+  getRepoMainWorktreeId,
+  splitWorktreeId
+} from '../../../../shared/worktree/id'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -74,6 +79,7 @@ export function isWorkspaceHiddenBySidebarFilters(
   const hideOtherClients = ui.hideWorkspacesFromOtherDevices === true
   const switches: WorkspaceKindSwitches = {
     hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace === true,
+    hideFolderRootWorkspaces: ui.hideFolderRootWorkspaces === true,
     hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true
@@ -119,7 +125,9 @@ export function isWorkspaceHiddenBySidebarFilters(
         ? cachedGitRow(deps, repo, id, meta.hostId)
         : undefined
     const kind = listed ?? {
-      isMainWorktree: git?.isMainWorktree ?? false,
+      isMainWorktree:
+        git?.isMainWorktree ??
+        (repo !== undefined && isFolderRepo(repo) && id === getRepoMainWorktreeId(repo)),
       branch: git?.branch ?? '',
       head: git?.head ?? '',
       ephemeralVmCheckoutMode: meta?.ephemeralVmCheckoutMode,

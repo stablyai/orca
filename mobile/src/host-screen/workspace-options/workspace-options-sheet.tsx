@@ -41,6 +41,10 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'hostScreen.workspaceOptionsSheet.hideDefaultBranch',
       'Hide default branch'
     ),
+    hideFolderRootWorkspaces: t(
+      'hostScreen.workspaceOptionsSheet.hideFolderRoots',
+      'Hide folder roots'
+    ),
     hideAutomationGeneratedWorkspaces: t(
       'hostScreen.workspaceOptionsSheet.hideAutomationWorkspaces',
       'Hide automation-created'
@@ -167,7 +171,8 @@ function WorkspaceOptionsContent({
         hasRemoteHosts: model.hostFilter.hasRemote,
         projectCount: model.uniqueRepos.length,
         mayHaveServerHosts: model.mayHaveServerHosts,
-        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false
+        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false,
+        supportsFolderRootFilter: model.supportsFolderRootFilter
       })
     )
   ).map(({ section, options }) => ({

@@ -193,6 +193,7 @@ export function useWorktreeJumpPaletteStoreState({
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideFolderRootWorkspaces = useAppStoreKey('hideFolderRootWorkspaces')
   const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
   const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
   const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
@@ -267,6 +268,7 @@ export function useWorktreeJumpPaletteStoreState({
     runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces,
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,
