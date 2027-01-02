@@ -58,6 +58,42 @@ describe('redactPostText', () => {
     }
   })
 
+  it('takes out keys whose "_" or "-" is escaped or encoded, and keeps the escapes around them', () => {
+    const body = 'Made0Up1'.repeat(8)
+    const github = ['github', 'pat', body.slice(0, 22), body.slice(0, 59)].join('_')
+    const gitlab = ['glpat', body.slice(0, 20)].join('-')
+    for (const [underscore, dash] of [
+      ['\\_', '\\-'],
+      ['%5F', '%2d'],
+      ['\\u005f', '\\u002D']
+    ] as const) {
+      const written = [github.replaceAll('_', underscore), gitlab.replaceAll('-', dash)]
+      expect(redactPostText(`my\\_key=${written.join(' a\\-b ')}\\n%20c\\_d`)).toBe(
+        `my\\_key=[GitHub token removed] a\\-b ${GONE}\\n%20c\\_d`
+      )
+    }
+    const placeholder = 'Set ghp\\_your\\_token\\_here in C:\\my\\_app.'
+    expect(redactPostText(placeholder)).toBe(placeholder)
+
+    // Unescaped, the Slack token runs on into the login token and would leave the rest of it.
+    const slack = ['xoxb', '123456789012', body.slice(0, 24)].join('-')
+    expect(redactPostText(`${slack}\\-${JWT}`)).toBe('[Slack token removed]')
+  })
+
+  it('takes out a key right after an escape and keeps the escape', () => {
+    const key = ['ghp', 'Made0Up1'.repeat(5).slice(0, 36)].join('_')
+    for (const escape of ['\\n', '\\t', '\\u0022', '\\x22', '%2F', '%3D', '%20', '%252F']) {
+      expect(redactPostText(`a${escape}${key}${escape}b`)).toBe(
+        `a${escape}[GitHub token removed]${escape}b`
+      )
+      expect(redactPostText(`a${escape}Bearer ${OPAQUE}${escape}b`)).toBe(
+        `a${escape}Bearer ${GONE}${escape}b`
+      )
+    }
+    const word = `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`
+    expect(redactPostText(word)).toBe(word)
+  })
+
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
     for (const last of '-_~') {
       const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`

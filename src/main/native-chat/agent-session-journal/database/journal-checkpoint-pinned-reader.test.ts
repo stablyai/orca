@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
+import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import { JournalSqlBatch } from '../sql-writer/journal-sql-batch'
 import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
 import { JOURNAL_SIZE_LIMIT_BYTES } from './journal-database'
@@ -115,5 +116,38 @@ it('retires an idle reader without checkpointing the WAL under the writer', asyn
 
   await readers.close()
 
+  expect(statSync(`${filename}-wal`).size).toBe(size)
+})
+
+it('retires a busy reader without checkpointing the WAL under the writer', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'journal-busy-reader-'))
+  cleanup.push(() => rmSync(root, { recursive: true }))
+  const filename = await initializeJournalDomainDatabase(root)
+  const { db } = openJournalDomainDatabase(filename)
+  cleanup.push(() => db.close())
+  const readers = new JournalSqlReaderPool(filename, join(root, 'none.db'), journalSqlReaderPath())
+  cleanup.push(() => readers.close())
+  await readers.importState('chat')
+  db.exec('CREATE TABLE writes(body); INSERT INTO writes VALUES(zeroblob(200000))')
+  db.pragma('wal_checkpoint(PASSIVE)')
+  const size = statSync(`${filename}-wal`).size
+  expect(size).toBeGreaterThan(200_000)
+
+  const terminate = vi.spyOn(Worker.prototype, 'terminate')
+  const first = readers.importState('chat').then(
+    () => null,
+    (error: unknown) => error
+  )
+  const second = readers.importState('chat').then(
+    () => null,
+    (error: unknown) => error
+  )
+  await readers.close()
+
+  for (const error of [await first, await second]) {
+    expect(error).toBeInstanceOf(AgentSessionJournalError)
+    expect(error instanceof AgentSessionJournalError ? error.code : null).toBe('journal_closed')
+  }
+  expect(terminate).not.toHaveBeenCalled()
   expect(statSync(`${filename}-wal`).size).toBe(size)
 })

@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -1520,6 +1521,7 @@
         "editTooltip": "Bearbeiten",
         "removeAria": "{{name}} entfernen",
         "removeTooltip": "Entfernen",
+        "removeDescription": "Orca löscht den Befehl, die Umgebungsvariablen und weitere Einstellungen dieses Agenten auf {{host}}. Dies kann nicht rückgängig gemacht werden.",
         "probeFailed": "Der ACP-Agent konnte nicht erreicht werden.",
         "probeTitle": "Verbindungsprüfung",
         "probing": "Wird getestet…",
@@ -1568,9 +1570,9 @@
         "hostTarget": "Host",
         "launchCommand": "Befehl",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Aus .sha256-Begleitdatei verifiziert",
+        "checksumSidecar": "Anhand der .sha256-Datei oder des GitHub-Release verifiziert",
         "pinnedPackage": "Paket",
-        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Begleitdatei und bricht ab, wenn keine veröffentlicht ist.",
+        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Datei oder der Prüfsumme des GitHub-Release und bricht ab, wenn keine von beiden veröffentlicht ist.",
         "managedPackageTrustNotice": "Installiert ein isoliertes verwaltetes {{runner}}-Paket auf {{host}}, fixiert auf v{{version}}. Füge nur Pakete von Herausgebern hinzu, denen du vertraust.",
         "envHint": "Optionale KEY=value-Paare, die beim Start übergeben werden. Leer lassen, wenn der Agent seine eigene Anmeldung verwendet.",
         "adding": "Wird hinzugefügt…",
@@ -2220,7 +2222,7 @@
       "defaultSurfaceServerDescription": "Von {{host}} gestartete Agenten verwenden diesen Standard, einschließlich CLI und Orchestrierungs-Workern. Agenten, die du von diesem Computer aus öffnest, verwenden dessen Einstellung.",
       "cliUpdateCheck": {
         "title": "Agenten-CLI-Updates",
-        "description": "Unterstützte lokale CLIs zwischen Sitzungen aktualisieren",
+        "description": "Update-Erinnerungen für unterstützte CLIs anzeigen oder sie automatisch aktualisieren (macOS, Linux); andere manuell aktualisieren.",
         "keywordCli": "CLI",
         "keywordUpdate": "Update",
         "keywordUpdates": "Updates",
@@ -4120,6 +4122,9 @@
     "waitForSettings": "Weiter auf Einstellungen warten",
     "waitAgain": "Weiter warten",
     "taskSearchLoading": "Aufgaben werden gesucht…",
+    "taskAndChatSearchLoading": "Aufgaben und Chats werden durchsucht…",
+    "chatSearchLoading": "Chats werden durchsucht…",
+    "messageSearchSlow": "Nachrichten werden durchsucht…",
     "taskSearchFailed": "Einige Aufgabenquellen konnten nicht durchsucht werden",
     "taskSearchRetry": "Erneut versuchen",
     "noMatches": "Keine Treffer",
@@ -4144,7 +4149,6 @@
       "cba0fafda5": "Die aktive Seite bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
       "1468601e7b": "In der Arbeitsbereichsliste ist ein Fehler aufgetreten.",
       "bdc71dddc9": "Der aktive Arbeitsbereich bleibt geöffnet. Die Liste erneut laden oder die Ansicht wechseln.",
-      "c1cf0b0e4a": "Bereich verkleinern",
       "8504ddf267": "Die App läuft weiterhin. Die Shell erneut laden oder die Absturzdetails über das Menü melden.",
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
@@ -5071,6 +5075,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",
@@ -7412,7 +7417,6 @@
             "inputClosedRestart": "Neu starten"
           },
           "TerminalPane": {
-            "ac112e9036": "Titel entfernen",
             "f984ab2a30": "Bereichstitel entfernen: {{value0}}",
             "cc5a2dc706": "Bereichstitel bearbeiten: {{value0}}",
             "7dbbfcbecc": "Bereichstitel"
@@ -15436,6 +15440,7 @@
           "pathGroup": "Verbindungsweg vom Smartphone zu diesem Computer",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen. Eine Anmeldung ist nur für Relay erforderlich.",
+          "signedInDescription": "Das Smartphone kann Mobilfunk oder ein beliebiges WLAN nutzen.",
           "relayUnavailable": "Orca Relay ist in diesem Build nicht verfügbar. LAN verwenden.",
           "signIn": "Für Relay anmelden",
           "signInAgain": "Erneut anmelden",
@@ -15477,9 +15482,6 @@
           "howToUseDescription": "Klicken, um einen Prompt für einen verknüpften Worktree mit installiertem Linear-Skill zu kopieren.",
           "manageConnectionHint": "Verbundene Linear-Arbeitsbereiche und API-Schlüssel prüfen unter",
           "manageConnectionLink": "Integrationen"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay befindet sich in der Betaphase."
         },
         "EditorFontFamilySetting": {
           "description": "Gilt für Editoren, Diffs und Markdown-Code. Leer lassen, um die Terminalschrift zu verwenden.",
@@ -16351,6 +16353,9 @@
           "updating": "Orca auf {{host}} wird aktualisiert…",
           "starting": "Orca auf {{host}} wird gestartet…",
           "notServing": "Orca konnte nicht bestätigen, dass sein Server auf {{host}} antwortet.",
+          "programMissing": "Der Orca-Server läuft auf {{host}} nicht, weil seine Dateien dort fehlen oder nicht lesbar sind. Stelle die Verbindung her, um sie erneut zu installieren.",
+          "hostDiskFull": "Der Orca-Server läuft auf {{host}} nicht, weil der Datenträger dort voll ist. Gib dort Speicherplatz frei und stelle die Verbindung dann erneut her.",
+          "hostNoWrite": "Der Orca-Server läuft auf {{host}} nicht, weil Orca dort nicht in seinen Ordner schreiben kann. Gib deinem Konto Schreibzugriff darauf. Wenn der Server nicht von selbst startet, stelle die Verbindung erneut her.",
           "hostNewer": "Führt eine neuere Version des Orca-Servers als diese App aus; diese Version wird beibehalten.",
           "failureDetails": "Details",
           "cause": {
@@ -16889,6 +16894,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16938,7 +16945,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -16950,6 +16957,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -19385,7 +19393,7 @@
           "65b3f2e8bc": "Wird generiert…",
           "27735e5f4e": "QR-Code zum Koppeln",
           "010dddcf27": "Kopplungscode kopieren",
-          "4c1df4eba7": "Scannen nicht möglich?",
+          "pasteOnPhone": "In Orca Mobile auf „Code einfügen“ tippen.",
           "85067b9e06": "Netzwerkschnittstellen aktualisieren",
           "dfd2aa9d5d": "Netzwerk",
           "3960f5c339": "Schritt 2 von 2",
@@ -19415,13 +19423,12 @@
           "noRelayCode": "Kein Kopplungscode verfügbar",
           "noPairingCode": "Kein Kopplungscode verfügbar",
           "qrSignInRequired": "Anmelden, um einen Relay-Kopplungscode zu erstellen",
-          "qrRenderFailed": "QR-Code konnte nicht dargestellt werden – den Code unten kopieren",
+          "qrRenderFailed": "QR-Code konnte nicht dargestellt werden. Stattdessen den Kopplungscode kopieren.",
           "qrGeneratePrompt": "Kopplungscode generieren, um fortzufahren",
           "pairingCodeReady": "Kopplungscode bereit",
           "pairThisMac": "Diesen Mac koppeln.",
           "pairThisPc": "Diesen PC koppeln.",
           "pairThisComputer": "Diesen Computer koppeln.",
-          "directAddressDisclosure": "Lokale Verbindung",
           "directAddressHint": "Eine schnellere Verbindung in der Nähe über WLAN oder Tailscale wählen. Relay funktioniert weiterhin unterwegs.",
           "androidHelp": {
             "guide": "Installationsanleitung"
@@ -23770,11 +23777,12 @@
         "startNoAnswerStep": "Prüfe, ob er überlastet ist, und sende deine Nachricht dann erneut.",
         "startNoAnswerHint": "Unter Linux antwortet möglicherweise sein Benutzerdienst (systemd) nicht.",
         "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
+        "startModelProviderMissing": "{{agent}} kann den Modell-Provider dieses Chats nicht finden. Füge ihn wieder zu config.toml hinzu oder starte einen neuen Chat.",
         "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
         "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
-        "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+        "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
         "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
@@ -25202,6 +25210,8 @@
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
+        "lockedAction": "Chat abzweigen",
+        "lockedHint": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort oder zweige ihn ab.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -25646,7 +25656,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25871,6 +25881,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",
@@ -29306,6 +29317,8 @@
         "ownerSilent": "Das Gerät, auf dem diese Anmeldung gestartet wurde, antwortet nicht mehr.",
         "superseded": "Eine Kontoänderung auf diesem Host hat die Anmeldung abgebrochen. Die Anmeldung erneut starten.",
         "noPrompt": "Der Anmeldebefehl auf dem Server hat innerhalb einer Minute keinen Anmeldelink angezeigt. Aktualisiere Orca auf dem Server und versuche es dann erneut.",
+        "addUnsupported": "Auf diesem Server läuft eine ältere Orca-Version, mit der Konten nicht von hier aus hinzugefügt werden können. Aktualisiere Orca auf dem Server oder führe dort `orca account add` in einem Terminal aus.",
+        "reauthUnsupported": "Auf diesem Server läuft eine ältere Orca-Version, mit der Konten nicht von hier aus erneut authentifiziert werden können. Aktualisiere Orca auf dem Server oder entferne das Konto und füge es erneut hinzu.",
         "failed": "Anmeldung fehlgeschlagen. Erneut versuchen."
       }
     },
@@ -29407,8 +29420,19 @@
       "switch": "Wechseln",
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
-      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "googleCode": "Code von Google eingeben"
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
+    },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -30460,6 +30484,7 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
+      "openAtLastTry": "Beim letzten Versuch waren diese Terminals in den Ordnern der Projekte geöffnet: {{names}}. Schließe alle, die noch geöffnet sind, und versuche es dann erneut.",
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
       "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
@@ -30849,7 +30874,11 @@
         "hostRestarted": "Der Host wurde während des Hochladens des Anhangs neu gestartet.",
         "overLimit": "„{{fileName}}“ ist {{fileSize}} groß und überschreitet das Limit von {{limit}} für Chat-Anhänge"
       }
-    }
+    },
+    "moveLeft": "Chat nach links verschieben",
+    "moveRight": "Chat nach rechts verschieben",
+    "moveUp": "Chat nach oben verschieben",
+    "moveDown": "Chat nach unten verschieben"
   },
   "quitAndStopAllSessions": {
     "confirm": "Stoppen und beenden",
@@ -30885,6 +30914,8 @@
       "tabReopenClosed": "Geschlossenen Tab erneut öffnen",
       "tabMoveLeft": "Aktiven Tab nach links verschieben",
       "tabMoveRight": "Aktiven Tab nach rechts verschieben",
+      "tabFocusNextPane": "Nächsten Bereich fokussieren (alle Typen)",
+      "tabFocusPreviousPane": "Vorherigen Bereich fokussieren (alle Typen)",
       "tabNextSameType": "Zum nächsten Tab wechseln (gleicher Typ)",
       "tabPreviousSameType": "Zum vorherigen Tab wechseln (gleicher Typ)",
       "tabNextAllTypes": "Zum nächsten Tab wechseln (alle Typen)",
@@ -30975,7 +31006,9 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "chatMoveEarlier": "Chat vor den vorherigen Bereich verschieben",
+      "chatMoveLater": "Chat hinter den nächsten Bereich verschieben"
     },
     "group": {
       "global": "Global",
@@ -31361,6 +31394,7 @@
         "createFailed": "Erstellen in Linear fehlgeschlagen",
         "createdButUnavailable": "Das Issue wurde erstellt, konnte aber nicht abgerufen werden.",
         "noApiKey": "Kein API-Schlüssel gespeichert.",
+        "changedWhileTested": "Diese Linear-Verbindung wurde während des Tests geändert.",
         "notConnected": "Nicht mit Linear verbunden",
         "projectCreateFailed": "Erstellen des Linear-Projekts fehlgeschlagen",
         "projectIdRequired": "Eine Projekt-ID ist erforderlich.",
@@ -32330,6 +32364,14 @@
         "title": "Von {{workspace}} abmelden?",
         "one": "{{bots}} antwortet dort jetzt. Der Bot stoppt, bis du dich wieder in diesem Arbeitsbereich anmeldest.",
         "many": "{{bots}} antworten dort jetzt. Sie stoppen, bis du dich wieder in diesem Arbeitsbereich anmeldest."
+      },
+      "worksAs": {
+        "account": "Arbeitet als {{name}}, deine Linear-Anmeldung auf diesem Computer.",
+        "accountOnHost": "Arbeitet als {{name}}, deine Linear-Anmeldung auf {{host}}.",
+        "stopped": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist.",
+        "bot": "Arbeitet als {{bot}} (via Orca).",
+        "stoppedConnect": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "botSignIn": "Arbeitet als {{bot}} (via Orca). <action>Bei Linear anmelden</action>, um als du selbst zu arbeiten."
       }
     },
     "github": {
@@ -32455,6 +32497,43 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "copy": "{{text}} kopieren",
+        "thisComputer": "diesem Computer",
+        "connected": "Arbeitet als @{{name}}.",
+        "stoppedStatus": "Anmeldung funktioniert nicht mehr",
+        "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist.",
+        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "appTeam": "Arbeitet als orca-bots.",
+        "appConnect": "Arbeitet als orca-bots. <action>Konto verbinden</action>",
+        "none": "{{bot}} kann auf {{host}} noch nicht auf GitHub arbeiten."
+      },
+      "connectAccount": {
+        "title": "GitHub-Konto verbinden",
+        "note": "Melde dich auf GitHub mit dem Konto an, das {{bot}} verwenden soll, und gib dann diesen Code ein. Jeder Browser funktioniert.",
+        "starting": "Code wird angefordert…",
+        "expired": "Der Code ist abgelaufen.",
+        "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
+        "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
+        "open": "GitHub öffnen",
+        "newCode": "Neuen Code anfordern",
+        "copyCode": "Code kopieren",
+        "copyLink": "Link kopieren",
+        "waiting": "Warten auf GitHub…",
+        "useTitle": "Angemeldet als @{{login}}",
+        "useNote": "Dieses Konto für {{bot}} verwenden?",
+        "someoneElse": "Mit einem anderen Konto anmelden",
+        "use": "@{{login}} verwenden",
+        "menu": "Als anderes Konto arbeiten…",
+        "disconnectMenu": "@{{login}} trennen…",
+        "disconnectTitle": "@{{login}} trennen?",
+        "disconnectNote": "{{bot}} arbeitet auf GitHub nicht mehr als @{{login}}.",
+        "disconnect": "Trennen"
       }
     },
     "upcoming": {
@@ -33356,6 +33435,7 @@
       "markUnread": "Als ungelesen markieren",
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
+      "noLongerShared": "Nicht mehr geteilt",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -34269,7 +34349,13 @@
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
       "reachChatApp": "In dieser Chat-App als {{name}} posten",
-      "reachTeams": "Als {{name}} in Microsoft Teams posten"
+      "reachTeams": "Als {{name}} in Microsoft Teams posten",
+      "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als {{account}} arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als {{account}} arbeiten lassen.",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -34304,6 +34390,7 @@
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
+      "ownerConnects": "Nur der Eigentümer dieses Bots kann diese App verbinden.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35093,6 +35180,7 @@
         "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "membersSeeOwnChats": "Wer {{name}} ändern kann, sieht alle Chats. Alle anderen sehen nur ihre eigenen.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist."
       },
       "shareBot": "Bot teilen…",
@@ -35376,6 +35464,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "turnOn": {
         "title": "Google für {{name}} aktivieren?",
         "confirm": "Aktivieren"
@@ -35691,12 +35780,16 @@
       },
       "teammate": "Teammitglied",
       "everyone": {
+        "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
+        "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
+        "offConfirm": "Ausschalten",
         "title": "Alle im Team",
-        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
-        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
-        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
+        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
       },
       "member": "Mitglied"
@@ -35834,7 +35927,8 @@
       "tab": "Personen",
       "search": "Personen suchen",
       "youOwner": "Du · Eigentümer",
-      "viewTabs": "Tabs anzeigen",
+      "lastChat": "Letzter Chat {{when}}",
+      "notOpened": "Hat {{name}} noch nicht geöffnet",
       "removeAccess": "Zugriff entfernen…",
       "noMatch": "Niemand passt zur Suche.",
       "newSinceLooked": "Neu seit deinem letzten Besuch",
@@ -35843,7 +35937,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {
@@ -35958,11 +36056,9 @@
         "copyAdminLink": "Link für Admin-Genehmigung kopieren",
         "checkAgain": "Erneut prüfen",
         "useQrInstead": "Stattdessen QR-Code verwenden",
-        "step1Title": "Feishu oder Lark auswählen",
         "step2Title": "QR-Code in {{service}} scannen",
         "manualShort": "Manuell einrichten",
         "openInBrowser": "Im Browser öffnen",
-        "showQr": "QR-Code anzeigen",
         "tryIt": "In {{service}} ausprobieren",
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
@@ -36000,38 +36096,30 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console öffnen",
-        "step1Tail": "und klicke auf <strong>Create Custom App</strong> mit dem Namen <strong>{{name}}</strong> oder verwende eine vorhandene App.",
-        "step2": "Aktiviere unter <strong>Add Features</strong> die Option <strong>Bot</strong>. Importiere unter <strong>Permissions & Scopes</strong> dieses Berechtigungs-JSON im Batch:",
-        "copyPermissions": "Berechtigungs-JSON kopieren",
-        "step3": "Füge unter <strong>Credentials & Basic Info</strong> unten <strong>App ID</strong> und <strong>App Secret</strong> ein und klicke auf <strong>Verbinden</strong>.",
-        "back": "Zurück",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret einfügen",
-        "storageNote": "Auf {{host}} gespeichert. Wird niemals an Orca Cloud gesendet. Nach dem Verbinden zeigt Orca die restlichen Schritte in der Konsole an.",
         "connect": "Verbinden",
         "copyPairingCode": "Kopplungsnachricht kopieren",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört.",
         "updateStorageNote": "Auf {{host}} gespeichert. Wird niemals an Orca Cloud gesendet.",
         "saveAndReconnect": "Speichern & neu verbinden",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Konnektor und richte ihn erneut ein."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Konnektor und richte ihn erneut ein.",
+        "serverLabel": "{{service}}-Adresse (optional)",
+        "serverHint": "Für selbst gehostetes {{service}}: die Adresse der Developer Console. Für {{site}} leer lassen.",
+        "serverUnreachable": "Unter {{address}} hat kein {{service}}-Server geantwortet. Prüfe die Adresse und dein Netzwerk.",
+        "serverCertificate": "Dem Zertifikat von {{address}} wird auf {{host}} nicht vertraut. Installiere dort das Zertifikat deiner Firma und versuche es erneut.",
+        "serverNeedsUpdate": "Selbst gehostetes {{service}} braucht ein neueres Orca. Aktualisiere Orca auf {{host}}.",
+        "serverOf": "{{service}}-Adresse: {{address}}"
       },
       "manualFinish": {
         "title": "In {{service}} abschließen",
         "connectedLine": "Verbunden · dauerhafte Verbindung ist aktiv",
-        "step1": "<strong>Events & Callbacks → Event configuration:</strong> Stelle den Subscription mode auf <strong>Receive events through persistent connection</strong>, dann <strong>Verify</strong> und <strong>Save</strong>.",
-        "step2": "<strong>Add Events:</strong> Füge das Nachrichten-Ereignis hinzu",
-        "copyMessageEvent": "im.message.receive_v1 kopieren",
-        "step2Hint": "Messenger-Tab → „Message received“ oder nach dem Namen suchen.",
-        "step3": "<strong>Callback configuration:</strong> Wähle persistent connection, <strong>Save</strong>, dann hinzufügen",
-        "copyCallbackEvent": "card.action.trigger kopieren",
-        "step4": "<strong>Version Management & Release:</strong> Erstelle eine Version und veröffentliche sie.",
-        "step5": "<strong>Direktnachricht an {{name}} in {{service}}</strong> zum Testen senden.",
-        "step5Pairing": "<strong>Direktnachricht an {{name}} in {{service}}</strong> mit diesem Code senden, um dein Konto zu bestätigen und zu verknüpfen.",
         "waiting": "Warten auf deine erste Nachricht…",
         "openConsole": "{{service}} Console öffnen",
-        "newCodeSoon": "Ein neuer Code erscheint hier in Kürze."
+        "newCodeSoon": "Ein neuer Code erscheint hier in Kürze.",
+        "socketWaitingLine": "Schlüssel akzeptiert · warten auf die Live-Verbindung zu {{address}}"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -36105,6 +36193,27 @@
         "planLimitReached": "Limit des {{service}}-Tarifs erreicht",
         "planLimitDetail": "Im {{service}}-Tarif deines Unternehmens ist die App-Nutzung für diesen Monat aufgebraucht.",
         "openAdmin": "{{service}}-Verwaltung öffnen"
+      },
+      "steps": {
+        "createTitle": "App erstellen",
+        "openConsole": "Console öffnen",
+        "create": "Wähle <strong>Create Custom App</strong>. Unter <strong>Add Features</strong> kommt <strong>Bot</strong> dazu.",
+        "permissionsTitle": "Berechtigungen hinzufügen",
+        "copyPermissions": "Berechtigungen kopieren",
+        "permissions": "Unter <strong>Permissions & Scopes</strong> in <strong>Batch import/export scopes</strong> einfügen.",
+        "keysTitle": "Schlüssel einfügen",
+        "keys": "Aus <strong>Credentials & Basic Info</strong>. Sie bleiben auf {{host}}.",
+        "eventsTitle": "Nachrichten empfangen",
+        "copyEvent": "Ereignis kopieren",
+        "events": "Öffne <strong>Events & Callbacks</strong> und wähle <strong>Receive events through persistent connection</strong>, dann <strong>Verify</strong> und <strong>Save</strong>. Suche unter <strong>Add Events</strong> nach <strong>{{event}}</strong>.",
+        "callbackTitle": "Schaltflächen aktivieren",
+        "copyCallback": "Callback kopieren",
+        "callback": "Wähle unter <strong>Callback configuration</strong> persistent connection und <strong>Save</strong>. Füge dann <strong>{{callback}}</strong> hinzu.",
+        "publishTitle": "App veröffentlichen",
+        "publish": "Erstelle unter <strong>Version Management & Release</strong> eine Version und veröffentliche sie.",
+        "testTitle": "Schreib {{name}} eine Nachricht",
+        "pairTitle": "Sende {{name}} diese Nachricht in {{service}}",
+        "copyMessage": "Nachricht kopieren"
       }
     },
     "toolOauth": {
@@ -36121,7 +36230,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
-      "unshared": "Dieser Agent wird nicht mehr geteilt."
+      "unshared": "Dieser Agent wird nicht mehr geteilt.",
+      "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
       "busy": "Bot wird bereits zwischen Fenstern verschoben.",
@@ -36462,7 +36572,8 @@
         "title": "{{name}} in Teams aktualisieren",
         "how": "Teams zeigt noch den alten Namen. Dein Teams-Admin aktualisiert ihn mit dieser Datei.",
         "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
-        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
+        "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr.",
+        "files": "Um {{name}} in einer Direktnachricht Dateien zu schicken, aktualisiert ihn zuerst ein Admin in Teams, danach klickt jede Person im eigenen Chat mit ihm auf „Jetzt aktualisieren“."
       },
       "unreadable": {
         "team": "{{name}} kann frühere Nachrichten in {{team}} nicht lesen. Ein Besitzer des Teams kann das beheben: {{name}} aus dem Team entfernen und wieder hinzufügen.",
@@ -36478,7 +36589,8 @@
     "member": {
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
-      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
+      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen."
     },
     "delete": {
       "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",
@@ -36529,6 +36641,13 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Mit allen geteilt, die {{name}} haben",
+      "everyone": "Alle, die {{name}} haben",
+      "note": "Sie können alles lesen und mitschreiben.",
+      "share": "Chat teilen",
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
     }
   },
   "plugins": {
@@ -36913,7 +37032,7 @@
     "unconfirmed": "Unbestätigt",
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
-    "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticHelp": "Aktualisiert unterstützte CLIs. Andere manuell aktualisieren.",
     "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
     "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
     "autoHelpTitle": "Was „Auto-Update“ umfasst",
@@ -37140,6 +37259,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",
@@ -38094,25 +38219,44 @@
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben…",
-    "title": "Tab in Arbeitsbereich verschieben",
-    "description": "Wähle einen Arbeitsbereich auf demselben Host."
+    "menuItem": "In Arbeitsbereich verschieben"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
     "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "hiddenLines_one": "{{lines}} ausgeblendete Zeile",
+    "hiddenLines_other": "{{lines}} ausgeblendete Zeilen",
     "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
     "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
+    "noTextChanges": "Keine Textänderungen",
     "openOnProvider": "Auf {{provider}} öffnen",
+    "renamedOnly": "Umbenannt ohne Inhaltsänderungen",
     "retry": "Erneut versuchen",
     "statusChangeFailed": "Status konnte nicht geändert werden",
     "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
     "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
     "writeUnreachable": "{{host}} ist nicht erreichbar.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchNotCheckedOut": "Dieser Branch ist hier nicht ausgecheckt.",
+    "convertToDraft": "In Entwurf umwandeln",
+    "fixChecks": "Checks beheben",
+    "inMergeQueue": "In der Merge-Warteschlange",
+    "leaveQueue": "Warteschlange verlassen",
+    "moreConflictingFiles": "+{{count}} weitere",
+    "queued": "In der Warteschlange",
+    "readyForReview": "Für das Review freigeben",
+    "resolveComments": "Kommentare auflösen",
+    "resolveConflicts": "Konflikte lösen",
+    "copyLink": "Link kopieren",
+    "copyLinkFailed": "Link konnte nicht kopiert werden",
+    "editTitle": "Titel bearbeiten",
+    "linkCopied": "Link kopiert",
+    "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
+    "openedAt": "Geöffnet: {{date}}",
+    "refreshing": "Wird aktualisiert…"
   }
 }

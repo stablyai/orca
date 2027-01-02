@@ -115,6 +115,9 @@ const buttonVariants = cva(
           'text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
         // A body-weight link beside muted status text, such as "Couldn't check devbox  Retry": foreground so it reads as a link, underlined on hover.
         'link-quiet': 'font-normal text-foreground underline-offset-4 hover:underline',
+        // `link-quiet` in the grey of the text around it, such as the fallbacks beside a pairing code.
+        'link-quiet-muted':
+          'font-normal text-muted-foreground underline-offset-4 hover:text-foreground hover:underline',
         // A link-style action on an error line, e.g. "Delete anyway" under a failed row.
         'destructive-link': 'text-destructive underline-offset-4 hover:underline',
         'menu-launch':
@@ -197,6 +200,8 @@ const buttonVariants = cva(
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
         // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
         'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
+        // The Pull request sidebar's one main button, on its 13px text; its arrow is `icon-sm`.
+        'sidebar-primary': 'h-8 gap-1.5 rounded-md px-3 text-[13px] @max-[240px]:px-2',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",

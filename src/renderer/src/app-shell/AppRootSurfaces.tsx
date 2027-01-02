@@ -25,7 +25,7 @@ import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
-import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { WslMoveDialogHost } from '../components/wsl-move/move-dialog/WslMoveDialog'
 import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
@@ -68,7 +68,6 @@ import {
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
-  MoveTabToWorkspaceDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -218,11 +217,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'node-dist-mirror' ? (
           <ModalBoundary boundaryId="modal.node-dist-mirror" resetKey>
             <NodeDistMirrorDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'move-tab-to-workspace' ? (
-          <ModalBoundary boundaryId="modal.move-tab-to-workspace" resetKey>
-            <MoveTabToWorkspaceDialog />
           </ModalBoundary>
         ) : null}
         <AgentCliUpdateFailedDialogHost />

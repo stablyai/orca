@@ -70,6 +70,7 @@ export function NativeChatApprovalReplyFooter({
         dir="auto"
         rows={1}
         aria-label={words.placeholder}
+        data-native-chat-prompt-card-words={typed || undefined}
         disabled={words.disabled}
         value={words.value}
         maxLength={APPROVAL_DECLINE_WORDS_MAX_LENGTH}

@@ -46,7 +46,7 @@ it('never force deletes a replacement that took the refused workspace path', asy
       }
     }
   })
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'w3')
+  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local', checkoutId: null }, 'w3')
   render(<TooltipProvider>{sonner.shown.card}</TooltipProvider>)
   expect(sonner.dismiss).not.toHaveBeenCalled()
 

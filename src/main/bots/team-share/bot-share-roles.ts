@@ -25,12 +25,15 @@ const TeamsFile = lazyZodSchema(() =>
 type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
- *  repeated start answers again, so it is kept once. */
-type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown }
+ *  repeated start answers again, so it is kept once. `ownerConnects`: of an app `onlyOwnerConnects` is
+ *  about. */
+type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown; ownerConnects?: true }
 
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
+/** "Not on that team" ends the sharing only when it still stands after this long. */
+export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 function withChanges(
   teams: ReadonlyMap<string, BotTeam>,
@@ -115,6 +118,17 @@ export class BotShareRoles {
     return this.teams().get(botId)
   }
 
+  /** Whether the bot is a team's. Not known counts as one. */
+  onTeam(botId: string): boolean {
+    return !this.readable() || this.teamOf(botId) !== undefined
+  }
+
+  /** Whether Telegram, Lark and plugin apps are its owner's to set up: on a team, and while the file
+   *  can't be read, when any bot may be on one. */
+  onlyOwnerConnects(botId: string): boolean {
+    return this.onTeam(botId)
+  }
+
   /** False while the file can't be read: whether a share still has its team is not known. */
   readable(): boolean {
     this.teams()
@@ -139,6 +153,18 @@ export class BotShareRoles {
         team.notOnItSince !== undefined ||
         Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
+  }
+
+  /** The team its owner is known to have left, and when the sharing ends for it; absent when its people
+   *  wait for anything else. */
+  ownerLeft(botId: string): { team: string; endsInMs: number } | undefined {
+    const team = this.teamOf(botId)
+    const account = this.deps.account?.()
+    if (team?.notOnItSince === undefined || (account && account !== team.ownerId)) {
+      return undefined
+    }
+    const endsInMs = Math.max(0, team.notOnItSince + NOT_ON_TEAM_ENDS_MS - this.now())
+    return { team: team.teamName, endsInMs }
   }
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
@@ -198,9 +224,13 @@ export class BotShareRoles {
     this.endSignIns()
   }
 
-  /** Ends the sign-ins of everyone who lost full access, by a role or by losing the share. */
+  /** Ends the sign-ins of everyone who lost full access, by a role or by losing the share, and those that
+   *  are the owner's since the bot is on a team. */
   endSignIns(): void {
-    const lost = this.signIns.filter(({ person }) => this.accessOf(person) !== 'full')
+    const lost = this.signIns.filter(
+      ({ person, ownerConnects }) =>
+        this.accessOf(person) !== 'full' || (ownerConnects && this.onlyOwnerConnects(person.botId))
+    )
     if (lost.length === 0) {
       return
     }
@@ -232,7 +262,9 @@ export class BotShareRoles {
     const people = botIds.flatMap((botId) => this.peopleOf(botId))
     const read = () => ({
       access: people.map((person) => this.accessOf(person)),
-      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people])
+      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people]),
+      // `onlyOwnerConnects` goes by it, also for a bot without a team.
+      unreadable: this.unreadable
     })
     const before = read()
     change()
@@ -244,8 +276,8 @@ export class BotShareRoles {
   }
 
   private endWhatTheyHaveOpen(people: readonly Person[]): void {
+    this.endSignIns()
     if (people.length > 0) {
-      this.endSignIns()
       this.accessListeners.forEach((listener) => listener(people))
     }
   }

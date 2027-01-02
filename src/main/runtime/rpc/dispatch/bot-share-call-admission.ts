@@ -20,6 +20,8 @@ export type BotShareRefusal =
   | 'Automation not found.'
   /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
   | 'member_refused'
+  /** Setting up a chat app that only the owner sets up on a team's bot. */
+  | 'owner_connects'
 
 export async function refuseBotShareCall(
   runtime: OrcaRuntimeService,

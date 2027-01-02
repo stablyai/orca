@@ -225,6 +225,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       title={t('pullRequest.commentsSection.title', 'Comments')}
       subtitle={details ? subtitle : data ? refLabel : undefined}
       onBack={onBack}
+      provider={provider}
       trailing={
         <NavBarButton
           ref={filterRef}
@@ -268,7 +269,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
       ) : data.details === null ? (
         <MobileStateView
           loading
-          title={t('components.prSidebar.loading', 'Loading pull request…')}
+          title={
+            isGitLab
+              ? t('components.prSidebar.loadingMr', 'Loading merge request…')
+              : t('components.prSidebar.loading', 'Loading pull request…')
+          }
         />
       ) : commentsUnavailable ? (
         <MobileLoadErrorState

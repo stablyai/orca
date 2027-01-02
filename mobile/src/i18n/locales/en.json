@@ -1798,6 +1798,7 @@
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "offlineSameWifiOnly": "Offline · same Wi-Fi only",
+      "tapToConnect": "Tap to connect",
       "tapToPairAgain": "Tap to pair again",
       "serverTooLarge": "{{name}}: too many workspaces to list"
     },
@@ -2120,6 +2121,7 @@
       },
       "botRequest": {
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to"
       },
       "clientAsk": {
@@ -2453,7 +2455,6 @@
       "pending": "Pending",
       "reviewed": "Reviewed",
       "title": "Reviewers",
-      "loadFailed": "Could not load reviewers. Tap refresh to try again.",
       "noReviewers": "No reviewers requested",
       "removeReviewer": "Remove {{login}}"
     },
@@ -3786,6 +3787,7 @@
       "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
       "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
       "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
+      "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
       "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
       "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
       "cliTooOld": "{{agent}} {{installedVersion}} is too old for chats. Update to {{minimumVersion}} or newer.",
@@ -3838,7 +3840,7 @@
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
       "wslDriveWorkspaceOffline": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+      "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
       "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
       "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
@@ -5028,7 +5030,6 @@
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
         "waitingOn": "Waiting for approval on {{computer}}",
-        "couldNotReach": "Couldn’t reach {{name}}",
         "waiting": "Waiting for an answer"
       },
       "offer": {
@@ -7785,6 +7786,7 @@
     },
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
+      "openInFeed": "Open {{host}} in Feed to connect.",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "waitingFor": "Waiting for {{host}}…",
       "notConnected": "{{host}} isn’t connected. Check it on your computer.",
@@ -8290,6 +8292,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",
@@ -9254,6 +9257,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off.",
         "uses": "Uses"
       },
@@ -9453,6 +9457,35 @@
       "ghSignedOut": {
         "line": "gh is signed out on {{host}}. Run gh auth login there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
+      },
+      "connectAccount": {
+        "again": "Connect again",
+        "menu": "Work as another account…",
+        "disconnectMenu": "Disconnect @{{login}}…",
+        "useTitle": "Signed in as @{{login}}",
+        "title": "Connect a GitHub account",
+        "useNote": "Use this account for {{bot}}?",
+        "use": "Use @{{login}}",
+        "someoneElse": "Sign in as someone else",
+        "note": "Sign in on GitHub as the account {{bot}} should use, then enter this code. Any browser works.",
+        "starting": "Getting a code…",
+        "expired": "The code expired.",
+        "denied": "The sign-in was cancelled on GitHub.",
+        "failed": "GitHub couldn’t be reached.",
+        "notSaved": "Orca couldn’t save the account.",
+        "newCode": "Get a new code",
+        "disconnectTitle": "Disconnect @{{login}}?",
+        "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
+        "disconnect": "Disconnect"
       }
     },
     "connect": {
@@ -9472,6 +9505,7 @@
       "turnOnShort": "Turn on"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "isOn": "Google is on for {{name}}",
       "continuesInChat": "Google’s setup continues in {{name}}’s chat.",
       "file": {

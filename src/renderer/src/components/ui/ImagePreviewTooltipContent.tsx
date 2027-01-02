@@ -14,8 +14,11 @@ export function ImagePreviewTooltipContent(
       // Why: the tooltip is the top layer, so without this the first Escape closes only it.
       onEscapeKeyDown={(event) =>
         handleImeOverlayEscape(event, () => {
-          // A toolbar menu holding focus is what Escape is for, not the preview under it.
-          if (!(event.target instanceof Element && event.target.closest('[role=menu]'))) {
+          // A toolbar menu holding focus is what Escape is for, not the preview under it; nor is a held Escape.
+          if (
+            !event.repeat &&
+            !(event.target instanceof Element && event.target.closest('[role=menu]'))
+          ) {
             closePreview?.()
           }
         })

@@ -228,7 +228,10 @@ function DeleteWorktreeFailureToastCard({
       {/* A short reason shares the actions' line; a long one takes its own and the actions wrap below. */}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 empty:hidden">
         {description ? (
-          <p className="scrollbar-sleek max-h-40 min-w-0 overflow-y-auto text-pretty whitespace-pre-line text-[var(--notice-description)] [overflow-wrap:anywhere]">
+          <p
+            tabIndex={0}
+            className="scrollbar-sleek max-h-[min(13.125rem,100vh-9rem)] min-w-0 overflow-y-auto rounded-sm text-pretty whitespace-pre-wrap text-[var(--notice-description)] outline-none select-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [overflow-wrap:anywhere]"
+          >
             {description}
           </p>
         ) : null}

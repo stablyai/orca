@@ -1,5 +1,6 @@
 import { isHostListAgentPane } from '../../runtime/terminal/records/pty-audience'
 import { resolveAgentStatusWorktreeId } from '../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   agentPhaseTransition,
@@ -84,6 +85,7 @@ export class AgentTransitionDetector {
   /** In subscription order; `true` for a host-lists-only listener. */
   private readonly listeners = new Map<Listener, boolean>()
   private store: AgentTransitionStore | null = null
+  withLimitSwitch = <T extends AgentStatusIpcPayload | AgentStatusEntry>(row: T): T => row
   private readonly seeded = Promise.withResolvers<void>()
   /** Settles once the phases a restart restored can be read. */
   readonly restoredRowsSeeded = this.seeded.promise

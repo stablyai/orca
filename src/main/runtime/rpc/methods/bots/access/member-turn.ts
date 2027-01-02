@@ -15,6 +15,9 @@ import {
   isTheirs,
   savesWhatMembersMayNot
 } from '../../../../../bots/team-share/teammate-automations'
+import { isWorkOf, workPersonOfSession } from '../../../../../bots/team-share/work-person'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import { isChatSharedWith } from '../../../../../bots/team-share/bot-chat-shares'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -69,6 +72,46 @@ async function onlyHeldOfHelper(
   const unnamed: BotRequestAsker[] = helper?.notOwner ? [{ kind: 'unknown', notOwner: true }] : []
   const held = helper?.bot && heldAmong(runtime, helper.bot.id, [...helper.asked, ...unnamed])
   return held?.alone ? held : null
+}
+
+/** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
+ *  known to have written it; else the asking chat, and those of the Members who wrote or shared with them. A helper outside
+ *  any bot's home (no `botId`) gets a Member's alone only when it is known to work for them alone. */
+export async function chatsOfMembersTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  botId: string | undefined,
+  terminal?: OrchestrationCompatibilityEvidence
+): Promise<((chat: BotChatRow) => boolean) | null> {
+  const { shareRoles } = runtime.parts.bots.records
+  const seesOf = (people: readonly BotRequestPerson[]) => {
+    const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
+    return (chat: BotChatRow) => {
+      const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+      return (
+        chat.self ||
+        accounts.some(
+          (accountId) =>
+            isWorkOf(person, { accountId }) || isChatSharedWith(runtime, chat.id, accountId)
+        )
+      )
+    }
+  }
+  if (!sessionId || !botId) {
+    const held = await onlyHeldOfHelper(runtime, sessionId, terminal)
+    return held && seesOf(held.people)
+  }
+  if (shareRoles.readable() && !shareRoles.teamOf(botId)) {
+    return null
+  }
+  const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
+  const wrote = read?.turn.wrote ?? []
+  const { people } = heldAmong(runtime, botId, wrote)
+  const held = new Set<BotRequestAsker>(people)
+  if (wrote.some((asker) => asker.kind !== 'unknown' && !held.has(asker))) {
+    return null
+  }
+  return seesOf(people)
 }
 
 /** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */

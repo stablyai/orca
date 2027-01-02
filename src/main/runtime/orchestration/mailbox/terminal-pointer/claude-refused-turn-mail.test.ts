@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../providers/foreground/process-rows.test-support'
+import {
   createBoundRun,
   createDatabase,
   createPaneHookRow,
@@ -24,6 +28,7 @@ vi.mock('electron', () => ({
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -92,6 +97,7 @@ async function untitledClaude(start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid
   }
   const run = createBoundRun(db, 'Untitled Claude')
   return {
+    runtime,
     foreground,
     hook,
     print,
@@ -231,5 +237,34 @@ it('offers mail that waited at a shell to an untitled Claude a person starts the
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
   expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('holds mail for an untitled Claude while the person writes in an editor it opened', async () => {
+  const claude = await untitledClaude()
+  const { ptyHost } = claude.runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+  })
+  stubClaudeRows()
+  claude.hook('Stop')
+  claude.send()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
+
+  claude.hook('UserPromptSubmit')
+  claude.hook('Stop')
+  await claude.print(composer())
+  await vi.advanceTimersByTimeAsync(4_000)
+  stubClaudeRows('open')
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(pointerCount(claude.write)).toBe(1)
+
+  stubClaudeRows()
+  await claude.print(composer())
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(2)
   claude.close()
 })

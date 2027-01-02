@@ -47,7 +47,7 @@ export function createCursorElement(layer: HTMLElement): {
 }
 
 /** A ring that grows out of the tip and fades, once per press; returns a cancel handle. */
-export function playPressRing(
+function playPressRing(
   layer: HTMLElement,
   point: CursorPoint,
   reducedMotion: boolean,

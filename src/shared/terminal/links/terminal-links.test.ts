@@ -10,6 +10,18 @@ import {
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
+  it('offers both the prose boundary and a literal final ideographic full stop in a file URI', () => {
+    expect(
+      allReadings('請開啟 file:///demo/report.md。').map(({ displayText, pathText }) => [
+        displayText,
+        pathText
+      ])
+    ).toEqual([
+      ['file:///demo/report.md', '/demo/report.md'],
+      ['file:///demo/report.md。', '/demo/report.md。']
+    ])
+  })
+
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
     const text = '    at run (/work/R&D/start.cjs:2:9)'.padEnd(80)
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
@@ -87,6 +99,18 @@ describe('terminal path helpers', () => {
       { pathText: 'app.py', line: 2, column: null }
     ])
     expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
+  it('reads the line Robot Framework prints after a quoted path', () => {
+    const text =
+      "[ ERROR ] Error in file '/home/dev/tests/login.robot' on line 3: Non-existing setting 'Suit Setup'."
+    expect(extractTerminalFileLinks(text)).toMatchObject([
+      { pathText: '/home/dev/tests/login.robot', line: 3, column: null }
+    ])
+    expect(extractTerminalFileLinks("see 'config.json' on line 42 of server.ts")).toMatchObject([
+      { pathText: 'config.json', line: null },
+      { pathText: 'server.ts', line: null }
+    ])
   })
 
   it('opens a pip requirement error at the line before the path', () => {

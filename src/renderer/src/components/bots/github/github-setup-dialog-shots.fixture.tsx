@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { readGitHubAwait } from '@/lib/bot-github-state'
+import { readGitHubAwait } from '@/lib/bots/connectors/bot-github-state'
 import { expandGitHubInstall } from '@/lib/bots/connectors/bot-github-install-record'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Dialog, DialogContent } from '@/components/ui/dialog'

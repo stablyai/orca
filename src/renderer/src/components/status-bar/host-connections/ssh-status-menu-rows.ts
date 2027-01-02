@@ -2,11 +2,11 @@ import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { boundHostList, type BoundedHostList } from '../../host-picker/bounded-host-list'
 
 // Bound idle hosts because generated SSH configs can turn thousands of rows into gigabytes of DOM.
-export const SSH_STATUS_MENU_IDLE_ROW_LIMIT = 25
+const SSH_STATUS_MENU_IDLE_ROW_LIMIT = 25
 
 export type SshStatusMenuTarget = { id: string; label: string; status: SshConnectionStatus }
 
-export type SshStatusMenuRows = {
+type SshStatusMenuRows = {
   connected: SshStatusMenuTarget[]
   inactive: SshStatusMenuTarget[]
   hiddenIdleCount: number

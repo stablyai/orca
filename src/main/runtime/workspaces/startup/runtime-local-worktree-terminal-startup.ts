@@ -61,6 +61,28 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
   startupTerminalPtyId: string | null
 }
 
+type SetupObservation = Pick<
+  RuntimeManagedWorktreeCreateArgs,
+  'activate' | 'runHooks' | 'awaitTerminalProvisioning' | 'observeSetupCompletion'
+>
+
+/** A caller that opens the agent itself after the create needs the Setup terminal to wait on. */
+export function observeSetupForCallersAgent<Request extends SetupObservation>(
+  request: Request,
+  started: Pick<
+    Parameters<typeof startRuntimeLocalWorktreeTerminals>[0],
+    'setup' | 'startup' | 'createdWithAgent'
+  >
+): Request {
+  return started.setup?.waitForAgentStartup &&
+    started.createdWithAgent &&
+    !started.startup &&
+    !request.activate &&
+    !request.runHooks
+    ? { ...request, awaitTerminalProvisioning: true, observeSetupCompletion: true }
+    : request
+}
+
 export async function startRuntimeLocalWorktreeTerminals(args: {
   request: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>
   repo: Pick<Repo, 'id'>
