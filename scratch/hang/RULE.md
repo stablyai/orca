@@ -261,6 +261,47 @@ One FAIL fails the change. INVALID is neither; a row with fewer valid cases than
 
 - **Changed before any result was seen:** counted run 53283246780 was cancelled after about 5 minutes, its results unread, because the servers had to come from merged main instead of v1.4.329 with the patch. It is replaced by the first run below and counts for nothing.
 - First: the run of the commit that adds this line, all 8 parts, 84 cases per chip.
-- Second, after the first has ended: the give-up rows, 10 cases per chip, by a commit that changes only `plan.json` and `MODE`.
+- Second, after the first has ended: the give-up rows. **Changed before it started:** they now run on the final code, see the next part.
 
 Nothing is left out or repeated by choice.
+
+# The final code
+
+Written after run 53287947156 was started and before any of its results was read, and before the first run of the rows below.
+
+## Subject
+
+- Product: the branch up to `e7f8f85a2b32`. New since the part above: hosts reached through the system's ssh stay on Node, and the retry slows to one try every 5 minutes after 14 tries, about 10 minutes. It returns to 60 s when the record or the process on the host changes, and to the start of the schedule on Connect.
+- Servers: both, for two app versions, built from the commit that is run. The second version is the same code with the next version number.
+
+## Time limits
+
+- Within the first 10 minutes as above: 480 s, 75 s more per miss, 240 s and 300 s for a server that gives up.
+- A start after the 10 minutes that this desktop did not ask for: up to 300 s to the next try takes the place of the minimum age and the 60 s. 300 + 125 + 25 + 35 and the same rest make **540 s**, 75 s more for a miss nobody made.
+
+## Rows, per chip
+
+| Row                                           | What happens                                                                                                            | Cases  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------ |
+| `before_<hang>_1`                             | As above, first check missed, all within the first 10 minutes                                                           | 2 each |
+| `before_gaveup_0`                             | The server cannot publish its port and ends itself after 60 s                                                           | 5      |
+| `two_gaveup`                                  | The same with two desktops                                                                                              | 2      |
+| `stopped_old-line`                            | A server killed by signal, its lock left behind, the log holding a give-up line of an older run                         | 3      |
+| `reused`                                      | As `before_gaveup_0`, and the dead server's process number goes to an unrelated process of the same user                | 3      |
+| `late_after`                                  | Stopped for over 10 minutes; another desktop starts a server that hangs 5 s after a try at the slow pace, and is closed | 1      |
+| `late_before`                                 | The same, 200 s after such a try, so the next one sees a server too young to judge                                      | 1      |
+| `moved`                                       | Stopped for over 10 minutes, then the record names another version, and nothing is started                              | 1      |
+| `pace`                                        | Stopped for 21 minutes, then one click on Connect starts a server that hangs                                            | 1      |
+| `switch_builtin-first`, `switch_system-first` | Two desktops, built-in and system ssh, on one host, through two app versions; the steps are in `steps.py`               | 2 each |
+
+## Pass
+
+- Recovery and give-up rows: as above. `reused`: the other process runs on, and the recovery is not held up by it.
+- `late_*`: no start while stopped, then as a recovery row within 540 s. `late_before`: the first try after the start comes before the server is 180 s old, and the next one within 75 s of it.
+- `moved`: no start in the 540 s after the change, and after the first try that sees it the next two follow within 75 s each.
+- `pace`: no start in the 21 minutes, 1 to 4 tries in the last 11 of them, and after the click as a recovery row within 480 s.
+- `switch_*`: after every step the record and the one running server are the one `steps.py` names. A server starts once in a step that changes it and never otherwise. The desktop with the system's ssh reports `system_ssh` exactly in the steps where it connects to this version's Node server; the other one never does. Every event fits its schema.
+
+Both orders hold three moves: Node to Bun, the app update to Node, and Node to Bun again. Any further move is a FAIL. FAIL, INVALID and repeats as above.
+
+Known and not a row: a click on Update by a desktop that has no Bun server of its own moves a host from Bun to this version's Node server, and the next connect of the other desktop moves it back. The app does not offer that update.
