@@ -6,7 +6,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
-import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
 import { MobileNativeChatReplySheetsContext } from './MobileNativeChatReplySheets'

@@ -94,6 +94,10 @@ const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeT
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
   remarkPlugins: RemarkPlugins
+  /** Use the settled text to select a stable plugin for each block's starting line. */
+  blockRemarkPluginForPrefix?: (
+    settledPrefix: string
+  ) => ((blockLine: number) => RemarkPlugins[number] | undefined) | undefined
   /** Run on the sanitized HTML tree, raw HTML included. */
   rehypePlugins?: MarkdownPlugins
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
@@ -281,6 +285,14 @@ const CommentMarkdown = React.memo(
       extension,
       htmlAsText ? unknownHtmlRendersAsText : undefined
     )
+    const settledPrefix =
+      extension?.blockRemarkPluginForPrefix && blocks.length > 1
+        ? content.slice(0, blocks.at(-1)!.start)
+        : ''
+    const blockRemarkPluginForLine = React.useMemo(
+      () => (settledPrefix ? extension?.blockRemarkPluginForPrefix?.(settledPrefix) : undefined),
+      [extension, settledPrefix]
+    )
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
         <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
@@ -321,6 +333,7 @@ const CommentMarkdown = React.memo(
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
                       block={displayed.tree ? displayed : undefined}
+                      blockRemarkPlugin={blockRemarkPluginForLine?.(block.line)}
                       remarkPlugins={
                         settledTagPlugins && !growing && displayed.text.includes('<')
                           ? settledTagPlugins

@@ -3,9 +3,9 @@ import type { NativeChatMessage } from '../../native-chat-types'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../images/native-chat-sent-image-prompt-markers'
 import { nativeChatBlocksInOwnWords } from '../pending-sends/native-chat-stopped-before-start'
-import { withoutNativeChatVisualDirectiveLines } from '../../visuals/native-chat-visual-directive'
+import { withoutMountedNativeChatVisualDirectiveLines } from '../../visuals/native-chat-visual-markdown'
 
-/** What a message's Copy action copies: its words, less any agent visual lines. */
+/** Copy omits mounted cards and preserves literal Markdown. */
 export function nativeChatMessageCopyText(
   message: Pick<NativeChatMessage, 'role' | 'blocks'>,
   /** Orca's lines in the reader's words; without them, the stored text. */
@@ -17,5 +17,5 @@ export function nativeChatMessageCopyText(
   if (labels.nothingToReport && message.role === 'assistant' && isExactQuietMarker(markdown)) {
     return labels.nothingToReport
   }
-  return message.role === 'user' ? markdown : withoutNativeChatVisualDirectiveLines(markdown)
+  return message.role === 'user' ? markdown : withoutMountedNativeChatVisualDirectiveLines(markdown)
 }

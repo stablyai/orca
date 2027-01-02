@@ -9,10 +9,10 @@ import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import {
   isNativeChatDirectiveLine,
-  nativeChatVisualDirectiveLines,
   parseNativeChatVisualDirectiveLine,
   withoutPendingNativeChatVisualDirectiveTail
 } from '../../native-chat/visuals/native-chat-visual-directive'
+import { nativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-markdown'
 import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {

@@ -8,7 +8,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'

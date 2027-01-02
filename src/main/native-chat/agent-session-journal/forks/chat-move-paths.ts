@@ -11,7 +11,7 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { attachmentContentUploadId } from '../../agent-session-attachments/agent-session-attachment-content-id'
 import { isNativeChatAgentProse } from '#shared/native-chat/transcript/row-content/native-chat-narration'
-import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 
 export type MoveReferences = { uploads: Set<string>; visuals: Set<string> }
 type Body = JournalReplacementItem['body']

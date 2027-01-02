@@ -1,0 +1,50 @@
+diff --git a/dev/lib/html-flow.js b/dev/lib/html-flow.js
+index 178b846..4110422 100644
+--- a/dev/lib/html-flow.js
++++ b/dev/lib/html-flow.js
+@@ -550,7 +550,6 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+       code === codes.eof ||
+       code === codes.quotationMark ||
+       code === codes.apostrophe ||
+-      code === codes.slash ||
+       code === codes.lessThan ||
+       code === codes.equalsTo ||
+       code === codes.greaterThan ||
+diff --git a/dev/lib/html-text.js b/dev/lib/html-text.js
+index 386199f..ace35f5 100644
+--- a/dev/lib/html-text.js
++++ b/dev/lib/html-text.js
+@@ -651,7 +651,6 @@ function tokenizeHtmlText(effects, ok, nok) {
+     }
+ 
+     if (
+-      code === codes.slash ||
+       code === codes.greaterThan ||
+       markdownLineEndingOrSpace(code)
+     ) {
+diff --git a/lib/html-flow.js b/lib/html-flow.js
+index 4d03b50..0a0e3b3 100644
+--- a/lib/html-flow.js
++++ b/lib/html-flow.js
+@@ -484,7 +484,7 @@ function tokenizeHtmlFlow(effects, ok, nok) {
+    * @type {State}
+    */
+   function completeAttributeValueUnquoted(code) {
+-    if (code === null || code === 34 || code === 39 || code === 47 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
++    if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 62 || code === 96 || markdownLineEndingOrSpace(code)) {
+       return completeAttributeNameAfter(code);
+     }
+     effects.consume(code);
+diff --git a/lib/html-text.js b/lib/html-text.js
+index a455bb0..0c060a5 100644
+--- a/lib/html-text.js
++++ b/lib/html-text.js
+@@ -570,7 +570,7 @@ function tokenizeHtmlText(effects, ok, nok) {
+     if (code === null || code === 34 || code === 39 || code === 60 || code === 61 || code === 96) {
+       return nok(code);
+     }
+-    if (code === 47 || code === 62 || markdownLineEndingOrSpace(code)) {
++    if (code === 62 || markdownLineEndingOrSpace(code)) {
+       return tagOpenBetween(code);
+     }
+     effects.consume(code);

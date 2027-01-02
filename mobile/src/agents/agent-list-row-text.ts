@@ -2,7 +2,7 @@ import { agentShownMessage } from '../../../src/shared/agent-status/presentation
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatMobileAgentTypeLabel } from './mobile-tui-agents'
-import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import { withoutNativeChatVisualDirectiveLines } from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText

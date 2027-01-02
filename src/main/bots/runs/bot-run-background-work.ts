@@ -18,7 +18,7 @@ import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/
 import {
   nativeChatVisualDirectiveLines,
   withoutNativeChatVisualDirectiveLines
-} from '#shared/native-chat/visuals/native-chat-visual-directive'
+} from '#shared/native-chat/visuals/native-chat-visual-markdown'
 import {
   hasBackgroundWorkSince,
   type LiveBackgroundWorkListener,

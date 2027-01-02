@@ -54,6 +54,8 @@ const mobilePackage = path.join(projectRoot, 'package.json')
 const singlePackageOwners = {
   react: mobilePackage,
   'react-native': mobilePackage,
+  micromark: mobilePackage,
+  'micromark-extension-gfm': mobilePackage,
   diff: mobilePackage,
   // Compiled code imports these helpers, but mobile does not declare them.
   '@babel/runtime': require.resolve('expo/package.json')

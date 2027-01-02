@@ -549,6 +549,9 @@ importers:
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
+      micromark:
+        specifier: 4.0.2
+        version: 4.0.2(patch_hash=abc514066c3e6e83ea897c96157392283338faf52b00398957f2571968fc3c2f)(supports-color@7.2.0)
       micromark-core-commonmark:
         specifier: ^2.0.4
         version: 2.0.4(patch_hash=279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2)
@@ -564,6 +567,9 @@ importers:
       micromark-factory-whitespace:
         specifier: ^2.0.1
         version: 2.0.1
+      micromark-util-types:
+        specifier: 2.0.3
+        version: 2.0.3
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
