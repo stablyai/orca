@@ -1,0 +1,64 @@
+import { useCallback } from 'react'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
+import { moveProjectPin, toggleProjectPin } from '@/lib/workspace/creation/pinned-projects'
+import { appStoreActions } from '@/store/actions'
+
+const PROJECT_PIN_KEYBINDING = 'Alt+P'
+
+/** Alt+P pins the armed project; Alt+Up and Alt+Down move its pin. */
+export function useProjectPins({
+  options,
+  pinnedIds,
+  query,
+  armedKey,
+  arm,
+  deriveRowKeys
+}: {
+  options: readonly NewWorkspaceProjectOption[]
+  pinnedIds: readonly string[]
+  query: string
+  armedKey: string | null
+  arm: (key: string) => void
+  deriveRowKeys: (query: string, pins?: readonly string[]) => string[]
+}) {
+  const movePin = (id: string, overId: string): void =>
+    appStoreActions.setPinnedProjectIds(moveProjectPin(pinnedIds, id, overId))
+
+  /** The row moves between sections; the cursor stays where the pointer is. */
+  const togglePinInPlace = (id: string): void => {
+    const pins = toggleProjectPin(pinnedIds, id)
+    const at = deriveRowKeys(query).indexOf(id)
+    appStoreActions.setPinnedProjectIds(pins)
+    arm(deriveRowKeys(query, pins)[at] ?? id)
+  }
+
+  const handlePinKey = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement>): boolean => {
+      if (!armedKey || !options.some((option) => option.id === armedKey)) {
+        return false
+      }
+      if (keybindingMatchesInput(PROJECT_PIN_KEYBINDING, event, getShortcutPlatform())) {
+        arm(armedKey)
+        appStoreActions.setPinnedProjectIds(toggleProjectPin(pinnedIds, armedKey))
+        return true
+      }
+      const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+      if (!step || !event.altKey || query) {
+        return false
+      }
+      const shown = pinnedIds.filter((id) => options.some((option) => option.id === id))
+      const from = shown.indexOf(armedKey)
+      const over = from === -1 ? undefined : shown[from + step]
+      if (over) {
+        arm(armedKey)
+        appStoreActions.setPinnedProjectIds(moveProjectPin(pinnedIds, armedKey, over))
+      }
+      return from !== -1
+    },
+    [arm, armedKey, options, pinnedIds, query]
+  )
+
+  return { togglePinInPlace, movePin, handlePinKey }
+}
