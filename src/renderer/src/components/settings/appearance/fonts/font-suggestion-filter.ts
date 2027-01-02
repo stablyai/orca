@@ -1,6 +1,9 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
-  toComposedSearchQuery
+  includesComposedSearchText,
+  toComposedSearchQuery,
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { normalizeSettingsFormOptionQuery } from '../../form-controls/settings-form-option-filter'
 
@@ -24,29 +27,24 @@ export function filterFontSuggestions(
     return [...suggestions]
   }
 
-  const { lower, composed } = toComposedSearchQuery(normalizedQuery)
+  const { lower, composed } = toComposedSearchQuery(foldSearchText(normalizedQuery))
+  const words = toSearchWords(normalizedQuery)
   const startsWith: string[] = []
   const includes: string[] = []
   for (const font of suggestions) {
-    const normalizedFont = (font || defaultOptionLabel).toLowerCase()
+    const normalizedFont = foldSearchText(font || defaultOptionLabel)
     if (normalizedFont.startsWith(lower)) {
       startsWith.push(font)
       continue
     }
-    if (composed === null) {
-      if (normalizedFont.includes(lower)) {
-        includes.push(font)
+    if (composed !== null) {
+      const composedFont = composeQuickOpenText(normalizedFont)
+      if (composedFont.startsWith(composed)) {
+        startsWith.push(font)
+        continue
       }
-      continue
     }
-    // One composition serves both the prefix and the contains check.
-    const composedFont = composeQuickOpenText(normalizedFont)
-    if (composedFont.startsWith(composed)) {
-      startsWith.push(font)
-    } else if (
-      normalizedFont.includes(lower) ||
-      ((composed !== lower || composedFont !== normalizedFont) && composedFont.includes(composed))
-    ) {
+    if (words.every((word) => includesComposedSearchText(normalizedFont, word))) {
       includes.push(font)
     }
   }
