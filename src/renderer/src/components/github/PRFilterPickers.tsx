@@ -68,17 +68,13 @@ export function filterPullRequestPickerOptions(
   if (queryTooLarge) {
     return []
   }
-  const words = toSearchWords(matchQuery)
-  if (words.length === 0) {
+  if (!matchQuery) {
     return options
   }
+  const searchWords = toSearchWords(matchQuery)
   return options.filter((o) => {
-    const primary = foldSearchText(o.primary)
-    const secondary = foldSearchText(o.secondary ?? '')
-    return words.every(
-      (word) =>
-        includesComposedSearchText(primary, word) || includesComposedSearchText(secondary, word)
-    )
+    const text = foldSearchText(`${o.primary}\n${o.secondary ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
 
