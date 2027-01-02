@@ -6,7 +6,12 @@ import { useTaskPageJiraFavouriteFilters } from './filters/use-task-page-jira-fa
 import type { JiraFavouriteFilter } from '#shared/jira/jira-favourite-filters'
 import type { JiraSavedFilter } from '#shared/jira/jira-saved-filters'
 import { useState, useMemo, useEffect, useCallback, type SetStateAction } from 'react'
-import type { JiraIssue, JiraProjectStatusOrder, JiraPriority } from '#shared/jira/jira-types'
+import type {
+  JiraIssue,
+  JiraProjectStatusOrder,
+  JiraPriority,
+  JiraSiteError
+} from '#shared/jira/jira-types'
 import type { TaskPageJiraLoadError } from '@/components/task-page/jira/listing/task-page-jira-load-state'
 import type { JiraJqlRejection } from '#shared/jira/jira-issue-input-search'
 import type { JiraPresetId } from '@/components/task-page/task-page-localized-options'
@@ -55,6 +60,7 @@ export function useTaskPageJiraListState(
   const [jiraIssues, setJiraIssues] = useState<JiraIssue[]>([])
   const [jiraLoading, setJiraLoading] = useState(false)
   const [jiraError, setJiraError] = useState<TaskPageJiraLoadError | null>(null)
+  const [jiraSiteErrors, setJiraSiteErrors] = useState<JiraSiteError[]>([])
   const [jiraErrorDetailsOpen, setJiraErrorDetailsOpen] = useState(false)
   const [jiraJqlRejection, setJiraJqlRejection] = useState<JiraJqlRejection | null>(null)
   const [jiraSearchInput, setRawJiraSearchInput] = useState('')
@@ -236,6 +242,8 @@ export function useTaskPageJiraListState(
       setJiraLoading,
       jiraError,
       setJiraError,
+      jiraSiteErrors,
+      setJiraSiteErrors,
       jiraErrorDetailsOpen,
       setJiraErrorDetailsOpen,
       jiraJqlRejection,

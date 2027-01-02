@@ -2,7 +2,12 @@ import type { AppState } from '../../types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { JiraSlice } from './jira-slice-contract'
-import type { JiraConnectionStatus, JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import type {
+  JiraCollectionResult,
+  JiraConnectionStatus,
+  JiraIssue,
+  JiraSiteSelection
+} from '#shared/jira/jira-types'
 import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
@@ -29,6 +34,7 @@ export type SharedJiraSummaryRequest = InflightJiraReadRequest<JiraIssue | null>
 
 type JiraReadIdentity = {
   contextKey: string
+  runtimeKey: string
   cachePrefix: string | null
   explicitSource: boolean
 }
@@ -39,8 +45,11 @@ export type JiraReadScope = JiraReadIdentity & {
 
 export const inflightIssueRequests = new Map<string, InflightJiraReadRequest<JiraIssue | null>>()
 export const inflightIssueSummaryRequests = new Map<string, SharedJiraSummaryRequest>()
-export const inflightSearchRequests = new Map<string, InflightJiraReadRequest<JiraIssue[]>>()
-export const inflightListRequests = new Map<string, InflightJiraReadRequest<JiraIssue[]>>()
+export type InflightJiraCollection = InflightJiraReadRequest<JiraCollectionResult<JiraIssue>> & {
+  connection: string
+}
+export const inflightSearchRequests = new Map<string, InflightJiraCollection>()
+export const inflightListRequests = new Map<string, InflightJiraCollection>()
 
 let jiraStatusReadGeneration = 0
 let jiraMutationGeneration = 0
@@ -179,19 +188,30 @@ export function getJiraReadIdentity(
   sourceContext?: TaskSourceContext | null
 ): JiraReadIdentity {
   if (!sourceContext) {
+    const runtimeKey = getProviderRuntimeContextKey(settings)
     return {
-      contextKey: getProviderRuntimeContextKey(settings),
+      contextKey: runtimeKey,
+      runtimeKey,
       cachePrefix: null,
       explicitSource: false
     }
   }
-  const runtimeSettings = getTaskSourceRuntimeSettings(sourceContext)
+  const runtimeKey = getProviderRuntimeContextKey(getTaskSourceRuntimeSettings(sourceContext))
   const cachePrefix = getTaskSourceCacheScope(sourceContext)
   return {
-    contextKey: `${getProviderRuntimeContextKey(runtimeSettings)}::${cachePrefix}`,
+    contextKey: `${runtimeKey}::${cachePrefix}`,
+    runtimeKey,
     cachePrefix,
     explicitSource: true
   }
+}
+
+/** Changes with the host's Jira status; its session keeps equal counts apart. */
+export function getJiraConnectionKey(
+  { runtimeKey }: JiraReadIdentity,
+  { jiraConnectionRevisions }: JiraSlice
+): string {
+  return `${runtimeKey}::${jiraConnectionRevisions[runtimeKey] ?? 0}`
 }
 
 export function getJiraReadScope(

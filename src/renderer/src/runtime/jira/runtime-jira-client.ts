@@ -129,38 +129,42 @@ export async function jiraTestConnection(
   return jiraTestConnectionForTarget(rowLessSourceTarget(settings), siteId)
 }
 
-export async function jiraSearchIssues(
-  settings: RuntimeJiraSettings,
-  jql: string,
-  limit?: number,
-  siteId?: JiraSiteSelection | null,
-  signal?: AbortSignal
-): Promise<JiraIssue[]> {
-  return jiraSearchIssuesForTarget(rowLessSourceTarget(settings), jql, limit, siteId, signal)
+/** Hosts answer a plain array when failures were not asked for, and older ones always do. */
+function toJiraCollection(
+  reply: JiraIssue[] | JiraCollectionResult<JiraIssue>
+): JiraCollectionResult<JiraIssue> {
+  if (Array.isArray(reply)) {
+    return { items: reply }
+  }
+  if (
+    !Array.isArray(reply?.items) ||
+    (reply.errors !== undefined && !Array.isArray(reply.errors))
+  ) {
+    throw new Error('Jira issues could not be read from the host reply.')
+  }
+  return reply
 }
-
-const jiraIssueItems = (result: JiraIssue[] | JiraCollectionResult<JiraIssue>): JiraIssue[] =>
-  Array.isArray(result) ? result : result.items
 
 export async function jiraSearchIssuesForTarget(
   target: RuntimeClientTarget,
   jql: string,
   limit?: number,
   siteId?: JiraSiteSelection | null,
-  signal?: AbortSignal
-): Promise<JiraIssue[]> {
+  signal?: AbortSignal,
+  reportUnreadableSites?: true
+): Promise<JiraCollectionResult<JiraIssue>> {
   if (!isRuntimeProviderSearchQueryWithinLimit(jql)) {
-    return []
+    return { items: [] }
   }
-  const args = { jql, limit, siteId: siteId ?? undefined }
+  const args = { jql, limit, siteId: siteId ?? undefined, reportUnreadableSites }
   if (target.kind === 'environment') {
     return callRuntimeRpc(target, 'jira.searchIssues', args, {
       timeoutMs: 30_000,
       signal
-    }).then(jiraIssueItems)
+    }).then(toJiraCollection)
   }
   return (signal ? searchLocalJiraIssues(args, signal) : window.api.jira.searchIssues(args)).then(
-    jiraIssueItems
+    toJiraCollection
   )
 }
 
@@ -169,9 +173,16 @@ export async function jiraListIssuesForTarget(
   filter?: JiraIssueFilter,
   limit?: number,
   siteId?: JiraSiteSelection | null,
-  filters?: JiraIssueListFilters
-): Promise<JiraIssue[]> {
-  const args = { filter, limit, siteId: siteId ?? undefined, ...(filters ? { filters } : {}) }
+  filters?: JiraIssueListFilters,
+  reportUnreadableSites?: true
+): Promise<JiraCollectionResult<JiraIssue>> {
+  const args = {
+    filter,
+    limit,
+    siteId: siteId ?? undefined,
+    ...(filters ? { filters } : {}),
+    reportUnreadableSites
+  }
   if (target.kind === 'environment') {
     if (filters?.currentSprint) {
       await assertRuntimeEnvironmentCapability(
@@ -192,10 +203,10 @@ export async function jiraListIssuesForTarget(
       )
     }
     return callRuntimeRpc(target, 'jira.listIssues', args, { timeoutMs: 30_000 }).then(
-      jiraIssueItems
+      toJiraCollection
     )
   }
-  return window.api.jira.listIssues(args).then(jiraIssueItems)
+  return window.api.jira.listIssues(args).then(toJiraCollection)
 }
 
 export async function jiraGetIssue(

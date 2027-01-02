@@ -1,4 +1,4 @@
-import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import type { JiraCollectionResult, JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 type LocalJiraSearchArgs = { jql: string; limit?: number; siteId?: JiraSiteSelection }
@@ -13,7 +13,7 @@ function createJiraSearchAbortError(): Error {
 export async function searchLocalJiraIssues(
   args: LocalJiraSearchArgs,
   signal: AbortSignal
-): Promise<JiraIssue[]> {
+): Promise<JiraIssue[] | JiraCollectionResult<JiraIssue>> {
   if (signal.aborted) {
     throw createJiraSearchAbortError()
   }
@@ -28,7 +28,7 @@ export async function searchLocalJiraIssues(
     if (signal.aborted) {
       throw createJiraSearchAbortError()
     }
-    return Array.isArray(issues) ? issues : issues.items
+    return issues
   } finally {
     signal.removeEventListener('abort', handleAbort)
   }

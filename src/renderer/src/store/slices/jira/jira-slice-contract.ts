@@ -5,6 +5,7 @@ import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
+  JiraSiteError,
   JiraSiteSelection,
   JiraViewer
 } from '#shared/jira/jira-types'
@@ -18,6 +19,8 @@ type JiraReadOptions = {
 type JiraCollectionReadOptions = JiraReadOptions & {
   force?: boolean
   filters?: JiraIssueListFilters
+  /** Asks for read failures: sites missing beside the issues go here, and a login failure rejects. */
+  onSiteErrors?: (errors: JiraSiteError[]) => void
 }
 type JiraSearchOptions = JiraCollectionReadOptions & {
   signal?: AbortSignal
@@ -30,6 +33,13 @@ export type JiraPatchOptions = {
 }
 type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
 
+export type JiraCollectionCacheEntry = CacheEntry<JiraIssue[]> & {
+  /** The sites missing from the issues. */
+  siteErrors?: JiraSiteError[]
+  /** The connection they were read on; any later one may reach those sites. */
+  connection?: string
+}
+
 export type JiraSlice = {
   jiraStatus: JiraConnectionStatus
   jiraStatusChecked: boolean
@@ -37,7 +47,7 @@ export type JiraSlice = {
   jiraConnectionRevisions: Record<string, number>
   jiraIssueCache: Record<string, CacheEntry<JiraIssue>>
   jiraIssueSummaryCache: Record<string, CacheEntry<JiraIssue | null>>
-  jiraSearchCache: Record<string, CacheEntry<JiraIssue[]>>
+  jiraSearchCache: Record<string, JiraCollectionCacheEntry>
 
   checkJiraConnection: () => Promise<void>
   readJiraStatus: (sourceContext: TaskSourceContext) => Promise<JiraConnectionStatus>

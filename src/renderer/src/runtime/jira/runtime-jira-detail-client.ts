@@ -25,7 +25,8 @@ import { translate } from '@/i18n/i18n'
 export async function jiraGetIssueForTarget(
   target: RuntimeClientTarget,
   key: string,
-  siteId?: string | null
+  siteId?: string | null,
+  reportUnreadableSites?: true
 ): Promise<JiraIssue | null> {
   const references =
     target.kind === 'local' ||
@@ -33,6 +34,7 @@ export async function jiraGetIssueForTarget(
   const args = {
     key,
     siteId: siteId ?? undefined,
+    reportUnreadableSites,
     ...(references ? { mediaFormat: 'reference' as const } : {})
   }
   const issue =

@@ -30634,6 +30634,18 @@
     }
   },
   "jira": {
+    "failedRead": {
+      "title": "Impossible de charger les issues Jira",
+      "site": "Issues de <address/> non chargées.",
+      "sites_one": "Issues de {{count}} site Jira non chargées.",
+      "sites_other": "Issues de {{count}} sites Jira non chargées.",
+      "sites_many": "Issues de {{count}} sites Jira non chargées.",
+      "unreadable": "Autorisez l’accès au trousseau ou reconnectez Jira.",
+      "unavailable": "Réessayez, ou reconnectez Jira si le problème persiste.",
+      "scope": "Votre jeton d'API Jira nécessite la portée read:jira-work.",
+      "description": "Impossible de charger la description.",
+      "descriptionAndComments": "Impossible de charger la description et les commentaires."
+    },
     "savedFilters": {
       "loading": "Chargement…",
       "retry": "Réessayer",

@@ -30059,6 +30059,17 @@
     "remoteUpdateBusy": "Dieser Server wird bereits aktualisiert. Prüfe erneut, sobald der Vorgang abgeschlossen ist."
   },
   "jira": {
+    "failedRead": {
+      "title": "Jira-Issues konnten nicht geladen werden",
+      "site": "Issues von <address/> nicht geladen.",
+      "sites_one": "Issues von {{count}} Jira-Site nicht geladen.",
+      "sites_other": "Issues von {{count}} Jira-Sites nicht geladen.",
+      "unreadable": "Zugriff auf den Schlüsselbund erlauben oder Jira erneut verbinden.",
+      "unavailable": "Erneut versuchen oder Jira erneut verbinden, falls das Problem bestehen bleibt.",
+      "scope": "Dein Jira-API-Token benötigt den Geltungsbereich read:jira-work.",
+      "description": "Die Beschreibung konnte nicht geladen werden.",
+      "descriptionAndComments": "Beschreibung und Kommentare konnten nicht geladen werden."
+    },
     "connect": {
       "scopedTokenGuide": "Token mit Geltungsbereichen benötigen read:jira-work, write:jira-work und read:jira-user. Das E-Mail-Feld leer lassen, um die Bearer-Authentifizierung zu verwenden.",
       "oldHostGuide": "Diese entfernte Laufzeitumgebung erfordert eine E-Mail-Adresse und einen API-Token ohne Geltungsbereiche. Die entfernte Laufzeitumgebung aktualisieren, um Token mit Geltungsbereichen zu verwenden.",

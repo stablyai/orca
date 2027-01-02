@@ -29949,6 +29949,17 @@
     }
   },
   "jira": {
+    "failedRead": {
+      "title": "无法加载 Jira 议题",
+      "site": "无法加载 <address/> 的议题",
+      "sites_one": "无法加载 {{count}} 个 Jira 站点的议题",
+      "sites_other": "无法加载 {{count}} 个 Jira 站点的议题",
+      "unreadable": "请允许访问钥匙串，或重新连接 Jira",
+      "unavailable": "请重试，如果问题仍然存在，请重新连接 Jira",
+      "scope": "你的 Jira API 令牌需要 read:jira-work 作用域",
+      "description": "无法加载描述",
+      "descriptionAndComments": "无法加载描述和评论"
+    },
     "savedFilters": {
       "loading": "加载中…",
       "retry": "重试",

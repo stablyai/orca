@@ -13,10 +13,12 @@ import {
   loadTaskPageJiraProjectStatusOrder
 } from '@/components/task-page/jira/listing/task-page-jira-status-order'
 import { createTaskPageJiraLoadFailureState } from '@/components/task-page/jira/listing/task-page-jira-load-state'
+import type { JiraSiteError } from '#shared/jira/jira-types'
 import { isBareJiraIssueNumber } from '#shared/jira/jira-search-input-jql'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
 import { loadTaskPageJiraIssues } from './task-page-jira-list-request'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+
 export function useTaskPageJiraListEffects(
   groups: Pick<
     TaskPageGroups,
@@ -37,8 +39,7 @@ export function useTaskPageJiraListEffects(
     | 'jiraListing'
   >
 ) {
-  const { jiraConnected, jiraStatus } = groups.providerStatus
-  const jiraCredentialReadable = jiraStatus.credentialError === undefined
+  const { jiraConnected, jiraStatus, jiraStatusContextKey } = groups.providerStatus
   const { selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
@@ -63,6 +64,7 @@ export function useTaskPageJiraListEffects(
     setJiraIssues,
     setJiraLoading,
     setJiraError,
+    setJiraSiteErrors,
     setJiraErrorDetailsOpen,
     setJiraJqlRejection,
     jiraRefreshNonce,
@@ -102,14 +104,23 @@ export function useTaskPageJiraListEffects(
   const jiraKeyLookupProjects =
     !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
   const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
-  const wasJiraCredentialReadableRef = useRef(jiraCredentialReadable)
+  const previousJiraStatusRef = useRef({ host: jiraStatusContextKey, status: jiraStatus })
   useEffect(() => {
-    // Why: a list read with a locked login is empty without an error and stays cached, so unlocking refreshes it.
-    if (jiraCredentialReadable && !wasJiraCredentialReadableRef.current) {
+    const { host, status: before } = previousJiraStatusRef.current
+    previousJiraStatusRef.current = { host: jiraStatusContextKey, status: jiraStatus }
+    const sites = before.sites ?? []
+    const readableAgain =
+      before.credentialError !== undefined && jiraStatus.credentialError === undefined
+    // A removed site may have taken the error with it. Refused logins stay out: the list's own reads change those.
+    if (
+      readableAgain &&
+      host === jiraStatusContextKey &&
+      sites.length > 0 &&
+      sites.every(({ id }) => jiraStatus.sites?.some((site) => site.id === id))
+    ) {
       setJiraRefreshNonce((nonce) => nonce + 1)
     }
-    wasJiraCredentialReadableRef.current = jiraCredentialReadable
-  }, [jiraCredentialReadable, setJiraRefreshNonce])
+  }, [jiraStatus, jiraStatusContextKey, setJiraRefreshNonce])
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -132,6 +143,7 @@ export function useTaskPageJiraListEffects(
     previousJiraRefreshNonceRef.current = jiraRefreshNonce
     let cancelled = false
     let queryTooLong = false
+    const siteErrors = new Map<string, JiraSiteError>()
     const trimmed = jiraRemoteSearch.trim()
     void loadTaskPageJiraIssues({
       linkedRefs: jiraHasWorkspace ? linkedJiraIssueRefs : null,
@@ -148,6 +160,11 @@ export function useTaskPageJiraListEffects(
       force,
       onQueryTooLong: () => {
         queryTooLong = true
+      },
+      onSiteErrors: (errors) => {
+        for (const error of errors) {
+          siteErrors.set(error.siteId, error)
+        }
       }
     })
       .then((result) => {
@@ -156,6 +173,7 @@ export function useTaskPageJiraListEffects(
           return
         }
         setJiraError(result.error)
+        setJiraSiteErrors([...siteErrors.values()])
         if (!jiraHasWorkspace && !trimmed && selectedJiraStatuses.length === 0) {
           setJiraStatusCatalog({
             scopeKey: getJiraStatusCatalogScopeKey(
@@ -197,6 +215,7 @@ export function useTaskPageJiraListEffects(
         }
         const failureState = createTaskPageJiraLoadFailureState(err)
         setJiraIssues(failureState.issues)
+        setJiraSiteErrors([])
         setJiraError(
           queryTooLong
             ? {
@@ -204,7 +223,8 @@ export function useTaskPageJiraListEffects(
                   'jira.board.queryTooLong',
                   'The Jira query is too long. Shorten the query or clear filters.'
                 ),
-                details: null
+                details: null,
+                loginHint: null
               }
             : failureState.error
         )

@@ -3649,6 +3649,10 @@
     "workspacePortStopFailed": "Failed to stop the process."
   },
   "jira": {
+    "failedRead": {
+      "sites_one": "Couldn't load issues from {{count}} Jira site.",
+      "sites_other": "Couldn't load issues from {{count}} Jira sites."
+    },
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
       "linkedCount_other": "{{count}} workspaces linked to {{key}}"

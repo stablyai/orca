@@ -2,6 +2,7 @@ import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { useId } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
+import { JiraReadFailureLine } from '../jira-read-failure-line'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
@@ -32,6 +33,7 @@ export function JiraIssueWorkspaceContent({
   handleSaveTitle,
   handleSaveLabels,
   pendingFields,
+  loadFailure = null,
   comments,
   commentsError,
   commentsLoading,
@@ -50,6 +52,8 @@ export function JiraIssueWorkspaceContent({
   handleSaveTitle: () => void
   handleSaveLabels: () => void
   pendingFields: ReadonlySet<string>
+  /** Set when the description has no text because it could not be read. */
+  loadFailure?: JiraIssueLoadFailure | null
   comments: JiraComment[]
   commentsError: string | null
   commentsLoading: boolean
@@ -160,7 +164,32 @@ export function JiraIssueWorkspaceContent({
                 t('auto.components.JiraIssueWorkspace.0b6b5646ed', 'Unassigned')}
             </span>
           </div>
-          {displayed.description?.trim() ? (
+          <div role="status">
+            {loadFailure ? (
+              <JiraReadFailureLine
+                className="text-sm"
+                sentence={
+                  <p className="min-w-0 truncate">
+                    {loadFailure.withComments
+                      ? t(
+                          'jira.failedRead.descriptionAndComments',
+                          "Couldn't load the description or comments."
+                        )
+                      : t('jira.failedRead.description', "Couldn't load the description.")}
+                  </p>
+                }
+                reasons={loadFailure.reasons}
+                action={
+                  <JiraRetryButton
+                    onRetry={loadFailure.retry}
+                    busy={loadFailure.retrying}
+                    className="-my-0.5"
+                  />
+                }
+              />
+            ) : null}
+          </div>
+          {loadFailure ? null : displayed.description?.trim() ? (
             <JiraIssueMarkdown
               target={imageTarget}
               content={displayed.description}
@@ -173,7 +202,7 @@ export function JiraIssueWorkspaceContent({
           )}
         </section>
 
-        <section className="px-4 py-4">
+        <section className={cn('px-4 py-4', loadFailure?.withComments && 'hidden')}>
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-medium text-foreground">
@@ -184,20 +213,7 @@ export function JiraIssueWorkspaceContent({
               ) : null}
             </div>
             {commentsError ? (
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={retryComments}
-                disabled={commentsLoading}
-                className="gap-1"
-              >
-                {commentsLoading ? (
-                  <LoaderCircle className="size-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3" />
-                )}
-                {t('auto.components.JiraIssueWorkspace.5cd09beaf9', 'Retry')}
-              </Button>
+              <JiraRetryButton onRetry={retryComments} busy={commentsLoading} />
             ) : null}
           </div>
           {commentsError ? (
@@ -291,6 +307,32 @@ export function JiraIssueWorkspaceContent({
         </div>
       </aside>
     </div>
+  )
+}
+
+type JiraIssueLoadFailure = {
+  reasons: string[]
+  /** The comments failed too; this line then speaks for both. */
+  withComments: boolean
+  retrying: boolean
+  retry: () => void
+}
+
+function JiraRetryButton({
+  onRetry,
+  busy,
+  className
+}: {
+  onRetry: () => void
+  busy: boolean
+  className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Button variant="outline" size="xs" onClick={onRetry} disabled={busy} className={className}>
+      {busy ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+      {t('auto.components.JiraIssueWorkspace.5cd09beaf9', 'Retry')}
+    </Button>
   )
 }
 
