@@ -75,8 +75,17 @@ export async function publishMultiplexInitialSnapshot(
   const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
   const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
   const layoutSeq = runtime.parts.views.getLayout(ptyId)?.seq
+  // An exited PTY's serializer can return an empty image even when retained output still exists.
+  // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
+  const retainedTail =
+    (!serialized || (!serialized.data && read.status === 'exited')) &&
+    read.tail.length > 0 &&
+    !isTerminalSnapshotForcedUnavailable()
+      ? `${read.tail.join('\r\n')}\r\n`
+      : ''
+  const image = retainedTail ? null : serialized
   // Why: layout versions and output offsets are different sequence domains.
-  const snapshotOutputSeq = serialized?.seq
+  const snapshotOutputSeq = image?.seq
   // Snapshot awaits may outlive the handle binding or the physical shell.
   if (
     runtime.parts.records.resolveLiveLeafForHandle(request.terminal)?.ptyId !== ptyId ||
@@ -125,25 +134,24 @@ export async function publishMultiplexInitialSnapshot(
     cols: serialized?.cols ?? size?.cols ?? 80,
     rows: serialized?.rows ?? size?.rows ?? 24,
     displayMode,
-    seq: snapshotOutputSeq,
-    cwd: serialized?.cwd,
     truncated: initialOutputOverflowed,
-    truncatedByByteBudget: serialized?.truncatedByByteBudget,
-    scrollbackRows: serialized?.scrollbackRows,
-    source: serialized?.source,
-    kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
-    alternateScreen: serialized?.alternateScreen,
-    terminalOwner: serialized?.terminalOwner,
-    lastTitle: serialized?.lastTitle,
     mode2031Subscribed: !isMobile && runtime.parts.output.isMode2031Subscribed(ptyId),
-    oscLinks: serialized?.oscLinks,
-    pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
-    // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
-    data:
-      serialized?.data ??
-      (read.tail.length > 0 && !isTerminalSnapshotForcedUnavailable()
-        ? `${read.tail.join('\r\n')}\r\n`
-        : '')
+    ...(image
+      ? {
+          seq: snapshotOutputSeq,
+          cwd: image.cwd,
+          truncatedByByteBudget: image.truncatedByByteBudget,
+          scrollbackRows: image.scrollbackRows,
+          source: image.source,
+          kittyKeyboardFlags: image.kittyKeyboardFlags,
+          alternateScreen: image.alternateScreen,
+          terminalOwner: image.terminalOwner,
+          lastTitle: image.lastTitle,
+          oscLinks: image.oscLinks,
+          pendingEscapeTailAnsi: image.pendingEscapeTailAnsi
+        }
+      : {}),
+    data: image ? image.data : retainedTail
   })
   // Seed resize re-stream columns from the initial snapshot the client already rewrapped.
   stream.lastResizeCols = serialized?.cols ?? size?.cols
@@ -154,7 +162,7 @@ export async function publishMultiplexInitialSnapshot(
     stream,
     pendingOutput,
     snapshotOutputSeq,
-    serialized?.pendingEscapeTailAnsi
+    image?.pendingEscapeTailAnsi
   )
   if (!initialOutputOverflowed) {
     for (const chunk of pendingOutput) {
