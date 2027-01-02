@@ -39,7 +39,6 @@ bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
 bot-pr-watch-triggers.ts watchedExplicitPrSubject
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
-bridge-page-route-grants.ts BridgePageRouteGrants
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt
 browser-screencast-binary-control-test-harness.ts createJpegBase64

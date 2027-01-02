@@ -55,6 +55,10 @@ import {
   DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../browser/client-hosting/desktop-browser-bridge-protocol'
 import {
+  MobileBrowserTunnelParams,
+  MobileBrowserTunnelUnsubscribeParams
+} from '../browser/network/tunnels/mobile-browser-tunnel-protocol'
+import {
   MobileWebBundleChunkParamsSchema,
   MobileWebBundlePackStreamCancelParamsSchema,
   MobileWebBundlePackStreamParamsSchema
@@ -2428,6 +2432,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'nativeChat.subscribe': NativeChatSession,
   'nativeChat.unsubscribe': NativeChatUnsubscribe,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
+  'network.mobileBrowserTunnel': MobileBrowserTunnelParams,
+  'network.mobileBrowserTunnel.unsubscribe': MobileBrowserTunnelUnsubscribeParams,
   'network.portForward': NetworkPortForwardAttachParams,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
   'notifications.pushCoverage': NotificationPushCoverageParams,

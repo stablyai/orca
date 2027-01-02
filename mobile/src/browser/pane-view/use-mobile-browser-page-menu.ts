@@ -17,7 +17,8 @@ export function useMobileBrowserPageMenu({
   selectBrowserViewMode,
   goForward,
   proceedUnsafe,
-  onToast
+  onToast,
+  drawing = []
 }: {
   url: string
   canGoForward: boolean
@@ -27,6 +28,8 @@ export function useMobileBrowserPageMenu({
   goForward: () => void
   proceedUnsafe: (() => void) | null
   onToast: (message: string, durationMs?: number) => void
+  /** How the tab is drawn, where the phone can also draw it. */
+  drawing?: ActionSheetAction[]
 }): ActionSheetAction[][] {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
@@ -95,5 +98,5 @@ export function useMobileBrowserPageMenu({
         }
       ]
     : []
-  return [page, link, unsafe].filter((group) => group.length > 0)
+  return [page, drawing, link, unsafe].filter((group) => group.length > 0)
 }

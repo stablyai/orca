@@ -20,6 +20,10 @@ import { useShownAfter } from '../../components/motion/use-shown-after'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
+import {
+  mobileBrowserDrawingMenu,
+  type MobileBrowserStreamedDrawing
+} from '../mobile-browser-drawing-menu'
 import { MobileBrowserPagePrompt } from './MobileBrowserPagePrompt'
 import type { MobileBrowserPagePromptState } from '../page-interaction/use-mobile-browser-page-prompts'
 import { MobileBrowserPageKeys } from './MobileBrowserPageKeys'
@@ -64,6 +68,8 @@ type MobileBrowserPaneViewProps = {
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
   navigateToAddress: (address: string) => void
+  /** Offered when this phone can draw the page itself instead of streaming it. */
+  drawing?: MobileBrowserStreamedDrawing
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
   reconnectStream: () => void
   reloadPage: () => void
@@ -116,6 +122,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     keyboardLift,
     layoutRef,
     navigateToAddress,
+    drawing,
     proceedCertificate,
     reconnectStream,
     reloadPage,
@@ -167,7 +174,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     selectBrowserViewMode,
     goForward,
     proceedUnsafe: loadFailure?.proceedUnsafe ?? null,
-    onToast
+    onToast,
+    drawing: drawing ? mobileBrowserDrawingMenu(t, 'stream', drawing) : undefined
   })
   return (
     <View style={styles.root}>

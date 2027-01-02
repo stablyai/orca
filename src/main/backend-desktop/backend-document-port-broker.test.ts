@@ -722,6 +722,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
   'mobileWeb.bundle.packStream',
   'nativeChat.subscribe',
   'network.browserTunnel',
+  'network.mobileBrowserTunnel',
   'network.portForward',
   'notifications.subscribe',
   'orcaAccount.subscribe',

@@ -27,6 +27,10 @@ import {
   peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
 import { normalizeBrowserUrl } from './pane-view/browser-url'
+import {
+  useBrowserResumeHandoff,
+  type BrowserResumeHandoff
+} from './pane-view/use-browser-resume-handoff'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -37,6 +41,7 @@ import {
   browserStop
 } from './page-interaction/mobile-browser-command-operations'
 import { useMobileBrowserAddress } from './pane-view/use-mobile-browser-address'
+import type { MobileBrowserStreamedDrawing } from './mobile-browser-drawing-menu'
 import { MobileBrowserPaneView } from './pane-view/MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './page-interaction/use-mobile-browser-interactions'
 import type { BrowserPageCommandSend } from './page-interaction/use-mobile-browser-request'
@@ -67,6 +72,11 @@ type MobileBrowserPaneProps = {
   onToast: (message: string, durationMs?: number) => void
   bare?: boolean
   pageOverlay?: ReactNode
+  // Offered when this phone can draw the page itself instead of streaming it.
+  drawing?: MobileBrowserStreamedDrawing
+  // The page the user left the phone-drawn tab on; the host page goes there before it streams.
+  resumeHandoff?: BrowserResumeHandoff
+  onResumed?: (handoff: BrowserResumeHandoff) => void
 }
 
 const DEFAULT_ZOOM: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }
@@ -84,7 +94,10 @@ export function MobileBrowserPane({
   bottomInset,
   onToast,
   bare,
-  pageOverlay
+  pageOverlay,
+  drawing,
+  resumeHandoff,
+  onResumed
 }: MobileBrowserPaneProps) {
   const windowDimensions = useWindowDimensions()
   const isTabletWindow = getResponsiveLayoutMetrics(
@@ -220,9 +233,9 @@ export function MobileBrowserPane({
   })
 
   const { showPage: showPageAddress } = address
-  // Navigations resolve true only once the host confirms them; its reply can be empty even then.
-  const navigateTo = useCallback(
-    async (url: string): Promise<boolean> => {
+  // Navigations resolve confirmed only once the host confirms them; its reply can be empty even then.
+  const navigateHost = useCallback(
+    async (url: string) => {
       cancelGestureRef.current()
       let confirmed = false
       const settled = await sendBrowserRequest(
@@ -235,6 +248,13 @@ export function MobileBrowserPane({
         },
         { showBusy: true, timeoutMs: 30_000 }
       )
+      return { confirmed, settled }
+    },
+    [sendBrowserRequest]
+  )
+  const navigateTo = useCallback(
+    async (url: string): Promise<boolean> => {
+      const { confirmed, settled } = await navigateHost(url)
       if (confirmed) {
         showPageAddress(settled?.url)
       }
@@ -244,8 +264,22 @@ export function MobileBrowserPane({
       }
       return confirmed
     },
-    [resetBrowserZoomState, sendBrowserRequest, showPageAddress]
+    [navigateHost, resetBrowserZoomState, showPageAddress]
   )
+  // The handoff leaves the address and zoom to the tab's new URL, which spares a draft typed while it waited.
+  const navigateHandoff = useCallback(
+    async (url: string) => (await navigateHost(url)).confirmed,
+    [navigateHost]
+  )
+
+  useBrowserResumeHandoff({
+    client,
+    pageId: tab.browserPageId,
+    tabUrl: tab.url,
+    handoff: resumeHandoff,
+    navigateTo: navigateHandoff,
+    onResumed
+  })
 
   const navigateToAddress = useCallback(
     async (typed: string): Promise<boolean> => {
@@ -254,9 +288,13 @@ export function MobileBrowserPane({
         setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
         return false
       }
+      // The user's own address replaces the page the drawn tab handed over.
+      if (resumeHandoff) {
+        onResumed?.(resumeHandoff)
+      }
       return navigateTo(url)
     },
-    [navigateTo]
+    [navigateTo, onResumed, resumeHandoff]
   )
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
@@ -395,6 +433,7 @@ export function MobileBrowserPane({
       goForward={goForward}
       keyboardLift={keyboardLift}
       layoutRef={layoutRef}
+      drawing={drawing}
       proceedCertificate={proceedCertificate}
       reconnectStream={reconnectStream}
       reloadPage={reloadPage}
