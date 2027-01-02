@@ -13,6 +13,7 @@ import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { useMacGitNames } from '../../../git/mac-git-names.test-fixture'
 import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
+import { getUpstreamStatus } from '../../../git/source-control/upstream/upstream'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
@@ -670,6 +671,7 @@ describe('push target owner with real Git', () => {
     const worktreePath = join(f.root, 'review')
     const target = { remoteName: 'pr-alice-app', branchName: 'fix', remoteUrl }
     await checkoutForReview(f, worktreePath, 'fix', target)
+    expect(await getUpstreamStatus(worktreePath)).toMatchObject({ hasUpstream: false })
     const push = async () => {
       await git(worktreePath, 'commit', '--quiet', '--allow-empty', '-m', 'agent work')
       await git(worktreePath, 'push', '--quiet').catch(() => {})

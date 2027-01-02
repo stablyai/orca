@@ -115,9 +115,7 @@ export async function addLocalWorktreeCheckout(
           args.pushTarget
         )
       : args.pushTarget
-  if (args.pushTarget?.remoteUrl) {
-    await trackForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
-  }
+  await trackForkByUrl(worktreePath, branchName, args.pushTarget, gitOptions)
   const { created, worktrees, listingComplete } = await timing.time('list_created_worktree', () =>
     resolveCreatedWorktree(repo.path, worktreePath, branchName, gitOptions)
   )
@@ -131,11 +129,14 @@ export async function addLocalWorktreeCheckout(
 async function trackForkByUrl(
   worktreePath: string,
   branchName: string,
-  pushTarget: GitPushTarget,
+  pushTarget: GitPushTarget | undefined,
   gitOptions: LocalGitExecOptions
 ): Promise<void> {
+  if (!pushTarget?.remoteUrl) {
+    return
+  }
   try {
-    const target = await validateGitPushTarget(worktreePath, pushTarget, gitOptions)
+    await validateGitPushTarget(worktreePath, pushTarget, gitOptions)
     const config = await readGitConfigSnapshot((gitArgs) =>
       gitExecFileAsync(gitArgs, { cwd: worktreePath, ...gitOptions })
     )
@@ -145,8 +146,8 @@ async function trackForkByUrl(
     }
     // `remote` goes first: with only `merge`, Git would still push to origin.
     for (const [key, value] of [
-      ['remote', target.remoteUrl ?? ''],
-      ['merge', `refs/heads/${target.branchName}`]
+      ['remote', pushTarget.remoteUrl],
+      ['merge', `refs/heads/${pushTarget.branchName}`]
     ]) {
       await gitConfigWrite(
         ['config', '--local', '--replace-all', `branch.${branchName}.${key}`, value],
