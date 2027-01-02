@@ -9,7 +9,7 @@ import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
 import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { formatMobileAgentTypeLabel } from '../../../agents/mobile-tui-agents'
 import {
   hostSupportsMobileChatFork,
   mobileChatForkCreateReplyMessage,
@@ -147,7 +147,9 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     const sourceFork = options?.sourceChatFork
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
       sourceFork ? value : undefined
-    const agentName = sourceFork ? formatAgentTypeLabel(sourceFork.agent) : ''
+    const agentName = sourceFork
+      ? formatMobileAgentTypeLabel(sourceFork.agent, client?.getHostScope?.())
+      : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)
     const { reportFork, reportCreateFailure } = createMobileSessionTerminalCreateFeedback({
       sourceFork,

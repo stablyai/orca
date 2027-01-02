@@ -12,7 +12,7 @@ import { MobileNoMatchState, MobileStateView } from '../components/feedback/Mobi
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { BottomSearchBar, type BottomSearchBarProps } from '../components/nav-bar/BottomSearchBar'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
+import { useMobileTuiAgentLabels } from '../agents/use-mobile-tui-agent-label'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
 import { automationScheduleText } from './automation-schedule-label'
@@ -40,6 +40,7 @@ export function AutomationList(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const picked = useContext(PickedRowContext)
+  const agentLabel = useMobileTuiAgentLabels()
   const { rows, projectName } = props
   const { query, setQuery } = props.search
   const index = useMemo(
@@ -47,10 +48,10 @@ export function AutomationList(props: {
       buildAutomationSearchIndex(rows, (row) => ({
         name: row.automation.name,
         subtitle: automationRowSubtitle(row, projectName(row.automation), t, intlLocale).subtitle,
-        agent: mobileTuiAgentLabel(row.automation.agentId),
+        agent: agentLabel(row.automation.agentId),
         prompt: row.automation.prompt
       })),
-    [rows, projectName, t, intlLocale]
+    [rows, projectName, t, intlLocale, agentLabel]
   )
   const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {

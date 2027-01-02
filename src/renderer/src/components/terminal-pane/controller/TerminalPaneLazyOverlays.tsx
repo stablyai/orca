@@ -335,6 +335,7 @@ export function TerminalPaneLazyOverlays({
             open
             request={agentSessionContinuation}
             onOpenChange={(open) => !open && setAgentSessionContinuation(null)}
+            onCancelAutoFocus={returnFocusToPane}
           />
         </Suspense>
       )}

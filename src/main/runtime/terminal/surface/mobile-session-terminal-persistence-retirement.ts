@@ -136,7 +136,8 @@ export function retireTerminalSurfaceFromPersistence(
   const retainedGroupIds = new Set(repairedGroups?.map((group) => group.id) ?? [])
   const repairedGroupLayout = pruneTabGroupLayoutAfterRetirement(
     session.tabGroupLayouts?.[surface.worktreeId],
-    retainedGroupIds
+    retainedGroupIds,
+    equalize
   )
   const tabGroupLayouts = session.tabGroupLayouts ? { ...session.tabGroupLayouts } : undefined
   if (tabGroupLayouts) {

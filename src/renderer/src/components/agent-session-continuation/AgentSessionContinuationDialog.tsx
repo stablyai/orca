@@ -55,6 +55,8 @@ type AgentSessionContinuationDialogProps = {
   onOpenChange: (open: boolean) => void
   /** Fires after the new session launched, so a host can step aside for the new tab. */
   onStarted?: () => void
+  /** Returns the keyboard after a cancel; a started session takes it itself. */
+  onCancelAutoFocus?: () => void
 }
 
 const EMPTY_DISABLED_AGENTS: TuiAgent[] = []
@@ -63,12 +65,14 @@ export function AgentSessionContinuationDialog({
   open,
   request,
   onOpenChange,
-  onStarted
+  onStarted,
+  onCancelAutoFocus
 }: AgentSessionContinuationDialogProps): React.JSX.Element {
   const t = useTranslate()
   const workspace = request ? worktreeLaunchWorkspace(request.worktreeId) : null
   const abortRef = useRef<AbortController | null>(null)
   const agentFieldRef = useRef<HTMLDivElement>(null)
+  const cancelledRef = useRef(false)
   const contextLabelId = useId()
   const settings = useAppStoreKey('settings')
   const [pick, setPick] = useState<{
@@ -289,13 +293,24 @@ export function AgentSessionContinuationDialog({
         : null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        cancelledRef.current = !nextOpen
+        onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent
         size="form"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const field = agentFieldRef.current
           ;(field?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? field)?.focus()
+        }}
+        onCloseAutoFocus={() => {
+          if (cancelledRef.current) {
+            onCancelAutoFocus?.()
+          }
         }}
       >
         <DialogHeader>
