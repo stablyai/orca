@@ -19,6 +19,7 @@ import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { canReopenThread } from './close-archived-pane'
 import { useThreadCommands } from './use-thread-commands'
+import { useActiveThreadDoneShortcut } from './use-thread-done-shortcut'
 import { combineListedThreads, workerAttention } from './worker-attention'
 import { createDonePartition } from './done-partition'
 import { isThreadRunning } from './thread-archive-rule'
@@ -118,6 +119,7 @@ function useUnifiedThreadSources() {
 
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
 export default function UnifiedThreadsHost(): null {
+  useActiveThreadDoneShortcut()
   const profile = useAppStoreKey('activeOrcaProfileId')
   const { engine, relayedCopies, directHosts, threadListOnly, listsEarlier } =
     useUnifiedThreadSources()

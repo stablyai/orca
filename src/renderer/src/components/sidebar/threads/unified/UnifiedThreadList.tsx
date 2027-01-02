@@ -249,16 +249,17 @@ function Threads({
       ),
     [rows]
   )
-  useThreadListShortcuts({
-    scroller,
-    threads: steppable,
-    selectedKey: frontKey,
-    open: actions.open
-  })
   const rowActions = useThreadFocus(
     rows,
     useAdvanceAfterSnooze(actions, steppable, marksCurrent ? frontKey : undefined)
   )
+  useThreadListShortcuts({
+    scroller,
+    threads: steppable,
+    selectedKey: frontKey,
+    open: actions.open,
+    archive: rowActions.archive
+  })
   // Lanes need each review's state even when the rows do not show it.
   const byReview = view.threadGroupBy === 'pr-status'
   useVisibleThreadReviews(
