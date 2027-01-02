@@ -190,7 +190,10 @@ function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
           ? 'border-worktree-sidebar-foreground/40 bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground ring-1 ring-inset ring-worktree-sidebar-ring/60'
           : isWindowMarker
             ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-            : !isActiveSurface && 'worktree-sidebar-card-hover',
+            : !isActiveSurface && [
+                'worktree-sidebar-card-hover',
+                !isSleeping && 'worktree-sidebar-resting-card'
+              ],
         isActiveSurface && isMultiSelected && 'ring-1 ring-worktree-sidebar-ring/35',
         revealHighlight && [
           'scroll-to-current-workspace-reveal-highlight',

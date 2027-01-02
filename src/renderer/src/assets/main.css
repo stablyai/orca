@@ -175,6 +175,8 @@
   --color-worktree-sidebar-accent: var(--worktree-sidebar-accent);
   --color-worktree-sidebar-accent-foreground: var(--worktree-sidebar-accent-foreground);
   --color-worktree-sidebar-border: var(--worktree-sidebar-border);
+  --color-worktree-sidebar-resting: var(--worktree-sidebar-resting);
+  --color-worktree-sidebar-resting-border: var(--worktree-sidebar-resting-border);
   /* Section dividers must read at a glance as a 1px line, so they mix foreground into
      --worktree-sidebar-border; derived so light, dark, tinted and plugin themes follow. */
   --color-worktree-sidebar-divider: color-mix(
@@ -469,6 +471,8 @@
   --worktree-sidebar-accent: #eaeaea;
   --worktree-sidebar-accent-foreground: #171717;
   --worktree-sidebar-border: #e5e5e5;
+  --worktree-sidebar-resting: transparent;
+  --worktree-sidebar-resting-border: transparent;
   --worktree-sidebar-section-divider: #d4d4d8;
   --worktree-sidebar-ring: #a1a1a1;
   /* Popped-out sidebar marker rows: foreground mix percentages keeping name >= 4.5:1 and secondary >= 3:1. */
@@ -666,6 +670,8 @@
   /* Match --border / --sidebar-border (7%) so the left sidebar's divider lines
      aren't brighter than the rest of the UI in dark mode (#5906). */
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
+  --worktree-sidebar-resting: transparent;
+  --worktree-sidebar-resting-border: transparent;
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
   --window-marker-name-mix: 53.5%;
@@ -3533,6 +3539,18 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   overflow-y: auto;
   overflow-x: hidden;
   transition: width 200ms ease;
+}
+
+.worktree-sidebar-resting-card:where(
+  :not(
+    :hover,
+    [data-worktree-card-active],
+    [data-worktree-card-selected],
+    [data-worktree-active-family] *
+  )
+) {
+  background-color: var(--worktree-sidebar-resting, transparent);
+  border-color: var(--worktree-sidebar-resting-border, transparent);
 }
 
 /* Why: washes of the foreground stay visible in every theme; a theme's accent can match the sidebar color. */

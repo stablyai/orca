@@ -249,6 +249,7 @@ export function renderWorktreeVirtualRow(
       data-worktree-virtual-row-start={vItem.start}
       data-index={vItem.index}
       ref={ctx.measureVirtualRowElement}
+      data-worktree-active-family={activeFamily || undefined}
       data-workspace-status-drop-target={itemWorkspaceStatus ? '' : undefined}
       data-workspace-status={itemWorkspaceStatus ?? undefined}
       className={cn(

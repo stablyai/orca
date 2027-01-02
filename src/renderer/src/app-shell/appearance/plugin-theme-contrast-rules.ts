@@ -63,6 +63,13 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   textPair('--sidebar-accent', '--sidebar-accent-foreground'),
   textPair('--worktree-sidebar', '--worktree-sidebar-foreground'),
   textPair('--worktree-sidebar-accent', '--worktree-sidebar-accent-foreground'),
+  // Workspace titles use the app foreground even on an independently themed sidebar.
+  ...['--foreground', '--worktree-sidebar-foreground', '--muted-foreground'].map((text) => ({
+    ...textPair('--worktree-sidebar-resting', text),
+    drop: ['--worktree-sidebar-resting'],
+    noWorseThanOver: text === '--muted-foreground',
+    over: '--worktree-sidebar'
+  })),
   {
     ...textPair('--worktree-sidebar-active', '--worktree-sidebar-foreground'),
     drop: ['--worktree-sidebar-active'],
@@ -161,6 +168,7 @@ export const BORDERS = [
   '--sidebar-border',
   '--worktree-sidebar-border',
   '--worktree-sidebar-section-divider',
+  '--worktree-sidebar-resting-border',
   '--worktree-sidebar-active-border',
   '--split-divider',
   '--split-divider-hover'
