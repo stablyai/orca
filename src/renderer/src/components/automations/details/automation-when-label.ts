@@ -5,7 +5,7 @@ import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { waitRunsAt } from '#shared/automation-once'
 import type { Automation } from '#shared/automations/automation-definition'
 import { formatAutomationNextRun } from '../automation-page-parts'
-import { formatUiAutomationSchedule } from './automation-schedule-label'
+import { formatUiAutomationSchedule, withOtherTimeZone } from './automation-schedule-label'
 import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 
 type AutomationNextRunDisplay = {
@@ -28,7 +28,10 @@ export function automationCadenceLabel(
   }
   return automation.bot
     ? botAutomationWhen(automation)
-    : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
+    : withOtherTimeZone(
+        formatUiAutomationSchedule(automation.rrule, t, intlLocale),
+        automation.timezoneExplicit ? automation.timezone : undefined
+      )
 }
 
 /** Why an automation that is on won't run: its bot is paused. */
