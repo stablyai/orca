@@ -25,8 +25,8 @@ describe('LocalLogTailDecoder', () => {
     const text = '雪🐋\rfirst\n\nα second\r\nlast 🦀\nunfinished'
     const bytes = Buffer.from(text)
     for (let cut = 0; cut <= bytes.length; cut += 1) {
-      const decoder = new LocalLogTailDecoder('header 雪\nold unfinished', IDENTITY)
-      const offset = decoder.nextByteOffset
+      const offset = Buffer.byteLength('header 雪\n')
+      const decoder = new LocalLogTailDecoder('header 雪\nold unfinished', offset, IDENTITY)
       const first = decoder.apply(chunk(bytes.subarray(0, cut), offset + cut, { hasMore: true }))
       const second = decoder.apply(chunk(bytes.subarray(cut), offset + bytes.length))
       const completed = decoder.apply(chunk(Buffer.from('\n'), offset + bytes.length + 1))

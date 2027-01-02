@@ -10,6 +10,7 @@ export type RuntimeReadableFileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  completeLinesBytes?: number
   /** Editor baseline of `content`, when the read already hashed it. */
   diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */

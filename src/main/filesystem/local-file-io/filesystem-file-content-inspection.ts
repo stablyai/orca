@@ -90,7 +90,8 @@ export async function readLocalLogSnapshot(filePath: string): Promise<LocalFileC
     return {
       content: buffer.toString('utf8'),
       isBinary: false,
-      fileIdentity: localLogFileIdentity(stats)
+      fileIdentity: localLogFileIdentity(stats),
+      completeLinesBytes: buffer.lastIndexOf('\n') + 1
     }
   } finally {
     await handle.close()

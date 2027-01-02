@@ -30,6 +30,7 @@ function isLocalLiveLog(
   content: FileContent | undefined
 ): content is FileContent & {
   fileIdentity: string
+  completeLinesBytes: number
 } {
   return (
     file.mode === 'edit' &&
@@ -41,7 +42,8 @@ function isLocalLiveLog(
     content.isBinary === false &&
     !content.loadError &&
     typeof content.fileIdentity === 'string' &&
-    content.fileIdentity.length > 0
+    content.fileIdentity.length > 0 &&
+    content.completeLinesBytes !== undefined
   )
 }
 
@@ -214,7 +216,11 @@ export function useLocalLogTail({
         continue
       }
 
-      const decoder = new LocalLogTailDecoder(content.content, content.fileIdentity)
+      const decoder = new LocalLogTailDecoder(
+        content.content,
+        content.completeLinesBytes,
+        content.fileIdentity
+      )
       const subscriptionId = `local-log-tail-${++nextSubscriptionId}`
       const session: TailSession = {
         fileId: file.id,
