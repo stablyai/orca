@@ -102,7 +102,9 @@ export function chatWorkerTurnStopReporter(
     event: AgentSessionTurnCompletionEvent,
     readStatus: (
       sessionId: string
-    ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
+    ) =>
+      | Pick<AgentSessionStatusSummary, 'status' | 'commandOnly' | 'lastAssistantMessage'>
+      | undefined
   ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
@@ -179,11 +181,13 @@ export function chatWorkerTurnStopReporter(
           }
           const current = deps.getDb()
           const status = readStatus(stop.sessionId)
+          // A command is no turn: the finish before it is still news once it ends.
+          const inCommand = stop.reason === 'finished' && status?.commandOnly === true
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
             latestEdges.get(stop.sessionId) !== edge ||
             !current ||
-            status?.status === 'working' ||
+            (status?.status === 'working' && !inCommand) ||
             // A turn its own background tasks hold open is a wait, which those waits record.
             (stop.reason === 'finished' && deps.chatWaitsOnBackground?.(stop.sessionId) === true)
           ) {
@@ -194,9 +198,11 @@ export function chatWorkerTurnStopReporter(
           )
           if (
             stop.reason === 'finished' &&
-            open.some(
-              (d) => current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
-            )
+            (inCommand ||
+              open.some(
+                (d) =>
+                  current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
+              ))
           ) {
             schedule(deliver, AGENT_DONE_QUIET_MS)
             return

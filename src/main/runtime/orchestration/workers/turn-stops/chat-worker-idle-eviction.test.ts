@@ -258,10 +258,9 @@ async function startWorker(options?: {
 
   const flushStopTimers = () => {
     clock.now += AGENT_DONE_QUIET_MS + 1
-    for (const run of stopTimers) {
-      stopTimers.delete(run)
-      run()
-    }
+    const due = [...stopTimers]
+    stopTimers.clear()
+    due.forEach((run) => run())
   }
 
   const finishTurn = async (outcome: 'success' | 'failure', usageLimited = false) => {
@@ -779,14 +778,16 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   await assertRefusedAtLaunch(asleep, `run:${asleep.run.id}`)
 })
 
-async function startRestingCompactedWorker(starter: 'orca' | 'person') {
+async function startCompactedWorker(starter: 'orca' | 'person', restFirst = true) {
   const worker = await startWorker({ agent: 'claude', wireMail: true })
   await worker.finishTurn('success')
   await eventually(() =>
     expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
   )
-  worker.flushStopTimers()
-  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  if (restFirst) {
+    worker.flushStopTimers()
+    expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  }
   const compact = await worker.current.host.conversationCommand(QUEUED_RIG_CALLER, {
     envelope: worker.current.envelope(
       agentSessionConversationCommandFields('compact'),
@@ -803,14 +804,19 @@ async function startRestingCompactedWorker(starter: 'orca' | 'person') {
       commandOnly: true
     })
   )
-  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
+  worker.flushStopTimers()
+  expect(worker.presence()?.presence).toBe(restFirst ? 'resting' : undefined)
   return worker
 }
 
-it.each(['orca', 'person'] as const)(
-  'leaves a resting worker resting through a compaction started by %s and idle-stops it afterward',
-  async (starter) => {
-    const worker = await startRestingCompactedWorker(starter)
+it.each([
+  ['orca', true],
+  ['person', true],
+  ['person', false]
+] as const)(
+  'rests a worker compacted by %s (rest recorded first: %s) and idle-stops it afterward',
+  async (starter, restFirst) => {
+    const worker = await startCompactedWorker(starter, restFirst)
     worker.current.finishCompact()
     await eventually(() =>
       expect(worker.current.host.readStatusSummary(SESSION)?.status).toBe('idle')
@@ -823,7 +829,7 @@ it.each(['orca', 'person'] as const)(
 )
 
 it('still records a real turn directly after a command with no idle gap, and records its end as resting', async () => {
-  const worker = await startRestingCompactedWorker('orca')
+  const worker = await startCompactedWorker('orca')
   // A real turn opens while the command is still working, moving straight from commandOnly to real work.
   const edgesBeforeRealTurn = worker.observedStatuses.length
   worker.timeline.apply([{ type: 'turn.open', turn: 'after-compact', at: worker.clock.now }])
