@@ -146,6 +146,7 @@ export type AutomaticAccountSwitchSkipReason =
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
+  missingModel?: boolean
   coolingDown?: boolean
   notSignedIn?: boolean
   couldNotCheck?: boolean
@@ -153,15 +154,17 @@ export const pickAutomaticSwitchSkipReason = (flags: {
 }): AutomaticAccountSwitchSkipReason =>
   flags.historyBlocked
     ? 'history-cannot-move'
-    : flags.coolingDown
-      ? 'all-cooling-down'
-      : flags.couldNotCheck
-        ? 'could-not-check'
-        : flags.paused
-          ? 'all-paused'
-          : flags.notSignedIn
-            ? 'not-signed-in'
-            : 'no-other-account'
+    : flags.missingModel
+      ? 'no-other-account'
+      : flags.coolingDown
+        ? 'all-cooling-down'
+        : flags.couldNotCheck
+          ? 'could-not-check'
+          : flags.paused
+            ? 'all-paused'
+            : flags.notSignedIn
+              ? 'not-signed-in'
+              : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
   accounts: readonly SwitchDestinationAccount[],

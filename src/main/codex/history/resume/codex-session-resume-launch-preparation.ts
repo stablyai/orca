@@ -386,6 +386,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           const resolved = await resolveEligibleSelectedCodexTarget({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,
+            providerSession: args.providerSession,
             systemHomePath,
             canAdvance: !args.accountRestart || Boolean(posixRestart),
             getSettings: deps.getSettings,

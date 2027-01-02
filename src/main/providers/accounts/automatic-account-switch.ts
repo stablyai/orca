@@ -29,6 +29,7 @@ import { recordManagedSourceCooldowns } from './automatic-switch-source-recordin
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
 import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
+import type { CodexModelCache } from './codex-model-catalog'
 import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -217,6 +218,8 @@ export async function switchAccountAfterLimit(
     }
   }
   try {
+    const codexModelCache: CodexModelCache | undefined =
+      provider === 'codex' ? new Map() : undefined
     const covered =
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
@@ -249,6 +252,7 @@ export async function switchAccountAfterLimit(
           affectedChats: affected.map(recoverySubject),
           skipHistoryCheck: true,
           recordsRenewed: true,
+          codexModelCache,
           now,
           assertCurrent
         })

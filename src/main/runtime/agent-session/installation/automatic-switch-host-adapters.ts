@@ -46,6 +46,7 @@ import {
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
+import { codexSelectedAccountLacksModel } from '../../../providers/accounts/codex-model-catalog'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -84,6 +85,17 @@ export type HostAutomaticSwitchAdapterDeps = {
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
   terminalRuntime: AutomaticTerminalRuntime & CodexAutomaticTerminalRuntime
 }
+
+const withCodexResumeModel = <T extends { model?: string; sessionId?: string }>(input: T): T => ({
+  ...input,
+  model:
+    input.model ??
+    (input.sessionId
+      ? agentHookServer
+          .getProviderSessionSourceRowsForSessionId(input.sessionId)
+          .find((r) => r.agentType === 'codex' && r.model)?.model
+      : undefined)
+})
 
 export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
@@ -144,8 +156,17 @@ export function createHostAutomaticSwitchAdapters(
       ...(terminal ? { terminal } : {}),
       ...(provider === 'codex'
         ? {
+            modelHold: (account, model, source, now, cache) =>
+              codexSelectedAccountLacksModel(
+                deps.settings(),
+                account === undefined ? terminal.hostAccount() : account,
+                model,
+                source,
+                now,
+                cache
+              ),
             advanceBlockedSelectionForResume: (input) =>
-              runAdvanceBlockedCodexSelectionForResume(input, {
+              runAdvanceBlockedCodexSelectionForResume(withCodexResumeModel(input), {
                 getInFlight: () => inFlightSwitch,
                 setInFlight: (flight) => {
                   inFlightSwitch = flight

@@ -31,6 +31,7 @@ import {
 } from '#shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
+import type { CodexModelCache } from './codex-model-catalog'
 
 export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
   claude: {
@@ -302,6 +303,14 @@ export type AutomaticSwitchAdapter = {
     now: number,
     local?: LocalCooldown
   ): number | null | undefined
+  /** True when an automatically picked host account has a fresh list that lacks `model`. */
+  modelHold?(
+    account: string | null | undefined,
+    model: string | undefined,
+    source: { home?: string; accountId?: string | null },
+    now: number,
+    cache?: CodexModelCache
+  ): Promise<boolean>
   standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number
@@ -340,6 +349,8 @@ export type AutomaticSwitchAdapter = {
     transcriptPath: string
     activeHome: string
     sourceHome: string
+    sessionId?: string
+    model?: string
   }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest

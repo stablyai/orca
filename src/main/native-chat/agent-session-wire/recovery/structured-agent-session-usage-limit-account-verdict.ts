@@ -351,7 +351,7 @@ export function accountHoldReadiness({
   movedFree: boolean
 }) {
   if (hold.awaitingRoom || hold.unknownReset) {
-    if (hold.unknownReset) {
+    if (hold.unknownReset && !hold.missingModel) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
     return 'reading_unknown_reset'
