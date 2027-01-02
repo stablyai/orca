@@ -6,6 +6,7 @@ import type { BotRunCompletion } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
+import { awakeNow } from '../power/awake-clock'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'
 
 export type WatchBotRunDelivery = {
@@ -48,8 +49,11 @@ export async function watchAndDeliverBotRun({
       turns.dispose()
       signal.throwIfAborted()
     }
-    const outcome = runsIn === 'chat' ? await turns.next(send, true) : await turns.next(send)
-    const { claudeChatTurn, ...ended } = outcome
+    const ranFor = Date.now() - (run.dispatchedAt ?? run.createdAt)
+    const { claudeChatTurn, ...ended } = await turns.next(send, {
+      unprovenUntil: awakeNow() + 6 * 60 * 60 * 1000 - ranFor,
+      includeClaudeUsage: runsIn === 'chat'
+    })
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -72,7 +76,8 @@ export async function watchAndDeliverBotRun({
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
-      ended
+      ended,
+      signal
     })
     if (ended.followedLimit) {
       const answered = 'outcome' in ended && ended.outcome === 'success'

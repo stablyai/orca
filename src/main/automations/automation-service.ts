@@ -53,12 +53,11 @@ export class AutomationService {
   private readonly tickMs: number
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly duePasses = createCoalescingKeyedRunner<void>()
-  private stopped = false
   private runsAwaitingWindow: {
     reconciled: readonly AutomationRun[]
     manual: (() => void)[]
   } | null = null
-  private dispatchGeneration = 0
+  private dispatchLifetime = new AbortController()
   private readonly allowRemoteHostScheduling: boolean
   /** Settled by the first admitted pass: held rows rerun within Grace, stranded owners hear of it. */
   private restartCatchUp: RestartCatchUp | null = null
@@ -104,7 +103,9 @@ export class AutomationService {
     if (this.timer) {
       return
     }
-    this.stopped = false
+    if (this.dispatchLifetime.signal.aborted) {
+      this.dispatchLifetime = new AbortController()
+    }
     this.timer = setInterval(() => {
       if (this.runsAwaitingWindow) {
         this.onWindowGraphReady()
@@ -135,7 +136,7 @@ export class AutomationService {
 
   /** Drain the held startup pass once, even when several windows publish together. */
   onWindowGraphReady(): void {
-    if (this.runsAwaitingWindow && !this.stopped && this.availableLauncher()) {
+    if (this.runsAwaitingWindow && this.availableLauncher()) {
       const { reconciled, manual } = this.runsAwaitingWindow
       this.runsAwaitingWindow = null
       this.reconcileStartupRuns(reconciled)
@@ -146,9 +147,8 @@ export class AutomationService {
   }
 
   stop(): void {
-    this.stopped = true
+    this.dispatchLifetime.abort()
     this.runsAwaitingWindow = null
-    this.dispatchGeneration += 1
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
     this.timer = null
@@ -167,7 +167,7 @@ export class AutomationService {
     startedBy?: AutomationRunStarter,
     rerunRunId?: string
   ): Promise<AutomationRun> {
-    const generation = this.dispatchGeneration
+    const signal = this.dispatchLifetime.signal
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
       throw new Error('Automation not found.')
@@ -179,13 +179,8 @@ export class AutomationService {
       ...manualRunOccurrence(this.store, automation, startedBy, rerunRunId)
     )
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
-    const launch = () => this.launchInLane(automation, run, target, generation)
-    if (
-      this.runsAwaitingWindow &&
-      generation === this.dispatchGeneration &&
-      target.ok &&
-      'repo' in target
-    ) {
+    const launch = () => this.launchInLane(automation, run, target, signal)
+    if (this.runsAwaitingWindow && !signal.aborted && target.ok && 'repo' in target) {
       this.runsAwaitingWindow.manual.push(launch)
     } else {
       launch()
@@ -198,27 +193,26 @@ export class AutomationService {
     automation: Automation,
     run: AutomationRun,
     target: AutomationRunTargetResult,
-    generation: number,
+    signal: AbortSignal,
     afterCreate?: () => Promise<unknown>
   ): void {
     void (async () => {
       // A blocked lane must not defer the schedule advance.
       await afterCreate?.()
-      await this.requestDispatch(automation, run, target, generation)
+      await this.requestDispatch(automation, run, target, signal)
     })()
-      .catch((error: unknown) => this.recordFailedLaunch(run, generation, error))
+      .catch((error: unknown) => this.recordFailedLaunch(run, signal, error))
       .catch((writeError: unknown) =>
         console.error('[automations] could not record a failed launch', writeError)
       )
   }
 
-  /** Only an unlaunched run of this generation fails; a flush error after launch is not a launch failure. */
-  private recordFailedLaunch(run: AutomationRun, generation: number, error: unknown) {
+  /** Only an unlaunched run of this service lifetime fails; a flush error after launch is not a launch failure. */
+  private recordFailedLaunch(run: AutomationRun, signal: AbortSignal, error: unknown) {
     const current = this.store.listAutomationRuns(run.automationId).find((r) => r.id === run.id)
     if (
       (current?.status === 'pending' || current?.status === 'dispatching') &&
-      !this.stopped &&
-      generation === this.dispatchGeneration &&
+      !signal.aborted &&
       !(error instanceof AutomationDispatchCancelledError)
     ) {
       return this.markDispatchResult({
@@ -284,17 +278,17 @@ export class AutomationService {
     const now = Date.now()
     return this.duePasses('due', 'due', async () => {
       // A run started in a dark wake is cut off by the next sleep.
-      if (this.stopped || !this.wakeGate.admits(this.store)) {
+      if (this.dispatchLifetime.signal.aborted || !this.wakeGate.admits(this.store)) {
         return
       }
-      const generation = this.dispatchGeneration
+      const signal = this.dispatchLifetime.signal
       if (this.availableLauncher()) {
         this.completionWatcher?.markTerminalSurfaceReady()
       }
       const pass = {
         ctx: this.triggerRunContext(this.wakeGate.takeDelayMs(now, this.tickMs)),
         now,
-        isActive: () => !this.stopped && generation === this.dispatchGeneration,
+        isActive: () => !signal.aborted,
         captureTarget: (listed: Automation) =>
           captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling),
         alert: (automation: Automation) => this.opts.onRunNotLaunched?.(automation)
@@ -307,9 +301,9 @@ export class AutomationService {
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 
-  /** Captures the dispatch generation, so a stop() while it waits cancels the launch. */
+  /** Captures the service lifetime, so a stop() while it waits cancels the launch. */
   private triggerRunContext(wakeGateDelayMs = 0): AutomationTriggerRunContext {
-    const generation = this.dispatchGeneration
+    const signal = this.dispatchLifetime.signal
     return {
       store: this.store,
       runs: this.runs,
@@ -323,10 +317,9 @@ export class AutomationService {
         return describeAdmissionRefusal(this.store, automation, trigger, { target, canDispatch })
       },
       resolveTarget: this.resolveTarget,
-      dispatch: (automation, run, target) =>
-        this.requestDispatch(automation, run, target, generation),
+      dispatch: (automation, run, target) => this.requestDispatch(automation, run, target, signal),
       launch: (automation, run, target, afterCreate) =>
-        this.launchInLane(automation, run, target, generation, afterCreate),
+        this.launchInLane(automation, run, target, signal, afterCreate),
       once: this.once
     }
   }
@@ -370,7 +363,7 @@ export class AutomationService {
     automation: Automation,
     run: AutomationRun,
     target: AutomationRunTargetResult,
-    generation: number
+    signal: AbortSignal
   ): Promise<AutomationRun> {
     return this.runInAutomationLane(automation.id, async () => {
       const { requestAutomationDispatch, runAutomationRequestPrecheck } =
@@ -379,7 +372,7 @@ export class AutomationService {
         {
           store: this.store,
           runs: this.runs,
-          isActive: () => !this.stopped && generation === this.dispatchGeneration,
+          observationSignal: signal,
           launcher: () => this.availableLauncher(),
           botDispatcher: this.opts.botDispatcher ?? null,
           chatDispatcher:

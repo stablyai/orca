@@ -77,7 +77,7 @@ function observationForResolvedRun(
       ])
     }
   }
-  if (turn.state === 'running') {
+  if (turn.state === 'running' || turn.state === 'unverifiable') {
     return null
   }
   const buffer = createAutomationOutputSnapshotBuffer()

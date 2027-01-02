@@ -202,7 +202,7 @@ export function createBotAutomationDispatcher(
     journal?: AgentSessionJournal
   ) => Promise<void>
 ): AutomationBotLauncher {
-  return async ({ automation, run, target, gate }) => {
+  return async ({ automation, run, target, gate, observationSignal }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const prompt =
@@ -271,6 +271,7 @@ export function createBotAutomationDispatcher(
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
           ownsConversation: route.kind === 'take' && runsIn === 'new',
+          signal: observationSignal,
           isOpen: gate.open
         })
       return launch

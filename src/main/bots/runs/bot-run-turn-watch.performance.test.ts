@@ -1,9 +1,84 @@
+import { rmSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
+import { CLAUDE_SESSION, openRunJournal } from './bot-run-background-work.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { awakeNow } from '../../power/awake-clock'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
-// #98893: A run waiting for its usage limit to reset keeps its watch for days, beside every other chat.
+// #101328: Later turns made each read of the unproven turn return the growing chat history.
+it.each([
+  [10, 30],
+  [30, 90]
+])('bounds rows read from an unproven turn across %i later turns', async (laterTurns, maxRows) => {
+  vi.useFakeTimers({ now: 0, toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] })
+  const sessionId = 'chat-x'
+  const journal = openRunJournal(sessionId, 'claude', Date.now)
+  type Host = Parameters<typeof watchBotTurnEnds>[0]
+  let emit: Parameters<Host['subscribe']>[0]['emit'] = () => {}
+  let rows = 0
+  const watch = watchBotTurnEnds({
+    subscribeTurnCompletions: () => () => {},
+    subscribe: async (subscription) => {
+      emit = subscription.emit
+      return () => {}
+    },
+    currentWork: async () => null,
+    journalReads: async () => ({
+      ...journal.reads,
+      operationWindow: async (...args) => {
+        const result = await journal.reads.operationWindow(...args)
+        rows += result.snapshot.items.length
+        return result
+      }
+    })
+  })
+  try {
+    const send = journal.admitPrompt('run', 'Check', 'run-prompt')
+    journal.writeItem(claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'run'), {
+      kind: 'turn',
+      turnId: 'run',
+      userItemId: agentJournalSubmissionKey(send.clientMessageId),
+      state: 'unverifiable'
+    })
+    const result = watch
+      .next(send, { unprovenUntil: awakeNow() + 6 * 60 * 60 * 1000 })
+      .catch(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    rows = 0
+    for (let i = 0; i < laterTurns; i++) {
+      const id = `later-${i}`
+      const later = journal.admitPrompt(id, 'Another question', `prompt-${id}`)
+      journal.writeItem(claudeTurnLifecycleIdentity(CLAUDE_SESSION, id), {
+        kind: 'turn',
+        turnId: id,
+        userItemId: agentJournalSubmissionKey(later.clientMessageId),
+        state: 'completed',
+        outcome: 'success'
+      })
+      emit({
+        type: 'batch',
+        sessionId,
+        batch: { cursor: journal.cursor(), items: [], removedItemIds: [], submissions: [] },
+        queuedMessages: []
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    expect(rows).toBe(maxRows)
+    watch.dispose()
+    await result
+  } finally {
+    watch.dispose()
+    journal.db.close()
+    rmSync(journal.dir, { recursive: true, force: true })
+    vi.useRealTimers()
+  }
+})
+
+// #98893 and #101328: A run waiting for its usage limit to reset keeps its watch for days, beside every other chat.
 it('keeps nothing for chats that finish elsewhere while a watch stays open', () => {
+  vi.useFakeTimers({ now: 0 })
   let emit: Parameters<StructuredAgentSessionHost['subscribeTurnCompletions']>[0]['emit'] = () => {}
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unsent watch only subscribes to completions
   const watch = watchBotTurnEnds({
@@ -21,5 +96,6 @@ it('keeps nothing for chats that finish elsewhere while a watch stays open', () 
   } finally {
     stored.mockRestore()
     watch.dispose()
+    vi.useRealTimers()
   }
 })
