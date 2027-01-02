@@ -81,29 +81,33 @@ const whatOf = (command: string): string =>
             ? 'fence-asked'
             : 'other'
 // Where this desktop stops itself, like a laptop that goes to sleep: before the first command under its new lock,
-// before the command that starts the server, or before it waits for that server's port.
+// before the command that starts the server, or right after that command has ended and before it waits for the port.
 const pauseAt = process.env.PROBE_PAUSE
 let holderAsked = false
-let startSent = false
 let resumed = false
+let firstAfter = false
+const pause = (what: string, head: string): void => {
+  say('paused-at', { point: pauseAt, what, head })
+  process.kill(process.pid, 'SIGSTOP')
+  resumed = true
+  say('resumed')
+}
 type Sent = { what: string; held: boolean; at: number }
 /** Called right before the command's text leaves this desktop. */
 const sending = (command: string): Sent => {
   const label = command.replace(/^printf %s __ORCA_SSH_CAPTURE_BEGIN_\S* \S*\n/u, '')
   const what = whatOf(command)
   const isHolder = command.includes('orca-install-lock-holder') && command.includes('HOLDER_READY')
-  const held =
+  const fenced = command.includes('.orca-fence-owner')
+  const stop =
     !resumed &&
-    ((pauseAt === 'lock' && holderAsked && !isHolder && command.includes('.orca-fence-owner')) ||
-      (pauseAt === 'launch' && holderAsked && what === 'start') ||
-      (pauseAt === 'wait' && startSent && command.includes('orcad_readiness_wait_end')))
+    ((pauseAt === 'lock' && holderAsked && !isHolder && fenced) ||
+      (pauseAt === 'launch' && holderAsked && what === 'start'))
+  const held = stop || (firstAfter && fenced)
+  firstAfter &&= !held
   holderAsked ||= isHolder
-  startSent ||= what === 'start'
-  if (held) {
-    say('paused-at', { point: pauseAt, what, head: plain(label).slice(0, 200) })
-    process.kill(process.pid, 'SIGSTOP')
-    resumed = true
-    say('resumed')
+  if (stop) {
+    pause(what, plain(label).slice(0, 200))
   }
   const at = Date.now() / 1000
   say('exec', { what, held, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
@@ -139,6 +143,10 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
           return push.call(this, chunk, ...more)
         }
         channel.on('close', () => {
+          if (pauseAt === 'wait' && sent?.what === 'start' && !resumed) {
+            firstAfter = true
+            pause('start ended', '')
+          }
           if (sent && (sent.what !== 'other' || resumed)) {
             say('exec-done', {
               what: sent.what,

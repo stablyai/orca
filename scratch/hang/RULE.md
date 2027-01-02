@@ -399,3 +399,10 @@ Points: `lock`, right after it has the lock; `launch`, when it is about to send 
 - `sleep_launch_*` and `sleep_wait_*`: INVALID on both chips, script fault. The command that starts the server is long and goes over stdin, so the script never saw it and never stopped there. It now looks at what is sent over stdin too, and at `launch` it stops after the channel is open and before the text is sent.
 - No limit and no demand changed. All six `sleep_*` rows run again, two cases each per chip, on the same servers.
 - The earlier unknown is known: this machine's ssh server has `ClientAliveInterval 120` and `ClientAliveCountMax 3`, so it drops a silent client after about 480 s. That fits the holder's end at 499 s in `fence_paused`; `sleep_wait_drop` shows it in the log.
+
+## After pilots 53307408715 and 53311163751 (not counted), written after seeing them
+
+- `fence_open`, `fence_aged`, `reused`, `owner_*`, `sleep_lock_drop`, `sleep_lock_holder`, `sleep_launch_holder`, `sleep_wait_drop`: PASS in every case, both chips.
+- `sleep_launch_drop`: reported FAIL in all four cases, by a judge stricter than this rule. The command went into a connection that the host had already closed; its channel ended without one byte of an answer, and the judge took that end for an answer. No server was started and no file changed. A start or stop on a closed connection now counts as done only if the host answered something; the count of servers and the files on the host decide as before.
+- `sleep_wait_holder`: FAIL in all four cases on "refused on the host". Nothing was started, stopped or changed. The pause came after the desktop had started its own 30 s limit for that command, so on going on it gave up by that limit, and the host's refusal was not seen. The desktop now stops one step earlier, when the start command has ended and before the wait command is made, so the command goes out with a fresh limit. The demand stays.
+- These two and `sleep_wait_drop`, whose pause moves too, run again, two cases each per chip.

@@ -1,57 +1,29 @@
 [
   {
     "arch": "x64",
-    "part": "pilot-p1",
-    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
+    "part": "pilot-r1",
+    "rows": "sleep_launch_drop+sleep_wait_drop+sleep_wait_holder",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "x64",
-    "part": "pilot-p2",
-    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
-    "rounds": 1,
-    "first": 2
-  },
-  {
-    "arch": "x64",
-    "part": "pilot-q1",
-    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "x64",
-    "part": "pilot-q2",
-    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
+    "part": "pilot-r2",
+    "rows": "sleep_launch_drop+sleep_wait_drop+sleep_wait_holder",
     "rounds": 1,
     "first": 2
   },
   {
     "arch": "arm64",
-    "part": "pilot-p1",
-    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
+    "part": "pilot-r1",
+    "rows": "sleep_launch_drop+sleep_wait_drop+sleep_wait_holder",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "arm64",
-    "part": "pilot-p2",
-    "rows": "sleep_lock_drop+sleep_launch_drop+sleep_wait_drop",
-    "rounds": 1,
-    "first": 2
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-q1",
-    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
-    "rounds": 1,
-    "first": 1
-  },
-  {
-    "arch": "arm64",
-    "part": "pilot-q2",
-    "rows": "sleep_lock_holder+sleep_launch_holder+sleep_wait_holder",
+    "part": "pilot-r2",
+    "rows": "sleep_launch_drop+sleep_wait_drop+sleep_wait_holder",
     "rounds": 1,
     "first": 2
   }

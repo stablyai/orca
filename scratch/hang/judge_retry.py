@@ -170,7 +170,7 @@ def judge(directory):
         if not any(o not in (None, sleep['token']) for o in owners) or sleep['token'] in owners[-1:]: bad.append('the lock never changed hands')
         if not waking['back'] or len(alive(waking['servers'])) != 1: bad.append('the other desktop was not served')
         if sleep['cause'] == 'holder' and not held: bad.append('its next command never ended')
-        demands |= {'started and stopped nothing': all(any(ended(e, x) and x.get('lost') for x in done) or sleep['cause'] == 'drop' and not any(ended(e, x) for x in done) for e in acts) and len(woken['servers']) == len(waking['servers']),
+        demands |= {'started and stopped nothing': all(any(ended(e, x) and x.get('lost') for x in done) or sleep['cause'] == 'drop' and not any(ended(e, x) and x.get('said') for x in done) for e in acts) and len(woken['servers']) == len(waking['servers']),
                     'wrote nothing': not woken['changed'], 'the same one server': len(alive(woken['servers'])) == 1 and alive(woken['servers']) == alive(waking['servers']),
                     'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']), 'terminals survive': not any(v is False for v in shells.values()), 'the other desktop still served': bool(back['answer'] and back['answer']['ok'])}
         if sleep['cause'] == 'holder': demands['its next command was refused on the host'] = bool(held and held.get('lost'))
