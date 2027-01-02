@@ -2381,6 +2381,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedRuntime.unsubscribe': ManagedRuntimeUnsubscribeParams,
   'managedServer.cancelStop': ManagedServerSelector,
   'managedServer.forget': ManagedServerSelector,
+  'managedServer.forgetLocal': ManagedServerSelector,
   'managedServer.recover': ManagedServerRecover,
   'managedServer.rollback': ManagedServerSelector,
   'managedServer.status': ManagedServerStatus,

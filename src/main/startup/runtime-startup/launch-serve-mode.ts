@@ -15,6 +15,8 @@ import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
 import { registerHeadlessServeSshHandlers } from '../serve-launch/headless-serve-ssh-registration'
 import { startSavedRuntimeEnvironments } from '../../runtime/environments/saved-runtime-environments'
 import { publishRuntimeEnvironmentCatalogChanged } from '../../ipc/runtime-environments/catalog/runtime-environment-catalog-broadcast'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { wireHeadlessServeForgetLocal } from '../serve-launch/headless-serve-forget-wiring'
 import { registerCliForHeadlessServe } from '../serve-launch/serve-cli-registration'
 import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/terminal-history-deletion'
 import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
@@ -89,6 +91,8 @@ export async function launchServeMode(
   publishHeadlessRuntimeGraph(runtime.parts.graph)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
+  // Before the RPC bind, so a client arriving during startup never sees managed_server_unavailable.
+  wireHeadlessServeForgetLocal(state.store!, getRuntimeEnvironmentRegistryRoot)
   // No window opens saved servers' status here; without it paired phones list them as unreachable (#53287).
   void startSavedRuntimeEnvironments(state.store!, publishRuntimeEnvironmentCatalogChanged).catch(
     (error) => console.warn('[runtime-environments] saved server status failed to start:', error)
