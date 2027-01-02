@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import {
   findTextMatchRanges,
@@ -114,14 +114,6 @@ export function findRichMarkdownSearchMatches(
   return matches
 }
 
-/** Where the highlighted match is now; its decoration moves with every edit and reload. */
-export function activeRichMarkdownSearchMatchStart(state: EditorState): number | null {
-  const active = richMarkdownSearchPluginKey
-    .getState(state)
-    ?.decorations.find(undefined, undefined, (spec) => spec.active === true)[0]
-  return active?.from ?? null
-}
-
 function mapSegmentStart(segment: RichMarkdownVisibleTextSegment, visibleFrom: number): number {
   return segment.kind === 'text' ? mapTextSegmentOffset(segment, visibleFrom) : segment.from
 }
@@ -203,10 +195,9 @@ function buildSearchDecorationsFromMatches(
           class: 'rich-markdown-search-match',
           'data-active': index === activeIndex ? 'true' : undefined
         }
-        const spec = { active: index === activeIndex }
         return range.kind === 'node'
-          ? Decoration.node(range.from, range.to, attrs, spec)
-          : Decoration.inline(range.from, range.to, attrs, spec)
+          ? Decoration.node(range.from, range.to, attrs)
+          : Decoration.inline(range.from, range.to, attrs)
       }
     )
   )

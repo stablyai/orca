@@ -50,14 +50,16 @@ export function replaceChangedRichMarkdown(
     isTooMany || wouldUndoTwice(state, changes)
       ? replaceDocument(state, loaded)
       : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
+  const followPosition = (position: number): number => positionAfterChanges(position, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
       .setMeta('addToHistory', false)
       .setMeta('preventUpdate', true)
       .setMeta('preventAutolink', true)
+      .setMeta('followPosition', followPosition)
   )
-  return (position) => positionAfterChanges(position, changes)
+  return followPosition
 }
 
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */
