@@ -4,7 +4,7 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
@@ -12,13 +12,13 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 // `1,200.50` or `1,25,000.50`. A leading 0 (`0,750`) means the comma is a decimal point.
 const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{3}|\d+)(?:\.\d+)?$/
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
-const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
+const FORMATTED_NUMBER = /^[-+−－]?[$€£¥]?[-+−－]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
-const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
+const UNIT = String.raw`[\p{Sc}%]|zł|kr|kr\.|Kč|AUD|BRL|CAD|CHF|CNY|CN¥|CZK|DKK|EUR|GBP|HKD|JPY|NOK|NZD|PLN|SEK|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
-  String.raw`^(\()?([-+−]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
+  String.raw`^(\()?([-+−－]?)${SPACE}*(?:(${UNIT})${SPACE}*)?(\()?([-+−－]?)(${GROUPED_DIGITS}|[\d.,]*\d)${SPACE}*(${UNIT})?(\))?$`,
   'u'
 )
 // Skips a second parse of text such as `Smith, John`.
@@ -47,6 +47,10 @@ function csvAmount(cell: string): {
   // Skips the slower AMOUNT pattern for ordinary numbers.
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
+  }
+  // Swedish scientific notation uses ×10^ in place of the exponent marker.
+  if (/(?:[eE]|×10\^)[-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace('×10^', 'E').replace(/[−－]/g, '-'), unit: '' }
   }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
@@ -107,6 +111,21 @@ function compareExactly(a: string, b: string): number {
   return x === y ? 0 : x < y ? -left.sign : left.sign
 }
 
+// RTL number formats add direction marks around signs and units. Never join digits across a mark.
+function amountInput(text: string): string {
+  if (!/[\u061c\u200e\u200f]/.test(text)) {
+    return text.trim()
+  }
+  return text.replace(/[\s\u061c\u200e\u200f]+/g, (gap: string, start: number) => {
+    const before = text[start - 1]
+    const after = text[start + gap.length]
+    if (before === undefined || after === undefined) {
+      return ''
+    }
+    return /\d/.test(before) && /\d/.test(after) ? gap : gap.replace(/[\u061c\u200e\u200f]/g, '')
+  })
+}
+
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
@@ -115,7 +134,7 @@ function compareNumericColumn(
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : text.trim()))
+  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : amountInput(text)))
   const written = amounts.map(({ text }) => text)
   // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
   const parsed: ReturnType<typeof csvNumber>[] = []
@@ -137,7 +156,7 @@ function compareNumericColumn(
     !decimalComma &&
     amounts.some(
       ({ bracketed, unit }, index) =>
-        bracketed || (unit && !FORMATTED_NUMBER.test(texts[index]!.trim()))
+        bracketed || (unit && !FORMATTED_NUMBER.test(amountInput(texts[index]!)))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
     !amounts.some(
@@ -314,17 +333,18 @@ export function csvInspectionRows(
   kept?: CsvKeptRows,
   source?: string
 ): number[] | null {
-  if (!filter && !sort) {
+  const searchWords = toSearchWords(filter)
+  if (searchWords.length === 0 && !sort) {
     return null
   }
-  const query = filter && toComposedSearchQuery(foldSearchText(filter))
   const marks = csvKeptRowMarks(kept, source, delimiter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
     if (
-      !query ||
       (marks.length === rows.length && marks[row]) ||
-      rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
+      searchWords.every((word) =>
+        rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), word))
+      )
     ) {
       result.push(row)
     }

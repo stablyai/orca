@@ -11,12 +11,12 @@ import {
   type PdfExportResult
 } from '#shared/document-preview/pdf-export-failure-copy'
 
-export type ExportHtmlToPdfArgs = {
+type ExportHtmlToPdfArgs = {
   html: string
   title: string
 }
 
-export type ExportHtmlToPdfResult = PdfExportResult
+type ExportHtmlToPdfResult = PdfExportResult
 
 export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {

@@ -2,7 +2,7 @@
 // Every route acts as the caller's Orca account: confirm and set-default touch only that account's
 // own link and default, and a link token is single use.
 import * as z from 'zod'
-import type { ConnectorWorksAs } from './connectors/connector-works-as'
+import type { GitHubWorksAs } from './connectors/connector-works-as'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 /** How people ask a bot on GitHub: "@orca-bots ranger …" in an issue or pull request comment. */
@@ -40,7 +40,7 @@ const GitHubLinkedAccount = lazyZodSchema(() =>
 )
 export type ConnectorGitHubLinkedAccount = z.infer<typeof GitHubLinkedAccount>
 
-const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
+const WorksAs: z.ZodType<GitHubWorksAs> = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('account'),
@@ -48,7 +48,13 @@ const WorksAs: z.ZodType<ConnectorWorksAs> = lazyZodSchema(() =>
       connected: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('stopped'), name: z.string() }),
-    z.object({ kind: z.literal('bot'), canSignIn: z.boolean() })
+    z.object({
+      kind: z.literal('bot'),
+      canSignIn: z.boolean(),
+      onTeam: z.literal(true).optional().catch(undefined),
+      pushesAsPerson: z.literal(true).optional().catch(undefined)
+    }),
+    z.object({ kind: z.literal('none') })
   ])
 )
 
@@ -78,7 +84,12 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         /** The user or organization the app is installed on. */
         accountLogin: GitHubLogin,
         /** Null when the app may use every repository of that account. */
-        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable()
+        repositories: z.array(z.object({ fullName: z.string().min(1) })).nullable(),
+        /** How far the app may go with code there; absent when its owner hasn't approved it, or an
+         *  older cloud doesn't say. */
+        codeAccess: z.enum(['read', 'write']).optional().catch(undefined),
+        /** GitHub's page where the account's owner approves what the app asks for. */
+        settingsUrl: z.string().url().optional().catch(undefined)
       })
     ),
     /** For the name on the commits of a bot that works as the app; absent from an older cloud and while
@@ -98,7 +109,7 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
         z.object({
           botId: z.string(),
           /** Absent where its host can't tell. */
-          as: WorksAs.optional(),
+          as: WorksAs.optional().catch(undefined),
           /** An account can be connected to this bot there. */
           mayConnect: z.literal(true).optional().catch(undefined)
         })
@@ -165,12 +176,12 @@ export function ghSignedOut(state: ConnectorGitHubState | null): boolean {
 export function gitHubWorksAsOf(
   state: ConnectorGitHubState | null,
   botId: string
-): ConnectorWorksAs | undefined {
+): GitHubWorksAs | undefined {
   return state?.worksAs?.find((entry) => entry.botId === botId)?.as
 }
 
 /** Whether the bot has an account of its own there, working or not. */
-export function hasConnectedGitHubAccount(worksAs: ConnectorWorksAs | undefined): boolean {
+export function hasConnectedGitHubAccount(worksAs: GitHubWorksAs | undefined): boolean {
   return worksAs?.kind === 'stopped' || (worksAs?.kind === 'account' && worksAs.connected === true)
 }
 
@@ -187,18 +198,25 @@ export function gitHubOwnAccount(
     isConnected,
     isStopped: as?.kind === 'stopped',
     /** The one to disconnect. */
-    login: isConnected && !teammate && as && as.kind !== 'bot' ? as.name : null,
+    login: isConnected && !teammate && as && 'name' in as ? as.name : null,
     mayConnect: !teammate && entry?.mayConnect === true
   }
 }
 
-/** The account the bot works as on GitHub, as it is written there; undefined where its host doesn't say. */
+/** The account the bot works as on GitHub, as it is written there; null where it can't work there yet,
+ *  undefined where its host doesn't say, or the person's git login is part of it. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
   botId: string
-): string | undefined {
+): string | null | undefined {
   const worksAs = gitHubWorksAsOf(state, botId)
-  return worksAs?.kind === 'bot' ? 'orca-bots' : worksAs && `@${worksAs.name}`
+  if (worksAs?.kind === 'none') {
+    return null
+  }
+  if (worksAs?.kind === 'bot' && worksAs.pushesAsPerson) {
+    return undefined
+  }
+  return worksAs && ('name' in worksAs ? `@${worksAs.name}` : 'orca-bots')
 }
 
 /** Linked, with an installation: a bot turned on for GitHub answers there. */

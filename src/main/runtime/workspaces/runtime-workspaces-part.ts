@@ -4,7 +4,8 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-i
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { botMemoryEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
+import { currentRpcCallRecord } from '../rpc/callers/active-call'
+import { botHomeEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
 import { botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
 import { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RuntimeWorkspaceArchive } from './archive/runtime-workspace-archive'
@@ -73,11 +74,13 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   beforeEditorSave(path: string): Promise<((saved: string) => void) | null> {
     const { records } = this.deps.bots
-    return botMemoryEditorSave(path, {
+    return botHomeEditorSave(path, {
       bots: () => records.list(),
       botsRoot: botsRootFolder,
       fs: localBotHomeFilesystem,
-      record: records.memory
+      record: records.memory,
+      soul: records.soul,
+      byTeammate: currentRpcCallRecord()?.teammate !== undefined
     })
   }
 
@@ -88,6 +91,12 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
   /** Throws when several recipe records claim the workspace, so nothing is destroyed on a guess. */
   ownsRecipeWorkspaceRemoval(...args: Parameters<RecipeWorkspaceRemovals['owns']>): boolean {
     return this.recipeRemovals.owns(...args)
+  }
+
+  trackRelayedWorkspaceRemoval(
+    ...args: Parameters<RecipeWorkspaceRemovals['trackRelayed']>
+  ): ReturnType<RecipeWorkspaceRemovals['trackRelayed']> {
+    return this.recipeRemovals.trackRelayed(...args)
   }
 
   removeRecipeWorkspace(

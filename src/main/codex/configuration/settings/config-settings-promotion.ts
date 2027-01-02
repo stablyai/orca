@@ -31,6 +31,7 @@ import {
   isCodexNativeSourceCheckPending,
   startCodexNativeSourceCheck
 } from './codex-native-source-check'
+import { withoutToolApprovals } from './codex-config-tool-approvals'
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
 
 export type CodexSettingsBaselineSnapshotOptions = {
@@ -41,6 +42,9 @@ export type CodexSettingsBaselineSnapshotOptions = {
   mirroredMcpServers?: ReadonlySet<string>
   mirroredMcpServerRoot?: boolean
   mirroredRefusals?: ReadonlySet<string>
+  mirroredToolApprovals?: ReadonlySet<string> | null
+  /** The record this pass started from. */
+  previousToolApprovals?: ReadonlySet<string> | null
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -69,7 +73,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         settings.set(key, value?.raw ?? null)
       }
     }
-    writeCodexSettingsBaseline(runtimeHomePath, {
+    const baseline = {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -78,8 +82,13 @@ export function snapshotCodexRuntimeSettingsBaseline(
       mcpServers: options.mirroredMcpServers ?? new Set(),
       mcpServerRoot: options.mirroredMcpServerRoot ?? false,
       mirroredRefusals: options.mirroredRefusals ?? new Set(),
+      mirroredToolApprovals: options.mirroredToolApprovals,
       nativeSource: options.nativeSource
-    })
+    }
+    // A snapshot retaken now could take in an unpromoted Codex save, so the next pass records it.
+    if (!writeCodexSettingsBaseline(runtimeHomePath, baseline, options.previousToolApprovals)) {
+      throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
+    }
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
@@ -105,6 +114,8 @@ export type CodexSettingsPromotionPlan = {
   mirroredMcpServerRoot: boolean
   /** Folder refusals the previous mirror copied from the canonical source. */
   mirroredRefusals: ReadonlySet<string>
+  /** Tool approvals ~/.codex held at the previous mirror; absent when unknown. */
+  mirroredToolApprovals?: ReadonlySet<string> | null
   /** A pass found ~/.codex outside any WSL distro; the baseline records it to skip that check later. */
   nativeSource?: boolean
   confirmNativeSource?: string
@@ -182,7 +193,14 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
+    const absentPlan = {
+      ...emptyPromotionPlan(),
+      mirroredToolApprovals:
+        baselineObservation.kind === 'present'
+          ? baselineObservation.baseline.mirroredToolApprovals
+          : null,
+      observedRuntimeConfig: null
+    }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }
@@ -243,6 +261,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     mirroredMcpServers,
     mirroredMcpServerRoot,
     mirroredRefusals: baseline?.mirroredRefusals ?? new Set(),
+    mirroredToolApprovals: baseline?.mirroredToolApprovals,
     observedRuntimeConfig: runtimeTomlObservation.value
   }
   if (clean && knownNative) {
@@ -282,7 +301,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   const systemContent =
     computedFrom !== null && computedFrom.trim() !== ''
       ? computedFrom
-      : extractOrdinaryCodexSettings(runtimeTomlObservation.value)
+      : extractOrdinaryCodexSettings(withoutToolApprovals(runtimeTomlObservation.value))
   const withPromotedSettings = upsertPromotedSettingsInContent(systemContent, updates)
   // Plan against the seeded content to avoid appending registration tables already copied from runtime.
   const nextContent = applyCodexRegistrationPromotions(

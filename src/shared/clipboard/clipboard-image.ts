@@ -91,7 +91,7 @@ export async function encodeClipboardImageWithinLimit<T>(
 }
 
 /** Bound previews for fast IPC while full clipboard images finish writing. */
-export const CLIPBOARD_IMAGE_THUMBNAIL_MAX_EDGE = 320
+const CLIPBOARD_IMAGE_THUMBNAIL_MAX_EDGE = 320
 
 export type ClipboardImageThumbnail = ClipboardImageDimensions & {
   /** `data:image/png;base64,...` preview of the clipboard image. */

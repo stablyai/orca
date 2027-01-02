@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { isPersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import type {
-  ChatMoveAnswer,
-  ChatMoveIdentity
+import {
+  isSameChatMove,
+  type ChatMoveAnswer,
+  type ChatMoveIdentity
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type Database from '../../../sqlite/sync-database'
 import {
@@ -34,7 +35,7 @@ export function chatMoveProof(db: Database.Database, sessionId: string) {
     .digest('hex')
 }
 
-type Source = Pick<ChatMoveIdentity, 'sessionId' | 'installationId'>
+type Source = Pick<ChatMoveIdentity, 'sessionId' | 'installationId' | 'copy'>
 function decide(
   db: Database.Database,
   id: string,
@@ -43,8 +44,10 @@ function decide(
 ): ChatMoveAnswer {
   const key = `chat.move:${id}`
   const row = db.prepare('SELECT value FROM agent_session_store_meta WHERE key=?').get(key)
+  const { installationId, sessionId, copy } = source
+  // A receipt for another copy than the one locked is a conflict, never an arrival.
   const encode = (result: string) =>
-    JSON.stringify([source.installationId, source.sessionId, result])
+    JSON.stringify([installationId, sessionId, result, ...(copy ? [copy] : [])])
   if (row) {
     if (answer === 'arrived') {
       throw new Error('chat_move_decided')
@@ -94,11 +97,7 @@ export function applyChatMove(
   }
   if (saved) {
     const { move, restored } = saved
-    if (
-      move.targetSessionId !== targetSessionId ||
-      move.targetInstallationId !== identity.targetInstallationId ||
-      move.installationId !== identity.installationId
-    ) {
+    if (!isSameChatMove(move, identity)) {
       return 'changed'
     }
     if (action === 'lock' || (action === 'finish' && move.state === 'moved')) {

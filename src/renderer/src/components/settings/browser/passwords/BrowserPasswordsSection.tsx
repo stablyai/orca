@@ -14,6 +14,11 @@ import type {
   BrowserPasswordsStatus
 } from '#shared/browser/passwords/browser-passwords-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'
@@ -95,6 +100,9 @@ function BrowserPasswordsProfile({
       neverOrigins: neverOrigins ?? [],
       loadedAt: Date.now()
     })
+    if (entries?.length === 0) {
+      setQuery('')
+    }
   }, [api, browserProfileId])
 
   useEffect(() => {
@@ -102,14 +110,11 @@ function BrowserPasswordsProfile({
   }, [refresh])
 
   const visibleEntries = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle
-      ? view.entries.filter(
-          (item) =>
-            item.origin.toLowerCase().includes(needle) ||
-            item.username.toLowerCase().includes(needle)
-        )
-      : view.entries
+    const searchWords = toSearchWords(query)
+    return view.entries.filter((item) => {
+      const text = foldSearchText(`${item.origin}\n${item.username}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
   }, [view.entries, query])
 
   const runImport = async (run: () => Promise<BrowserPasswordImportResult>): Promise<void> => {
@@ -137,6 +142,9 @@ function BrowserPasswordsProfile({
     if (!details.ok) {
       if (details.reason === 'auth-failed') {
         authFailed()
+      } else {
+        // The row may be stale: another window can have changed the saved logins.
+        await refresh()
       }
       return
     }
@@ -161,6 +169,9 @@ function BrowserPasswordsProfile({
       )
     } else if (result.reason === 'auth-failed') {
       authFailed()
+    } else {
+      toast.error(t('browser.grabToast.copyFailed', "Couldn't copy"))
+      await refresh()
     }
   }
 
@@ -178,15 +189,20 @@ function BrowserPasswordsProfile({
       confirmLabel: t('settings.browser.passwords.deleteConfirm', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
-      await refresh()
+    if (!confirmed) {
+      return
     }
+    if (!(await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
+    }
+    await refresh()
   }
 
   const removeNever = async (origin: string): Promise<void> => {
-    if (await api.removeNever({ browserProfileId, origin })) {
-      await refresh()
+    if (!(await api.removeNever({ browserProfileId, origin }))) {
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
     }
+    await refresh()
   }
 
   const deleteAll = async (): Promise<void> => {
@@ -294,7 +310,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length > 0 ? (
         <div className="space-y-2">
-          {view.entries.length > SEARCH_THRESHOLD ? (
+          {view.entries.length > SEARCH_THRESHOLD || query.length > 0 ? (
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

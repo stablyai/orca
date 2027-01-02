@@ -11,6 +11,10 @@ import {
 } from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '#shared/bot-types'
+import {
+  botShareReviewPageTitle,
+  type BotShareReviewPage
+} from '#shared/bots/sharing/bot-share-review-pages'
 import { reviewFlagSpots } from '#shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
@@ -36,11 +40,7 @@ import {
   type ShareCreateDraft
 } from './MobileBotShareCreate'
 import { reviewPhoneBotShare, type PhoneShareReview } from './bot-share-receive-operations'
-import {
-  MobileBotShareReviewOverview,
-  reviewListTitle,
-  type ReviewPage
-} from './MobileBotShareReview'
+import { MobileBotShareReviewOverview } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { keptToolTicks } from './bot-share-tool-ticks'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
@@ -79,7 +79,7 @@ export function MobileBotShareReceiveSheet(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { client } = props
   const [step, setStep] = useState<Step>({ kind: 'paste' })
-  const [nav, setNav] = useState<ReviewPage[]>([])
+  const [nav, setNav] = useState<BotShareReviewPage[]>([])
   const [permissionsOpen, setPermissionsOpen] = useState(false)
   const [toolIds, setToolIds] = useState<string[]>([])
   // The review the ticks were made on.
@@ -301,8 +301,8 @@ export function MobileBotShareReceiveSheet(props: {
 
 function ReviewSteps(props: {
   step: Extract<Step, { kind: 'review' | 'create' }>
-  nav: ReviewPage[]
-  setNav: (update: (current: ReviewPage[]) => ReviewPage[]) => void
+  nav: BotShareReviewPage[]
+  setNav: (update: (current: BotShareReviewPage[]) => BotShareReviewPage[]) => void
   toolIds: string[]
   setToolIds: (ids: string[]) => void
   draft: ShareCreateDraft
@@ -328,7 +328,7 @@ function ReviewSteps(props: {
   const ctx = {
     review,
     spots,
-    open: (page: ReviewPage) => props.setNav((current) => [...current, page]),
+    open: (page: BotShareReviewPage) => props.setNav((current) => [...current, page]),
     consent: { toolIds: props.toolIds, setToolIds: props.setToolIds }
   }
   if (step.kind === 'create') {
@@ -365,15 +365,13 @@ function ReviewSteps(props: {
   }
   const page = nav.at(-1)
   if (page) {
-    const title = (entry: ReviewPage) =>
-      entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
     return (
       <>
         <SheetHeader
-          title={title(page)}
+          title={botShareReviewPageTitle(page, t)}
           subtitle={page.kind === 'part' ? page.detail : undefined}
           onBack={{
-            label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
+            label: nav.length > 1 ? botShareReviewPageTitle(nav.at(-2)!, t) : review.bot.name,
             onPress: () => props.setNav((current) => current.slice(0, -1))
           }}
         />
