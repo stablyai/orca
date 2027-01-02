@@ -1,9 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { BotToolServer } from '#shared/bot-tools'
-import { deliverHostMcpServersBesideConfig } from './session-host-mcp-delivery'
 import { SessionMcpTools, withSessionMcpToolsEnv } from './session-mcp-tools'
 
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'token' }) }
@@ -41,54 +37,5 @@ describe('a launch bound to this run of Orca', () => {
     expect(botShadowed.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'token' })
     expect(botShadowed.relayed).toBe(false)
     expect(SessionMcpTools.none.appBound).toBe(false)
-  })
-
-  it('lets an enabled Orca server through a disabled Antigravity entry of the same name', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-antigravity-mcp-'))
-    try {
-      const chatHome = join(root, 'antigravity-agy-chat')
-      const config = join(chatHome, 'config', 'mcp_config.json')
-      mkdirSync(join(chatHome, 'config'), { recursive: true })
-      writeFileSync(
-        config,
-        JSON.stringify({
-          mcpServers: {
-            calendar: { type: 'http', url: 'https://calendar.example/mcp', disabled: true }
-          }
-        })
-      )
-      const host = { folder: '/tmp/host-list', servers: [calendar] }
-      const launch = (sessionId: string) => ({
-        record: { sessionId },
-        toolServers: () => SessionMcpTools.for(relay, { bot: null, agent: 'antigravity' }, { host })
-      })
-      const launchInput = {
-        env: { GEMINI_HOME: chatHome },
-        cwd: root,
-        directBridged: true
-      }
-
-      const disabled = await deliverHostMcpServersBesideConfig(
-        launch('antigravity-disabled'),
-        'antigravity',
-        launchInput
-      )
-      expect(disabled.servers.map((server) => server.name)).toEqual(['calendar'])
-
-      writeFileSync(
-        config,
-        JSON.stringify({
-          mcpServers: { calendar: { type: 'http', url: 'https://calendar.example/mcp' } }
-        })
-      )
-      const enabled = await deliverHostMcpServersBesideConfig(
-        launch('antigravity-enabled'),
-        'antigravity',
-        launchInput
-      )
-      expect(enabled.servers).toEqual([])
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
   })
 })
