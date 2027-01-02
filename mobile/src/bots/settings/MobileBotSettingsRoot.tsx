@@ -1,8 +1,7 @@
 // The bot's Settings list in the desktop's order: its name and picture, then Agent, Items, Schedule,
 // Soul and memory, Access and Notifications, then Delete. Each group is one list; a page is one row here.
-import { Fragment, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { subscribeCustomAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 import { BOT_ITEM_DEFAULT_STALE_DAYS } from '#shared/bots/items/bot-items'
 import {
   BOT_ITEMS_STALE_CHOICES,
@@ -32,7 +31,7 @@ import { SettingsNote, SettingsSection as Section } from '../../settings/setting
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { ConnectorPage } from '../connectors/connector-pages'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
@@ -48,6 +47,7 @@ export type SettingsRootPage =
   | 'soul'
   | 'memory'
   | 'who-can-ask'
+  | 'people'
   | 'tools'
   | 'skills'
   | 'original'
@@ -151,7 +151,7 @@ export function MobileBotSettingsRoot(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { bot } = props
-  const agent = useSyncExternalStore(subscribeCustomAgentLabels, () => botAgentLabel(bot.agent))
+  const agent = useBotAgentLabel(bot.agent)
   const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')

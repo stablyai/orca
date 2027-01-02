@@ -1,3 +1,4 @@
+import { checkHostedAutomation } from './backend-hosted-browser'
 import {
   browserHostUnavailable,
   type BrowserServiceRequest,
@@ -169,6 +170,9 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
+    if (request.automationId) {
+      checkHostedAutomation(request.automationId)
+    }
     if (command === 'browserGrabSetMode') {
       // Listening again with the same function adds nothing.
       connection.addEventListener('abort', endBackendGrabs, { once: true })

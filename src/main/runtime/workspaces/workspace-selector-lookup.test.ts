@@ -175,6 +175,17 @@ describe('a path selector naming a symlink alias', () => {
   })
 })
 
+// Data loss: `worktree rm --worktree "branch:$UNSET"` deleted the one workspace on a detached HEAD.
+it('never takes an empty branch name for the one workspace without a branch', async () => {
+  const main = worktreeRow(checkout, 'local', { branch: 'refs/heads/main' })
+  const detached = worktreeRow(join(directory, 'detached'), 'local', { branch: '' })
+  const lookup = lookupFor({ worktrees: [main, detached] })
+  for (const selector of ['branch:', 'branch:refs/heads/', 'refs/heads/']) {
+    await expect(lookup.resolveGitWorktree(selector)).rejects.toThrow('selector_not_found')
+  }
+  await expect(lookup.resolveGitWorktree('branch:main')).resolves.toBe(main)
+})
+
 describe('path selectors for git-anchored Task Folder roots', () => {
   it('refuses as ambiguous when a Task Folder root collides with another worktree checkout path', async () => {
     const taskRoot = join(directory, 'shared-root')

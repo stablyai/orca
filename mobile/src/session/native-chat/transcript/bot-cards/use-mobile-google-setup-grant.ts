@@ -1,7 +1,9 @@
 // A signed-in setup whose bot may not use its account yet: the card that asks the owner to turn it on.
-import { botMayUseGoogleAccount } from '#shared/google/google-bot-accounts'
 import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
-import { googleSetupAccount, googleSetupReadyAccount } from '#shared/google/google-setup-blocker'
+import {
+  googleSetupAccount,
+  googleSetupAccountAwaitingAccess
+} from '#shared/google/google-setup-blocker'
 import { googleSetupLacksAccess } from '#shared/google/google-setup-card-view'
 import {
   usePhoneGoogleStatus,
@@ -56,14 +58,12 @@ function grantFor(
   if (face === 'connect') {
     const ready =
       status &&
-      googleSetupReadyAccount(run, {
-        client: status.client ?? null,
-        clientKey: status.clientKey,
-        accounts
-      })
-    return ready && !botMayUseGoogleAccount(access, ready.email)
-      ? { kind: 'turn-on', account: ready.email }
-      : null
+      googleSetupAccountAwaitingAccess(
+        run,
+        { client: status.client ?? null, clientKey: status.clientKey, accounts },
+        access
+      )
+    return ready ? { kind: 'turn-on', account: ready.email } : null
   }
   if (!googleSetupLacksAccess(run, access, status?.accounts ?? null)) {
     return null

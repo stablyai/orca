@@ -126,9 +126,13 @@ export async function executeWorktreeRemoval(
 
   const missingPrunableRegistration =
     args.requireMissingCheckout === true &&
-    (await isMissingPrunableWorktreeRegistration(registeredWorktree, localWorktreeGitOptions))
+    (await isMissingPrunableWorktreeRegistration(
+      registeredWorktree,
+      repo.path,
+      localWorktreeGitOptions
+    ))
   if (args.requireMissingCheckout === true && !missingPrunableRegistration) {
-    return { replacementCheckoutAtPath: true }
+    return { replacementCheckoutAtPath: true, replacementCheckoutUnconfirmed: true }
   }
 
   // Stale registrations have no checkout to archive; missing cwd must not block metadata cleanup.

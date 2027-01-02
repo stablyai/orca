@@ -67,7 +67,7 @@ function usePrCommentDraftKey({
 }: PrCommentActionsInput) {
   const executionHost = useWorkspaceExecutionHost()
   return useCallback(
-    (replyTo: number | null): string | null => {
+    (commentId: number | null, edit?: 'edit'): string | null => {
       if (prNumber <= 0) {
         return null
       }
@@ -82,7 +82,7 @@ function usePrCommentDraftKey({
       return workspaceDraftRowKey(
         'prComment',
         { hostId, executionHost, worktreeId },
-        `${repo}#${prNumber}#${replyTo ?? 'new'}`
+        `${repo}#${prNumber}#${commentId ?? 'new'}${edit ? '#edit' : ''}`
       )
     },
     [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
