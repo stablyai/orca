@@ -29,6 +29,9 @@ export type ClaudeDispatchWaiter = {
   requestedAt: number | null
   /** Set when a provider replay settled this waiter, even one that arrived after it was retired. */
   settledUuid?: string
+  /** A command the host named itself. Claude saves its transcript row under `sentUuid` but echoes
+   *  no frame for it, so the `result` confirming it must not lend it that frame's uuid. */
+  command?: boolean
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
   /** The turn already open when this was sent, which it therefore cannot have opened. */

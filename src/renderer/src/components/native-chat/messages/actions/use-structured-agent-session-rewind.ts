@@ -3,6 +3,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import {
   structuredAgentSessionHostKey,
   useStructuredAgentSessionHostRecoversRewindOnSend,
+  useStructuredAgentSessionHostRewindsCompaction,
   useStructuredAgentSessionHostRewindsFiles
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -37,6 +38,7 @@ export function useStructuredAgentSessionRewind(
   const { bot: botReason, chat: memberReason } = useChatMemberLimits(target, sessionId)
   // A Member rewinds the talk of their own chats, never the files it changed.
   const supportsFileRewind = botReason === null && hostRewindsFiles
+  const rewindsCompaction = useStructuredAgentSessionHostRewindsCompaction(target)
   const checkCheckpoint = useCallback(
     (itemId: string, signal?: AbortSignal) =>
       callStructuredAgentSession(
@@ -61,6 +63,7 @@ export function useStructuredAgentSessionRewind(
       state,
       support,
       blocked,
+      rewindsCompaction,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
       send: ({ itemId, expectedEpoch, restoreFiles }) =>
         write('agentSession.rewind', 'agentSession.rewind', {
@@ -78,6 +81,7 @@ export function useStructuredAgentSessionRewind(
       hostBlockedReason,
       isVisible,
       onMessageReturned,
+      rewindsCompaction,
       sessionId,
       state,
       support,

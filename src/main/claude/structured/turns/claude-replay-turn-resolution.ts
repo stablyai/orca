@@ -291,13 +291,18 @@ function settleWaiter(
     session.latestReadDispatchSequence,
     waiter.dispatchSequence
   )
-  waiter.settledUuid = uuid
-  waiter.resolve(uuid)
+  const sendUuid = waiter.command ? waiter.sentUuid : uuid
+  waiter.settledUuid = sendUuid
+  waiter.resolve(sendUuid)
   // Admission already returned; this replay settles delivery.
   if (waiter.clientMessageId) {
     onSettledLate?.({
       clientMessageId: waiter.clientMessageId,
-      providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid },
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: session.providerSessionId,
+        uuid: sendUuid
+      },
       ...(answeredInTurn ? { answeredInTurn } : {})
     })
   }
@@ -318,7 +323,11 @@ function recoverLateIdentity(
   if (waiter.clientMessageId) {
     onSettledLate?.({
       clientMessageId: waiter.clientMessageId,
-      providerIdentity: { provider: 'claude', sessionId: session.providerSessionId, uuid }
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: session.providerSessionId,
+        uuid: waiter.command ? waiter.sentUuid : uuid
+      }
     })
   }
 }

@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import {
+  agentSessionCompactionRewindTargets,
   agentSessionRewindContextFloor,
   agentSessionRewindTargetIds
 } from './agent-session-rewind-targets'
@@ -14,6 +15,7 @@ import type { AgentSessionQueuedMessage } from '../../requests/agent-session-que
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
+  returnTargetToComposer,
   type AgentSessionRewindConfirmAnswer,
   type AgentSessionRewindInput,
   type AgentSessionRewindNotice,
@@ -67,16 +69,6 @@ function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice
     return 'unavailable'
   }
   return input.blocked ? 'busy' : null
-}
-
-/** Whether the message went back; read from the state the user confirmed against. */
-function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string): boolean {
-  const target = input.state.items.find((item) => item.itemId === itemId)
-  if (!input.returnToComposer || target?.body.kind !== 'message') {
-    return false
-  }
-  input.returnToComposer(itemId, target.body)
-  return true
 }
 
 /** One rewind flow for every client; React and the client's wording come in so mobile and desktop share the rules. */
@@ -290,7 +282,7 @@ export function createAgentSessionRewindHook(
             return
           }
           latest.current.notify.error(
-            reason === 'outcome-unknown' && captured.returnToComposer
+            reason === 'outcome-unknown' && returned
               ? say('returned-unknown')
               : say(agentSessionRewindReasonNotice(reason))
           )
@@ -335,6 +327,20 @@ export function createAgentSessionRewindHook(
       heldTargets.current = eligibleItemIds
     }, [eligibleItemIds])
     const { checkCheckpoint } = input
+    // A portable rewind hands over a transcript, never the context a compaction replaced.
+    const rewindsCompaction = input.rewindsCompaction === true && !portable
+    // Keyed by a string, so the map holds while items rebuild and row actions don't redraw.
+    const compactions = useMemo(
+      () =>
+        JSON.stringify(
+          rewindsCompaction ? [...agentSessionCompactionRewindTargets(items, eligibleItemIds)] : []
+        ),
+      [rewindsCompaction, items, eligibleItemIds]
+    )
+    const compactionTargets = useMemo(
+      () => new Map<string, string>(JSON.parse(compactions)),
+      [compactions]
+    )
     // Memoize row actions and omit them entirely for providers without rewind.
     const surface = useMemo<AgentSessionRewindSurface | undefined>(
       () =>
@@ -343,10 +349,11 @@ export function createAgentSessionRewindHook(
               disabledReason,
               request,
               eligibleItemIds,
+              compactionTargets,
               ...(checkCheckpoint ? { checkCheckpoint } : {})
             }
           : undefined,
-      [offered, disabledReason, request, eligibleItemIds, checkCheckpoint]
+      [offered, disabledReason, request, eligibleItemIds, compactionTargets, checkCheckpoint]
     )
     return { request, admitsSend, surface, disabledReason, pending, blockedRef }
   }

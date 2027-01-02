@@ -147,7 +147,9 @@ export type StructuredAgentSessionCommandHandoverContext = {
 export async function handOverStructuredAgentSessionCommand(
   ctx: StructuredAgentSessionCommandHandoverContext,
   submission: AgentJournalSubmission,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  /** The command passed its block check and is about to run. */
+  admitted?: () => void
 ): Promise<void> {
   const { clientMessageId } = submission
   const blocked = await commandBlocked(ctx, body)
@@ -180,6 +182,7 @@ export async function handOverStructuredAgentSessionCommand(
     )
     return
   }
+  admitted?.()
   const { turn, running } = await openCommandTurn(ctx, submission)
   const instructions = body.command?.instructions
   let admission: AgentSessionCommandAdmission
