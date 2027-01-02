@@ -143,7 +143,7 @@ export function useStructuredAgentSessionSends(args: {
         return false
       }
       const wire = structuredAgentSessionSendWire({
-        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+        requested: structuredAgentSessionQueueRequest(queue, request),
         queueSupported: queue.capability === 'supported',
         isWorking,
         behindTurnSupported,

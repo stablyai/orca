@@ -1,4 +1,4 @@
-import { Check, Copy, Pencil, TerminalSquare, Trash2 } from 'lucide-react'
+import { Check, Copy, Pencil, Pin, PinOff, TerminalSquare, Trash2 } from 'lucide-react'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type {
   TerminalQuickCommand,
@@ -50,11 +50,15 @@ function getRunModeLabel(command: TerminalQuickCommand, t: Translate = translate
 function QuickCommandRow({
   command,
   repoById,
+  pinned,
+  onPinnedChange,
   onEdit,
   onRemove
 }: {
   command: TerminalQuickCommand
   repoById: Map<string, QuickCommandRepo>
+  pinned: boolean
+  onPinnedChange: (command: TerminalQuickCommand, pinned: boolean) => void
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -77,6 +81,13 @@ function QuickCommandRow({
   const editLabel = t('auto.components.settings.QuickCommandsPane.7d90fd5299', 'Edit {{value0}}', {
     value0: commandName
   })
+  const pinLabel = pinned
+    ? t('settings.quickCommands.unpinFromChat', 'Unpin {{value0}} from chats', {
+        value0: commandName
+      })
+    : t('settings.quickCommands.pinToChat', 'Pin {{value0}} above the message box in chats', {
+        value0: commandName
+      })
 
   return (
     <div className="group/qc flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors hover:bg-accent/60 focus-within:bg-accent/60">
@@ -86,6 +97,7 @@ function QuickCommandRow({
             {command.label ||
               t('auto.components.settings.QuickCommandsPane.2bb9e38e93', 'Untitled')}
           </div>
+          {pinned ? <Pin aria-hidden className="size-3 shrink-0 text-muted-foreground" /> : null}
           <Badge variant="outline" className="max-w-44 gap-1.5 text-[11px] font-normal">
             {scope.type === 'repo' ? (
               <>
@@ -120,6 +132,18 @@ function QuickCommandRow({
       </div>
       {/* Touch devices cannot hover, so keep actions visible there. */}
       <div className="flex shrink-0 items-center gap-0.5 transition-opacity can-hover:opacity-0 group-hover/qc:opacity-100 group-focus-within/qc:opacity-100">
+        {isTerminalAgentQuickCommand(command) ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={pinLabel}
+            title={pinLabel}
+            onClick={() => onPinnedChange(command, !pinned)}
+          >
+            {pinned ? <PinOff /> : <Pin />}
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -211,6 +235,8 @@ export function QuickCommandsList({
   visibleCommands,
   hasQuery,
   repoById,
+  isPinned,
+  onPinnedChange,
   onEdit,
   onRemove
 }: {
@@ -218,6 +244,8 @@ export function QuickCommandsList({
   visibleCommands: TerminalQuickCommand[]
   hasQuery: boolean
   repoById: Map<string, QuickCommandRepo>
+  isPinned: (command: TerminalQuickCommand) => boolean
+  onPinnedChange: (command: TerminalQuickCommand, pinned: boolean) => void
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -238,6 +266,8 @@ export function QuickCommandsList({
           key={command.id}
           command={command}
           repoById={repoById}
+          pinned={isPinned(command)}
+          onPinnedChange={onPinnedChange}
           onEdit={onEdit}
           onRemove={onRemove}
         />

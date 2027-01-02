@@ -248,6 +248,7 @@ export function workerDockFixturePane(
   /** The rest of the chat's stack: a goal, more queued messages, the find bar, and a prompt card
    *  that stands in for the message box as a chat's does. */
   more: {
+    pinnedPrompts?: React.ReactNode
     goal?: React.ReactNode
     mcp?: React.ReactNode
     find?: FixtureOverlay
@@ -294,6 +295,7 @@ export function workerDockFixturePane(
         <Toaster />
         <NativeChatDock>
           {prompt ? (more.promptCard ?? <FixtureQuestionCard />) : null}
+          {prompt ? null : more.pinnedPrompts}
           <NativeChatComposerTrayStack>
             {prompt ? null : more.goal}
             {prompt ? null : more.mcp}

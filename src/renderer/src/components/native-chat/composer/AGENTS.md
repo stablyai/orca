@@ -8,6 +8,8 @@ below it, must consider every component around it:
 - worker island: folded pill and open list
 - question or approval card (replaces the composer, or sits above it while an IME message is being typed;
   the goal banner and MCP tray hide while it shows)
+- pinned prompt buttons (`pinned-prompts/NativeChatPinnedPromptButtons.tsx`), above the tray stack; hidden while a
+  question shows or the chat is read-only
 - composer tray stack (`tray/NativeChatComposerTrayStack.tsx`): Tasks (portaled from the transcript), goal banner, MCP tray, and queued messages, tucked behind the composer when joined or standalone when detached
 - the composer itself (`editor/NativeChatComposerField.tsx`)
 - notices in their own box above the composer and any usage-limit card (`controls/NativeChatComposerNotices.tsx`), a shared chat that was

@@ -7,6 +7,8 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { NativeChatPinnedPrompts } from '../../composer/pinned-prompts/NativeChatPinnedPromptButtons'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionThreadGoalStatusLabel } from '#shared/agent-session/view/agent-session-thread-goal-presentation'
 
@@ -20,27 +22,45 @@ export function NativeChatStructuredComposerTrayStack(props: {
     Parameters<typeof NativeChatStructuredComposerTabStrips>[0],
     'threadGoal' | 'sendsWait' | 'turnId' | 'workingStartedAt'
   >
-  pane: Pick<Parameters<typeof NativeChatStructuredComposerTabStrips>[0], 'isVisible' | 'target'>
+  pane: Pick<
+    Parameters<typeof NativeChatStructuredComposerTabStrips>[0],
+    'isVisible' | 'target'
+  > & { agent: AgentType }
+  /** Set when the composer takes no messages here, and says why. */
+  install: { unavailableHint?: string }
   transport: NativeChatStructuredComposerTransport
   focusComposer: () => void
   queue: QueuedMessagesProps
 }): React.JSX.Element {
+  const { transport } = props
   return (
-    <NativeChatComposerTrayStack>
-      <NativeChatStructuredComposerTabStrips
-        hidden={props.hideTabStrips}
-        runtimeContext={props.runtimeContext}
-        threadGoal={props.controller.threadGoal}
-        transport={props.transport}
-        sendsWait={props.controller.sendsWait}
-        isVisible={props.pane.isVisible}
-        turnId={props.controller.turnId}
-        workingStartedAt={props.controller.workingStartedAt}
-        target={props.pane.target}
-        focusComposer={props.focusComposer}
-      />
-      <NativeChatQueuedMessageList {...props.queue} />
-    </NativeChatComposerTrayStack>
+    <>
+      {props.hideTabStrips ||
+      props.install.unavailableHint !== undefined ||
+      transport.worktreeId === undefined ? null : (
+        <NativeChatPinnedPrompts
+          agent={props.pane.agent}
+          worktreeId={transport.worktreeId}
+          transport={transport}
+          sendsWait={props.controller.sendsWait}
+        />
+      )}
+      <NativeChatComposerTrayStack>
+        <NativeChatStructuredComposerTabStrips
+          hidden={props.hideTabStrips}
+          runtimeContext={props.runtimeContext}
+          threadGoal={props.controller.threadGoal}
+          transport={props.transport}
+          sendsWait={props.controller.sendsWait}
+          isVisible={props.pane.isVisible}
+          turnId={props.controller.turnId}
+          workingStartedAt={props.controller.workingStartedAt}
+          target={props.pane.target}
+          focusComposer={props.focusComposer}
+        />
+        <NativeChatQueuedMessageList {...props.queue} />
+      </NativeChatComposerTrayStack>
+    </>
   )
 }
 
