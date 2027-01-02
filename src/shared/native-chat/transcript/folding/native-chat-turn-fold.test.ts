@@ -84,7 +84,7 @@ it("keeps the first reply after a person's steer, but not after an opener or ano
 })
 
 it('folds the first progress after an option picked on a question card, but keeps the reply to any other message', () => {
-  const visible = (reply: string) => {
+  const visible = (reply: string, options: readonly string[] = ['Upgrades', 'APIs']) => {
     const messages: NativeChatMessage[] = [
       row('opener', 'user', 'Review the changes.'),
       {
@@ -94,7 +94,7 @@ it('folds the first progress after an option picked on a question card, but keep
           {
             type: 'tool-call',
             name: 'request_user_input_async',
-            input: { questions: [{ title: 'Which area\nfirst?', options: ['Upgrades', 'APIs'] }] }
+            input: { questions: [{ title: 'Which area\nfirst?', options }] }
           }
         ]
       },
@@ -113,6 +113,14 @@ it('folds the first progress after an option picked on a question card, but keep
     return messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)
   }
   expect(visible('> Which area first?\n\nUpgrades')).toEqual([
+    'opener',
+    'question',
+    'progress-before',
+    'reply',
+    'final'
+  ])
+  // The card offers "Upgrades "; the send stores "Upgrades" with its line end trimmed.
+  expect(visible('> Which area first?\n\nUpgrades', ['Upgrades ', 'APIs'])).toEqual([
     'opener',
     'question',
     'progress-before',
