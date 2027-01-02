@@ -74,10 +74,10 @@ describe('PullRequestPropertyEdits', () => {
     retries[1]?.()
     expect(writes[2].changes).toEqual({ add: ['ui'], remove: ['docs'] })
     await writes[2].refuse()
-    // The refused save had landed after all.
+    // Sent even though the list looks right: the list can come from a save, not from the provider.
     edits.rebase([label('ui')])
     retries[2]?.()
-    expect(writes).toHaveLength(3)
+    expect(writes[3]?.changes).toEqual({ add: ['ui'], remove: ['docs'] })
     expect(shown()).toEqual(['ui'])
   })
 
@@ -125,6 +125,38 @@ describe('PullRequestPropertyEdits', () => {
     expect(writes[2]?.changes).toEqual({ add: [], remove: ['priority::low'] })
     await writes[2].land()
     expect(shown()).toEqual(['priority::high'])
+  })
+
+  it('retries a refused removal after another save landed, or the row was reopened', async () => {
+    for (const reopened of [false, true]) {
+      const { edits, leave, openRow, writes, retries } = editsFor()
+      edits.toggle(label('docs'))
+      edits.toggle(label('docs'))
+      // The add may have landed, so `docs` can still be on the review.
+      await writes[0].refuse()
+      await writes[1].refuse()
+      if (reopened) {
+        leave()
+        openRow()
+      } else {
+        edits.toggle(label('ui'))
+        await writes[2].land()
+        edits.rebase([label('ui')])
+      }
+      retries[1]?.()
+      expect(writes.at(-1)?.changes).toEqual({ add: [], remove: ['docs'] })
+      expect(writes).toHaveLength(reopened ? 3 : 4)
+    }
+  })
+
+  it('sends a label picked again after the others of its scope', async () => {
+    const { edits, writes } = editsWith(gitLabLabelRules, 'priority::low')
+    edits.toggle(label('docs'))
+    edits.toggle(label('priority::low'))
+    edits.toggle(label('priority::high'))
+    edits.toggle(label('priority::low'))
+    await writes[0].land()
+    expect(writes[1].changes).toEqual({ add: ['priority::high', 'priority::low'], remove: [] })
   })
 
   it('keeps one writer when the row leaves and returns during a save', async () => {

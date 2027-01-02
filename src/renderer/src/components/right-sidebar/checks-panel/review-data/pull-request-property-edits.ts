@@ -65,8 +65,6 @@ export function propertyEditsFor<T>(
 class PullRequestPropertyEdits<T> {
   private sending: PropertyChangeMap<T> = new Map()
   private waiting: PropertyChangeMap<T> = new Map()
-  /** Items whose failed save may have landed after all. Only a new read or a save can tell. */
-  private readonly unsure = new Set<string>()
   private readonly listeners = new Set<() => void>()
   private snapshot: PropertyEditsSnapshot<T>
   /** The last read, plus the saves that landed since. */
@@ -106,7 +104,6 @@ class PullRequestPropertyEdits<T> {
     }
     this.loaded = loaded
     this.saved = loaded
-    this.unsure.clear()
     this.publish()
   }
 
@@ -121,8 +118,11 @@ class PullRequestPropertyEdits<T> {
     pick.forEach((slot) => newestPicks.set(slot, pick))
     // Includes saved items a save under way is turning off, in case it is refused.
     const others = only && on ? [...this.saved, ...current].filter(isOn) : []
+    // A pick made again goes last, as one label of a scope can replace those before it.
+    const waiting = new Map(this.waiting)
+    waiting.delete(key)
     this.waiting = new Map([
-      ...this.waiting,
+      ...waiting,
       ...others.map((other) => [keyOf(other), { item: other, on: false, pick }] as const),
       [key, { item, on, pick }]
     ])
@@ -139,7 +139,7 @@ class PullRequestPropertyEdits<T> {
 
   private sendNext(): void {
     if (this.sending.size === 0) {
-      this.sending = this.missingFrom(this.saved, this.waiting)
+      this.sending = this.waiting
       this.waiting = new Map()
       if (this.sending.size > 0) {
         void this.send(this.sending)
@@ -156,7 +156,6 @@ class PullRequestPropertyEdits<T> {
       (failure: unknown) => ({ failure })
     )
     this.sending = new Map()
-    changes.forEach((_, key) => (outcome ? this.unsure.add(key) : this.unsure.delete(key)))
     if (!outcome) {
       this.saved = this.apply(this.saved, changes)
       this.owner.onSaved([...this.saved])
@@ -195,13 +194,5 @@ class PullRequestPropertyEdits<T> {
       next.set(key, turn(next.get(key) ?? item, on))
     }
     return [...next.values()].filter((item) => item !== null)
-  }
-
-  /** Changes that `items` doesn't already reflect, or might not. */
-  private missingFrom(items: readonly T[], changes: PropertyChangeMap<T>): PropertyChangeMap<T> {
-    const on = new Set(items.filter(this.rules.isOn).map(this.rules.keyOf))
-    return new Map(
-      [...changes].filter(([key, change]) => this.unsure.has(key) || on.has(key) !== change.on)
-    )
   }
 }
