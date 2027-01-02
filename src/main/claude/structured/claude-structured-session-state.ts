@@ -128,6 +128,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   fastModePerSessionOptIn?: boolean
   /** Mutation sequence of the last model report; newer writes outrank it. */
   reportedModelMutation: number
+  /** The new turn's input left without a known model, so its init reports even an unchanged one. */
+  turnModelOwed?: boolean
   /** A session-scope refusal fallback this process runs until an accepted model write; a pick awaits its turn. */
   modelFallback?: { model: string; replaced: string; picked?: true }
   /** The latest `/model` message, until Claude's settings answer after it ends. */
