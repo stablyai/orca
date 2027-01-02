@@ -36,6 +36,7 @@ export function collectActiveProviderStates(
     zcode: state.zcode,
     muse: state.muse,
     deepseek: state.deepseek,
+    codebuddy: state.codebuddy,
     'mistral-vibe': state.mistralVibe
   }
   return Object.entries(byProvider)
@@ -65,11 +66,11 @@ export function planActiveWindowRefresh(args: {
     if (provider === 'antigravity' && args.isAntigravityLaneBusy) {
       continue
     }
-    const isDelegatedKimiError =
-      provider === 'kimi' &&
+    const isDelegatedCliError =
+      (provider === 'kimi' || provider === 'codebuddy') &&
       limits?.status === 'error' &&
       limits.usageMetadata?.failureKind === 'delegated-refresh-required'
-    const scope = isDelegatedKimiError
+    const scope = isDelegatedCliError
       ? 'none'
       : resolveProviderRefreshScope({
           provider,
@@ -135,6 +136,22 @@ export function dueScheduledFailureRetryProviders(args: {
     .map(({ provider }) => provider)
 }
 
+function failureRetryDeadline(args: {
+  provider: ActiveRateLimitProvider
+  limits: ProviderRateLimits
+  now: number
+  streaks: Record<ActiveRateLimitProvider, number>
+  lastRetryAt: Record<ActiveRateLimitProvider, number>
+}): number {
+  const throttleMs = failureRetryThrottleMs(args.provider, args.streaks[args.provider])
+  const baseAt = args.lastRetryAt[args.provider] || args.limits.updatedAt
+  let retryAt = baseAt + throttleMs
+  if (retryAt <= args.now) {
+    retryAt = args.now + Math.min(throttleMs, ACTIVE_FAILURE_REFETCH_MS)
+  }
+  return retryAt
+}
+
 export function computeNextFailureRetryAt(args: {
   now: number
   fetchThrewAt: number
@@ -146,15 +163,41 @@ export function computeNextFailureRetryAt(args: {
     limits: ProviderRateLimits | null
   ) => boolean
   isAntigravityLaneBusy: boolean
+  isCodebuddyLaneBusy: boolean
   isFetching: boolean
   streaks: Record<ActiveRateLimitProvider, number>
   lastRetryAt: Record<ActiveRateLimitProvider, number>
 }): number | null {
+  // CodeBuddy's lane never spends the shared queue, so its retry deadline ignores both the
+  // shared cooldown below and the shared queue's busy state, mirroring the antigravity lane.
+  const codebuddyState = args.activeProviders.find(({ provider }) => provider === 'codebuddy')
+  const codebuddyDeadline =
+    codebuddyState !== undefined &&
+    !args.isCodebuddyLaneBusy &&
+    isEligibleScheduledFailureRetry(
+      'codebuddy',
+      codebuddyState.limits,
+      args.isRetryAfterActive,
+      args.shouldSkipAutomatedFetch
+    )
+      ? failureRetryDeadline({
+          provider: 'codebuddy',
+          limits: codebuddyState.limits,
+          now: args.now,
+          streaks: args.streaks,
+          lastRetryAt: args.lastRetryAt
+        })
+      : null
   if (args.isWithinRefetchLimit(args.fetchThrewAt)) {
-    return args.fetchThrewAt + MIN_REFETCH_MS
+    return codebuddyDeadline !== null
+      ? Math.min(codebuddyDeadline, args.fetchThrewAt + MIN_REFETCH_MS)
+      : args.fetchThrewAt + MIN_REFETCH_MS
   }
-  let earliest: number | null = null
+  let earliest: number | null = codebuddyDeadline
   for (const { provider, limits } of args.activeProviders) {
+    if (provider === 'codebuddy') {
+      continue
+    }
     if (
       !isEligibleScheduledFailureRetry(
         provider,
@@ -168,12 +211,13 @@ export function computeNextFailureRetryAt(args: {
     if (provider === 'antigravity' ? args.isAntigravityLaneBusy : args.isFetching) {
       continue
     }
-    const throttleMs = failureRetryThrottleMs(provider, args.streaks[provider])
-    const baseAt = args.lastRetryAt[provider] || limits.updatedAt
-    let retryAt = baseAt + throttleMs
-    if (retryAt <= args.now) {
-      retryAt = args.now + Math.min(throttleMs, ACTIVE_FAILURE_REFETCH_MS)
-    }
+    const retryAt = failureRetryDeadline({
+      provider,
+      limits,
+      now: args.now,
+      streaks: args.streaks,
+      lastRetryAt: args.lastRetryAt
+    })
     if (earliest === null || retryAt < earliest) {
       earliest = retryAt
     }

@@ -23,6 +23,7 @@ import { FullCyclePreparation } from './service-full-cycle-preparation'
 import { createInactiveClaudeCoord } from './service-inactive-claude-coordination'
 import { runMuseUsageCycle, type MuseUsageAccount } from './service-muse-usage-fetch'
 import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
+import { CodebuddyLane } from './service-codebuddy-lane'
 import { SharedFetchQueue } from './shared-fetch-queue'
 import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
 import { createSiblingProviders } from './sibling-providers/sibling-providers'
@@ -116,6 +117,7 @@ export function createRateLimitServiceParts(host: {
     isDue: (now) => plan.isDue('antigravity', now),
     onLaneSettled: () => polling.afterLaneSettled()
   })
+  const codebuddy: CodebuddyLane = new CodebuddyLane({ ...shared, onSettled: () => polling.sync() })
   const claudeCycle = new ClaudeUsageCycle(shared)
   const codexCycle = new CodexUsageCycle(shared)
   const preparation = new FullCyclePreparation({
@@ -153,8 +155,8 @@ export function createRateLimitServiceParts(host: {
     isSharedLaneFetching: () => queue.isFetching
   })
   const inactiveCodex = new InactiveCodexUsage(shared)
-  const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
-  const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, queue, plan })
+  const plan = new UsageRefreshPlan({ ...shared, antigravity, codebuddy, queue })
+  const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, codebuddy, queue, plan })
   setStoppedWslUsageReread((distro) => polling.rereadAfterWslStart(distro))
   const cursorSignIn = new CursorSignInRefresh({
     fetchCursor: () => queue.fetchForced('cursor'),
@@ -168,6 +170,7 @@ export function createRateLimitServiceParts(host: {
 
   const lifecycle: UsageLifecycle = new UsageLifecycle({
     ...accountDeps,
+    codebuddy,
     syncMuseAccountSelection: (activeAccountId, options) =>
       selectedAccounts.syncMuseAccountSelection(activeAccountId, options),
     antigravity,
@@ -178,16 +181,18 @@ export function createRateLimitServiceParts(host: {
   const parts = {
     ...shared,
     siblings,
+    codebuddy,
     antigravity,
     preparation,
     queue,
+    plan,
     inactiveClaude,
     inactiveCodex,
     polling,
     lifecycle,
     cursorSignIn,
     accountRequests,
-    enablement: new ProviderEnablement({ ...shared, antigravity, queue, plan, polling }),
+    enablement: new ProviderEnablement({ ...shared, antigravity, codebuddy, queue, plan, polling }),
     selectedAccounts,
     codexReset: new CodexResetCreditUse(accountDeps),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),

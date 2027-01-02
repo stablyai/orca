@@ -10,7 +10,11 @@ import {
   readAccountUsageDelta,
   readAccountsRosterRevision
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import {
+  normalizeOmittedCodebuddySlot,
+  withCodebuddyStateFallback,
+  type ProviderAccountsSnapshot
+} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
@@ -24,12 +28,13 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 const ACCOUNTS_REFRESH_TIMEOUT_MS = 30_000
 const RESUBSCRIBE_DELAY_MS = 5_000
 
-export function fetchAccountsSnapshot(
+export async function fetchAccountsSnapshot(
   refreshUsage: boolean,
   refreshProvider?: ExplicitUsageRefreshProvider,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<ProviderAccountsSnapshot> {
-  return callRuntimeResult<RpcResultByMethod['accounts.list']>(
+  // Older hosts predate CodeBuddy and answer accounts.list without it; read their slot as unavailable.
+  const snapshot = await callRuntimeResult<RpcResultByMethod['accounts.list']>(
     'accounts.list',
     {
       refreshUsage,
@@ -38,6 +43,8 @@ export function fetchAccountsSnapshot(
     },
     ACCOUNTS_REFRESH_TIMEOUT_MS
   )
+  // A null or absent rateLimits must keep the roster usable; usage support is not account support.
+  return withCodebuddyStateFallback(snapshot)
 }
 
 const listeners = new Set<(state: RateLimitState) => void>()
@@ -92,7 +99,9 @@ function readSnapshotRateLimits(result: unknown): RateLimitState | null {
   if (typeof snapshot !== 'object' || snapshot === null || !('rateLimits' in snapshot)) {
     return null
   }
-  return isRateLimitState(snapshot.rateLimits) ? snapshot.rateLimits : null
+  return isRateLimitState(snapshot.rateLimits)
+    ? normalizeOmittedCodebuddySlot(snapshot.rateLimits)
+    : null
 }
 
 function isRateLimitState(value: unknown): value is RateLimitState {
@@ -266,6 +275,20 @@ let pendingClaudeRefresh: {
 function refreshRateLimits(
   displayedAccounts?: readonly RuntimeTargetUsageProvider[]
 ): Promise<RateLimitState> {
+  // The paired contract validates displayedAccounts to claude/codex, so a displayed CodeBuddy
+  // retries through its own refreshProvider request instead of the shared list.
+  if (displayedAccounts?.includes('codebuddy')) {
+    const sharedList = displayedAccounts.filter((provider) => provider !== 'codebuddy')
+    const codebuddy = readRateLimits(true, 'codebuddy')
+    if (!sharedList.length) {
+      return codebuddy
+    }
+    // Both lanes publish their snapshots; resolve with the latest publication so a shared
+    // lane finishing early cannot hand the caller an older state over a newer reading.
+    return Promise.all([readRateLimits(true, undefined, sharedList), codebuddy]).then(
+      () => lastState ?? createEmptyRateLimitState()
+    )
+  }
   if (displayedAccounts?.length) {
     return readRateLimits(true, undefined, displayedAccounts)
   }
@@ -327,6 +350,7 @@ export function createRateLimitsApi(): NonNullable<Partial<PreloadApi>['rateLimi
     refreshOpenCodeGo: () => readRateLimits(true, 'opencode-go'),
     refreshZcode: () => readRateLimits(true, 'zcode'),
     refreshDeepSeek: () => readRateLimits(true, 'deepseek'),
+    refreshCodebuddy: () => readRateLimits(true, 'codebuddy'),
     refreshAntigravity: () => readRateLimits(true, 'antigravity'),
     // Why: the server's snapshot is its own fetch target, never a WSL distro's, so fail closed (#42644).
     readUsageForRuntimeTarget: async () => null,

@@ -27,6 +27,7 @@ import {
   canBootstrapVisibleRateLimitWindow,
   isWatchedRateLimitWindow
 } from './service-window-lifecycle'
+import type { CodebuddyLane } from './service-codebuddy-lane'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { UsageRefreshPlan } from './usage-refresh-plan'
 import type { UsageWindow } from './usage-window'
@@ -48,6 +49,7 @@ export class UsagePolling {
       credentialWatcher: CredentialChangeWatcher
       window: UsageWindow
       queue: SharedFetchQueue
+      codebuddy: CodebuddyLane
       antigravity: AntigravityUsage
       plan: UsageRefreshPlan
       isStopped: () => boolean
@@ -103,6 +105,15 @@ export class UsagePolling {
 
   async fetchAll(options?: FullFetchOptions & { startedAt?: number }): Promise<void> {
     const { queue, antigravity, plan, readings, backoff, claude } = this.deps
+    // Only a refresh that names CodeBuddy may retry a rejected login; a broad refresh that
+    // happens to carry Claude or Codex display lists must not spend the CodeBuddy login.
+    const codebuddyRequest =
+      options?.force && options.explicit && options.codebuddyExplicit !== false
+        ? 'user'
+        : options?.force
+          ? 'watch'
+          : 'poll'
+    void this.deps.codebuddy.fetch(codebuddyRequest).catch(() => {})
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
     // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
     if (options?.force || !queue.isFetching || !isWithinRefetchLimit(antigravity.lane.startedAt)) {
@@ -206,21 +217,34 @@ export class UsagePolling {
 
   private async runPlan(plan: ActiveWindowRefreshPlan): Promise<void> {
     const { queue, antigravity, backoff, readings } = this.deps
-    if (plan.kind === 'none' || isWithinRefetchLimit(queue.threwAt)) {
+    if (plan.kind === 'none') {
+      return
+    }
+    // CodeBuddy's lane never spends the shared queue, so a recent shared failure must not
+    // delay its due read; a full plan names no providers and the lane re-checks due-ness.
+    void this.deps.codebuddy.fetch().catch(() => {})
+    if (isWithinRefetchLimit(queue.threwAt)) {
       return
     }
     if (plan.kind === 'full') {
       const now = Date.now()
       for (const { provider: p, limits } of this.deps.plan.activeProviders()) {
         const ready = p === 'antigravity' ? !antigravity.lane.isBusy() : !queue.isFetching
-        if (ready && limits?.status === 'error' && !shouldSkipAutomatedFetch(p, limits)) {
+        if (
+          p !== 'codebuddy' &&
+          ready &&
+          limits?.status === 'error' &&
+          !shouldSkipAutomatedFetch(p, limits)
+        ) {
           backoff.lastRetryAt[p] = now
         }
       }
       await this.fetchAll({ startedAt: now })
       return
     }
-    const sharedProviders = plan.providers.filter((provider) => provider !== 'antigravity')
+    const sharedProviders = plan.providers.filter(
+      (provider) => provider !== 'antigravity' && provider !== 'codebuddy'
+    )
     if (plan.providers.includes('antigravity') && !antigravity.lane.isBusy()) {
       backoff.lastRetryAt.antigravity = Date.now()
       void antigravity.lane.fetch().catch(() => {})
@@ -287,7 +311,13 @@ export class UsagePolling {
           claude: () => queue.fetchClaude({ force: true }),
           codex: () => queue.fetchCodex({ force: true }),
           grok: () => queue.fetchGrok({ force: true }),
-          kimi: () => queue.fetchKimi({ force: true })
+          kimi: () => queue.fetchKimi({ force: true }),
+          // Detached: the lane coalesces and re-checks credential versions itself, and a slow
+          // meter must not delay the sibling refreshes dispatched after this one.
+          codebuddy: () => {
+            void this.deps.codebuddy.fetch('watch').catch(() => {})
+            return Promise.resolve()
+          }
         })[p]()
     })
   }

@@ -2,6 +2,7 @@ import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { FailureBackoff } from './failure-backoff'
 import type { ProviderUsageGate } from './provider-usage-gate'
+import type { CodebuddyLane } from './service-codebuddy-lane'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { UsagePolling } from './usage-polling'
 import type { UsageRefreshPlan } from './usage-refresh-plan'
@@ -15,6 +16,7 @@ export class ProviderEnablement {
       backoff: FailureBackoff
       queue: SharedFetchQueue
       antigravity: AntigravityUsage
+      codebuddy: CodebuddyLane
       plan: UsageRefreshPlan
       polling: UsagePolling
     }
@@ -40,6 +42,9 @@ export class ProviderEnablement {
     if (polling.isWatched()) {
       const now = Date.now()
       const trigger = options.triggerRefresh !== false
+      if (res.codebuddyReEnabled) {
+        void this.deps.codebuddy.fetch('resume').catch(() => {})
+      }
       if (trigger && res.antigravityReEnabled) {
         polling.refreshAntigravityIfDue(now)
       }

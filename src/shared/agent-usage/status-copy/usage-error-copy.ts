@@ -104,9 +104,9 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.refreshNeedsGhSetup) {
     return t('auto.components.status.bar.tooltip.copilot.cached.label', 'Cached usage')
   }
-  const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
-  if (delegatedCliProvider) {
-    return getDelegatedCliRefreshLabel(delegatedCliProvider, t)
+  const cliLabel = getDelegatedCliRefreshLabel(p, t)
+  if (cliLabel) {
+    return cliLabel
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
@@ -329,6 +329,10 @@ export function getProviderUsageErrorMessage(
           'auto.components.status.bar.tooltip.minimax.expired.cookie',
           'MiniMax session cookie expired. Replace it in Settings.'
         )
+  }
+  // The stale-token catalog copy names the sign-in step; the generic auth filter would bury it.
+  if (p.provider === 'codebuddy' && p.usageMetadata?.failureKind === 'stale-token') {
+    return formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)

@@ -9,6 +9,7 @@ import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-calle
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
+import { providerUsageRefreshers } from './account-explicit-usage-refresh'
 import {
   UsageLimitedAgentsParams,
   ContinueLimitedAgentsParams,
@@ -89,23 +90,7 @@ async function refreshExplicitProviderUsage(
     ])
     return
   }
-  const byProvider: Record<
-    Exclude<ExplicitUsageRefreshProvider, 'claude' | 'codex'>,
-    () => Promise<unknown>
-  > = {
-    antigravity: async () => {
-      await rateLimits.refreshAntigravity({ allowDisabled: false })
-      void rateLimits.fetchInactiveAntigravityAccountsOnOpen(true).catch(() => {})
-    },
-    kimi: () => rateLimits.refreshKimi(),
-    grok: () => rateLimits.refreshGrok(),
-    cursor: () => rateLimits.refreshCursor(),
-    copilot: () => rateLimits.refreshCopilot(),
-    'opencode-go': () => rateLimits.refreshOpenCodeGo(),
-    zcode: () => rateLimits.refreshZcode(),
-    deepseek: () => rateLimits.refreshDeepSeek()
-  }
-  await byProvider[provider]()
+  await providerUsageRefreshers(rateLimits)[provider]()
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [

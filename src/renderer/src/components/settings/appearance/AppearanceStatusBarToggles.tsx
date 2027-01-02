@@ -30,6 +30,7 @@ export const USAGE_STATUS_BAR_PROVIDER_AGENTS: Record<UsageStatusBarProvider, re
     zcode: ['zcode'],
     muse: ['muse'],
     deepseek: ['dsh'],
+    codebuddy: ['codebuddy'],
     'mistral-vibe': ['mistral-vibe']
   }
 

@@ -19,6 +19,8 @@ export type FullFetchOptions = {
   force?: boolean
   scheduled?: boolean
   explicit?: boolean
+  /** False when the caller refreshed without naming CodeBuddy; only a named request may bypass its rejected-login lock. */
+  codebuddyExplicit?: boolean
   explicitTargetKey?: string
   requestedAt?: number
   requestedTargetKey?: string
@@ -57,7 +59,8 @@ export function isNonRetryableScheduledFailure(
     // Re-read once the distro runs; a retry timer would only list distros.
     isWslDistroNotRunningRefusal(limits.error) ||
     (provider === 'claude' && isClaudeHeldAuthError(limits)) ||
-    (provider === 'kimi' && kind === 'delegated-refresh-required')
+    ((provider === 'kimi' || provider === 'codebuddy') && kind === 'delegated-refresh-required') ||
+    (provider === 'codebuddy' && kind === 'stale-token')
   )
 }
 

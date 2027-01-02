@@ -125,7 +125,16 @@ export function updatePersistedUI(
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
-    ...(durableUpdates.statusBarItems !== undefined ? DEFAULT_ON_STATUS_BAR_FLAGS : {}),
+    ...(durableUpdates.statusBarItems !== undefined
+      ? {
+          ...DEFAULT_ON_STATUS_BAR_FLAGS,
+          _codebuddyStatusBarWasVisible: durableUpdates.statusBarItems.includes('codebuddy'),
+          // A write that shows CodeBuddy clears a recorded hide; hiding declares intent separately.
+          ...(durableUpdates.statusBarItems.includes('codebuddy')
+            ? { _codebuddyStatusBarHidden: false }
+            : {})
+        }
+      : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup

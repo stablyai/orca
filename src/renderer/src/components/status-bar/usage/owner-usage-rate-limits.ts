@@ -55,6 +55,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
+  codebuddy: 'codebuddy',
   mistralVibe: 'mistral-vibe'
 }
 
@@ -218,6 +219,10 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
 function isMissingOnHost(remote: RateLimitState, key: UsageProviderKey): boolean {
   const provider = remote[key]
   if (provider?.status !== 'unavailable' || provider.apiSpend) {
+    return false
+  }
+  // A host-disabled (or unknown-to-host) provider publishes settled absence; that is not missing setup.
+  if (provider.updatedAt === 0 && provider.error === null && !provider.usageMetadata) {
     return false
   }
   const failureKind = provider.usageMetadata?.failureKind

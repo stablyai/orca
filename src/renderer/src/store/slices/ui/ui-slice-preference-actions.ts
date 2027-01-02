@@ -264,6 +264,10 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       const updated = enabled ? [...current, item] : current.filter((i) => i !== item)
       set({ statusBarItems: updated })
       const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
+      if (item === 'codebuddy') {
+        // Declared apart from the list so the host keeps it when older hosts filter the item out.
+        window.api.ui.set({ _codebuddyStatusBarHidden: !enabled }).catch(console.error)
+      }
       if (item === 'antigravity') {
         // Pass the state at click time, which names the focused host.
         void syncRemoteAntigravityToggle(get, persisted, enabled, get()).catch(console.error)

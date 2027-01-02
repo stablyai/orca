@@ -30,6 +30,7 @@ export const GATED_PROVIDER_STATE_SLOTS: readonly (readonly [
   ['zcode', 'zcode'],
   ['muse', 'muse'],
   ['deepseek', 'deepseek'],
+  ['codebuddy', 'codebuddy'],
   ['mistral-vibe', 'mistralVibe']
 ]
 
@@ -205,6 +206,7 @@ export class ProviderUsageGate {
       zcode: this.signal('zcode'),
       muse: this.signal('muse'),
       deepseek: this.signal('deepseek'),
+      codebuddy: this.signal('codebuddy'),
       'mistral-vibe': this.signal('mistral-vibe')
     }
   }
@@ -230,6 +232,7 @@ export class ProviderUsageGate {
     reEnabled: boolean
     sharedReEnabled: boolean
     antigravityReEnabled: boolean
+    codebuddyReEnabled: boolean
     kimiReEnabled: boolean
     configuredOnlyChanged: boolean
   } {
@@ -237,12 +240,15 @@ export class ProviderUsageGate {
     let stateChanged = false
     let sharedReEnabled = false
     let antigravityReEnabled = false
+    let codebuddyReEnabled = false
     let kimiReEnabled = false
     let configuredOnlyChanged = false
 
     const markReEnabled = (provider: GatedUsageProvider): void => {
       if (provider === 'antigravity') {
         antigravityReEnabled = true
+      } else if (provider === 'codebuddy') {
+        codebuddyReEnabled = true
       } else if (provider === 'kimi') {
         kimiReEnabled = true
       } else {
@@ -292,7 +298,14 @@ export class ProviderUsageGate {
         continue
       }
       if (state[slot] === disabledSnapshot) {
-        nextState[slot] = this.takeSuspendedReading(provider)
+        if (provider === 'codebuddy') {
+          // A suspended CodeBuddy reading carries no proof of which CLI login owns it, so
+          // re-enable starts empty and the resume read refills the slot from the current login.
+          this.clearSuspendedReading(provider)
+          nextState[slot] = null
+        } else {
+          nextState[slot] = this.takeSuspendedReading(provider)
+        }
         stateChanged = true
         markReEnabled(provider)
       }
@@ -301,9 +314,10 @@ export class ProviderUsageGate {
     return {
       nextState,
       stateChanged,
-      reEnabled: sharedReEnabled || antigravityReEnabled || kimiReEnabled,
+      reEnabled: sharedReEnabled || antigravityReEnabled || codebuddyReEnabled || kimiReEnabled,
       sharedReEnabled,
       antigravityReEnabled,
+      codebuddyReEnabled,
       kimiReEnabled,
       configuredOnlyChanged
     }

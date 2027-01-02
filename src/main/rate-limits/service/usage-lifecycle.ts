@@ -11,6 +11,7 @@ import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import type { MuseUsageAccount } from './service-muse-usage-fetch'
 import { MIN_REFETCH_MS } from './service-types'
+import type { CodebuddyLane } from './service-codebuddy-lane'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
 import type { UsagePolling } from './usage-polling'
@@ -40,6 +41,7 @@ export class UsageLifecycle {
       cycles: FetchCycles
       queue: SharedFetchQueue
       polling: UsagePolling
+      codebuddy: CodebuddyLane
       antigravity: AntigravityUsage
       inactiveClaude: InactiveClaudeUsage
       inactiveCodex: InactiveCodexUsage
@@ -100,6 +102,7 @@ export class UsageLifecycle {
     this.deps.cursorSignIn.forget()
     publisher.deltas.clear()
     cycles.abortAll()
+    this.deps.codebuddy.stop()
     antigravity.stop()
     queue.clear()
     inactiveClaude.dropQueued()

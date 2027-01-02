@@ -70,6 +70,7 @@ export type StatusBarItem =
   | 'zcode'
   | 'muse'
   | 'deepseek'
+  | 'codebuddy'
   | 'mistral-vibe'
   | 'ssh'
   | 'resource-usage'

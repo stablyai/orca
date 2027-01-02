@@ -102,14 +102,14 @@ export class RateLimitService {
 
   async refresh(
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-    options?: { explicit?: boolean }
+    options?: { explicit?: boolean; codebuddyExplicit?: boolean }
   ): Promise<RateLimitState> {
     const { gate, polling, queue } = this.parts
     const explicit = options?.explicit ?? displayedAccounts !== undefined
     const claude = displayedAccounts?.includes('claude') && !gate.isEnabled('claude')
     const codex = displayedAccounts?.includes('codex') && !gate.isEnabled('codex')
     await Promise.all([
-      polling.fetchAll({ force: true, explicit }),
+      polling.fetchAll({ force: true, explicit, codebuddyExplicit: options?.codebuddyExplicit }),
       claude && queue.fetchClaude({ force: true, explicit, allowDisabled: true }),
       codex && queue.fetchCodex({ force: true, allowDisabled: true })
     ])
@@ -128,6 +128,8 @@ export class RateLimitService {
 
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
+  refreshCodebuddy = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.codebuddy.fetch('user'))
   refreshKimi = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
   refreshCopilot = (): Promise<RateLimitState> =>

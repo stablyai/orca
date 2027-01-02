@@ -45,6 +45,7 @@ const PROVIDER_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   copilot: 'Copilot',
   muse: 'Muse',
   deepseek: 'DeepSeek',
+  codebuddy: 'CodeBuddy',
   'mistral-vibe': 'Mistral Vibe'
 } satisfies Record<ProviderRateLimits['provider'], string>
 
@@ -72,7 +73,20 @@ export function isSpendWithoutLimit(
 
 /** Everything the desktop shows; mobile has no spend label, so it asks hasWindowsOrPrepaidBalance. */
 export function hasUsageData(provider: ProviderRateLimits): boolean {
-  return hasWindowsOrPrepaidBalance(provider) || isSpendWithoutLimit(provider.extraUsage)
+  return (
+    hasWindowsOrPrepaidBalance(provider) ||
+    isSpendWithoutLimit(provider.extraUsage) ||
+    (provider.provider === 'codebuddy' && provider.extraUsage?.unit === 'credits')
+  )
+}
+
+/** Credits-only reading: the balance is the whole value, so an error beside it must stay visible. */
+export function hasCreditsOnlyBalance(provider: ProviderRateLimits): boolean {
+  return (
+    provider.extraUsage?.unit === 'credits' &&
+    provider.extraUsage.enabled &&
+    !hasWindowsOrPrepaidBalance(provider)
+  )
 }
 
 export function hasWindowsOrPrepaidBalance(provider: ProviderUsageWindows): boolean {

@@ -166,6 +166,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'codebuddy'
     | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
@@ -307,6 +308,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
@@ -337,7 +339,8 @@ export type RateLimitState = {
   inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
-export type RuntimeTargetUsageProvider = 'claude' | 'codex'
+/** Rows a displayed usage roster names; CodeBuddy rides the desktop refresh list, not the paired one. */
+export type RuntimeTargetUsageProvider = 'claude' | 'codex' | 'codebuddy'
 
 /** A reading and the account it was taken for; null is the target's System default. */
 export type AttributedProviderUsage = {

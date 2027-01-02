@@ -133,7 +133,7 @@ export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProv
   'codex',
   'kimi',
   'grok',
-  'kimi',
+  'codebuddy',
   'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
@@ -161,6 +161,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
 }
 
@@ -200,7 +201,8 @@ export function resolveProviderRefreshScope(args: {
   failureRetryDue: boolean
 }): 'none' | 'provider' | 'full' {
   const { provider, limits, now } = args
-  const scope = provider === 'kimi' ? 'provider' : 'full'
+  // Kimi and CodeBuddy run dedicated lanes; their due-ness alone must not plan a shared full cycle.
+  const scope = provider === 'kimi' || provider === 'codebuddy' ? 'provider' : 'full'
   if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
     return scope
   }

@@ -15,6 +15,7 @@ import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
   isSpendWithoutLimit,
+  hasCreditsOnlyBalance,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
@@ -73,7 +74,13 @@ export function UsageRow({
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
+  // A credits-only reading (CodeBuddy) has no windows; its balance is the row's value.
+  const showCreditsOnly =
+    p.extraUsage?.unit === 'credits' &&
+    p.extraUsage.enabled &&
+    sections.length === 0 &&
+    !p.prepaidBalance
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend || showCreditsOnly
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -179,7 +186,19 @@ export function UsageRow({
                 {soonestReset}
               </span>
             ) : null}
-            {showSpend ? (
+            {state.statusLabel ? (
+              <span
+                data-usage-status
+                title={state.statusLabel}
+                className={cn(
+                  'min-w-0 max-w-48 shrink truncate text-[11px] text-muted-foreground',
+                  pulseClass
+                )}
+              >
+                {state.statusLabel}
+              </span>
+            ) : null}
+            {showSpend || showCreditsOnly ? (
               <span className="ml-auto shrink-0 text-[12px] font-medium tabular-nums">
                 {formatCompactExtraUsage(p.extraUsage, t)}
               </span>
@@ -189,6 +208,15 @@ export function UsageRow({
         ) : (
           // Why the huge shrink: the window name gives way before the provider name truncates.
           <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
+            {state.statusLabel ? (
+              <span
+                data-usage-status
+                title={state.statusLabel}
+                className={cn('max-w-40 truncate text-[11px] text-muted-foreground', pulseClass)}
+              >
+                {state.statusLabel}
+              </span>
+            ) : null}
             {action}
             <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
               <span className={pulseClass}>
@@ -354,7 +382,13 @@ export function UsageRosterPanel({
           // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
           const reading = providers.find(({ provider }) => provider === p.provider) ?? p
           const hasAnyWindow = hasUsageData(p)
-          const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+          // A kept credits balance beside an error must not suppress the failure label.
+          const state = getUsageRosterRowState(
+            p,
+            hasAnyWindow && !(p.status === 'error' && hasCreditsOnlyBalance(p)),
+            t,
+            statusBarUsageMode
+          )
           const showSignInAction =
             actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
           const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined

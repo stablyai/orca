@@ -15,6 +15,7 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'zcode',
   'muse',
   'deepseek',
+  'codebuddy',
   'mistral-vibe',
   'ssh',
   'resource-usage',
@@ -34,6 +35,7 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_zcodeStatusBarDefaultAdded', 'zcode'],
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
+  ['_codebuddyStatusBarDefaultAdded', 'codebuddy'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
   ['_gitBlameStatusBarDefaultAdded', 'git-blame']
 ] as const satisfies readonly (readonly [keyof PersistedUIState, StatusBarItem])[]
@@ -60,7 +62,17 @@ export function migrateStatusBarItems(items: readonly string[] | undefined): Sta
 
 /** Adds each default-on item once; a recorded flag keeps a later removal by the user. */
 export function applyDefaultOnStatusBarItems(
-  ui: Partial<Pick<PersistedUIState, 'statusBarItems' | DefaultOnStatusBarFlag>> | undefined
+  ui:
+    | Partial<
+        Pick<
+          PersistedUIState,
+          | 'statusBarItems'
+          | '_codebuddyStatusBarWasVisible'
+          | '_codebuddyStatusBarHidden'
+          | DefaultOnStatusBarFlag
+        >
+      >
+    | undefined
 ): {
   items: StatusBarItem[]
   flags: Readonly<Record<DefaultOnStatusBarFlag, true>>
@@ -68,6 +80,15 @@ export function applyDefaultOnStatusBarItems(
 } {
   let items = migrateStatusBarItems(ui?.statusBarItems)
   let needsSave = false
+  // A declared hide survives old-host list write-backs and must not be undone by the rollback.
+  if (
+    ui?._codebuddyStatusBarWasVisible &&
+    ui?._codebuddyStatusBarHidden !== true &&
+    !items.includes('codebuddy')
+  ) {
+    items.push('codebuddy')
+    needsSave = true
+  }
   for (const [flag, item] of DEFAULT_ON_STATUS_BAR_ITEMS) {
     if (ui?.[flag] === true) {
       continue

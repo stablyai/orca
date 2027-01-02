@@ -370,7 +370,6 @@ const folderIcon = or(
   spec('type:=emoji emoji:ne'),
   spec('type:=letters text:ne')
 )
-
 export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
   botSidebarFolders: ps(
     obj({
@@ -387,7 +386,7 @@ export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
 
 export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
   ...table(
-    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
+    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted _codebuddyStatusBarWasVisible starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
   ),
   jiraSavedFilterState: ps(
     obj({ filters: arr(spec('id:ne name:ne jql:ne')), activeFilterId: nil(isStr) }),

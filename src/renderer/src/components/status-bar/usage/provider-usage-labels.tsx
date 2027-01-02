@@ -66,6 +66,7 @@ export function formatResetCreditExpiry(
 
 const AGENT_ICON_PROVIDERS = [
   'gemini',
+  'codebuddy',
   'kimi',
   'antigravity',
   'grok',

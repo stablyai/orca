@@ -106,6 +106,7 @@ export function normalizeLoadedUiState(
     (ui.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
       (setupGuideSidebarDismissed || ui.setupGuideSidebarDismissed !== undefined)) ||
     statusBarDefaultOn.needsSave ||
+    ui._codebuddyStatusBarWasVisible !== statusBarDefaultOn.items.includes('codebuddy') ||
     statusBarItemsMigrated ||
     cleanedActivityMarkSeeds !== ui.activityMarkSeeds ||
     (ui !== undefined && Object.hasOwn(ui, 'featureInteractionTelemetryBuckets')) ||
@@ -159,6 +160,7 @@ export function normalizeLoadedUiState(
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
+    _codebuddyStatusBarWasVisible: statusBarDefaultOn.items.includes('codebuddy'),
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : statusBarItemsMigrated
