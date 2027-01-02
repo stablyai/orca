@@ -179,6 +179,12 @@ export function SparseDirectoryPicker({
               placeholder={t('sparsePreset.findOrTypePath', 'Find a folder, or type any path…')}
               value={query}
               onValueChange={setQuery}
+              onKeyDown={(event) => {
+                // The Enter that opened a folder, still held down, must not add one in it.
+                if (event.key === 'Enter' && event.repeat) {
+                  event.preventDefault()
+                }
+              }}
             />
             <CommandList className="min-h-0 flex-1">
               <CommandEmpty>
