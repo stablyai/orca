@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 
+import { resolveLocaleSourceKey } from './locale-plural-forms.mjs'
 import { repairTranslatedValue } from './locale-translation-policy.mjs'
 
 const LOCALES_DIR = path.join('src', 'renderer', 'src', 'i18n', 'locales')
@@ -29,13 +30,10 @@ function setEntry(catalog, key, value) {
 }
 
 function getEn(catalog, key, locale) {
-  // Why: locales with more CLDR plural categories than English (ru few/many) translate from `_other`.
-  const plural = /^(.*)_(zero|one|two|few|many|other)$/.exec(key)
-  const value =
-    getEntry(catalog, key) ??
-    (plural && new Intl.PluralRules(locale).resolvedOptions().pluralCategories.includes(plural[2])
-      ? getEntry(catalog, `${plural[1]}_other`)
-      : undefined)
+  // Use the same source keys as catalog validation, including optional _zero overrides.
+  const entries = { has: (name) => getEntry(catalog, name) !== undefined }
+  const sourceKey = resolveLocaleSourceKey(entries, locale, key)
+  const value = sourceKey && getEntry(catalog, sourceKey)
   if (typeof value !== 'string') {
     throw new Error(`en.json has no string entry for ${key}`)
   }

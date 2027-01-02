@@ -333,35 +333,76 @@ describe('Hermes at-rest history refresh', () => {
     const footer =
       '[Skill directory: /skills/chart]\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
     const skill = `${header}\n\n${'manual '.repeat(12000)}\n\n${footer}`
+    const configBlock = '[Skill config (from ~/.hermes/config.yaml):\n  theme = dark\n]'
+    const setupBlock =
+      '[Skill setup note: Setup needed before using this skill: missing env $CHART_KEY.]'
+    const filesBlock = [
+      '[This skill has supporting files (paths relative to the skill directory above):]',
+      '- scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const legacyFilesBlock = [
+      '[This skill has supporting files:]',
+      '- scripts/render.py  ->  /skills/chart/scripts/render.py',
+      '',
+      'Load any of these with skill_view(name="chart", file_path="<path>"), or run scripts directly by absolute path (e.g. `node /skills/chart/scripts/foo.js`).'
+    ].join('\n')
+    const planRuntimeNote =
+      '[Runtime note: Save the markdown plan with write_file to this exact relative path inside the active workspace/backend cwd: .hermes/plans/2026-04-01_120000-chart.md]'
     insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1)
     insert.run(
       providerSessionId,
       'user',
-      `${skill}\n\n${marker}Summarize the trend\n[Skill directory: example]\n\n[Runtime note: sample]`,
+      `${skill}\n\n${configBlock}\n\n${setupBlock}\n\n${filesBlock}\n\n${marker}Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]`,
       BASE_TS + 2
     )
     // An example inside the manual is not an argument to the bare command.
     const bare = `${header}\n\n${marker}Example only\n\n${footer}`
-    insert.run(providerSessionId, 'user', bare, BASE_TS + 3)
-    insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 4)
-    insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 5)
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare}\n\n${configBlock}\n\n${legacyFilesBlock}\n\n${planRuntimeNote}`,
+      BASE_TS + 3
+    )
+    insert.run(
+      providerSessionId,
+      'user',
+      `${bare.replace('"chart"', '"plan"')}\n\n${marker}Ship the release\n\n${planRuntimeNote}`,
+      BASE_TS + 4
+    )
+    insert.run(providerSessionId, 'user', `Quoting: ${header}`, BASE_TS + 5)
+    insert.run(providerSessionId, 'assistant', `${header}\n\nExample`, BASE_TS + 6)
     // Hermes joins a later prompt to a turn that was never answered.
     const joinedPrompt = `${bare}\n\nNow plot the sales for March`
     const joinedSkill = `${bare}\n\n${bare.replace('"chart"', '"other"')}\n\n${marker}Ask of other`
-    insert.run(providerSessionId, 'user', joinedPrompt, BASE_TS + 6)
-    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 7)
-    insert.run(providerSessionId, 'user', joinedSkill, BASE_TS + 8)
+    const joinedRuntimeNote = `${bare}\n\n[Runtime note: keep the blue series]`
+    const joinedSetupNote = `${bare}\n\n[Skill setup note: keep the blue series]`
+    const joinedLooseConfig = `${bare}\n\n[Skill config (chart)\n  color\n]`
+    const joinedLooseFiles = `${bare}\n\n[This skill has supporting files\n- chart.csv\n\nLoad any of these /scripts/foo.js\`).`
+    insert.run(providerSessionId, 'user', joinedPrompt, BASE_TS + 7)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 8)
+    insert.run(providerSessionId, 'user', joinedSkill, BASE_TS + 9)
+    insert.run(providerSessionId, 'user', joinedRuntimeNote, BASE_TS + 10)
+    insert.run(providerSessionId, 'user', joinedSetupNote, BASE_TS + 11)
+    insert.run(providerSessionId, 'user', joinedLooseConfig, BASE_TS + 12)
+    insert.run(providerSessionId, 'user', joinedLooseFiles, BASE_TS + 13)
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
       'Ready',
-      '/chart Summarize the trend\n[Skill directory: example]',
+      '/chart Summarize the trend\n[Skill directory: example]\n\n[Runtime note: keep the blue series]',
       '/chart',
+      '/plan Ship the release',
       `Quoting: ${header}`,
       `${header}\n\nExample`,
       joinedPrompt,
       'Done',
-      joinedSkill
+      joinedSkill,
+      joinedRuntimeNote,
+      joinedSetupNote,
+      joinedLooseConfig,
+      joinedLooseFiles
     ])
   })
 

@@ -40,14 +40,14 @@ _(Optional: set `POSTHOG_HOST=https://eu.posthog.com` if your project is in EU C
 
 Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row is:
 
-| `phase`       | Sent                                                                      | Fields                                                                 |
-| ------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| absent        | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)       |
-| `adopted`     | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                            |
-| `exited`      | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                          |
-| `found_ended` | The last macOS terminal daemon had ended before the app started           | `daemon_job`, `exit_code` or `exit_signal`, `daemon_app_version_match` |
-| `busy`        | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                                   |
-| `memory`      | Once per helper and session, after 30 minutes. macOS and Linux only       | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback)     |
+| `phase`       | Sent                                                                      | Fields                                                                               |
+| ------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| absent        | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)                     |
+| `adopted`     | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                                          |
+| `exited`      | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                                        |
+| `found_ended` | The last terminal daemon had ended before the app started                 | `daemon_app_version_match`; on macOS also `daemon_job`, `exit_code` or `exit_signal` |
+| `busy`        | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                                                 |
+| `memory`      | Once per helper and session, after 30 minutes. macOS and Linux only       | `memory_mb`, `memory_metric` (PSS or footprint, RSS as a fallback)                   |
 
 - `busy` is sent once per daemon runtime and session, after five bursts of heavy output (256 KB within 250 ms, at least 10 s apart). `busy_reply_ms` is the median and `busy_reply_max_ms` the slowest time the daemon took to answer an empty request then. Ctrl+C and typing wait about as long.
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
@@ -134,7 +134,7 @@ launchd starts the daemon on macOS, so the app never sees its exit code. Before 
 | `unread`     | Nothing certain: the job was not readable, named another daemon, or the daemon did not run under launchd at all |
 
 - **`exited`** rows are ends the running app saw. `exit_code = 0` means the daemon was asked to stop, which the count of `exited` rows alone does not show.
-- **`found_ended`** rows are ends the app found when it started. A clean exit sends nothing. `stopped` rows follow the same rule on Node and Bun. `missing` and `unread` rows come only from Bun, which leaves a file behind when it ends without being asked. **Never compare those two with Node.**
+- **`found_ended`** rows of macOS are ends the app found when it started. A clean exit sends nothing. `stopped` rows follow the same rule on Node and Bun. `missing` and `unread` rows come only from Bun, which leaves a file behind when it ends without being asked. **Never compare those two with Node.**
 - **One row per ended daemon, with one rare exception.** Only the daemon named by the current pid record is reported, and every later daemon replaces that record. An app session never reports the same daemon twice. A repeat needs all of this: the start found the end, launchd then failed to remove the old job, no new daemon started, and the app was started again.
 - `SIGKILL` can be a force quit, macOS ending the daemon under memory pressure, or macOS refusing its signature. Nothing here tells these apart.
 - `exit_code = 1` can be a crash, or a daemon that ended itself because its login session was gone.
@@ -191,6 +191,47 @@ WHERE event = 'bun_aot_runtime_health'
 GROUP BY version, arch, runtime, phase, how
 ORDER BY version DESC, arch, phase, runtime, ends DESC
 ```
+
+### How a Windows or Linux terminal daemon ended
+
+Nothing there keeps the exit code of a daemon that ended while no app was open. So each terminal daemon keeps a small file while it runs, and removes it as soon as it is asked to stop. A `found_ended` row means the next app start found that file without its daemon, so the daemon crashed or was killed from outside. It has no exit code and no `daemon_job`. Node and Bun follow the same rule, so these rows can be compared. Only a Bun crash also turns Bun off (`auto_disabled`).
+
+- **Node rows start with the first version that writes the file for Node**, and only for daemons that version started. Before that, no row does not mean no crash.
+- A daemon the running app knew sends `exited` instead, never both. That row has no exit code if an earlier app session started the daemon.
+- **Not counted:** clean and idle stops, daemons that Orca ended itself (restarts, hangs, missed start deadlines), and any end before a restart of the computer. On Windows, ends before the last sign-in are not counted either.
+- **Bun crashes found by `orca serve` are missing**, because no Bun switch runs there. Node's are sent.
+- A Windows app from before these rows doesn't remove Node's file when it ends a Node daemon. After a downgrade and an update back within one sign-in, that can show as one Node crash too many.
+
+```sql
+SELECT platform, version, arch, runtime,
+  round(sum(weight)) AS sessions,
+  sum(seen) AS ends_seen, sum(seen_without_code) AS ends_seen_without_code, sum(found_same) AS ends_found,
+  round(1000 * (sum(seen) + sum(seen_without_code) + sum(found_same)) / nullIf(sum(weight), 0), 2) AS ends_per_1000_sessions
+FROM (
+  SELECT properties.session_id AS session, properties.platform AS platform,
+    properties.app_version AS version, properties.arch AS arch, properties.runtime_mode AS runtime,
+    countIf(properties.ready_ms IS NOT NULL) AS starts,
+    countIf(properties.phase = 'adopted') AS adoptions,
+    multiIf(starts > 0, 1, adoptions > 0, 1 / ifNull(max(toFloat(properties.sample_rate)), 1), 0) AS weight,
+    countIf(properties.phase = 'exited'
+      AND (properties.exit_signal IS NOT NULL OR toString(properties.exit_code) != '0')) AS seen,
+    countIf(properties.phase = 'exited'
+      AND properties.exit_signal IS NULL AND properties.exit_code IS NULL) AS seen_without_code,
+    countIf(properties.phase = 'found_ended'
+      AND properties.daemon_app_version_match = 'same') AS found_same
+  FROM events
+  WHERE event = 'bun_aot_runtime_health'
+    AND properties.platform IN ('win32', 'linux')
+    AND properties.child_role = 'daemon'
+    AND properties.daemon_kind = 'terminal'
+    AND timestamp >= now() - INTERVAL 7 DAY
+  GROUP BY session, platform, version, arch, runtime
+)
+GROUP BY platform, version, arch, runtime
+ORDER BY platform, version DESC, arch, runtime
+```
+
+Compare within one platform, version and chip. The notes on `sessions` above apply here too.
 
 **What runs the terminal daemon.** On versions after 1.4.321, `bun_aot` should have no `installs_started`, and `installs_kept` should fall to zero. For `electron_node` both `installs_kept` columns count only the 10% sample.
 
@@ -290,12 +331,9 @@ These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/sta
 Before raising either of the two `-v2` keys:
 
 - **Check that few installs still run 1.4.322 to 1.4.324**, or any later release without #89309. The new names keep these apps from moving a host to Bun, but not from harming one that a newer app moved: they look only at the host's records, not at the switch, so on a shared host they can still stop the healthy server. 1.4.322 and 1.4.323 do this over SSH, 1.4.324 also in WSL.
-- **Measure a real Bun server on Linux.** One that has not published its port counts as hanging, and is replaced, if it writes next to nothing and uses less than 1 second of CPU in 2 minutes (`IDLE_CPU_TICKS`, 100, in `orcad-never-published-server.ts`). That second is an estimate. "Next to nothing" leaves room for the server's own lock refresh, which goes on while it hangs: nothing in `write_bytes`, and less than 512 bytes in `wchar`, both counted over the server and its child processes. The server's own `wchar` may also rise in at most 3 of the 24 looks. The lock and watchdog code alone, on Bun 1.5.0 in WSL, added 96 bytes to `wchar` once a minute and nothing to `write_bytes`. Measure:
-  - An idle server that never becomes ready, in both kinds of hang: main thread blocked, and event loop running but waiting. Its CPU ticks over 120 seconds show how far the limit can come down. Both must be found: any other timer that writes, or a log line, can keep the server for good. Measure the lock refresh on the file systems that hosts really use, not only ext4: where it raises `write_bytes`, a hanging server is never replaced. Measure again if it (`ORCAD_LOCK_HEARTBEAT_MS`) gets faster than once a minute.
-  - Slow starts that are still working. None may count as hanging: a large profile being read from a slow disk and from a network folder (reads do not count as work), a start that writes only a few bytes to a Windows or in-memory folder (3 small writes look like the lock refresh), a start waiting for the network, and one waiting for a lock that another process holds.
-  - A start with a real data upgrade: it must not count as hanging either.
-- **Set the 512-byte limit from a real Bun server with its connected terminal daemon.** Today a server that hangs after its daemon has started may not be found, and then it stays. The limit covers the server and its child processes together. The server's lock refresh adds 96 bytes to `wchar` a minute, and an idle Node child about 120 in 2 minutes. In WSL, the idle daemon of a healthy Node server added 794 in 125 seconds (up to 778 in the 24 looks of one check); the server itself may have caused part of that. Before raising a `-v2` key, measure the daemon behind a hanging real Bun server and set the limit from that. Measure a hang after the daemon and other late timers have started, with the daemon still running and connected: one that no server connects to can end by itself, and then the test proves nothing.
-- **Run the check over SSH** on a real Linux host, not only in WSL. An idle, hanging server must actually be found, and a writing one kept. Only seeing servers kept proves nothing: where `/proc/<pid>/io` is missing or unreadable, no server is ever replaced.
+- **The forced-miss run must pass. Until then both switches stay blocked.** The check for a server that hangs before it publishes its port failed its own rule on arm64: 3 of 152 single checks missed a hanging server (x64: 0 of 152). One look that catches a thread running ends a check with "leave it alone". That was recorded for two of the misses and is inferred for the third, a hang while publishing. Each of the three servers was found by another check, but a full recovery after a miss has not been seen yet. The code stays as it is, because stopping a working server is worse than recovering late. The run must show that the desktop checks again by itself and recovers, also after two misses in a row and on a desktop that was connected before: there the status timer no longer retries.
+- **Measure again when the check, its limits or the server's timers change.** A server counts as hanging only if, at 25 looks over 2 minutes, every thread sleeps at a known idle wait, and it used less than 1 second of CPU (`IDLE_CPU_TICKS`, 100), wrote less than 1024 bytes in `wchar` and less than 32 KiB in `write_bytes` (server and child processes together), and the server's own `wchar` rose in at most 8 looks. Measured with v1.4.329 on x64 and arm64 runners over SSH, hanging servers reached 5 ticks, 360 bytes, 8 KiB and 3 looks. None of 142 slow or healthy working servers was called hanging in 1,069 checks. Measure again if the lock refresh (`ORCAD_LOCK_HEARTBEAT_MS`) gets faster than once a minute.
+- **Know what is still missed.** A server from before the self-exit (v1.4.329 and older) is not found if it hangs in the publish step itself, or in a background read while it polls for `orca-environments.json`. Not measured: WSL and Windows folders, a real suspend, and kernels other than those of the runners. Where `/proc/<pid>/io` is missing or unreadable, no server is ever replaced.
 
 For the sidecar, and for a future daemon under a new name:
 

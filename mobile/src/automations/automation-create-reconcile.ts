@@ -1,3 +1,5 @@
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
+import { canonicalJson } from '#shared/json/canonical-json'
 import { automationDraftEdits, type AutomationDraft } from './automation-draft'
 import { readAutomationEditorDraft } from './automation-editor-draft-row'
 
@@ -86,8 +88,33 @@ export function mergeReconciledDraft(
   return { ...baseline, ...Object.fromEntries(kept), ...changes }
 }
 
-const normalizedEntry = (key: string, value: unknown) =>
-  key === 'name' && typeof value === 'string' ? value.trim() : value
+function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
+  if (key === 'name' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'reuseSession') {
+    return draft.workspaceMode === 'existing' && Boolean(value)
+  }
+  if (key === 'baseBranch') {
+    return draft.workspaceMode === 'new_per_run' ? value : ''
+  }
+  if (key === 'setupDecision') {
+    return draft.workspaceMode === 'new_per_run' ? value : 'inherit'
+  }
+  if (key === 'precheckCommand' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'precheckTimeout') {
+    return draft.precheckCommand.trim() ? value : '60'
+  }
+  if (key === 'rrule' && typeof value === 'string') {
+    return canonicalAutomationSchedule(value)
+  }
+  if (key === 'extraAgentArgs' && typeof value === 'string') {
+    return value.trim() ? value : ''
+  }
+  return value
+}
 
 /** What the form holds that was neither sent nor is on the computer. */
 export function editsSinceSent(
@@ -103,7 +130,10 @@ export function editsSinceSent(
       if (key === 'targetEdited' || key === 'setupDecisionEdited') {
         continue
       }
-      if (normalizedEntry(key, value) === normalizedEntry(key, savedEntries.get(key))) {
+      if (
+        normalizedDraftField(key, value, candidate) ===
+        normalizedDraftField(key, savedEntries.get(key), saved)
+      ) {
         matches += 1
       }
     }
@@ -127,14 +157,91 @@ export function editsSinceSent(
       if (key === 'targetEdited' || key === 'setupDecisionEdited') {
         return false
       }
-      if (key === 'name' && typeof value === 'string' && value.trim() === saved.name) {
-        // Saved without the spaces around it, which are no edit.
-        return false
-      }
-      if (value === savedEntries.get(key)) {
+      if (
+        normalizedDraftField(key, value, current) ===
+        normalizedDraftField(key, savedEntries.get(key), saved)
+      ) {
         return false
       }
       return !bestMaps.every((entries) => entries.get(key) === value)
     })
   )
+}
+
+export function priorDraftsForRetry(
+  refused: { priorDrafts: readonly AutomationDraft[]; draft: AutomationDraft } | null,
+  kept:
+    | {
+        firstForm?: AutomationDraft
+        priorForms?: readonly AutomationDraft[]
+        form?: AutomationDraft
+      }
+    | undefined,
+  nextDraft: AutomationDraft
+): AutomationDraft[] {
+  const candidates = refused
+    ? [...refused.priorDrafts, refused.draft]
+    : kept
+      ? [
+          ...(kept.firstForm ? [kept.firstForm] : []),
+          ...(kept.priorForms ?? []),
+          ...(kept.form ? [kept.form] : [])
+        ]
+      : []
+  const seen = new Set<string>([canonicalJson(nextDraft)])
+  const unique: AutomationDraft[] = []
+  for (const candidate of candidates) {
+    const json = canonicalJson(candidate)
+    if (!seen.has(json)) {
+      seen.add(json)
+      unique.push(candidate)
+    }
+  }
+  return unique
+}
+
+/** Local edits relative to `saved` when sent history was trimmed: keeps touched fields and post-send changes without reverting untouched desktop edits. */
+function editsWhenTrimmed(
+  current: AutomationDraft,
+  saved: AutomationDraft,
+  edits: Partial<AutomationDraft> | null,
+  sentDraft?: AutomationDraft
+): Partial<AutomationDraft> {
+  const savedEntries = new Map(Object.entries(saved))
+  const sentEntries = sentDraft ? new Map(Object.entries(sentDraft)) : null
+  const editKeys = new Set(edits ? Object.keys(edits) : [])
+  return Object.fromEntries(
+    Object.entries(current).filter(([key, value]) => {
+      if (key === 'targetEdited' || key === 'setupDecisionEdited') {
+        return false
+      }
+      // `setupTrustHash` is never populated on saved host automations.
+      if (key === 'setupTrustHash') {
+        return sentEntries !== null && value !== sentEntries.get(key)
+      }
+      if (
+        normalizedDraftField(key, value, current) ===
+        normalizedDraftField(key, savedEntries.get(key), saved)
+      ) {
+        return false
+      }
+      return editKeys.has(key) || (sentEntries !== null && value !== sentEntries.get(key))
+    })
+  )
+}
+
+export function reconcileSentChanges(
+  current: AutomationDraft,
+  baseline: AutomationDraft,
+  options: {
+    sentDraft?: AutomationDraft
+    priors?: readonly AutomationDraft[]
+    edits?: Partial<AutomationDraft> | null
+    trimmed?: boolean
+  }
+): Partial<AutomationDraft> {
+  if (!options.sentDraft || options.trimmed) {
+    return editsWhenTrimmed(current, baseline, options.edits ?? null, options.sentDraft)
+  }
+  return editsSinceSent(current, options.sentDraft, options.priors ?? [], baseline)
 }

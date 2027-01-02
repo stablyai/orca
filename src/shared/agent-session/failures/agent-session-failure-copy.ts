@@ -232,6 +232,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
   backgroundTaskNotStopped: "The background task wasn't stopped.",
   backgroundTasksNotStopped: "The background tasks weren't stopped.",
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
+  promptAnswerInvalidDate: '"{{field}}" needs a valid date (YYYY-MM-DD).',
+  promptAnswerInvalidDateTime:
+    '"{{field}}" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).',
+  promptAnswerInvalidValue: '"{{field}}" isn\'t a valid answer.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
   hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
@@ -302,6 +306,8 @@ export type AgentSessionFailureCopyValues = {
   seconds?: string
   /** Attachment file names, already listed for the sentence. */
   names?: string
+  /** A form field's title or key that failed validation. */
+  field?: string
 }
 
 export type AgentSessionFailureSay = (

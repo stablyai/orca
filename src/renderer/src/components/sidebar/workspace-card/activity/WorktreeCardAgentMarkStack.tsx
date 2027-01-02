@@ -6,7 +6,10 @@ import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import {
+  isCustomCliAgentCandidate,
+  useHostAgentCatalogRevision
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
@@ -285,7 +288,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
+  let customAgentCandidates: string[] | null = null
+  for (const row of agents) {
+    if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+      if (customAgentCandidates === null) {
+        customAgentCandidates = []
+      }
+      customAgentCandidates.push(row.agentType)
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const { compactRootListExpanded, toggleCompactRootList } = useWorktreeAgentExpansionState(
     worktreeId,
     executionHostId

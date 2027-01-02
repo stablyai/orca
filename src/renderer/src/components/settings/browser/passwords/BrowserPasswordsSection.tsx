@@ -14,6 +14,11 @@ import type {
   BrowserPasswordsStatus
 } from '#shared/browser/passwords/browser-passwords-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'
@@ -105,14 +110,11 @@ function BrowserPasswordsProfile({
   }, [refresh])
 
   const visibleEntries = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle
-      ? view.entries.filter(
-          (item) =>
-            item.origin.toLowerCase().includes(needle) ||
-            item.username.toLowerCase().includes(needle)
-        )
-      : view.entries
+    const searchWords = toSearchWords(query)
+    return view.entries.filter((item) => {
+      const text = foldSearchText(`${item.origin}\n${item.username}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
   }, [view.entries, query])
 
   const runImport = async (run: () => Promise<BrowserPasswordImportResult>): Promise<void> => {
