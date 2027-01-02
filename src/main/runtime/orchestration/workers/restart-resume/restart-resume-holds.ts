@@ -45,7 +45,9 @@ export type TerminalWorkerRestartResumeDeps = {
   sendPrompt: (
     handle: string,
     prompt: string,
-    operationId: string
+    operationId: string,
+    /** The prompt was submitted; its turn may not have started yet. */
+    onSubmitted: () => void
   ) => Promise<boolean | 'unobserved' | { withheldFor: RuntimeTerminalPromptSubmitHold }>
   /** The continue prompt waits unsent behind a dialog or typing: its coordinator is told once. */
   reportContinueWithheld: (
@@ -311,6 +313,7 @@ export abstract class RestartResumeHolds {
     }
     // No entry: offered by an earlier run, so Orca has restarted since.
     const loss = this.losses.get(dispatchId) ?? { orcaRestarted: true }
+    this.losses.set(dispatchId, loss)
     const { orcaRestarted } = loss
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
@@ -336,7 +339,7 @@ export abstract class RestartResumeHolds {
       agentReady,
       orcaRestarted,
       // Told now, so a later loss gives its own reason.
-      onSend: () => {
+      onSubmitted: () => {
         loss.orcaRestarted = false
       }
     })

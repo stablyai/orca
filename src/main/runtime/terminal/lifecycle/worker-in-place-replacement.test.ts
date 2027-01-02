@@ -116,7 +116,8 @@ async function expectContinuedInNewProcess(
     expect(sendPrompt).toHaveBeenCalledWith(
       expect.any(String),
       AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE,
-      `${dispatchId}:restart-continue`
+      `${dispatchId}:restart-continue`,
+      expect.any(Function)
     )
   )
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)

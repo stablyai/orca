@@ -61,7 +61,12 @@ function owner(
     reopen?: () => Promise<{ handle: string } | null>
     startPane?: (worktreeId: string, paneKey: string) => Promise<boolean>
     handleForPane?: () => string | null
-    sendPrompt?: () => Promise<boolean | { withheldFor: 'terminal-input' }>
+    sendPrompt?: (
+      handle: string,
+      prompt: string,
+      operationId: string,
+      onSubmitted: () => void
+    ) => Promise<boolean | { withheldFor: 'terminal-input' }>
     reportResting?: () => Promise<void>
     waitForAgentReady?: () => Promise<boolean>
     closeTerminal?: () => Promise<undefined>
@@ -74,7 +79,13 @@ function owner(
     setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
   } = {}
 ) {
-  const sendPrompt = vi.fn(overrides.sendPrompt ?? (async () => true))
+  const sendPrompt = vi.fn(
+    overrides.sendPrompt ??
+      (async (_handle: string, _prompt: string, _operationId: string, onSubmitted: () => void) => {
+        onSubmitted()
+        return true
+      })
+  )
   const resume = new TerminalWorkerRestartResume({
     getDb: () => db ?? null,
     resumeWorkOnRestart: () =>
@@ -441,10 +452,47 @@ describe('TerminalWorkerRestartResume', () => {
       }
     },
     {
+      name: 'a pane restart while the first prompt is not typed yet',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ sendPrompt: () => new Promise(() => {}) })
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        ctx.sendPrompt.mockClear()
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a pane restart before the Resume of an earlier run’s offer was told',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        owner({ resumeWorkOnRestart: false }).resume.holdForReopen(dispatchId, vi.fn())
+        const ctx = owner({
+          resumeWorkOnRestart: false,
+          sendPrompt: () => new Promise(() => {})
+        })
+        void ctx.resume.resumeOffered(dispatchId, vi.fn())
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        ctx.sendPrompt.mockClear()
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
+        return ctx.sendPrompt
+      }
+    },
+    {
       name: 'a pane restart while the first prompt is still being confirmed',
       expected: TERMINAL_RESTARTED_PROMPT,
       run: async (dispatchId: string) => {
-        const ctx = owner({ sendPrompt: () => new Promise(() => {}) })
+        const ctx = owner({
+          sendPrompt: (_handle, _prompt, _operationId, onSubmitted) => {
+            onSubmitted()
+            return new Promise(() => {})
+          }
+        })
         const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
         ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
         ctx.resume.observePaneAgents(agent)
@@ -488,7 +536,8 @@ describe('TerminalWorkerRestartResume', () => {
       expect(sendPrompt).toHaveBeenCalledWith(
         expect.any(String),
         expected,
-        `${dispatchId}:restart-continue`
+        `${dispatchId}:restart-continue`,
+        expect.any(Function)
       )
     )
     for (const text of [expected, AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE]) {
