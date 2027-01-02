@@ -28,6 +28,10 @@ import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owne
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   type ExecutionHostId,
@@ -84,6 +88,17 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
+let cachedSearch = ''
+let cachedSearchWords: ReturnType<typeof toSearchWords> = []
+
+function getSearchWords(search: string) {
+  if (search !== cachedSearch) {
+    cachedSearch = search
+    cachedSearchWords = toSearchWords(search)
+  }
+  return cachedSearchWords
+}
+
 /** Matches words, not scattered letters; the row's name is its first keyword. */
 export function matchDestination(_id: string, search: string, keywords: string[] = []) {
   const [name = '', ...context] = keywords
@@ -103,6 +118,16 @@ export function matchDestination(_id: string, search: string, keywords: string[]
   }
   if (context.some((field) => foldSearchText(field.normalize()).includes(query))) {
     return 0.6
+  }
+  const searchWords = getSearchWords(search)
+  if (searchWords.length > 1) {
+    if (searchWords.every((word) => includesComposedSearchText(normalized, word))) {
+      return 0.7
+    }
+    const allFields = foldSearchText([name, ...context].filter(Boolean).join('\n'))
+    if (searchWords.every((word) => includesComposedSearchText(allFields, word))) {
+      return 0.6
+    }
   }
   const rawScore = composedCommandFilter(name, query)
   // Raw scoring keeps baseline cmdk ranking when folding changes nothing beyond lowercase.
