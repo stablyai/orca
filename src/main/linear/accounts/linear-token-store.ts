@@ -257,12 +257,12 @@ export async function saveTestedConnection(
       return true
     }
     await saveWorkspaceToken(workspace.id, apiKey)
+    await upsert(workspace, { select: true, keyAccepted: true })
     if (savedAs === LEGACY_WORKSPACE_ID) {
       await clearTokenFile(LEGACY_WORKSPACE_ID)
       await clearLegacyViewerOnDisk()
       forgetLegacyViewer()
     }
-    await upsert(workspace, { select: true, keyAccepted: true })
     return true
   })
 }
