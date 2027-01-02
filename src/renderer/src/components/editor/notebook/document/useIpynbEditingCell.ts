@@ -89,13 +89,11 @@ export function followIpynbEditingCell(
     return followIndex(matchIndex)
   }
 
-  const here = prev.length === next.length ? next[index] : undefined
   if (
-    here &&
-    getIpynbCellKey(here, index) === editing.key &&
-    !sameCell(edited, here) &&
-    !next.some((cell, i) => i !== index && sameCell(cell, edited) && !sameCell(prev[i], cell)) &&
-    !prev.some((cell, i) => i !== index && sameCell(cell, here) && !sameCell(cell, next[i]))
+    prev.length === next.length &&
+    above === index &&
+    below === prev.length - 1 - index &&
+    getIpynbCellKey(next[index], index) === editing.key
   ) {
     return editing
   }
