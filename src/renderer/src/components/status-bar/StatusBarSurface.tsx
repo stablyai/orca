@@ -25,6 +25,11 @@ import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 const PetStatusSegment = lazyWithPreload(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
 )
+const DefaultAgentStatusSegment = lazyWithPreload(() =>
+  import('./DefaultAgentStatusSegment').then((module) => ({
+    default: module.DefaultAgentStatusSegment
+  }))
+)
 const ResourceUsageStatusSegment = lazyWithPreload(() =>
   import('./resources/ResourceUsageStatusSegment').then((module) => ({
     default: module.ResourceUsageStatusSegment
@@ -147,6 +152,8 @@ export function StatusBarSurface({
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
+          {/* Why: always on (not statusBarItems) so switching default agent is one click, matching Settings > Agents without a dig through the pane. */}
+          <DefaultAgentStatusSegment.WithFallback fallback={null} iconOnly={false} />
           {petEnabled ? <PetStatusSegment.WithFallback fallback={null} /> : null}
           {showResourceUsage ? <ResourceUsageStatusSegment.WithFallback fallback={null} /> : null}
           {showPorts ? <PortsStatusSegment.WithFallback fallback={null} /> : null}
