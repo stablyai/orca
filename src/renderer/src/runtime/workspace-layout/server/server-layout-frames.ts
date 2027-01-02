@@ -2,6 +2,9 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
@@ -36,7 +39,10 @@ import { openWorkspaceLayoutFrameSync } from '../frames/workspace-layout-frame-s
 import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { trackAwaitedServerFrames } from './awaited-server-frames'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
-import { createServerEditorHandover } from './server-layout-editor-handover'
+import {
+  createServerEditorHandover,
+  type ServerEditorHandover
+} from './server-layout-editor-handover'
 import { forgetTextsHadOf } from './stored-texts-known-here'
 import { createServerFramesStore, type FramesStore } from './server-frames-store'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
@@ -77,12 +83,19 @@ function serverDraws(environmentId: string): (state: AppState) => (key: string) 
   return (state) => (key) => mirroredRuntimeEnvironmentIdForWorkspace(state, key) === environmentId
 }
 
+type ServerStreams = {
+  peers: Map<string, { handover: ServerEditorHandover; retry: () => void }>
+  refused: Set<string>
+  parked: Map<string, AppState['unifiedTabsByWorktree'][string]>
+}
+
 function openServerFrames(
   store: FramesStore,
   environmentId: string,
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
   inherited: ReadonlySet<string>,
-  onRefused: () => void
+  onRefused: () => void,
+  { peers, refused, parked }: ServerStreams
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
     keptChatIds(store.getState())
@@ -119,13 +132,41 @@ function openServerFrames(
     syncPureClientMirrorGate(environmentId, !releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
   }
+  // A peer may be waiting for our snapshot or for us to acknowledge its outgoing tabs.
+  const retryPeers = (): void => {
+    for (const peer of peers.values()) {
+      if (peer.handover !== handover && peer.handover.waitsOnFiles()) {
+        peer.retry()
+      }
+    }
+  }
   const startHandover = () =>
     createServerEditorHandover({
       environmentId,
       getState: () => store.getState(),
       pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
-      onAnswered: () => admitNew()
+      keepEditors: (host, key) => {
+        if (!refused.has(host)) {
+          return peers.get(host)?.handover.admits(key, 'owned-editors') ?? false
+        }
+        // A refused stream cannot take its tabs. Keep their buffers here while another host draws.
+        const state = store.getState()
+        const files = openFileIndex(state.openFiles)
+        const tabs = (state.unifiedTabsByWorktree[key] ?? []).filter(
+          (tab) =>
+            isEditorTabContentType(tab.contentType) &&
+            files.get(tab.entityId)?.runtimeEnvironmentId === host
+        )
+        for (const [id, views] of Map.groupBy(tabs, (tab) => tab.entityId)) {
+          parked.set(id, views)
+        }
+        return true
+      },
+      onAnswered: () => {
+        admitNew()
+        retryPeers()
+      }
     })
   const awaited = trackAwaitedServerFrames(
     environmentId,
@@ -175,6 +216,7 @@ function openServerFrames(
   const checkedRev = new Map<string, number>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
+    peers.delete(environmentId)
     selectForFrame = undefined
     void ((replayed = new Map()), checkedRev.clear())
     pureFreeze.unfreeze(notifyMainUnfreeze)
@@ -209,7 +251,10 @@ function openServerFrames(
       const ours = draws(state)
       return (key) => gated.has(key) && ours(key)
     },
-    heldTabs: serverFrameTabHolds(environmentId, store.getState, translator),
+    heldTabs: {
+      ...serverFrameTabHolds(environmentId, store.getState, translator),
+      parkedEditors: parked
+    },
     translate: (frame) => {
       const translated = translator.translate(frame)
       if (translated.type === 'snapshot') {
@@ -233,6 +278,18 @@ function openServerFrames(
       // returns to the mirror.
       const wasLive = live
       live ||= frame.type === 'snapshot'
+      if (!wasLive && live) {
+        peers.set(environmentId, { handover, retry: admitNew })
+      }
+      // A shared workspace can first appear after the opening snapshot.
+      if (
+        peers.size > 1 &&
+        (frame.type === 'snapshot' ||
+          frame.type === 'workspace' ||
+          (frame.type === 'records' && frame.workspaces.some((entry) => entry.change === 'layout')))
+      ) {
+        queueMicrotask(retryPeers)
+      }
       regate(wasLive, listed)
       orphanPruner.onFrame(frame)
       if (frame.type === 'snapshot') {
@@ -288,7 +345,9 @@ function openServerFrames(
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {
         handBack(true)
+        refused.add(environmentId)
         onRefused()
+        retryPeers()
         awaited.noteRefused()
       }
     }
@@ -312,10 +371,11 @@ function openServerFrames(
       viewReport.update(state, gated, frameStore.isApplying())
       pureFreeze.onStoreChange(state, live)
     }
-    // A workspace a route-less restored file holds asks again when that file closes or moves.
+    // A file waiting on its owner may close or move.
     const next = [
       ...routingInputs(state, statuses),
-      handover.waitsOnFiles() ? state.openFiles : null
+      handover.waitsOnFiles() ? state.openFiles : null,
+      handover.waitsOnBrowserTabs() ? state.unifiedTabsByWorktree : null
     ]
     if (sameValues(next, routing)) {
       return
@@ -344,6 +404,8 @@ function openServerFrames(
   sync.start()
   return {
     close: (returnWorkspaces) => {
+      peers.delete(environmentId)
+      refused.delete(environmentId)
       orphanPruner.close()
       handleWaitTimer.stop()
       pureFreeze.close(returnWorkspaces)
@@ -375,10 +437,11 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   }
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
+  const servers: ServerStreams = { peers: new Map(), refused: new Set(), parked: new Map() }
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
     (environmentId, inherited, onRefused) =>
-      openServerFrames(store, environmentId, inherited, onRefused),
+      openServerFrames(store, environmentId, inherited, onRefused, servers),
     (environmentId, held) => {
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       syncPureClientMirrorGate(environmentId, false)
@@ -402,9 +465,50 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     }
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
-  const stop = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>
+  const stop = subscribeStoreWithStatuses(store, (state, previous, statuses, previousStatuses) => {
     reconcile(state, statuses)
-  )
+    if (
+      servers.parked.size === 0 ||
+      (state.openFiles === previous.openFiles &&
+        state.removedRuntimeEnvironmentIds === previous.removedRuntimeEnvironmentIds &&
+        sameValues(routingInputs(state, statuses), routingInputs(previous, previousStatuses)))
+    ) {
+      return
+    }
+    const files = openFileIndex(state.openFiles)
+    for (const [id, tabs] of servers.parked) {
+      const host = files.get(id)?.runtimeEnvironmentId
+      const key = tabs[0]!.worktreeId
+      if (!host || state.removedRuntimeEnvironmentIds.has(host)) {
+        servers.parked.delete(id)
+      } else if (mirroredRuntimeEnvironmentIdForWorkspace(state, key) === host) {
+        servers.parked.delete(id)
+        for (const tab of tabs) {
+          const current = store.getState()
+          const existing = current.unifiedTabsByWorktree[key] ?? []
+          if (existing.some((t) => t.id === tab.id)) {
+            continue
+          }
+          const groups = current.groupsByWorktree[key] ?? []
+          const targetGroupId =
+            groups.find((g) => g.id === tab.groupId)?.id ??
+            groups.find((g) => g.id === current.activeGroupIdByWorktree[key])?.id ??
+            groups[0]?.id
+          // Restoring a preview must not close another tab when split groups collapse.
+          const isPreview =
+            tab.isPreview && !existing.some((t) => t.isPreview && t.groupId === targetGroupId)
+          current.createUnifiedTab(key, tab.contentType, {
+            ...tab,
+            targetGroupId,
+            isPreview,
+            executionHostId: toRuntimeExecutionHostId(host),
+            recordFocus: false,
+            recordInteraction: false
+          })
+        }
+      }
+    }
+  })
   return () => {
     stop()
     streams.closeAll()

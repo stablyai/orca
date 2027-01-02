@@ -63,29 +63,38 @@ function desktopOnlyHandovers(
   state: AppState,
   key: string,
   layout: PublishedWorkspaceLayout | undefined,
-  ownPairedDeviceId: string | null
+  environmentId: string,
+  ownPairedDeviceId: string | null,
+  otherHosts: Set<string> | null
 ): DesktopTabHandover[] {
-  return [
-    ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
+  const editors = desktopOnlyEditorOpens(state, key, layout, environmentId, otherHosts).map(
+    (open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
       commands: [serverEditorOpen(key, open)],
       closesByLayout: isRowlessEditorView(open.contentType, open.view)
-    })),
+    })
+  )
+  if (!otherHosts) {
+    return editors
+  }
+  return [
+    ...editors,
     ...desktopOnlyBrowserHandovers(state, key, layout, readBrowserClientHostId(), ownPairedDeviceId)
   ]
 }
 
 /** One server stream's hand-overs; a new stream starts with none. */
 export type ServerEditorHandover = {
-  /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
-  admits: (key: string) => boolean
+  /** Before a host switch, the outgoing server only takes its own editors. */
+  admits: (key: string, scope?: 'workspace' | 'owned-editors') => boolean
   /** Its tabs are handed over, with an answer still to come. */
   isWaiting: (key: string) => boolean
   /** Asked before and kept on the mirror, with no answer still to come. */
   keepsOnMirror: (key: string) => boolean
-  /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
+  /** Closing or moving a file waiting on its owner may free the gate. */
   waitsOnFiles: () => boolean
+  waitsOnBrowserTabs: () => boolean
   /** True while any workspace still has pending desktop-only tab handovers, reowns, or refusals. */
   hasPending: () => boolean
   /** The stream is gone: answers still to come change nothing. */
@@ -99,18 +108,28 @@ export type ServerEditorHandover = {
 function desktopOnlyEditorOpens(
   state: AppState,
   key: string,
-  layout: PublishedWorkspaceLayout | undefined
+  layout: PublishedWorkspaceLayout | undefined,
+  environmentId: string,
+  otherHosts: Set<string> | null
 ): EditorOpen[] {
   const listed = new Set(layout?.tabs.map((tab) => tab.id))
   const tabs = new Map((state.unifiedTabsByWorktree[key] ?? []).map((tab) => [tab.id, tab]))
   const order = new Set((state.groupsByWorktree[key] ?? []).flatMap((group) => group.tabOrder))
   return [...order].flatMap((tabId) => {
     const tab = tabs.get(tabId)
-    if (!tab || listed.has(tab.id) || !isEditorTabContentType(tab.contentType)) {
+    if (!tab || !isEditorTabContentType(tab.contentType)) {
       return []
     }
     const file = state.openFiles.find((open) => open.id === tab.entityId && open.worktreeId === key)
     if (!file || file.mirroredFromRuntimeSession === true) {
+      return []
+    }
+    if (file.runtimeEnvironmentId && file.runtimeEnvironmentId !== environmentId) {
+      otherHosts?.add(file.runtimeEnvironmentId)
+      return []
+    }
+    // When yielding to another host, only send files explicitly owned here.
+    if (listed.has(tab.id) || (!otherHosts && !file.runtimeEnvironmentId)) {
       return []
     }
     // The server had this tab and lists it no more: another client closed it. Unsaved text keeps it.
@@ -152,6 +171,7 @@ const MAX_CONCURRENT_HANDOVERS = 4
 export function createServerEditorHandover(options: {
   environmentId: string
   getState: () => AppState
+  keepEditors?: (environmentId: string, key: string) => boolean
   pairedDeviceId?: () => string | null
   serverLayout: (key: string) => PublishedWorkspaceLayout | undefined
   /** A workspace's hand-overs all answered: it may gate now. */
@@ -161,7 +181,8 @@ export function createServerEditorHandover(options: {
   const handedOver = new Map<string, Map<string, HandedOver>>()
   const waiting = new Map<string, number>()
   const notGateable = new Set<string>()
-  /** Workspaces held by a restored file whose route is not known yet. */
+  const refusedBrowsers = new Map<string, Set<string>>()
+  /** A file's route or its owning server is not ready to take it yet. */
   const awaitingRoute = new Set<string>()
   const slots = new PrioritySemaphore(MAX_CONCURRENT_HANDOVERS)
   const abort = new AbortController()
@@ -207,7 +228,13 @@ export function createServerEditorHandover(options: {
         handedOver.set(key, tabs.set(open.tabId, open))
       } else {
         console.warn('[layout-owner] a tab stays on this desktop:', reply?.code ?? 'call_failed')
-        notGateable.add(key)
+        const first = open.commands[0]
+        if (first?.type === 'openBrowserTab' || first?.type === 'openBrowserPage') {
+          const refused = refusedBrowsers.get(key) ?? new Set<string>()
+          refusedBrowsers.set(key, refused.add(open.tabId))
+        } else {
+          notGateable.add(key)
+        }
       }
       answered(key)
     }
@@ -255,16 +282,33 @@ export function createServerEditorHandover(options: {
   }
 
   return {
-    admits: (key) => {
+    admits: (key, scope = 'workspace') => {
       if (closed || notGateable.has(key) || waiting.has(key)) {
         return false
       }
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
-      const reowns = restoredEditorReowns(state, key, options.environmentId)
+      const editorsOnly = scope === 'owned-editors'
+      const layout = options.serverLayout(key)
+      // Browser refusals hold this host's own layout, not another host waiting on its editors.
+      // A partially accepted browser must not reappear after the desktop closes it.
+      const refused = refusedBrowsers.get(key)
+      if (!editorsOnly && refused) {
+        if (
+          state.unifiedTabsByWorktree[key]?.some((tab) => refused.has(tab.id)) ||
+          layout?.tabs.some((tab) => refused.has(tab.id))
+        ) {
+          return false
+        }
+        refusedBrowsers.delete(key)
+      }
+      if (editorsOnly && !layout) {
+        return false
+      }
+      const reowns = editorsOnly ? [] : restoredEditorReowns(state, key, options.environmentId)
       if (reowns.some(({ route }) => !route)) {
         awaitingRoute.add(key)
-      } else {
+      } else if (!editorsOnly) {
         awaitingRoute.delete(key)
       }
       if (reowns.length > 0) {
@@ -280,12 +324,22 @@ export function createServerEditorHandover(options: {
         return false
       }
       const tabs = handedOver.get(key)
+      // Only the incoming server asks peers. They must not hand the request back to it.
+      const otherHosts = editorsOnly ? null : new Set<string>()
       const handovers = desktopOnlyHandovers(
         state,
         key,
-        options.serverLayout(key),
-        options.pairedDeviceId?.() ?? null
+        layout,
+        options.environmentId,
+        options.pairedDeviceId?.() ?? null,
+        otherHosts
       ).filter((open) => !tabs?.has(open.tabId))
+      for (const host of otherHosts ?? []) {
+        if (!options.keepEditors?.(host, key)) {
+          awaitingRoute.add(key)
+          return false
+        }
+      }
       const opens: DesktopTabHandover[] = []
       for (const open of handovers) {
         if (open.commands.length === 0) {
@@ -300,6 +354,8 @@ export function createServerEditorHandover(options: {
         (tab) => !showsDesktopTab(state, key, tab)
       )
       if (opens.length === 0 && closedSince.length === 0) {
+        // After admission a different host's redraw is not a user closing these tabs.
+        handedOver.delete(key)
         return true
       }
       waiting.set(key, opens.length + closedSince.length)
@@ -313,9 +369,15 @@ export function createServerEditorHandover(options: {
       return false
     },
     isWaiting: (key) => waiting.has(key),
-    keepsOnMirror: (key) => notGateable.has(key) || awaitingRoute.has(key),
+    keepsOnMirror: (key) =>
+      notGateable.has(key) || refusedBrowsers.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,
-    hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,
+    waitsOnBrowserTabs: () => refusedBrowsers.size > 0,
+    hasPending: () =>
+      waiting.size > 0 ||
+      notGateable.size > 0 ||
+      refusedBrowsers.size > 0 ||
+      awaitingRoute.size > 0,
     close: () => {
       closed = true
       abort.abort()

@@ -16,6 +16,8 @@ import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 
 export type HeldDrawnTabs = {
+  /** Keep these files and drafts without displaying their tabs on a different host. */
+  parkedEditors?: ReadonlyMap<string, readonly Tab[]>
   /** By tab-bar or entity id. */
   isTabHeld: (workspace: string, id: string) => boolean
   isGroupLayoutHeld: (workspace: string) => boolean
@@ -33,6 +35,7 @@ export function eitherHeld(a: HeldDrawnTabs, b: HeldDrawnTabs | undefined): Held
     return a
   }
   return {
+    parkedEditors: b.parkedEditors ?? a.parkedEditors,
     isTabHeld: (workspace, id) => a.isTabHeld(workspace, id) || b.isTabHeld(workspace, id),
     isGroupLayoutHeld: (workspace) =>
       a.isGroupLayoutHeld(workspace) || b.isGroupLayoutHeld(workspace),

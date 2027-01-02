@@ -175,7 +175,10 @@ export function buildLayoutFrameStorePatch(
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
   keyed('activeGroupIdByWorktree', (key) => frameFocusedGroupId(state, built, key))
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  const pending = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  const pendingEntities = held.parkedEditors?.size
+    ? new Set([...pending, ...held.parkedEditors.keys()])
+    : pending
   // The window's selected file stays while its tab is drawn or still opening: a rebuild restores only
   // files a restart would, so it would drop a selected diff.
   const selectedFileId = (key: string): string | null => {
