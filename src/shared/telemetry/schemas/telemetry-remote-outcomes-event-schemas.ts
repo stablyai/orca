@@ -14,6 +14,8 @@ const UPDATE_REASONS = [
   'runtime_changed',
   'version_mismatch',
   'status_unavailable',
+  'release_not_ready',
+  'requested_version_unavailable',
   'check_failed',
   'updater_timeout',
   'download_failed',
@@ -40,7 +42,18 @@ const HOST_KEYS = [
   'host_status_unavailable',
   'host_access_revoked',
   'host_server_replaced',
-  'host_incompatible'
+  'host_incompatible',
+  'shared_control_wake_probe_ok',
+  'shared_control_wake_probe_unresponsive'
+] as const
+const STAGED_REPLY_KEYS = [
+  'bot_item_staged_reply_ok',
+  'bot_item_staged_reply_expired',
+  'bot_item_staged_reply_malformed',
+  'bot_item_staged_reply_timeout',
+  'bot_item_staged_reply_disconnected',
+  'bot_item_staged_reply_aborted',
+  'bot_item_staged_reply_capacity'
 ] as const
 const RENDERER_KEYS = [
   'browser_ok',
@@ -67,7 +80,12 @@ const RENDERER_KEYS = [
   'bot_item_show_forbidden',
   'bot_item_show_rpc_error',
   'doc_preview_recover_ok',
-  'doc_preview_recover_fail'
+  'doc_preview_recover_fail',
+  'editor_save_wake_ok',
+  'editor_save_owner_changed',
+  'client_hosted_page_recover_ok',
+  'client_hosted_page_recover_host_unavailable',
+  'client_hosted_page_recover_wake_failed'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const
@@ -76,7 +94,11 @@ export type RemoteServerUpdateReason = (typeof UPDATE_REASONS)[number]
 export type RemoteUploadFailureCategory = (typeof UPLOAD_FAILS)[number]
 export type RemoteOutcomeHostCounterKey = (typeof HOST_KEYS)[number]
 export type RemoteOutcomeRendererCounterKey = (typeof RENDERER_KEYS)[number]
-export const REMOTE_OUTCOME_COUNTER_KEYS = [...HOST_KEYS, ...RENDERER_KEYS] as const
+export const REMOTE_OUTCOME_COUNTER_KEYS = [
+  ...HOST_KEYS,
+  ...STAGED_REPLY_KEYS,
+  ...RENDERER_KEYS
+] as const
 export type RemoteOutcomeCounterKey = (typeof REMOTE_OUTCOME_COUNTER_KEYS)[number]
 export const REMOTE_OUTCOME_MAX_DAILY_COUNT = 1_000_000
 export const classifyManagedUpdateDeferral = (code: string): RemoteServerUpdateReason =>

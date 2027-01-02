@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { ThreadCard, ThreadDoneButton } from './ThreadCard'
 import { ThreadMenu } from './ThreadMenu'
-import type { SidebarThread } from './thread-history'
+import type { SidebarThread, useThreadHistory } from './thread-history'
 
 /** Takes only primitives and stable callbacks, so one agent's update redraws one row. */
 export const ThreadRow = memo(function ThreadRow({
@@ -27,7 +27,7 @@ export const ThreadRow = memo(function ThreadRow({
   canToggle: boolean
   deleteDisabled: boolean
   open: (thread: SidebarThread) => void
-  setDone: (paneKey: string, done: boolean) => Promise<void>
+  setDone: ReturnType<typeof useThreadHistory>['setDone']
   deleteThread: (thread: SidebarThread) => Promise<void>
   onKeyboardMove: (button: HTMLButtonElement) => void
 }) {

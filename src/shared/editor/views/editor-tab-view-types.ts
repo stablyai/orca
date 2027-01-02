@@ -13,13 +13,16 @@ import type {
 } from '../../git/status/git-status-types'
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
+import type { GitHubPRFile } from '../../github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { TaskSourceContext } from '../../work-items/task-source-context'
 
 export type DiffSource =
   | 'unstaged'
   | 'staged'
   | 'branch'
   | 'commit'
+  | 'pull-request'
   | 'combined-all'
   | 'combined-uncommitted'
   | 'combined-branch'
@@ -39,6 +42,21 @@ export type CommitCompareSnapshot = Pick<
   compareVersion: string
   subject?: string
   message?: string
+}
+
+export type PullRequestDiffSnapshot = {
+  provider: 'github'
+  repoId: string
+  repoPath: string
+  sourceContext?: TaskSourceContext | null
+  prNumber: number
+  prRepo?: GitHubRepositoryIdentity | null
+  baseSha: string
+  headSha: string
+  fileStatus: GitHubPRFile['status']
+  oldPath?: string
+  isBinary?: boolean
+  compareVersion: string
 }
 
 export type CombinedDiffAlternate = {
@@ -92,7 +110,9 @@ export type EditorTabView =
       diffSource?: DiffSource
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
+      pullRequestDiff?: PullRequestDiffSnapshot
       branchOldPath?: string
+      stagedInSubmodule?: boolean
       combinedAlternate?: CombinedDiffAlternate
       combinedAreaFilter?: string
       branchEntriesSnapshot?: GitBranchChangeEntry[]

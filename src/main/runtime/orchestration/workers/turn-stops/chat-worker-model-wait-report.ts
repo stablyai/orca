@@ -1,4 +1,4 @@
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
@@ -27,10 +27,11 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
-export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
+type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
-  activityAt: number
+  /** When the silence began, by the wall clock. */
+  silentSince: number
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
@@ -60,7 +61,8 @@ export function reportChatWorkerModelWaitElapsed(
     kind: toolName ? 'tool-quiet' : followup ? 'waiting-followup' : 'waiting',
     stretchKey: followup
       ? `${sessionId}:${state.turnItemId}`
-      : `${state.turnKey}:${state.activityAt}`,
+      : `${state.turnKey}:${state.silentSince}`,
+    since: state.silentSince,
     waitedMs,
     ...(toolName ? { toolName } : followup ? {} : { lastSeen: state.lastRetry }),
     onStallRecorded: (clear) => state.clearStalls.add(clear)

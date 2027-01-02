@@ -1,8 +1,8 @@
-import { GitAdmissionScheduler } from '../../../../shared/git/admission/git-admission-scheduler'
+import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
 import type {
   GitAdmissionGrant,
   GitAdmissionRequest
-} from '../../../../shared/git/admission/git-admission-state'
+} from '#shared/git/admission/git-admission-state'
 import { resolveGitAdmissionTier } from './git-operation-executor'
 
 let scheduler = new GitAdmissionScheduler()

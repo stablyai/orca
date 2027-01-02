@@ -2,12 +2,13 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
@@ -218,22 +219,12 @@ export function assertFreedCloseAuthority(
 }
 
 export function awaitWithSignal<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const settlement = sharedPromiseSettlementWaiters(work)
   assertBrowserClientPageCommandNotAborted(signal)
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => {
-      reject(new BrowserClientPageCommandError('browser_client_page_command_aborted'))
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-    work.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
+  return settlement.wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new BrowserClientPageCommandError('browser_client_page_command_aborted')
   })
 }
 

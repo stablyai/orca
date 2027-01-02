@@ -1,4 +1,4 @@
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 import { parseLsofListeningOutput } from './local-workspace-platform-port-scanner'
 import { runPortScanCommand } from './port-scan-command-client'
 
@@ -13,12 +13,9 @@ type DarwinVerifyEntry = {
   resolve: (matched: boolean) => void
 }
 
-export type DarwinLsofRunner = (
-  pids: readonly number[],
-  deadline: number
-) => Promise<{ stdout: string }>
+type DarwinLsofRunner = (pids: readonly number[], deadline: number) => Promise<{ stdout: string }>
 
-export function createDarwinListenerVerifier(runLsof: DarwinLsofRunner): {
+function createDarwinListenerVerifier(runLsof: DarwinLsofRunner): {
   verify: (port: number, pid: number, socketId: string, signal?: AbortSignal) => Promise<boolean>
 } {
   let draining = false

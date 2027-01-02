@@ -4,8 +4,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { parseConnectorLinkUrl } from '../../../../src/shared/connectors/connector-return-link-url'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { parseConnectorLinkUrl } from '#shared/connectors/connector-return-link-url'
 import {
   onPageConnectorReturn,
   publishPageConnectorReturnWaiting
@@ -34,9 +34,9 @@ import {
   deliverConnectorReturn,
   hasWaitingConnectorReturn,
   publishConnectorReturnClaimPublisher,
-  publishConnectorReturnReach,
-  takeConnectorReturn
+  publishConnectorReturnReach
 } from './connector-return-link'
+import type { ConnectorPage } from './connector-pages'
 import { usePhoneConnectTrips } from './use-phone-connect-trip'
 
 const opened = vi.hoisted((): string[] => [])
@@ -57,15 +57,19 @@ let trips: Trips | null = null
 let renderer: ReactTestRenderer | null = null
 
 function Harness({ client }: { client: RpcClient }) {
-  trips = usePhoneConnectTrips(client, 'wt-1', { show: () => {}, reopen: () => {} })
+  trips = usePhoneConnectTrips(client, 'wt-1', {
+    show: () => {},
+    reopen: (back) => reopened.push(back)
+  })
   const here =
     trips.current?.source === 'google' && trips.current.trip.status === 'waiting'
       ? (trips.current.trip.here ?? null)
       : null
-  usePastedGoogleSignIn(here, trips.finish, () => trips?.cancel('google'))
+  usePastedGoogleSignIn(here, trips.finish, () => trips?.cancel())
   return null
 }
 
+const reopened: ConnectorPage[] = []
 let answered = 0
 /** Answers the oldest request still open, which must be `method`; returns its params. */
 async function answer(client: FakeRpcClient, method: string, result: unknown): Promise<unknown> {
@@ -106,6 +110,7 @@ async function startLinear(client: FakeRpcClient): Promise<void> {
 beforeEach(() => {
   answered = 0
   opened.length = 0
+  reopened.length = 0
 })
 afterEach(() => {
   publishConnectorReturnReach(false)
@@ -139,8 +144,43 @@ it('drops a replaced fallback start that finishes in flight without opening or c
   })
   expect(opened).toEqual([])
   expect(client.requests.slice(answered)).toEqual([])
-  expect(takeConnectorReturn(`orca://linear/link?t=${RESULT}`)).toBe(true)
+  expect(deliverConnectorReturn({ source: 'linear', token: RESULT })).toBe(false)
   expect(client.requests.slice(answered)).toEqual([])
+})
+
+// An older host ends its newest sign-in whatever id it is given, so a late cancel must not follow a new start.
+it('ends only its own sign-in: by its id once the host answered, and none after a newer start', async () => {
+  const client = await connected([])
+  const begun = (tripId: string) => ({ ok: true, value: { tripId, authorizeUrl: AUTHORIZE } })
+  await startLinear(client)
+  act(() => trips!.cancel())
+  // Skips the page the first sign-in asked for.
+  answered += 1
+  expect(await answer(client, 'bots.connect.cancel', {})).toEqual({
+    source: 'linear',
+    tripId: 't1'
+  })
+
+  act(() => trips!.start({ source: 'linear', switchAccount: false }))
+  act(() => trips!.cancel())
+  act(() => trips!.cancel())
+  expect(client.requests).toHaveLength(answered + 1)
+  act(() => trips!.start({ source: 'github', switchAccount: false }))
+  await answer(client, 'bots.connect.start', begun('t2'))
+  // Skips GitHub's start, which stays unanswered.
+  answered += 1
+  expect(await answer(client, 'bots.connect.cancel', {})).toEqual({
+    source: 'linear',
+    tripId: 't2'
+  })
+
+  act(() => trips!.start({ source: 'linear', switchAccount: false }))
+  act(() => trips!.cancel())
+  act(() => trips!.start({ source: 'linear', switchAccount: true }))
+  await answer(client, 'bots.connect.start', begun('t3'))
+  expect(client.requests.slice(answered).map((request) => request.method)).toEqual([
+    'bots.connect.start'
+  ])
 })
 
 it('routes GitHub Open Orca links strictly to the claiming document, resists stray links, and blocks resume swap through redemption', async () => {
@@ -490,4 +530,20 @@ it('does not let a keyboard-inset reassert from an earlier claimant steal same-p
     await disposeBridgePortPair(hostA)
     await disposeBridgePortPair(hostB)
   }
+})
+
+it('returns to the page Reconnect was pressed on when the host cancels a sign-in shown on the phone', async () => {
+  const client = await connected([])
+  await startLinear(client)
+  await answer(client, 'browser.tabCreate', { browserPageId: 'page-1' })
+  const from: ConnectorPage = { kind: 'github', installationId: '1' }
+  act(() => {
+    trips!.showSignIn!({ kind: 'github-setup', from, signIn: true })
+    trips!.shown.current = null
+  })
+  await answer(client, 'bots.connect.wait', {
+    state: 'done',
+    result: { ok: false, error: 'cancelled' }
+  })
+  expect(reopened).toEqual([from])
 })

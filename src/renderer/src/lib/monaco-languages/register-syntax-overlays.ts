@@ -10,6 +10,7 @@ import { acquirePluginSyntaxLanguage } from './plugin-syntax-runtime'
 import { encodePluginSyntaxTokens } from './plugin-syntax-token-legend'
 import { SYNTAX_OVERLAY_TOKEN_TYPES } from './pierre-range-legend'
 import { pierreRangeTokens } from './pierre-range-tokens'
+import { MDX_LANGUAGE_ID } from './register-markdown'
 
 type Model = Monaco.editor.ITextModel
 type PluginResult = { version: number; key: string; data: Uint32Array }
@@ -67,7 +68,7 @@ async function pluginRangeTokens(
 /** Paint through Monaco's range API while retaining the core language's editing services. */
 export function registerSyntaxOverlays(monaco: Pick<typeof Monaco, 'languages' | 'editor'>): void {
   monaco.languages.registerDocumentRangeSemanticTokensProvider(
-    [...PLUGIN_PROTECTED_CORE_LANGUAGES],
+    [...PLUGIN_PROTECTED_CORE_LANGUAGES, MDX_LANGUAGE_ID],
     {
       getLegend: () => ({ tokenTypes: SYNTAX_OVERLAY_TOKEN_TYPES, tokenModifiers: [] }),
       onDidChange: (notify) => ({

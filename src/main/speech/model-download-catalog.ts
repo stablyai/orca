@@ -1,4 +1,4 @@
-import type { SpeechModelDownloadFile, SpeechModelManifest } from '../../shared/speech/speech-types'
+import type { SpeechModelDownloadFile, SpeechModelManifest } from '#shared/speech/speech-types'
 
 type DownloadFileSpec = readonly [name: string, sizeBytes: number, sha256: string]
 
@@ -214,7 +214,7 @@ const MODEL_DOWNLOAD_FILES = {
   )
 }
 
-export type DownloadableSpeechModelId = keyof typeof MODEL_DOWNLOAD_FILES
+type DownloadableSpeechModelId = keyof typeof MODEL_DOWNLOAD_FILES
 
 /** What the model manager needs to download, verify and place one model's files. */
 export type SpeechModelDownload = Pick<

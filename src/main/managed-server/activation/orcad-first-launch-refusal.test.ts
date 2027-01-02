@@ -3,12 +3,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import { WslOrcadLaunchDeferredError } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { WslOrcadLaunchDeferredError } from '../../wsl/orcad/connection/wsl-orcad-connection-errors'
 import { offersSetAsideLeftovers } from '../../wsl/orcad/wsl-orcad-set-aside-leftovers'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
 import { FakeOrcadHost, NEW } from './orcad-activation-host-test-harness'

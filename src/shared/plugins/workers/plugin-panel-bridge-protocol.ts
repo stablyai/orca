@@ -51,7 +51,7 @@ export const pluginWorkerPanelPostSchema = lazyZodSchema(() =>
 export type PluginWorkerPanelPost = z.infer<typeof pluginWorkerPanelPostSchema>
 
 /** Which of the plugin's stores changed; values are re-read, never pushed. */
-export const PLUGIN_DATA_AREAS = ['storage', 'settings'] as const
+const PLUGIN_DATA_AREAS = ['storage', 'settings'] as const
 export type PluginDataArea = (typeof PLUGIN_DATA_AREAS)[number]
 
 /** host → worker event `data.changed`: a panel or the person changed the plugin's data. */

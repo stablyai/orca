@@ -1,4 +1,4 @@
-import { AgentSettingsMenuItem } from '@/components/agent/AgentSettingsMenuItem'
+import { AgentSettingsMenuItem } from '@/components/agent/settings-dialog/AgentSettingsMenuItem'
 import { appStoreActions } from '@/store/actions'
 
 /** Opens Settings › Agents; ends every agent list in the + menu. */

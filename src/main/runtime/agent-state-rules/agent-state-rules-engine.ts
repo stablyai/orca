@@ -1,6 +1,6 @@
-import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { hasAntigravityIdleComposerBody } from '../../../shared/terminal/input/antigravity-composer'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { hasAntigravityIdleComposerBody } from '#shared/terminal/input/antigravity-composer'
 import { compileScreenCondition, compileScreenRowFinder } from './agent-state-rule-matchers'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
 import {
@@ -13,6 +13,7 @@ import {
 } from './agent-state-rules-schema'
 import { compileTextAnchor } from './agent-state-text-anchors'
 import { isSettledAfter } from './blocked-text-layer'
+import type { AskWaitText } from '../terminal/wait/wait-text-questions'
 import {
   findCodexReadyComposerRow,
   isCodexComposerReadyScreen,
@@ -22,10 +23,10 @@ import {
 export type AgentStateVerdict = { ruleId: string } & AgentStateRuleAnswer
 
 /** Missing/untrusted regions skip their rules; each lane reads only the evidence it ranks. */
-export type AgentStateRegions = {
+type AgentStateRegions = {
   readScreenLines?: () => readonly string[] | null
-  /** Lowercased text tail. */
-  readText?: () => string
+  /** The text tail. */
+  askText?: AskWaitText
   readTitleStatus?: () => AgentStatus | null
   /** False for restored/adopted panes without an output clock; absent means clocked. */
   hasOutputClock?: boolean
@@ -39,7 +40,7 @@ type RegionReads = {
   screen: RegionReader<readonly string[]>
   /** Joined, lowercased screen for named predicates. */
   screenText: RegionReader<string>
-  text: RegionReader<string>
+  askText: AskWaitText | null
   title: RegionReader<AgentStatus>
 }
 
@@ -84,8 +85,8 @@ function compileCondition(
         throw new Error(`agent state rules ${file.id}: no text anchor ${when.anchor}`)
       }
       const find = compileTextAnchor(anchor.when, anchor.answer)
-      return (reads) =>
-        readThen(reads.text, (text) => isSettledAfter(text, find(text)?.index ?? null))
+      const settles = (text: string) => isSettledAfter(text, find(text)?.index ?? null)
+      return (reads) => reads.askText?.(settles) ?? false
     }
   }
 }
@@ -103,7 +104,7 @@ function compileComposerRow({
   return when.rows && compileScreenRowFinder(when.rows, when)
 }
 
-export function compileAgentRules(file: AgentStateRulesFile): CompiledRule[] {
+function compileAgentRules(file: AgentStateRulesFile): CompiledRule[] {
   return file.rules
     .toSorted((left, right) => right.priority - left.priority)
     .map((rule) => {
@@ -196,12 +197,12 @@ function regionReads(regions: AgentStateRegions): RegionReads {
   return {
     screen,
     screenText: memoize(() => screen()?.join('\n').toLowerCase() ?? null),
-    text: memoize(regions.readText),
+    askText: regions.askText ?? null,
     title: memoize(regions.readTitleStatus)
   }
 }
 
-export function evaluateCompiledRules(
+function evaluateCompiledRules(
   rules: readonly CompiledRule[],
   regions: AgentStateRegions
 ): AgentStateVerdict | null {

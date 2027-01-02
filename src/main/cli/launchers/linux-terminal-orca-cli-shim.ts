@@ -5,7 +5,7 @@ import {
   PACKAGE_TYPE_MARKER_MAX_BYTES,
   readPayloadMarker,
   resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from '../appimage/appimage-runtime-identity'
 import {
   getAppImageCacheRootPath,
   isAppImageInstalledLauncherCurrent
@@ -20,11 +20,10 @@ import {
   LINUX_CLI_COMMAND_NAME
 } from '../packaged-assets/bundled-cli-launcher-path'
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
+import { LINUX_TERMINAL_SHIM_DIR } from '../installation/cli-install-constants'
 
-const SHIM_DIR_NAME = 'linux-orca-cli-shim'
-
-export type LinuxTerminalOrcaCliShimOptions = {
+type LinuxTerminalOrcaCliShimOptions = {
   userDataPath: string
   /** Test seam — defaults to the packaged resources root. */
   resourcesPath?: string | null
@@ -183,7 +182,7 @@ const ALIAS_SCRIPT = '#!/usr/bin/env bash\nexec "${0%/*}/orca" "$@"\n'
 let verifiedAliasPath: string | null = null
 
 function ensureShimForScript(userDataPath: string, script: string): string | null {
-  const shimDir = join(userDataPath, SHIM_DIR_NAME)
+  const shimDir = join(userDataPath, LINUX_TERMINAL_SHIM_DIR)
   // Desktop launches advertise `orca-ide`; inside an AppImage that name is also the Electron binary.
   const aliasPath = join(shimDir, LINUX_CLI_COMMAND_NAME)
   const shims: [string, string][] = [

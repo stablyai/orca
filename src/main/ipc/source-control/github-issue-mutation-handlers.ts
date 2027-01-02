@@ -1,10 +1,10 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubIssueMutationChannel } from '../../../shared/github/github-ipc-channels'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitHubIssueMutationChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { addIssueComment } from '../../github/issues/issue-comment'
 import { listAssignableUsers, listLabels } from '../../github/issues/issue-field-options'
 import { updateIssue } from '../../github/issues/issue-update'
@@ -77,7 +77,7 @@ export function registerGitHubIssueMutationHandlers(
       const result = await addIssueComment(
         repo.path,
         args.number,
-        args.body.trim(),
+        args.body,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
         getGitHubLocalGitOptionArgs(store, repo)[0],

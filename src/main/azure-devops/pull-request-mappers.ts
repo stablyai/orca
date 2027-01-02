@@ -1,9 +1,9 @@
-import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import type {
   CheckStatus,
   PRMergeableState,
   ProviderCheckSummary
-} from '../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 
 export type RawAzureDevOpsStatus = {
   id?: number
@@ -62,7 +62,7 @@ export function mapAzureDevOpsPullRequestState(
   return 'open'
 }
 
-export function mapAzureDevOpsMergeable(mergeStatus: string | null | undefined): PRMergeableState {
+function mapAzureDevOpsMergeable(mergeStatus: string | null | undefined): PRMergeableState {
   switch (mergeStatus?.trim().toLowerCase()) {
     case 'succeeded':
       return 'MERGEABLE'
@@ -97,20 +97,41 @@ function classifyAzureDevOpsStatus(state: string | null | undefined): CheckStatu
   }
 }
 
+/** An unnamed status is its own key, so unrelated ones never collapse. */
+function statusContextKey(status: RawAzureDevOpsStatus): string | RawAzureDevOpsStatus {
+  const { genre, name } = status.context ?? {}
+  return name ? JSON.stringify([genre ?? '', name]) : status
+}
+
 /** Azure DevOps keeps each posted PR status; only the newest one per context is current. */
 export function latestAzureDevOpsStatuses(
   statuses: readonly RawAzureDevOpsStatus[]
 ): RawAzureDevOpsStatus[] {
   const latest = new Map<string | RawAzureDevOpsStatus, RawAzureDevOpsStatus>()
   for (const status of statuses) {
-    const { genre, name } = status.context ?? {}
-    const key = name ? JSON.stringify([genre ?? '', name]) : status
+    const key = statusContextKey(status)
     const known = latest.get(key)
     if (!known || (status.id ?? 0) >= (known.id ?? 0)) {
       latest.set(key, status)
     }
   }
   return [...latest.values()]
+}
+
+/** Ids are not documented as comparable across the two lists, so a shared context keeps its worse result. */
+export function mergeAzureDevOpsStatuses(
+  prStatuses: readonly RawAzureDevOpsStatus[],
+  commitStatuses: readonly RawAzureDevOpsStatus[]
+): RawAzureDevOpsStatus[] {
+  const merged = new Map(prStatuses.map((status) => [statusContextKey(status), status]))
+  for (const status of commitStatuses) {
+    const key = statusContextKey(status)
+    const known = merged.get(key)
+    if (!known || deriveAzureDevOpsStatus([known, status]) !== deriveAzureDevOpsStatus([known])) {
+      merged.set(key, status)
+    }
+  }
+  return [...merged.values()]
 }
 
 export function deriveAzureDevOpsStatus(statuses: readonly RawAzureDevOpsStatus[]): CheckStatus {

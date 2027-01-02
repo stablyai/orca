@@ -1,16 +1,19 @@
 import { useRef, type ReactNode } from 'react'
-import { returnFocusFromBody } from '@/components/languages/focus-return'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 
 export function NewWorkspaceComposerDialog({
   opener,
+  hasUnsavedDraft,
   onDismiss,
   wasDismissed,
   children
 }: {
   opener: HTMLElement | null | undefined
+  hasUnsavedDraft: boolean
   onDismiss: () => void
   wasDismissed: () => boolean
   children: ReactNode
@@ -21,7 +24,9 @@ export function NewWorkspaceComposerDialog({
     <Dialog open onOpenChange={(open) => !open && onDismiss()}>
       <DialogContent
         ref={dialogRef}
+        data-unsaved-draft={hasUnsavedDraft || undefined}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onEscapeKeyDown={(event) => {
           if (dismissVisibleSparsePresetEditor(dialogRef.current)) {
             event.preventDefault()
@@ -35,7 +40,7 @@ export function NewWorkspaceComposerDialog({
         }}
         onCloseAutoFocus={() => {
           if (wasDismissed()) {
-            returnFocusFromBody(opener)
+            returnFocusAfterCancel(opener)
           }
         }}
       >

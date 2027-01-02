@@ -1,4 +1,4 @@
-export type CoalescedPollRunnerTrigger = {
+type CoalescedPollRunnerTrigger = {
   // Evidence of a real change (watch/push/command), which gets shorter backoff than timer ticks.
   changeSignal?: boolean
 }

@@ -1,11 +1,11 @@
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
 import type {
   ExternalConversationLink,
   SlackPlace
-} from '../../shared/connectors/external-conversation-link'
-import { parseSlackPlace } from '../../shared/connectors/slack-mirror-state'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/connectors/external-conversation-link'
+import { parseSlackPlace } from '#shared/connectors/slack-mirror-state'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { writeWorkspaceRecord } from '../runtime/workspaces/metadata/workspace-activity-records'
 import { linksOf, type ExternalConversationLinkStore } from './external-conversation-links'
 
@@ -25,61 +25,70 @@ function slackBackfillRuns(store: BackfillStore): readonly ReadonlyAutomationRun
   return store.listAutomationRuns?.() ?? []
 }
 
-/** One-shot startup backfill of validated `slackPlace` for persisted opaque Slack bot links. */
-export function backfillOpaqueSlackPlaces(store: BackfillStore): number {
-  const byFolder: {
-    folderId: string
-    links: ExternalConversationLink[]
-    missingIds: Set<string>
-  }[] = []
-  const needed = new Set<string>()
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+type FolderMissingPlaces = {
+  folderId: string
+  links: ExternalConversationLink[]
+  missingIds: Set<string>
+}
+
+/** Folders with Slack bot links whose place neither their id nor an earlier look tells. */
+function foldersMissingPlaces(store: BackfillStore): FolderMissingPlaces[] {
+  return (store.getFolderWorkspaces?.() ?? []).flatMap((folder) => {
     if (!Array.isArray(folder.externalConversations) || folder.externalConversations.length === 0) {
-      continue
+      return []
     }
     const links = linksOf(folder.externalConversations)
-    const missingIds = new Set<string>()
-    for (const link of links) {
-      if (
-        link.source === 'slack' &&
-        link.bot?.kind === 'bot' &&
-        !link.slackPlace &&
-        !link.slackPlaceChecked &&
-        parseSlackPlace(link.externalId) === null
-      ) {
-        missingIds.add(link.externalId)
-        needed.add(link.externalId)
-      }
-    }
-    if (missingIds.size > 0) {
-      byFolder.push({ folderId: folder.id, links, missingIds })
-    }
-  }
-  if (needed.size === 0) {
-    return 0
-  }
+    const missingIds = new Set(
+      links
+        .filter(
+          (link) =>
+            link.source === 'slack' &&
+            link.bot?.kind === 'bot' &&
+            !link.slackPlace &&
+            !link.slackPlaceChecked &&
+            parseSlackPlace(link.externalId) === null
+        )
+        .map((link) => link.externalId)
+    )
+    return missingIds.size > 0 ? [{ folderId: folder.id, links, missingIds }] : []
+  })
+}
+
+/** The places the runs that Slack events started name, for the wanted conversations. */
+function placesFromRuns(
+  runs: readonly ReadonlyAutomationRun[],
+  wanted: ReadonlySet<string>
+): Map<string, SlackPlace> {
   const places = new Map<string, SlackPlace>()
-  for (const run of slackBackfillRuns(store)) {
-    const event = run.event
+  for (const { event, trigger } of runs) {
     const externalId =
-      run.trigger !== 'manual' &&
-      event?.source === 'slack' &&
-      event.conversation?.source === 'slack'
+      trigger !== 'manual' && event?.source === 'slack' && event.conversation?.source === 'slack'
         ? event.conversation.externalId
         : null
-    if (!externalId || !needed.has(externalId) || places.has(externalId)) {
+    if (!externalId || !wanted.has(externalId) || places.has(externalId)) {
       continue
     }
     const place = parseSlackPlace(event?.subject)
     if (place) {
       places.set(externalId, place)
-      if (places.size === needed.size) {
+      if (places.size === wanted.size) {
         break
       }
     }
   }
+  return places
+}
+
+/** One-shot startup backfill of validated `slackPlace` for persisted opaque Slack bot links. */
+export function backfillOpaqueSlackPlaces(store: BackfillStore): number {
+  const folders = foldersMissingPlaces(store)
+  if (folders.length === 0) {
+    return 0
+  }
+  const wanted = new Set(folders.flatMap(({ missingIds }) => [...missingIds]))
+  const places = placesFromRuns(slackBackfillRuns(store), wanted)
   let updated = 0
-  for (const { folderId, links, missingIds } of byFolder) {
+  for (const { folderId, links, missingIds } of folders) {
     let folderUpdated = 0
     const next = links.map((link) => {
       if (link.source !== 'slack' || !missingIds.has(link.externalId)) {

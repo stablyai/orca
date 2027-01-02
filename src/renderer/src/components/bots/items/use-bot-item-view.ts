@@ -22,7 +22,7 @@ import {
   withBotItemViewChanges
 } from './bot-item-view-scheduler'
 import { BotItemOwnerCheck } from './bot-item-owner-check'
-import { showBotItem, type BotItemShow } from './use-bot-items'
+import { showBotItem, type BotItemShow } from './list/use-bot-items'
 
 export type BotItemViewRead = {
   item: BotItem | null
@@ -115,9 +115,10 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setForbidden(false)
     setRefreshed(false)
     if (loaded) {
-      const { description, doneMeans, closeNote } = loaded.item
+      // `lastEventId` stays with the activity on screen: the row may know of newer, still unread events.
+      const { description, doneMeans, closeNote, lastEventId } = loaded.item
       const item = listed
-        ? { ...loaded.item, ...listed, description, doneMeans, closeNote }
+        ? { ...loaded.item, ...listed, description, doneMeans, closeNote, lastEventId }
         : { ...loaded.item, owner: { botId: id, name: null } }
       setLoaded({ ...loaded, item })
     }

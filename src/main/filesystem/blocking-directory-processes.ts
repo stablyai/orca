@@ -1,11 +1,11 @@
 import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
-import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
-export type BlockingDirectoryProcess = { pid: number; name: string }
+type BlockingDirectoryProcess = { pid: number; name: string }
 
 const LINUX_SCAN_BUDGET_MS = 400
 const REALPATH_BUDGET_MS = 150
@@ -152,7 +152,7 @@ async function findBlockingProcessesLinux(
 }
 
 /** Parse `lsof -F pcn` output for processes whose cwd falls inside one of `prefixes`. */
-export function parseLsofCwdOutput(
+function parseLsofCwdOutput(
   stdout: string,
   prefixes: readonly string[],
   selfPid: number = process.pid

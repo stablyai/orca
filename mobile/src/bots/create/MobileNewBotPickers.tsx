@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
@@ -19,7 +19,7 @@ import {
   type BotProposal
 } from '../../../../src/shared/bots/create/bot-proposal'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
@@ -27,6 +27,7 @@ import {
   readSignedInEmail,
   type NewBotAgentChoices
 } from './new-bot-host-reads'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: {
@@ -58,7 +59,10 @@ export function NewBotPicture(props: {
  *  callers (`readOfferAgentChoices`). */
 export function useNewBotAgentChoices(
   client: RpcClient | null,
-  read: (client: RpcClient) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
+  read: (
+    client: RpcClient,
+    signal: AbortSignal
+  ) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
 ): NewBotAgentChoices | null {
   const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
     null
@@ -67,15 +71,16 @@ export function useNewBotAgentChoices(
     if (!client) {
       return
     }
-    let live = true
-    void read(client).then((choices) => {
-      if (live) {
-        setAnswer({ client, choices })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void read(client, reading.signal).then(
+      (choices) => {
+        if (!reading.signal.aborted) {
+          setAnswer({ client, choices })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [client, read])
   return answer && answer.client === client ? answer.choices : null
 }
@@ -90,17 +95,19 @@ export function useOtherOrcaAccount(
     if (!server || !paired) {
       return
     }
-    let live = true
-    void Promise.all([readSignedInEmail(server), readSignedInEmail(paired)]).then(
+    const reading = new AbortController()
+    void Promise.all([
+      readSignedInEmail(server, reading.signal),
+      readSignedInEmail(paired, reading.signal)
+    ]).then(
       ([theirs, ours]) => {
-        if (live) {
+        if (!reading.signal.aborted) {
           setAnswer({ server, email: theirs && ours && theirs !== ours ? theirs : null })
         }
-      }
+      },
+      () => undefined
     )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [server, paired])
   return answer && answer.server === server ? answer.email : null
 }
@@ -136,17 +143,14 @@ export function NewBotAgentRow(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { agent } = props
   return (
     <ListRow
       title={t('bots.new.agent', 'Agent')}
-      value={
-        props.loading ? undefined : agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None')
-      }
+      value={props.loading ? undefined : agent ? agentLabel(agent) : t('bots.new.noAgent', 'None')}
       {...(agent ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
-      accessory={
-        props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
-      }
+      accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
       picker={agent !== null}
       busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}
@@ -228,6 +232,7 @@ export function NewBotAgentSheet(props: {
   onClose: () => void
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   return (
     <ActionSheetModal
       visible={props.visible}
@@ -236,7 +241,7 @@ export function NewBotAgentSheet(props: {
       onClose={props.onClose}
       actions={props.agents.map((agent) => ({
         id: agent,
-        label: botAgentLabel(agent),
+        label: agentLabel(agent),
         renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
         checked: agent === props.chosen,
         onPress: () => props.onPick(agent)
@@ -309,7 +314,7 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
 }
 
 /** The agent a card asked for, which the computer only offers to install first: not picked at first. */
-export function askedNotRunnable(
+function askedNotRunnable(
   seed: NewBotSeed | undefined,
   agent: BotAgent,
   answer: NewBotAgentChoices | null
@@ -358,13 +363,14 @@ export function NewBotAskedAgentNote(props: {
   on: string | undefined
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { seed, answer } = props
   if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
     return null
   }
   const values = {
     bot: seed.askedBy,
-    agent: botAgentLabel(seed.agent),
+    agent: agentLabel(seed.agent),
     computer: props.on || t('bots.link.computer', 'your computer')
   }
   return (

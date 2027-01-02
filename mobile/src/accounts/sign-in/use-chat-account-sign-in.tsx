@@ -1,8 +1,8 @@
 // A chat's "isn't signed in" notice on a managed account: Sign in signs that account in again on the
 // paired computer through the Accounts sheet. Chats on the agent's own login keep the terminal.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
-import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { HostAccountSignInProvider } from '#shared/agent-accounts/host-account-sign-in-types'
+import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

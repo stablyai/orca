@@ -1,19 +1,21 @@
 // Windows that draw some groups of one workspace get only their part, gaplessly.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../shared/window-ownership/window-group-claims'
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutStreamEvent } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { insertLeafBeside } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   addTerminal,
   key,
   leaf
 } from '../../../persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
+import { applyCommandToSession } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import { WorkspaceLayoutStream } from './workspace-layout-stream'
 
 beforeEach(() => {
@@ -84,6 +86,7 @@ function harness(options?: { isQuitting?: () => boolean }) {
     store: () => ({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (listener) => {
         written = listener
         return () => {}
@@ -220,6 +223,39 @@ function changeKinds(window: Window, from: number): string[] {
 }
 
 describe('window layout subscriptions drawing part of a workspace', () => {
+  it('keeps sending bindings after a pane moves into an earlier tab in the same window', async () => {
+    const h = harness()
+    const source = h.session.terminalLayoutsByTabId.t2!
+    source.root = insertLeafBeside(source.root!, leaf(2), leaf(4), 'right')
+    source.ptyIdsByLeafId![leaf(4)] = 'pty-4'
+    h.shares.set('observer', { kind: 'all' })
+    h.shares.set('main', { kind: 'groups', groupIds: new Set(['gA']) })
+    h.shares.set('other', { kind: 'groups', groupIds: new Set(['gB']) })
+    const observer = h.open('observer')
+    const windows = { main: h.open('main'), other: h.open('other') }
+
+    const move = applyCommandToSession(HOST, h.session, {
+      type: 'movePaneToTab',
+      workspace: WS,
+      tabId: 't2',
+      leafId: leaf(4),
+      expectedPtyId: 'pty-4',
+      targetTabId: 't1',
+      targetLeafId: leaf(1),
+      side: 'right'
+    })
+    expect(move.value.ok).toBe(true)
+    await h.write(() => Object.assign(h.session, move.session))
+    expectParts(observer, windows, h.shares)
+    await h.write(() => {
+      h.session.terminalLayoutsByTabId.t1!.ptyIdsByLeafId![leaf(4)] = 'replacement'
+    })
+    const target = replay(observer)!.tabs.find((tab) => tab.id === 't1')!
+    expect(target.terminal!.panes).toContainEqual({ leafId: leaf(4), ptyId: 'replacement' })
+    expectParts(observer, windows, h.shares)
+    expect(windows.other.events).toHaveLength(0)
+  })
+
   it('each window stays gapless across claim changes, with and without a layout write', async () => {
     const h = harness()
     h.shares.set('observer', { kind: 'all' })

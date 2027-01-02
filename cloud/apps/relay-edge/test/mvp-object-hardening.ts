@@ -7,8 +7,10 @@ import { DatabaseSync } from 'node:sqlite'
 import type { KeyLike } from 'jose'
 import {
   EPOCH,
+  ISSUER,
   ORIGIN,
   SHIPPED_CAPS,
+  USER,
   adminCall,
   assign,
   control,
@@ -120,14 +122,23 @@ export async function keepaliveCheck(key: KeyLike): Promise<void> {
       napping.events.pings >= 1 && napping.client.isLive() && napping.events.closes.length === 0,
       `pings=${napping.events.pings} dropped=${napping.events.dropped} closes=${napping.events.closes}`
     )
-    const nappingExport = await adminCall('export', { relayHostId: nappingHost.relayHostId })
+    const nappingExport = await adminCall('export', {
+      userId: USER,
+      relayHostId: nappingHost.relayHostId
+    })
     record(
       'K2 export of the probed, answering host: busy',
       nappingExport.json?.outcome === 'busy',
       JSON.stringify(nappingExport.json?.outcome)
     )
-    const liveExport = await adminCall('export', { relayHostId: liveHost.relayHostId })
-    const silentExport = await adminCall('export', { relayHostId: silentHost.relayHostId })
+    const liveExport = await adminCall('export', {
+      userId: USER,
+      relayHostId: liveHost.relayHostId
+    })
+    const silentExport = await adminCall('export', {
+      userId: USER,
+      relayHostId: silentHost.relayHostId
+    })
     await waitFor(() => silent.events.closes.length > 0, 3_000)
     record(
       'K1 export: live keepalive host busy; silent one closed 4408 and exported',
@@ -204,6 +215,59 @@ export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
   }
 }
 
+// Another account pushed for a held host: the owner keeps it until a desktop proves the host key.
+export async function ownershipCheck(key: KeyLike): Promise<void> {
+  const host = newHost()
+  const { relayHostId } = host
+  const userId = 'user-other'
+  await assign(relayHostId, 'edge', EPOCH, [])
+  const owner = control(host, await mint(key, relayHostId))
+  await owner.client.connect()
+  const inspect = async () =>
+    (await adminCall('inspect', { relayHostId, userId: USER })).json as Record<string, unknown>
+  const pushed = await adminCall('assign', {
+    userId,
+    relayHostId,
+    cellId: 'edge',
+    assignmentEpoch: 1,
+    devices: []
+  })
+  const jwt = await mint(key, relayHostId, ISSUER, '5m', userId)
+  // The host's public key without its secret.
+  const keypair = { ...host.keypair, secretKey: newHost().keypair.secretKey }
+  const keyless = control({ relayHostId, keypair }, jwt, 1, { userId })
+  const refused = await keyless.client.connect().then(
+    () => false,
+    () => true
+  )
+  const exported = await adminCall('export', { userId, relayHostId })
+  const before = await inspect()
+  record(
+    'F6 another account without the host key: owner stays connected and placed, nothing exported',
+    pushed.json?.assignmentEpoch === 1 &&
+      refused &&
+      owner.client.isLive() &&
+      exported.json?.assignment === null &&
+      before.sameUser === true &&
+      before.frozen === false &&
+      before.assignmentEpoch === EPOCH,
+    `pushed=${JSON.stringify(pushed.json)} refused=${refused} row=${JSON.stringify(before)}`
+  )
+  const switched = control(host, jwt, 1, { userId })
+  await switched.client.connect()
+  await waitFor(() => owner.events.closes.length > 0, 3_000)
+  const after = await inspect()
+  record(
+    'F6 the same account with the host key takes the host over at the epoch it was pushed',
+    switched.client.isLive() &&
+      owner.events.closes.includes(4408) &&
+      after.sameUser === false &&
+      after.assignmentEpoch === 1,
+    `closes=${owner.events.closes} row=${JSON.stringify(after)}`
+  )
+  switched.client.closeNow()
+}
+
 // POST /__admin/drain sends the host's controls back to the director (drain frame, 4503).
 export async function drainCheck(key: KeyLike): Promise<void> {
   const host = newHost()
@@ -231,7 +295,7 @@ export async function drainCheck(key: KeyLike): Promise<void> {
   await live.client.connect()
   const drained = await adminCall('drain', { relayHostId: id })
   // Straight after the drain: the closing control must not make the export answer busy.
-  const exported = await adminCall('export', { relayHostId: id })
+  const exported = await adminCall('export', { userId: USER, relayHostId: id })
   record(
     'F5 export right after a drain: exported, not busy',
     exported.json?.outcome === 'exported',

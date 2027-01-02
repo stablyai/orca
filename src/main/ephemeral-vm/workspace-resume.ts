@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
@@ -14,24 +14,28 @@ import {
   pickEphemeralVmFailureCode
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resumeEphemeralVmRuntime } from './runtime-service'
-import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
+import {
+  captureRuntimeOwnedSshSession,
+  connectRuntimeOwnedSshTarget,
+  refreshRuntimeOwnedSshTarget
+} from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 import { sshUserDisconnectCount } from '../ssh/connection/ssh-user-disconnect'
 import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-platform'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
-import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
+import { invalidateRuntimeEnvironmentTransport } from '../runtime/environments/saved-runtime-environments'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
   getRuntimeEnvironmentStatusOwner,
   reconnectRemoteRuntimeSharedControlConnection
-} from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+} from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentContactLoss,
   isRuntimeEnvironmentContactLost
-} from '../ipc/runtime-environments/status/runtime-environment-contact-loss'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../runtime/environments/status/runtime-environment-contact-loss'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { getRegisteredSshState } from '../ssh/targets/ssh-target-registry'
 import { isRecipeVmLostContact } from './recipe-vm-lost-contact'
 
@@ -41,7 +45,7 @@ export async function resumeEphemeralVmWorkspace(
   workspaceId: string,
   request: VmWakeRequest
 ): Promise<EphemeralVmRuntimeRecord | null> {
-  const userDataPath = app.getPath('userData')
+  const userDataPath = getAppEnvironment().getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
   if (!runtime) {
@@ -93,8 +97,13 @@ export async function resumeEphemeralVmWorkspace(
     if (runtime.runtimeEnvironmentId) {
       reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId)
     }
-    throw new Error(RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE)
+    // Any code marks this as a readable reason; without one the wake toast folds it away as raw text.
+    throw new EphemeralVmFailureError({
+      error: RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE,
+      errorCode: 'unreachableWithoutResume'
+    })
   }
+  const closeSessionFromBeforeResume = captureRuntimeOwnedSshSession(runtime.id)
   const result = await resumeEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,
@@ -143,10 +152,16 @@ export async function resumeEphemeralVmWorkspace(
   if (connection.type === 'ssh') {
     // A Disconnect of the VM's SSH host, standing when this wake was accepted or made since, must
     // hold: the wake's own connect would otherwise lift it.
-    if (
+    const userDisconnected = (): boolean =>
       request.sshHeld ||
       sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtime.id)) !== request.sshUserDisconnects
-    ) {
+    if (!result.skipped && !userDisconnected()) {
+      // A VM its provider stopped never went through that teardown; its old session died with it.
+      await closeSessionFromBeforeResume().catch((error: unknown) =>
+        console.warn('[ephemeral-vm] closing the SSH session from before the resume failed', error)
+      )
+    }
+    if (userDisconnected()) {
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })

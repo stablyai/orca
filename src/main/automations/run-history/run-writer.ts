@@ -6,11 +6,11 @@ import {
   isAutomationRunUnflushed,
   markAutomationRunUnflushed
 } from '../../persistence/scheduling-automations/automation-run-ignored-results'
-import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { PublishAutomationsChanged } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 
 type DurableWrite<T extends (...args: never[]) => unknown> = (
   ...args: Parameters<T>
@@ -26,7 +26,10 @@ export type AutomationRunWriter = {
     onAccepted?: OnRunAccepted
   ) => Promise<{ run: AutomationRun; committed: boolean }>
   repeatSkip: DurableWrite<StoreParts['automations']['recordRepeatedAutomationSkip']>
-  foldEvent: DurableWrite<StoreParts['automations']['foldAutomationEvent']>
+  foldEvent: (
+    automationId: string,
+    ...args: Parameters<StoreParts['automations']['foldAutomationEvent']>
+  ) => ReturnType<DurableWrite<StoreParts['automations']['foldAutomationEvent']>>
   advanceNextRun: DurableWrite<StoreParts['automations']['advanceAutomationNextRun']>
 }
 
@@ -142,7 +145,7 @@ export function createAutomationRunWriter(
           event
         )
       ),
-    foldEvent: (automationId, event) =>
-      folded(automationId, store.parts.automations.foldAutomationEvent(automationId, event))
+    foldEvent: (automationId, runId, event) =>
+      folded(automationId, store.parts.automations.foldAutomationEvent(runId, event))
   }
 }

@@ -1,4 +1,4 @@
-import type { ChatAgentMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   Metric,
   UnifiedProjectGroup,
@@ -7,7 +7,11 @@ import type {
 
 import type { Translate } from '@/i18n/use-translate'
 import { resourceChatName } from './resource-chat-name'
+import { resourceChatExecutionHostId } from './resource-usage-chat-row'
 import { resourceProjectGroupLabel } from './resource-project-group-label'
+import { hostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 
 export type SortOption = 'memory' | 'cpu' | 'name'
 
@@ -25,11 +29,6 @@ function compareMetricDesc(a: Metric, b: Metric): number {
   return b - a
 }
 
-// Locale order can call distinct ids equal; code units never do.
-function compareCodeUnits(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0
-}
-
 function sortRows<T extends { cpu: Metric; memory: Metric }>(
   list: readonly T[],
   sort: SortOption,
@@ -44,41 +43,62 @@ function sortRows<T extends { cpu: Metric; memory: Metric }>(
   // Read each name once: a chat's agent label is a scan of the agent catalog.
   return list
     .map((item) => ({ item, name: name(item) }))
-    .sort((a, b) => a.name.localeCompare(b.name) || byId(a.item, b.item))
+    .sort((a, b) => compareNumericLocaleText(a.name, b.name) || byId(a.item, b.item))
     .map(({ item }) => item)
 }
 
 // The merge keeps an unchanged chat array, so its sorted copy is reused and ChatRows skips the render.
 const sortedChats = new WeakMap<
   readonly ChatAgentMemory[],
-  { sort: SortOption; sorted: ChatAgentMemory[] }
+  { sort: SortOption; executionHostId: string; agentsVersion: number; sorted: ChatAgentMemory[] }
 >()
 
-function sortChats(chats: readonly ChatAgentMemory[], sort: SortOption): ChatAgentMemory[] {
+function sortChats(
+  chats: readonly ChatAgentMemory[],
+  sort: SortOption,
+  executionHostId: string
+): ChatAgentMemory[] {
+  const agentsVersion = sort === 'name' ? hostStructuredAgentsVersion() : 0
   const cached = sortedChats.get(chats)
-  if (cached?.sort === sort) {
+  if (
+    cached?.sort === sort &&
+    cached.executionHostId === executionHostId &&
+    cached.agentsVersion === agentsVersion
+  ) {
     return cached.sorted
   }
-  const sorted = sortRows(chats, sort, (chat) => chat.agentSessionId, resourceChatName)
-  sortedChats.set(chats, { sort, sorted })
+  const sorted = sortRows(
+    chats,
+    sort,
+    (chat) => chat.agentSessionId,
+    (chat) => resourceChatName(chat, executionHostId)
+  )
+  sortedChats.set(chats, { sort, executionHostId, agentsVersion, sorted })
   return sorted
 }
 
 // Keyed by the merged row, which an unchanged workspace keeps, so its memoized rows keep their props.
 const sortedChildren = new WeakMap<
   UnifiedWorktreeRow,
-  { sort: SortOption; sorted: UnifiedWorktreeRow }
+  { sort: SortOption; agentsVersion: number; sorted: UnifiedWorktreeRow }
 >()
 
 /** A workspace with its chats and terminals in the header's sort order. */
 function withSortedChildren(worktree: UnifiedWorktreeRow, sort: SortOption): UnifiedWorktreeRow {
+  const agentsVersion = sort === 'name' && worktree.chats ? hostStructuredAgentsVersion() : 0
   const cached = sortedChildren.get(worktree)
-  if (cached?.sort === sort) {
+  if (cached?.sort === sort && cached.agentsVersion === agentsVersion) {
     return cached.sorted
   }
+  const executionHostId = worktree.chats
+    ? resourceChatExecutionHostId(worktree.runtimeHostId, worktree.worktreeId, worktree.unplaced)
+    : undefined
   const sorted = {
     ...worktree,
-    chats: worktree.chats && sortChats(worktree.chats, sort),
+    chats:
+      worktree.chats && executionHostId
+        ? sortChats(worktree.chats, sort, executionHostId)
+        : undefined,
     sessions: sortRows(
       worktree.sessions,
       sort,
@@ -86,7 +106,7 @@ function withSortedChildren(worktree: UnifiedWorktreeRow, sort: SortOption): Uni
       (session) => session.label
     )
   }
-  sortedChildren.set(worktree, { sort, sorted })
+  sortedChildren.set(worktree, { sort, agentsVersion, sorted })
   return sorted
 }
 

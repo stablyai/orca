@@ -1,5 +1,5 @@
-import type { AgentSessionForkedFrom } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionForkedFrom } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { removeJournalDomainItem } from '../items/journal-domain-item-removal'
 import { retainedFailures } from '../context-epochs/journal-domain-retained-failures'

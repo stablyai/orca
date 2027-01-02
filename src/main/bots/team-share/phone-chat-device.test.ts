@@ -8,10 +8,10 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { ShareAcceptDelivery } from '#shared/connectors/connector-share-contract'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
@@ -95,6 +95,7 @@ async function accept(
   await acceptBotShare(
     {
       bots: { list: () => [{ id: TEAMMATE.botId, ...SHARED }] },
+      accessOf: () => 'full',
       // The pass is checked in phone-stays-connected.test.ts; here it always counts.
       mintOffer: ({ signedInPhone, ...ask }) =>
         mintBotShareOffer(
@@ -152,7 +153,7 @@ const Reply = z.looseObject({
 
 /** The host after a start: its devices as saved in `userDataPath`, and calls over a signed-in socket. */
 function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userDataPath: string) {
-  const devices = runtime.botShareDevices
+  const devices = runtime.parts.host.botShareDevices
   const server = new OrcaRuntimeRpcServer({ runtime, userDataPath })
   server['parts'].identity.load()
   runtime.parts.host.botShareDevices = devices
@@ -247,6 +248,7 @@ it('saves the phone in a form older builds refuse, and a computer as before', as
   // As an extra field they would sign the phone in with a computer's rights.
   expect(saved[0]).toMatchObject({ deviceId: phone.deviceId, scope: 'signed-in-phone' })
   expect(Object.keys(saved[1]).toSorted()).toEqual([
+    'acceptedShareId',
     'accountId',
     'botId',
     'deviceId',

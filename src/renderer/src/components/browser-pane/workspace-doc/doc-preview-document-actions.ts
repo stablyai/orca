@@ -1,4 +1,4 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
@@ -6,7 +6,7 @@ import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   buildWorkspaceFileContextForFile,
   canClientOsOpenWorkspaceFile
@@ -72,7 +72,19 @@ export function openDocPreviewExternally(document: DocPreviewDocument): void {
     // Why: a twin reads as "no server", which is not proof this machine holds the file.
     !isTwinWorkspace(state, document.worktreeId)
   if (ownedByThisMachine && canClientOsOpenWorkspaceFile(fileContext)) {
-    void window.api.shell.openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
+    void window.api.shell
+      .openFilePath(document.filePath, LOCAL_EXECUTION_HOST_ID)
+      .then((opened) => {
+        if (opened === false) {
+          toast.error(
+            translate(
+              'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
+              "Failed to open '{{value0}}'.",
+              { value0: basename(document.filePath) || document.relativePath }
+            )
+          )
+        }
+      })
     return
   }
   // Refuse unresolved ownership: the download fallback could otherwise read this machine’s unrelated same-named file after its remote owner disappears.

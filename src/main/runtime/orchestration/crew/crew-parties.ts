@@ -1,12 +1,12 @@
 import { canonicalOrcaSessionFromEdges } from '../addressing/session-lineage/canonical-orca-session-id'
-import type { AgentMessageSender } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
-import { isPublicOrchestrationAddress } from '../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isPublicOrchestrationAddress } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   createCanonicalSessionPaneResolver,
   clearedInto
@@ -22,57 +22,7 @@ export function createCrewPartyRegistry({
   // Closures must not capture the source reader: it is the previous generation's, and holding it chains every generation's maps.
   const recordList = sourceRecords?.listRecords() ?? []
   const recordMap = new Map(recordList.map((record) => [record.sessionId, record]))
-  const adjacent = new Map<string, Set<string>>()
-  const incoming = new Map<string, number>()
-  const clearedFrom = new Map<string, string>()
-  for (const record of recordList) {
-    const next = clearedInto(record)
-    if (!next) {
-      continue
-    }
-    clearedFrom.set(next, record.sessionId)
-    incoming.set(next, (incoming.get(next) ?? 0) + 1)
-    for (const [from, to] of [
-      [record.sessionId, next],
-      [next, record.sessionId]
-    ]) {
-      const neighbors = adjacent.get(from) ?? new Set<string>()
-      neighbors.add(to)
-      adjacent.set(from, neighbors)
-    }
-  }
-  const roots = new Map<string, string>()
-  const lineageAliases = new Map<string, string[]>()
-  for (const record of recordList) {
-    if (roots.has(record.sessionId)) {
-      continue
-    }
-    const component = new Set<string>([record.sessionId])
-    for (const id of component) {
-      for (const peer of adjacent.get(id) ?? []) {
-        component.add(peer)
-      }
-    }
-    const heads = [...component].filter((id) => !incoming.has(id))
-    const valid =
-      heads.length === 1 &&
-      [...component].every((id) => recordMap.has(id) && (incoming.get(id) ?? 0) <= 1)
-    // Corrupt or incomplete chains retain their own identity; traversal order cannot merge them.
-    for (const id of component) {
-      roots.set(id, valid ? heads[0] : id)
-    }
-    if (valid) {
-      lineageAliases.set(
-        heads[0],
-        [...component].sort().map((id) => {
-          if (!isOrcaSessionId(id)) {
-            throw new Error(`Not an Orca session id: ${id}`)
-          }
-          return formatOrcaSessionAddress(id)
-        })
-      )
-    }
-  }
+  const { roots, lineageAliases, clearedFrom } = sessionLineages(recordList, recordMap)
   const root = (id: string) => roots.get(id) ?? id
   const records = sourceRecords
     ? {
@@ -84,21 +34,7 @@ export function createCrewPartyRegistry({
   const canonicalPane = createCanonicalSessionPaneResolver(records)
   const build = (base?: CrewPartyLookup, identity?: CrewIdentityRead) => {
     const parties = new Map<string, Party>()
-    const aliases = new Map<string, string>()
-    const aliasesByParty = new Map<string, Set<string>>()
-    const alias = (address: string, identity: string) => {
-      const previous = aliases.get(address) ?? base?.addressOf(address)
-      if (previous === identity || base?.addressOf(address) || (previous && previous !== address)) {
-        return
-      }
-      if (previous) {
-        aliasesByParty.get(previous)?.delete(address)
-      }
-      aliases.set(address, identity)
-      const members = aliasesByParty.get(identity) ?? new Set<string>()
-      members.add(address)
-      aliasesByParty.set(identity, members)
-    }
+    const { aliases, aliasesByParty, alias } = createPartyAliases(base)
     const party = (
       session: string | null,
       storedHandle: string | null,
@@ -177,7 +113,90 @@ export function createCrewPartyRegistry({
   return build()
 }
 
-export type CrewPartyLookup = {
+type CrewPartyRecord = ReturnType<
+  NonNullable<CrewReadDependencies['records']>['listRecords']
+>[number]
+
+/** Chats that followed one another through /clear count as one party, named by the first. */
+function sessionLineages(
+  records: readonly CrewPartyRecord[],
+  recordsById: ReadonlyMap<string, CrewPartyRecord>
+) {
+  const adjacent = new Map<string, Set<string>>()
+  const incoming = new Map<string, number>()
+  const clearedFrom = new Map<string, string>()
+  for (const record of records) {
+    const next = clearedInto(record)
+    if (!next) {
+      continue
+    }
+    clearedFrom.set(next, record.sessionId)
+    incoming.set(next, (incoming.get(next) ?? 0) + 1)
+    for (const [from, to] of [
+      [record.sessionId, next],
+      [next, record.sessionId]
+    ]) {
+      const neighbors = adjacent.get(from) ?? new Set<string>()
+      neighbors.add(to)
+      adjacent.set(from, neighbors)
+    }
+  }
+  const roots = new Map<string, string>()
+  const lineageAliases = new Map<string, string[]>()
+  for (const record of records) {
+    if (roots.has(record.sessionId)) {
+      continue
+    }
+    const component = new Set<string>([record.sessionId])
+    for (const id of component) {
+      for (const peer of adjacent.get(id) ?? []) {
+        component.add(peer)
+      }
+    }
+    const heads = [...component].filter((id) => !incoming.has(id))
+    const valid =
+      heads.length === 1 &&
+      [...component].every((id) => recordsById.has(id) && (incoming.get(id) ?? 0) <= 1)
+    // Corrupt or incomplete chains retain their own identity; traversal order cannot merge them.
+    for (const id of component) {
+      roots.set(id, valid ? heads[0] : id)
+    }
+    if (valid) {
+      lineageAliases.set(
+        heads[0],
+        [...component].sort().map((id) => {
+          if (!isOrcaSessionId(id)) {
+            throw new Error(`Not an Orca session id: ${id}`)
+          }
+          return formatOrcaSessionAddress(id)
+        })
+      )
+    }
+  }
+  return { roots, lineageAliases, clearedFrom }
+}
+
+/** Every address a party is known by; an address an earlier read settled never changes its party. */
+function createPartyAliases(base: CrewPartyLookup | undefined) {
+  const aliases = new Map<string, string>()
+  const aliasesByParty = new Map<string, Set<string>>()
+  const alias = (address: string, identity: string) => {
+    const previous = aliases.get(address) ?? base?.addressOf(address)
+    if (previous === identity || base?.addressOf(address) || (previous && previous !== address)) {
+      return
+    }
+    if (previous) {
+      aliasesByParty.get(previous)?.delete(address)
+    }
+    aliases.set(address, identity)
+    const members = aliasesByParty.get(identity) ?? new Set<string>()
+    members.add(address)
+    aliasesByParty.set(identity, members)
+  }
+  return { aliases, aliasesByParty, alias }
+}
+
+type CrewPartyLookup = {
   addressOf: (address: string) => string | undefined
   getParty: (address: string) => Party | undefined
   aliasesFor: (address: string) => string[]

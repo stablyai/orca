@@ -59,10 +59,11 @@ export type RuntimePtyController = {
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
+    pinDestination?: boolean
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
-  }): Promise<{ release: () => void; keptOldAccount?: boolean }>
+  }): Promise<{ release: () => void; keptOldAccount?: boolean; transcriptPath?: string }>
   adoptStablePane?(opts: {
     onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
     signal?: AbortSignal
@@ -98,6 +99,7 @@ export type RuntimePtyController = {
     launchToken?: string
     commandDelivery?: 'renderer' | 'provider'
     startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+    userWroteCommand?: true
     env?: Record<string, string>
     envToDelete?: string[]
     resumeProviderSession?: AgentProviderSessionMetadata
@@ -171,7 +173,8 @@ export type RuntimePtyController = {
   writeWithSettlement?(
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind
+    inputKind: TerminalInputKind,
+    policy?: 'typing'
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>
@@ -260,6 +263,8 @@ export type RuntimePtyController = {
     timeoutMs?: number,
     signal?: AbortSignal
   ): Promise<boolean>
+  /** The runtime dropped this terminal's record, so nobody can ask for its screen any more. */
+  forgetRendererSerializer?(ptyId: string): void
   getSize?(ptyId: string): { cols: number; rows: number } | null
   /** False only when the owning provider proved the PTY absent; null = unknown (never a denial). */
   probePtyLiveness?(ptyId: string): Promise<boolean | null>

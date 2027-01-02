@@ -1,8 +1,8 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import type {
@@ -22,7 +22,7 @@ import {
   registerWorktreeRootsForRepo
 } from '../authorized-roots/registered-worktree-roots-cache'
 
-export type WorktreeCatalogHygieneClaim = Readonly<{
+type WorktreeCatalogHygieneClaim = Readonly<{
   generation: number
   authorizedRootsRevision: number
   hygieneDue: boolean

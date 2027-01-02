@@ -9,6 +9,11 @@ import {
 } from '../structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from './structured-agent-session-option-view'
 import { withoutUnprovenNewLaunchDefault } from '../model-catalog/host-model-catalog-snapshot-rules'
+import {
+  codexModelProviderKey,
+  isCodexProviderModelId
+} from '../model-catalog/codex-provider-model'
+import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
 
 export type ModelMenuSurface = 'chat' | 'terminal' | 'textGeneration'
 export type ModelMenuInput = {
@@ -20,6 +25,28 @@ export type ModelMenuInput = {
   coherentCatalog?: boolean
   newLaunch: boolean
   seedsModel: boolean
+  /** Offers Codex models on the user's own providers. */
+  ownProviders?: boolean
+}
+
+/** A started thread can change its model, but not its provider. */
+export function codexBoundModelSnapshot(
+  snapshot: SessionOptionDescriptor[]
+): SessionOptionDescriptor[] {
+  return snapshot.map((option) => {
+    if (option.id !== 'model' || option.kind.type !== 'select') {
+      return option
+    }
+    const { currentValue, choices } = option.kind
+    const provider = codexModelProviderKey(currentValue)
+    return {
+      ...option,
+      kind: {
+        ...option.kind,
+        choices: choices.filter(({ value }) => codexModelProviderKey(value) === provider)
+      }
+    }
+  })
 }
 
 /** Membership and display follow the composer; carriers remain owned by each launch surface. */
@@ -40,9 +67,17 @@ export function modelMenuOptions(
     observed?.origin !== 'unknown' && observed
       ? {
           ...observed,
-          models: observed.models.map((model) =>
-            input.surface === 'chat' ? model : { ...model, chatEfforts: undefined }
-          )
+          // Other menus also keep their pick as a default for later launches.
+          models: observed.models
+            .filter(
+              (model) =>
+                input.ownProviders || input.agent !== 'codex' || !isCodexProviderModelId(model.id)
+            )
+            .map((model) =>
+              input.surface === 'chat'
+                ? model
+                : { ...model, chatEfforts: undefined, ultracodeAtAnyLevel: undefined }
+            )
         }
       : observed
   state = surfaced

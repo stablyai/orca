@@ -1,5 +1,5 @@
 import { AUTOMATION_RUN_FAILURE_COPY } from '../../automations/history/automation-run-failure-copy'
-import { wslSetVersion2Command } from '../../remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '../../remote-runtime/wsl-hosts/wsl-set-version-command'
 
 /** A chat whose folder is in a local WSL project while the bridge is offline. */
 export type AgentSessionWslOffline = {
@@ -16,8 +16,7 @@ export const LAUNCH_PREPARATION_COPY = {
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   wslOffline: AUTOMATION_RUN_FAILURE_COPY.wslBridgeOffline,
   wslDriveOffline: AUTOMATION_RUN_FAILURE_COPY.wslBridgeOfflineDrive,
-  wslDriveWorkspaceOffline:
-    'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.'
+  wslDriveWorkspaceOffline: AUTOMATION_RUN_FAILURE_COPY.wslBridgeOfflineDriveWorkspace
 } as const
 
 export function readAgentSessionWslOffline(value: unknown): AgentSessionWslOffline | undefined {

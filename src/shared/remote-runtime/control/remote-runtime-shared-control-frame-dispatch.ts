@@ -20,7 +20,7 @@ import type {
 
 type SharedControlFrame = Exclude<ReturnType<typeof parseRemoteRuntimeRpcFrame>, { type: 'error' }>
 
-export function dispatchSharedControlFrame(args: {
+function dispatchSharedControlFrame(args: {
   environmentId?: string
   frame: SharedControlFrame
   pendingRequests: Map<string, SharedControlPendingRequest<unknown>>

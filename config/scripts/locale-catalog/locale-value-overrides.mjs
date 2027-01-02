@@ -318,7 +318,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'opened this issue': '创建了此议题',
     // Open is action 打开 or state 开放 beside 已关闭; resolve by key, never blanket value override.
     'Join Discord': '加入 Discord',
-    'Pull request merged': '拉取请求已合并',
+    'Pull request merged': 'PR 已合并',
     'Agent Skills': '智能体技能',
     'Agent skills': '智能体技能',
     'Agent skill': '智能体技能',
@@ -380,7 +380,7 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Add Linear access to browse and link issues.': '添加 Linear 访问以浏览和链接议题',
     'No issues match this Linear context.': '没有议题与此 Linear 上下文匹配',
     'Fix checks prompt is empty. Update Source Control AI settings.':
-      '检查提示为空。请更新源代码管理 AI 设置',
+      '检查提示为空。请更新源代码控制 AI 设置',
     Question: '疑问',
     ...ZH_VALUE_OVERRIDES
   },

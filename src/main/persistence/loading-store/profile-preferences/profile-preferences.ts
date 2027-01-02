@@ -5,20 +5,22 @@ import {
 } from '../profile-loading/legacy-opencode-go-api-key-migration'
 import type { SettingsAppliedListener, SettingsChangedListener } from './settings-listeners'
 import { SettingsFlush, type SettingsFlushOptions } from './settings-flush'
-import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
-import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import { onlyArrangesPluginPages } from '#shared/ui-chrome/window-chrome-ui-state'
+import type { OnboardingProgress } from '#shared/orca-profiles/persisted-ui-state-types'
+import { normalizeFeatureTipIds } from '#shared/feature-education/feature-tips'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingChecklistState } from '#shared/onboarding/onboarding-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getDefaultOnboardingState } from '#shared/onboarding/onboarding-defaults'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import {
   chatUiLaunchTipVariant,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipVariant
-} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+} from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { BACKGROUND_UI_FIELDS, setsOnly } from '../../profile-save-domains'
 import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
@@ -91,6 +93,16 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
+    return this.applySettings(updates, options, (changed, origin) =>
+      this.notifySettingsChanged(changed, origin)
+    )
+  }
+
+  private applySettings(
+    updates: Partial<GlobalSettings>,
+    options: { notifyListeners?: boolean; originWebContentsId?: number },
+    notifySettingsChanged: (changed: Partial<GlobalSettings>, origin?: number) => void
+  ): GlobalSettings {
     const { runtime, scheduling } = this
     const ui = runtime.state.ui
     const previous = runtime.state.settings
@@ -101,10 +113,14 @@ export class ProfilePreferences {
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
           this.settingsFlush.recordWrite(updates)
-          scheduling.scheduleSave(ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
+          const domains = ui === runtime.state.ui ? ['settings'] : ['settings', 'ui']
+          // Turning usage sharing on or off is a choice; the counters beside it are not.
+          const background =
+            Object.keys(updates).every((key) => key === 'telemetry') &&
+            previous.telemetry?.optedIn === runtime.state.settings.telemetry?.optedIn
+          scheduling.scheduleSave(domains, undefined, undefined, { background })
         },
-        notifySettingsChanged: (changed, originWebContentsId) =>
-          this.notifySettingsChanged(changed, originWebContentsId)
+        notifySettingsChanged
       },
       updates,
       options
@@ -120,7 +136,7 @@ export class ProfilePreferences {
     return this.settingsFlush.flush(
       updates,
       options,
-      (changes) => this.updateSettings(changes),
+      (changes, capture) => this.applySettings(changes, { notifyListeners: true }, capture),
       (changed, origin) => this.notifySettingsChanged(changed, origin)
     )
   }
@@ -136,6 +152,10 @@ export class ProfilePreferences {
 
   getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
     return this.runtime.state.ui?.activityBarPosition
+  }
+
+  getBrowserDefaultUrl(): PersistedState['ui']['browserDefaultUrl'] {
+    return this.runtime.state.ui?.browserDefaultUrl
   }
 
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
@@ -154,7 +174,7 @@ export class ProfilePreferences {
     // Main-only accounting must not broadcast the whole UI snapshot to every window.
     const { runtime, scheduling } = this
     runtime.state.ui = { ...runtime.state.ui, starNagCleanAgentRuns: runs }
-    scheduling.scheduleSave(['ui'])
+    scheduling.scheduleSave(['ui'], undefined, undefined, { background: true })
   }
 
   getUI(): PersistedState['ui'] {
@@ -162,8 +182,13 @@ export class ProfilePreferences {
     return getPersistedUI(state, activeViewPreference.get())
   }
 
+  /** Returns the raw persisted UI record without scanning or normalizing unrelated fields. */
+  getRawUI(): Partial<PersistedState['ui']> {
+    return this.runtime.state.ui ?? {}
+  }
+
   updateUI(updates: Partial<PersistedState['ui']>): void {
-    updatePersistedUI(this.getUIUpdateOperations(), updates)
+    updatePersistedUI(this.getUIUpdateOperations(updates), updates)
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {
@@ -257,15 +282,24 @@ export class ProfilePreferences {
     }
   }
 
-  private getUIUpdateOperations(): UIUpdateOperations {
+  private getUIUpdateOperations(updates: Partial<PersistedState['ui']>): UIUpdateOperations {
     const { runtime, scheduling } = this
+    // A page icon move must not make every listener rebuild the project catalog.
+    const quiet = onlyArrangesPluginPages(runtime.state.ui ?? {}, updates)
     return {
       state: runtime.state,
       removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
       setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
       getUI: () => this.getUI(),
-      scheduleSave: () => scheduling.scheduleSave(['ui']),
-      notifyUIChanged: () => this.notifyUIChanged()
+      scheduleSave: () =>
+        scheduling.scheduleSave(['ui'], undefined, undefined, {
+          background: setsOnly(BACKGROUND_UI_FIELDS, updates)
+        }),
+      notifyUIChanged: () => {
+        if (!quiet) {
+          this.notifyUIChanged()
+        }
+      }
     }
   }
 
@@ -273,7 +307,8 @@ export class ProfilePreferences {
     const { runtime, scheduling } = this
     return {
       state: runtime.state,
-      scheduleSave: (domains) => scheduling.scheduleSave(domains),
+      scheduleSave: (domains) =>
+        scheduling.scheduleSave(domains, undefined, undefined, { background: true }),
       notifyUIChanged: () => this.notifyUIChanged(),
       getUI: () => this.getUI()
     }

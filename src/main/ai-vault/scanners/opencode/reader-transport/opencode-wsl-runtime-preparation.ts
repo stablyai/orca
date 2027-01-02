@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { ServerTarget } from '../../../../../shared/node-runtime/node-runtime-pin'
-import { OPENCODE_SQLITE_READER_FILENAME } from '../../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { ServerTarget } from '#shared/node-runtime/node-runtime-pin'
+import { OPENCODE_SQLITE_READER_FILENAME } from '#shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { NODE_SQLITE_READER_API_SOURCE } from '../../../../sqlite/node-sqlite-reader-api'
 import { relayBundleCandidates } from '../../../../wsl/execution/relay-bundle-paths'
 import { materializeNodeRuntimeArchive } from '../../../../node-runtime/pinned-runtime-materializer'
@@ -15,19 +15,15 @@ import {
   nodeRuntimeStoreDir,
   posixNodeRuntimeExecutable,
   probeRemoteNodeRuntimeCommand
-} from '../../../../managed-server/install/orcad-remote-node-runtime'
-import { REMOTE_NODE_RUNTIME_READY } from '../../../../managed-server/install/orcad-remote-node-runtime-report'
+} from '../../../../managed-server/install/node-runtime/orcad-remote-node-runtime'
+import { REMOTE_NODE_RUNTIME_READY } from '../../../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
 import { getRemoteHostPlatform } from '../../../../ssh/remote-host/ssh-remote-platform'
-import { runWslProcess, type WslResult, type WslSpec } from '../../../../wsl/execution/wsl-runner'
+import { runWslProcess, type WslSpec } from '../../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../../wsl/execution/wsl-process-failure'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
-import { AI_VAULT_SCAN_ISSUE_COPY } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { failGuestReader } from '../../../../wsl/guest-program/guest-program-task'
-import { wslGuestHelpersHost } from '../../../../wsl/guest-program/wsl-guest-program-host'
+import { AI_VAULT_SCAN_ISSUE_COPY } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { WSL_READER_DATABASE_PROBE } from './opencode-wsl-database-probe'
-import { checkGuestReader } from './opencode-wsl-guest-reader'
-import { onGuestReaderFailure } from './opencode-wsl-guest-reader-failure'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 
 type WslPreparationEntry = {
@@ -43,23 +39,9 @@ const downloads = new Map<ServerTarget, Promise<string>>()
 const PREPARATION_TIMEOUT_MS = 180_000
 const SQLITE_PROBE = `const sqlite=require('node:sqlite');if(!(${NODE_SQLITE_READER_API_SOURCE})(sqlite))throw Error('SQLite reader API missing');const db=new sqlite.DatabaseSync(':memory:');db.prepare('SELECT 1').get();db.close();process.stdout.write(process.execPath)`
 
-onGuestReaderFailure(({ distro, reason, code }) => {
-  void failGuestReader(wslGuestHelpersHost(distro), reason, code).then((isBlamed) => {
-    const key = distro.toLowerCase()
-    const entry = preparation.get(key)
-    if (isBlamed && entry?.value.isGuestProgram && !entry.inFlight) {
-      // Reads keep trying this reader until Node is ready.
-      entry.expires = Number.POSITIVE_INFINITY
-      startPreparation(key, distro, entry)
-    }
-  })
-})
-
 function startPreparation(key: string, distro: string, entry: WslPreparationEntry): void {
   entry.inFlight = true
-  // Leaving a ready reader ends its reads, so a distro that reads with Node keeps it.
-  const mayUseGuestProgram = !entry.value.executable || entry.value.isGuestProgram === true
-  void prepare(distro, [...entry.extraPaths], mayUseGuestProgram).then(
+  void prepare(distro, [...entry.extraPaths]).then(
     (runtime) => {
       if (preparation.get(key) !== entry) {
         return
@@ -184,25 +166,21 @@ export async function prepareOpenCodeWslReaders(
 
 async function prepare(
   distro: string,
-  extraGuestPaths: readonly string[],
-  mayUseGuestProgram: boolean
+  extraGuestPaths: readonly string[]
 ): Promise<OpenCodeWslRuntime> {
   const deadline = Date.now() + PREPARATION_TIMEOUT_MS
   const signal = AbortSignal.timeout(PREPARATION_TIMEOUT_MS)
-  const runRaw = async (spec: WslSpec, timeoutMs = 15_000): Promise<WslResult> => {
+  const run = async (spec: WslSpec, timeoutMs = 15_000): Promise<string> => {
     signal.throwIfAborted()
     // Each `--exec` would boot a distro that stopped since the roots were listed.
     await waitForPromiseWithSignal(admitWslTranscriptPath(toWindowsWslUncPath('/', distro)), signal)
     signal.throwIfAborted()
-    return runWslProcess({
+    const result = await runWslProcess({
       ...spec,
       distro,
       timeoutMs: Math.max(1, Math.min(timeoutMs, deadline - Date.now())),
       maxOutputBytes: 16 * 1024
     })
-  }
-  const run = async (spec: WslSpec, timeoutMs?: number): Promise<string> => {
-    const result = await runRaw(spec, timeoutMs)
     if (result.code !== 0 || result.timedOut) {
       throw new Error(`WSL SQLite reader setup failed: ${describeWslProcessFailure(result)}`)
     }
@@ -237,11 +215,6 @@ async function prepare(
         'No OpenCode, ZCode, Hermes, Devin or Antigravity database is present in this WSL distro.'
     }
   }
-  const guest = mayUseGuestProgram ? await checkGuestReader(distro, runRaw) : null
-  if (guest?.runtime) {
-    return guest.runtime
-  }
-  const nodeStartedAt = performance.now()
   const readerPath = await run({
     program: 'wslpath',
     args: ['-a', '-u', reader],
@@ -306,6 +279,5 @@ async function prepare(
       }
     }
   }
-  guest?.usedNode(performance.now() - nodeStartedAt)
   return { distro, executable, readerPath }
 }

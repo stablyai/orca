@@ -6,6 +6,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { createPulseLoop } from '../../ui/motion/loop-motion'
 import { homeListStylesSheet } from '../home-list-styles'
+import { HOME_SKELETON_TEST_ID } from './home-skeleton-test-id'
 
 const FEED_PULSE = createPulseLoop({ duration: 1200, minOpacity: 0.55 })
 // Bots' dividers start at the title, past the 32 pt picture; agent and computer rows at their text.
@@ -20,7 +21,7 @@ export function FeedSkeletonRows(props: {
   heights: readonly number[]
   /** Draws its own card: no real row shares it. */
   card?: boolean
-  /** No bot hairlines, as in the Bots tab. */
+  /** No hairlines, as in the Bots tab and a computer's workspaces. */
   plain?: boolean
   revealed: boolean
   pulse: boolean
@@ -34,6 +35,7 @@ export function FeedSkeletonRows(props: {
   const { kind } = props
   return (
     <MotionView
+      testID={HOME_SKELETON_TEST_ID}
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
@@ -44,7 +46,7 @@ export function FeedSkeletonRows(props: {
     >
       {props.heights.map((height, at) => (
         <Fragment key={at}>
-          {kind === 'active' && (at > 0 || !props.card) ? (
+          {kind === 'active' && !props.plain && (at > 0 || !props.card) ? (
             <View style={listStyles.separator} />
           ) : null}
           <View style={[kind === 'bots' ? styles.botRow : styles.row, { height }]}>
@@ -86,7 +88,7 @@ const skeletonSheet = themedStyleSheet((colors) => ({
   botDivider: {
     position: 'absolute',
     top: 0,
-    right: 0,
+    right: spacing.lg,
     left: BOT_DIVIDER_INSET,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

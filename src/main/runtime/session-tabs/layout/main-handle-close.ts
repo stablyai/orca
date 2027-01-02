@@ -1,7 +1,7 @@
 // Main-owned handle close commits pane/tab retirement before stopping ended terminals; no window or phone row is required.
 
-import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { provenAbsent } from '../../terminal/surface/main-pane-verdict'
 import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
 import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
@@ -25,7 +25,8 @@ export type MainHandleCloseHost = {
   /** This machine's live terminals, asked afresh; null when it did not answer. */
   readInventory: () => Promise<ReadonlySet<string> | null>
   controllerHasPty: (ptyId: string) => boolean
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  stop: MainLayoutCloseHost['stop']
+  whileClosing: MainLayoutCloseHost['whileClosing']
   describe: (
     handle: string,
     tabId: string,
@@ -101,7 +102,8 @@ export async function closeMainOwnedPaneByHandle(
               )
             }
           },
-          stop: host.stop
+          stop: host.stop,
+          whileClosing: host.whileClosing
         },
         {
           worktreeId: target.worktreeId,

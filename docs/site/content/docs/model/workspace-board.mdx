@@ -13,14 +13,14 @@ The board is separate from the [Agent Dashboard](/docs/model/agents-sessions#age
 <Callout title="Availability">
   The board is retained for existing profiles, including profiles created from them. Newly
   initialized desktop profiles start with the board unavailable and do not show the board button,
-  the **Toggle Workspace Board** shortcut row, or the board. Environments where that setting has not
+  the **Toggle workspace board** shortcut row, or the board. Environments where that setting has not
   been recorded, such as older hosts or paired web clients, leave the board available.
 </Callout>
 
 ## Open and close the board
 
 - Click the **Workspace board** button at the bottom of the workspace sidebar. With the app rail enabled, the same button sits on the rail below **Reveal current** while the workspace list is showing.
-- Or assign **Toggle Workspace Board** under [Settings → Shortcuts](/docs/settings#shortcuts). It ships unbound, works while a terminal, editor, or browser tab has focus, and keeps existing bindings for `workspace.openBoard`.
+- Or assign **Toggle workspace board** under [Settings → Keyboard shortcuts](/docs/settings#shortcuts). It ships unbound, works while a terminal, editor, or browser tab has focus, and keeps existing bindings for `workspace.openBoard`.
 
 The board opens as a drawer beside the workspace list, or beside the app rail when the sidebar is collapsed; the shortcut does not force a hidden sidebar open. Press `Escape` to close it when a menu, dialog, or text field is not open; in the search field, `Escape` clears the query first. Clicking outside to the board's right, clicking a workspace card to open that workspace, or navigating to another page also closes it.
 
@@ -57,9 +57,9 @@ Each paired [Remote Orca Server](/docs/remote-servers) keeps its own status colu
 
 ## Cards, search, and filters
 
-Cards use the same workspace card layout, card style, and visible properties as the sidebar, plus a pin badge on pinned workspaces. They show the workspace name, project, branch and linked metadata, notes, host badge, unread/attention styling, and inline agent indicators according to your card settings; see [Agents & sessions](/docs/model/agents-sessions#state-indicators) for the status glyphs. Outside Manual sort, pinned cards come first and the rest sort by recent activity.
+Cards use the same workspace card layout, card style, and visible properties as the sidebar, plus a pin badge on pinned workspaces. They show the workspace name, project, branch and linked metadata, **Notes**, host badge, unread/attention styling, and inline agent indicators according to your card settings; see [Agents & sessions](/docs/model/agents-sessions#state-indicators) for the status glyphs. Outside Manual sort, pinned cards come first and the rest sort by recent activity.
 
-- **Search** — the board header field filters cards by text shown for them: workspace name, branch, project, and comment. A column shows matched / total counts while filtering, and reads **No matches** when a search empties it (a naturally empty column reads **Empty**). Search narrows only the workspaces already visible on the board.
+- **Search** — the board header field filters cards by text shown for them: workspace name, branch, project, and **Notes**. A column shows matched / total counts while filtering, and reads **No matches** when a search empties it (a naturally empty column reads **Empty**). Search narrows only the workspaces already visible on the board.
 - **Filter** — the filter button in the board header opens the same workspace filters as the sidebar: **Hide sleeping** (with **Except default branch**), **Hide default branch**, **Hide automation-created**, **Hide CLI-created**, **Hide detached HEAD**, **Hide popped-out workspaces** where supported, and project selection. Board cards obey these filters.
 - **Column width** — drag the right edge of a column header, or focus the separator and press `ArrowLeft` / `ArrowRight`, to resize columns; the width is remembered.
 

@@ -1,11 +1,11 @@
 /** The move driver's connected WSL host: the distro's server, reached through its paired runtime. */
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import { getPreferredPairingOffer } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { getPreferredPairingOffer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { orcadMigrationDestinationFor } from '../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
-import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
+import type { WslMoveBrowserCookieCopyDependencies } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migration/catalog/orcad-migration-catalog-client'
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
@@ -13,7 +13,7 @@ import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migrati
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import {
   connectWslMoveHostService,
   wslMoveHostServerState,
@@ -24,24 +24,23 @@ import { wslMoveHostHolding } from './wsl-move-host-holding'
 export async function connectWslMoveHost(
   userDataPath: string,
   distro: string,
-  mode: WslMoveHostConnectMode
-): Promise<WslMoveHost | null> {
+  mode: WslMoveHostConnectMode,
+  browser: Pick<WslMoveBrowserCookieCopyDependencies, 'orcaProfileId' | 'resolveHostStorage'>
+): Promise<WslMoveHost | 'no-answer' | null> {
   const service = getWslHostService()
   const environmentId = defaultWslOrcadEnvironmentId(distro)
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
     return null
   }
-  const { activeBrowserRoutePartitionOrcaProfileId, wslHostBrowserRouteStorage } =
-    await loadBrowserHub()
   const { environment: saved, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),
-    orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
-    resolveHostStorage: wslHostBrowserRouteStorage
+    orcaProfileId: browser.orcaProfileId,
+    resolveHostStorage: browser.resolveHostStorage
   })
   const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId)
   if (!status.ok) {
-    return null
+    return 'no-answer'
   }
   // A connect can start a new server; the saved id is still the last one's until this answer is stored.
   const environment = { ...saved, runtimeId: status.result.runtimeId }
@@ -67,7 +66,7 @@ export async function connectWslMoveHost(
         listRemoteOrcadRepositories(pairingCode, options),
         listRemoteOrcadFolderCatalog(pairingCode, options)
       ])
-      return wslMoveHostHolding(repositories, folders.folderWorkspaces)
+      return wslMoveHostHolding(repositories, folders)
     }
   }
 }

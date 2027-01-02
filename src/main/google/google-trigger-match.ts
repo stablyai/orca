@@ -1,23 +1,26 @@
 // Which Gmail and Calendar rules listen where, and the run event each new mail or coming meeting
 // starts. Everything the sender or organizer wrote goes into the event's quoted fields.
-import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
-import {
-  isGoogleTrigger,
-  type AutomationGoogleTrigger
-} from '../../shared/automation-google-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
-import { mailboxAddresses } from '../../shared/google/email-address-list'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
+import { isGoogleTrigger, type AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { mailboxAddresses } from '#shared/google/email-address-list'
 import {
   botGoogleAccess,
   botGoogleDefault,
   botMayUseGoogleAccount,
   googleEmailKey,
   type GoogleDefaultRead
-} from '../../shared/google/google-bot-accounts'
-import type { UpcomingEvent } from './google-calendar-changes'
+} from '#shared/google/google-bot-accounts'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import type { UpcomingEvent } from './calendar/google-calendar-changes'
 import type { GoogleDefaultAccount } from './google-credential-store'
-import { senderAddress, type NewMail } from './google-gmail-changes'
+import type { NewMail } from './google-gmail-changes'
+import { senderAddress } from './google-gmail-sender-check'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
 export type CalendarRule = Extract<AutomationGoogleTrigger, { source: 'calendar' }>
@@ -29,23 +32,32 @@ export type GoogleRuleTarget<Rule extends AutomationGoogleTrigger = AutomationGo
   rule: Rule
 }
 
+type GoogleRuleAccounts = readonly (string | { unavailable: string })[] | null
+
 export type GoogleRuleSources = {
   automations(): readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
   bots(): readonly Pick<Bot, 'id' | 'google' | 'googleAccounts'>[]
-  /** Accounts signed in here that Google still accepts. */
-  accounts(): string[] | Promise<string[]>
+  /** Accounts signed in here that Google still accepts, and those that can't be used for now (signed
+   *  out by Google, or unreadable). Null when the list itself can't be read. */
+  accounts(): GoogleRuleAccounts | Promise<GoogleRuleAccounts>
   /** Where a rule without an account listens. */
   defaultAccount(): Promise<GoogleDefaultAccount>
 }
 
-export async function currentGoogleRuleTargets(
-  sources: GoogleRuleSources
-): Promise<{ fallback: GoogleDefaultAccount; targets: GoogleRuleTarget[] }> {
+export async function currentGoogleRuleTargets(sources: GoogleRuleSources): Promise<{
+  fallback: GoogleDefaultAccount
+  /** Every account signed in here, usable now or not; null when unknown. */
+  signedIn: string[] | null
+  targets: GoogleRuleTarget[]
+}> {
   const fallback = await sources.defaultAccount()
-  const accounts = await sources.accounts()
+  const listed = await sources.accounts()
+  const connected = (listed ?? []).filter((entry) => typeof entry === 'string')
   return {
     fallback,
-    targets: googleRuleTargets(sources.automations(), sources.bots(), accounts, fallback)
+    signedIn:
+      listed?.map((entry) => (typeof entry === 'string' ? entry : entry.unavailable)) ?? null,
+    targets: googleRuleTargets(sources.automations(), sources.bots(), connected, fallback)
   }
 }
 
@@ -125,8 +137,12 @@ export function isCalendarTarget(
   return target.rule.source === 'calendar'
 }
 
-// An entry with @ is one address; without, a domain and its subdomains.
+// An entry with @ is one address, or everyone at exactly that domain when it starts with it; without,
+// a domain and its subdomains.
 function addressMatches(address: string, wanted: string): boolean {
+  if (wanted.startsWith('@')) {
+    return address.endsWith(wanted)
+  }
   if (wanted.includes('@')) {
     return address === wanted
   }
@@ -152,14 +168,17 @@ export function gmailRuleMatches(
       return false
     }
   }
-  if (
-    rule.subjectContains &&
-    !mail.subject.toLowerCase().includes(rule.subjectContains.toLowerCase())
-  ) {
-    return false
+  if (rule.subjectContains) {
+    const query = toComposedSearchQuery(foldSearchText(rule.subjectContains))
+    if (!includesComposedSearchText(foldSearchText(mail.subject), query)) {
+      return false
+    }
   }
   if (rule.label) {
-    const id = labelIds?.get(rule.label.toLowerCase()) ?? rule.label
+    const id =
+      labelIds?.get(rule.label.toLowerCase()) ??
+      labelIds?.get(foldSearchText(rule.label)) ??
+      rule.label
     if (!mail.labelIds.includes(id)) {
       return false
     }

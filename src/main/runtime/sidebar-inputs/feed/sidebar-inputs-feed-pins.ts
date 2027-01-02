@@ -1,9 +1,10 @@
-import type { SidebarInputsReadResult } from '../../../../shared/sidebar-list/feed/sidebar-inputs-feed-contract'
+import type { SidebarInputsReadResult } from '#shared/sidebar-list/feed/sidebar-inputs-feed-contract'
+import { unrefTimer } from '#shared/timers/unref-timer'
 
 /** A multi-page batch stays readable this long after its last page read. */
-export const FEED_PIN_IDLE_MS = 30_000
-export const FEED_PIN_MAX_BYTES = 16 * 1024 * 1024
-export const FEED_PIN_MAX_BATCHES = 8
+const FEED_PIN_IDLE_MS = 30_000
+const FEED_PIN_MAX_BYTES = 16 * 1024 * 1024
+const FEED_PIN_MAX_BATCHES = 8
 
 type Pin = { pages: readonly SidebarInputsReadResult[]; bytes: number; expiresAt: number }
 
@@ -11,6 +12,7 @@ type Pin = { pages: readonly SidebarInputsReadResult[]; bytes: number; expiresAt
 export class FeedPins {
   /** By batch key, oldest first. */
   private readonly pins = new Map<string, Pin>()
+  private expiryTimer: ReturnType<typeof setTimeout> | undefined
 
   /** The batch pinned under `key`, if still readable. */
   find(key: string): readonly SidebarInputsReadResult[] | null {
@@ -42,6 +44,34 @@ export class FeedPins {
       total -= pin.bytes
     }
     this.pins.set(key, { pages, bytes, expiresAt: now + FEED_PIN_IDLE_MS })
+    this.scheduleExpiry()
+  }
+
+  clear(): void {
+    clearTimeout(this.expiryTimer)
+    this.expiryTimer = undefined
+    this.pins.clear()
+  }
+
+  private scheduleExpiry(): void {
+    if (this.expiryTimer !== undefined || this.pins.size === 0) {
+      return
+    }
+    const soonest = Math.min(...[...this.pins.values()].map((pin) => pin.expiresAt))
+    this.expiryTimer = setTimeout(
+      () => {
+        this.expiryTimer = undefined
+        const now = Date.now()
+        for (const [key, pin] of this.pins) {
+          if (pin.expiresAt <= now) {
+            this.pins.delete(key)
+          }
+        }
+        this.scheduleExpiry()
+      },
+      Math.max(1_000, soonest - Date.now())
+    )
+    unrefTimer(this.expiryTimer)
   }
 
   private live(key: string): Pin | null {

@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
@@ -11,6 +13,8 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import {
   committingSpawn,
@@ -36,6 +40,7 @@ const savedTab: TerminalTab = {
 let folder: string
 afterEach(() => {
   vi.useRealTimers()
+  syncCustomCliProcessConfigs([])
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -101,7 +106,7 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   )
   const runtime = new OrcaRuntimeService(store)
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -127,7 +132,7 @@ const codexRestartSpec = {
 
 it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
   const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt1.setPtyController({
+  rt1.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => false,
@@ -143,7 +148,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
   })
 
   const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt2.setPtyController({
+  rt2.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => true,
@@ -171,9 +176,11 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
       mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
         const result = await create(...args)
-        runtime.markPtyStopRequested('replacement')
+        runtime.parts.ptyHost.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
-          await runtime.onPtyExit('replacement', 0, undefined, { hostExitConfirmed: true })
+          await runtime.parts.exits.onPtyExit('replacement', 0, undefined, {
+            hostExitConfirmed: true
+          })
         }
         return result
       }
@@ -181,13 +188,13 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
     const spawns: (string | undefined)[] = []
     const opens: ReturnType<typeof runtime.parts.restoredPanes.ensureRestoredPaneStarted>[] = []
     const views: ReturnType<typeof runtime.parts.mobileTerminals.settledPaneForAttach>[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'claude',
       stopAndWait: async (id) => {
-        runtime.markPtyStopRequested(id)
-        await runtime.onPtyExit(id, 0, undefined, {
+        runtime.parts.ptyHost.markPtyStopRequested(id)
+        await runtime.parts.exits.onPtyExit(id, 0, undefined, {
           providerExitObserved: true,
           hostExitConfirmed: true
         })
@@ -257,4 +264,134 @@ it('does not stop a new process registered on the same terminal during checks', 
   )
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
+})
+
+it('refuses to stop a Claude terminal while its prompt editor is open with unsent_input and restarts after close', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'claude',
+    listProcesses: async () => [{ id: RUNNING, rootProcessId: 100, cwd: '', title: '' }],
+    stopAndWait: async (id) => {
+      stopped.push(id)
+      runtime.parts.ptyHost.markPtyStopRequested(id)
+      await runtime.parts.exits.onPtyExit(id, 0, undefined, {
+        providerExitObserved: true,
+        hostExitConfirmed: true
+      })
+      return true
+    },
+    spawn: committingSpawn(runtime, async () => ({ id: 'replacement' }))
+  })
+  let editorOpen = true
+  const editorCommand =
+    'vim /tmp/claude-host-1000/claude-prompt-b13d535c-ee18-49fd-a965-55c41519b6b2.md -c startinsert'
+  const rows = () => [
+    { pid: 100, ppid: 1, stat: 'S', command: 'zsh' },
+    { pid: 200, ppid: 100, stat: 'S', command: 'claude' },
+    ...(editorOpen ? [{ pid: 300, ppid: 200, stat: 'S', command: editorCommand }] : [])
+  ]
+  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockImplementation(async () =>
+    rows().map((row) => ({ ...row, name: '' }))
+  )
+  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockImplementation(
+    async () => rows()
+  )
+
+  expect(
+    await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+  ).toEqual({ ok: false, reason: 'unsent_input' })
+  expect(stopped).toEqual([])
+
+  editorOpen = false
+  expect(
+    await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+  ).toMatchObject({ ok: true, ptyId: 'replacement' })
+  expect(stopped).toEqual([RUNNING])
+})
+
+it('restarts a custom Claude agent that outlived the app on its own login, never on the default one', async () => {
+  const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const pty = runtime.parts.records.ptysById.get(RUNNING)!
+  const saved = store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![`${TAB}:${LEAF}`]!
+  const resolve = () =>
+    runtime.parts.launches.paneRestartCommands.resolve(pty, { agent: 'claude', providerSession })
+  expect(pty.launchConfig ?? null).toBeNull()
+
+  const plain = await resolve()
+  expect(plain?.command).toContain('claude')
+  expect(plain?.env?.CLAUDE_CONFIG_DIR).toBeUndefined()
+
+  saved.launchConfig = { agentArgs: '', agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work' } }
+  expect(await resolve()).toBeNull()
+
+  syncCustomCliProcessConfigs([
+    {
+      id: 'claude-work',
+      name: 'Claude work',
+      command: 'claude-work',
+      args: [],
+      env: { CLAUDE_CONFIG_DIR: '/home/user/.claude-work' },
+      hookPreset: 'claude-hooks'
+    }
+  ])
+  const custom = await resolve()
+  expect(custom?.command).toMatch(/^claude-work .*--resume/)
+  expect(custom?.command).toContain('conversation')
+  expect(custom?.env).toMatchObject({
+    CLAUDE_CONFIG_DIR: '/home/user/.claude-work',
+    ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work'
+  })
+})
+
+it('resumes a custom Claude agent that only its status row names with its own arguments and environment', async () => {
+  const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const pty = runtime.parts.records.ptysById.get(RUNNING)!
+  const paneKey = `${TAB}:${LEAF}`
+  delete store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![paneKey]
+  expect(pty.launchConfig ?? null).toBeNull()
+  let harness: 'claude' | undefined
+  const config: CustomCliAgentConfig = {
+    id: 'claude-opus',
+    name: 'Claude Opus',
+    command: 'claude',
+    args: ['--model', 'opus'],
+    env: { FOO: 'bar' },
+    hookPreset: 'claude-hooks'
+  }
+  syncCustomCliProcessConfigs([config])
+  vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockImplementation((key) =>
+    key === paneKey
+      ? [
+          {
+            state: 'done',
+            prompt: '',
+            agentType: 'claude-opus',
+            harness,
+            paneKey,
+            connectionId: null,
+            receivedAt: 1,
+            stateStartedAt: 1,
+            providerSession
+          }
+        ]
+      : []
+  )
+
+  const resolve = () =>
+    runtime.parts.launches.paneRestartCommands.resolve(pty, { agent: 'claude', providerSession })
+  const resumed = await resolve()
+  expect(resumed?.command).toMatch(/^claude .*--model.*opus.*--resume.*conversation/)
+  expect(resumed?.env).toMatchObject({ FOO: 'bar', ORCA_CUSTOM_CLI_AGENT_ID: 'claude-opus' })
+
+  harness = 'claude'
+  syncCustomCliProcessConfigs([{ ...config, hookPreset: 'none' }])
+  expect(await resolve()).toEqual(resumed)
 })

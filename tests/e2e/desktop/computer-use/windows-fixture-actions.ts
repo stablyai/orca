@@ -2,7 +2,7 @@ import { expect } from 'vitest'
 import type {
   ComputerActionResult,
   ComputerSnapshotResult
-} from '../../../../src/shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
 import { findRoleIndex } from './computer-driver'
 import { parseJsonOutput, runOrcaCli } from './computer-cli-driver'
 import type {

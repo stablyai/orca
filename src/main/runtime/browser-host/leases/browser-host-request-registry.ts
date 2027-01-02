@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserClientHostRequestEvent,
   BrowserClientHostRequestResultParams
-} from '../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import type { RuntimeKey } from '../../construction/runtime-key'
 
 const REQUEST_TIMEOUT_MS = 30_000
@@ -21,7 +21,7 @@ type PendingAnswer = {
   resolve: (answer: Answer) => void
 }
 
-export type RequestedBrowserHost = { browserHostClientId: string; pairedDeviceId: string }
+type RequestedBrowserHost = { browserHostClientId: string; pairedDeviceId: string }
 
 /** The asked desktop never answered; it may be asleep or its window unresponsive. */
 export class BrowserHostUnresponsiveError extends Error {

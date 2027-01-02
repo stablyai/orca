@@ -1,5 +1,5 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import type { AgentSessionRunPlacementLaunch } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRunPlacementLaunch } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { forgetProviderRelayRunVerdict } from './provider-relay-launch-inventory'
 import { takeProviderRelayFrontPin } from './provider-relay-front-pins'
 import { retainProviderRelay } from './provider-relay-ownership'

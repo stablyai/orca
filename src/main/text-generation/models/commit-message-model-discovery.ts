@@ -1,17 +1,17 @@
 import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import type { CommandTemplateBackslash } from '#shared/source-control/ai/generation/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
   type AgentModelProbeSpec
-} from '../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+} from '#shared/agent-session/options/model-catalog/agent-model-probe-spec'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import {
   runClaudeBackgroundAttempts,
   type ClaudeBackgroundFailedExit
-} from '../../../shared/text-generation/launch/claude-background-run-isolation'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/text-generation/launch/claude-background-run-isolation'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { resolveCodexHomeProcessLockKeyForSpawnEnv } from '../../codex-cli/codex-home-process-lock'
 import {
   finalizeModelDiscoveryOutput,
@@ -22,6 +22,7 @@ import {
   MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES,
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
+import { mayStartLastingProcess } from '../execution/lasting-agent-process'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
 import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import {
@@ -157,7 +158,8 @@ async function discoverModelsOnce(
           commandEnv: plan.env,
           wslDistro: input.options.wslDistro,
           stdinMode: plan.stdinPayload === null && !appServer ? 'ignore' : 'pipe',
-          useCwdForNative: false
+          useCwdForNative: false,
+          mayStartLastingProcess: mayStartLastingProcess(input.agentId, 'model-list')
         })
         if (appServer && child.stdin) {
           const stdin = child.stdin

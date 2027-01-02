@@ -1,5 +1,6 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
@@ -71,7 +72,7 @@ export class RelayedProviderExitCleanup {
         }
       })
       .catch((error: unknown) => {
-        if (error instanceof Error && error.message === 'Relay not found') {
+        if (readProviderRelayErrorCode(error) === 'relay_not_found') {
           // Another daemon never had this relay, so only its owner proves its end.
           this.exitConfirmed ||=
             this.ownerInstance !== null && this.channel.daemonInstance === this.ownerInstance
@@ -109,7 +110,7 @@ export class RelayedProviderExitCleanup {
 }
 
 /** Give the reader time to take the tail before the chat hears the exit. */
-export function finishRelayedProviderExit(
+function finishRelayedProviderExit(
   output: RelayedProviderOutput,
   unbind: () => void,
   notify: (event: 'exit' | 'close') => void,

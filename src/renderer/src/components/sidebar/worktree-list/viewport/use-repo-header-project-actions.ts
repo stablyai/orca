@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
@@ -17,7 +17,7 @@ export function useRepoHeaderProjectActions(
     | 'handleRemoveProject'
     | 'handleCreateForRepo'
   >,
-  settings: GlobalSettings | null
+  settings: Pick<GlobalSettings, 'worktreeVisibilityDefaults'> | null
 ): RepoHeaderProjectActions {
   const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   return useMemo<RepoHeaderProjectActions>(

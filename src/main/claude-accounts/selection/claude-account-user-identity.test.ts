@@ -1,11 +1,21 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { accountMoveSchedule } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-cache'
 import { switchFreeIdentity } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { applyAutomaticAccountSwitchSettingsUpdate } from '../../persistence/applying-settings/automatic-account-switch-settings-update'
@@ -73,6 +83,21 @@ const writeLogin = (home: string, emailAddress: string, accountUuid?: string, or
   writeFileSync(
     join(home, '.credentials.json'),
     JSON.stringify({ claudeAiOauth: { accessToken: `token-${accountUuid}` } })
+  )
+}
+
+const writeExpiredLogin = (home: string, emailAddress: string) => {
+  writeLogin(home, emailAddress)
+  writeFileSync(
+    join(home, '.credentials.json'),
+    JSON.stringify({
+      claudeAiOauth: {
+        accessToken: 'expired-access',
+        refreshToken: 'expired-refresh',
+        expiresAt: 1,
+        refreshTokenExpiresAt: 1
+      }
+    })
   )
 }
 
@@ -190,7 +215,14 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
     env: { CLAUDE_CONFIG_DIR: configDir }
   })
   const service = new ClaudeAccountService(
-    { getSettings, updateSettings },
+    {
+      getSettings,
+      updateSettings,
+      updateSettingsAndFlush: async (patch, options) => {
+        updateSettings({ ...patch, ...options?.deriveUpdates?.(settings) })
+        return settings
+      }
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
@@ -203,7 +235,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
         mkdirSync(home(id), { recursive: true })
         return { configDir: home(id), readPath: home(id) }
       }),
-      removeAccountFolder: vi.fn(async () => {}),
+      removeAccountFolder: (id) => router.removeAccount(id),
       getRuntimeConfigDir: () => join(root, '.claude')
     },
     login
@@ -222,6 +254,49 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
   }
 }
 const known = { claudeUser: { id: 'user-secret', organizationUuid: 'org-a' } }
+
+it('keeps the end of an answer in shared history when its account is removed mid-turn', async () => {
+  const { service, home, router } = savedAccounts([{}, { email: 'b@example.test' }])
+  writeLogin(home('0'), 'a@example.test')
+  writeLogin(home('1'), 'b@example.test')
+  const shared = join(router.systemDefaultHome(), 'projects')
+  mkdirSync(shared, { recursive: true })
+  for (const id of ['0', '1']) {
+    symlinkSync(shared, join(home(id), 'projects'), 'junction')
+  }
+  const transcript = join(home('0'), 'projects', 'chat.jsonl')
+  writeFileSync(transcript, 'start\n')
+  await service.removeAccount('0')
+  expect(existsSync(join(home('0'), '.credentials.json'))).toBe(false)
+  expect(existsSync(join(home('1'), '.credentials.json'))).toBe(true)
+  mkdirSync(dirname(transcript), { recursive: true })
+  appendFileSync(transcript, 'end\n')
+  expect(readFileSync(join(home('1'), 'projects', 'chat.jsonl'), 'utf8')).toBe('start\nend\n')
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'removes the login despite a locked file and keeps the account for retry',
+  async () => {
+    const { service, home, settings } = savedAccounts([{}])
+    writeLogin(home('0'), 'a@example.test')
+    const locked = join(home('0'), 'debug')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'busy'), 'busy')
+    const privateFile = join(home('0'), 'settings.json')
+    writeFileSync(privateFile, 'private')
+    chmodSync(locked, 0o500)
+    try {
+      await expect(service.removeAccount('0')).rejects.toThrow('delete')
+      expect(existsSync(join(home('0'), '.credentials.json'))).toBe(false)
+      expect(existsSync(privateFile)).toBe(false)
+      expect(settings().claudeManagedAccounts[0]?.id).toBe('0')
+    } finally {
+      chmodSync(locked, 0o700)
+    }
+    await service.removeAccount('0')
+    expect(settings().claudeManagedAccounts).toEqual([])
+  }
+)
 
 it('keeps the observed System default when a legacy login appears mid-listing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'claude-default-'))
@@ -243,6 +318,14 @@ it('keeps the observed System default when a legacy login appears mid-listing', 
     systemDefaultEmail: 'new@example.test',
     systemDefaultOrganizationUuid: 'new-org'
   })
+})
+
+it('refuses to select a managed account whose access and refresh logins both expired', async () => {
+  const { service, home, settings } = savedAccounts([{}])
+  writeExpiredLogin(home('0'), 'a@example.test')
+
+  await expect(service.selectAccount('0')).rejects.toThrow(/sign in/i)
+  expect(settings().activeClaudeManagedAccountId).toBeNull()
 })
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {

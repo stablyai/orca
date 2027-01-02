@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { terminalRequestError } from './terminal-request-error'
 import type { WorkerObservation } from './worker-presence-report'
 import { failedLeadTurnFence } from './worker-turn-stop-report'
@@ -9,10 +9,11 @@ export type WorkerObservationFrom = (from: string) => WorkerObservation
 export function failedLeadTurnObservation(
   paneKey: string,
   row: AgentStatusIpcPayload,
-  since: number
+  since: number,
+  options?: Parameters<typeof terminalRequestError>[1]
 ): WorkerObservationFrom {
   const fence = failedLeadTurnFence(since)
-  const requestError = terminalRequestError(row)
+  const requestError = terminalRequestError(row, options)
   return (from) => ({
     presence: 'at-rest',
     fence,

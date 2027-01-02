@@ -1,7 +1,7 @@
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { Worktree } from '#shared/worktree/types'
 import type { MergeContext } from './resource-usage-merge-types'
 
 type WorkspaceHostContext = Pick<

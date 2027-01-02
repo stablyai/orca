@@ -45,7 +45,7 @@ export function planRootProjectDrop(
   return { groupUpdates, repoUpdates }
 }
 
-export async function saveRootProjectOrderForSidebarDrop(
+async function saveRootProjectOrderForSidebarDrop(
   args: RootProjectDrop & {
     state: Pick<RepoSlice, 'repos' | 'projectGroups' | 'updateRepo' | 'updateProjectGroups'>
     onCommit: () => void

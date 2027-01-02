@@ -1,7 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { View } from 'react-native'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
 import type {
   WorkspaceViewChoice,
@@ -19,11 +18,10 @@ import {
   sortByChoices,
   projectOrderChoices,
   cardLayoutChoices,
-  activityLayoutChoices,
   cardPropertyChoices,
   cardDisplayChoices
 } from './workspace-option-controls-copy'
-import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
+import { ListGroup } from '../../components/list/ListGroup'
 import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -36,7 +34,7 @@ export type WorkspaceOptionProps = {
 }
 
 // Inline options render on the main sheet, framed inside the card when requested; others show a value and open a page.
-export type WorkspaceOptionControl =
+type WorkspaceOptionControl =
   | { kind: 'inline'; framed: boolean; Row: ComponentType<WorkspaceOptionProps> }
   | {
       kind: 'page'
@@ -104,11 +102,25 @@ function HostsPage({ model }: WorkspaceOptionProps) {
 function projectsValue({ model }: WorkspaceOptionProps, t: Translate): string {
   const repos = model.uniqueRepos
   const selected = model.view.filters.filterRepoIds
-  const checked = selected.length === 0 ? repos : repos.filter((repo) => selected.includes(repo.id))
+  const checked =
+    selected.length === 0
+      ? repos
+      : repos.filter((repo) => repo.repoIds.some((id) => selected.includes(id)))
+  // A filter saved per host can touch every project and still hide some copies.
+  const hidesCopies =
+    selected.length > 0 && repos.some((repo) => repo.repoIds.some((id) => !selected.includes(id)))
+  if (hidesCopies && checked.length > 1 && checked.length === repos.length) {
+    return t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
+      count: checked.length,
+      total: repos.length
+    })
+  }
   return checklistValue(
     checked.map((repo) => repo.name),
     repos.length,
-    t('hostScreen.workspaceOptionControls.allProjects', 'All projects'),
+    hidesCopies && repos.length === 1
+      ? repos[0]!.name
+      : t('hostScreen.workspaceOptionControls.allProjects', 'All projects'),
     t
   )
 }
@@ -121,7 +133,11 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const needle = toComposedSearchQuery(query.trim())
   const selected = model.view.filters.filterRepoIds
   const repos = model.uniqueRepos.filter(
-    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
+    (repo) =>
+      !needle.lower ||
+      [repo.name, ...repo.names].some((name) =>
+        includesComposedSearchText(name.toLowerCase(), needle)
+      )
   )
   return (
     <>
@@ -146,15 +162,31 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
           checked={selected.length === 0}
           onPress={() => settings.setFilter('filterRepoIds', [])}
         />
-        {repos.map((repo) => (
-          <CheckRow
-            key={repo.key}
-            label={repo.name}
-            checked={selected.includes(repo.id)}
-            onPress={() => settings.toggleRepoFilter(repo.id)}
-            leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
-          />
-        ))}
+        {repos.map((repo) => {
+          const selectedHere = repo.repoIds.filter((id) => selected.includes(id))
+          const checked = selectedHere.length === repo.repoIds.length
+          // A filter saved per host selects only part of the project's copies.
+          const partial = selectedHere.length > 0 && !checked
+          return (
+            <CheckRow
+              key={repo.key}
+              label={repo.name}
+              wrapTitle
+              detail={
+                partial
+                  ? t(
+                      'hostScreen.workspaceOptionControls.selectedCount',
+                      '{{count}} of {{total}}',
+                      { count: selectedHere.length, total: repo.repoIds.length }
+                    )
+                  : undefined
+              }
+              checked={checked}
+              onPress={() => settings.toggleProjectFilter(repo.repoIds)}
+              leading={<View style={[styles.filterRepoDot, { backgroundColor: repo.color }]} />}
+            />
+          )
+        })}
       </ListGroup>
     </>
   )
@@ -197,16 +229,13 @@ function CardPropertyRows(props: {
   )
 }
 
-function showPropertiesValue({ model }: WorkspaceOptionProps, t: Translate): string {
+function showPropertiesValue({ model }: WorkspaceOptionProps): string {
   const value = viewOptions.getWorkspaceCardPropertiesValue(
     withoutPhoneHiddenProperties(model.view.worktreeCardProperties),
-    model.view.compactWorktreeCards
+    // Compact worker cards still show their glyphs. Only desktop hides properties until hover.
+    false
   )
-  return value === 'hover'
-    ? t('hostScreen.workspaceOptionControls.hover', 'Hover')
-    : value === null
-      ? ''
-      : String(value)
+  return value === null ? '' : String(value)
 }
 
 function propertiesPage(
@@ -214,44 +243,14 @@ function propertiesPage(
     model: WorkspaceOptionsModel,
     t: Translate
   ) => readonly WorkspaceViewChoice<WorktreeCardProperty>[],
-  options: {
-    value: (props: WorkspaceOptionProps, t: Translate) => string
-    withAgentLayout: boolean
-  }
+  value: (props: WorkspaceOptionProps, t: Translate) => string
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
-  const { withAgentLayout } = options
   return {
     kind: 'page',
-    value: options.value,
+    value,
     Page: function PropertiesPage({ model }) {
-      const styles = useThemedStyles(hostScreenStylesSheet)
       const t = useMobileTranslation()
-      return (
-        <>
-          <CardPropertyRows model={model} choices={choices(model, t)} />
-          {withAgentLayout && (
-            <>
-              <SectionHeader
-                title={t(
-                  'hostScreen.workspaceOptionControls.agentActivityLayout',
-                  'Agent activity layout'
-                )}
-              />
-              <MobileSegmentedControl
-                segments={activityLayoutChoices(t).map(({ id, label }) => ({
-                  value: id,
-                  label
-                }))}
-                selected={model.view.agentActivityDisplayMode}
-                onSelect={model.settings.setAgentActivityDisplayMode}
-                fill
-                onSheet
-                style={styles.optionSegmented}
-              />
-            </>
-          )}
-        </>
-      )
+      return <CardPropertyRows model={model} choices={choices(model, t)} />
     }
   }
 }
@@ -265,15 +264,15 @@ function filterSwitch(
     framed: true,
     Row: function FilterSwitch({ model, label }: WorkspaceOptionProps) {
       const value = model.view.filters[key]
-      // The exemption's absence means on (#8873), so only an explicit false reads as off. The hide
-      // filters read as what they show: on unless that kind is hidden.
-      const on = isExemption ? value !== false : value !== true
+      // The exemption's absence means on (#8873), so only an explicit false reads as off.
+      const on = isExemption ? value !== false : value === true
       return (
         <SwitchRow
           label={label}
+          wrapTitle
           value={on}
           indent={isExemption}
-          onChange={(next) => model.settings.setFilter(key, isExemption ? next : !next)}
+          onChange={(next) => model.settings.setFilter(key, next)}
         />
       )
     }
@@ -312,11 +311,8 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (model) => (model.view.compactWorktreeCards ? 'compact' : 'detailed'),
     (model) => model.settings.setCardLayout
   ),
-  cardProperties: propertiesPage((_model, t) => cardPropertyChoices(t), {
-    value: showPropertiesValue,
-    withAgentLayout: true
-  }),
-  cardDisplay: propertiesPage(cardDisplayChoices, { value: () => '', withAgentLayout: false }),
+  cardProperties: propertiesPage((_model, t) => cardPropertyChoices(t), showPropertiesValue),
+  cardDisplay: propertiesPage(cardDisplayChoices, () => ''),
   hideSleepingWorkspaces: filterSwitch('hideSleepingWorkspaces'),
   alwaysShowDefaultBranchWorkspace: filterSwitch('alwaysShowDefaultBranchWorkspace'),
   hideDefaultBranchWorkspace: filterSwitch('hideDefaultBranchWorkspace'),

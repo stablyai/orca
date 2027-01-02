@@ -1,9 +1,9 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
-import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../../shared/agent-status/mobile-terminal-status-shaping'
+import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '#shared/agent-status/mobile-terminal-status-shaping'
 import type { AppState } from '../../../types'
 import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'
-import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqualIgnoringUndefined as equal } from '#shared/collections/structural-value-equality'
 import { applyAgentRowLineage } from '@/lib/agent-status/presentation/agent-row-lineage'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { ProjectionTopology } from './agent-status-projection-topology'
@@ -96,6 +96,9 @@ export function publishProjectionArrangement(
     }
     if (!sameStringArray(b.arrangement, keys)) {
       b.arrangement = keys
+    }
+    if (keys.length === 0) {
+      data.fullEntries.delete(owner)
     }
     const changedChildren = data.display.arrange(owner, rows)
     data.notices.add(`keys\0${owner}`)

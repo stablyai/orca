@@ -3,12 +3,12 @@ import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson,
   encodeTerminalStreamText
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
   TERMINAL_MULTIPLEX_ACK_FLUSH_MS,
   type TerminalOutputCadence
-} from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { RemoteRuntimeTerminalSnapshotController } from '../../snapshots/remote-runtime-terminal-snapshot-controller'
 import { clearAckFlushTimer } from '../remote-terminal-stream-disposal'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { FsWatchPausedPayload } from '../../../../../shared/file-watch/filesystem-change-event'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { FsWatchPausedPayload } from '#shared/file-watch/filesystem-change-event'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { useAppStore } from '@/store/index'
 import * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 

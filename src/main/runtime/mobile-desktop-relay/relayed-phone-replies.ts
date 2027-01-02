@@ -1,19 +1,19 @@
-import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { withRelayedHostedPageCapabilities } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
+import { RELAY_REQUEST_NOT_FORWARDED } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { withRelayedHostedPageCapabilities } from '#shared/browser/runtime/page-hosting-runtime-capabilities'
 import {
   readTerminalStreamFrameId,
   writeTerminalStreamFrameId
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Late replies to timed-out or aborted internal probes are swallowed for 60s without background timers. */
-export const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
+const RELAY_SWALLOW_TOMBSTONE_TTL_MS = 60_000
 /** Maximum retained swallow tombstones per live relay link (oldest evicted FIFO). */
-export const RELAY_MAX_SWALLOW_TOMBSTONES = 256
+const RELAY_MAX_SWALLOW_TOMBSTONES = 256
 
 type RelayRedemption = { forwarded: boolean }
 
-export type RelayedPhoneTextReply = {
+type RelayedPhoneTextReply = {
   frame: string
   method?: string
 }
@@ -26,6 +26,7 @@ export class RelayedPhoneReplies {
     {
       hostStreamIds: number[]
       swallow: boolean
+      ambiguous?: boolean
       redemption?: RelayRedemption
       method?: string
       onBinaryChannel?: boolean
@@ -53,6 +54,10 @@ export class RelayedPhoneReplies {
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
     } = {}
   ): RelayRedemption | undefined {
+    const previous = this.openRequests.get(requestId)
+    if (previous && !previous.swallow) {
+      previous.cancel?.()
+    }
     if (options.swallowReplies === true) {
       this.openRequests.delete(requestId)
       this.recordSwallowTombstone(requestId)
@@ -69,6 +74,7 @@ export class RelayedPhoneReplies {
       hostStreamIds: [],
       redemption,
       swallow: false,
+      ambiguous: previous !== undefined,
       method: options.method,
       onBinaryChannel: options.onBinaryChannel,
       browserScreencast: options.browserScreencast,
@@ -151,6 +157,16 @@ export class RelayedPhoneReplies {
 
   onFinish(requestId: string, hook: () => void): void {
     this.finishHooks.set(requestId, hook)
+  }
+
+  observeReply(requestId: string, settle: (reply: unknown) => void): void {
+    const open = this.openRequests.get(requestId)
+    if (!open || open.swallow || open.ambiguous) {
+      settle(undefined)
+      return
+    }
+    open.settle = settle
+    open.cancel = () => settle(undefined)
   }
 
   takeOpenRequests(): [string, { redemption?: RelayRedemption; method?: string }][] {

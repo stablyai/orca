@@ -1,6 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { basename, join } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationDirFromTranscriptPath } from './session-scanner-antigravity-paths'
 
@@ -14,22 +13,6 @@ export function firstVisibleAntigravityArtifactFileName(entries: readonly Dirent
     }
   }
   return first
-}
-
-/** Discovery already lists each `<brain>/<id>/`; remember one top-level artifact file there. */
-export function recordAntigravityArtifactPath(
-  artifactPaths: Map<string, string>,
-  brainDir: string,
-  dirPath: string,
-  entries: readonly Dirent[]
-): void {
-  if (dirPath !== join(brainDir, basename(dirPath))) {
-    return
-  }
-  const first = firstVisibleAntigravityArtifactFileName(entries)
-  if (first !== null) {
-    artifactPaths.set(dirPath, join(dirPath, first))
-  }
 }
 
 export function withAntigravityArtifactPaths(
