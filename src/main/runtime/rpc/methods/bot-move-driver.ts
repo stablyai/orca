@@ -3,6 +3,7 @@
 // did on disk and ends the move by the cloud's word, so this may stop anywhere.
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
+import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
@@ -89,6 +90,32 @@ function endedWith(reply: BotMoveStepReply, leftOut: string[]) {
     : ('here' as const)
 }
 
+function newMove(
+  { botId, from, offer, sourceLabel }: BotMoveStart,
+  ids: { here: string; remote: string; account: string; taker?: string }
+): BotMoveIdentity {
+  const { here, remote, account, taker } = ids
+  return {
+    moveId: randomUUID(),
+    botId,
+    installationId: from ? remote : here,
+    targetInstallationId: from ? here : remote,
+    account,
+    ...(offer && taker
+      ? {
+          taker: {
+            account: taker,
+            offerId: offer.id,
+            orgId: offer.orgId,
+            orgName: offer.orgName,
+            ownerName: offer.ownerName,
+            computer: sourceLabel
+          }
+        }
+      : {})
+  }
+}
+
 async function driveBotMove(
   ctx: RpcContext,
   params: BotMoveStart,
@@ -150,25 +177,7 @@ async function driveBotMove(
     connected: AbortSignal,
     tries: number
   ): Promise<Result | Unknown | null> => {
-    const move = {
-      moveId: randomUUID(),
-      botId,
-      installationId: from ? remote : here,
-      targetInstallationId: from ? here : remote,
-      account,
-      ...(offer && taker
-        ? {
-            taker: {
-              account: taker,
-              offerId: offer.id,
-              orgId: offer.orgId,
-              orgName: offer.orgName,
-              ownerName: offer.ownerName,
-              computer: params.sourceLabel
-            }
-          }
-        : {})
-    }
+    const move = newMove(params, { here, remote, account, taker })
     const tooLong = new AbortController()
     const active = AbortSignal.any([connected, tooLong.signal])
     let rests: NodeJS.Timeout | undefined
