@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import { ChevronDown, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -100,38 +101,53 @@ export function SourceControlFixSplitButton({
   return (
     <>
       <DropdownMenu>
-        <div className="flex shrink-0 items-stretch">
-          <Button
-            type="button"
-            variant={variant}
-            size={size}
-            className={cn('rounded-r-none', primaryClassName)}
-            disabled={isLaunching || !canLaunch}
-            title={disabledReason ?? primaryTitle}
-            aria-label={primaryAriaLabel}
-            onClick={() => void onFixWithDefaultAgent()}
-          >
-            {isLaunching ? (
-              <LoadingSpinner className={iconClassName} />
-            ) : (
-              <Sparkles className={iconClassName} aria-hidden="true" />
-            )}
-            {label}
-          </Button>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant={variant}
-              size={size}
-              className={cn('rounded-l-none border-l', dividerClass, chevronClassName)}
-              disabled={isLaunching || !canLaunch}
-              title={chevronTitle}
-              aria-label={chevronAriaLabel}
+        <Tooltip>
+          {/* Disabled buttons get no pointer events or focus, so the wrapper carries the tooltip. */}
+          <TooltipTrigger asChild>
+            <div
+              className="flex shrink-0 items-stretch rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              tabIndex={disabledReason ? 0 : undefined}
+              aria-disabled={disabledReason ? true : undefined}
             >
-              <ChevronDown className={iconClassName} />
-            </Button>
-          </DropdownMenuTrigger>
-        </div>
+              <Button
+                type="button"
+                variant={variant}
+                size={size}
+                className={cn('rounded-r-none', primaryClassName)}
+                disabled={isLaunching || !canLaunch}
+                title={primaryTitle}
+                aria-label={primaryAriaLabel}
+                aria-description={disabledReason}
+                onClick={() => void onFixWithDefaultAgent()}
+              >
+                {isLaunching ? (
+                  <LoadingSpinner className={iconClassName} />
+                ) : (
+                  <Sparkles className={iconClassName} aria-hidden="true" />
+                )}
+                {label}
+              </Button>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant={variant}
+                  size={size}
+                  className={cn('rounded-l-none border-l', dividerClass, chevronClassName)}
+                  disabled={isLaunching || !canLaunch}
+                  title={chevronTitle}
+                  aria-label={chevronAriaLabel}
+                >
+                  <ChevronDown className={iconClassName} />
+                </Button>
+              </DropdownMenuTrigger>
+            </div>
+          </TooltipTrigger>
+          {disabledReason ? (
+            <TooltipContent side="top" sideOffset={4}>
+              {disabledReason}
+            </TooltipContent>
+          ) : null}
+        </Tooltip>
         <DropdownMenuContent align="end" className="min-w-[210px] p-1">
           {worktreeId && groupId && prompt && !disabledReason ? (
             <DropdownMenuItem
