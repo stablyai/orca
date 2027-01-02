@@ -1,6 +1,7 @@
 import { InputRule, renderNestedMarkdownContent, type MarkdownToken } from '@tiptap/core'
 import { TaskItem } from '@tiptap/extension-list'
 import { NodeRange } from '@tiptap/pm/model'
+import { withListItemDetails } from './rich-markdown-list-details'
 import { renderListItem, separateFromText } from './rich-markdown-list-item'
 import { areJoinableLists, readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
 
@@ -88,7 +89,7 @@ export function createRichMarkdownTaskItem(transportKey: string) {
   return RichMarkdownTaskItem.extend({
     parseMarkdown(token, helpers) {
       const parse = (item: MarkdownToken) =>
-        TaskItem.config.parseMarkdown?.call(this, item, helpers) ?? []
+        withListItemDetails(TaskItem.config.parseMarkdown?.call(this, item, helpers) ?? [])
       if (!token.text?.endsWith(transportKey)) {
         return parse(token)
       }

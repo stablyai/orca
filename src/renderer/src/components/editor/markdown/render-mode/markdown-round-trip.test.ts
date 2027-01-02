@@ -205,6 +205,112 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    ['- ', '  '],
+    ['1. ', '   '],
+    ['- [ ] ', '  '],
+    ['1. [ ] ', '   ']
+  ])('keeps a toggle inside a %j list item when reopened', (marker, indent) => {
+    const toggle =
+      '<details class="orca-details" data-orca-toggle="heading-1" open>\n<summary>My toggle</summary>\n\nBody\n\n</details>'
+    const markdown = `${marker}item\n${toggle.replace(/^/gm, indent)}`
+    const emptyItem = `${marker}\n${toggle.replace(/^/gm, indent)}`
+    for (const source of [markdown, emptyItem]) {
+      const editor = createTestEditor(source)
+      try {
+        expect(editor.state.doc.firstChild?.firstChild?.child(1).type.name).toBe('details')
+      } finally {
+        editor.destroy()
+      }
+      expect(roundTripMarkdown(source)).toBe(source)
+    }
+    expect(roundTripMarkdown(markdown.replaceAll('\n', '\r\n'))).toBe(markdown)
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it('keeps nested toggles, doc links, code summaries, and separators in list toggles', () => {
+    const markdown = [
+      '- outer',
+      '  - child',
+      '  ',
+      '  <details class="orca-details" open>',
+      '  <summary>Use `Array&lt;T&gt;`</summary>',
+      '  ',
+      '  See [[Guide|**Docs**]]',
+      '  ',
+      '  ```html',
+      '  </details>',
+      '  ```',
+      '  ',
+      '  - inner',
+      '    <details class="orca-details" open>',
+      '    <summary>Nested</summary>',
+      '    ',
+      '    Inside',
+      '    ',
+      '    </details>',
+      '  ',
+      '  </details>',
+      '- quoted',
+      '  > quote',
+      '  ',
+      '  <details open>',
+      '  <summary>After quote</summary>',
+      '  ',
+      '  Body',
+      '  ',
+      '  </details>'
+    ].join('\n')
+    const editor = createTestEditor(markdown)
+    try {
+      const types: string[] = []
+      const summaryTexts: string[] = []
+      editor.state.doc.descendants((node) => {
+        types.push(node.type.name)
+        if (node.type.name === 'detailsSummary') {
+          summaryTexts.push(node.textContent)
+        }
+      })
+      expect(types.filter((name) => name === 'details')).toHaveLength(3)
+      expect(types).toContain('markdownDocLink')
+      expect(summaryTexts).toEqual(['Use Array<T>', 'Nested', 'After quote'])
+    } finally {
+      editor.destroy()
+    }
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it('leaves raw-HTML, non-canonical, mis-indented, and unclosed list toggles untouched', () => {
+    const base = '- item\n  <details>\n  <summary>Title</summary>\n\n  Body\n\n  </details>'
+    const cases = [
+      base.replace('<details>', '<details id="custom">'),
+      base.replace('<details>', '  <details>'),
+      base.replace('</details>', '</details >'),
+      base.replaceAll('summary', 'SUMMARY'),
+      base.replace('Body', '<p>Body</p>'),
+      base.replace('Body', 'Body <!-- note -->'),
+      base.replace('Title', 'Title<sup><a href="https://example.com">1</a></sup>'),
+      '- item\n  <details>\n  <summary>Unclosed</summary>\n\n  Body',
+      '- item\n  <details>\n  <summary>Outer</summary>\n\n  <details>\n  <summary>Inner</summary>\n\n  Body\n\n  </details>',
+      '- item\n  <details id="custom">\n  <summary>Outer</summary>\n\n  <details>\n  <summary>Inner</summary>\n\n  Body\n\n  </details>\n\n  </details>'
+    ]
+    for (const markdown of cases) {
+      expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+      const editor = createTestEditor(markdown)
+      try {
+        let hasDetails = false
+        editor.state.doc.descendants((node) => {
+          if (node.type.name === 'details') {
+            hasDetails = true
+          }
+        })
+        expect(hasDetails).toBe(false)
+      } finally {
+        editor.destroy()
+      }
+    }
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
