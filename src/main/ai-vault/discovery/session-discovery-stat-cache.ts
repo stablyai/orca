@@ -78,6 +78,10 @@ export class SessionDiscoveryStatCache {
     return this.reuse
   }
 
+  get quietBefore(): number {
+    return this.quietBeforeMs
+  }
+
   isQuietTimestamp(mtimeMs: number): boolean {
     return mtimeMs < this.quietBeforeMs
   }

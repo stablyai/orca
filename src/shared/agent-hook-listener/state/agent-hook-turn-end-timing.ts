@@ -53,9 +53,20 @@ export function isTurnEndedAt(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+type LiveRootEvent = AgentHookEventPayload & { source: AgentHookSource }
+
+/** An event the agent's own main session sent itself, as opposed to a helper's or a session notice. */
+function isLiveRootEvent(event: AgentHookEventPayload): event is LiveRootEvent {
+  return (
+    event.source !== undefined &&
+    event.toolAgentId === undefined &&
+    event.providerSessionOnly !== true
+  )
+}
+
 function resolveOwner(
   previous: HostTurnRecord | undefined,
-  event: AgentHookEventPayload & { source: NonNullable<AgentHookEventPayload['source']> }
+  event: LiveRootEvent
 ): { owner: string; replaced: boolean } {
   const anonymous = `${event.source}:`
   const sessionId = event.providerSession?.id
@@ -72,68 +83,34 @@ function resolveOwner(
   }
 }
 
-/** Shared host turn-end derivation: native opaque keys or prompt openers advance turns; unused live root ends or verified Stop continuations mint. Same-turn repeats are duplicates only with native keys plus continuation support; ambiguous ends never mint. Replays/retries/reminders restate the current done segment. */
-export function reduceHostTurnEnd(
-  previous: TurnEndTimingRow | undefined,
-  event: AgentHookEventPayload,
-  at: number,
-  canMint: boolean
+/** The turn record after an event of the main session: whose it is, and which turn is open. */
+function advanceHostTurn(
+  previous: HostTurnRecord | undefined,
+  event: LiveRootEvent,
+  at: number
+): HostTurnRecord {
+  const { owner, replaced } = resolveOwner(previous, event)
+  const record: HostTurnRecord =
+    !previous || replaced
+      ? { owner, currentTurnKey: UNOPENED_TURN }
+      : previous.owner === owner
+        ? previous
+        : { ...previous, owner }
+  if (event.nativeTurnKey) {
+    return { ...record, currentTurnKey: `turn:${event.nativeTurnKey}` }
+  }
+  return isNewTurnEvent(event.source, event.hookEventName) && event.payload.sessionBoundary !== true
+    ? { ...record, currentTurnKey: `opened:${at}` }
+    : record
+}
+
+/** Whether the main session's own end of a turn is a new end, a repeat, or cannot be told. */
+function judgeTurnEnd(
+  record: HostTurnRecord,
+  event: LiveRootEvent,
+  shown: HostTurnEndFacts,
+  at: number
 ): HostTurnEnd {
-  const shown = previous?.payload.state === 'done' ? pickHostTurnEnd(previous) : {}
-  const done = event.payload.state === 'done'
-  // Restate an already-derived/replayed end, except over an inferred-cancel segment that has none.
-  if (!canMint || event.isReplay === true || event.turnEndDisposition !== undefined) {
-    const shownWithoutEnd =
-      previous?.payload.state === 'done' && previous.turnEndDisposition === undefined
-    return {
-      ...(done
-        ? event.turnEndDisposition !== undefined && !shownWithoutEnd
-          ? pickHostTurnEnd(event)
-          : shown
-        : {}),
-      ...(previous?.hostTurn ? { hostTurn: previous.hostTurn } : {})
-    }
-  }
-  let record = previous?.hostTurn
-  const source = event.source
-  const isLiveRoot =
-    source !== undefined && event.toolAgentId === undefined && event.providerSessionOnly !== true
-  if (isLiveRoot) {
-    const { owner, replaced } = resolveOwner(record, { ...event, source })
-    if (!record || replaced) {
-      record = { owner, currentTurnKey: UNOPENED_TURN }
-    } else if (record.owner !== owner) {
-      record = { ...record, owner }
-    }
-    if (event.nativeTurnKey) {
-      record = { ...record, currentTurnKey: `turn:${event.nativeTurnKey}` }
-    } else if (
-      isNewTurnEvent(source, event.hookEventName) &&
-      event.payload.sessionBoundary !== true
-    ) {
-      record = { ...record, currentTurnKey: `opened:${at}` }
-    }
-  }
-  const kept = record ? { hostTurn: record } : {}
-  if (!done) {
-    return kept
-  }
-  if (
-    !record ||
-    !isLiveRoot ||
-    event.payload.sessionBoundary === true ||
-    !isTurnEndEvent(source, event.hookEventName)
-  ) {
-    if (
-      record &&
-      record.completed?.turnKey !== record.currentTurnKey &&
-      endsTurnByCancellation(event)
-    ) {
-      const completed = { turnKey: record.currentTurnKey, endedAt: at }
-      return { ...shown, hostTurn: { ...record, completed } }
-    }
-    return { ...shown, ...kept }
-  }
   const completed = record.completed
   const sameTurn = completed?.turnKey === record.currentTurnKey
   if (event.stopHookActive === true || (!sameTurn && record.currentTurnKey !== UNOPENED_TURN)) {
@@ -145,12 +122,69 @@ export function reduceHostTurnEnd(
     }
   }
   // With native identity and continuation support, an unflagged same-turn Stop is a duplicate.
-  if (completed && sameTurn && event.nativeTurnKey && agentReportsStopHookContinuation(source)) {
-    return { turnEndedAt: completed.endedAt, turnEndDisposition: 'identified', ...kept }
+  if (
+    completed &&
+    sameTurn &&
+    event.nativeTurnKey &&
+    agentReportsStopHookContinuation(event.source)
+  ) {
+    return { turnEndedAt: completed.endedAt, turnEndDisposition: 'identified', hostTurn: record }
   }
   return {
     ...(shown.turnEndedAt !== undefined ? { turnEndedAt: shown.turnEndedAt } : {}),
     turnEndDisposition: 'ambiguous',
-    ...kept
+    hostTurn: record
   }
+}
+
+/** The end an already-derived or replayed row shows. */
+function restatedTurnEnd(
+  previous: TurnEndTimingRow | undefined,
+  event: AgentHookEventPayload,
+  shown: HostTurnEndFacts
+): HostTurnEndFacts {
+  if (event.payload.state !== 'done') {
+    return {}
+  }
+  // An inferred cancel that shows no end keeps showing none.
+  const shownWithoutEnd =
+    previous?.payload.state === 'done' && previous.turnEndDisposition === undefined
+  return event.turnEndDisposition !== undefined && !shownWithoutEnd ? pickHostTurnEnd(event) : shown
+}
+
+/** Shared host turn-end derivation: native opaque keys or prompt openers advance turns; unused live root ends or verified Stop continuations mint. Same-turn repeats are duplicates only with native keys plus continuation support; ambiguous ends never mint. Replays/retries/reminders restate the current done segment. */
+export function reduceHostTurnEnd(
+  previous: TurnEndTimingRow | undefined,
+  event: AgentHookEventPayload,
+  at: number,
+  canMint: boolean
+): HostTurnEnd {
+  const shown = previous?.payload.state === 'done' ? pickHostTurnEnd(previous) : {}
+  if (!canMint || event.isReplay === true || event.turnEndDisposition !== undefined) {
+    return {
+      ...restatedTurnEnd(previous, event, shown),
+      ...(previous?.hostTurn ? { hostTurn: previous.hostTurn } : {})
+    }
+  }
+  const record = isLiveRootEvent(event)
+    ? advanceHostTurn(previous?.hostTurn, event, at)
+    : previous?.hostTurn
+  if (event.payload.state !== 'done') {
+    return record ? { hostTurn: record } : {}
+  }
+  if (!record) {
+    return shown
+  }
+  if (
+    isLiveRootEvent(event) &&
+    event.payload.sessionBoundary !== true &&
+    isTurnEndEvent(event.source, event.hookEventName)
+  ) {
+    return judgeTurnEnd(record, event, shown, at)
+  }
+  if (record.completed?.turnKey !== record.currentTurnKey && endsTurnByCancellation(event)) {
+    const completed = { turnKey: record.currentTurnKey, endedAt: at }
+    return { ...shown, hostTurn: { ...record, completed } }
+  }
+  return { ...shown, hostTurn: record }
 }

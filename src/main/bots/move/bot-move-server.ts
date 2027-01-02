@@ -11,10 +11,19 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
-  StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
+  StorePartsPick<{
+    bots:
+      | 'getBotOfferRow'
+      | 'saveBotOfferRow'
+      | 'getBotMarks'
+      | 'getBotOldOwners'
+      | 'getOurBots'
+      | 'hasBotId'
+  }>
 
-/** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then. The cloud's answer
- *  has the newer `marks` of the bots listed, and the `deleted` it has read. */
+/** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then, or '' if this
+ *  computer knew none. The cloud's answer has the newer `marks` of the bots listed or deleted, and the
+ *  `deleted` it has read. */
 export type BotMarkNotes = {
   marks?: Record<string, string>
   deleted?: Record<string, string>
@@ -26,7 +35,8 @@ const isHere = (store: BotMarkStore, botId: string) =>
 /** What a whole list says beside its bots. Another account's cloud gave none of these marks. */
 export function botMarksSaid(store: BotMarkStore, account: string): BotMarkNotes {
   const rows = store.parts.bots.getBotMarks().filter(([, row]) => row.account === account)
-  const marks = rows.flatMap(([id, row]) => (isHere(store, id) ? [[id, row.mark]] : []))
+  const ours = new Set(store.parts.bots.getOurBots().map(({ id }) => id))
+  const marks = rows.flatMap(([id, row]) => (ours.has(id) ? [[id, row.mark]] : []))
   // One that this version can't read is still here.
   const deleted = rows.flatMap(([id, row]) =>
     row.deleted && !store.parts.bots.hasBotId(id) ? [[id, row.mark]] : []
@@ -48,8 +58,10 @@ export function botMarksHeard(
   for (const [botId, mark] of Object.entries(answer.deleted ?? {})) {
     const row = bots.getBotOfferRow('botMark', botId)
     if (row?.deleted && row.account === account && row.mark === mark) {
-      // Done, or the bot went on since and isn't this computer's to delete.
-      bots.saveBotOfferRow('botMark', botId)
+      // Done, or the bot went on since and isn't this computer's to delete. One deleted without its
+      // mark is still here for the cloud if that names it: the next list deletes it with that.
+      const named = mark === '' ? answer.marks?.[botId] : undefined
+      bots.saveBotOfferRow('botMark', botId, named ? { ...row, mark: named } : undefined)
     }
   }
   for (const [botId, mark] of Object.entries(answer.marks ?? {})) {
@@ -60,6 +72,17 @@ export function botMarksHeard(
       bots.saveBotOfferRow('botMark', botId, { account, mark })
     }
   }
+}
+
+/** Before the bot may come here again: a list could learn the mark of the stay that begins, and delete the bot
+ *  with it. Returns what puts the note back. */
+export function dropUnmarkedDeletion({ parts: { bots } }: BotMarkStore, botId: string): () => void {
+  const row = bots.getBotOfferRow('botMark', botId)
+  if (!row?.deleted || row.mark !== '') {
+    return () => {}
+  }
+  bots.saveBotOfferRow('botMark', botId)
+  return () => bots.saveBotOfferRow('botMark', botId, row)
 }
 
 const StepAnswer = lazyZodSchema(() =>

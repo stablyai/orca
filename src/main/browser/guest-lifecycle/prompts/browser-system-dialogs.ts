@@ -50,7 +50,13 @@ export function unwatchBrowserSystemDialogs(browserSession: Session): void {
 
 /** Keeps every watched page's frames told whether the agent leads it; once per app. */
 export function listenForBrowserSystemDialogs(): void {
+  const isRemoteOffscreenSender = (sender: Electron.WebContents): boolean =>
+    sender.isDestroyed() || sender.getType() === 'remote'
+
   ipcMain.on(BROWSER_AGENT_LEAD_QUERY_CHANNEL, (event) => {
+    if (isRemoteOffscreenSender(event.sender)) {
+      return
+    }
     const guestId = event.sender.id
     event.reply(BROWSER_AGENT_LEAD_CHANNEL, browserManager.control.isAgentLedGuest(guestId))
     event.reply(BROWSER_PRINTS_HERE_CHANNEL, !browserManager.isListedAsServerPage(guestId))
@@ -62,12 +68,18 @@ export function listenForBrowserSystemDialogs(): void {
       event.reply(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
     }
   })
-  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) =>
+  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) => {
+    if (isRemoteOffscreenSender(event.sender)) {
+      return
+    }
     handleStreamedBrowserClipboardAck(event, ackId)
-  )
-  ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
-    handleStreamedBrowserClipboardIpc(event, payload)
-  )
+  })
+  ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) => {
+    if (isRemoteOffscreenSender(event.sender)) {
+      return false
+    }
+    return handleStreamedBrowserClipboardIpc(event, payload)
+  })
   setBrowserClipboardServerPageCheck((guestWebContentsId) =>
     browserManager.isListedAsServerPage(guestWebContentsId)
   )
@@ -75,6 +87,9 @@ export function listenForBrowserSystemDialogs(): void {
     (processId, routingId) => webFrameMain.fromId(processId, routingId) ?? null
   )
   ipcMain.on(BROWSER_PRINT_REFUSED_CHANNEL, (event) => {
+    if (isRemoteOffscreenSender(event.sender)) {
+      return
+    }
     const frame = event.senderFrame ?? null
     browserManager.control.reportHeldPrint(event.sender.id, frame, frame?.origin ?? '')
   })

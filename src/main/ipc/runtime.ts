@@ -21,6 +21,7 @@ import {
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { windowOfSender } from '../window/app-window-registry'
+import { isRegisteredAppWindowSender } from './renderer-requests/main-renderer-sender-trust'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
@@ -148,6 +149,9 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
+      if (!isRegisteredAppWindowSender(event.sender)) {
+        throw new Error('Runtime RPC call requires a registered Orca window')
+      }
       const senderWindow = windowOfSender(event.sender)
       const attribution = senderWindow
         ? {
@@ -193,6 +197,9 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     ): { subscribed: boolean } => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime subscription must originate from the current main frame')
+      }
+      if (!isRegisteredAppWindowSender(event.sender)) {
+        throw new Error('Runtime subscription requires a registered Orca window')
       }
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
       const connectionId = desktopSenders.connectionIdFor(event.sender)

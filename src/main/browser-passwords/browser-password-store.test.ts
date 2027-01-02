@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import { decideBrowserPasswordSave } from './browser-password-save-decision'
 import { BrowserPasswordStore } from './browser-password-store'
 
 const SEAL_PREFIX = 'sealed:'
@@ -146,4 +147,25 @@ describe('BrowserPasswordStore', () => {
     expect(reopened.getPassword(evilId)).toMatchObject({ ok: false, reason: 'unavailable' })
     expect(reopened.getPassword(bankId)).toEqual({ ok: true, value: 'bank-pw' })
   })
+})
+
+it('updates only the account whose current password was typed on a change form without a username', () => {
+  const saved = [
+    { id: 'alice-id', username: 'alice', password: 'alice-old' },
+    { id: 'bob-id', username: 'bob', password: 'bob-pw' },
+    { id: 'carol-id', username: 'carol', password: 'shared-pw' },
+    { id: 'dave-id', username: 'dave', password: 'shared-pw' }
+  ]
+  const change = (currentPassword: string, password: string) =>
+    decideBrowserPasswordSave({
+      username: null,
+      password,
+      currentPassword,
+      formKind: 'change',
+      saved
+    })
+  const alice = { kind: 'update', entryId: 'alice-id', username: 'alice' }
+  expect(change('alice-old', 'new-pw')).toEqual({ ...alice, password: 'new-pw' })
+  expect(change('alice-old', 'bob-pw')).toEqual({ ...alice, password: 'bob-pw' })
+  expect(change('shared-pw', 'new-pw')).toEqual({ kind: 'save', username: '', password: 'new-pw' })
 })

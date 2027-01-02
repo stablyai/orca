@@ -8,7 +8,7 @@ import {
   subscribeWorkItemDetailsCache,
   workItemDetailsCache,
   type WorkItemDetailsCacheEntry
-} from './work-item-details-cache'
+} from '@/lib/work-items/github/work-item-details-cache'
 
 export type FailedDetailsReread = {
   /** No read has worked since one failed. */

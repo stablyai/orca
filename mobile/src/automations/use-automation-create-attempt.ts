@@ -10,8 +10,8 @@ import { AUTOMATION_OUTCOME_UNKNOWN } from './automation-error'
 import {
   automationCreateParams,
   automationDraftChanged,
-  newAutomationDraft,
-  type AutomationDraft
+  type AutomationDraft,
+  type TrimmedSentForm
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
 import {
@@ -21,16 +21,21 @@ import {
   loadAutomationEditorDraft,
   loadAutomationEditorDraftEdits,
   loadSentAutomation,
-  readAutomationEditorDraft,
-  readSentAutomation
+  mergeTrimmedSentForms
 } from './automation-editor-draft-row'
+import type { TextStarts } from './automation-text-starts'
 import {
+  createDraftConflict,
   draftEditsConflict,
   existingEditsRelativeTo,
   mergeReconciledDraft,
   priorDraftsForRetry,
-  reconcileSentChanges
+  resolvePendingCreate,
+  type AutomationCreateDraftConflict,
+  type PendingCreate
 } from './automation-create-reconcile'
+
+export type { AutomationCreateDraftConflict } from './automation-create-reconcile'
 
 const DEFINITIVE_CREATE_REFUSAL_CODES = new Set([
   'forbidden',
@@ -42,13 +47,12 @@ const DEFINITIVE_CREATE_REFUSAL_CODES = new Set([
   'selector_ambiguous'
 ])
 
-function isRefusedCreateResponse(response: RpcResponse, hasCreationKey: boolean): boolean {
-  return (
-    !response.ok &&
-    // Without a key, only a refusal that can't come after the save is safe to send again.
-    (hasCreationKey || DEFINITIVE_CREATE_REFUSAL_CODES.has(response.error.code))
-  )
-}
+const isDefinitiveCreateRefusal = (response: RpcResponse): boolean =>
+  !response.ok && DEFINITIVE_CREATE_REFUSAL_CODES.has(response.error.code)
+
+const isRefusedCreateResponse = (response: RpcResponse, hasCreationKey: boolean): boolean =>
+  // Without a key, only a refusal that can't come after the save is safe to send again.
+  !response.ok && (hasCreationKey || DEFINITIVE_CREATE_REFUSAL_CODES.has(response.error.code))
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -64,134 +68,11 @@ type SubmittedAutomationCreate = {
   priorDrafts: AutomationDraft[]
   /** Earlier sent history was trimmed to fit device storage. */
   historyTrimmed?: boolean
+  /** Bounded field-hash digests of trimmed or overflowed sent forms. */
+  trimmedForms?: TrimmedSentForm[]
+  /** Even trimmed form digests had to be dropped under the device-storage cap. */
+  digestsLost?: boolean
   replyId?: string
-}
-
-export type AutomationCreateDraftConflict = {
-  key: string
-  row: MobileAutomationRow
-  replace: () => void
-  keepExisting: () => void
-  dismiss: () => void
-}
-
-type PendingCreate = {
-  submitted: SubmittedAutomationCreate | null
-  creationKey: string
-  saved: MobileAutomationRow
-  baseline: AutomationDraft
-  changes: Partial<AutomationDraft>
-  changed: boolean
-}
-
-function resolvePendingCreate(
-  rows: readonly MobileAutomationRow[],
-  creating: boolean,
-  isCurrentSnapshot: () => boolean,
-  formKey: string,
-  submitted: SubmittedAutomationCreate | null,
-  latestDraft: AutomationDraft | null
-): PendingCreate | null {
-  const sent = submitted ? undefined : readSentAutomation(formKey)
-  if ((!submitted && !sent) || (submitted && !creating) || !isCurrentSnapshot()) {
-    return null
-  }
-  const creationKey = (submitted?.params ?? sent)?.creationKey
-  const saved = rows.find((entry) =>
-    creationKey
-      ? entry.automation.creationKey === creationKey
-      : entry.automation.id === submitted?.replyId
-  )
-  if (!saved) {
-    return null
-  }
-  const baseline = newAutomationDraft(saved.automation)
-  const edits = readAutomationEditorDraft(formKey)
-  // The saved edits, not the form on screen, which may not show them yet.
-  const current = sent ? { ...sent.untouched, ...edits } : (latestDraft ?? submitted!.draft)
-  const changes = reconcileSentChanges(current, baseline, {
-    sentDraft: submitted?.draft ?? sent?.form,
-    priors: submitted
-      ? submitted.priorDrafts
-      : [...(sent?.firstForm ? [sent.firstForm] : []), ...(sent?.priorForms ?? [])],
-    edits,
-    trimmed: Boolean(submitted?.historyTrimmed || sent?.trimmed)
-  })
-  return {
-    submitted,
-    creationKey: creationKey ?? saved.automation.id,
-    saved,
-    baseline,
-    changes,
-    changed: Object.keys(changes).length > 0
-  }
-}
-
-function createDraftConflict(
-  latest: PendingCreate,
-  conflictKey: string,
-  actions: {
-    resolvePending: () => PendingCreate | null
-    isCreating: () => boolean
-    draftKey: (automationId?: string) => string
-    onSettle: (target: PendingCreate, initialDraft?: AutomationDraft) => void
-    onKeepExisting: (row: MobileAutomationRow) => void
-    onDismiss: (key: string) => void
-  }
-): AutomationCreateDraftConflict {
-  let handled = false
-  return {
-    key: conflictKey,
-    row: latest.saved,
-    replace: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      const confirmed = actions.resolvePending()
-      if (!confirmed) {
-        actions.onDismiss('')
-        return
-      }
-      if (!confirmed.changed) {
-        actions.onSettle(confirmed, undefined)
-        return
-      }
-      const editKey = actions.draftKey(confirmed.saved.automation.id)
-      void loadAutomationEditorDraftEdits(editKey).then((existingEdits) => {
-        if (existingEdits === undefined || !actions.isCreating()) {
-          actions.onDismiss('')
-          return
-        }
-        const rechecked = actions.resolvePending()
-        if (!rechecked || rechecked.saved.automation.id !== confirmed.saved.automation.id) {
-          actions.onDismiss('')
-          return
-        }
-        const existing = existingEditsRelativeTo(editKey, rechecked.baseline, existingEdits)
-        actions.onSettle(
-          rechecked,
-          rechecked.changed
-            ? mergeReconciledDraft(rechecked.baseline, existing, rechecked.changes)
-            : undefined
-        )
-      })
-    },
-    keepExisting: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      actions.onKeepExisting(latest.saved)
-    },
-    dismiss: () => {
-      if (handled) {
-        return
-      }
-      handled = true
-      actions.onDismiss(conflictKey)
-    }
-  }
 }
 
 function buildSubmittedCreate(options: {
@@ -204,6 +85,14 @@ function buildSubmittedCreate(options: {
   existingKey: string | undefined
 }): SubmittedAutomationCreate {
   const { refused, kept, prepared, draft, targets, capabilities, existingKey } = options
+  const digestsLost = Boolean(
+    refused?.digestsLost ||
+    kept?.digestsLost ||
+    (kept?.trimmed && !kept.form && !kept.trimmedForms?.length)
+  )
+  const trimmedForms = digestsLost
+    ? undefined
+    : mergeTrimmedSentForms([...(refused?.trimmedForms ?? []), ...(kept?.trimmedForms ?? [])])
   return {
     params: automationCreateParams(
       prepared,
@@ -218,7 +107,93 @@ function buildSubmittedCreate(options: {
     resumed: refused?.resumed ?? kept !== undefined,
     firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft },
     priorDrafts: priorDraftsForRetry(refused, kept, draft),
-    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed)
+    historyTrimmed: Boolean(refused?.historyTrimmed || kept?.trimmed),
+    ...(trimmedForms ? { trimmedForms } : {}),
+    ...(digestsLost ? { digestsLost: true } : {})
+  }
+}
+
+async function executeSubmittedCreate(options: {
+  client: RpcClient
+  submitted: SubmittedAutomationCreate
+  previousAttempt: SubmittedAutomationCreate | null
+  firstSubmission: boolean
+  attempt: RefObject<SubmittedAutomationCreate | null>
+  latestDraft: RefObject<AutomationDraft | null>
+  formKey: string
+  sameAuthority: () => boolean
+  revertSent: (() => Promise<void>) | undefined
+}): Promise<void> {
+  const {
+    client,
+    submitted,
+    previousAttempt,
+    firstSubmission,
+    attempt,
+    latestDraft,
+    formKey,
+    sameAuthority,
+    revertSent
+  } = options
+  const sameAttempt = () => attempt.current === submitted && sameAuthority()
+  const rollbackDefinitiveRefusal = async () => {
+    if (attempt.current === submitted && !submitted.affirmed) {
+      attempt.current = previousAttempt
+    }
+    await revertSent?.()
+  }
+  let response: RpcResponse
+  try {
+    response = await automationCreateWrite.request(client, submitted.params, {
+      failWhenDisconnected: true
+    })
+  } catch (failure) {
+    if (submitted.affirmed && sameAuthority()) {
+      return
+    }
+    if (!submitted.affirmed && firstSubmission && !isRpcDeliveryUnknown(failure)) {
+      const stillSameAttempt = sameAttempt()
+      await rollbackDefinitiveRefusal()
+      if (stillSameAttempt) {
+        throw failure
+      }
+    }
+    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
+  }
+  if (!sameAuthority()) {
+    if (!submitted.affirmed && firstSubmission && isDefinitiveCreateRefusal(response)) {
+      await rollbackDefinitiveRefusal()
+    }
+    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
+  }
+  if (submitted.affirmed) {
+    return
+  }
+  if (firstSubmission && isDefinitiveCreateRefusal(response)) {
+    await rollbackDefinitiveRefusal()
+    automationCreateWrite.interpret(response)
+  }
+  if (isRefusedCreateResponse(response, Boolean(submitted.params.creationKey))) {
+    if (submitted.params.creationKey) {
+      submitted.refused = true
+    } else if (sameAttempt()) {
+      attempt.current = null
+    }
+    automationCreateWrite.interpret(response)
+  }
+  try {
+    submitted.replyId = automationCreateWrite.interpret(response).automation.id
+  } catch {
+    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
+  }
+  submitted.affirmed = true
+  // A resumed, retried, or edited-since-send form may hold edits the computer's answer lacks; the list settles it.
+  if (
+    !submitted.resumed &&
+    submitted.priorDrafts.length === 0 &&
+    (!latestDraft.current || !automationDraftChanged(submitted.draft, latestDraft.current))
+  ) {
+    discardAutomationEditorDraft(formKey)
   }
 }
 
@@ -226,6 +201,7 @@ async function submitAutomationCreate(
   state: {
     attempt: RefObject<SubmittedAutomationCreate | null>
     latestDraft: RefObject<AutomationDraft | null>
+    retryGate: RefObject<{ count: number; deferred: boolean }>
     rows: readonly MobileAutomationRow[]
     isCurrentSnapshot: () => boolean
     formKey: string
@@ -241,7 +217,8 @@ async function submitAutomationCreate(
     prepare?: () => Promise<AutomationDraft | null>
   }
 ): Promise<void> {
-  const { attempt, latestDraft, rows, isCurrentSnapshot, formKey, triggerReconcile } = state
+  const { attempt, latestDraft, retryGate, rows, isCurrentSnapshot, formKey, triggerReconcile } =
+    state
   const { client, draft, untouched, targets, capabilities, current, prepare } = request
   if (attempt.current?.affirmed) {
     triggerReconcile()
@@ -250,18 +227,19 @@ async function submitAutomationCreate(
   if (attempt.current && !attempt.current.params.creationKey) {
     throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
   }
-  const refused = attempt.current?.refused ? attempt.current : null
-  const firstSubmission = attempt.current === refused
+  const previousAttempt = attempt.current
+  const refused = previousAttempt?.refused ? previousAttempt : null
+  const firstSubmission = previousAttempt === refused
   const generation = client.getGeneration?.()
   const sameAuthority = () => current() && generation === client.getGeneration?.()
   // The list can settle the form while its saved copy is read or written.
   const stillUnsent = () => sameAuthority() && !isAutomationEditorDraftClosed(formKey)
   const prepared = firstSubmission && prepare ? await prepare() : draft
-  const kept = attempt.current ? undefined : await loadSentAutomation(formKey)
+  const kept = previousAttempt ? undefined : await loadSentAutomation(formKey)
   if (!prepared || !stillUnsent()) {
     return
   }
-  const existingKey = attempt.current?.params.creationKey ?? kept?.creationKey
+  const existingKey = previousAttempt?.params.creationKey ?? kept?.creationKey
   if (
     existingKey &&
     isCurrentSnapshot() &&
@@ -271,67 +249,54 @@ async function submitAutomationCreate(
     return
   }
   const submitted: SubmittedAutomationCreate =
-    (refused ? null : attempt.current) ??
+    (refused ? null : previousAttempt) ??
     buildSubmittedCreate({ refused, kept, prepared, draft, targets, capabilities, existingKey })
-  if (submitted.params.creationKey) {
-    await keepSentAutomation(formKey, {
-      creationKey: submitted.params.creationKey,
-      form: submitted.draft,
-      firstForm: submitted.firstDraft,
-      priorForms: submitted.priorDrafts,
-      ...(submitted.historyTrimmed ? { trimmed: true } : {}),
-      untouched: { ...untouched }
-    })
-    if (!stillUnsent()) {
-      return
-    }
+  // Defer settling an existing-key retry until its request resolves so a concurrent list refresh
+  // cannot score an about-to-be-refused retry against the saved automation and drop local edits.
+  const isExistingKeyRetry = Boolean(existingKey && firstSubmission)
+  if (isExistingKeyRetry) {
+    retryGate.current.count += 1
   }
-  attempt.current = submitted
-  const notMade = () => {
+  try {
+    let revertSent: (() => Promise<void>) | undefined
     if (submitted.params.creationKey) {
-      submitted.refused = true
-    } else {
-      attempt.current = null
+      revertSent = await keepSentAutomation(formKey, {
+        creationKey: submitted.params.creationKey,
+        form: submitted.draft,
+        firstForm: submitted.firstDraft,
+        priorForms: submitted.priorDrafts,
+        ...(submitted.historyTrimmed ? { trimmed: true } : {}),
+        ...(submitted.trimmedForms ? { trimmedForms: submitted.trimmedForms } : {}),
+        ...(submitted.digestsLost ? { digestsLost: true } : {}),
+        untouched: { ...untouched }
+      })
+      if (!stillUnsent()) {
+        if (firstSubmission) {
+          await revertSent()
+        }
+        return
+      }
     }
-  }
-  const sameAttempt = () => attempt.current === submitted && sameAuthority()
-  let response: RpcResponse
-  try {
-    response = await automationCreateWrite.request(client, submitted.params, {
-      failWhenDisconnected: true
+    attempt.current = submitted
+    await executeSubmittedCreate({
+      client,
+      submitted,
+      previousAttempt,
+      firstSubmission,
+      attempt,
+      latestDraft,
+      formKey,
+      sameAuthority,
+      revertSent
     })
-  } catch (failure) {
-    if (submitted.affirmed && sameAuthority()) {
-      return
+  } finally {
+    if (isExistingKeyRetry) {
+      retryGate.current.count -= 1
+      if (retryGate.current.count === 0 && retryGate.current.deferred) {
+        retryGate.current.deferred = false
+        triggerReconcile()
+      }
     }
-    if (firstSubmission && !isRpcDeliveryUnknown(failure) && sameAttempt()) {
-      notMade()
-      throw failure
-    }
-    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
-  }
-  if (!sameAuthority()) {
-    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
-  }
-  if (submitted.affirmed) {
-    return
-  }
-  if (isRefusedCreateResponse(response, Boolean(submitted.params.creationKey))) {
-    notMade()
-    automationCreateWrite.interpret(response)
-  }
-  try {
-    submitted.replyId = automationCreateWrite.interpret(response).automation.id
-  } catch {
-    throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
-  }
-  submitted.affirmed = true
-  // A resumed or edited-since-send form may hold edits the computer's answer lacks; the list settles it.
-  if (
-    !submitted.resumed &&
-    (!latestDraft.current || !automationDraftChanged(submitted.draft, latestDraft.current))
-  ) {
-    discardAutomationEditorDraft(formKey)
   }
 }
 
@@ -345,7 +310,8 @@ export function useAutomationCreateAttempt(
   onReconcile: (
     row: MobileAutomationRow,
     initialDraft?: AutomationDraft,
-    openExisting?: boolean
+    openExisting?: boolean,
+    initialTextStarts?: TextStarts
   ) => void,
   // The draft row key for New (omitted id) or an existing automation (id).
   draftKey: (automationId?: string) => string
@@ -354,6 +320,7 @@ export function useAutomationCreateAttempt(
   const formKey = draftKey()
   const attempt = useRef<SubmittedAutomationCreate | null>(null)
   const latestDraft = useRef<AutomationDraft | null>(null)
+  const retryGate = useRef({ count: 0, deferred: false })
   const reconcileSeq = useRef(0)
   const dismissedConflictKey = useRef<string | null>(null)
   const [reconcileTrigger, setReconcileTrigger] = useState(0)
@@ -361,8 +328,12 @@ export function useAutomationCreateAttempt(
   const observeDraft = useCallback((draft: AutomationDraft) => {
     latestDraft.current = draft
   }, [])
-  const resolvePending = useEffectEvent(() =>
-    resolvePendingCreate(
+  const resolvePending = useEffectEvent(() => {
+    if (retryGate.current.count > 0) {
+      retryGate.current.deferred = true
+      return null
+    }
+    return resolvePendingCreate(
       rows,
       creating,
       isCurrentSnapshot,
@@ -370,24 +341,33 @@ export function useAutomationCreateAttempt(
       attempt.current,
       latestDraft.current
     )
-  )
-  const settle = useEffectEvent((target: PendingCreate, initialDraft?: AutomationDraft) => {
-    if (target.submitted) {
-      target.submitted.affirmed = true
-    }
-    attempt.current = null
-    dismissedConflictKey.current = null
-    setConflict(null)
-    discardAutomationEditorDraft(formKey)
-    if (creating) {
-      onReconcile(target.saved, initialDraft)
-    }
   })
+  const settle = useEffectEvent(
+    (target: PendingCreate<SubmittedAutomationCreate>, initialDraft?: AutomationDraft) => {
+      if (target.submitted) {
+        target.submitted.affirmed = true
+      }
+      attempt.current = null
+      dismissedConflictKey.current = null
+      setConflict(null)
+      discardAutomationEditorDraft(formKey)
+      if (creating) {
+        onReconcile(
+          target.saved,
+          initialDraft,
+          undefined,
+          initialDraft && Object.keys(target.textStarts).length > 0 ? target.textStarts : undefined
+        )
+      }
+    }
+  )
   const isCreating = useEffectEvent(() => creating)
   const reconcile = useEffectEvent(() => {
     const pending = resolvePending()
     if (!pending) {
-      setConflict((current) => (current ? null : current))
+      if (retryGate.current.count === 0) {
+        setConflict((current) => (current ? null : current))
+      }
       return
     }
     if (!pending.changed) {
@@ -492,6 +472,7 @@ export function useAutomationCreateAttempt(
         {
           attempt,
           latestDraft,
+          retryGate,
           rows,
           isCurrentSnapshot,
           formKey,

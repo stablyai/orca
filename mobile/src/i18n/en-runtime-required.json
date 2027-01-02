@@ -349,12 +349,20 @@
       "topicLines_other": "{{count}} lines"
     },
     "panel": {
+      "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
     },
     "search": {
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches"
+    },
+    "section": {
+      "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "summary_one": "{{title}}, {{total}} bots, {{attention}} needs you, {{unread}} unread, {{working}} working",
+      "summary_other": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working"
     },
     "settings": {
       "memoryFiles_one": "{{count}} file",
@@ -1001,6 +1009,7 @@
     },
     "failure": {
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+      "agentCommandNotPlain": "{{agent}}'s Command in Settings → Agents must be a plain program, without pipes or variables. Variables go under Environment.",
       "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
       "agentSwitchFailed": "Couldn't switch agents, so this chat stays on {{agent}}.",
       "agentSwitchNoAccount": "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
@@ -1048,6 +1057,11 @@
     "fileReader": {
       "reviewNotes_one": "{{count}} review note",
       "reviewNotes_other": "{{count}} review notes"
+    },
+    "header": {
+      "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you"
     },
     "queuedMessageCardRow": {
       "images_one": "{{count}} image",

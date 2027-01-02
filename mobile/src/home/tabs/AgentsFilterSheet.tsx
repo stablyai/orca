@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
   agentListProjects,
@@ -198,11 +198,12 @@ function ProjectChoices(props: {
   const t = useMobileTranslation()
   const { picked, onPick } = props
   const [query, setQuery] = useState('')
-  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
-  const shown = props.projects.filter(
-    ({ name }) => !needle.lower || includesComposedSearchText(foldSearchText(name), needle)
-  )
   const computerOf = new Map(props.hosts.map((host) => [host.id, homeComputerTitle(host)]))
+  const searchWords = toSearchWords(query)
+  const shown = props.projects.filter(({ name, hostId, server }) => {
+    const text = foldSearchText(`${name}\n${computerOf.get(hostId ?? '') ?? ''}\n${server ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
   return (
     <>
       <View style={styles.search}>
@@ -242,7 +243,7 @@ function ProjectChoices(props: {
             />
           )
         })}
-        {needle.lower && shown.length === 0 ? (
+        {searchWords.length > 0 && shown.length === 0 ? (
           <SettingsEmptyRow>
             {t('bots.skills.noMatch', 'No projects match your search.')}
           </SettingsEmptyRow>
