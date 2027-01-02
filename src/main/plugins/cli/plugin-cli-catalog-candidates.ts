@@ -233,9 +233,13 @@ export async function catalogUpdateCandidate(
       { pluginKey: entry.pluginKey }
     )
   }
-  await catalogs.marketplace.refreshSource(state.id).catch((error: unknown) => {
+  // A failed refresh is returned, not thrown, when an older copy of the catalog exists.
+  const refreshed = await catalogs.marketplace.refreshSource(state.id).catch((error: unknown) => {
     throw gitFailure(host, state.source.url, error)
   })
+  if (refreshed.error) {
+    throw gitFailure(host, state.source.url, new Error(refreshed.error))
+  }
   if (settleDropped && !(await catalogs.marketplace.findPlugin(state.id, entry.pluginKey))) {
     return {
       status: 'pinned',

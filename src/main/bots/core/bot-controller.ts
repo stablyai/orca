@@ -37,8 +37,10 @@ import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-m
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
+import { botMovedWith } from '../move/bot-moved-with'
 import { botDepartures } from '../move/bot-departure'
-import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { botOwnerOffers } from '../move/bot-owner-offers'
+import { botOldOwners, type TakeOverCloud } from '../move/bot-old-owner'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -62,7 +64,12 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
+import type {
+  BotHandOver,
+  BotMoveIdentity,
+  BotMoveLeft,
+  BotOldOwner
+} from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
@@ -94,7 +101,15 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
-  connectorCloud?: () => Pick<ConnectorCloud, 'call' | 'signedInAccount' | 'withConnection'> | null
+  connectorCloud?: () => TakeOverCloud | null
+  /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
+  closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Has this computer act for the team, if it acts for another one. */
+  selectTeam?: (orgId: string) => Promise<void>
+  /** Whether bots are shared with teams at all now; absent is no. */
+  sharingOn?: () => boolean
+  /** A bot came whose old owner was somebody else: what is missing until it goes to work is done. */
+  newOwnerCame?: () => void
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** What changed in it since the copy the other computer has; null where that isn't known any more. */
@@ -222,7 +237,14 @@ export class BotController {
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
     return {
-      bots: this.list(),
+      bots: this.list().map((bot) => {
+        const belongsTo = this.oldOwners.nameOf(bot.id)
+        if (belongsTo === undefined) {
+          return bot
+        }
+        const waitsForTool = belongsTo ? undefined : this.oldOwners.heldBy(bot.id)
+        return { ...bot, belongsTo, waitsForTool }
+      }),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -257,15 +279,46 @@ export class BotController {
 
   /** Bots that move here from another computer. */
   readonly arrivals = botArrivals(
-    () => this.deps,
+    () => ({ ...this.deps, newOwnerCame: () => this.oldOwners.settle() }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** Bots on this computer that are still another account's. */
+  readonly oldOwners = botOldOwners(
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
+
+  /** Bots here that their owner offers to somebody else. */
+  readonly ownerOffers = botOwnerOffers(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore()))),
+    (botId, offerId) => this.departures.stop(botId, offerId)
+  )
+
+  movedWith = (move: BotMoveIdentity): Bot | undefined =>
+    botMovedWith(
+      requireBotStore(this.deps.getStore()),
+      this.deps.connectorCloud?.()?.signedInAccount() ?? null,
+      move
+    )
+
+  /** Moves that this desktop drove, whose sign-ins may not have gone along yet. */
+  readonly handOvers = {
+    all: () => this.deps.getStore()?.parts.bots.getBotHandOvers() ?? [],
+    save: (moveId: string, row?: BotHandOver) =>
+      this.serialize(async () => {
+        const store = requireBotStore(this.deps.getStore())
+        store.parts.bots.saveBotOfferRow('botHandOver', moveId, row)
+        await persistBotStore(store)
+      })
+  }
 
   /** The bots that Orca may start something in by itself. */
   readonly restingHere = (): Bot[] => {
@@ -368,6 +421,9 @@ export class BotController {
       return next
     })
   }
+
+  /** Once what was changed of the bots is on disk. */
+  written = (): Promise<void> => persistBotStore(requireBotStore(this.deps.getStore()))
 
   /** Resolves once no changed share list still waits for the disk: a hello before that could name a
    *  share a crash takes back. */
@@ -512,9 +568,12 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
-        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        const account = this.deps.connectorCloud?.()?.signedInAccount()
+        const mark =
+          store.parts.bots.getBotOfferRow('botMark', bot.id) ?? (account && { account, mark: '' })
         if (mark) {
-          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it. Without a
+          // mark it may have one that this computer hasn't heard of, and names it then.
           store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
         }
       })

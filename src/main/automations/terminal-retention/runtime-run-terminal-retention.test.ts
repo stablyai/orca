@@ -172,3 +172,22 @@ it('leaves a run running when its user opens it while the sleep is prepared', as
   expect(run.terminalPtyId).toBe(ptyId)
   expect(savedPane().resume).toBeUndefined()
 })
+
+it('codes only synthesized exited-without-completion failures when draining an unfinished run at an idle shell', async () => {
+  const { runtime, retention, run } = await finishedRunBesideAnotherTerminal()
+  run.status = 'dispatched'
+  run.error = null
+  runtime.parts.agents.confirmTerminalShellAlone = async () => true
+  runtime.parts.tabClose.closeTerminal = async () => ({
+    handle: 'term',
+    tabId: 'tab',
+    ptyKilled: true
+  })
+
+  expect(await retention.drain()).toBe(1)
+  expect(run).toMatchObject({
+    status: 'dispatch_failed',
+    error: 'The agent exited without reporting completion.',
+    errorCode: 'agentExitedWithoutCompletion'
+  })
+})

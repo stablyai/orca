@@ -1,8 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { BotMoveProgress } from '#shared/rpc-contract/bot-move-start'
+import type { BotHandOver } from '#shared/bots/move/bot-move'
+import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
 import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
+import { endHandOver, handOverSignIns } from './bot-move-hand-over'
+import { hideBotMove, watchBotMoves } from './bot-move-runs'
 
 const mocks = vi.hoisted(() => ({
   there: vi.fn(),
@@ -11,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   waits: vi.fn(async () => {}),
   /** Whether the other computer can't be reached now. */
   lost: vi.fn((): boolean => false),
+  /** Whether what it asks there now is asked by an offer. */
+  offered: false,
   copied: vi.fn(async () => {}),
   /** The streams that were kept open and are not closed. */
   streams: new Set<object>(),
@@ -23,10 +28,10 @@ vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
 }))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  setTimeout: async (_ms: number, _value: unknown, { signal }: { signal: AbortSignal }) => {
+  setTimeout: async (_ms: number, _value: unknown, options?: { signal?: AbortSignal }) => {
     await mocks.waits()
     await new Promise((resolve) => setImmediate(resolve))
-    signal.throwIfAborted()
+    options?.signal?.throwIfAborted()
   }
 }))
 vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
@@ -43,6 +48,10 @@ vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
   releaseChatMoveInstall: (id: string) => mocks.holds.delete(id)
 }))
 vi.mock('./chat-move-remote', () => ({
+  withOwnerOffer: async (_id: string, _offer: object, run: () => Promise<unknown>) => {
+    mocks.offered = true
+    return run().finally(() => (mocks.offered = false))
+  },
   readMove: async (
     _id: string,
     _method: string,
@@ -73,8 +82,11 @@ vi.mock('./chat-move-driver', () => ({
   moveBotChats: async (...args: unknown[]) => {
     await mocks.copied()
     const quiet = args.at(-1)
-    if (typeof quiet === 'function') {
-      await quiet()
+    try {
+      await (typeof quiet === 'function' && quiet())
+    } catch {
+      // As the real one answers to what it doesn't know.
+      return { stopped: 'invalid' }
     }
     return mocks.locks()
   }
@@ -92,8 +104,28 @@ const params = {
   sourceLabel: 'MacBook',
   targetLabel: 'Mac mini'
 }
+/** What is still to hand over, as it is on disk. */
+const left = new Map<string, BotHandOver>()
+const handOvers = {
+  all: () => [...left.values()],
+  save: async (moveId: string, row?: BotHandOver) =>
+    void (row ? left.set(moveId, row) : left.delete(moveId))
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked steps read only who asks
-const ctx = { caller: { kind: 'desktop' } } as unknown as RpcContext
+const ctx = {
+  caller: { kind: 'desktop' },
+  runtime: { parts: { bots: { records: { handOvers } } } }
+} as unknown as RpcContext
+
+/** The moves that every window shows. */
+function shown(): BotMoveRun[] {
+  let runs: BotMoveRun[] = []
+  const once = new AbortController()
+  void watchBotMoves((now) => (runs = now), once.signal)
+  once.abort()
+  return runs
+}
+const cancel = () => cancelBotMove(ctx, shown()[0].run)
 
 /** The cloud's word on the move, what each computer was asked, and the copies that were sent. */
 let cloud: 'open' | 'here' | 'gone'
@@ -104,9 +136,13 @@ let paused: () => boolean
 /** The new computer started again, and threw away what it had. */
 let lost: boolean
 let take: () => BotMoveStepReply
+/** What the new computer says to the sign-ins. */
+let keep: () => BotMoveStepReply
 let accounts: { here: string | null; there: string | null }
 beforeEach(() => {
   cloud = 'open'
+  left.clear()
+  keep = () => ({ kept: ['tool:notes'], isWhole: true })
   asked = []
   sent = []
   lost = false
@@ -137,7 +173,15 @@ const there = async (step: BotMoveStep): Promise<BotMoveStepReply> => {
     case 'arrive':
       return { answer: 'absent', copy: lost ? undefined : sent.at(-1)?.copy }
     case 'give-up':
-      return { answer: 'cancelled' }
+      return { answer: cloud === 'gone' ? 'arrived' : 'cancelled' }
+    case 'sign-in-key':
+      return { key: 'for this move' }
+    case 'keep':
+      return keep()
+    case 'hand-over':
+    case 'forget':
+    case 'programs':
+    case 'tools':
     case 'look':
     case 'lock':
     case 'compare':
@@ -174,6 +218,14 @@ const here = async (_ctx: RpcContext, step: BotMoveStep): Promise<BotMoveStepRep
       return { state: cloud }
     case 'hear':
       return { state: cloud }
+    case 'hand-over':
+      return cloud === 'gone' ? { sealed: '…', isWhole: true } : { state: cloud }
+    case 'forget':
+      return { kept: [], isWhole: true }
+    case 'sign-in-key':
+    case 'keep':
+    case 'programs':
+    case 'tools':
     case 'arrive':
     case 'take':
     case 'give-up':
@@ -227,6 +279,32 @@ it('says that the bot moved when only the answer to the last step was lost', asy
   expect(await move()).toEqual({ result: 'moved', leftOut: [] })
 })
 
+// Said wrongly, its new owner looks for it where it is not.
+it.each([
+  ['gone', { result: 'moved' }],
+  ['here', { result: 'stayed', reason: 'cancelled' }]
+] as const)('ends at once as its offer does, when the cloud says: %s', async (word, result) => {
+  let over = false
+  mocks.there.mockImplementation(async (step: BotMoveStep) =>
+    over ? { reason: 'cancelled' } : here(ctx, step)
+  )
+  // The answer to the last step is lost, and the old computer closes the offer.
+  take = () => {
+    cloud = word
+    over = true
+    return { reason: 'offline' }
+  }
+  const local = {
+    step: (_ctx: RpcContext, step: BotMoveStep) => there(step),
+    chat: async () => ({ reason: 'invalid' as const })
+  }
+  accounts.there = 'lea'
+  const offer = { id: params.botId, orgId: 'org_acme', ownerId: 'ada', ownerName: 'Ada' }
+  const given = { ...params, from: 'mini', to: null, offer }
+  expect(await startBotMove(ctx, given, () => {}, local)).toMatchObject(result)
+  expect(asked.filter((step) => step === 'give-up')).toHaveLength(word === 'gone' ? 1 : 2)
+})
+
 it('gives the bot away only on a comparison of the last seconds', async () => {
   let now = 1_000_000
   vi.spyOn(Date, 'now').mockImplementation(() => (now += 3_000))
@@ -261,10 +339,12 @@ it('is called off while the bot works, and runs only once at a time', async () =
   expect(await move()).toEqual({ result: 'stayed', reason: 'busy' })
   // Only its own person stops it: no bot, worker or command line.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above
-  cancelBotMove({ caller: { kind: 'local-cli' } } as unknown as RpcContext, params.botId)
+  cancelBotMove({ caller: { kind: 'local-cli' } } as unknown as RpcContext, shown()[0].run)
+  // Nor does a window that still shows an earlier move of it.
+  cancelBotMove(ctx, '0b7c3c55-5f43-4d3a-8f4e-6d1f6a0c9b21')
   const before = said.length
   await vi.waitFor(() => expect(said.length).toBeGreaterThan(before + 3))
-  cancelBotMove(ctx, params.botId)
+  cancel()
   expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
   expect(asked.filter((step) => step === 'arrive')).toHaveLength(1)
   expect(asked).not.toContain('lock')
@@ -296,16 +376,96 @@ it('lets the bot go on after a minute, and begins again', async () => {
   }
 })
 
-it('says that nobody knows who has the bot when the cloud does not answer in time', async () => {
-  const silent = async (from: RpcContext, step: BotMoveStep) =>
-    step.action === 'call-off' ? new Promise<never>(() => {}) : here(from, step)
-  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+// Told that it stayed, the person would start it again while it may be on the other computer.
+it('says that nobody knows who has the bot, and asks until somebody does', async () => {
+  let silent = 3
+  // The new one can't reach the cloud either.
+  mocks.there.mockImplementation(async (asks: BotMoveStep) =>
+    asks.action === 'give-up' ? { answer: 'absent' } : there(asks)
+  )
+  const step = async (from: RpcContext, asks: BotMoveStep) => {
+    if (asks.action === 'call-off' && silent-- > 0) {
+      throw new Error('disk')
+    }
+    return here(from, asks)
+  }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
   try {
-    const local = { step: silent, chat: async () => ({ reason: 'invalid' as const }) }
-    expect(await startBotMove(ctx, params, () => {}, local)).toEqual({ result: 'unknown' })
+    const said: BotMoveProgress[] = []
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const moved = await startBotMove(ctx, params, (progress) => said.push(progress), local)
+    expect(said.at(-1)).toMatchObject({ phase: 'unknown' })
+    expect(moved).toEqual({ result: 'moved', leftOut: [] })
   } finally {
     timeout.mockRestore()
   }
+})
+
+// The old computer may be off for good, and the bot long at work on the new one.
+it('hears from the new computer alone that the bot is there, and says what nobody compared', async () => {
+  const step = async (from: RpcContext, asks: BotMoveStep) =>
+    asks.action === 'call-off' ? { reason: 'offline' as const } : here(from, asks)
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
+  try {
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const moved = await startBotMove(ctx, params, () => {}, local)
+    expect(moved).toEqual({ result: 'moved', leftOut: [], left: null })
+  } finally {
+    timeout.mockRestore()
+  }
+  const [run] = shown()
+  expect(run.progress).toMatchObject({ result: 'moved' })
+  hideBotMove(run.run)
+  expect(shown()).toEqual([])
+})
+
+// Asked without the offer, the old computer refuses, and the move stays undecided while only that one can tell.
+it('hears by its offer how the move ended', async () => {
+  const silent = { reason: 'offline' as const }
+  mocks.there.mockImplementation(async (step: BotMoveStep) =>
+    mocks.offered ? here(ctx, step) : silent
+  )
+  const step = async (_ctx: RpcContext, asks: BotMoveStep) =>
+    asks.action === 'give-up' ? silent : there(asks)
+  take = () => {
+    cloud = 'gone'
+    return silent
+  }
+  accounts.there = 'lea'
+  const offer = { id: params.botId, orgId: 'org_acme', ownerId: 'ada', ownerName: 'Ada' }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
+  try {
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const given = { ...params, from: 'mini', to: null, offer }
+    expect(await startBotMove(ctx, given, () => {}, local)).toMatchObject({ result: 'moved' })
+  } finally {
+    timeout.mockRestore()
+  }
+})
+
+// What lies there of it would stay, and the person would read of a fault after their own Cancel.
+it('gives up at the new computer once the old one still has the bot', async () => {
+  let silent = 3
+  take = () => ({ refused: 'not_yet' })
+  const step = async (from: RpcContext, asks: BotMoveStep) => {
+    if (asks.action === 'call-off' && silent-- > 0) {
+      return { reason: 'offline' as const }
+    }
+    if (asks.action === 'hear') {
+      cancel()
+    }
+    return here(from, asks)
+  }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
+  try {
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const moved = await startBotMove(ctx, params, () => {}, local)
+    expect(moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+  } finally {
+    timeout.mockRestore()
+  }
+  expect(asked).toContain('give-up')
+  expect(shown()).toEqual([])
 })
 
 // One for each second of waiting would use up all that a paired computer may have open.
@@ -400,7 +560,7 @@ it.each(['a minute', 'Cancel'])('lets the bot go after %s while a copy hangs', a
     await vi.waitFor(() => expect(asked).toContain('lock'))
     await new Promise((resolve) => setImmediate(resolve))
     if (after === 'Cancel') {
-      cancelBotMove(ctx, params.botId)
+      cancel()
       expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
       expect(asked).not.toContain('open')
     } else {
@@ -479,7 +639,7 @@ it('begins no step of a try that ended while its chats were being copied', async
   mocks.copied.mockImplementationOnce(() => hung.promise)
   const moved = move()
   await vi.waitFor(() => expect(mocks.copied).toHaveBeenCalled())
-  cancelBotMove(ctx, params.botId)
+  cancel()
   expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
   const before = [...asked]
   hung.resolve()
@@ -500,4 +660,47 @@ it('goes on without the window that began it', async () => {
     result: 'moved',
     leftOut: []
   })
+})
+
+const SIGN_INS = ['sign-in-key', 'hand-over', 'keep', 'forget']
+const signIns = () => asked.filter((action) => SIGN_INS.includes(action))
+
+// A renewal token works once: sent before the bot has gone, it would be used up for the computer that keeps it.
+it('hands nothing over of a bot that stays', async () => {
+  take = () => {
+    cloud = 'here'
+    cancel()
+    return { refused: 'not_yet' }
+  }
+  expect(await move()).toEqual({ result: 'stayed', reason: 'cancelled' })
+  expect([signIns(), left.size]).toEqual([[], 0])
+})
+
+// Forgotten too early they would be on neither computer.
+it('forgets the sign-ins only once they are kept, and tries again until they are', async () => {
+  let fails = 2
+  keep = () => (fails-- > 0 ? { reason: 'offline' } : { kept: ['tool:notes'], isWhole: true })
+  expect(await move()).toEqual({ result: 'moved', leftOut: [] })
+  await vi.waitFor(() => expect(left.size).toBe(0))
+  const one = ['sign-in-key', 'hand-over', 'keep']
+  expect(signIns()).toEqual([...one, ...one, ...one, 'forget'])
+})
+
+// Each try makes a new key, so what the other one had sealed could not be opened any more.
+it('runs one try at a time when a start and the end of a move both go on with it', async () => {
+  const MOVE = {
+    moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
+    botId: 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11',
+    installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+    account: 'ada'
+  }
+  left.set(MOVE.moveId, { move: MOVE, from: null, to: 'env', at: Date.now() })
+  cloud = 'gone'
+  await Promise.all([
+    handOverSignIns(ctx, here),
+    endHandOver(ctx, MOVE.moveId, true, here),
+    endHandOver(ctx, MOVE.moveId, true, here)
+  ])
+  expect(signIns()).toEqual(['sign-in-key', 'hand-over', 'keep', 'forget'])
 })

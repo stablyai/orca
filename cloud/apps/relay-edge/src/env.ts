@@ -58,7 +58,9 @@ export type Env = {
   METRICS?: AnalyticsEngineDataset
   // Per-source limit on unauthenticated phone and host data upgrades (Rate Limiting binding).
   PREAUTH_LIMITER?: RateLimit
-  // Phase 2 admin calls: the director's edge admin key (secret, not its lease key) and its public URL (iss).
+  // Switches flipped without a deploy (phone-fallback-switch.ts). Unbound: every switch is off.
+  EDGE_SWITCHES?: KVNamespace
+  // Admin calls: the director's edge admin key (secret, not its lease key) and its public URL (iss).
   ADMIN_SIGNING_KEY?: string
   ADMIN_ISSUER?: string
   // Key rotation (admin.ts): a second accepted key while the director moves to it. >= 32 chars.
@@ -152,7 +154,7 @@ export function edgeConfig(env: Env): EdgeConfig {
   if (backend !== 'object' && backend !== 'postgres' && backend !== 'spike') {
     throw new Error('relay_edge_config_backend')
   }
-  // Phase 2: assignments arrive only through signed director pushes.
+  // The object backend takes the director's signed admin calls, so it needs their key and issuer.
   if (
     backend === 'object' &&
     (!env.ADMIN_SIGNING_KEY || env.ADMIN_SIGNING_KEY.length < 32 || !env.ADMIN_ISSUER)

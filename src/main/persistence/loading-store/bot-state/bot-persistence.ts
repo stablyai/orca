@@ -16,7 +16,14 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotArrivalState, BotDeparture, BotMark } from '#shared/bots/move/bot-move'
+import type {
+  BotArrivalState,
+  BotDeparture,
+  BotHandOver,
+  BotOwnerOffer,
+  BotMark,
+  BotOldOwner
+} from '#shared/bots/move/bot-move'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
@@ -92,6 +99,13 @@ export class BotPersistence {
     return this.botOfferRows('botArrival').flatMap(([, row]) => (row.path ? [row] : []))
   }
 
+  /** The moves that brought this bot here. */
+  getArrivedMoves(botId: string): BotArrivalState[] {
+    return this.botOfferRows('botArrival').flatMap(([, row]) =>
+      row.move.botId === botId && row.state === 'arrived' ? [row] : []
+    )
+  }
+
   /** By bot. */
   getBotMarks(): [string, BotMark][] {
     return this.botOfferRows('botMark')
@@ -100,6 +114,27 @@ export class BotPersistence {
   /** By bot. */
   getBotDepartures(): [string, BotDeparture][] {
     return this.botOfferRows('botDeparture')
+  }
+
+  /** By bot: those that are still somebody else's than the account signed in here. */
+  getBotOldOwners(): [string, BotOldOwner][] {
+    return this.botOfferRows('botOldOwner')
+  }
+
+  /** The bots of the account signed in here, or to be: none that is still another owner's. */
+  getOurBots(): Bot[] {
+    const others = new Set(this.getBotOldOwners().map(([id]) => id))
+    return others.size > 0 ? this.getBots().filter(({ id }) => !others.has(id)) : this.getBots()
+  }
+
+  /** By move. */
+  getBotHandOvers(): BotHandOver[] {
+    return this.botOfferRows('botHandOver').map(([, row]) => row)
+  }
+
+  /** By bot. */
+  getBotOwnerOffers(): [string, BotOwnerOffer][] {
+    return this.botOfferRows('botOwnerOffer')
   }
 
   /** The bots that are being moved and are not decided. */
@@ -116,10 +151,14 @@ export class BotPersistence {
     )
   }
 
-  /** Something of a move is left to do at the next start. */
+  /** Something of a move or a hand-over is left to do at the next start. */
   hasCutMove(): boolean {
     return (
-      this.getLeavingBots().size > 0 || this.getBotArrivals().some(({ path }) => path !== undefined)
+      this.getBotDepartures().some(
+        ([, { state, chatsEnded }]) => state !== 'gone' || !chatsEnded
+      ) ||
+      this.getBotOldOwners().length > 0 ||
+      this.getBotArrivals().some(({ path }) => path !== undefined)
     )
   }
 

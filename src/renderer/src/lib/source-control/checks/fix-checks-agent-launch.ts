@@ -182,22 +182,29 @@ export function startFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
 
 async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const store = useAppStore.getState()
+  const repoHostId = args.ownerHostId ?? args.workspaceHostId
   const attachedWorkspace =
     args.worktreeId || !args.item
       ? null
       : findGithubPrWorkspaceAttachment(
-          store.allWorktrees(),
+          store.allWorktrees().filter((worktree) => {
+            // The same repo id can exist on two hosts; only the PR's own copy counts.
+            const row = findRepoOfTwinSafeWorktree(store.repos, worktree)
+            return (
+              !repoHostId ||
+              row?.id !== args.repoId ||
+              repoMatchesHostIdentity(row, args.repoId, repoHostId)
+            )
+          }),
           args.repoId,
           args.item.number,
           args.item.url
         )
   const targetWorktreeId = args.worktreeId ?? attachedWorkspace?.id ?? null
   const hostId = targetWorktreeId
-    ? (args.ownerHostId ??
-      args.workspaceHostId ??
-      (attachedWorkspace
-        ? attachedWorkspace.hostId
-        : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined)))
+    ? attachedWorkspace
+      ? attachedWorkspace.hostId
+      : (repoHostId ?? getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined)
     : undefined
   const targetWorktree = targetWorktreeId
     ? (attachedWorkspace ?? (hostId && store.getKnownWorktreeById(targetWorktreeId, hostId)))
@@ -319,6 +326,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   const result = await launchWorkItemDirect({
     item: { ...args.item, pasteContent: prompt },
     repoId: args.repoId,
+    ownerHostId: repoHostId,
     agentLaunchPreferences,
     launchSource: args.launchSource,
     telemetrySource: args.telemetrySource,

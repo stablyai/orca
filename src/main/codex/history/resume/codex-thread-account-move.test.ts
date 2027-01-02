@@ -142,6 +142,24 @@ describe('moving a compressed Codex thread into another account home', () => {
     await expect(readFile(at(to, parent))).rejects.toThrow('ENOENT')
   })
 
+  it('refreshes only an exact prefix of the parent needed by a fork, preserving diverged turns', async () => {
+    const id = '01a1873b-0000-7641-926c-60dddd810001'
+    const parent = `rollout-2026-10-29T09-00-00-${id}.jsonl`
+    const child = `{"type":"session_meta","payload":{"history_mode":"paginated","history_base":{"thread_id":"${id}","end_byte_offset":8}}}\n`
+    await rollout(from, child, plain)
+    await rollout(from, 'one\ntwo\n', parent, 2000)
+    await rollout(to, 'alt\n', parent)
+    await mkdir(join(from, 'thread-writer-locks'))
+    await mkdir(join(to, 'thread-writer-locks'))
+
+    await move()
+    expect(await readFile(at(to, parent), 'utf8')).toBe('alt\n')
+
+    await rollout(to, 'one\n', parent)
+    await move()
+    expect(await readFile(at(to, parent), 'utf8')).toBe('one\ntwo\n')
+  })
+
   it('never leaves a stale copy of a side chat parent when homes cannot be hard linked', async () => {
     const parentThread = '01a1873b-0000-7641-926c-60dddd810001'
     const parent = `rollout-2026-10-29T09-00-00-${parentThread}.jsonl`

@@ -141,8 +141,6 @@ export type WorktreeApi = {
     skipArchive?: boolean
     // Hash of the shared archive script the user approved; any other content is refused.
     approvedArchiveHash?: string
-    // The checkout the person was shown (null: no id, not checked); any other is refused.
-    shownCheckoutId?: string | null
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string

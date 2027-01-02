@@ -62,9 +62,6 @@ export const gitApi = {
     submodulePath: string
     connectionId?: string
     area?: GitStagingArea
-    uncommittedOnly?: boolean
-    admissionTier?: 'interactive' | 'status' | 'background'
-    requestToken?: string
   }) => ipcRenderer.invoke('git:submoduleStatus', args),
   checkIgnored: (args: {
     worktreePath: string

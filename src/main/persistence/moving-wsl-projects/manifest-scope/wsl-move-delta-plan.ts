@@ -1,5 +1,5 @@
 /**
- * What a move into a distro's host takes (mover design, sections 4.3 and 5): the first move takes
+ * What a move into a distro's host takes: the first move takes
  * the selected projects; every later one is a delta move, a new journal record chained by
  * `supersedesMigrationId`, that takes only projects no earlier move of the distro took. One move
  * per distro is in flight at a time.

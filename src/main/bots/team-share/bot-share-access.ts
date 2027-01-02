@@ -1,6 +1,5 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import { nameForMember, ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
 import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
@@ -26,7 +25,7 @@ import {
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
 import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
-import { isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -107,11 +106,11 @@ export function shareDeviceGranted(
 /** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
 export type BotShareViewerRole = Pick<
   NonNullable<Bot['shareViewer']>,
-  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+  'role' | 'levelsNews' | 'ownerConnects' | 'admins' | 'agentPermission'
 >
 
-/** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */
-const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
+/** The share list as an Admin or a Member reads it: who is on it and how they stand, not their chats or who added them. */
+const sharesForTeammate = (bot: Pick<Bot, 'shares'>): BotShare[] =>
   (bot.shares ?? []).map((share) => {
     const { shareId, email, level, addedAt } = share
     const listed = { shareId, email, level, addedAt }
@@ -127,12 +126,14 @@ function peopleForAdmin(
   bot: Pick<Bot, 'shares'>,
   team: BotTeam | undefined
 ): Pick<NonNullable<Bot['shareViewer']>, 'people' | 'teamHasToo'> {
-  const people = sharesForAdmin(bot)
+  const people = sharesForTeammate(bot)
   const inTeam = new Set(team?.people.flatMap(({ accountId, email }) => (email ? accountId : [])))
   return {
     people,
     teamHasToo: people.flatMap((share) =>
-      share.kind === 'account' && share.level === 'member' && inTeam.has(share.accountId)
+      share.kind === 'account' &&
+      botShareOwnLevel(share) === 'member' &&
+      inTeam.has(share.accountId)
         ? [share.shareId]
         : []
     )
@@ -202,24 +203,9 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(readsNoAddresses(scope)
-        ? {
-            members: bot.members.map((member) => ({
-              ...botShareMember(member),
-              name: nameForMember(member.name) ?? ''
-            })),
-            googleAccounts: undefined,
-            pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
-              id,
-              pluginKey,
-              appName,
-              name: nameForMember(name) ?? undefined
-            }))
-          }
-        : {}),
       ...(teammateMayChangeBot(scope)
         ? botShareSettingsFields(bot)
-        : pausesSchedules(scope)
+        : seesSchedules(scope)
           ? botShareSchedules(bot)
           : {}),
       chatSessionId: botHome(bot, viewedHome),
@@ -227,22 +213,24 @@ export function botShareListedBots(
       shareViewer: {
         accountId: scope.accountId,
         ...viewerRole,
-        ownerName: ownerNameFor(ownerName, scope)?.trim() || null,
+        ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
           : {}),
-        teammates: joinedTeammates(withNamesFor(bot, scope)),
+        teammates: joinedTeammates(bot),
         // By the role as it is now: the scope is from when they connected.
         ...(teammateMayChangeBot(scope) && viewerRole.role === 'admin'
           ? peopleForAdmin(bot, team)
-          : {})
+          : isBotLevelsReleased() && viewerRole.role === 'member' && !scope.chatOnly
+            ? { people: sharesForTeammate(bot) }
+            : {})
       }
     }))
 }
 
-/** Until the levels are released, whoever isn't a Member pauses and resumes the bot's own schedules. */
-const pausesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
-  !isBotLevelsReleased() && !scope.member && !scope.paused && !scope.chatOnly
+/** A Member reads the bot's own schedules; until the levels are released the others pause them too. */
+const seesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
+  (scope.member === true || !isBotLevelsReleased()) && !scope.paused && !scope.chatOnly
 
 /** Whether they are on and when they run, without what the owner has it look for. */
 const botShareSchedules = (bot: Bot): Pick<Bot, 'lookAround' | 'tidyUp'> => ({

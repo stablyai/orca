@@ -26,7 +26,7 @@ import {
   type SourceControlActionRecipeOverrideSummary
 } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
+import { getRepositorySourceControlAiActionRecipeSectionId } from '@/lib/settings/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
 import { getSourceControlActionLabel } from './source-control-action-recipe-options'

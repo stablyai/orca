@@ -1,6 +1,6 @@
 import { KO_PHRASE_FIXES_ROUND5 } from './locale-ko-phrase-fixes-round5.mjs'
 
-// Korean phrase fixes from high-visibility UI audit round 4.
+// Korean phrase fixes.
 export const KO_PHRASE_FIXES_ROUND4 = [
   { pattern: /일반적인/g, replacement: '일반', whenEnIncludes: 'common' },
   { pattern: /검토자/g, replacement: '리뷰어', whenEnIncludes: 'Reviewer' },

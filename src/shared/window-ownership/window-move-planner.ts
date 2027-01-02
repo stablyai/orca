@@ -134,6 +134,56 @@ function movedIdentityOf(claim: WindowClaim): string {
       )
 }
 
+type MoveTargetKind = 'project' | 'bot' | 'workspace'
+
+/** What a window shows first, when that is something an item can move next to. */
+function moveTargetKindOf(entry: WindowClaims): MoveTargetKind | null {
+  const kind = entry.claims.find(isNonFloatingWindowClaim)?.kind
+  return kind === 'project' || kind === 'bot' || kind === 'workspace' ? kind : null
+}
+
+/** The window an item goes back to when its own window gives it up. */
+function releaseDestination(
+  input: WindowMovePlanInput,
+  item: Exclude<WindowClaim, { kind: 'group' }>,
+  holder: WindowClaims,
+  isLive: (windowKey: string) => boolean
+): WindowMoveDestination | null {
+  const ownerKey = resolveReleaseOwnerKey(item, holder, input)
+  if (ownerKey === holder.windowKey) {
+    return null
+  }
+  if (ownerKey === MAIN_WINDOW_KEY) {
+    return {
+      kind: 'main',
+      windowKey: MAIN_WINDOW_KEY,
+      label: input.mainWindowLabel ?? 'Main Window',
+      action: 'release',
+      releaseWindowKey: holder.windowKey
+    }
+  }
+  if (item.kind !== 'workspace' || !isLive(ownerKey)) {
+    return null
+  }
+  const owner = input.windows.find((entry) => entry.windowKey === ownerKey)
+  const kind = owner && moveTargetKindOf(owner)
+  if (!kind) {
+    return null
+  }
+  return {
+    kind,
+    windowKey: ownerKey,
+    ...resolveWindowLabel(
+      owner,
+      input.describeClaim,
+      input.formatOverflow,
+      input.fallbackWindowLabel
+    ),
+    action: 'release',
+    releaseWindowKey: holder.windowKey
+  }
+}
+
 /**
  * Shared pure destination planner for drag, right-click menus, and RPC.
  * Computes current owner, new-window eligibility, and ordered release/claim destinations.
@@ -170,46 +220,14 @@ export function planWindowMoveDestinations(
 
   const canOpenInNewWindow = !alreadySoleNonFloatingClaim
   const isLive = input.isWindowLive ?? (() => true)
-  const mainWindowLabel = input.mainWindowLabel ?? 'Main Window'
   const destinations: WindowMoveDestination[] = []
   const seenTargets = new Set<string>()
 
   if (directEntry && directEntry.windowKey !== MAIN_WINDOW_KEY) {
-    const releaseOwner = resolveReleaseOwnerKey(item, directEntry, input)
-    if (releaseOwner !== directEntry.windowKey) {
-      if (releaseOwner === MAIN_WINDOW_KEY) {
-        destinations.push({
-          kind: 'main',
-          windowKey: MAIN_WINDOW_KEY,
-          label: mainWindowLabel,
-          action: 'release',
-          releaseWindowKey: directEntry.windowKey
-        })
-        seenTargets.add(MAIN_WINDOW_KEY)
-      } else if (item.kind === 'workspace' && isLive(releaseOwner)) {
-        const parentEntry = windows.find((entry) => entry.windowKey === releaseOwner)
-        const targetPrimary = parentEntry?.claims.find(isNonFloatingWindowClaim)
-        if (
-          parentEntry &&
-          (targetPrimary?.kind === 'project' ||
-            targetPrimary?.kind === 'bot' ||
-            targetPrimary?.kind === 'workspace')
-        ) {
-          destinations.push({
-            kind: targetPrimary.kind,
-            windowKey: releaseOwner,
-            ...resolveWindowLabel(
-              parentEntry,
-              input.describeClaim,
-              input.formatOverflow,
-              input.fallbackWindowLabel
-            ),
-            action: 'release',
-            releaseWindowKey: directEntry.windowKey
-          })
-          seenTargets.add(releaseOwner)
-        }
-      }
+    const release = releaseDestination(input, item, directEntry, isLive)
+    if (release) {
+      destinations.push(release)
+      seenTargets.add(release.windowKey)
     }
   }
 
@@ -223,10 +241,9 @@ export function planWindowMoveDestinations(
     ) {
       continue
     }
-    const primary = entry.claims.find(isNonFloatingWindowClaim)
+    const kind = moveTargetKindOf(entry)
     if (
-      !primary ||
-      (primary.kind !== 'project' && primary.kind !== 'bot' && primary.kind !== 'workspace') ||
+      !kind ||
       !(item.kind === 'project'
         ? admitsClaim(entry.claims, item)
         : claimIndex.sidebarWindows.has(entry))
@@ -234,7 +251,7 @@ export function planWindowMoveDestinations(
       continue
     }
     destinations.push({
-      kind: primary.kind,
+      kind,
       windowKey: entry.windowKey,
       ...resolveWindowLabel(
         entry,

@@ -1,6 +1,7 @@
 // The bot-items.sqlite file as this build opens it: its pragmas, migrations and the indexes older files lack.
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
+import { REFRESH_PLANNER_STATISTICS_SQL } from '../../sqlite/planner-statistics'
 import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { OWED_ATTACHMENT_COMMENTS } from './bot-item-mail-outbox'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
@@ -32,7 +33,7 @@ export function openBotItemsFile(path: string): {
         ON item_events(item_uid, created_at) WHERE kind = 'status';
         CREATE INDEX IF NOT EXISTS idx_items_owner_chat
         ON items(owner_bot_id, chat_id)`)
-    db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
+    db.exec(REFRESH_PLANNER_STATISTICS_SQL)
   }
   if (path !== ':memory:') {
     hardenSqliteDatabaseFiles(path)

@@ -7,6 +7,7 @@ import {
 } from '#shared/backend/backend-window-graph-ipc-channels'
 import { BackendWindowVisibilityStateSchema } from '#shared/backend/backend-window-host-contract'
 import { WindowAgentSenderDeltaEncoder } from '#shared/orchestration/mailbox/agent-sender-publication-delta'
+import { WindowAgentOrchestrationDeltaEncoder } from '#shared/orchestration/agent-orchestration-publication-delta'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeStatus,
@@ -42,6 +43,7 @@ export function registerBackendWindowGraphIpcHandlers({
 }): () => void {
   warmBundledMobileWebBundle()
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
+  const orchestrationDeltaEncoder = new WindowAgentOrchestrationDeltaEncoder()
   const windows = new Map<number, 'attached' | 'closed'>()
   const activeReloadFences = new Map<
     number,
@@ -126,6 +128,7 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     onWindowLifecycle?.(ev)
     senderDeltaEncoder.deleteWindow(ev.windowId)
+    orchestrationDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
       runtime.parts.events.agentList.set(null)
     }
@@ -171,12 +174,18 @@ export function registerBackendWindowGraphIpcHandlers({
       ) {
         runtime.parts.events.notifyReposChangedForRemoteClients()
       }
-      return senderDeltaEncoder.encodeReply(
+      const senderEncoded = senderDeltaEncoder.encodeReply(
         windowId,
         graph.rendererGeneration,
         graph.agentSenderBase,
         result,
         () => {}
+      )
+      return orchestrationDeltaEncoder.encodeReply(
+        windowId,
+        graph.rendererGeneration,
+        graph.agentOrchestrationBase,
+        senderEncoded
       )
     }
   )

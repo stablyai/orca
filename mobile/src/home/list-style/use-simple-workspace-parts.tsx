@@ -103,7 +103,7 @@ export function useInactiveFolds(
     return { folded, counts, shownCounts }
   }, [enabled, sections, cutoff, unfolded, held, closingKey])
   const renderFooter = useCallback(
-    (section: Section) => {
+    (section: Section, indent?: number) => {
       const count = counts.get(section.key)
       if (!count) {
         return null
@@ -112,7 +112,14 @@ export function useInactiveFolds(
       const label = open
         ? t('homeWorkspaces.simple.showFewer', 'Show fewer')
         : t('homeWorkspaces.simple.more', '{{count}} more', { count })
-      return <SimpleMoreRow label={label} open={open} onPress={() => toggle(section.key)} />
+      return (
+        <SimpleMoreRow
+          label={label}
+          open={open}
+          indent={indent}
+          onPress={() => toggle(section.key)}
+        />
+      )
     },
     [counts, unfolded, t, toggle]
   )

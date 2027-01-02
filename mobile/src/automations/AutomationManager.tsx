@@ -145,14 +145,14 @@ export function AutomationManager(props: {
   const createAttempt = useAutomationCreateAttempt(
     catalog,
     editorOpen && editor !== null && !editor.row,
-    (saved, initialDraft, openExisting) => {
+    (saved, initialDraft, openExisting, initialTextStarts) => {
       catalog.setError(null)
       if (!initialDraft && !openExisting) {
         closeOn(saved)
         return
       }
       openDetail(saved)
-      openEditor({ row: saved, initialDraft })
+      openEditor({ row: saved, initialDraft, initialTextStarts })
     },
     (id) => automationEditorDraftKey(props.hostId, props.executionHost, id)
   )

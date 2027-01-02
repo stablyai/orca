@@ -5,6 +5,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -35,6 +36,8 @@ describe('purgeHydratedWorktrees', () => {
       detectedWorktreesByRepo: { repoA: { authoritative: true, worktrees: [{ id: live }] } },
       tabsByWorktree: { [live]: [], [kept]: [], [deletedFolder]: [] },
       unifiedTabsByWorktree: { [liveFolder]: [] },
+      // Open pinned websites belong to no worktree, so no listing can prove them gone.
+      browserTabsByWorktree: { [PINNED_WEBSITES_OWNER_ID]: [] },
       activeTabTypeByWorktree: { [live]: 'terminal', [staleActiveOnly]: 'editor' },
       contestedPrimaryHostBySessionKey: {
         [worktreeWorkspaceKey(staleAlias)]: 'local',

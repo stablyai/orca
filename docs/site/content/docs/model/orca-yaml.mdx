@@ -33,6 +33,8 @@ The `.cache` directory must already exist and be gitignored in the primary check
 
 All keys are optional. Script, title, command, and path values must be strings; Orca trims them and drops empty or oversized values. Invalid fields are skipped while valid siblings still apply. Unknown keys do not configure additional behavior.
 
+On macOS and Linux, a `defaultTabs` command that is longer than 512 bytes or has several lines stays out of zsh and bash history if it starts with a space. Put the space inside quotes, as in `command: " first-command\nsecond-command"`; a plain `|` block drops it. Shorter commands are still saved.
+
 | Key                          | Accepted value                                                                                                                                                                                        | When omitted                                                                  |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `scripts.setup`              | Nonempty script string, including a YAML block scalar (`\|`). Runs in the new worktree when setup is enabled.                                                                                         | No project setup script.                                                      |
@@ -106,6 +108,8 @@ The setup runner receives:
 Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts. `wait-for-setup` waits for successful setup before agent startup; either the YAML or local wait setting enables it. This controls startup order, not whether setup runs.
 
 Archive hooks run before local removal; the CLI requires `--run-hooks` to enable them. Like setup, they run with `set -e` on macOS, Linux, and WSL (and stop on the first failing line on Windows), so an unhandled non-zero command blocks removal unless the caller explicitly accepts that failure; use `|| true` or `set +e` to ignore an expected failure.
+
+If an archive script times out, Orca tells it to stop. If removal can still go on after the failure, such as with `--allow-failed-archive-hook` or **Delete Anyway** in the app, Orca waits for the script’s own processes to stop and its output streams to close, and keeps the workspace if it cannot verify both. Otherwise, it refuses at once and keeps the workspace, and the script may still be running. **Delete Anyway**, or trying again with that flag, runs the script again, so make sure the earlier run has stopped first. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
 
 ### Terminal defaults and issue commands
 

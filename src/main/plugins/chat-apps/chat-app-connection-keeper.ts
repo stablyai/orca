@@ -7,6 +7,11 @@ import type {
 } from '#shared/connector-bot-plugin-contract'
 import { pluginAccountId, pluginAccountsOf } from '#shared/connectors/plugin-chat-accounts'
 import { errorMessage } from '#shared/errors/error-message'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { ChatIncoming, ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
 import { ClaimCodes } from '../../local-connectors/claim-codes'
@@ -124,7 +129,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       // One whose login is lost stays with its owner until somebody removes it.
       const kept = new Set(all.map(listedId))
       const lost = (bot ? botPluginAccounts(bot) : []).filter(({ id }) => !kept.has(id))
-      await this.deps.listAccounts(botId, [
+      const listed = [
         ...rows.flatMap((row) => {
           const { pluginKey, app, appName = app, owner } = row
           const id = listedId(row)
@@ -134,7 +139,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
             : []
         }),
         ...lost
-      ])
+      ]
+      const ids = new Set(listed.map(({ id }) => id))
+      const isLess = bot && botPluginAccounts(bot).some(({ id }) => !ids.has(id))
+      const save = () => this.deps.listAccounts(botId, listed)
+      // An account's loop still runs as whoever connected it, who need not be who removed one.
+      await (isLess ? outsideActiveRpcCall(save) : save())
     }
   }
 
@@ -276,13 +286,16 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     if (!row) {
       return []
     }
-    const wanted = text.trim().toLowerCase()
-    const met = (await this.deps.inbox.people(id)).filter((person) =>
-      [person.name, person.handle, person.id].some((part) => part?.toLowerCase().includes(wanted))
-    )
+    const searchWords = toSearchWords(text)
+    const met = (await this.deps.inbox.people(id)).filter((person) => {
+      const folded = foldSearchText(
+        [person.name, person.handle, person.id].filter(Boolean).join('\n')
+      )
+      return searchWords.every((word) => includesComposedSearchText(folded, word))
+    })
     const app = this.connection(row.account)
     const said =
-      wanted && app?.can.includes('find')
+      searchWords.length > 0 && app?.can.includes('find')
         ? await app.find({ text: text.trim(), want: 'people' }, AbortSignal.timeout(SEARCH_MS))
         : null
     const found = said?.kind === 'done' ? (said.people ?? []) : []

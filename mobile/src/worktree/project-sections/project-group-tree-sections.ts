@@ -46,12 +46,16 @@ export function bindGroupFolderRows(
   projectGroups: readonly ProjectGroup[],
   displayRootOf: (row: Worktree) => Worktree,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
-  isInHiddenProject: (row: Worktree) => boolean
+  isInHiddenProject: (row: Worktree) => boolean,
+  repoMap: ReadonlyMap<string, SectionRepo>
 ): GroupFolderRows {
   const listedGroupIds = new Set(projectGroups.map((group) => group.id))
   const groupIdOf = (row: Worktree) => {
-    const groupId =
-      row.workspaceKind === 'folder-workspace' ? projectGroupIdFromRepoId(row.repoId) : null
+    if (row.workspaceKind !== 'folder-workspace') {
+      return null
+    }
+    // Home scopes ids to their computer, so only the catalog can identify the folder's group there.
+    const groupId = projectGroupIdFromRepoId(row.repoId) ?? repoMap.get(row.repoId)?.projectGroupId
     return groupId && listedGroupIds.has(groupId) ? groupId : null
   }
   const folderRowsByGroupId = new Map<string, Worktree[]>()

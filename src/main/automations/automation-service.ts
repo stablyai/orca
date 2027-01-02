@@ -301,7 +301,8 @@ export class AutomationService {
       }
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
-      await settleRestartCatchUp(catchUp, pass)
+      const waiting = await settleRestartCatchUp(catchUp, pass)
+      this.restartCatchUp ??= waiting
       await runDueAutomations(pass)
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }

@@ -97,7 +97,8 @@ export function createWebRuntimeEnvironmentSubscriber(
           )
         },
         (handle) => handle.unsubscribe(),
-        controller.signal
+        controller.signal,
+        (error) => callbacks.onError?.(error)
       )
     } finally {
       if (subscriptionId && pendingSubscriptions.get(subscriptionId)?.controller === controller) {

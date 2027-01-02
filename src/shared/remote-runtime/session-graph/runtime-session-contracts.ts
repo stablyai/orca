@@ -4,6 +4,7 @@ import type {
   AgentSenderRevision
 } from '../../orchestration/mailbox/agent-sender-associations'
 import type { AgentSenderPublicationDelta } from '../../orchestration/mailbox/agent-sender-publication-delta'
+import type { AgentOrchestrationPublicationDelta } from '../../orchestration/agent-orchestration-publication-delta'
 import type { MobileProjectSectionCatalog } from '../../sidebar-list/catalog/mobile-project-sections-contract'
 import type { AgentStatusOrchestrationContext } from '../../agent-status/contracts/agent-status-types'
 import type { RemoteServerUpdateSupport } from '../host-catalog/remote-server-update'
@@ -219,6 +220,8 @@ export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
+  /** Sent instead of the full map when only a subset of contexts changed from the window's base. */
+  agentOrchestrationDelta?: AgentOrchestrationPublicationDelta
   /** Equal to the window's base when the projection is unchanged; an absent projection is then kept, not cleared. */
   agentOrchestrationRevision?: number
   nativeChatLaunchDraftResolutions?: RuntimeNativeChatLaunchDraftResolution[]

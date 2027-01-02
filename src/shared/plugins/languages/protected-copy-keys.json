@@ -1,5 +1,7 @@
 {
   "keys": [
+    "accounts.antigravity.removeDescription",
+    "accounts.antigravity.removeTitle",
     "accounts.directory.loadError",
     "accounts.managedData.add",
     "accounts.managedData.cancel",
@@ -875,6 +877,7 @@
     "bots.access.reachChatApp",
     "bots.access.reachDiscord",
     "bots.access.reachGitHubAs",
+    "bots.access.reachGitHubAsBots",
     "bots.access.reachLark",
     "bots.access.reachOwnName",
     "bots.access.reachSlack",
@@ -1069,6 +1072,7 @@
     "bots.github.worksAs.account",
     "bots.github.worksAs.app",
     "bots.github.worksAs.appConnect",
+    "bots.github.worksAs.appHere",
     "bots.github.worksAs.appNoGh",
     "bots.github.worksAs.appTeam",
     "bots.github.worksAs.connected",

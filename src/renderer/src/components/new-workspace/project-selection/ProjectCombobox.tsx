@@ -2,8 +2,7 @@ import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Button } from '@/components/ui/button'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -16,6 +15,7 @@ import {
   ProjectComboboxAddProjectOption,
   type ProjectComboboxAddProjectMenu
 } from './ProjectComboboxAddProjectOption'
+import { ProjectComboboxMenuTrigger } from './ProjectComboboxMenuTrigger'
 import { ChatOption, ProjectOptionMark } from './ProjectComboboxRow'
 import { translateProjectOptionDetail } from './project-combobox-localized-copy'
 import { ProjectComboboxSections } from './ProjectComboboxSections'
@@ -329,23 +329,15 @@ export default function ProjectCombobox({
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       {menuTrigger ? (
-        <PopoverTrigger asChild>
-          <Button
-            ref={menuTriggerRef}
-            data-project-combobox-root="true"
-            type="button"
-            variant="choice-chip"
-            size="xs"
-            aria-label={`${menuTrigger.label} · ${t('startPage.projectOrFolder', 'Project or folder')}`}
-            aria-describedby={describedBy}
-            aria-invalid={invalid || undefined}
-            className="h-7"
-          >
-            {menuTrigger.label}
-            {menuTrigger.searchHint}
-            <ChevronDown className="size-3.5" />
-          </Button>
-        </PopoverTrigger>
+        <ProjectComboboxMenuTrigger
+          ref={menuTriggerRef}
+          label={menuTrigger.label}
+          searchLabel={searchLabel}
+          searchHint={menuTrigger.searchHint}
+          open={open}
+          invalid={invalid}
+          describedBy={describedBy}
+        />
       ) : (
         <Tooltip open={tooltipOpen && committed && !open} onOpenChange={setTooltipOpen}>
           <PopoverAnchor asChild>

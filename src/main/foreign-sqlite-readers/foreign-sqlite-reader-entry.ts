@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { errorMessage } from '#shared/errors/error-message'
 import { closeCachedAntigravitySummaryDb } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-summaries-db-cache'
+import { clearOpenCodeSqliteDiscoveryCache } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-discovery-cache'
 import { handleOpenCodeSqliteRequest } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from '../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import {
@@ -8,6 +9,7 @@ import {
   type OrcaJournalSqliteRequest,
   type OrcaJournalSqliteResponse
 } from '../ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol'
+import { clearOrcaJournalDiscoveryCache } from '../ai-vault/scanners/orca-journal/session-scanner-orca-journal-discovery-cache'
 import { handleOrcaJournalSqliteRequest } from '../ai-vault/scanners/orca-journal/session-scanner-orca-journal-sqlite-dispatch'
 import { handleForeignSqliteReaderRequest } from './foreign-sqlite-reader-dispatch'
 import type {
@@ -67,6 +69,8 @@ function closeWorker(): void {
   closing = true
   closed = true
   closeCachedAntigravitySummaryDb()
+  clearOpenCodeSqliteDiscoveryCache()
+  clearOrcaJournalDiscoveryCache()
   port.close()
 }
 
@@ -151,4 +155,6 @@ port.on('message', (message: ReaderRequest | ReaderCloseMessage) => {
 port.on('close', () => {
   closing = true
   closeCachedAntigravitySummaryDb()
+  clearOpenCodeSqliteDiscoveryCache()
+  clearOrcaJournalDiscoveryCache()
 })

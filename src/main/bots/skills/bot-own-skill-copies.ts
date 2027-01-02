@@ -18,7 +18,7 @@ import {
   type InspectManagedCopyResult,
   type PrepareManagedCopyArgs
 } from './bot-skill-copy-prepare'
-import { removeStagedDirContained } from './bot-skill-copy-staging-guard'
+import { dirIdentityOf, removeStagedDirContained } from './bot-skill-copy-staging-guard'
 import { readSkillTreeDigestFast } from './bot-skill-copy-stat-cache'
 import {
   normalizeSkillEntryKey,
@@ -74,9 +74,7 @@ export async function syncManagedAgentSkillsFolder(args: {
   const { onIncomplete } = args
   let manifestDirty = args.manifestDirty
   const parentIdentity = await lstat(targetDir, { bigint: true })
-    .then((stat) =>
-      stat.isDirectory() && !stat.isSymbolicLink() ? { dev: stat.dev, ino: stat.ino } : null
-    )
+    .then(dirIdentityOf)
     .catch(() => null)
   const recordedByKey = recorded ? indexByKey(recorded, platform) : null
   const stagedCopies: StagedManagedSkillCopy[] = []
@@ -182,25 +180,9 @@ export async function syncManagedAgentSkillsFolder(args: {
           onIncomplete?.()
         } else if (outcome.status === 'limit-exceeded') {
           console.warn('[bots] skill copy skipped: exceeds limits', folder, skill.entry)
-        } else if (outcome.status === 'unchanged') {
-          const nextEntry = outcome.updatedEntry ?? existingRecord?.record
-          if (nextEntry && (outcome.updatedEntry || existingRecord?.name !== skill.entry)) {
-            if (existingRecord && existingRecord.name !== skill.entry) {
-              recorded.delete(existingRecord.name)
-            }
-            recorded.set(skill.entry, nextEntry)
-            manifestDirty = true
-          }
-        } else if (outcome.status === 'user-owned' || outcome.status === 'missing') {
-          if (existingRecord) {
-            const dropped = dropManagedCopyTracking(
-              recorded,
-              existingRecord.name,
-              existingRecord.record,
-              skill.entry
-            )
-            manifestDirty ||= dropped
-          }
+        } else if (outcome.status !== 'skipped') {
+          manifestDirty =
+            updateCopyTracking(recorded, skill.entry, existingRecord, outcome) || manifestDirty
           if (outcome.status === 'missing') {
             missingLinks.push({ source, target, entry: skill.entry })
           }
@@ -228,6 +210,32 @@ export async function syncManagedAgentSkillsFolder(args: {
       }
     }
   }
+}
+
+/** Brings the manifest in line with a copy that needs no new one; true when the manifest changed. */
+function updateCopyTracking(
+  recorded: ManagedSkillCopyMap,
+  entry: string,
+  existingRecord: { name: string; record: ManagedSkillCopyEntry } | undefined,
+  outcome: Extract<
+    Awaited<ReturnType<typeof stageManagedSkillCopy>>,
+    { status: 'unchanged' | 'user-owned' | 'missing' }
+  >
+): boolean {
+  if (outcome.status !== 'unchanged') {
+    return existingRecord
+      ? dropManagedCopyTracking(recorded, existingRecord.name, existingRecord.record, entry)
+      : false
+  }
+  const nextEntry = outcome.updatedEntry ?? existingRecord?.record
+  if (!nextEntry || (!outcome.updatedEntry && existingRecord?.name === entry)) {
+    return false
+  }
+  if (existingRecord && existingRecord.name !== entry) {
+    recorded.delete(existingRecord.name)
+  }
+  recorded.set(entry, nextEntry)
+  return true
 }
 
 /** Maps skills discovered inside pristine managed copies under `.agents/skills` back to their

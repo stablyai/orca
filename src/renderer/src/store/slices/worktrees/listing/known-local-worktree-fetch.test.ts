@@ -112,6 +112,24 @@ it.each([
   expect(view.updateMeta).toHaveBeenCalledTimes(relinked ? 0 : 1)
 })
 
+// The lookup was offline when the review was linked, so only the link and its branch were saved.
+it('never pushes a branch checked out while Orca was closed to the review linked before', async () => {
+  const now = { branch: 'refs/heads/new', head: 'bbb' }
+  const id = `${repoId}::/repo1/no-target`
+  const saved = detected('no-target', { ...now, linkedPR: 42, reviewLinkBranch: 'old' })
+  const view = windowWith(
+    async () => [listing([saved])],
+    async () => listing([saved], { authoritative: true })
+  )
+  const resolvePrBase = async () => ({ pushTarget: { remoteName: 'origin', branchName: 'old' } })
+  Object.assign(window.api.worktrees, { resolvePrBase })
+  await view.show()
+  await view.store.getState().ensureHostedReviewPushTarget(id)
+  expect(view.rows()?.[0]?.pushTarget).toBeUndefined()
+  view.store.getState().updateWorktreeGitIdentity(id, now, 'local')
+  await vi.waitFor(() => expect(view.rows()?.[0]?.linkedPR).toBeNull())
+})
+
 it('keeps a review linked beside the push target of the branch checked out before a restart', async () => {
   const now = { branch: 'refs/heads/new', head: 'bbb' }
   const pushTarget = { remoteName: 'origin', branchName: 'old', localBranchName: 'old' }

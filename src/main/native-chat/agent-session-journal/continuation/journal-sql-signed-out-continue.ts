@@ -44,7 +44,7 @@ const isFailedTurn = (
 
 type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number; noSubscription?: boolean }
 
-function turnSignedOut(
+export function turnSignedOut(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor: number
@@ -166,6 +166,10 @@ function resolveSwitchedContinueRoot(
     return null
   }
   const fence = state.itemFence(ptr.turnItemId)
+  const failedLaunch =
+    head.cause !== 'signed-out' && head.turnItemId !== undefined
+      ? state.itemLaunchAccount(head.turnItemId)
+      : undefined
   const base = {
     ...(head.cause === 'model-unavailable' && {
       launchAccount: state.itemLaunchAccount(ptr.turnItemId)
@@ -181,6 +185,7 @@ function resolveSwitchedContinueRoot(
         ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
       }),
       ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
+      ...(failedLaunch && { launchAccount: failedLaunch }),
       ...noSubscriptionStop(state, head, ptr.turnItemId),
       ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
     }

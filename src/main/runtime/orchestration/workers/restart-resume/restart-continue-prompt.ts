@@ -11,7 +11,8 @@ export async function sendRestartContinuePrompt(
   handle: string,
   prompt: string,
   requestId: string,
-  expectedBinding?: { ptyId: string; processIncarnation: string }
+  expectedBinding?: { ptyId: string; processIncarnation: string },
+  onSubmitted?: () => void
 ): ReturnType<TerminalWorkerRestartResumeDeps['sendPrompt']> {
   const sent = await input.sendTerminalAgentPrompt(handle, prompt, {
     inputKind: 'orchestration',
@@ -19,7 +20,12 @@ export async function sendRestartContinuePrompt(
     observationTimeoutMs: RESTART_CONTINUE_OBSERVE_MS,
     requestId,
     expectedBinding,
-    withholdSubmitOnDialog: true
+    withholdSubmitOnDialog: true,
+    onInputAccepted: ({ prompt: accepted }) => {
+      if (accepted?.submit && !('withheldFor' in accepted.submit)) {
+        onSubmitted?.()
+      }
+    }
   })
   const submit = sent.prompt?.submit
   if (submit && 'withheldFor' in submit) {

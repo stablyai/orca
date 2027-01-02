@@ -16,10 +16,7 @@ import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { decodeRuntimeEnvironmentSubscriptionEvents } from '../subscriptions/runtime-environment-subscription-events'
 import { runtimeCallQueuePool } from './runtime-environment-call-queue'
-import {
-  isInnerRepoStatusRead,
-  isQueuedSubscriptionRead
-} from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { isQueuedSubscriptionRead } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import { enqueueRuntimeSubscription } from '#shared/remote-runtime/rpc/runtime-rpc-subscription-queue'
 import { CLAIM_LEGACY_JOURNAL_RETIREMENT } from '#shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { isTelemetryEnabled } from '../../../telemetry/client'
@@ -245,31 +242,11 @@ export async function subscribeRuntimeEnvironment(
     rawParams,
     (complete) => {
       completeTimed = complete
-      if (isInnerRepoStatusRead(method, rawParams)) {
-        // Its window's own limit also counts the wait, so a stuck read has to leave its place here.
-        const deadline = setTimeout(
-          () =>
-            callbacksWithMarkUsed.onError({
-              code: 'runtime_timeout',
-              message: `Runtime request timed out before ${method} completed`
-            }),
-          effectiveTimeoutMs
-        )
-        const clearDeadline = (): void => clearTimeout(deadline)
-        completeTimed = () => {
-          clearDeadline()
-          complete()
-        }
-        signal?.addEventListener('abort', clearDeadline, { once: true })
-        return connect().catch((error: unknown) => {
-          clearDeadline()
-          throw error
-        })
-      }
       return connect()
     },
     (handle) => handle.close(),
-    signal
+    signal,
+    callbacksWithMarkUsed.onError
   )
   return { ...subscription, close: () => completeTimed() }
 }

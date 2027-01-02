@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runWithGitFetchHeadLock } from '#shared/git/fetch/git-fetch-head-lock'
-import { REF_MAINTENANCE_QUIET_PERIOD_MS } from '#shared/git/maintenance/repo-ref-maintenance-policy'
 import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import * as workerProcesses from '../../worker-thread-child-process/worker-thread-child-process'
 import type { WorkerThreadChildRequest } from '../../worker-thread-child-process/worker-thread-child-process-protocol'
@@ -14,6 +13,7 @@ import {
   setRepoMaintenanceActivityProbe,
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
+import { REF_MAINTENANCE_QUIET_PERIOD_MS } from '../refs/maintenance/repo-ref-maintenance-policy'
 import { gitExecFileAsync } from './git-exec-file'
 import { isGitWorktreeMutationInFlight } from './git-worktree-mutation-state'
 import { trackGitOperationWriters } from './git-writer-lifetime'
