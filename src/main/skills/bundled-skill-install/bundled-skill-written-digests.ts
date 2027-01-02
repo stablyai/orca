@@ -15,7 +15,7 @@ function writtenDigestPath(homeDirectory: string, name: string, digest: string):
 }
 
 /** Whether some Orca build on this host installed `SKILL.md` text with this digest. */
-export async function wasBundledSkillDigestWritten(
+async function wasBundledSkillDigestWritten(
   filesystem: BundledSkillFilesystem,
   homeDirectory: string,
   name: string,

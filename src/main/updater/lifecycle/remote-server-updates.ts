@@ -13,8 +13,9 @@ import type { UpdateChecks } from '../checks/update-checks'
 import type { InstallHandoff } from '../install/install-handoff'
 import type { InstallRequests } from '../install/install-requests'
 import type { MacStagingWatch } from '../install/mac-staging-watch'
-import { hasAppImagePathEnvironment } from '../linux-package/appimage-runtime-identity'
+import { hasAppImagePathEnvironment } from '../../cli/appimage/appimage-runtime-identity'
 import type { UpdateFeed } from '../releases/update-feed'
+import { chatMoveInstallHeld } from './chat-move-install-hold'
 import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateDownloads } from './update-downloads'
 import type { UpdateStatusPublisher } from './update-status-publisher'
@@ -39,18 +40,21 @@ export class RemoteServerUpdates {
 
   support(): RemoteServerUpdateSupport {
     const { settings, installs, isUpdaterReady } = this.updater
+    const distribution = { kind: 'app' as const, arch: process.arch }
     if (!app.isPackaged) {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'unpackaged-build'
+        reason: 'unpackaged-build',
+        distribution
       }
     }
     if (!isUpdaterReady()) {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'updater-unavailable'
+        reason: 'updater-unavailable',
+        distribution
       }
     }
     const linuxPackageType = installs.selfInstallablePackageType()
@@ -65,10 +69,16 @@ export class RemoteServerUpdates {
       return {
         installMode: settings.installMode,
         automatic: false,
-        reason: 'manual-service-update-required'
+        reason: 'manual-service-update-required',
+        distribution
       }
     }
-    return { installMode: settings.installMode, automatic: true, reason: 'available' }
+    return {
+      installMode: settings.installMode,
+      automatic: true,
+      reason: 'available',
+      distribution
+    }
   }
 
   snapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
@@ -116,6 +126,9 @@ export class RemoteServerUpdates {
     this.assertIdle()
     if (status.current.state !== 'downloaded') {
       throw new Error('remote_update_not_downloaded')
+    }
+    if (chatMoveInstallHeld()) {
+      throw new Error('remote_update_busy')
     }
     const targetVersion = status.current.version
     const pendingVersion = status.pendingInstallVersion()

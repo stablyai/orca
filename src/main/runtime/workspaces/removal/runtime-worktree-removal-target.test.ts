@@ -1,9 +1,21 @@
-import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import * as hookRunner from '../../../workspace-hooks/hooks'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '#shared/repository/repo-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
@@ -195,6 +207,171 @@ it.each([
   }
 )
 
+it('keeps the workspace of another project that lies inside, on delete, delete all and archive', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    const other = { ...repo, id: 'other', path: join(scratch, 'other'), displayName: 'other' }
+    await git(['clone', '-q', repoPath, other.path])
+    await git(['-C', other.path, 'worktree', 'add', '-qb', 'inner', join(path, 'inner')])
+    const [, inner] = await listWorktreesStrict(other.path)
+    const work = join(inner.path, 'work.txt')
+    await writeFile(work, 'unsaved')
+    const meta = mergeWorktreeMetaForWrite(undefined, {})
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [repo, other],
+      getAllWorktreeMeta: () => ({ [`${other.id}::${inner.path}`]: meta })
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: [...WORKTREE_METHODS, ...WORKTREE_ARCHIVE_METHODS]
+    })
+    const worktree = `id:${repo.id}::${canonicalPath}`
+    for (const [method, params] of [
+      ['worktree.rm', { worktree, force: true, waitForBackgroundRemoval: true }],
+      ['worktree.previewNestedRemoval', { worktree }],
+      ['worktree.archive', { worktree }]
+    ] as const) {
+      expect(await rpc.dispatch({ id: method, authToken: 'test', method, params })).toMatchObject({
+        ok: false,
+        error: {
+          message: `Refusing to delete worktree because it contains another registered worktree: ${inner.path}`
+        }
+      })
+      expect(await readFile(work, 'utf8')).toBe('unsaved')
+    }
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('deletes no nested worktree while one of them is also a folder project', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    await git(['worktree', 'add', '-qb', 'nested-feature', join(path, 'nested')])
+    const approved = (await listWorktreesStrict(repoPath)).slice(1)
+    const nested = approved.find((item) => item.path !== canonicalPath)!.path
+    const folder: Repo = {
+      ...repo,
+      id: 'saved',
+      path: nested,
+      displayName: 'saved',
+      kind: 'folder'
+    }
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo, folder] })
+    )
+    await expect(
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
+        `id:${repo.id}::${canonicalPath}`,
+        approved.map(({ path, head, branch }) => ({ path, head, branch })),
+        { force: true, hostId: 'local' }
+      )
+    ).rejects.toThrow(
+      `Refusing to delete worktree because it contains another registered worktree: ${nested}`
+    )
+    expect(await readdir(nested)).toEqual(['.git'])
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+function phoneRemoval(repo: Repo, canonicalPath: string, current?: string) {
+  const withScript: Repo = {
+    ...repo,
+    hookSettings: {
+      mode: 'auto',
+      scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
+    }
+  }
+  const worktreeId = `${repo.id}::${canonicalPath}`
+  const meta = { ...mergeWorktreeMetaForWrite(undefined, {}), instanceId: current }
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectHostSetups: () => [],
+    parts: { projects: { getProjectOwner: () => undefined } },
+    getRepos: () => [withScript],
+    getRepo: (id) => (id === repo.id ? withScript : undefined),
+    getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
+    getAllWorktreeMeta: () => ({ [worktreeId]: meta })
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+  return (options: Record<string, unknown>) =>
+    rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${worktreeId}`,
+        force: true,
+        runHooks: true,
+        waitForBackgroundRemoval: true,
+        ...options
+      }
+    })
+}
+
+it("keeps a file that a phone's delete sheet did not show, before and after the archive script fails", async () => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const remove = phoneRemoval(repo, canonicalPath)
+    const phoneDelete = (waiver: { allowFailedArchiveHook?: true } = {}) =>
+      remove({ keepUncommittedChanges: true, ...waiver })
+    const unseen = join(path, 'unseen.txt')
+    const refusedOver = (rows: string) => ({
+      ok: false,
+      error: { message: expect.stringMatching(new RegExp(`changes\\.\\n.*\\n${rows}$`)) }
+    })
+    await writeFile(unseen, 'work')
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
+    expect((await readdir(path)).sort()).toEqual(['.git', 'unseen.txt'])
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject({
+      ok: false,
+      error: { code: 'worktree_archive_hook_failed' }
+    })
+    await writeFile(unseen, 'work')
+    const deleteAnyway = () => phoneDelete({ allowFailedArchiveHook: true })
+    expect(await deleteAnyway()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s*$/)
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? archive\\.log'))
+    // This runtime has no terminal controller, so a delete past the check stops there, after the script.
+    await deleteAnyway()
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s+ran\s*$/)
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+// Data loss: a path can hold another workspace by the time a phone's delete arrives.
+it.each([
+  ['leaves another workspace alone', 'seen', 'replacement', false],
+  ['leaves a workspace without an id alone', 'seen', undefined, false],
+  ['goes on with the same workspace', 'seen', 'seen', true],
+  ['goes on when the caller names none', undefined, 'replacement', true]
+] as const)('worktree.rm %s', async (_case, requested, current, accepted) => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const remove = phoneRemoval(repo, canonicalPath, current)
+    const reply = await remove(requested ? { worktreeInstanceId: requested } : {})
+    // The script fails on purpose, so an accepted delete stops right after running it.
+    expect(reply).toMatchObject({
+      ok: false,
+      error: accepted
+        ? { code: 'worktree_archive_hook_failed' }
+        : { message: expect.stringContaining('A different checkout is now at') }
+    })
+    expect((await readdir(path)).sort()).toEqual(accepted ? ['.git', 'archive.log'] : ['.git'])
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
   const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
   try {
@@ -251,6 +428,42 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
       await holdAcceptance
       await originalChild.close()
     }
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('refuses a worktree.rm whose approved archive script is no longer in orca.yaml', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo changed\n')
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    const reply = await rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${canonicalPath}`,
+        force: true,
+        runHooks: true,
+        // sha256 of "echo approved"
+        approvedArchiveHash: '3cd400b72ce0ef0b7e5756c88d48b6add3e9c2bdc48ee9bed4cd07ba5417101a',
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('orca.yaml changed after you approved it') }
+    })
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
   } finally {
     await removeTree(scratch)
   }
@@ -351,6 +564,91 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
   } finally {
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (mode) => {
+  if (process.platform === 'win32' || (mode === 'pipe' && process.platform !== 'linux')) {
+    return
+  }
+  const run = hookRunner.runHook
+  vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
+    (name, cwd, repo, root, runtime, options) =>
+      run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 500 })
+  )
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  const records = join(scratch, 'records')
+  await mkdir(records)
+  await loadWorktreeRemovalRecords(records)
+  try {
+    const scripts: Record<string, string> = {
+      pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
+      timeout:
+        'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
+    }
+    await writeFile(
+      join(repoPath, 'orca.yaml'),
+      `scripts:\n  archive: ${JSON.stringify(scripts[mode])}\n`
+    )
+    const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      removeWorktreeMeta: () => {},
+      setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No terminal is running in this synthetic checkout.
+    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const remove = (flags: Record<string, unknown>) =>
+      rpc.dispatch({
+        id: 'rm',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `path:${canonicalPath}`,
+          force: true,
+          allowUnverifiedPtyStop: true,
+          waitForBackgroundRemoval: true,
+          ...flags
+        }
+      })
+    if (mode === 'pipe') {
+      try {
+        expect(await remove({ runHooks: true, allowFailedArchiveHook: true })).toMatchObject({
+          ok: false,
+          error: { message: expect.stringContaining('could not confirm') }
+        })
+        expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+      } finally {
+        process.kill(Number(await readFile(join(scratch, 'pid'), 'utf8')), 'SIGKILL')
+      }
+      return
+    }
+    const reply = await remove({ runHooks: true, allowFailedArchiveHook: true })
+    expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
+      ok: true,
+      result: { removed: true }
+    })
+    expect((await listWorktreesStrict(repoPath)).map((w) => w.path)).not.toContain(canonicalPath)
+    expect(reply).toMatchObject({
+      result: { archiveHookOverride: { output: expect.stringContaining('timed out') } }
+    })
+    const pid = Number(await readFile(join(scratch, 'pid'), 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+    await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }

@@ -1,6 +1,6 @@
-export type TerminalKeyboardDismissHandle = { blur: () => void } | null | undefined
+type TerminalKeyboardDismissHandle = { blur: () => void } | null | undefined
 
-export type DismissTerminalKeyboardOptions = {
+type DismissTerminalKeyboardOptions = {
   clearPendingLiveInputFocus: () => void
   dismissKeyboard: () => void
   liveInput: TerminalKeyboardDismissHandle

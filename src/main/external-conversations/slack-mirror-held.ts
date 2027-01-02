@@ -6,7 +6,7 @@ import {
   CONNECTOR_TURN_ORIGINS,
   ConnectorFailure
 } from '#shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import {
   CONNECTOR_SOURCES,
   type ExternalConversationLink,
@@ -31,6 +31,8 @@ const HeldTurnEnd = lazyZodSchema(() =>
     failure: ConnectorFailure.optional(),
     links: z.array(ConnectorWorkLink).optional(),
     mirror: z.literal(true).optional(),
+    paused: z.literal(true).optional(),
+    resumes: z.literal(true).optional(),
     // Whom the turn acts for, decided when it ended: kept across the hold, never decided again.
     turnFor: z.enum(['owner', 'someone_else', 'none']).optional(),
     answerDeliveryId: z.string().min(1).optional()

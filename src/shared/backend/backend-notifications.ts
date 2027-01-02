@@ -37,7 +37,7 @@ export const DesktopNoticeSchema = lazyZodSchema(() =>
   z.object({
     op: z.literal('desktopNotice'),
     notice: z.object({
-      id: z.string(),
+      id: z.string().optional(),
       title: z.string(),
       body: z.string(),
       sound: z

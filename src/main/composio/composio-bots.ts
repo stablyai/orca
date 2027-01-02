@@ -8,12 +8,17 @@ import {
   type ComposioConnection,
   type ComposioConnections,
   type ComposioStatus
-} from '../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import type { BotToolsHome } from '../bots/tools/bot-tools-host'
 import { removeBotTool } from '../bots/tools/bot-tools-removal'
 import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
-import { ComposioCleanup, composioCleanupFile, composioProjectOf } from './composio-cleanup'
+import {
+  ComposioCleanup,
+  composioCleanupFile,
+  composioProjectOf,
+  removeComposioUser
+} from './composio-cleanup'
 import { ComposioConnectWaits, type ComposioConnectCard } from './composio-connect-waits'
 import { ComposioKeyAccess, type ComposioKeyStore } from './composio-key-access'
 import { composioServerOf, ensureComposioTool, sessionIdOf } from './composio-bot-tool'
@@ -204,6 +209,11 @@ export class ComposioBots extends ComposioKeyAccess {
     }
   }
 
+  /** Whether the Connect that gave this link still waits, not a newer one of its app. */
+  isConnecting(botId: string, app: string, url: string): boolean {
+    return this.waits.of(botId).some((wait) => wait.app === app && wait.url === url)
+  }
+
   cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
     this.waits.cancel(botId, app, by)
   }
@@ -257,6 +267,15 @@ export class ComposioBots extends ComposioKeyAccess {
       await removeBotTool(cli, server.name)
     }
     this.deps.onChange()
+  }
+
+  /** Of a bot that gets a new owner: ends its connections and triggers there. It fails while the key is refused
+   *  or can't be read, as another one of the same project would reach them again. */
+  async signOutBot(botId: string): Promise<void> {
+    this.waits.cancelAll(botId)
+    if ((await this.keyState()) !== 'none') {
+      await this.withKey((api) => removeComposioUser(api, composioUserOfBot(botId)))
+    }
   }
 
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash

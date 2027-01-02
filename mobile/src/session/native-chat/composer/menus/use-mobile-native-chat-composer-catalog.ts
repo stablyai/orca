@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { prepareQueuedMessageEditText } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-command'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
+import { prepareQueuedMessageEditText } from '#shared/native-chat/input/queued-messages/queued-message-edit-command'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   mobileComposerCatalog,

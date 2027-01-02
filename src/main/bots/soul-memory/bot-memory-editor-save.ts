@@ -11,6 +11,7 @@ import {
 import type { Bot } from '#shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
+import type { BotSoulRecord } from './bot-soul-record'
 
 /** Per MEMORY.md path, the editor save that landed last and the text it wrote, until it is recorded. */
 const landed = new Map<string, { order: number; text: string }>()
@@ -21,13 +22,13 @@ export const heldBotMemorySaves = (): number => landed.size
 
 /** The bot whose home holds `path`: by name, then under the resolved bots root, and only then
  *  through a bot home that is itself a symlink, resolving just those. */
-async function botForMemoryFile<T extends Pick<Bot, 'folder'>>(
+async function botForHomeFile<T extends Pick<Bot, 'folder'>>(
   path: string,
   bots: readonly T[],
   botsRoot: string
 ): Promise<T | undefined> {
   const under = (root: string) =>
-    bots.find((entry) => join(botHomeFolder(entry, root), 'MEMORY.md') === path)
+    bots.find((entry) => join(botHomeFolder(entry, root), basename(path)) === path)
   const found = under(botsRoot) ?? under(await realpath(botsRoot).catch(() => botsRoot))
   if (found) {
     return found
@@ -40,34 +41,50 @@ async function botForMemoryFile<T extends Pick<Bot, 'folder'>>(
       .filter((entry) => !linked || linked.has(entry.folder))
       .map(async (entry) => {
         const home = await realpath(botHomeFolder(entry, botsRoot)).catch(() => null)
-        return home !== null && join(home, 'MEMORY.md') === path ? entry : undefined
+        return home !== null && join(home, basename(path)) === path ? entry : undefined
       })
   )
   return homes.find((entry) => entry !== undefined)
 }
 
 /** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
- *  for a bot's MEMORY.md, what the save changed from the file it replaces, as the owner's change.
+ *  for a bot's SOUL.md or MEMORY.md, what the save changed from the file it replaces, as its editor's change.
  *  Null for any other file, or when that file can't be read. */
-export async function botMemoryEditorSave(
+export async function botHomeEditorSave(
   path: string,
   host: {
     bots: () => readonly Pick<Bot, 'id' | 'folder'>[]
     botsRoot: () => string
-    fs: Pick<BotHomeFilesystem, 'readText'>
+    fs: Pick<BotHomeFilesystem, 'readText' | 'fileMissing'>
     record: Pick<BotMemoryRecord, 'change' | 'started'>
+    soul: Pick<BotSoulRecord, 'hears' | 'wrote'>
+    /** Never the owner's memory change, which only the owner makes. */
+    byTeammate?: boolean
   }
 ): Promise<((saved: string) => void) | null> {
-  if (basename(path) !== 'MEMORY.md') {
+  const isSoul = basename(path) === 'SOUL.md'
+  if (!isSoul && (basename(path) !== 'MEMORY.md' || host.byTeammate)) {
     return null
   }
-  const { fs, record } = host
+  const { fs, record, soul } = host
+  const bots = isSoul ? host.bots().filter(({ id }) => soul.hears(id)) : host.bots()
+  if (bots.length === 0) {
+    return null
+  }
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
-  const bot = await botForMemoryFile(path, host.bots(), botsRoot)
-  const replaced = bot ? await fs.readText(path).catch(() => null) : null
+  const found = await botForHomeFile(path, bots, botsRoot)
+  // Sharing may have ended meanwhile, and a private bot's soul is not read.
+  const bot = isSoul && found && !soul.hears(found.id) ? undefined : found
+  const read = bot ? await fs.readText(path).catch(() => null) : null
+  // A soul that was deleted comes back as all new; a file that can't be read says nothing.
+  const replaced = isSoul && bot && read === null && (await fs.fileMissing(path)) ? '' : read
   if (!bot || replaced === null) {
     return null
+  }
+  if (isSoul) {
+    const folder = botHomeFolder(bot, botsRoot)
+    return (after) => soul.wrote(bot.id, folder, { kind: 'editor' }, { before: replaced, after })
   }
   return (saved) => {
     const order = (saves += 1)

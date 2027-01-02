@@ -5,8 +5,8 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
+import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { ManagedDataAccountProvider } from '#shared/agent-accounts/managed-account-types'
 import {
   withInteractiveLoginCleanup,
   type InteractiveLoginSession
@@ -155,10 +155,19 @@ export function redactLoginAnswers(args: string[]): string[] {
 }
 
 export function rejectOpenCodeLoginFlagsForAgent(ctx: HandlerContext, agent: string): void {
-  if (agent !== 'opencode' && (ctx.flags.has('method') || ctx.flags.has('answer'))) {
+  if (
+    agent !== 'opencode' &&
+    ['integration', 'method', 'answer'].some((flag) => ctx.flags.has(flag))
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
-      '--method and --answer are only supported with --agent opencode.'
+      '--integration, --method and --answer are only supported with --agent opencode.'
+    )
+  }
+  if ((agent === 'claude' || agent === 'codex') && ctx.flags.has('label')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--label is only supported with --agent opencode, devin or muse.'
     )
   }
 }

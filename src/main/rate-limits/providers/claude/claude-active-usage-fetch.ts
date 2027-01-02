@@ -2,7 +2,7 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
   type ClaudeOAuthCredentialReadResult,
@@ -18,8 +18,8 @@ import {
   claudeUsageUnavailable,
   makeClaudeUsageResult
 } from './claude-usage-result'
-import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
@@ -27,6 +27,8 @@ import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 import * as A from './claude-usage-admission'
 import * as H from './claude-usage-holds'
+
+const cachedLoginEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
@@ -87,7 +89,7 @@ async function readActiveClaudeRateLimits(
   }
   const credentials = await A.readClaudeCredentialsShared(
     JSON.stringify(credOpts ?? null),
-    (s) => readClaudeOAuthCredentials(credOpts, s),
+    (s) => readClaudeOAuthCredentials({ ...credOpts, launchEnv: cachedLoginEnv }, s),
     options?.signal
   )
   if (!credentials || options?.signal?.aborted) {
@@ -106,7 +108,7 @@ async function readActiveClaudeRateLimits(
     metadata.authProvenance === 'system'
   ) {
     if (options?.authPreparation?.runtime !== 'wsl') {
-      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+      const loginEnv = await cachedLoginEnv()
       if (
         loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
         process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
@@ -153,7 +155,7 @@ async function readActiveClaudeRateLimits(
     if (copiedMismatch) {
       return makeClaudeUsageResult(
         'error',
-        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
         {
           ...metadata,
           failureKind: 'missing-credentials',

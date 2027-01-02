@@ -6,7 +6,7 @@ import {
 } from './terminal-fit/pane-fit-resize-observer'
 import { clearPendingSplitScrollRestore } from './terminal-scroll/pane-split-scroll'
 import { cancelDeferredScrollRestore } from './terminal-scroll/pane-scroll'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 import { attachTerminalMouseWheelMultiplier } from './terminal-input/pane-terminal-mouse-wheel'
 import { attachTerminalScrollIntentTracking } from './terminal-scroll/terminal-scroll-intent-dom-tracking'
 import {
@@ -35,8 +35,6 @@ import { attachInlineImages, detachInlineImages } from './terminal-rendering/pan
 import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
 import { releaseReplayGuardsForDisposedTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
-
-import './pane-dom-creation'
 
 /** Open after DOM insertion; named options prevent silently swapped adjacent booleans. */
 export function openTerminal(

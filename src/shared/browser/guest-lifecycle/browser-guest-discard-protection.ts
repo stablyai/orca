@@ -35,6 +35,7 @@ export type BrowserPageAttachFailureReason =
   | 'keychain_unavailable'
   | 'cookies_unread'
   | 'cookies_incomplete'
+  | 'partition_unavailable'
 
 /** Electron prefixes errors rejected by preparePageAttach with the IPC method name. */
 export function browserPageAttachFailureReason(
@@ -48,6 +49,12 @@ export function browserPageAttachFailureReason(
   }
   if (message.endsWith('browser_session_cookie_restore_incomplete')) {
     return 'cookies_incomplete'
+  }
+  if (
+    message.endsWith('browser_page_partition_unavailable') ||
+    message.endsWith('browser_profile_deleted')
+  ) {
+    return 'partition_unavailable'
   }
   return message.includes('browser_session_cookie_restore_unread') ? 'cookies_unread' : undefined
 }
@@ -85,7 +92,11 @@ export type BrowserGuestDiscardApi = {
     policyToken?: BrowserGuestIdleDiscardToken
   }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
-  wakeClientPage: (args: { browserPageId: string; pageHostGeneration?: number }) => Promise<boolean>
+  wakeClientPage: (args: {
+    browserPageId: string
+    pageHostGeneration?: number
+    freedOnly?: boolean
+  }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number

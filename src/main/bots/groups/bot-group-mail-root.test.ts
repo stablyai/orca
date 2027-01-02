@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import SyncDatabase from '../../sqlite/sync-database'
 import { narrowGroupMailBatch } from './bot-group-peer-requests'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -171,6 +171,49 @@ describe("a room's Stop and item mail", () => {
         })
       })
       expect(groups.store.workerOperation(stranger)).toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('delivers the notice about a member that left to its asker, until the asker is stopped', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { groups, stop } = room('items', db)
+      const group = {
+        id: 'room-1',
+        rootRequestId: 'post-1',
+        rootSequence: 1,
+        sourceSessionId: SESSION,
+        targetSessionId: 'bot-group-member-left'
+      }
+      const asked = db.botRequests.admitBotRequest({
+        rootKey: 'ask',
+        fromBotId: 'bot-0',
+        toBotId: 'bot-1',
+        purpose: 'question',
+        depth: 1,
+        record: JSON.stringify({ group }),
+        message: { from: SESSION, to: group.targetSessionId, subject: 'Ready?', type: 'question' }
+      })
+      if (asked.kind !== 'sent') {
+        throw new Error(`not admitted: ${asked.kind}`)
+      }
+      const notice = {
+        id: 'notice',
+        thread_id: asked.message.id,
+        from_handle: group.targetSessionId,
+        reply_to: asked.message.id
+      }
+      expect(narrowGroupMailBatch(groups, SESSION, [notice])).toEqual({
+        messages: [notice],
+        ended: []
+      })
+      stop()
+      expect(narrowGroupMailBatch(groups, SESSION, [notice])).toEqual({
+        messages: [],
+        ended: ['notice']
+      })
     } finally {
       db.close()
     }

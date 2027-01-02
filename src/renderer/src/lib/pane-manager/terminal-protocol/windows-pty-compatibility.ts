@@ -1,14 +1,14 @@
 import type { ITerminalOptions } from '@xterm/xterm'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   buildXtermConptyOptions,
   parseWindowsBuildNumber,
   windowsPtyForOwnerMachine
-} from '../../../../../shared/terminal/pty/native-process/xterm-conpty-options'
+} from '#shared/terminal/pty/native-process/xterm-conpty-options'
 
 export type WindowsPtyCompatibilityContext = {
   userAgent?: string
@@ -82,7 +82,7 @@ export function resolveWindowsShellOverride(
  * connection, non-WSL cwd/shell). Necessary but not sufficient: it cannot tell a
  * local pane from a serve pane, so callers gate it with `isLocalNativeWindowsConpty`.
  */
-export function isLocalNativeWindowsPty(context: WindowsPtyCompatibilityContext): boolean {
+function isLocalNativeWindowsPty(context: WindowsPtyCompatibilityContext): boolean {
   return (
     isWindowsUserAgent(context.userAgent) &&
     context.connectionId === null &&

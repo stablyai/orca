@@ -1,9 +1,10 @@
+import { allowsPublicFeed } from '../../announcements/announcement-access'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
   type OrcaCloudSignInProgress
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import {
   getActiveAgentCliPolicy,
   getActiveManagedAuthGate,
@@ -24,6 +25,7 @@ export function broadcastTeamPolicyChanges(): () => void {
     const gate = getActiveManagedAuthGate()
     return JSON.stringify([
       getActiveAgentCliPolicy(),
+      allowsPublicFeed(),
       team?.teamPolicy,
       team?.flags,
       team?.receivedAt,

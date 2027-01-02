@@ -1,4 +1,4 @@
-import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalProjection } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import {
   projectTerminalTailLines,

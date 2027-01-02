@@ -6,6 +6,7 @@ import { join, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '#shared/open-directory'
 import { SKILL_PACKAGE_OBSERVATION_LIMITS } from '../../skills/package-archive/skill-package-identity'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export type SkillCopyLimits = {
   readonly maximumDepth: number
@@ -33,10 +34,6 @@ export type DigestTreeResult =
   | TreeWalkFailure
 
 export type WalkCounters = { entryCount: number; fileCount: number; totalBytes: number }
-
-export function compareCodeUnits(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
-}
 
 export function normalizeSkillEntryKey(entry: string, platform: NodeJS.Platform): string {
   return platform === 'win32' ? entry.toLowerCase() : entry
@@ -67,6 +64,20 @@ export function relativeWithinSkillFolder(
       ? child.toLowerCase().startsWith(prefix.toLowerCase())
       : child.startsWith(prefix)
   return matches ? child.slice(prefix.length) : null
+}
+
+/** Whether `stat` is still the real folder (not a link) seen before. */
+export function isSameRealDir(
+  stat: BigIntStats | null,
+  seen: { dev: bigint; ino: bigint }
+): stat is BigIntStats {
+  return (
+    stat !== null &&
+    stat.isDirectory() &&
+    !stat.isSymbolicLink() &&
+    stat.dev === seen.dev &&
+    stat.ino === seen.ino
+  )
 }
 
 /** Checks `lstat`, distinguishing confirmed absence from unreadable permission/lock errors. */
@@ -148,7 +159,8 @@ export async function readSortedDirectoryNames(
   return { status: 'ok', names }
 }
 
-function exceedsFileLimits(
+/** Whether the file just counted goes over the limit for files, one file's size or the total size. */
+export function exceedsFileLimits(
   entryStat: BigIntStats,
   counters: WalkCounters,
   limits: SkillCopyLimits

@@ -14,7 +14,9 @@ import {
   AutomationRunLaunchError
 } from '../launch/automation-launch'
 import { keptProviderRelayUnreachableWithin } from '../../provider-relay/provider-relay-kept-rebind'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { BotSessionRefusedError } from '../../bots/chats/bot-session-refused-error'
+import { wireRefusalFailureCode } from '../../bots/turns/bot-turn-failure-fields'
 import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
@@ -27,6 +29,7 @@ import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadl
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
+import type { ObservedAutomationDispatchResult } from '../observation/run-completion-watcher'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -42,7 +45,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   }
   runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
   finishPrecheck: () => Promise<void>
-  markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
+  markDispatchResult: (result: ObservedAutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
   isDispatching: () => boolean
@@ -152,7 +155,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
         precheckResult,
-        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
+        ...(refusal ?? (expired ? handOff.failure : launchFailureOf(error)))
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -174,13 +177,13 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     linked.run.catch((error: unknown) => {
       console.warn('[automations] failed to record the opened run terminal:', error)
     })
-    const { error } = await launch.delivery
-    if (error !== null) {
+    const delivery = await launch.delivery
+    if (delivery.error !== null) {
       return ctx.transition({
         status: 'dispatch_failed',
         ...launchRunTarget,
         launchedAt: dispatchedAt,
-        error
+        ...delivery
       }).run
     }
   }
@@ -193,8 +196,6 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ...launchRunTarget,
       // Watched completions omit the precheck result.
       ...(precheckResult ? { precheckResult } : {}),
-      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
       error: null
     })
   } finally {
@@ -229,6 +230,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             ...completionTarget,
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
+            ...(completion.claudeChatTurn ? { claudeChatTurn: completion.claudeChatTurn } : {}),
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,
             errorParams: completion.errorParams ?? null,
@@ -241,13 +243,31 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             runId: run.id,
             status: 'dispatch_failed',
             ...completionTarget,
-            error: errorMessage(error)
+            ...launchFailureOf(error)
           })
       )
       .finally(untrack)
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))
   }
   return updated.run
+}
+
+/** A failure's stored words, coded only when its type says why. */
+function launchFailureOf(error: unknown): AutomationRunFailure {
+  if (error instanceof AutomationRunLaunchError) {
+    return error.failure
+  }
+  const errorCode =
+    error instanceof AutomationRetryableStartError
+      ? error.errorCode
+      : error instanceof BotSessionRefusedError
+        ? wireRefusalFailureCode(error.data.refusal)
+        : keptProviderRelayUnreachableWithin(error)
+          ? 'providerRelayUnreachable'
+          : error instanceof OrchestrationError && error.code === 'agent_unconfigured'
+            ? 'agentInstallOrConfig'
+            : undefined
+  return { error: errorMessage(error), ...(errorCode ? { errorCode } : {}) }
 }
 
 function timedOut(
@@ -267,8 +287,14 @@ function openedAgent(target: AutomationLaunch | undefined): boolean {
   )
 }
 
+// Why: a failed prompt delivery must keep the skipped setup the user still needs to review.
 function launchRunTargetOf(launch: AutomationLaunch) {
-  return { ...launchPlaceOf(launch), chatSessionId: launch.chatSessionId ?? null }
+  return {
+    ...launchPlaceOf(launch),
+    chatSessionId: launch.chatSessionId ?? null,
+    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {})
+  }
 }
 
 function launchPlaceOf(launch: AutomationLaunch) {

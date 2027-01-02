@@ -1,6 +1,6 @@
 // What `bots.list` says of this host's connector: the cloud's features the bot UI offers, and its status.
-import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
-import type { ConnectorCloudFeature } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
+import type { ConnectorCloudFeature } from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE,
   listsTeams
@@ -12,6 +12,7 @@ export type ConnectorBotListFacts = {
   githubEvents2: boolean
   githubWorkflows: boolean
   githubCiFinished: boolean
+  githubReleases: boolean
   teams?: boolean
   teamsEvents?: true
   connectorStatus: ConnectorCloudStatus
@@ -36,6 +37,8 @@ export function connectorBotListFacts(
     // Whether it sends github.ci_finished, so trigger-options and watch-pr use it only where it does.
     githubCiFinished:
       features?.has('triggers.ci_finished' satisfies ConnectorCloudFeature) === true,
+    // Whether it sends github.release_published, so trigger-options offers it only where it does.
+    githubReleases: features?.has('triggers.releases' satisfies ConnectorCloudFeature) === true,
     // Whether the account has Microsoft Teams, so a phone offers no people where it doesn't. Left out until
     // the cloud answered: not known is not off.
     ...(features ? { teams: listsTeams(features) } : {}),

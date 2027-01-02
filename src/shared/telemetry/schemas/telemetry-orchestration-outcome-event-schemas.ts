@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { AUTOMATION_RUN_FAILURE_COPY } from '../../automations/history/automation-run-failure-copy'
+import {
+  AUTOMATION_RUN_DAILY_FAILURE_CODES,
+  type AutomationRunDailyFailureCode
+} from '../../automations/history/automation-run-failure-copy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   AUTOMATION_RUNS_COUNT_KEYS,
@@ -13,7 +16,7 @@ const shapeOf = <K extends string>(keys: readonly K[]) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: entries come directly from keys.
   Object.fromEntries(keys.map((k) => [k, count])) as Record<K, typeof count>
 
-export const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
+const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
   z.strictObject({
     usage_day: utcDay,
     sample_rate: z.literal(0.1),
@@ -25,22 +28,21 @@ export const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
 )
 export type OrchestrationOutcomesDailyProps = z.infer<typeof orchestrationOutcomesDailySchema>
 
-export type AutomationFailureCodeField =
-  `failed_code_${Exclude<keyof typeof AUTOMATION_RUN_FAILURE_COPY, 'runCancelled'>}`
+export type AutomationFailureCodeField = `failed_code_${AutomationRunDailyFailureCode}`
 const failureCodeShape = () => {
   const opt = count.optional()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_FAILURE_COPY.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_DAILY_FAILURE_CODES.
   return Object.fromEntries(
-    Object.keys(AUTOMATION_RUN_FAILURE_COPY)
-      .filter((k) => k !== 'runCancelled')
-      .map((k) => [`failed_code_${k}`, opt])
+    [...AUTOMATION_RUN_DAILY_FAILURE_CODES].map((k) => [`failed_code_${k}`, opt])
   ) as Record<AutomationFailureCodeField, z.ZodOptional<z.ZodNumber>>
 }
-export const automationRunsDailySchema = lazyZodSchema(() =>
+const automationRunsDailySchema = lazyZodSchema(() =>
   z.strictObject({
     usage_day: utcDay,
     sample_rate: z.literal(0.1),
     ...shapeOf(AUTOMATION_RUNS_COUNT_KEYS),
+    chat_failed_uncoded: count.optional(),
+    terminal_failed_uncoded: count.optional(),
     ...failureCodeShape()
   })
 )

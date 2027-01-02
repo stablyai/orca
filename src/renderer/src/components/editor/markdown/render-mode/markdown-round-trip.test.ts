@@ -71,6 +71,17 @@ describe('rich markdown round trip', () => {
     ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
+  it.each([
+    ['- ', '\n'],
+    ['1. ', '\n'],
+    ['1. [ ] ', '\n   \n']
+  ])('keeps a table in a %j item that has no text', (marker, gap) => {
+    const indent = ' '.repeat(marker.indexOf(' ') + 1)
+    const table = '| A   | B   |\n| --- | --- |\n| 1   | 2   |'.replace(/^/gm, indent)
+    const markdown = `${marker}${gap}${table}`
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('keeps a file out of rich mode when a backtick in a definition label pairs past its colon', () => {
     // The encoder drops this line, so a rich edit would delete it.
     const markdown = 'Before\n\n[`a]: b`\n\nAfter'
@@ -480,6 +491,25 @@ describe('rich markdown heading closing sequence', () => {
   })
 })
 
+describe('rich markdown heading line breaks', () => {
+  it.each([
+    ['Foo\nbar\n===', '# Foo bar'],
+    ['Foo  \nbar\n---', '## Foo<br>bar'],
+    ['$HOME  \n$PATH\n---', '## $HOME<br>$PATH'],
+    ['Hello!  \n(2026)\n---', '## Hello!<br>(2026)'],
+    ['<!--\nnote\n-->\nTitle\n===', '# <!--\nnote\n--> Title']
+  ])('saves %j as one heading', (source, expected) => {
+    // Why: text after a line break left the heading and reopened as a paragraph.
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+
+  it('stays in code mode when no node reads an HTML line back', () => {
+    // Why: saving would write the internal envelope into the file in place of `<br>`.
+    expect(getMarkdownRichModeUnsupportedReason('Thanks  \n<br>\n---')).toBe('html-or-jsx')
+  })
+})
+
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 
@@ -690,7 +720,8 @@ describe('rich markdown links around inline HTML', () => {
 
 describe('rich markdown underline', () => {
   it('keeps saved underlines and reads no underline between the pluses of other text', () => {
-    const source = '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`)'
+    const source =
+      '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`), un++believ++able C++14 and C++draft [C++17](https://a.b), i++, j++'
     const editor = new Editor({
       element: null,
       extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
@@ -699,7 +730,11 @@ describe('rich markdown underline', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe(source)
-      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual(['<u>under </u>', '<u>bold</u>'])
+      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual([
+        '<u>under </u>',
+        '<u>bold</u>',
+        '<u>believ</u>'
+      ])
     } finally {
       editor.destroy()
     }

@@ -16,6 +16,7 @@ import {
   LarkApiError
 } from './lark-http-transport'
 import { parseLarkConversationExternalId } from './lark-message-text'
+import { larkTurnRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
@@ -87,7 +88,13 @@ export async function sendLarkFiles(input: {
   const parsed = parseLarkConversationExternalId(externalId)
   const client = parsed ? input.getClient(parsed.appId) : null
   const target = parsed
-    ? resolveLarkDeliveryTarget(input.stateStore, input.getBotNameForApp, parsed.appId, externalId)
+    ? resolveLarkDeliveryTarget(
+        input.stateStore,
+        input.getBotNameForApp,
+        parsed.appId,
+        externalId,
+        larkTurnRequest(externalId)
+      )
     : null
   if (!parsed || !client || !target) {
     return { sent: 0, failed: 'unreachable' }

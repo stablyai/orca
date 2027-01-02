@@ -1,12 +1,12 @@
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   automaticAccountSwitchAfter,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   isEligibleSwitchChain,
   nextManagedSwitchState,
@@ -49,7 +49,11 @@ export function buildOnwardSwitchCut(
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
   const fence = failedContinueFence(record, cut)
-  const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
+  const { accountId: failed, home } = usageLimitCutLaunch(
+    record,
+    fence,
+    cut.signedOut.launchAccount
+  )
   if (quota && failed === undefined) {
     return undefined
   }
@@ -139,9 +143,8 @@ export function filterManagedSwitchCuts(
     const cutId = cutIdOf(c)
     return c.onward
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
-      : cutResetAt(c.cut, now) > now &&
-          switchCutMatchesSelection(c, id) &&
-          !hasRoom?.(c) &&
+      : (c.spentHost ||
+          (cutResetAt(c.cut, now) > now && switchCutMatchesSelection(c, id) && !hasRoom?.(c))) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)

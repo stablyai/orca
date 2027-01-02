@@ -1,4 +1,4 @@
-import type { AgentHookSource } from '../../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildWindowsHookCoordinateGuardLines

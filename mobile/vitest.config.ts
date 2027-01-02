@@ -16,6 +16,7 @@ export default defineConfig({
           new URL('./src/test-support/mobile-agent-icon-assets-node.ts', import.meta.url)
         )
       },
+      { find: '#shared', replacement: fileURLToPath(new URL('../src/shared', import.meta.url)) },
       {
         find: 'expo-crypto',
         replacement: fileURLToPath(
@@ -38,6 +39,12 @@ export default defineConfig({
         find: 'expo-haptics',
         replacement: fileURLToPath(
           new URL('./src/test-support/expo-haptics-node.ts', import.meta.url)
+        )
+      },
+      {
+        find: 'expo-network',
+        replacement: fileURLToPath(
+          new URL('./src/test-support/expo-network-node.ts', import.meta.url)
         )
       },
       // Shared composer helpers import the editor too; one copy, as the page bundle has.

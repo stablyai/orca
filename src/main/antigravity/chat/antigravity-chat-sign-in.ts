@@ -20,10 +20,10 @@ export {
   readAntigravityChatSignInStatus,
   subscribeAntigravityChatSignIn
 } from './antigravity-chat-account'
-import type * as accountTypes from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type * as accountTypes from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import * as signInFailure from '../login/antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from '../login/antigravity-sign-in-url'
-import { HOST_COPY } from '../../../shared/host-copy/host-copy'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import * as reasons from '../../telemetry/sign-in-failure'
 import * as signInTelemetry from '../../telemetry/account-sign-in-telemetry'
 

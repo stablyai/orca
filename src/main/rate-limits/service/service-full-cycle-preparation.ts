@@ -1,4 +1,4 @@
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import {
@@ -229,6 +229,7 @@ export class FullCyclePreparation {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
       configDir: this.deps.claude.watchedConfigDir(claudeAuthPreparation),
+      login: this.deps.claude.watchedLogin(claudeAuthPreparation),
       signal: providerSignals.claude
     }
     const codexWatch = {
@@ -263,9 +264,7 @@ export class FullCyclePreparation {
       codexReadingAccount: codexHome.readingAccount,
       missingWslCodexHome,
       opencodeSkipped,
-      openCodeGoApiKey: openCodeGoConfig.apiKey,
-      openCodeGoCookie: openCodeGoConfig.sessionCookie,
-      openCodeGoWorkspaceIdOverride: openCodeGoConfig.workspaceIdOverride,
+      openCodeGoConfig,
       onOpenCodeGoApiKeyResolved: (r) => {
         if (
           opencodeGeneration === siblings.openCodeGo.generation.current &&

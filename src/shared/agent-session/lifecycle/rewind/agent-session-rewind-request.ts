@@ -31,18 +31,24 @@ export {
 }
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
-export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
+const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 
 /** What guards, waits and every "does this chat still show" check go by. */
 function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
 }
 
-/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+/** Only a card that could send itself after the rewind blocks; the host keeps returned and held ones. */
 export function queuedMessagesBlockRewind(
-  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+  messages:
+    | readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'heldThroughRewind'>[]
+    | null
 ): boolean {
-  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
+  return (
+    messages?.some(
+      ({ state, paused, heldThroughRewind }) => state === 'waiting' && !paused && !heldThroughRewind
+    ) ?? false
+  )
 }
 
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {

@@ -1,16 +1,13 @@
-import { isUnresolvedSshHostAlias } from '../../../../src/shared/git/remotes/git-remote-host-alias'
-import {
-  checkoutScope,
-  matchesGitLabProject
-} from '../../../../src/shared/work-items/task-repository-scope'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { checkoutScope, matchesGitLabProject } from '#shared/work-items/task-repository-scope'
 import { hostRepoId } from '../repositories/twin-repo-ids'
-import { getRepoRoutingConnectionId } from '../../../../src/shared/execution-host/execution-host'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
-import { isGitHubOwnerSlug } from '../../../../src/shared/github/repositories/owner-slug'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { isGitHubOwnerSlug } from '#shared/github/repositories/owner-slug'
 import { gitHubOriginSource } from '../repositories/hosted-repo-selection'
-import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
-import { matchesGitHubWorkItemTarget } from '../../../../src/shared/github/work-items/work-item-target'
-import { buildGitHubRepoUrl, type RepoSlug } from '../../../../src/shared/github/repositories/links'
+import type { TaskProviderIdentity } from '#shared/work-items/task-provider-identity'
+import { matchesGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
+import { buildGitHubRepoUrl, type RepoSlug } from '#shared/github/repositories/links'
 import type {
   GitHubRepoSources,
   IssueSourcePreference
@@ -18,13 +15,10 @@ import type {
 import {
   getGitRemoteProviderIdentity,
   isRepoKeyedProjectId
-} from '../../../../src/shared/project/host-setup/project-host-setup-projection'
-import {
-  getTaskRepoProjectKey,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getTaskRepoProjectKey, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import { getWorkspaceAttachmentUrlScope } from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 export const urlScope = (url: string): string =>
   getWorkspaceAttachmentUrlScope({ provider: 'github', type: 'issue', number: 0, url })
@@ -342,12 +336,56 @@ function gitHubProjectKeys(repo: SourceRepo, key: string) {
     : { key, alternateKey: registered }
 }
 
+function projectEntry(
+  repo: SourceRepo,
+  kind: TaskSourceKind,
+  sources?: GitHubRepoSources
+): ProjectEntry | null {
+  const project = getTaskRepoProjectKey(repo)
+  const scope = numberScope(repo, kind, sources)?.toLowerCase()
+  const remote = repo.gitRemoteIdentity
+  const scheme = remoteWebScheme(remote)
+  const endpoint = scope && sourceEndpoint(remote, scope, scheme)
+  if (!project || isRepoKeyedProjectId(project) || !scope || endpoint === null) {
+    return null
+  }
+  const key = `project\0${project}\0${scope}${endpoint}`
+  return {
+    nested: kind === 'gitlab' && !scope.startsWith('gitlab.com/') && scope.split('/').length > 3,
+    ...(kind === 'gitlab' ? { key } : gitHubProjectKeys(repo, key)),
+    project,
+    scope,
+    scheme,
+    remote
+  }
+}
+
+/** The link is http: and the checkout names no web protocol to compare it with. */
+function withHttpKeys(entry: ProjectEntry): ProjectEntry {
+  return {
+    ...entry,
+    key: `${entry.key}\0http:`,
+    alternateKey: entry.alternateKey && `${entry.alternateKey}\0http:`
+  }
+}
+
 export function taskWorkspaceProjectLookup(
   reposById?: ReadonlyMap<string, SourceRepo>,
   githubRepoSources?: Readonly<Record<string, GitHubRepoSources>>
 ) {
   // Two forks can share an upstream while using different issue numbers.
   const projects = new Map<string, ProjectEntry | null>()
+  const projectOf = (id: string, kind: TaskSourceKind): ProjectEntry | null => {
+    const cacheKey = `${kind}\0${id}`
+    let entry = projects.get(cacheKey)
+    if (entry === undefined) {
+      const repo = reposById?.get(id)
+      const sources = kind === 'gitlab' ? undefined : githubRepoSources?.[id]
+      entry = repo ? projectEntry(repo, kind, sources) : null
+      projects.set(cacheKey, entry)
+    }
+    return entry
+  }
   return (
     id: string,
     provider: 'github' | 'gitlab',
@@ -361,31 +399,7 @@ export function taskWorkspaceProjectLookup(
       return
     }
     const kind = provider === 'gitlab' ? 'gitlab' : type === 'pr' ? 'pr' : 'issue'
-    const cacheKey = `${kind}\0${id}`
-    let entry = projects.get(cacheKey)
-    if (entry === undefined) {
-      const repo = reposById.get(id)
-      const project = repo && getTaskRepoProjectKey(repo)
-      const sources = kind === 'gitlab' ? undefined : githubRepoSources?.[id]
-      const scope = repo && numberScope(repo, kind, sources)?.toLowerCase()
-      entry = null
-      const remote = repo?.gitRemoteIdentity
-      const scheme = remoteWebScheme(remote)
-      const endpoint = scope && sourceEndpoint(remote, scope, scheme)
-      if (project && !isRepoKeyedProjectId(project) && scope && endpoint !== null) {
-        const key = `project\0${project}\0${scope}${endpoint}`
-        entry = {
-          nested:
-            kind === 'gitlab' && !scope.startsWith('gitlab.com/') && scope.split('/').length > 3,
-          ...(repo && provider === 'github' ? gitHubProjectKeys(repo, key) : { key }),
-          project,
-          scope,
-          scheme,
-          remote
-        }
-      }
-      projects.set(cacheKey, entry)
-    }
+    const entry = projectOf(id, kind)
     const web = url.replace(/^https?:\/\//, '')
     const saved = item?.provider === 'gitlab' && !('source' in item) ? item.webUrl : undefined
     if (
@@ -396,13 +410,8 @@ export function taskWorkspaceProjectLookup(
     ) {
       return
     }
-    if (!entry.scheme && /^http:/i.test(url || saved || '')) {
-      entry = {
-        ...entry,
-        key: `${entry.key}\0http:`,
-        alternateKey: entry.alternateKey && `${entry.alternateKey}\0http:`
-      }
-    }
-    return provider === 'gitlab' ? gitLabProjectKeys(entry, web, item) : entry
+    const project =
+      !entry.scheme && /^http:/i.test(url || saved || '') ? withHttpKeys(entry) : entry
+    return provider === 'gitlab' ? gitLabProjectKeys(project, web, item) : project
   }
 }

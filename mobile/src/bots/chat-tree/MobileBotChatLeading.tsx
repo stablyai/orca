@@ -14,11 +14,8 @@ import {
 } from '../../agents/presentation/AgentWorkingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import {
-  isConnectorChatOrigin,
-  type BotChatTreeChat
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { isConnectorChatOrigin, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   MobileConnectorSourceIcon,
   SOURCE_ICON_VIEW_BOX

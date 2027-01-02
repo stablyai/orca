@@ -1,15 +1,15 @@
 import { defaultFilter } from 'cmdk'
-import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
-import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { terminalIgnoresEffort } from './agent-model-start-detail'
@@ -19,18 +19,18 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import type {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
   AgentPickerEntry,
   AgentPickerDraft,
   AgentPickerModel,
   AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 
 type AgentLaunchSetupOptionRowsInput = {
   options: ReturnType<typeof agentPickerEntryOptions>
@@ -255,9 +255,7 @@ export function agentLaunchSetupCatalogState(
     !settled || unsupported
       ? null
       : entry.catalogRead === 'failed'
-        ? t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', {
-            agent: entry.label
-          })
+        ? t('agentPicker.catalogLoadFailed', 'Could not load models')
         : entry.catalog.unavailable?.reason === 'notSignedIn'
           ? t('agentPicker.catalogSignInToLoad', 'Sign in to {{agent}} to load its models.', {
               agent: entry.label
@@ -271,9 +269,7 @@ export function agentLaunchSetupCatalogState(
             : entry.catalog.unavailable ||
                 ((entry.catalog.origin === 'unknown' || entry.catalog.listingInProgress) &&
                   !hasModels)
-              ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', {
-                  agent: entry.label
-                })
+              ? t('agentPicker.catalogLoadFailed', 'Could not load models')
               : null
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'

@@ -33,13 +33,10 @@ import {
 import { uploadFileViaSystemSsh, writeBufferViaSystemSsh } from './system-ssh-file-binary-transfer'
 import {
   WINDOWS_STDIN_WRITE_CHUNK_BYTES,
-  WINDOWS_STDIN_WRITE_TIMEOUT_MS
+  WINDOWS_STDIN_WRITE_TIMEOUT_MS,
+  writeWindowsRemoteTreeViaSftp
 } from './system-ssh-windows-write-strategy'
-import {
-  isSftpPathUnsupportedError,
-  isSftpUnavailableError,
-  makeDirectoriesViaSftp
-} from './system-ssh-sftp-transfer'
+import { isSftpRefusalBeforeStaging, isSftpUnavailableError } from './system-ssh-sftp-transfer'
 import { getWindowsRemoteWriteCapabilities } from './system-ssh-windows-write-capabilities'
 import { openDirectory } from '#shared/open-directory'
 
@@ -165,6 +162,20 @@ async function uploadDirectoryViaSystemSshWindows(
     throw new Error('Windows system SSH upload requires a remote host platform')
   }
   const plan = await collectLocalUploadPlan(localDir, remoteDir, hostPlatform, options.signal)
+  const capabilities = getWindowsRemoteWriteCapabilities(target)
+  if (capabilities.shouldTry('sftp-subsystem')) {
+    try {
+      await writeWindowsRemoteTreeViaSftp(target, remoteDir, plan, options)
+      return
+    } catch (error) {
+      if (!isSftpRefusalBeforeStaging(error)) {
+        throw error
+      }
+      if (isSftpUnavailableError(error)) {
+        capabilities.rememberUnsupported('sftp-subsystem')
+      }
+    }
+  }
   await createWindowsUploadDirectories(target, plan.directories, options)
   for (const file of plan.files) {
     throwIfAborted(options.signal)
@@ -217,7 +228,7 @@ export async function collectLocalUploadPlan(
   return plan
 }
 
-/** Prefer SFTP even for directory metadata: bounded PowerShell stdin batches still risk the per-read 5.1 hang (#16432). */
+/** Only for hosts or paths SFTP cannot serve: bounded PowerShell stdin batches still risk the per-read 5.1 hang (#16432). */
 async function createWindowsUploadDirectories(
   target: SshTarget,
   directories: readonly string[],
@@ -229,27 +240,11 @@ async function createWindowsUploadDirectories(
     if (batch.length === 0) {
       return
     }
-    const pending = batch
     const payload = JSON.stringify(batch)
     batch = []
     batchBytes = 0
     throwIfAborted(options.signal)
-    await getWindowsRemoteWriteCapabilities(target).runWithFallback(
-      'sftp-subsystem',
-      async () => {
-        try {
-          await makeDirectoriesViaSftp(target, pending, options)
-        } catch (error) {
-          // A directory sftp cannot address is this batch's problem, not the host's verdict.
-          if (!isSftpPathUnsupportedError(error)) {
-            throw error
-          }
-          await createWindowsUploadDirectoriesViaPowerShell(target, payload, options)
-        }
-      },
-      () => createWindowsUploadDirectoriesViaPowerShell(target, payload, options),
-      isSftpUnavailableError
-    )
+    await createWindowsUploadDirectoriesViaPowerShell(target, payload, options)
   }
   for (const directory of directories) {
     const entryBytes = Buffer.byteLength(directory) + 4

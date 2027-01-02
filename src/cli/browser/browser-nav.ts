@@ -1,10 +1,11 @@
 import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type { BrowserRpcResults } from '#shared/rpc-contract/browser/browser-rpc-results'
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
+  formatPdf,
   formatScreenshot,
   formatSnapshot,
   saveBrowserPdf,
@@ -19,7 +20,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
-import { browserWaitRequestTimeoutMs } from '../../shared/browser/automation/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
 
 function historyBoundary(message: string, url: string | undefined): string {
   return url && !isBlankBrowserUrl(url) ? `${message}. Still on ${url}` : message
@@ -169,7 +170,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   pdf: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.pdf', target)
-    printBrowserResult(saveBrowserPdf(result), json, (v) => `PDF saved to ${v.path}`)
+    printBrowserResult(saveBrowserPdf(result), json, formatPdf)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
     const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'

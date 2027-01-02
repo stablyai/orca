@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   NativeChatVisualOwnerContext,
   useNativeChatTabVisualOwner
@@ -16,10 +16,10 @@ import {
 } from './links/previews/native-chat-project-github-repos'
 import { NativeChatLinkPeekProvider } from './links/previews/native-chat-link-peek-context'
 import { NativeChatFileLinkExistenceContext } from './links/actions/native-chat-file-link-existence'
-import type { NativeChatFileLinkExistence } from '../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+import type { NativeChatFileLinkExistence } from '#shared/native-chat/file-access/native-chat-file-link-existence'
 import { useNativeChatTabFileLinkExistence } from './links/actions/use-native-chat-file-link-existence'
 
-export type NativeChatTranscriptScopeValue = {
+type NativeChatTranscriptScopeValue = {
   visualOwner: NativeChatVisualOwner | null
   image: NativeChatMarkdownImageOwner
   existence: NativeChatFileLinkExistence | null

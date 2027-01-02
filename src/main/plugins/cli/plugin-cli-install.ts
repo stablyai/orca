@@ -8,15 +8,12 @@ import {
   PluginApprovalRequiredError,
   PluginCliError,
   type PluginApprovalUpdateInfo
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
-import { pluginUpdateNeedsApproval } from '../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  isSamePluginSource,
-  pluginSourceLabel
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
+import { pluginUpdateNeedsApproval } from '#shared/plugins/approval/plugin-update-access-growth'
+import { isSamePluginSource, pluginSourceLabel } from '#shared/plugins/catalog/plugin-marketplace'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginInstallSource } from '#shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import {
   livePluginActivationState,
@@ -46,6 +43,7 @@ export type PluginCliInstallService = PluginCliApprovalService & {
     PluginPolicySource & { userDataPath: string; hostVersion: string }
   refresh: () => Promise<void>
   isBeingRemoved: PluginService['isBeingRemoved']
+  findApprovedPlugin: PluginService['findApprovedPlugin']
   replaceVersion: PluginService['replaceVersion']
 }
 

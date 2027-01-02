@@ -7,21 +7,21 @@ import {
   trackCommitCompare,
   type CommitCompareReads
 } from './git-history-commit-compare'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitRemoteCommitUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 
 import { translate } from '@/i18n/i18n'
 import { explainCommitWithDefaultAgent } from './explain-commit-with-agent'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
 import type {
   GitBranchChangeEntry,
   GitCommitCompareResult
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
+} from '#shared/git/diff/git-diff-compare-types'
 import {
   shouldOpenSourceControlRowAsPreview,
   type SourceControlRowOpenEvent
@@ -251,7 +251,7 @@ export function useGitHistoryCommitActions({
               return
             }
             return openWorkspaceBrowserTab({
-              workspaceId: activeWorktreeId,
+              workspaceId: placementWorkspaceId ?? activeWorktreeId,
               url,
               intent: { kind: 'url' }
             })
@@ -286,9 +286,17 @@ export function useGitHistoryCommitActions({
       if (!activeWorktreeId) {
         return
       }
-      void explainCommitWithDefaultAgent(activeWorktreeId, item)
+      void explainCommitWithDefaultAgent(activeWorktreeId, item, worktreePath, placementWorkspaceId)
     },
-    [activeRepoTarget, activeWorktreeId, copyCommitText, scope, worktreePath, ownerConnectionId]
+    [
+      activeRepoTarget,
+      activeWorktreeId,
+      copyCommitText,
+      placementWorkspaceId,
+      scope,
+      worktreePath,
+      ownerConnectionId
+    ]
   )
 
   return { loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }

@@ -1,5 +1,5 @@
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { deriveOriginStandInRemoteName } from '../../../shared/git/remotes/git-remote-identity'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { deriveOriginStandInRemoteName } from '#shared/git/remotes/git-remote-identity'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
 import { readCachedRemoteVerbose } from './remote-verbose-cache'

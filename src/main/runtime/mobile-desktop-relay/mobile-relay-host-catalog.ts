@@ -42,6 +42,7 @@ import {
   type PendingVmCheckoutIndex
 } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { PairedServerCatalog } from '../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import { isPairingRefusedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { newerServerRows } from './on-demand-server-worktree-rows'
 import {
   MobileRelayServerProjectCatalogs,
@@ -67,9 +68,9 @@ export type PairedWorkspaceContext = {
 export const RELAYED_ROWS_REUSE_MS = 6_000
 
 /** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
-export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
+const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
 /** A workspace the server does not list must not turn every poll into a worktree.ps. */
-export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
+const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
@@ -240,6 +241,13 @@ export class MobileRelayHostCatalog {
     const { hosts, hostLabelOverrides, now } = this.options
     this.serverCatalogs ??= new MobileRelayServerProjectCatalogs(hosts, hostLabelOverrides, now)
     return this.serverCatalogs.read(onCatalogsChanged)
+  }
+
+  /** Servers whose saved project list may stand in for them: out of reach, but not refusing this computer. */
+  async unreachedServerIds(): Promise<string[]> {
+    return (await describeRelayHosts(this.options.hosts))
+      .filter((host) => host.health !== 'available' && !isPairingRefusedReason(host.blockedReason))
+      .map((host) => host.environmentId)
   }
 
   /** Pause windowless paired-server catalog watches while a live desktop window owns project sections. */

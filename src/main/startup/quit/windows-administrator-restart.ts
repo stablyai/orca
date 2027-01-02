@@ -1,21 +1,13 @@
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { translateMain } from '../../i18n/main-i18n'
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { app } from 'electron'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
 import { getBundledLauncherPath } from '../../cli/packaged-assets/bundled-cli-launcher-path'
-import { getWindowsAdministratorStatus } from '../../windows/windows-administrator-status'
+import { restartLocalTerminalsAfterElevation as restartTerminals } from './restart-local-terminals-after-elevation'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
-import { settledDaemonRestart } from '../../daemon/providers/lifecycle/daemon-restart-state'
-import {
-  getHostDaemonLaunchSignal,
-  isHostShuttingDown,
-  isHostStoppingOrShuttingDown,
-  isHostUninstallFenced,
-  pendingHostQuitVeto,
-  pendingHostUninstallValidation
-} from '../../host/host-shutdown-state'
 import {
   clearElevatedTerminalRestart,
   hasPendingElevatedTerminalRestart,
@@ -33,16 +25,38 @@ export function getWindowsAdministratorRelaunchOptions(): Electron.RelaunchOptio
   return { args: process.argv.slice(1).filter((arg) => arg !== RESTART_LOCAL_TERMINALS_ARG) }
 }
 
-export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
+function administratorLauncher(): string {
   if (process.platform !== 'win32' || !app.isPackaged) {
     throw new Error('Administrator restart requires the installed Windows app.')
   }
   const cliLauncher = getBundledLauncherPath('win32', process.resourcesPath)
   const launcher =
     cliLauncher && win32.join(win32.dirname(cliLauncher), 'orca-administrator-restart.exe')
-  if (!launcher || !existsSync(launcher)) {
+  if (!launcher) {
     throw new Error('The Windows administrator launcher is unavailable.')
   }
+  return launcher
+}
+
+export async function prepareBackendAdministratorRestart(): Promise<Electron.RelaunchOptions> {
+  const launcher = administratorLauncher()
+  try {
+    await access(launcher)
+  } catch {
+    throw new Error('The Windows administrator launcher is unavailable.')
+  }
+  return administratorRelaunchOptions(launcher)
+}
+
+export function prepareWindowsAdministratorRestart(): Electron.RelaunchOptions {
+  const launcher = administratorLauncher()
+  if (!existsSync(launcher)) {
+    throw new Error('The Windows administrator launcher is unavailable.')
+  }
+  return administratorRelaunchOptions(launcher)
+}
+
+function administratorRelaunchOptions(launcher: string): Electron.RelaunchOptions {
   // The user asked for this restart, so the elevated window comes forward even when `orca open` started this one.
   const args = process.argv
     .slice(1)
@@ -63,50 +77,16 @@ export async function restartLocalTerminalsAfterElevation(signal: AbortSignal): 
     return
   }
   clearElevatedTerminalRestart()
-  await attemptElevatedRestart(signal)
+  await restartTerminals(signal, confirmElevatedRestart)
 }
 
-async function attemptElevatedRestart(signal: AbortSignal): Promise<void> {
-  if (signal.aborted || isHostShuttingDown() || (await getWindowsAdministratorStatus()) !== true) {
-    return
+export async function confirmElevatedRestart(signal?: AbortSignal): Promise<boolean> {
+  if (process.platform !== 'win32' || isBackgroundLaunch() || signal?.aborted) {
+    return false
   }
-  const { restartDaemon } = await import('../../daemon/providers/lifecycle/daemon-provider-restart')
-  if (signal.aborted || deferElevatedRestart(signal)) {
-    return
-  }
-  const launchSignal = getHostDaemonLaunchSignal()
-  try {
-    const result = await restartDaemon({ elevated: true })
-    if (
-      result.status !== 'confirmation-required' ||
-      !result.adopted ||
-      signal.aborted ||
-      isBackgroundLaunch()
-    ) {
-      return
-    }
-    // A user decision can outlive the provider startup deadline.
-    void confirmElevatedRestart()
-      .then(async (confirmed) => {
-        if (confirmed && !launchSignal.aborted && !isHostStoppingOrShuttingDown()) {
-          await restartDaemon({
-            elevated: true,
-            confirmedDaemon: result.adopted,
-            confirmedRelay: result.adoptedRelay
-          })
-        }
-      })
-      .catch((error) => console.warn('[daemon] Confirmed administrator restart failed:', error))
-  } catch (error) {
-    if (!deferElevatedRestart(signal, launchSignal)) {
-      throw error
-    }
-  }
-}
-
-async function confirmElevatedRestart(): Promise<boolean> {
   const { showMessageBoxOnMainWindow } = await import('../main-window/main-window-actions')
   const { response } = await showMessageBoxOnMainWindow({
+    signal,
     type: 'warning',
     noLink: true,
     defaultId: 1,
@@ -125,23 +105,4 @@ async function confirmElevatedRestart(): Promise<boolean> {
     )
   })
   return response === 0
-}
-
-function deferElevatedRestart(signal: AbortSignal, launchSignal?: AbortSignal): boolean {
-  if (signal.aborted || isHostShuttingDown()) {
-    return true
-  }
-  // Manual restart may itself be waiting for provider installation. Never hold the initializer open.
-  const pending =
-    pendingHostQuitVeto() ?? pendingHostUninstallValidation() ?? settledDaemonRestart()
-  if (!pending && isHostUninstallFenced()) {
-    return true
-  }
-  if (!pending && !launchSignal?.aborted) {
-    return false
-  }
-  void Promise.resolve(pending)
-    .then(() => attemptElevatedRestart(signal))
-    .catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
-  return true
 }

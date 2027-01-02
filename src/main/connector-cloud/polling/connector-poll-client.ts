@@ -19,6 +19,7 @@ import { CONNECTOR_CLOUD_BOT_SHARES_FEATURE } from '#shared/connector-cloud-feat
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
+const BOTS_MOVED_TOGETHER_MS = 1_000
 // How long a press of Share waits for the cloud to have it, before it goes without an email.
 const SHARES_HELD_WAIT_MS = 5_000
 const REVIEW_FEATURE: contract.ConnectorCloudFeature = 'review'
@@ -47,6 +48,7 @@ export class ConnectorPollClient {
   private shares = { listed: new Set<string>(), held: new Set<string>() }
   // Hellos go one at a time, so a late answer never replaces a newer revision.
   private saying: Promise<ConnectorFailure | null> = Promise.resolve(null)
+  private movedHello: NodeJS.Timeout | null = null
   private readonly pollBackoff = new pollControl.ConnectorPollBackoff()
   private readonly respread = new pollControl.ConnectorRehelloSpread()
   // When the last answered poll went out; failed ones don't count.
@@ -134,12 +136,34 @@ export class ConnectorPollClient {
     this.pollBackoff.requestForegroundHello()
   }
 
-  /** Says hello again although nothing changed here: what the cloud offers did. */
-  sayAgain(): void {
+  /** Says hello again although nothing changed here: what the cloud offers did. False when the cloud didn't take it. */
+  async sayAgain(): Promise<boolean> {
+    let asked = false
     // After a hello in flight, which would otherwise mark this one as already said.
-    const forget = () => ((this.helloSaid = ''), null)
+    const forget = () => ((asked = true), (this.helloSaid = ''), null)
     this.saying = this.saying.then(forget, forget)
     this.sayChanged()
+    await this.helloTaken()
+    return asked && this.helloRev !== null && this.helloSaid !== ''
+  }
+
+  /** Says hello again: the cloud kept none of the rules said for a bot before it was here. Bots shown
+   *  together move together, so one hello says them all. Unlike `sayAgain` it cuts no wait short: with
+   *  no current hello (stopped, or one is due after a 409) it leaves that to the next one. */
+  readonly botMoved = (): void => {
+    const say = async () => {
+      await this.pollBackoff.waitFloor(this.stopped.signal)
+      if (this.helloRev === null) {
+        return null
+      }
+      this.helloSaid = ''
+      return this.helloIfOwed()
+    }
+    this.movedHello ??= setTimeout(() => {
+      this.movedHello = null
+      this.saying = this.saying.then(say, say)
+    }, BOTS_MOVED_TOGETHER_MS)
+    this.movedHello.unref()
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
@@ -168,7 +192,12 @@ export class ConnectorPollClient {
   }
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
-  helloTaken(): Promise<void> {
+  helloTaken(attended = false): Promise<void> {
+    if (attended && this.helloRev === null) {
+      // Somebody waits: not for the rest of a wait a dropped connection left.
+      this.pollBackoff.cut()
+      this.respread.cut()
+    }
     return this.pollBackoff.waitForegroundUntil(
       () => this.helloRev !== null && this.botsSaid,
       () => this.saying,
@@ -335,7 +364,13 @@ export class ConnectorPollClient {
     if (this.helloRev !== null && saidJson === this.helloSaid && !events.needsSnapshot) {
       return null
     }
-    const sent = await sayConnectorHello(machine, said, this.transport, this.stopped.signal)
+    const sent = await sayConnectorHello(
+      machine,
+      said,
+      this.transport,
+      this.stopped.signal,
+      events.account
+    )
     if (!sent.ok) {
       // A cloud rolled back to one without pages: ask again what it takes.
       this.features = said.paged && sent.status === 404 ? null : this.features

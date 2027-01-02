@@ -31,7 +31,7 @@ import {
   type NativeChatSubagentGroupBlock
 } from '#shared/native-chat/native-chat-types'
 
-export type JournalSubagentLivenessRevision = {
+type JournalSubagentLivenessRevision = {
   identity: AgentJournalItemIdentity
   body: AgentJournalItemBody
 }

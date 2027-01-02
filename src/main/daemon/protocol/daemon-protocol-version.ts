@@ -1,4 +1,8 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
+// v82 lets a daemon with chats move to any of four addresses, so several updates in a row can each leave one behind.
+// v78 to v81 are those addresses, never a daemon's own version. Bump by CHATS_ASIDE_ADDRESS_COUNT + 1 to keep as many free.
+// v77 lets a daemon with chats give up its address to a same-version successor (see CHATS_ASIDE_PROTOCOL_VERSIONS).
+// v76 is never a daemon's own version: it is the one address v77 daemons move aside to.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).
 // v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
@@ -33,8 +37,15 @@
 // v43 dropped it with the revert); v41 stages long startup commands as sourced scripts; v40 rolled
 // the #25130/#24636 shell-wrapper changes and the wider agent list into a fresh daemon; older owners
 // stay attachable.
-export const PROTOCOL_VERSION = 75
+export const PROTOCOL_VERSION = 82
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
+/** How many versions below its own a daemon with chats may move to; the protocol crossing check reads this line. */
+export const CHATS_ASIDE_ADDRESS_COUNT = 4
+/** Addresses and hello versions of current daemons moved aside, so every scan for older daemons finds them. */
+export const CHATS_ASIDE_PROTOCOL_VERSIONS: readonly number[] = Array.from(
+  { length: CHATS_ASIDE_ADDRESS_COUNT },
+  (_, index) => PROTOCOL_VERSION - 1 - index
+)
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67
 export const REPAINT_REQUEST_PROTOCOL_VERSION = 60
 export const FOCUS_LOSS_REPORT_PROTOCOL_VERSION = 56
@@ -53,6 +64,8 @@ export const HISTORY_SEED_TRANSFER_PROTOCOL_VERSION = 30
 export const COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION = 27
 export const PTY_FLOW_CONTROL_PROTOCOL_VERSION = 19
 export const TAKE_PENDING_OUTPUT_PROTOCOL_VERSION = 13
+// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
+export const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 export const GET_FOREGROUND_PROCESS_PROTOCOL_VERSION = 11
 export const GET_SNAPSHOT_PROTOCOL_VERSION = 4
 // Why: `getSize` landed in v18; older daemons reject it as an unknown request type.

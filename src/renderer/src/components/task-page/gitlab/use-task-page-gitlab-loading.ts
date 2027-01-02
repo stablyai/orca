@@ -1,13 +1,13 @@
 import type { TaskPageGroups } from '../task-page-groups'
 import type { TaskPageGitLabFetch } from '../use-task-page-provider-state'
-import { mergeGitLabTaskRows } from './merge-gitlab-task-rows'
+import { mergeGitLabTaskRows, type GitLabTaskFailures } from './merge-gitlab-task-rows'
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { GITLAB_WEB_RPC_METHODS } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import type { GitLabCapabilityChecks } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import type { Repo } from '#shared/repository/repo-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { gitLabTaskListQuery, readGitLabTaskList } from './read-gitlab-task-list'
 import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
@@ -16,7 +16,7 @@ import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-load
 export const GITLAB_TASK_FETCH_CONCURRENCY = 6
 
 // Rows and errors belong to the query that loaded them, so a changed filter never shows the previous filter's rows.
-export function gitLabListQueryKey(
+function gitLabListQueryKey(
   view: string,
   filter: string,
   involvement: string | null,
@@ -48,7 +48,9 @@ export function useTaskPageGitLabLoading(
     setGitlabListQueryKey,
     displayedGitLabItems,
     gitlabError,
-    gitlabLoading
+    gitlabLoading,
+    gitlabPartialFailure,
+    setGitlabPartialFailure
   } = groups.gitlabFetch
   const {
     gitlabReloads,
@@ -78,7 +80,7 @@ export function useTaskPageGitLabLoading(
   const lastItemsChangedRef = useRef(changeNonce)
   // An interrupted pass must retry every edit since the last committed list.
   const settledChange = useRef(changeNonce)
-  const priorErrors = useRef(new Map<string, string>())
+  const priorFailures = useRef<GitLabTaskFailures | undefined>(undefined)
   const fullLoadPending = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
@@ -101,12 +103,14 @@ export function useTaskPageGitLabLoading(
       shownRef.current = false
       settledIntentRef.current = null
       enteredRef.current = false
+      setGitlabLoading(false)
       return
     }
     shownRef.current = true
     if (gitlabView === 'todos') {
       // Coming back from todos is the user's tab click: the list it opens is a user act.
       settledIntentRef.current = ''
+      setGitlabLoading(false)
       return
     }
     // Spent before any early return, so a later flap back into GitLab is no user act.
@@ -145,6 +149,7 @@ export function useTaskPageGitLabLoading(
       setGitlabListQueryKey(currentListQueryKey)
       setGitlabLoading(false)
       setGitlabError(null)
+      setGitlabPartialFailure(null)
       return
     }
     let stale = false
@@ -162,6 +167,7 @@ export function useTaskPageGitLabLoading(
     setGitlabLoading(true)
     setGitlabError(null)
     if (!scoped) {
+      setGitlabPartialFailure(null)
       recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
     }
     const isOnUnreachableHost = (repo: Repo): boolean => {
@@ -188,20 +194,21 @@ export function useTaskPageGitLabLoading(
         }
         fullLoadPending.current = false
         settledChange.current = changeNonce
-        const { merged, errors } = mergeGitLabTaskRows(
+        const { merged, failures, partialFailure } = mergeGitLabTaskRows(
           selectedRepos,
           eligibleRepos,
           results,
           keptItems,
-          scoped ? priorErrors.current : undefined
+          scoped ? priorFailures.current : undefined
         )
-        priorErrors.current = errors
+        priorFailures.current = failures
         setGitlabItems(merged)
         setGitlabListQueryKey(currentListQueryKey)
-        // Show failures only when no usable rows remain; mixed selections may include non-GitLab repos.
+        // With no usable rows, show the error itself; otherwise say how many projects are missing.
         if (merged.length === 0) {
-          setGitlabError(errors.values().next().value ?? null)
+          setGitlabError(failures.errors.values().next().value ?? null)
         }
+        setGitlabPartialFailure(partialFailure)
       })
       .finally(() => {
         if (!stale) {
@@ -227,12 +234,25 @@ export function useTaskPageGitLabLoading(
     setGitlabError,
     setGitlabItems,
     setGitlabLoading,
-    setGitlabListQueryKey
+    setGitlabListQueryKey,
+    setGitlabPartialFailure
   ])
 
   useTaskPageGitLabTodosLoading(groups)
   if (gitlabView !== 'todos' && gitlabListQueryKey !== currentListQueryKey) {
-    return { gitlabItems: [], displayedGitLabItems: [], gitlabError: null, gitlabLoading: true }
+    return {
+      gitlabItems: [],
+      displayedGitLabItems: [],
+      gitlabError: null,
+      gitlabLoading: true,
+      gitlabPartialFailure: null
+    }
   }
-  return { gitlabItems, displayedGitLabItems, gitlabError, gitlabLoading }
+  return {
+    gitlabItems,
+    displayedGitLabItems,
+    gitlabError,
+    gitlabLoading,
+    gitlabPartialFailure: gitlabView === 'todos' ? null : gitlabPartialFailure
+  }
 }

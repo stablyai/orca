@@ -1,4 +1,4 @@
-import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
+import { MOBILE_WEB_BUNDLE_CAPABILITY } from '#shared/mobile-web-bundle/mobile-web-bundle-capability'
 import type { HostStatusReply } from '../hosts/host-status-reply-schema'
 
 // Keep this shell’s page floor explicit; older pages require updating the desktop.

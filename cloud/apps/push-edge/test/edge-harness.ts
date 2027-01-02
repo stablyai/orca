@@ -77,6 +77,29 @@ async function listen(
   return { server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }
 }
 
+// Below the range the system hands out: it gives those to any connection, and nothing can listen on
+// such a port until a minute after the connection ends.
+async function freePort(): Promise<number> {
+  for (let tries = 1; ; tries++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_768)
+    const server = createServer()
+    const error = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
+      server.once('error', resolve)
+      server.listen(port, '127.0.0.1', () => resolve(null))
+    })
+    if (!error) {
+      await new Promise((resolve) => server.close(resolve))
+      return port
+    }
+    if (error.code !== 'EADDRINUSE' || tries === 20) {
+      throw error
+    }
+  }
+}
+
+const hasEnded = (child: ChildProcess): boolean =>
+  child.exitCode !== null || child.signalCode !== null
+
 export type Delivery = {
   phone: string
   seq: number
@@ -105,10 +128,13 @@ export class EdgeHarness {
   private readonly servers: Server[] = []
   private vars: Record<string, string> = {}
   private worker: ChildProcess | null = null
-  private readonly port = 20_000 + Math.floor(Math.random() * 20_000)
-  readonly origin = `http://127.0.0.1:${this.port}`
+  private port = 0
+  get origin(): string {
+    return `http://127.0.0.1:${this.port}`
+  }
 
   async start(vars: Record<string, string> = {}): Promise<this> {
+    this.port = await freePort()
     const provider = await listen((request, body, response) => {
       const message = JSON.parse(body) as {
         orca?: { notificationSeq: number; kind?: string }
@@ -163,7 +189,11 @@ export class EdgeHarness {
       GATEWAY_ORIGIN: gateway.origin,
       ...vars
     }
-    await this.run()
+    // The caller never gets a harness that failed to start, so it cannot stop it.
+    await this.run().catch(async (error) => {
+      await this.stop()
+      throw error
+    })
     return this
   }
 
@@ -173,7 +203,7 @@ export class EdgeHarness {
       '--var',
       `${name}:${value}`
     ])
-    this.worker = spawn(
+    const worker = spawn(
       join(APP, 'node_modules/.bin/wrangler'),
       [
         'dev',
@@ -191,21 +221,31 @@ export class EdgeHarness {
       {
         cwd: APP,
         detached: true,
-        stdio: process.env.EDGE_TEST_LOGS ? 'inherit' : 'ignore',
+        stdio: process.env.EDGE_TEST_LOGS ? 'inherit' : ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }
       }
     )
-    await until(
-      async () => (await call(`${this.origin}/health`).catch(() => null))?.status === 200,
-      60_000
-    )
+    this.worker = worker
+    let output = ''
+    for (const stream of [worker.stdout, worker.stderr]) {
+      stream?.on('data', (chunk) => (output += chunk))
+    }
+    const healthy = async () => {
+      if (hasEnded(worker)) {
+        throw new Error(`ended with ${worker.signalCode ?? `code ${worker.exitCode}`}`)
+      }
+      return (await call(`${this.origin}/health`).catch(() => null))?.status === 200
+    }
+    await until(healthy, 60_000).catch((error: Error) => {
+      throw new Error(`wrangler dev did not start: ${error.message}\n${output}`)
+    })
   }
 
   // SIGKILL for the whole group: no shutdown code runs, as when a machine is lost.
   async kill(): Promise<void> {
     const { worker } = this
     this.worker = null
-    if (worker?.pid && worker.exitCode === null) {
+    if (worker?.pid && !hasEnded(worker)) {
       const exited = new Promise((resolve) => worker.once('exit', resolve))
       process.kill(-worker.pid, 'SIGKILL')
       await exited
@@ -261,7 +301,7 @@ export class EdgeHarness {
   }
 }
 
-export class EdgeHost {
+class EdgeHost {
   constructor(
     private readonly origin: string,
     readonly fingerprint: string,

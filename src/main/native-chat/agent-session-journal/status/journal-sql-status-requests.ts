@@ -4,28 +4,29 @@ import {
   latestStructuredAgentSessionPrompt,
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+} from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import {
   commandTurnsByBody,
   isStructuredAgentSessionCommandRow
-} from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
+} from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
   normalizeStatusPromptField
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { stripQuietBotMarker } from '../../../../shared/bot-quiet-result'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { stripQuietBotMarker } from '#shared/bot-quiet-result'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { codexBrowserCompletionTitle } from '../../../../shared/agent-session/journal/codex-browser-completion'
-import { antigravityUserDisplayText } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { codexBrowserCompletionTitle } from '#shared/agent-session/journal/codex-browser-completion'
+import { antigravityUserDisplayText } from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import {
   structuredAgentSessionBotRequest,
   type StructuredAgentSessionBotRequest
-} from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
+} from '#shared/agent-session/requests/structured-agent-session-bot-request'
 import { readConnectorMessageAsker } from '#shared/connector-message-asker'
 import { withTeamsNames } from '#shared/connectors/teams-tags'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
@@ -36,10 +37,11 @@ import {
 } from './journal-status-items'
 import { resolveQuietSqlAssistant, type JournalQuietFallback } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
+  latestTurn?: { itemId: string }
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
@@ -233,13 +235,16 @@ export function readJournalSqlRequestStatus(
     (assistantScope?.kind === 'turn'
       ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
       : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
-  // The prompt row, then every user row before it: the same rows newest first as the array read.
-  function* newestUsers(newest: typeof firstPrompt) {
-    if (newest) {
+  // Bot requests skip agent mail; use the person-prompt partial index instead of walking mail.
+  function* newestBotUsers(newest: typeof firstPrompt) {
+    if (!newest) {
+      return
+    }
+    if (newest.item.body.kind === 'message' && newest.item.body.from === undefined) {
       yield newest.item
-      for (const row of selects({ kind: 'users', before: newest.position })) {
-        yield row.item
-      }
+    }
+    for (const row of selects({ kind: 'users', fromPerson: true, before: newest.position })) {
+      yield row.item
     }
   }
   function* askers() {
@@ -262,9 +267,10 @@ export function readJournalSqlRequestStatus(
       prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''
     ),
     ...(botSession
-      ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
+      ? { botLatestRequest: structuredAgentSessionBotRequest(newestBotUsers(firstPrompt)) }
       : {}),
     latestRequest,
+    ...(latestTurnOrdinal ? { latestTurn: { itemId: latestTurnOrdinal.itemId } } : {}),
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
     ...(resolved.quietFallback ? { quietFallback: resolved.quietFallback } : {}),
@@ -275,12 +281,13 @@ export function readJournalSqlRequestStatus(
   }
 }
 
-/** Why the settled latest request failed: a refused send's rejection, else the newest failure status
- *  since the last person message; a retry in progress is not why the turn ended. */
+/** Why the settled latest request failed: a refused send's rejection, else the failed turn's
+ *  last root status error (ignoring retries; an untyped error clears an earlier typed reason). */
 export function readJournalSqlTurnFailure(
   state: JournalSqlStatusContext,
   floor: number,
-  latestRequest: StructuredAgentSessionLatestRequest | null
+  latestRequest: StructuredAgentSessionLatestRequest | null,
+  latestTurn?: { itemId: string }
 ): AgentSessionFailureFact | undefined {
   if (latestRequest?.kind === 'refused-send') {
     const submission = state
@@ -292,17 +299,18 @@ export function readJournalSqlTurnFailure(
       )
     return readAgentSessionFailureFact(submission?.rejection)
   }
-  for (const { item } of newestCandidates(
-    state.select({ kind: 'users', floor }),
-    state.failedItems(floor)
-  )) {
-    const body = state.displayed(item.itemId)?.body
-    if (body?.kind === 'message' && body.role === 'user') {
-      return undefined
-    }
-    if (body?.kind === 'status' && body.failure && body.failure.kind !== 'providerRetrying') {
-      return readAgentSessionFailureFact(body.failure)
+  let failure: AgentSessionFailureFact | undefined
+  const statuses = latestTurn
+    ? state.select({ kind: 'scoped-statuses', turnItemId: latestTurn.itemId, floor })
+    : []
+  for (const { item } of statuses) {
+    const body = isRootAgentJournalItem(item) ? state.displayed(item.itemId)?.body : undefined
+    if (
+      body?.kind === 'status' &&
+      (body.failure ? body.failure.kind !== 'providerRetrying' : body.tone === 'error')
+    ) {
+      failure = readAgentSessionFailureFact(body.failure)
     }
   }
-  return undefined
+  return failure
 }

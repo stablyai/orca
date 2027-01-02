@@ -1,7 +1,7 @@
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { PAIRED_READS_AT_ONCE } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
+import { PAIRED_READS_AT_ONCE } from '#shared/bots/hosts/paired-host-read-limiter'
 import { listedHostBotsEpoch, taskBotReads, queuedTaskBotReads } from '../core/host-bot-store'
 import { botListEpoch, botRelayFeeds, readHostBots } from '../core/host-bots-read'
 export type TaskBotComputer = { hostId: ExecutionHostId; hostKey: string; client: RpcClient }

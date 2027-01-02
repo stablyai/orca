@@ -6,7 +6,7 @@ type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
 type RemoteTrackingRefExists = (remoteName: string, branchName: string) => Promise<boolean>
 
-export type ConfiguredBranchRemoteUpstream = {
+type ConfiguredBranchRemoteUpstream = {
   upstreamName: string
   remoteName: string
   branchName: string
@@ -34,7 +34,7 @@ export async function getGitConfigValue(
   }
 }
 
-function isUrlValuedRemote(remote: string): boolean {
+export function isUrlValuedRemote(remote: string): boolean {
   return /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(remote) || /^[^@/:]+@[^:]+:.+/.test(remote)
 }
 

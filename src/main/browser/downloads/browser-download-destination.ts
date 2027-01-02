@@ -12,9 +12,9 @@ import {
   MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS,
   normalizeBrowserDownloadFilename,
   normalizeIncomingDownloadFilename
-} from '../../../shared/browser/downloads/browser-download-filename'
+} from '#shared/browser/downloads/browser-download-filename'
 
-export type BrowserDownloadDestination = {
+type BrowserDownloadDestination = {
   filename: string
   savePath: string
   reservationKey: string

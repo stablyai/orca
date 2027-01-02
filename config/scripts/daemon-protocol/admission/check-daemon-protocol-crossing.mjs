@@ -48,6 +48,10 @@ export function resolveReleaseRef(repoRoot, explicitRef, env = process.env) {
 export function assessDaemonProtocolCrossing({ release, candidate, releaseRef }) {
   const upgrade = canAttach(candidate, release)
   const rollback = canAttach(release, candidate)
+  // A released daemon still on one of the candidate's move-aside addresses would block updates while chats run.
+  const lowestBump = release.protocolVersion + candidate.asideAddressCount + 1
+  const asideFree =
+    candidate.protocolVersion <= release.protocolVersion || candidate.protocolVersion >= lowestBump
   const requirements = crossingRequirements(release)
   const lines = [
     `release ${releaseRef}: daemon protocol ${release.protocolVersion}`,
@@ -55,11 +59,14 @@ export function assessDaemonProtocolCrossing({ release, candidate, releaseRef })
     upgrade
       ? `upgrade ${releaseRef} -> candidate: OK, live terminals are adopted`
       : `upgrade ${releaseRef} -> candidate: FAIL, ${requirements.upgrade}; lower OLDEST_ADOPTED_DAEMON_PROTOCOL_VERSION to ${release.protocolVersion}`,
+    asideFree
+      ? 'move-aside addresses: OK, none is a released version'
+      : `move-aside addresses: FAIL, they include released version ${release.protocolVersion}; set PROTOCOL_VERSION to ${lowestBump} or higher`,
     rollback
       ? `rollback candidate -> ${releaseRef}: OK, live terminals survive (info)`
       : `rollback candidate -> ${releaseRef}: terminals from the candidate's daemon are unreachable until re-upgrade (info, expected after a protocol bump)`
   ]
-  return { upgrade, rollback, lines }
+  return { upgrade, asideFree, rollback, lines }
 }
 
 export function checkDaemonProtocolCrossing({ repoRoot, releaseRef: explicitRef, env }) {
@@ -99,7 +106,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     for (const line of result.lines) {
       console.log(line)
     }
-    if (!result.upgrade) {
+    if (!result.upgrade || !result.asideFree) {
       process.exitCode = 1
     }
   } catch (error) {

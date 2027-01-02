@@ -1,11 +1,11 @@
 import { OPTIONAL_PROJECT_ITEM_FIELDS, type OptionalProjectItemField } from './project-view-cache'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
-} from '../../../shared/github/projects/project-gh-auth-commands'
-import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/github/projects/project-gh-auth-commands'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
 export type GhGraphqlError = {
   type?: string

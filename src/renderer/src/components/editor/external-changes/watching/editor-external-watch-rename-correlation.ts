@@ -1,6 +1,7 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { followsWorkingFileMove } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { basename } from '@/lib/path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 
 export function hasRenameCorrelatedCreate(
   payload: FsChangedPayload,
@@ -16,7 +17,7 @@ export function hasRenameCorrelatedCreate(
   for (const file of openFiles) {
     if (
       file.worktreeId !== worktreeId ||
-      (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
+      !followsWorkingFileMove(file) ||
       !deletedIdSet.has(file.id)
     ) {
       continue

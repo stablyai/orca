@@ -12,18 +12,21 @@ export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
 type StagedHelperResolver = (helper: BunAotStagedHelper) => string | null
 
-type GlobalWithBunAotSlots = typeof globalThis & {
+type GlobalWithBunAotSlots = {
   __orcaInstalledBunAotPath?: string | null
   __orcaStagedBunAotHelperResolver?: StagedHelperResolver | null
   __orcaBunAotHelpersHeld?: boolean
+  __orcaBunAotProvenPath?: string | null
+  __orcaBunAotRuntimeChanged?: () => void
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal properties on globalThis avoid computed Symbol keys that taint globalThis for Bun AOT --trim.
-const bunAotGlobals = globalThis as GlobalWithBunAotSlots
+export const bunAotGlobals = globalThis as GlobalWithBunAotSlots
 
 /** Records the verified on-demand AOT runtime path resolved at startup (zero sync fs on hot paths). */
 export function setInstalledBunAotRuntimePath(binaryPath: string | null): void {
   bunAotGlobals.__orcaInstalledBunAotPath = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  bunAotGlobals.__orcaBunAotRuntimeChanged?.()
 }
 
 export function getInstalledBunAotRuntimePath(): string | null {
@@ -60,6 +63,28 @@ export function resolveDesktopBunAotRuntimePath(
 
 export function setBunAotHelpersHeld(held: boolean): void {
   bunAotGlobals.__orcaBunAotHelpersHeld = held
+  bunAotGlobals.__orcaBunAotRuntimeChanged?.()
+}
+
+/** The binary whose run during the hold succeeded; a helper in use never leaves Electron without it. */
+export function setProvenBunAotRuntimePath(binaryPath: string | null): void {
+  bunAotGlobals.__orcaBunAotProvenPath = binaryPath
+}
+
+/** Applies what the backend process, which ran the scan, knows about the runtime. */
+export function applyBunAotRuntimeState(state: {
+  path: string | null
+  held: boolean
+  proven?: boolean
+}): void {
+  setProvenBunAotRuntimePath(state.proven ? state.path : null)
+  setBunAotHelpersHeld(state.held)
+  setInstalledBunAotRuntimePath(state.path)
+}
+
+export function bunAotRuntimeProvenReady(): boolean {
+  const ready = resolveReadyDesktopBunAotRuntimePath()
+  return ready !== null && ready === bunAotGlobals.__orcaBunAotProvenPath
 }
 
 /** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */
@@ -94,11 +119,17 @@ export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHel
   win32: 'windows-daemon-v4'
 }
 
+/** AppImages use this instead, and only for a daemon that runs from the extracted copy. */
+export const APPIMAGE_DAEMON_HELPER: BunAotStagedHelper =
+  process.arch === 'arm64' ? 'linux-daemon-appimage-arm64-v4' : 'linux-daemon-appimage-v4'
+
 /** The daemon-only AOT runtime, which only Macs download. */
 export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
 
-export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {
-  const helper = DAEMON_JIT_HELPERS[process.platform]
+export function resolveDaemonJitRuntimePath(
+  env: NodeJS.ProcessEnv = process.env,
+  helper = DAEMON_JIT_HELPERS[process.platform]
+): string | null {
   if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return null
   }

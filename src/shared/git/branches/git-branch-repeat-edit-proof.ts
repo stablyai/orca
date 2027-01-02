@@ -3,13 +3,13 @@ import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
-// One merge can take half a second in a large repository; past this many the branch is kept.
+// One merge can take half a second in a large repository; past this many no repeat edit is replayed.
 const MAX_REPEAT_MERGES = 12
 const MAX_PROOF_CHARS = 512 * 1024
 const MAX_BRANCH_COMMITS = 200
 
 type BranchCommit = { parents: string[]; files: string[] }
-export type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
+type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
 
 /** Every commit in `targetOid..branchOid`, children first; null when unreadable or too many. */
 async function readBranchCommits(
@@ -163,10 +163,7 @@ export async function repeatEditsLanded({
   history
 }: RepeatEditCheck): Promise<boolean> {
   // --diff-merges=remerge also replays each branch-only merge.
-  const budget = MAX_REPEAT_MERGES - mergeCount
-  if (budget < 0) {
-    return false
-  }
+  const budget = Math.max(0, MAX_REPEAT_MERGES - mergeCount)
   const commits =
     history && mergeCount === 0
       ? history.commits

@@ -10,6 +10,7 @@ import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
 import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
+import { isAgentOfOtherWorkspace, isFolderOfOtherWorkspace } from './first-work-moved-agent'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
@@ -22,6 +23,7 @@ import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/work
 import type { TerminalRecords } from '../../runtime/terminal/records/terminal-records-contract'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
 import {
   composeWorktreeHostIdentity,
@@ -44,7 +46,11 @@ export function firstWorkRenameDeps(
     Partial<
       Pick<
         Store,
-        'getWorktreeMetaForHost' | 'getProjects' | 'getProjectGroups' | 'getFolderWorkspaces'
+        | 'getWorktreeMetaForHost'
+        | 'getAllWorktreeMeta'
+        | 'getProjects'
+        | 'getProjectGroups'
+        | 'getFolderWorkspaces'
       >
     > &
     OptionalStorePartsPick<{
@@ -209,6 +215,18 @@ export function firstWorkRenameDeps(
         { taskFolderMembers }
       )
     },
+    moveReviewLinkBranch: (worktreeId, from, to) => {
+      const saved = localMeta(worktreeId)?.reviewLinkBranch
+      if (
+        saved &&
+        canonicalHostedReviewBranchIdentity(saved) === canonicalHostedReviewBranchIdentity(from)
+      ) {
+        store.setWorktreeMeta(
+          hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
+          { reviewLinkBranch: to }
+        )
+      }
+    },
     renameWorktreeFolder: ENABLE_FIRST_WORK_FOLDER_RENAME
       ? (worktreeId, newLeaf) =>
           renameWorktreeFolderOnFirstWork(worktreeId, newLeaf, {
@@ -274,6 +292,8 @@ export function firstWorkRenameDeps(
       }
       return sessions.getWorktreeIdForTab!(tabId)
     },
+    isAgentOfOtherWorkspace: (worktreeId, event) =>
+      isAgentOfOtherWorkspace(store, worktreeId, event),
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
         runtime.parts.events.notifyFolderWorkspaceChanged()
@@ -358,7 +378,15 @@ export function firstWorkRetryDeps(
         : localMeta(worktreeId)?.createdWithAgent
     },
     nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId),
+      listSessions: async () => {
+        const listed = await runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId)
+        const records = await runtime.parts.host.openAgentSessionRecordStore()
+        const sessionIds = listed.sessionIds.filter((sessionId) => {
+          const folder = records.getRecord(sessionId)?.launchDirectory
+          return !folder || !isFolderOfOtherWorkspace(store, worktreeId, folder)
+        })
+        return { ...listed, sessionIds }
+      },
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.parts.host.openAgentSessionRecordStore()).firstSubmittedUserPrompt(
           sessionId,

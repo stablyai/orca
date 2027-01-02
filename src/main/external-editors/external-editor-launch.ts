@@ -1,4 +1,4 @@
-import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import {
@@ -8,15 +8,15 @@ import {
 } from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isCursorLauncherExecutable,
   isVsCodeLauncherExecutable
-} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+} from '#shared/editor/launch/remote-ssh-editor-launcher'
 import {
   expandLeadingHome,
   resolveCliCommand
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -30,10 +30,7 @@ import {
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
 import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
 import { waitForEditorStart } from './external-editor-start'
-import {
-  getCmdExePath,
-  getSpawnArgsForWindows
-} from '../../shared/shell/launch/windows-batch-spawn'
+import { getCmdExePath, getSpawnArgsForWindows } from '#shared/shell/launch/windows-batch-spawn'
 
 export const EXTERNAL_EDITOR_CLI_COMMAND = 'code'
 const WINDOWS_CONSOLE_EDITORS = new Set(['nvim', 'vim'])
@@ -127,8 +124,9 @@ function buildExecutableArgs(
     isCursor,
     targetOptions
   )
-  // Cursor may reuse the last workbench; a new window preserves this workspace target.
-  return isCursor ? ['--new-window', ...targetArgs] : targetArgs
+  // Reusing the last window can leave a WSL project unopened in VS Code.
+  const isWslFolder = targetOptions.targetIsDirectory && targetArgs[0] === '--remote'
+  return isCursor || isWslFolder ? ['--new-window', ...targetArgs] : targetArgs
 }
 
 function buildWslRemoteTargetArgs(

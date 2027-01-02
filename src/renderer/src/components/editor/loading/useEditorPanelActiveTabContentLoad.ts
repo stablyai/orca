@@ -19,10 +19,7 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
-import {
-  getGitDiffEncodingOptions,
-  gitDiffEncodingKey
-} from '../../../../../shared/git/diff/git-diff-encoding'
+import { getGitDiffEncodingOptions, gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
 
 // Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
 // a reload or by a reconnect, and re-runs from polls read without waking.
@@ -31,6 +28,7 @@ const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
+  liveTail: boolean
   refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
@@ -48,6 +46,7 @@ type UseEditorPanelActiveTabContentLoadParams = {
 }
 
 export function useEditorPanelActiveTabContentLoad({
+  liveTail,
   refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
@@ -115,6 +114,7 @@ export function useEditorPanelActiveTabContentLoad({
   }
 
   const wokenTabIdRef = useRef<string | null>(null)
+  const tabsLastShownAsLogRef = useRef(new Set<string>())
   useEffect(() => {
     if (!isVisible) {
       return
@@ -127,6 +127,11 @@ export function useEditorPanelActiveTabContentLoad({
         ? ACTIVE_TAB_LOAD
         : undefined
     wokenTabIdRef.current = tabId
+    // Why: a read still running from the log view lacks the unfinished line, so it must not be awaited.
+    const leavingLog = !liveTail && tabId !== null && tabsLastShownAsLogRef.current.delete(tabId)
+    if (liveTail && tabId !== null) {
+      tabsLastShownAsLogRef.current.add(tabId)
+    }
     const readTab = (tab: OpenFile): void => {
       const shown = fileContents[tab.id]
       if (shown && tab.lastKnownDiskSignature === undefined) {
@@ -188,7 +193,7 @@ export function useEditorPanelActiveTabContentLoad({
       if (fileToLoad.conflict?.kind === 'conflict-placeholder') {
         return
       }
-      if (needsFileRead(fileToLoad.id)) {
+      if (leavingLog || needsFileRead(fileToLoad.id)) {
         readTab(fileToLoad)
       }
       if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
@@ -202,6 +207,7 @@ export function useEditorPanelActiveTabContentLoad({
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    liveTail,
     activeFile?.id,
     activeFile?.mode,
     activeFile?.isDirty,

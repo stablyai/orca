@@ -1,5 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { detachInheritedReadable, type ProviderChild } from './provider-child'
 
 export const STDERR_TAIL_MAX_CHARS = 8192
@@ -10,7 +10,7 @@ export function providerStderrDetail(stderrTail: string): string {
   return sliceAtCodeUnitLimit(stderrTail.trim(), STDERR_DETAIL_MAX_CHARS)
 }
 
-export type ProviderStderrTailOptions = {
+type ProviderStderrTailOptions = {
   onOutput?: () => void
   /** Each stderr line, `cut` past `stderrLineMaxChars`; true withholds it from the tail. */
   onStderrLine?: (line: string, cut: boolean) => boolean

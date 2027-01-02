@@ -119,13 +119,14 @@ function renderHostHeaderVirtualRow(
       className={cn(
         'left-0 right-0 z-30 bg-worktree-sidebar',
         hasHeaderTopSpacing && !isActiveStickyHost && 'pt-1',
-        isActiveStickyHost ? 'sticky -top-px' : 'absolute top-0'
+        isActiveStickyHost ? 'sticky -top-px self-start [grid-area:1/1]' : 'absolute top-0'
       )}
       {...getStickyHeaderRowProps(
         vItem,
         isActiveStickyHost,
         ctx.activeStickyRef.current.hostPush,
-        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null
+        ctx.activeStickyRef.current.groupIndex === null ? HOST_STICKY_PINNED_HEIGHT : null,
+        hasHeaderTopSpacing
       )}
     >
       <HostSectionHeader
@@ -307,7 +308,7 @@ export function renderWorktreeVirtualRow(
 }
 
 /** Paint one continuous backdrop per visible active family so virtual row boundaries never show seams. */
-export function renderActiveFamilyBackdrops(
+function renderActiveFamilyBackdrops(
   ctx: WorktreeVirtualRowContext,
   virtualItems: readonly VirtualItem[]
 ): React.JSX.Element[] | null {

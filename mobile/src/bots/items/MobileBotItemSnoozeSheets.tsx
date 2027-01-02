@@ -2,16 +2,12 @@
 // (In 1 hour, Later today, Tomorrow, Monday) with Pick a time… (a day, then an hour) and Unsnooze
 // while snoozed.
 import { AlarmClock, AlarmClockOff, CalendarDays } from 'lucide-react-native'
-import {
-  isBotItemSnoozed,
-  isOpenBotItemStatus,
-  type BotItem
-} from '../../../../src/shared/bots/items/bot-items'
+import { isBotItemSnoozed, isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets,
   botItemSnoozePresetUntil
-} from '../../../../src/shared/bots/items/bot-item-snooze'
+} from '#shared/bots/items/bot-item-snooze'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { PickerListDrawer } from '../../components/sheets/PickerListDrawer'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'

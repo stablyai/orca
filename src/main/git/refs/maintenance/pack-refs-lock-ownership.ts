@@ -1,10 +1,7 @@
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
-import {
-  PACK_REFS_TIMEOUT_MS,
-  PACKED_REFS_LOCK_POLL_MS
-} from '#shared/git/maintenance/repo-ref-maintenance-policy'
+import { PACK_REFS_TIMEOUT_MS, PACKED_REFS_LOCK_POLL_MS } from './repo-ref-maintenance-policy'
 
 // Minimum lock age before recovery considers an attributed pack abandoned.
 const ABANDONED_LOCK_AGE_MS = PACK_REFS_TIMEOUT_MS
@@ -93,7 +90,7 @@ export class PackRefsLockOwnership {
   }
 }
 
-export type PackRefsLockClaim = { ok: true } | { ok: false; reason: string }
+type PackRefsLockClaim = { ok: true } | { ok: false; reason: string }
 
 async function readOwnerMarker(path: string): Promise<{ pid: number } | null> {
   try {

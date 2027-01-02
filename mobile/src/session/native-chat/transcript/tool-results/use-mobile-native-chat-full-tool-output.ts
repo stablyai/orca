@@ -1,16 +1,16 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { NativeChatToolResultBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatToolResultBlock } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatToolFullPayload,
   nativeChatToolOutputPartialSizes
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
+} from '#shared/native-chat/tools/native-chat-tool-output'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 
-export type MobileNativeChatToolOutputStatus = 'running' | 'done' | 'failed' | 'stopped' | null
+type MobileNativeChatToolOutputStatus = 'running' | 'done' | 'failed' | 'stopped' | null
 
 export type MobileNativeChatFullToolOutput = {
   text: string | null

@@ -6,11 +6,13 @@ import {
   Columns2,
   Copy,
   FileText,
+  PanelLeftOpen,
   Pencil,
   RefreshCw,
   RotateCw,
   SquareChevronRight
 } from 'lucide-react-native'
+import { useAgentHistoryReadAhead } from '../agent-history/use-agent-history-read-ahead'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -30,8 +32,17 @@ import {
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
+import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileNativeChatTextSize } from './native-chat/preferences/use-mobile-native-chat-text-size'
+import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
+import {
+  mobileSessionTabStopPrompt,
+  useMobileSessionKeepRunningOnClose,
+  useMobileSessionTabStopConfirm
+} from './tabs/MobileSessionTabStopConfirm'
 import {
   mobileSessionHeaderMenuScopeKey,
   resolveMobileSessionHeaderMenu
@@ -42,8 +53,11 @@ import { isOwnBotHome } from '../../../src/shared/bots/chats/bot-home-of'
 
 type Props = {
   controller: MobileSessionHeaderMoreMenuController
+  tabs: readonly MobileSessionTabSummary[]
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
+  /** Opens the tabs sidebar, where the bar shows no button for it. */
+  onShowTabs?: () => void
 }
 
 export type MobileSessionHeaderMoreMenuController = Pick<
@@ -68,10 +82,17 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   | 'panelRoutes'
   | 'bot'
 > &
-  MobileTerminalChatContinuationScope
+  MobileTerminalChatContinuationScope &
+  SessionThreadScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
-export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Props) {
+export function MobileSessionHeaderMoreMenu({
+  controller,
+  tabs,
+  anchorRef,
+  align,
+  onShowTabs
+}: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -87,7 +108,12 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
-  const { connState } = controller.connection
+  const readHistoryAhead = useAgentHistoryReadAhead(
+    hostId,
+    controller.connection.client,
+    worktreeId
+  )
+  const { presentedConnState } = controller.connection
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
     target: headerMoreActionsTarget,
@@ -95,6 +121,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     activeSessionTabId,
     sessionTabs
   })
+  const { closeActions, stopConfirm } = useHeaderClose(controller, tabs, menu.visible)
   useEffect(() => {
     if (menu.stale) {
       setHeaderMoreActionsTarget(null)
@@ -109,12 +136,19 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
-  const tabActionsDisabled = createTabBusy || connState !== 'connected'
+  const tabActionsDisabled = createTabBusy || presentedConnState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
   const workerActions = useMobileWorkerKeepOpenActions(
     controller.connection.client,
-    menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
+    menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null,
+    controller.feedback.showToast
   )
+  const textSize = useMobileNativeChatTextSize()
+  const showsChat =
+    menuTab?.type === 'agent-session' ||
+    (menuTab?.type === 'terminal' &&
+      controller.nativeChat.nativeChatController.isTabChatView(menuTab.id))
+  const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
   const wantsBrowserProfiles =
     (activeSessionTab?.type === 'browser' && Boolean(activeSessionTab.browserProfileId)) ||
@@ -137,6 +171,17 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
+    ...(onShowTabs
+      ? [
+          {
+            id: 'tabs',
+            label: t('session.header.tabsAndFiles', 'Tabs and files'),
+            icon: PanelLeftOpen,
+            closeBeforePress: true,
+            onPress: onShowTabs
+          }
+        ]
+      : []),
     ...(showAgentSessionHistoryAction
       ? [
           {
@@ -149,6 +194,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
             ),
+            readAhead: readHistoryAhead,
             onPress: openAgentSessionHistory
           }
         ]
@@ -286,7 +332,10 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.markdownActions.discardMarkdownLocalContent(tab)
-                : void controller.documentReaders.readFileTab(tab, true)
+                : void controller.documentReaders.readFileTab(tab, true, {
+                    // Offline, a remount would trade a playable preview for an error.
+                    refreshMedia: controller.connection.connState === 'connected'
+                  })
           }
         ]
       }
@@ -304,25 +353,60 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
     }
   }
-  // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
-  const closeActions = (tab: MobileSessionTab) =>
-    tab.type === 'agent-session' &&
-    isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
-      ? controller.bulkClose.bulkCloseActions(tab.id)
-      : controller.bulkClose.closeWithBulkActions(tab)
   return (
-    <PullDownMenu
-      visible={menu.visible}
-      anchorRef={anchorRef}
-      align={align}
-      footer={browserProfileFooter}
-      // A builder, so a closed menu scans no tabs on the header's renders.
-      groups={() => [
-        [...tabRows(), ...workerActions],
-        workspace,
-        menuTab ? closeActions(menuTab) : []
-      ]}
-      onClose={() => setHeaderMoreActionsTarget(null)}
-    />
+    <>
+      <PullDownMenu
+        visible={menu.visible}
+        anchorRef={anchorRef}
+        align={align}
+        footer={browserProfileFooter}
+        // A builder, so a closed menu scans no tabs on the header's renders.
+        groups={() => [
+          thread.rows,
+          [...tabRows(), ...(showsChat ? [textSize.action] : []), ...workerActions],
+          workspace,
+          menuTab ? closeActions(menuTab) : []
+        ]}
+        onClose={() => setHeaderMoreActionsTarget(null)}
+      />
+      {thread.sheets}
+      {textSize.sheet}
+      {stopConfirm}
+    </>
   )
+}
+
+const NO_TABS: readonly MobileSessionTabSummary[] = []
+
+/** Close tab and Close other tabs; one whose agent would stop asks first, as the sidebar's × does. */
+function useHeaderClose(
+  controller: MobileSessionHeaderMoreMenuController,
+  tabs: readonly MobileSessionTabSummary[],
+  menuVisible: boolean
+) {
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(
+    controller.connection.client,
+    menuVisible ? tabs : NO_TABS
+  )
+  const { ask, confirm } = useMobileSessionTabStopConfirm(
+    controller.closeActions.handleCloseSessionTab,
+    tabs,
+    controller.tabState.activeSessionTabId
+  )
+  const closeActions = (tab: MobileSessionTab): ActionSheetAction[] => {
+    // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
+    if (
+      tab.type === 'agent-session' &&
+      isOwnBotHome(controller.bot.routeBot?.bot ?? null, tab.sessionId)
+    ) {
+      return controller.bulkClose.bulkCloseActions(tab.id)
+    }
+    const stop = mobileSessionTabStopPrompt(
+      tabs.filter((row) => row.tab.id === tab.id),
+      keepsRunningOnClose,
+      (closing) => mobileNativeChatHoldsUnsent(controller.route, closing.id)
+    )
+    return controller.bulkClose.closeWithBulkActions(tab, stop ? () => ask(stop) : undefined)
+  }
+  return { closeActions, stopConfirm: confirm }
 }

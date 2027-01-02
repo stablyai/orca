@@ -2,10 +2,13 @@ import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-
 import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError
-} from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+} from '#shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
-import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
-import { RelayResolveTimeoutBudget } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayHostOfflineStreak } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
+import {
+  RelayDirectorHttpError,
+  RelayResolveTimeoutBudget
+} from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
@@ -13,14 +16,14 @@ import { isDirectorRefusal } from './relay-director-refusal-streak'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import { RELAY_HOST_CLOSE_REASON } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
 import { waitForRelaySessionWithOpeningHedge } from './relay-opening-hedge'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
-import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
-import { toError } from '../../../../src/shared/errors/to-error'
+import { encodeBase64Url } from '#shared/text/base64-url'
+import { toError } from '#shared/errors/to-error'
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 
@@ -149,7 +152,9 @@ export class MobileRelaySessionEstablisher {
       this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
       directorRefusal = result.error
     }
-    const verdictless = relayHostReachabilityForFailure(lastError) === 'connecting'
+    const lastVerdict = relayHostReachabilityForFailure(lastError)
+    // Not reaching the cell takes back no refusal from earlier in the attempt.
+    const verdictless = lastVerdict === 'connecting' || lastVerdict === 'unreachable'
     return {
       outcome: 'failed',
       error: lastError,
@@ -179,7 +184,7 @@ export class MobileRelaySessionEstablisher {
       dial: () => this.establish(credential, shouldAbort, endsWithSession),
       resolveRelay: (input, cause) => {
         this.resolutionCause = cause
-        return this.resolveRelay(input)
+        return this.resolveRelay(input, cause)
       },
       // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
       persistResolvedRelay: (resolved) =>
@@ -188,10 +193,13 @@ export class MobileRelaySessionEstablisher {
     })
   }
 
-  private async resolveRelay(input: {
-    relay: MobileRelayEndpoint
-    resumeToken: string
-  }): Promise<MobileRelayEndpoint> {
+  private async resolveRelay(
+    input: {
+      relay: MobileRelayEndpoint
+      resumeToken: string
+    },
+    cause: Error
+  ): Promise<MobileRelayEndpoint> {
     try {
       const resolved = await this.args.resolveRelay({
         ...input,
@@ -201,7 +209,11 @@ export class MobileRelaySessionEstablisher {
       return resolved
     } catch (error) {
       this.resolveTimeout.failed(error)
-      throw error
+      // A director that can't be reached either must not hide that the cell was unreachable.
+      throw !(error instanceof RelayDirectorHttpError) &&
+        relayHostReachabilityForFailure(cause) === 'unreachable'
+        ? cause
+        : error
     }
   }
 

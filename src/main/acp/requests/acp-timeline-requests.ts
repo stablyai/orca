@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   formatToolInput,
   truncateToolDetail
-} from '../../../shared/native-chat/tools/native-chat-tool-summary'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/native-chat/tools/native-chat-tool-summary'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
 import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
@@ -26,7 +26,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   isAgentJournalPromptIntent,
   type AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
@@ -43,7 +43,8 @@ export function acpPermissionPresentation(
   const { options, toolCall: sent } = request
   const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
   // OpenCode's title is the command; its arguments say it too, and where it runs.
-  const isTitle = typeof command === 'string' && command.trim() === sent.title?.trim()
+  const isTitle =
+    sent.kind !== 'edit' && typeof command === 'string' && command.trim() === sent.title?.trim()
   const toolCall = isTitle ? { ...sent, title: undefined, name: sent.name ?? 'shell' } : sent
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
@@ -60,6 +61,9 @@ export function acpPermissionPresentation(
       kind: 'approval',
       title: title || 'Permission requested',
       ...(toolName ? { toolName } : {}),
+      ...(!plan && (toolCall.kind === 'edit' || toolCall.kind === 'execute')
+        ? { isCommand: toolCall.kind === 'execute' }
+        : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
       detail: toolInputDetail(input) ?? proposedEdits(toolCall),

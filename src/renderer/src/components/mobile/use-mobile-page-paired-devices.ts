@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useMobilePairingDevicePolling } from './pairing/mobile-pairing-device-polling'
 import type { PairedMobileDevice } from './paired-mobile-devices'
@@ -13,6 +21,69 @@ import {
   replacePairedMobileDevices,
   usePairedMobileDevices
 } from './paired-mobile-devices'
+
+/** Asks, removes a phone and says how it went; `revokingDeviceIds` are the removals under way. */
+function useRevokePhone({
+  mountedRef,
+  refreshDevices,
+  showStage
+}: {
+  mountedRef: RefObject<boolean>
+  refreshDevices: ReturnType<typeof usePairedMobileDevices>['refresh']
+  showStage: (stage: FlowStage) => void
+}): { revokingDeviceIds: readonly string[]; revokeDevice: (deviceId: string) => Promise<void> } {
+  const [revokingDeviceIds, setRevokingDeviceIds] = useState<string[]>([])
+  const revokingDeviceIdsRef = useRef(new Set<string>())
+  const confirmRemoval = useConfirmPhoneRemoval()
+  const revokeDevice = useCallback(
+    async (deviceId: string) => {
+      // Ref, not a state updater: React may defer the updater past this check.
+      if (revokingDeviceIdsRef.current.has(deviceId)) {
+        return
+      }
+      if (!(await confirmRemoval(getPairedMobileDevicesSnapshot(), deviceId))) {
+        return
+      }
+      revokingDeviceIdsRef.current.add(deviceId)
+      setRevokingDeviceIds((prev) => [...prev, deviceId])
+      try {
+        const { revoked, alreadyRevoked, ...signOut } = await window.api.mobile.revokeDevice({
+          deviceId
+        })
+        // Neither flag is failure; do not refresh, announce success or route away.
+        if (!revoked && !alreadyRevoked) {
+          throw new Error('mobile.revokeDevice returned revoked=false')
+        }
+        // Once revoked, reload failure must still report success; remove from last-known devices rather than treating failed loading as an empty list.
+        let remaining: readonly PairedMobileDevice[]
+        try {
+          remaining = await refreshDevices({ force: true })
+        } catch (err) {
+          console.error('mobile.listDevices failed after revoke', err)
+          remaining = getPairedMobileDevicesSnapshot().filter((d) => d.deviceId !== deviceId)
+          replacePairedMobileDevices(remaining)
+        }
+        if (mountedRef.current) {
+          toastPhoneRemoved(signOut)
+        }
+        if (remaining.length === 0 && mountedRef.current) {
+          showStage('intro')
+        }
+      } catch {
+        if (mountedRef.current) {
+          toastPhoneNotRemoved()
+        }
+      } finally {
+        revokingDeviceIdsRef.current.delete(deviceId)
+        if (mountedRef.current) {
+          setRevokingDeviceIds((prev) => prev.filter((id) => id !== deviceId))
+        }
+      }
+    },
+    [confirmRemoval, mountedRef, refreshDevices, showStage]
+  )
+  return { revokingDeviceIds, revokeDevice }
+}
 
 export function useMobilePagePairedDevices({
   stepIdx,
@@ -32,8 +103,6 @@ export function useMobilePagePairedDevices({
 } {
   // Wait for paired-device status before choosing a stage to avoid flashing the intro for returning users.
   const [stage, setStage] = useState<FlowStage | null>(null)
-  const [revokingDeviceIds, setRevokingDeviceIds] = useState<string[]>([])
-  const revokingDeviceIdsRef = useRef(new Set<string>())
   const [deviceCountAtPairStart, setDeviceCountAtPairStart] = useState<number | null>(null)
   const mountedRef = useMountedRef()
   const stageRef = useRef<FlowStage | null>(null)
@@ -142,54 +211,11 @@ export function useMobilePagePairedDevices({
     }
   }, [loadDevices, showPairedDevices, showStage])
 
-  const confirmRemoval = useConfirmPhoneRemoval()
-  const revokeDevice = useCallback(
-    async (deviceId: string) => {
-      // Ref, not a state updater: React may defer the updater past this check.
-      if (revokingDeviceIdsRef.current.has(deviceId)) {
-        return
-      }
-      if (!(await confirmRemoval(getPairedMobileDevicesSnapshot(), deviceId))) {
-        return
-      }
-      revokingDeviceIdsRef.current.add(deviceId)
-      setRevokingDeviceIds((prev) => [...prev, deviceId])
-      try {
-        const { revoked, alreadyRevoked, ...signOut } = await window.api.mobile.revokeDevice({
-          deviceId
-        })
-        // Neither flag is failure; do not refresh, announce success or route away.
-        if (!revoked && !alreadyRevoked) {
-          throw new Error('mobile.revokeDevice returned revoked=false')
-        }
-        // Once revoked, reload failure must still report success; remove from last-known devices rather than treating failed loading as an empty list.
-        let remaining: readonly PairedMobileDevice[]
-        try {
-          remaining = await refreshDevices({ force: true })
-        } catch (err) {
-          console.error('mobile.listDevices failed after revoke', err)
-          remaining = getPairedMobileDevicesSnapshot().filter((d) => d.deviceId !== deviceId)
-          replacePairedMobileDevices(remaining)
-        }
-        if (mountedRef.current) {
-          toastPhoneRemoved(signOut)
-        }
-        if (remaining.length === 0 && mountedRef.current) {
-          showStage('intro')
-        }
-      } catch {
-        if (mountedRef.current) {
-          toastPhoneNotRemoved()
-        }
-      } finally {
-        revokingDeviceIdsRef.current.delete(deviceId)
-        if (mountedRef.current) {
-          setRevokingDeviceIds((prev) => prev.filter((id) => id !== deviceId))
-        }
-      }
-    },
-    [confirmRemoval, mountedRef, refreshDevices, showStage]
-  )
+  const { revokingDeviceIds, revokeDevice } = useRevokePhone({
+    mountedRef,
+    refreshDevices,
+    showStage
+  })
 
   const polledLoadDevices = useCallback(async () => {
     await loadDevices()

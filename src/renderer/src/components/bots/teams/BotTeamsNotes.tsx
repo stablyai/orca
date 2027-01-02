@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
-import { teamsAddAgainNote } from './bot-teams-copy'
+import { teamsAddAgainNote, teamsFilesUpdateNote } from './bot-teams-copy'
 
 type TeamsNote = { key: string; text: string; button?: { label: string; onClick: () => void } }
 
@@ -42,7 +42,9 @@ export function BotTeamsNotes({
   name,
   problem,
   ownerNote,
+  update,
   oldName,
+  files,
   onUpdated,
   unreadableTeams
 }: {
@@ -50,8 +52,12 @@ export function BotTeamsNotes({
   problem: Omit<TeamsNote, 'key'> | null
   /** What the bot's owner has to do before it answers anybody. */
   ownerNote: Omit<TeamsNote, 'key'> | null
-  /** Its button, while Teams shows an old name. */
-  oldName: TeamsNote['button'] | null
+  /** One button for all an update is for. */
+  update: TeamsNote['button'] | null
+  /** Teams shows an old name. */
+  oldName: boolean
+  /** Files in direct messages wait for the update. */
+  files: boolean
   /** Set once Teams shows the new name; called when that was read. */
   onUpdated: (() => void) | null
   unreadableTeams: ConnectorBotTeamsCompany['unreadableTeams']
@@ -61,14 +67,17 @@ export function BotTeamsNotes({
   const notes: TeamsNote[] = [
     ...(problem ? [{ key: 'problem', ...problem }] : []),
     ...(ownerNote ? [{ key: 'owner', ...ownerNote }] : []),
-    ...(oldName
+    ...(update
       ? [
           {
-            key: 'old-name',
-            text: t('bots.teams.update.old', 'Teams still shows {{name}}’s old name or picture.', {
-              name
-            }),
-            button: oldName
+            key: 'update',
+            text: [
+              ...(oldName
+                ? [t('bots.teams.update.old', 'Teams still shows {{name}}’s old name.', { name })]
+                : []),
+              ...(files ? [teamsFilesUpdateNote(name)] : [])
+            ].join('\n'),
+            button: update
           }
         ]
       : []),
@@ -87,7 +96,9 @@ export function BotTeamsNotes({
     <>
       {notes.map(({ key, text, button }) => (
         <BotConnectorSection key={key}>
-          <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{text}</p>
+          <p className="text-xs leading-5 whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
+            {text}
+          </p>
           {button ? (
             <Button size="xs" variant="outline" className="mt-2" onClick={button.onClick}>
               {button.label}

@@ -2,7 +2,7 @@
 
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { holdClosedStructuredAgentSessionSends } from '../termination/structured-agent-session-host-lifetime'
@@ -59,9 +59,10 @@ export type StructuredAgentSessionConversationDelivery = ReturnType<
 export function createStructuredAgentSessionConversationDelivery(input: {
   deps: StructuredAgentSessionHostDeps
   runtimeState: {
+    flushEventSink: (sessionId: string, landed?: true) => Promise<boolean>
     acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin' | 'has'>
     deliveryOrder: StructuredAgentSessionDeliveryOrder
-    startFlights?: StructuredAgentSessionDeliveryLoopDeps['startFlights']
+    startFlights: StructuredAgentSessionDeliveryLoopDeps['startFlights']
     reconcileLeases?: (sessionId?: string) => Promise<unknown>
   }
   sessions: Map<string, StructuredAgentSessionHostSession>
@@ -85,6 +86,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishStatus'
     | 'publishStatusAndSettlement'
     | 'publishGenerationEnded'
+    | 'handoverBegan'
     | 'subscribers'
   >
   captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
@@ -132,7 +134,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     serialize: input.serialize,
     delivering: (id) => loop.isRunning(id),
-    startingFlight: (id) => startFlights?.has(id) === true || acquireAborts.has(id),
+    startingFlight: (id) => startFlights.has(id) || acquireAborts.has(id),
     retire: retireOutgrownChild,
     isDisposed: () => loop.isDisposed,
     logger: deps.logger
@@ -205,6 +207,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     },
     permissionReplacementWait,
     retireOutgrownChild,
+    waitForIngress: (id) => runtimeState.flushEventSink(id, true),
     childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
@@ -214,7 +217,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
     },
     retainedWork: owesWork,
-    ...(toolsRefreshDue ? { launchToolsRefreshDue: toolsRefreshDue } : {}),
+    launchToolsRefreshDue: toolsRefreshDue,
     readiness: input.readiness,
     startFlights,
     deliveryOrder,
@@ -265,6 +268,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       readHostStructuredAgentSessionWork(workHost, sessionId, operation),
     readChildWork: input.clientDelivery.readChildWork,
     workChanged: (sessionId) => input.clientDelivery.publishGenerationEnded(sessionId),
+    handoverBegan: input.clientDelivery.handoverBegan,
     childWorkOpen: input.clientDelivery.childWorkOpen,
     stopping: input.clientDelivery.readStopping,
     now: () => deps.now?.() ?? Date.now(),
@@ -296,6 +300,9 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions.set(sessionId, session)
     syncStructuredSessionLocationFromStore(deps.store, sessionId, session)
     input.clientDelivery.publishRestored(sessionId)
+    if (session.journal.locked) {
+      return
+    }
     keptOpens.adopted(sessionId, session)
     pendingGoneRunRepairs.track(sessionId, pendingGoneRunRepair)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)

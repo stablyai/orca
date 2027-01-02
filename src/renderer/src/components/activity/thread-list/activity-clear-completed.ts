@@ -5,7 +5,7 @@ import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 
-export type ClearCompletedActivityPlan = {
+type ClearCompletedActivityPlan = {
   /** Panes whose activity gets a cleared-at cutoff stamped. */
   cutoffPatch: Record<string, number | null>
   /** Effective prior cutoffs, or null when absent. */
