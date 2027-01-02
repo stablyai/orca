@@ -26503,8 +26503,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal-Teilungen animieren",
-        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "animateSplits": "Bereichsänderungen animieren",
+        "animateSplitsDescription": "Bereiche beim Teilen, Vergrößern, Wiederherstellen oder Schließen eines Terminals sanft anpassen.",
         "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
         "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",

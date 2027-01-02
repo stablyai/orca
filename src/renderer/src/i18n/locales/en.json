@@ -26521,8 +26521,8 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
-        "animateSplits": "Animate terminal splits",
-        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
+        "animateSplits": "Animate pane changes",
+        "animateSplitsDescription": "Smoothly resize panes when you split, expand or restore them, or close a terminal.",
         "equalizeSplits": "Equalize terminal splits",
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
