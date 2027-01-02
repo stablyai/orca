@@ -1,6 +1,8 @@
-import { existsSync, statfsSync } from 'node:fs'
+import { existsSync, statfsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
+import { isSqliteCorruptionCode } from '../../../sqlite/sqlite-read-failure'
+import { journalDamageMarkPath } from '../database/journal-host-database'
 import { JournalSqlBatchError } from './journal-sql-batch'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 
@@ -20,6 +22,13 @@ export function journalSqlStorageFailure(
   stateDirectory: string
 ): JournalSqlFailure {
   const failure = journalSqlFailure(error)
+  if (isSqliteCorruptionCode(failure)) {
+    try {
+      writeFileSync(journalDamageMarkPath(stateDirectory), '', { flag: 'a' })
+    } catch {
+      // Without the mark the chats stay as unreadable as they are.
+    }
+  }
   // Whether an indeterminate write landed is unknown, so it must not read as one to repeat.
   const indeterminate = error instanceof JournalSqlBatchError && error.outcome === 'indeterminate'
   if (!indeterminate && storageCapacityErrorCode(error) === null) {

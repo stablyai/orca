@@ -30,6 +30,7 @@ import {
 } from './journal-host-database'
 import { tryFoldJournalTextTails } from '../text-tail/journal-text-tail'
 import { JOURNAL_DOMAIN_SCHEMA_VERSION, migrateJournalDomainSchema } from './journal-domain-schema'
+import { repairMarkedJournalDatabase } from './journal-domain-repair'
 import { importJournalDomainProfile } from './journal-domain-profile-import'
 import { openJournalLegacySource } from './journal-legacy-source'
 import {
@@ -54,6 +55,13 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     console.warn('[agent-session-journal] removing an abandoned initializer failed', error)
   }
   if (existsSync(destination)) {
+    await repairMarkedJournalDatabase(stateDirectory, (db) =>
+      // The original was absorbed before the damage; reading it again would bring back deleted chats.
+      writeJournalInitMetaAndCheckpoint(
+        db,
+        captureJournalLegacySourceReceipt(journalDatabasePath(stateDirectory))
+      )
+    )
     absorbOlderOrcaWrites(stateDirectory, destination)
     return destination
   }
