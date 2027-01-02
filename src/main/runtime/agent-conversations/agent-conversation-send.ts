@@ -23,6 +23,7 @@ import {
   requireStructuredAgentAudience
 } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabClosedCheck } from '../orchestration/mailbox/routing/structured-session-mail-address'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
@@ -183,6 +184,13 @@ async function admitTarget(
     throw new AgentConversationRefusal(
       CODES.unavailable,
       `Agent ${orcaSessionId} belongs to a bot group. The CLI can't send to bot group conversations. Open the group's conversation in Orca to send a message instead. Nothing was sent.`
+    )
+  }
+  if (sessionTabClosedCheck(store)(sessionId)) {
+    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it.
+    throw new AgentConversationRefusal(
+      CODES.unavailable,
+      `Agent ${orcaSessionId}'s chat was closed. Open it again in Orca, or start an agent with \`orca agent launch\`. Nothing was sent.`
     )
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
