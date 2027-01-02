@@ -33,11 +33,11 @@ type InnerRepoReader = {
   scheduler: GitStatusRefreshScheduler
   /** What the workspace's own status said at the last read; null to read again. */
   reportedRow: string | null
-  /** Past the entry limit only Refresh reads it again. */
+  /** Past the entry limit file saves no longer read it again. */
   didHitLimit: boolean
 }
 
-const NO_STATUSES: ReadonlyMap<string, InnerRepoStatus & { entries: GitStatusEntry[] }> = new Map()
+const NO_STATUSES: ReadonlyMap<string, InnerRepoStatus<GitStatusEntry>> = new Map()
 
 /** Passes the signals for the workspace's own status on to every open repo. */
 function createSharedScheduler(
@@ -62,6 +62,7 @@ function createSharedScheduler(
 export function useFileExplorerInnerRepoStatus({
   activeRepo,
   activeWorktreeId,
+  displayRoot,
   entries,
   expanded,
   ignoreCase,
@@ -70,6 +71,8 @@ export function useFileExplorerInnerRepoStatus({
 }: {
   activeRepo: Repo | null
   activeWorktreeId: string | null
+  /** The folder Files is scoped to, by its path in the workspace. */
+  displayRoot?: string | null
   entries: readonly GitStatusEntry[]
   expanded: ReadonlySet<string>
   ignoreCase: boolean
@@ -83,19 +86,13 @@ export function useFileExplorerInnerRepoStatus({
   const ssh = useRepoSshGate(activeRepo ?? {})
   const canRead = worktreePath !== null && (!ssh.connectionId || ssh.status === 'connected')
   const open = useMemo(
-    () =>
-      openInnerRepos(
-        entries,
-        ignoreCase,
-        expanded,
-        // A closed folder above leaves it expanded but without a row.
-        (directory) => rowProjection.getRowByPath(directory)?.relativePath
-      ),
-    [entries, ignoreCase, expanded, rowProjection]
+    () => openInnerRepos(entries, ignoreCase, expanded, rowProjection, displayRoot),
+    [entries, ignoreCase, expanded, rowProjection, displayRoot]
   )
   const isReading = canRead && open.size > 0
   const scope = `${hostId}\0${activeWorktreeId}`
   const [shown, setShown] = useState({ scope, statuses: NO_STATUSES })
+  const hasShown = shown.statuses.size > 0
   const [readers] = useState(() => new Map<string, InnerRepoReader>())
   const [sharedScheduler] = useState(() => createSharedScheduler(readers))
   const schedulerRef = useRef(sharedScheduler)
@@ -121,18 +118,10 @@ export function useFileExplorerInnerRepoStatus({
         readers.delete(path)
       }
     }
-    // A closed folder forgets its status, so opening it again never shows an old one.
-    setShown((previous) => {
-      const isSameScope = previous.scope === scope
-      const kept = [...previous.statuses].filter(([path]) => isSameScope && open.has(path))
-      return isSameScope && kept.length === previous.statuses.size
-        ? previous
-        : { scope, statuses: new Map(kept) }
-    })
     const read = async (path: string, signal: AbortSignal): Promise<void> => {
       const reader = readers.get(path)
       const copy = resolveWorktreeGitCopyNow(activeWorktreeId, hostId)
-      if (!reader || reader.didHitLimit || !copy) {
+      if (!reader || !copy) {
         return
       }
       const result = await getRuntimeGitSubmoduleStatus(
@@ -152,15 +141,15 @@ export function useFileExplorerInnerRepoStatus({
       }
       reader.didHitLimit = result.didHitLimit === true
       setShown((previous) => {
-        const before = previous.statuses.get(path)
-        return before && areGitStatusEntriesEqual(before.entries, result.entries)
+        const statuses = previous.scope === scope ? previous.statuses : NO_STATUSES
+        const before = statuses.get(path)
+        return before &&
+          before.ignoreCase === (result.ignoreCase === true) &&
+          areGitStatusEntriesEqual(before.entries, result.entries)
           ? previous
           : {
               scope,
-              statuses: new Map(previous.statuses).set(path, {
-                ...createInnerRepoStatus(result.entries, result.ignoreCase),
-                entries: result.entries
-              })
+              statuses: new Map(statuses).set(path, createInnerRepoStatus(result))
             }
       })
     }
@@ -179,10 +168,20 @@ export function useFileExplorerInnerRepoStatus({
       }
       reader.reportedRow = reportedRow
     }
-  }, [activeWorktreeId, canRead, hostId, open, readers, scope, worktreePath])
+    // A closed folder forgets its status, so opening it again never shows an old one.
+    if (hasShown) {
+      setShown((previous) => {
+        const isSameScope = previous.scope === scope
+        const kept = [...previous.statuses].filter(([path]) => isSameScope && open.has(path))
+        return isSameScope && kept.length === previous.statuses.size
+          ? previous
+          : { scope, statuses: new Map(kept) }
+      })
+    }
+  }, [activeWorktreeId, canRead, hasShown, hostId, open, readers, scope, worktreePath])
 
   useGitStatusTurnCompletion(
-    useWorktreeGitOwnerTarget(activeWorktreeId, hostId),
+    useWorktreeGitOwnerTarget(isReading ? activeWorktreeId : null, hostId),
     hostId,
     activeWorktreeId,
     isReading,
@@ -199,12 +198,15 @@ export function useFileExplorerInnerRepoStatus({
   useGitStatusFileWatchRefresh({
     activeConnectionId: null,
     activeRepoSupportsGit: true,
-    activeWorktreeId,
+    activeWorktreeId: isReading ? activeWorktreeId : null,
     enabled: isReading,
     fetchStatus: (changes) =>
-      innerReposHoldingChanges(changes, worktreePath ?? '', readers.keys()).forEach((path) =>
-        readers.get(path)?.scheduler.signal()
-      ),
+      innerReposHoldingChanges(changes, worktreePath ?? '', readers.keys()).forEach((path) => {
+        const reader = readers.get(path)
+        if (!reader?.didHitLimit) {
+          reader?.scheduler.signal()
+        }
+      }),
     gitStatusHugeByWorktree: undefined,
     interactiveConsumerVisible: true,
     isConnectionReady: () => true,
@@ -212,11 +214,7 @@ export function useFileExplorerInnerRepoStatus({
     worktreePath
   })
   const refreshInnerRepos = useCallback(
-    () =>
-      readers.forEach((reader) => {
-        reader.didHitLimit = false
-        reader.scheduler.refreshNow({ bypassPacing: true })
-      }),
+    () => readers.forEach(({ scheduler }) => scheduler.refreshNow({ bypassPacing: true })),
     [readers]
   )
 

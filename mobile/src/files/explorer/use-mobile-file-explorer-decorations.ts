@@ -115,7 +115,7 @@ export function useMobileFileExplorerDecorations(args: {
           entries ?? [],
           ignoreCase,
           openFolders.map(({ relativePath }) => relativePath),
-          (folder) => folder
+          { getRowByPath: (relativePath) => ({ relativePath }) }
         ).keys()
       ].map((path) => ({ path })),
     [entries, ignoreCase, openFolders]

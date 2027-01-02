@@ -77,7 +77,7 @@ export function combineInnerRepoStatuses(
   const statuses = new Map<string, InnerRepoStatus>()
   for (const { data } of results) {
     if (data) {
-      const status = statusByRead.get(data) ?? createInnerRepoStatus(data.entries, data.ignoreCase)
+      const status = statusByRead.get(data) ?? createInnerRepoStatus(data)
       statusByRead.set(data, status)
       statuses.set(data.path, status)
     }
