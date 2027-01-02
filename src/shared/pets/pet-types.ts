@@ -2,6 +2,14 @@ export const PET_SIZE_MIN = 60
 export const PET_SIZE_MAX = 360
 export const PET_SIZE_DEFAULT = 180
 
+export const PET_BOB_MODES = ['auto', 'on', 'off'] as const
+export type PetBobMode = (typeof PET_BOB_MODES)[number]
+export const PET_BOB_MODE_DEFAULT: PetBobMode = 'auto'
+
+export function isPetBobMode(value: unknown): value is PetBobMode {
+  return value === 'auto' || value === 'on' || value === 'off'
+}
+
 /** Fetch pet bytes via pet:read(id,fileName); keep storage paths out of the renderer. */
 export type CustomPet = {
   id: string

@@ -8,6 +8,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -16,7 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, BUNDLED_PETS, findBundledPet, isBundledPetId } from '../pet/pet-models'
-import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pets/pet-types'
+import { isPetBobMode, PET_SIZE_MAX, PET_SIZE_MIN, type PetBobMode } from '#shared/pets/pet-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -25,6 +27,50 @@ import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-
 import { appStoreActions } from '@/store/actions'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { usePetWindowSupported } from '../pet/window/use-pet-window-supported'
+
+function PetFloatingMotionSubmenu(): React.JSX.Element {
+  const t = useTranslate()
+  const petBobMode = useAppStoreKey('petBobMode')
+  const setPetBobMode = appStoreActions.setPetBobMode
+  const bobModeLabels: Record<PetBobMode, string> = {
+    auto: t('auto.components.status.bar.PetStatusSegment.floatingMotionAuto', 'Auto'),
+    on: t('auto.components.status.bar.PetStatusSegment.floatingMotionOn', 'On'),
+    off: t('auto.components.status.bar.PetStatusSegment.floatingMotionOff', 'Off')
+  }
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {t('auto.components.status.bar.PetStatusSegment.floatingMotion', 'Floating motion')}
+        <span className="ml-auto pl-4 text-xs text-muted-foreground">
+          {bobModeLabels[petBobMode]}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent className="min-w-[140px]">
+          <DropdownMenuRadioGroup
+            value={petBobMode}
+            onValueChange={(value) => {
+              if (isPetBobMode(value)) {
+                setPetBobMode(value)
+              }
+            }}
+          >
+            <DropdownMenuRadioItem value="auto" onSelect={(event) => event.preventDefault()}>
+              {bobModeLabels.auto}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="on" onSelect={(event) => event.preventDefault()}>
+              {bobModeLabels.on}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="off" onSelect={(event) => event.preventDefault()}>
+              {bobModeLabels.off}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+  )
+}
 
 // Keep visibility separate from experimental enablement so users can dismiss the pet without revisiting Settings.
 function PetStatusSegmentInner(): React.JSX.Element {
@@ -207,6 +253,7 @@ function PetStatusSegmentInner(): React.JSX.Element {
             aria-label={t('auto.components.status.bar.PetStatusSegment.b75484a01a', 'Pet size')}
           />
         </div>
+        <PetFloatingMotionSubmenu />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             {t('auto.components.status.bar.PetStatusSegment.0608ad02a2', 'Choose pet')}

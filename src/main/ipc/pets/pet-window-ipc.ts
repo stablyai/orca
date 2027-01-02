@@ -7,7 +7,7 @@ import {
   type PetWindowPresentation
 } from '../../../shared/pets/pet-window-types'
 import { isLinuxWaylandSession } from '../../../shared/app-lifecycle/launch/linux-wayland-session'
-import { PET_SIZE_MAX, PET_SIZE_MIN, type CustomPet } from '../../../shared/pets/pet-types'
+import { PET_BOB_MODES, PET_SIZE_MAX, PET_SIZE_MIN, type CustomPet } from '#shared/pets/pet-types'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
@@ -31,7 +31,8 @@ const Presentation = lazyZodSchema(() =>
       )
       .nullable(),
     size: z.number().min(PET_SIZE_MIN).max(PET_SIZE_MAX),
-    baseAnimation: z.enum(PET_AGENT_BASE_ANIMATIONS)
+    baseAnimation: z.enum(PET_AGENT_BASE_ANIMATIONS),
+    bobMode: z.enum(PET_BOB_MODES).optional()
   })
 )
 const Extent = lazyZodSchema(() =>

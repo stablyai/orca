@@ -11,13 +11,14 @@ export function PetWindowPublisher(): null {
     (pets) => pets.find((pet) => pet.id === petId) ?? null
   )
   const size = useAppStoreKey('petSize')
+  const bobMode = useAppStoreKey('petBobMode')
   const baseAnimation = usePetAgentBaseAnimation()
 
   useEffect(() => {
     window.api.petWindow
-      .present({ petId, customPet, size, baseAnimation })
+      .present({ petId, customPet, size, baseAnimation, bobMode })
       .catch((error: unknown) => console.warn('[pet-window] publish failed', error))
-  }, [petId, customPet, size, baseAnimation])
+  }, [petId, customPet, size, baseAnimation, bobMode])
 
   useEffect(() => {
     const stop = window.api.petWindow.onAction((action) => {

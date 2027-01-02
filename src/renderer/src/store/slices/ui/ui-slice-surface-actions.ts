@@ -2,6 +2,7 @@ import type { UISlice } from './ui-slice-contract'
 import { revokeCustomPetBlobUrl } from './pet-blob-cache'
 import { DEFAULT_PET_ID } from './pet-model-ids'
 import {
+  PET_BOB_MODE_DEFAULT,
   PET_SIZE_DEFAULT,
   PET_SIZE_MAX,
   PET_SIZE_MIN,
@@ -122,6 +123,12 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
     setPetOutsideWindow: (outside) => {
       window.api.ui.set({ petOutsideWindow: outside }).catch(console.error)
       set({ petOutsideWindow: outside })
+    },
+
+    petBobMode: PET_BOB_MODE_DEFAULT,
+    setPetBobMode: (mode) => {
+      window.api.ui.set({ petBobMode: mode }).catch(console.error)
+      set({ petBobMode: mode })
     },
 
     customPets: [],
