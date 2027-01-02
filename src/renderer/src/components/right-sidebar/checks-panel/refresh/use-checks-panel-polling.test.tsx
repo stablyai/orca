@@ -157,7 +157,7 @@ describe.each([true, false])('changing a discussion to resolved=%s during a read
     return { save, done: resolveGitLabMRDiscussionForChecks(args) }
   }
 
-  it.each([true, false])('shows a second change only once it is saved, ok=%s', async (ok) => {
+  it.each([true, false])('shows a second change while it is being saved, ok=%s', async (ok) => {
     const { read, setComments } = panel()
     const reply = Promise.withResolvers<unknown>()
     fetchDetails.mockReturnValueOnce(reply.promise)
@@ -168,10 +168,11 @@ describe.each([true, false])('changing a discussion to resolved=%s during a read
     await one.done
     reply.resolve({ item: {}, comments: comments(!resolved, !resolved) })
     await new Promise((done) => setTimeout(done))
-    expect(setComments).not.toHaveBeenCalled()
+    expect(setComments).toHaveBeenLastCalledWith(comments(resolved, resolved))
     two.save.resolve({ ok })
     await Promise.all([two.done, reading])
-    expect(setComments).toHaveBeenLastCalledWith(comments(resolved, ok ? resolved : !resolved))
+    const answered = comments(resolved, ok ? resolved : !resolved)
+    await waitFor(() => expect(setComments).toHaveBeenLastCalledWith(answered))
   })
 })
 

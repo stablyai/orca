@@ -56,12 +56,15 @@ const notifyInFlightDiscussions = (): void => {
   inFlightDiscussionListeners.forEach((listener) => listener())
 }
 
-/** A reply shown while a save is out would undo the change, or keep one that is then refused. */
-export async function gitLabDiscussionResolutionsSettled(): Promise<void> {
-  while (inFlightDiscussionResolutions.size > 0) {
-    await Promise.allSettled(
-      [...inFlightDiscussionResolutions.values()].map(({ result }) => result)
-    )
+/** The changes still being saved, and a promise for the next answer to any of them. */
+export function gitLabDiscussionResolutionsInFlight(): {
+  resolutions: [discussionId: string, resolved: boolean][]
+  nextAnswer: Promise<unknown>
+} {
+  const requests = [...inFlightDiscussionResolutions.values()]
+  return {
+    resolutions: requests.map(({ discussionId, resolved }) => [discussionId, resolved]),
+    nextAnswer: Promise.race(requests.map(({ result }) => result)).catch(() => undefined)
   }
 }
 

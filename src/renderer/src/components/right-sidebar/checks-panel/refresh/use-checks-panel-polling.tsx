@@ -20,7 +20,7 @@ import {
 } from './checks-panel-async-result-key'
 import {
   fetchGitLabMRDetailsForChecks,
-  gitLabDiscussionResolutionsSettled,
+  gitLabDiscussionResolutionsInFlight,
   gitLabMRCommentsToPRComments,
   gitLabResolutionsSavedDuringReads
 } from '../review-data/gitlab-review-client'
@@ -29,7 +29,7 @@ import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/for
 import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { GitLabProjectRef, GitLabWorkItemDetails } from '#shared/gitlab/gitlab-types'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export type ChecksPanelPollingGroups = Pick<
@@ -72,6 +72,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
   const latestGitLabReadRef = useRef<{ key: string } | null>(null)
+  const shownGitLabReadRef = useRef<{ key: string } | null>(null)
   const sameFlushGitLabReadRef = useRef<{
     key: string
     read: ReturnType<typeof fetchGitLabMRDetailsForChecks>
@@ -81,6 +82,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     // Leaving a review invalidates its read even if the next review never starts one.
     if (latestGitLabReadRef.current?.key !== stateRequestKey) {
       latestGitLabReadRef.current = null
+      shownGitLabReadRef.current = null
       sameFlushGitLabReadRef.current = null
     }
   }, [stateRequestKey])
@@ -265,6 +267,20 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
       const ownsRead = (): boolean =>
         latestGitLabReadRef.current === request && isCurrentAsyncResult(requestKey)
       const canPublish = (): boolean => ownsRead() && isRequestCurrent?.() !== false
+      const showComments = async (comments: GitLabWorkItemDetails['comments']): Promise<void> => {
+        shownGitLabReadRef.current = request
+        while (shownGitLabReadRef.current === request && isCurrentAsyncResult(requestKey)) {
+          const { resolutions, nextAnswer } = gitLabDiscussionResolutionsInFlight()
+          const changes = new Map([...savedResolutions, ...resolutions])
+          setComments(gitLabMRCommentsToPRComments(comments, changes))
+          if (resolutions.length === 0) {
+            return
+          }
+          // Shown again after each answer, so a refused change goes back to what this reply says.
+          await nextAnswer
+        }
+      }
+      let shown: Promise<void> | undefined
       setChecksLoading(true)
       setCommentsLoading(true)
       const reportGitLabError = (err: unknown): void => {
@@ -304,7 +320,6 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
               })
             }
             const details = await read
-            await gitLabDiscussionResolutionsSettled()
             if (!canPublish()) {
               return
             }
@@ -322,7 +337,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
                 )
               : null
             setChecks(result, pipelineCheck)
-            setComments(gitLabMRCommentsToPRComments(details?.comments, savedResolutions))
+            shown = showComments(details.comments)
             const signature = policyRef.current.accept(result, pipelineCheck)
             pollIntervalRef.current = nextChecksPollBackoffMs(
               pollIntervalRef.current,
@@ -334,7 +349,9 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
           }
         },
         () => {
-          gitLabResolutionsSavedDuringReads.delete(savedResolutions)
+          void Promise.resolve(shown).then(() =>
+            gitLabResolutionsSavedDuringReads.delete(savedResolutions)
+          )
           if (ownsRead()) {
             setChecksLoading(false)
             setCommentsLoading(false)
