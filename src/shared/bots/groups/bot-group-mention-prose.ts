@@ -1,5 +1,8 @@
 import { findHtmlCommentEnd, isEscapedAt } from '../../markdown/markdown-plain-delimiters'
-import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
+import {
+  createMarkdownCodeSpanScanner,
+  INDENTED_CODE
+} from '../../markdown/markdown-code-span-scanner'
 import {
   getMarkdownFenceRanges,
   type MarkdownFenceRanges
@@ -93,7 +96,18 @@ function quoteEnds(source: string): Map<number, number> {
   const ends = new Map<number, number>()
   const curly: number[] = []
   const corner: number[] = []
-  for (const { index, 0: mark } of source.matchAll(/[\u201c\u201d\u300c\u300d]/gu)) {
+  let code: ReturnType<typeof createMarkdownCodeSpanScanner> | undefined
+  let codeEnd = 0
+  for (const { index, 0: mark } of source.matchAll(/`+|[\u201c\u201d\u300c\u300d]/gu)) {
+    if (index < codeEnd) {
+      continue
+    }
+    // A literal quote in inline code can neither open nor close a prose quotation.
+    if (mark.startsWith('`')) {
+      code ??= createMarkdownCodeSpanScanner(source)
+      codeEnd = code.findSpanEnd(index) ?? index + mark.length
+      continue
+    }
     const stack = mark === '\u201c' || mark === '\u201d' ? curly : corner
     if (mark === '\u201c' || mark === '\u300c') {
       stack.push(index)
