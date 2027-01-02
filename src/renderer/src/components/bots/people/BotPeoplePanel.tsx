@@ -18,7 +18,7 @@ import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
@@ -332,11 +332,12 @@ function PeopleList({
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
   const searchable = teammates.length + waiting.length + (owner ? 2 : 1) >= SEARCH_FROM
-  const needle = toComposedSearchQuery(foldSearchText(searchable ? query.trim() : ''))
+  const searchWords = toSearchWords(searchable ? query : '')
   const youLabel = t('bots.chats.filter.you', 'You')
-  const matches = (...names: string[]): boolean =>
-    needle.lower.length === 0 ||
-    names.some((name) => includesComposedSearchText(foldSearchText(name), needle))
+  const matches = (...names: string[]): boolean => {
+    const text = foldSearchText(names.join('\n'))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  }
   const shown = teammates
     .filter((person) => matches(person.name, person.email))
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)

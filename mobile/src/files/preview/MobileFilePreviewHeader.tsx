@@ -1,6 +1,6 @@
 import { Keyboard } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft, KeyboardOff, Pencil, Check } from 'lucide-react-native'
+import { ChevronLeft, KeyboardOff, Pencil, Save } from 'lucide-react-native'
 import { useJustUncovered, usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -80,8 +80,7 @@ export function MobileFilePreviewHeader({
   const inRail = useNavRail()
   const main = editing ? (
     <NavBarButton
-      icon={Check}
-      prominent
+      icon={Save}
       onPress={once(onSave)}
       disabled={!canSave || saving || hasConflict}
       accessibilityLabel={

@@ -273,6 +273,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       worktreeCardsIntroNoticeSeen: z.boolean().optional(),
       worktreeCardsV2IntroNoticeSeen: z.boolean().optional(),
       worktreeCardsMinimalDisplayIntroSeen: z.boolean().optional(),
+      threadsStatusTipSeen: z.boolean().optional(),
       appRailIntroSeen: z.boolean().optional(),
       claudeDiffPanelNoticeSeen: z.boolean().optional(),
       petVisible: z.boolean().optional(),

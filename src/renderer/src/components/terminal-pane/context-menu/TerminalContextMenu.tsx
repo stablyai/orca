@@ -297,7 +297,7 @@ function TerminalContextMenuItems({
       <CopyIdSubmenu>
         {canCopyAgentSessionId ? (
           <DropdownMenuItem onSelect={onCopyAgentSessionId}>
-            {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Copy Session ID')}
+            {t('components.terminalPane.TerminalContextMenu.copySessionId', 'Session ID')}
             {shortcuts.copySessionId ? (
               <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
             ) : null}
@@ -310,7 +310,7 @@ function TerminalContextMenuItems({
             copy={{
               label: t(
                 'components.terminalPane.TerminalContextMenu.copyOrcaSessionId',
-                'Copy Orca Session ID'
+                'Orca Session ID'
               ),
               tooltip: t(
                 'components.terminalPane.TerminalContextMenu.orcaSessionIdTooltip',
@@ -328,13 +328,10 @@ function TerminalContextMenuItems({
           />
         ) : null}
         <DropdownMenuItem onSelect={onCopyTerminalId}>
-          {t(
-            'auto.components.terminal.pane.TerminalContextMenu.copyTerminalId',
-            'Copy Terminal ID'
-          )}
+          {t('auto.components.terminal.pane.TerminalContextMenu.copyTerminalId', 'Terminal ID')}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={onCopyPaneId}>
-          {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Copy Pane ID')}
+          {t('auto.components.terminal.pane.TerminalContextMenu.2cf85a6a55', 'Pane ID')}
         </DropdownMenuItem>
       </CopyIdSubmenu>
       <DropdownMenuItem onSelect={onClearScreen}>

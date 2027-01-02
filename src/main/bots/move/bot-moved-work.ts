@@ -58,6 +58,11 @@ export type WorkStores = {
   >
 }
 
+const clocksOf = (automations: readonly Automation[]) =>
+  Object.fromEntries(
+    automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
+  )
+
 /** `chats`: the root of each chat that goes along. A conversation whose chat doesn't starts a new one. */
 export function movingWork(
   { store, actsFor }: WorkStores,
@@ -75,9 +80,7 @@ export function movingWork(
     runs: store
       .getAutomationRunsSnapshot()
       .filter((run) => ids.has(run.automationId)) as AutomationRun[],
-    clocks: Object.fromEntries(
-      automations.map(({ id, nextRunAt }) => [id, new Date(nextRunAt).getTimezoneOffset()])
-    ),
+    clocks: clocksOf(automations),
     links: linksOf(home?.externalConversations).filter(({ sessionId }) => known.has(sessionId)),
     actsFor: Object.fromEntries(actsFor.listBotConversationActsFor(Object.values(chats)))
   }
@@ -140,6 +143,7 @@ export const idsHere = (
  *  returns how to take them out again when the bot could not be saved. */
 export function workHere(
   { store, actsFor }: WorkStores,
+  botId: string,
   work: MovedWork,
   workspace: string
 ): () => () => void {
@@ -147,11 +151,19 @@ export function workHere(
     actsFor.recordBotConversationActsFor(root, record)
   }
   return () => {
+    // What it left when it went away from here.
+    const old = store.listAutomations().filter(({ bot }) => bot?.botId === botId)
+    const oldRuns = store
+      .getAutomationRunsSnapshot()
+      .filter((run) => old.some(({ id }) => id === run.automationId))
+    old.forEach(({ id }) => store.deleteAutomation(id))
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
     store.parts.automations.putMovedAutomations(work.automations, work.runs, work.clocks)
     return () => {
       store.updateFolderWorkspace(workspace, { externalConversations: [] })
       work.automations.forEach(({ id }) => store.deleteAutomation(id))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store's own rows, put back
+      store.parts.automations.putMovedAutomations(old, oldRuns as AutomationRun[], clocksOf(old))
     }
   }
 }

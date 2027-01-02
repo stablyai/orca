@@ -36,8 +36,8 @@ export function returnFocusAfterCancel(
   }
 }
 
-/** For a dialog without a trigger; only a close after `markCancelled` returns the keyboard. */
-export function useCancelledDialogFocus(): {
+/** For a dialog without a trigger; only a close after `markCancelled` returns the keyboard. A button's menu may not have focused its button yet: pass `typingFocusTarget` there. */
+export function useCancelledDialogFocus(getOpener: () => HTMLElement | null = currentFocusTarget): {
   markCancelled: () => void
   focusProps: { onOpenAutoFocus: () => void; onCloseAutoFocus: () => void }
 } {
@@ -51,7 +51,7 @@ export function useCancelledDialogFocus(): {
       focusProps: {
         onOpenAutoFocus: () => {
           cancelledRef.current = false
-          openerRef.current = currentFocusTarget()
+          openerRef.current = getOpener()
         },
         onCloseAutoFocus: () => {
           if (cancelledRef.current) {
@@ -60,6 +60,6 @@ export function useCancelledDialogFocus(): {
         }
       }
     }),
-    []
+    [getOpener]
   )
 }

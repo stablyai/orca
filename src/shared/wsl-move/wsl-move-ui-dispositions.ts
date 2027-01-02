@@ -188,6 +188,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'worktreeCardsIntroNoticeSeen',
   'worktreeCardsV2IntroNoticeSeen',
   'worktreeCardsMinimalDisplayIntroSeen',
+  'threadsStatusTipSeen',
   'appRailIntroSeen',
   'claudeDiffPanelNoticeSeen',
   'wslMovedSectionCollapsed',

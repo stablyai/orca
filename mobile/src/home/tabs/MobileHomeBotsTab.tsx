@@ -17,7 +17,6 @@ import { MobileOfflineState } from '../../components/host-connection/MobileOffli
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { useBottomBarSpace } from '../../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing } from '../../theme/mobile-theme'
@@ -79,7 +78,6 @@ export function MobileHomeBotsTab(props: {
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
-  const barSpace = useBottomBarSpace()
   const [menuOpen, setMenuOpen] = useState(false)
   const offlineHosts = useOfflineBotHostsSheet()
   const newRef = useRef<HostInstance>(null)
@@ -233,7 +231,7 @@ export function MobileHomeBotsTab(props: {
     }
   }, [data.botsListReady, waitingForBots, askLines, pins.places])
   const waiting = props.onCancelOpening && (
-    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={barSpace} />
+    <BotOpeningToast onCancel={props.onCancelOpening} bottomInset={0} />
   )
   if (
     notice.kind !== 'waiting' &&

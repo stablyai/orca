@@ -294,7 +294,6 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
-              symbol: 'close',
               onPress: back,
               disabled: busy
             }
@@ -308,7 +307,6 @@ export function BotAutomationEditor(props: {
           })}
       trailing={{
         label: t('common.save', 'Save'),
-        symbol: 'check',
         onPress: () => void save(),
         disabled: disabled || !changed || !draft?.name.trim(),
         busy

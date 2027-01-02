@@ -3,12 +3,12 @@ import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 
 // Why: a generated ~/.ssh/config can import >10k hosts; a row each made one list cost GBs of DOM.
 export const HOST_LIST_ROW_LIMIT = 50
-const SEARCH_WORD_SEPARATOR = /\s+/
 
 export type BoundedHostList<T> = {
   shown: T[]
@@ -56,14 +56,9 @@ export function boundHostList<T extends { id: string; label: string; searchText?
   hosts: readonly T[],
   options: { query?: string; pinnedIds?: ReadonlySet<string>; limit?: number } = {}
 ): BoundedHostList<T> {
-  const { pinnedIds, limit = HOST_LIST_ROW_LIMIT } = options
-  const foldedQuery = foldSearchText((options.query ?? '').trim())
-  const query = toComposedSearchQuery(foldedQuery)
-  const words = foldedQuery
-    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
-        .filter(Boolean)
-        .map(toComposedSearchQuery)
-    : []
+  const { query: typedQuery = '', pinnedIds, limit = HOST_LIST_ROW_LIMIT } = options
+  const query = toComposedSearchQuery(foldSearchText(typedQuery.trim()))
+  const words = toSearchWords(typedQuery)
   const ranked: { host: T; rank: number; index: number }[] = []
   hosts.forEach((host, index) => {
     const rank = matchRank(host, query, words)

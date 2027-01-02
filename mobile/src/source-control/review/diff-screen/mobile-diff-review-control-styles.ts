@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
@@ -10,7 +11,9 @@ export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => (
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     gap: spacing.sm,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.bgBase,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle
   },
   footerRow: {
     flexDirection: 'row',
@@ -21,8 +24,8 @@ export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => (
   navButton: {
     width: 48,
     height: 48,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised,
     alignItems: 'center',
     justifyContent: 'center'
   },

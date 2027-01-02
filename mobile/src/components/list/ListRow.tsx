@@ -339,6 +339,7 @@ export function ListRow({
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
       aria-current={current || undefined}
+      aria-expanded={expanded}
       testID={testID}
       style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
@@ -390,7 +391,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 56,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -448,12 +449,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1
   },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: {
-    ...type.rowValue,
-    color: colors.textSecondary,
-    flexShrink: 1,
-    maxWidth: 180
-  },
+  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
   valueWrapped: { textAlign: 'right' },
   valueNarrow: { maxWidth: '40%' },
   valueCompact: {

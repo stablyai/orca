@@ -231,6 +231,7 @@ export class Session extends SessionProcessInspection {
     this.startupIngress.snapshotBarrier()
     return this.output.getVisibleProjection()
   }
+  getImages = (paintedSeq?: number) => this.output.getImages(paintedSeq)
   getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (

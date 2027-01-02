@@ -3,6 +3,7 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
+import type { SavedKittyImage } from '../../emulation/kitty-image-screens'
 import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { WriteSettlement } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
@@ -67,6 +68,10 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null> {
     return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  }
+
+  async getImages(id: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
+    return (await this.providerFor(id).getImages?.(id, paintedSeq)) ?? []
   }
 
   supportsVisibleProjectionSnapshot(id: string): boolean {
