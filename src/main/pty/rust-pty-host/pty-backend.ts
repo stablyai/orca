@@ -35,6 +35,8 @@ const TAKE_BACK_TIMEOUT_MS = 2_000
 const OWNER_RECHECK_MS = 1_000
 
 let sharedClient: RustPtyHostClient | null = null
+/** Its PTYs may still be taken back, so nothing else may open the host in between. */
+let evictedClient: RustPtyHostClient | null = null
 let sharedClientInit: Promise<{
   client: RustPtyHostClient | null
   skippedPrivate: boolean
@@ -61,6 +63,7 @@ const closeUnusedClient = (c: RustPtyHostClient | null) =>
 
 function clearSharedClient(target: RustPtyHostClient | null): void {
   if (sharedClient === target) {
+    evictedClient ??= target?.awaitsTakeBack ? target : null
     sharedClient = null
     void Promise.resolve(notifyHostControllerChange(null)).catch(() => {})
   }
@@ -95,6 +98,9 @@ export async function getSharedRustPtyHostClient(options?: {
   }
   if (sharedClient && !sharedClient.isClosed) {
     return sharedClient
+  }
+  if (evictedClient) {
+    return null
   }
   if (sharedClientInit) {
     const existing = await sharedClientInit
@@ -272,6 +278,7 @@ export async function takeBackSharedRustPtyHostClient(evicted: RustPtyHostClient
   })
   sharedClient = client
   await client.takeBackPtys(evicted)
+  evictedClient = null
   const commit = (): Promise<void> =>
     commitDetachedRustPtyHostOwnership().catch((error) => {
       console.warn('[rust-pty-host] Failed to record ownership after a takeback:', error)
@@ -284,6 +291,7 @@ export async function takeBackSharedRustPtyHostClient(evicted: RustPtyHostClient
 async function teardownSharedClient(close: (target: RustPtyHostClient) => Promise<void>) {
   const [pending, client] = [sharedClientInit, sharedClient]
   sharedClient = null
+  evictedClient = null
   try {
     if (client) {
       await close(client)

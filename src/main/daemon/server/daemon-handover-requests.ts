@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import {
   detachSharedRustPtyHostClient,
@@ -40,7 +41,9 @@ export type DaemonHandoverContext = Context & {
 
 const EXPORT_ABANDON_TIMEOUT_MS = 30_000
 // Early tries, so a respawned daemon does not find the host free first.
-const POST_EVICTION_RETRY_MS = [250, 500, 1_000]
+const POST_EVICTION_RETRY_MS = [50, 100, 250, 500, 1_000]
+/** Under the caller's 3 s limit: terminals that come back within it never miss the app's first input. */
+const ABORT_REPLY_WAIT_MS = 1_500
 const POST_EVICTION_WAIT_MS = 18_000
 
 export class DaemonHandoverController {
@@ -97,6 +100,11 @@ export class DaemonHandoverController {
     return this.retirement.state === 'retired'
   }
 
+  /** A successor claimed the host and neither daemon has settled who keeps it. */
+  get awaitsTakeBack(): boolean {
+    return !this.retired && this.lease?.client?.isClosed === true
+  }
+
   get busy(): boolean {
     return this.isExporting || this.inFlightImports > 0
   }
@@ -123,7 +131,13 @@ export class DaemonHandoverController {
       return this.exportState(clientId, ctx, request.payload?.targetProtocolVersion)
     }
     if (request.type === 'abortHandoverState') {
-      return this.abortState(ctx)
+      return this.abortState(ctx).then(async (result) => {
+        const deadlineMs = performance.now() + ABORT_REPLY_WAIT_MS
+        while (this.awaitsTakeBack && performance.now() < deadlineMs) {
+          await delay(25)
+        }
+        return result
+      })
     }
     if (request.type === 'importHandoverState') {
       return this.importState(request.payload, ctx)
@@ -133,6 +147,10 @@ export class DaemonHandoverController {
     }
     if (request.type === 'rebindEndpoint') {
       return this.rebind(request.payload, clientId, ctx)
+    }
+    if (request.type === 'ptySpawnHealth' && this.awaitsTakeBack) {
+      // A spawn here would take the terminal host's only connection from the daemon that needs it.
+      return Promise.resolve({ healthy: true as const, coverage: 'handshake' as const })
     }
     if (request.type === 'shutdownIfIdle') {
       return this.busy ? Promise.resolve({ retiring: false }) : null

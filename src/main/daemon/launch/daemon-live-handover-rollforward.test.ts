@@ -610,6 +610,11 @@ describe.skipIf(process.platform === 'win32')(
           if (successor === 'killed') {
             await Promise.all([abort(), abort()])
             expect(ownsHost()).toBe(false)
+            // A restarted app asks this first; a spawn for it would take the host's only connection.
+            expect(await client.request('ptySpawnHealth', undefined)).toEqual({
+              healthy: true,
+              coverage: 'handshake'
+            })
             running.kill('SIGKILL')
           } else if (successor === 'resumed first') {
             wake()

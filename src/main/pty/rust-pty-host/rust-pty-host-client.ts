@@ -173,6 +173,11 @@ export class RustPtyHostClient {
     this.handoverPrepared = false
   }
 
+  /** Closed by a successor's claim rather than by this daemon. */
+  get awaitsTakeBack(): boolean {
+    return this.handoverPrepared && !this.detaching
+  }
+
   async resumeStream(timeoutMs = 5_000): Promise<void> {
     await this.rpc.call({ op: 'resumeStream' }, timeoutMs)
   }
@@ -347,10 +352,10 @@ export class RustPtyHostClient {
           `[rust-pty-host] bridge lost (${error.message}); ending ${liveHandles.length} live PTY(s) as host loss`
         )
       }
-      this.suspended = this.handoverPrepared && !this.detaching ? liveHandles : []
+      this.suspended = this.awaitsTakeBack ? liveHandles : []
       for (const handle of liveHandles) {
         try {
-          if (this.handoverPrepared && !this.detaching) {
+          if (this.awaitsTakeBack) {
             handle.suspend()
           } else if (detachOnly) {
             handle.detachLocally()
