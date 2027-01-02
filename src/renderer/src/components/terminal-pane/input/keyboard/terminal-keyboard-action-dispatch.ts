@@ -29,7 +29,7 @@ type ActionDispatchContext = {
   restoreExpandedLayout: () => void
   refreshPaneSizes: (focusActive: boolean) => void
   persistLayoutSnapshot: () => void
-  toggleExpandPane: (paneId: number) => void
+  toggleExpandPane: (paneId: number, options?: { focus?: boolean }) => void
   setSearchOpen: React.Dispatch<React.SetStateAction<boolean>>
   focusSearchInput: () => void
   searchOpenRef: React.RefObject<boolean>
@@ -142,17 +142,22 @@ export function dispatchTerminalShortcutAction(
     if (event.repeat) {
       return
     }
-    if (expandedPaneIdRef.current !== null) {
-      setExpandedPane(null)
-      restoreExpandedLayout()
-      // A deferred terminal refocus would pull the caret back from the next group.
-      refreshPaneSizes(!crossGroup)
-      persistLayoutSnapshot()
-    }
+    const expanded = expandedPaneIdRef.current !== null
     if (crossGroup) {
+      // Hand the expansion over first: collapsing this pane would restore the split.
       crossGroup()
+      if (expanded) {
+        setExpandedPane(null)
+        restoreExpandedLayout()
+        // A deferred terminal refocus would pull the caret back from the next group.
+        refreshPaneSizes(false)
+        persistLayoutSnapshot()
+      }
     } else {
       const target = sibling ?? panes[forward ? 0 : panes.length - 1]
+      if (expanded && expandedPaneIdRef.current !== target.id) {
+        context.toggleExpandPane(target.id, { focus: false })
+      }
       manager.setActivePane(target.id, { focus: true, interaction: 'user' })
     }
     return

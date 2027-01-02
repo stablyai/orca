@@ -1,9 +1,8 @@
 import { Plus } from 'lucide-react-native'
 import { useEffect } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
-import { glassSurface } from '../../components/glass/glass-surface'
 import { NavRailSlot, useNavRail } from '../../layout/nav-rail'
 import { NavBarButton, NavBarButtonGroup } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -77,13 +76,13 @@ export function MobileHomeFab(props: {
             <Animated.View
               style={[
                 styles.button,
-                pressFeedbackStyle('glass', pressed, {
+                pressFeedbackStyle('surface', pressed, {
                   fill: colors.translucentFill,
                   reduceMotion: reducedMotion
                 })
               ]}
             >
-              <Plus size={26} strokeWidth={2} color={colors.textPrimary} />
+              <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
             </Animated.View>
           )}
         </Pressable>
@@ -92,7 +91,7 @@ export function MobileHomeFab(props: {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   anchor: {
     position: 'absolute',
     right: 18
@@ -104,10 +103,6 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     justifyContent: 'center',
     // The page's + and every list's floating create share this fill.
-    ...glassSurface('control', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.composerBorder
-    })
+    backgroundColor: colors.createActionFill
   }
 }))
