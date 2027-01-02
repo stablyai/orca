@@ -199,6 +199,7 @@ export const createCheckActions = (
     const requestStartedAt = Date.now()
     const replaced = inflightChecksRequests.get(inflightKey)
     let reply: Promise<PRCheckDetail[]> | undefined
+    let inflight: InflightChecks | undefined
     const request = (async () => {
       const requestContext = getGitHubWorkItemRequestContext(
         get(),
@@ -231,7 +232,11 @@ export const createCheckActions = (
         // Its callers show the owner's answer, so a late superseded reply cannot repaint older checks.
         await inflightChecksRequests.get(inflightKey)?.promise.catch(() => {})
         const latest = get().checksCache[cacheKey]
-        return latest?.data && latest.fetchedAt >= requestStartedAt ? latest.data : checks
+        return latest?.data && latest.fetchedAt >= requestStartedAt
+          ? latest.data
+          : inflight?.retired
+            ? []
+            : checks
       }
       set((s) => {
         const nextState: Partial<AppState> = {
@@ -252,14 +257,15 @@ export const createCheckActions = (
       }
     })
 
-    inflightChecksRequests.set(inflightKey, {
+    inflight = {
       promise: request,
       reply,
       requestId,
       force,
       noCache,
       wakeWslDistro: Boolean(options?.wakeWslDistro)
-    })
+    }
+    inflightChecksRequests.set(inflightKey, inflight)
     return request.catch(recoverChecks)
   },
 

@@ -1,6 +1,8 @@
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
 import type { Repo } from '#shared/repository/repo-types'
+import { ghAccountBindingsEqual } from '#shared/github/accounts/account-binding'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
@@ -282,6 +284,7 @@ export abstract class GitHubSourceOwnership {
   sync(repos: readonly Repo[], visited = this.owners) {
     const live = new Map(repos.map((repo) => [bindingKey(repo), repo]))
     const retired: CollectionOwner[] = []
+    const accountChanged: Repo[] = []
     for (const [key, owner] of visited) {
       const next = live.get(key),
         write = this.writes.get(key)
@@ -301,6 +304,9 @@ export abstract class GitHubSourceOwnership {
         write?.finish(false)
         this.owners.delete(key)
         retired.push(owner)
+        if (next && !ghAccountBindingsEqual(next.ghAccount, owner.repo.ghAccount)) {
+          accountChanged.push(next)
+        }
       }
     }
     // Why one batch: removing many rows at once must not rebuild and publish the shared cache per owner.
@@ -319,6 +325,11 @@ export abstract class GitHubSourceOwnership {
         this.owners.set(key, { repo, binding, id: nextProviderRequestId(), order: 0, readbacks: 0 })
         this.snapshot = undefined
       }
+    }
+    // Saved GitHub values are keyed by project and host, not by the account that read them.
+    for (const repo of accountChanged) {
+      const hostId = getRepoExecutionHostId(repo)
+      this.store.getState().evictGitHubRepoCaches(repo.id, repo.path, hostId)
     }
   }
 }

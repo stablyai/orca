@@ -17,6 +17,10 @@ import type { GetProjectViewTableResult } from '../../../../../shared/github/pro
 import type { LinkedReviewClearScope } from '../pull-requests/linked-review-clear'
 import type { AppState } from '../../types'
 import { matchesRepoCacheEviction, type RepoCacheEviction } from '../cache/cache-identity'
+import {
+  hostedReviewRequestGenerations,
+  inflightHostedReviewRequests
+} from '../../slices/hosted-review/hosted-review-request-state'
 import type { PromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
 
 export type InflightPR = {
@@ -41,6 +45,8 @@ export type InflightChecks = {
   noCache: boolean
   /** A user act's request may start a stopped WSL distro; a poll's would be refused. */
   wakeWslDistro?: boolean
+  /** Dropped with its project's saved values, so its answer must not be shown or saved. */
+  retired?: boolean
 }
 export type PRCommentReactionChange = {
   reactionSubjectId: string
@@ -132,10 +138,32 @@ export function releaseProviderRequestSlot(): void {
   providerRequestsInFlight -= 1
 }
 
-export function clearInflightWorkItemsForRepo(eviction: RepoCacheEviction): void {
-  for (const key of Array.from(inflightWorkItemsRequests.keys())) {
+/** Each read stores its reply only while it is registered here, so this also stops late replies. */
+export function clearInflightReadsForRepo(eviction: RepoCacheEviction): void {
+  for (const [key, request] of inflightPRRequests) {
     if (matchesRepoCacheEviction(key, eviction)) {
-      inflightWorkItemsRequests.delete(key)
+      request.superseded = true
+    }
+  }
+  for (const [key, request] of inflightChecksRequests) {
+    if (matchesRepoCacheEviction(key, eviction)) {
+      request.retired = true
+    }
+  }
+  for (const registry of [
+    inflightWorkItemsRequests,
+    inflightPRRequests,
+    prRequestGenerations,
+    inflightIssueRequests,
+    inflightChecksRequests,
+    inflightCommentsRequests,
+    inflightHostedReviewRequests,
+    hostedReviewRequestGenerations
+  ]) {
+    for (const key of registry.keys()) {
+      if (matchesRepoCacheEviction(key, eviction)) {
+        registry.delete(key)
+      }
     }
   }
 }
