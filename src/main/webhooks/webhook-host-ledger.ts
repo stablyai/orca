@@ -56,6 +56,7 @@ export class WebhookHostLedger {
   private ledger(): StoredLedger | null {
     const account = this.account()
     if (!account) {
+      this.unread = false
       return null
     }
     if (this.stored?.account !== account) {

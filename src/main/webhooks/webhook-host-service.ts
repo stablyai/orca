@@ -273,9 +273,11 @@ export class WebhookHostService {
   }
 
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
-    const taken = this.runs.receive(delivery, event)
-    this.sweep.arm()
-    return taken
+    try {
+      return this.runs.receive(delivery, event)
+    } finally {
+      this.sweep.arm()
+    }
   }
 
   // Each of these changes what is left to recover, so the sweep timer follows.
