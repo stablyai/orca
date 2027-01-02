@@ -1,12 +1,14 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
 import { botShareOwnLevel, isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   botShareUnemailed,
   withBotShareInvites,
+  withBotShareLevel,
   withBotShareRenewed,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -14,7 +16,8 @@ import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetLevel
 } from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
@@ -117,7 +120,11 @@ export const BOT_TEAM_SHARES_METHODS = [
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
-          return { shareId, addedAt: Date.now() }
+          return {
+            shareId,
+            addedAt: Date.now(),
+            ...(isBotLevelsReleased() ? { level: 'member' as const } : {})
+          }
         })
       }))
       const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
@@ -191,6 +198,33 @@ export const BOT_TEAM_SHARES_METHODS = [
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,
+        deviceId: context.pairedDeviceId ?? null
+      })
+      return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.setLevel',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesSetLevel,
+    handler: async ({ botId, shareId, level }, context) => {
+      sharerOnly(context)
+      if (!isBotLevelsReleased()) {
+        throw new InvalidArgumentError('Levels aren’t available yet.')
+      }
+      const { records } = context.runtime.parts.bots
+      const bot = await records.update(botId, ({ shares = [] }) => {
+        if (!shares.some((entry) => entry.shareId === shareId)) {
+          throw new InvalidArgumentError('They are no longer on the share list.')
+        }
+        return { shares: withBotShareLevel(shares, shareId, level) }
+      })
+      console.info('[bots] level changed on the share list', {
+        botId,
+        shareId,
+        level,
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
