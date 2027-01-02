@@ -123,6 +123,7 @@ export async function withSpan<T>(
     kind?: string
     attributes?: Record<string, unknown>
     shouldRecord?: SpanRecordDecision
+    failureCause?: string
   }
 ): Promise<T> {
   const span = startSpan(name, options)
@@ -133,7 +134,7 @@ export async function withSpan<T>(
     span.end()
     return result
   } catch (err) {
-    span.fail(err as Error)
+    span.fail(options?.failureCause ?? (err as Error))
     throw err
   }
 }
