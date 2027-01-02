@@ -493,6 +493,26 @@ describe('usage-limit provider fallback', () => {
     })
   })
 
+  it('waits for send acceptance before following a model change on the same agent', async () => {
+    const rig = harness([{ agent: 'claude', model: 'opus' }])
+    let accepted = false
+    Object.assign(rig.deps, { moveTaken: async () => accepted, moveRefused: async () => false })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    accepted = true
+    const sent = rig.sends[0] as { envelope: { clientOperationId: string } }
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({
+      kind: 'moved',
+      clientMessageId: sent.envelope.clientOperationId
+    })
+  })
+
   it('follows a move whose agent took its send though the chat moved past that agent since', async () => {
     const rig = harness(['codex', 'gemini'])
     const taken = new Set<string>()

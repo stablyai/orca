@@ -47,7 +47,8 @@ function fallbackStartOptions(
     movedByFallback: params.agentFallbackFrom !== undefined,
     modelPinned: params.model !== undefined && !params.modelFromBotChat,
     reusedTerminal: Boolean(params.terminal),
-    onServer: Boolean(params.on)
+    // A forwarded --on start can arrive without the fallback field from an older peer.
+    onServer: Boolean(params.on || params.adoptTaskId)
   })
   const resolved = list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
   if (requested !== undefined && params.agentFallbackFrom === undefined) {

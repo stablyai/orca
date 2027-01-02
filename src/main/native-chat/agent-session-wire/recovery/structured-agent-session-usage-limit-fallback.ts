@@ -254,6 +254,17 @@ export class UsageLimitProviderFallbackRunner {
   /** Rechecks of each chat's sent move whose switch has not settled, so one that never does stops. */
   private readonly switchRechecks = new Map<string, number>()
   private readonly moves = new UsageLimitFallbackMoves()
+  private readonly pendingTurns = new Set<{ id: string; turnItemId: string }>()
+
+  /** Cover the gap between an exit or watchdog stop and the fallback send entering the journal. */
+  beginTurnMove(id: string, turnItemId: string): () => void {
+    const turn = { id, turnItemId }
+    this.pendingTurns.add(turn)
+    return () => {
+      this.pendingTurns.delete(turn)
+    }
+  }
+
   /** Bumped by clear(), so a move still in flight then never installs a retry. */
   private generation = 0
 
@@ -386,6 +397,14 @@ export class UsageLimitProviderFallbackRunner {
 
   /** Whether the usage limit that ended `turnItemId` moved the chat on, or still may. */
   moveOf(id: string, turnItemId: string): Promise<UsageLimitFallbackMoveOf> {
+    if (
+      Array.from(this.pendingTurns).some(
+        (turn) => turn.id === id && turn.turnItemId === turnItemId
+      ) &&
+      !this.moves.sentFor(id, turnItemId)
+    ) {
+      return Promise.resolve({ kind: 'due' })
+    }
     const { deps, cold, moves, activeCut, attempts } = this
     return usageLimitFallbackMoveOf({ deps, cold, moves, activeCut, attempts, id, turnItemId })
   }
@@ -393,6 +412,7 @@ export class UsageLimitProviderFallbackRunner {
   clear(): void {
     this.generation += 1
     this.moves.clear()
+    this.pendingTurns.clear()
     this.attempts.clear()
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))

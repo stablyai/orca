@@ -184,7 +184,8 @@ async function watch(
     return hold
   }
   // An agent that exited before it was ready fails its start as one that never got ready.
-  const exited = () => failNeverReady(start, true, 'Its agent exited before it was ready')
+  const exited = (error?: unknown) =>
+    failNeverReady(start, true, 'Its agent exited before it was ready', error)
   // A reused terminal's agent was not launched by this start, so its exit is an ordinary failure.
   const launchExited = (outcome: Parameters<typeof agentExitedBeforeReady>[0]) =>
     !start.reusedProcess && agentExitedBeforeReady(outcome)
@@ -279,7 +280,7 @@ async function watch(
         }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
         if (!clock.expired.aborted && !readinessStillPending({ error })) {
-          await (launchExited({ error }) ? exited() : start.fail(error, 'agent_readiness'))
+          await (launchExited({ error }) ? exited(error) : start.fail(error, 'agent_readiness'))
           return
         }
         blocked = await expire()

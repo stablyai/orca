@@ -120,7 +120,7 @@ async function sentMoveState(
   }
   if (
     move.switched ||
-    deps.host.store.getRecord(id)?.provider === move.agent ||
+    (!move.sameAgent && deps.host.store.getRecord(id)?.provider === move.agent) ||
     (await deps.moveTaken?.(id, move.clientMessageId))
   ) {
     moves.switched(id, turnItemId, move.clientMessageId)

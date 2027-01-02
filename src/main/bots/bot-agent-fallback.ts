@@ -220,7 +220,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
 export function moveBotChatOffUnresponsiveAgent(
   failure: Pick<
     StructuredAgentSessionRequestFailure,
-    'sessionId' | 'kind' | 'clientMessageId' | 'death'
+    'sessionId' | 'kind' | 'clientMessageId' | 'death' | 'id'
   >,
   host: Pick<StructuredAgentSessionHost, 'usageLimitContinue' | 'serialize'> | null
 ): void {
@@ -230,6 +230,10 @@ export function moveBotChatOffUnresponsiveAgent(
     return
   }
   // A crash is reported before its exit cleanup saves the interrupted turn the cut reads.
+  const done =
+    failure.kind === 'turn'
+      ? host.usageLimitContinue.fallback.beginTurnMove(failure.sessionId, failure.id)
+      : undefined
   const exitSaved = failure.death
     ? host.serialize(failure.sessionId, async () => {})
     : Promise.resolve()
@@ -243,4 +247,5 @@ export function moveBotChatOffUnresponsiveAgent(
     .catch((error: unknown) => {
       console.warn('[bots] could not move a chat to its fallback agent', error)
     })
+    .finally(done)
 }

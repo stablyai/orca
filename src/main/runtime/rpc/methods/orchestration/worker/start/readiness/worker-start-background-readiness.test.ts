@@ -372,6 +372,16 @@ describe('a worker start whose agent is not ready', () => {
     expect(worker.db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.state).toBe('failed')
   })
 
+  it('keeps the launch diagnostic when a never-ready worker returns to the shell', async () => {
+    const worker = start(() =>
+      Promise.reject(new LaunchedAgentExitedError('demo: command not found'))
+    )
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(worker.db.workerDispatches.getWorkerDispatch(worker.dispatchId)?.last_error).toContain(
+      'demo: command not found'
+    )
+  })
+
   it('leaves a start whose pane a person closed to the close path, with no fallback move', async () => {
     const worker = start(() =>
       Promise.resolve({

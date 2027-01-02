@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { predecessorCancelled } from '../../../rpc/methods/orchestration/worker/stop/replaced-worker-stop-watch'
+import {
+  predecessorCancelled,
+  watchReplacedWorkerStops
+} from '../../../rpc/methods/orchestration/worker/stop/replaced-worker-stop-watch'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
@@ -170,7 +173,10 @@ export class WorkerAgentFallbackHandoffs {
   private readonly handoffs = new Map<string, Handoff>()
 
   constructor(
-    private readonly move: (move: WorkerAgentFallbackMove) => Promise<void>,
+    private readonly move: (
+      move: WorkerAgentFallbackMove,
+      cancelled?: () => boolean
+    ) => Promise<void>,
     private readonly runtime?: OrcaRuntimeService
   ) {}
 
@@ -222,12 +228,13 @@ export class WorkerAgentFallbackHandoffs {
       this.runtime && plan.predecessor
         ? predecessorCancelled(this.runtime, plan.predecessor)
         : undefined
+    const queued = this.runtime && watchReplacedWorkerStops(this.runtime, id)
     const run = async () => {
-      if (await cancelled) {
+      if ((await cancelled) || queued?.cancelled()) {
         deliverOnce(report)
         return
       }
-      await this.move({ ...plan, report: reportStop, deliver: deliverOnce })
+      await this.move({ ...plan, report: reportStop, deliver: deliverOnce }, queued?.cancelled)
     }
     setImmediate(() => {
       run()
@@ -239,6 +246,7 @@ export class WorkerAgentFallbackHandoffs {
           }
         })
         .finally(() => {
+          queued?.done()
           entry.running = false
           this.settle(entry)
         })
@@ -295,15 +303,30 @@ export class WorkerAgentFallbackHandoffs {
     if (entry.running || entry.retry || this.handoffs.get(id) !== entry) {
       return
     }
-    this.handoffs.delete(id)
-    const { later } = entry
-    if (!later || entry.released) {
+    if (!entry.later || entry.released) {
+      this.handoffs.delete(id)
       return
     }
+    try {
+      this.settleLater(id, entry, entry.later)
+    } catch (error) {
+      // Only settlement is owed. Replaying the first report could deliver it twice.
+      console.warn('[orchestration] could not settle a later worker stop', id, error)
+      this.handoffs.set(id, entry)
+      entry.retry = setTimeout(() => {
+        entry.retry = undefined
+        this.settle(entry)
+      }, REPORT_RETRY_MS)
+      entry.retry.unref?.()
+    }
+  }
+
+  private settleLater(id: string, entry: Handoff, later: HandedStop): void {
     // A move that told its own outcome covers the later stop; the usual report of the first does not.
     const answer = entry.reported ? later.report : () => true
     const { db, stop, report, stored, presence } = later
     const dispatch = db.dispatches.getDispatchContextById(id) ?? later.dispatch
+    this.handoffs.delete(id)
     if (entry.reported && this.handOff(db, dispatch, stop, report, stored, presence)) {
       return
     }
@@ -344,9 +367,13 @@ export function workerAgentFallbackHandOff(
 ): WorkerAgentFallbackHandOff {
   let entry = runtimeHandoffs.get(runtime)
   if (!entry) {
-    const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+    const handoffs = new WorkerAgentFallbackHandoffs(async (move, cancelled) => {
       const { moveWorkerToFallbackAgent } =
         await import('../../../rpc/methods/orchestration/worker/start/worker-agent-fallback-move')
+      if (cancelled?.()) {
+        move.report()
+        return
+      }
       return moveWorkerToFallbackAgent(runtime, move)
     }, runtime)
     entry = { handoffs, handOff: handoffs.handOff.bind(handoffs) }

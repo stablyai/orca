@@ -142,6 +142,8 @@ async function applySingleLaunchOptions(
       }
       const flight = context.startFlights.get(sessionId)
       const defer = () => {
+        // The save returns before the retry, so this chat is not yet in sync.
+        input.onFailure?.()
         if (attempt < 3) {
           deferred = true
           // Never hold bots.update on a slow/hung start; re-apply once the flight settles.

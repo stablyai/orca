@@ -264,7 +264,9 @@ async function readRunTurn(
   }
   // A usage limit that moves the chat to a fallback agent hands the run's work on with it.
   const fallback =
-    outcome === 'failure' ? await runFallbackMove(host, send.sessionId, sent.itemId) : null
+    outcome === 'failure' || outcome === 'cancellation'
+      ? await runFallbackMove(host, send.sessionId, sent.itemId)
+      : null
   return fallback ? { fallback, end } : end
 }
 

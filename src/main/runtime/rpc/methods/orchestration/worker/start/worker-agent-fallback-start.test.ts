@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
+  WorkerAgentFallbackHandoffs,
   planWorkerAgentFallback,
   workerAgentFallbackHandOff
 } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
@@ -143,6 +144,79 @@ describe('worker fallback agents when the agent cannot start', () => {
       expect(fixture.db.inbox.getMessageById(report) || current() !== second).toBeTruthy()
     )
     expect(current()).toBe(second)
+  })
+
+  it('retains the later stop if its dispatch read fails after the first report succeeds', async () => {
+    const { fixture, start } = listedWorker(['claude'])
+    const first = await start()
+    const stop = {
+      from: 'term_worker_1',
+      lastOutput: undefined,
+      reason: 'errored' as const,
+      requestError: {
+        text: 'Codex hit its usage limit.',
+        kind: 'usageLimitReached' as const,
+        facts: {}
+      }
+    }
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+      fixture.db.workerStops.beginWorkerStop(first.dispatchId, 'epoch')
+      move.report()
+    })
+    const delivered: string[] = []
+    let writable = false
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      handoffs.handOff(fixture.db, dispatch, stop, () => {
+        if (!writable) {
+          return false
+        }
+        delivered.push('first')
+        return true
+      })
+      handoffs.handOff(
+        fixture.db,
+        dispatch,
+        stop,
+        () => {
+          delivered.push('later')
+          return true
+        },
+        () => {},
+        { generation: 2, current: () => 2 }
+      )
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      writable = true
+      vi.spyOn(fixture.db.dispatches, 'getDispatchContextById').mockImplementationOnce(() => {
+        throw new Error('database is locked')
+      })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(delivered).toEqual(['first', 'later'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not replace a failed worker stopped before its fallback runs', async () => {
+    const { fixture, start } = listedWorker()
+    vi.mocked(fixture.runtime.parts.input.waitForTerminal).mockResolvedValueOnce({
+      handle: 'term_worker_1',
+      condition: 'tui-idle',
+      satisfied: false,
+      status: 'exited',
+      exitCode: 1
+    })
+    const first = await start()
+    await stopWorkerAndHelpers(fixture.runtime, first.dispatchId, undefined)
+    const current = () => fixture.db.dispatches.getDispatchContext(first.taskId)!.id
+    await vi.waitFor(() =>
+      expect(
+        fixture.db.inbox.getMessageById(startOutcomeReportId(first.dispatchId)) ||
+          current() !== first.dispatchId
+      ).toBeTruthy()
+    )
+    expect(current()).toBe(first.dispatchId)
   })
 
   it('starts no backup while a never-ready agent’s terminal is not confirmed closed', async () => {

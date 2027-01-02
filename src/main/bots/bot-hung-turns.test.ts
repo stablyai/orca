@@ -38,7 +38,12 @@ function hungChat(stopCaller: string) {
     reads: { sleepingUntil: () => sleep.until },
     deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     usageLimitContinue: {
-      fallback: { hasNextAgent: () => true, mayStopHungTurn, moveUnresponsive }
+      fallback: {
+        beginTurnMove: () => () => {},
+        hasNextAgent: () => true,
+        mayStopHungTurn,
+        moveUnresponsive
+      }
     },
     conversation: async () => ({
       journal: {

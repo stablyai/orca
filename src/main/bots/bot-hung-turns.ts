@@ -19,7 +19,7 @@ export function createBotHungTurns(deps: {
   isBotChat: (sessionId: string) => boolean
   journal?: ChatModelWaitJournal
 }) {
-  const stopped = new Map<string, HungBotTurn>()
+  const stopped = new Map<string, { turn: HungBotTurn; done: () => void }>()
   /** Each chat's failed Stops of its latest silent turn, kept until that turn ends. */
   const failures = new Map<string, { turnItemId: string; count: number }>()
   const failedStops = (sessionId: string, turn: HungBotTurn): number => {
@@ -28,7 +28,9 @@ export function createBotHungTurns(deps: {
   }
   /** A failed Stop leaves the turn running: try again later, a few times at most. */
   const stopFailed = (sessionId: string, turn: HungBotTurn): void => {
-    if (stopped.get(sessionId) === turn) {
+    const pending = stopped.get(sessionId)
+    if (pending?.turn === turn) {
+      pending.done()
       stopped.delete(sessionId)
     }
     const count = failedStops(sessionId, turn) + 1
@@ -51,7 +53,11 @@ export function createBotHungTurns(deps: {
     ) {
       return
     }
-    stopped.set(sessionId, turn)
+    stopped.get(sessionId)?.done()
+    stopped.set(sessionId, {
+      turn,
+      done: host.usageLimitContinue.fallback.beginTurnMove(sessionId, turn.turnItemId)
+    })
     const result = await host.mutations.cancel(
       { callerKey: HUNG_STOP_CALLER },
       {
@@ -103,15 +109,22 @@ export function createBotHungTurns(deps: {
     /** The turn Orca stopped as hung ended: the chat moves to its next fallback agent. */
     turnEnded: (sessionId: string, turnId: string) => {
       failures.delete(sessionId)
-      const turn = stopped.get(sessionId)
+      const pending = stopped.get(sessionId)
+      const turn = pending?.turn
       if (!turn || (turn.turnId !== turnId && turn.turnItemId !== turnId)) {
         return
       }
       stopped.delete(sessionId)
-      void moveAfterOwnStop(sessionId, turn).catch((error: unknown) =>
-        console.warn('[bots] could not move a hung chat', error)
-      )
+      void moveAfterOwnStop(sessionId, turn)
+        .catch((error: unknown) => console.warn('[bots] could not move a hung chat', error))
+        .finally(pending?.done)
     },
-    dispose: () => watch.dispose()
+    dispose: () => {
+      watch.dispose()
+      for (const pending of stopped.values()) {
+        pending.done()
+      }
+      stopped.clear()
+    }
   }
 }

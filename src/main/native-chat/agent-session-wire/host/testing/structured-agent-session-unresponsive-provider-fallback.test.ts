@@ -28,6 +28,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { FALLBACK_RETRY_MS } from '../../recovery/structured-agent-session-usage-limit-fallback-move-of'
+import { watchBotTurnEnds } from '../../../../bots/runs/bot-run-turn-watch'
 import { moveBotChatOffUnresponsiveAgent } from '../../../../bots/bot-agent-fallback'
 import { ChatWorkerMoves } from '../../../../runtime/orchestration/workers/turn-stops/chat-worker-move'
 import { FALLBACK_REFUSED_SEND_CARRIED_MESSAGE } from '../../recovery/structured-agent-session-usage-limit-continue-message'
@@ -412,9 +413,11 @@ it('moves a bot chat on the refused send its failed-request hook reports', async
 })
 
 it('moves a bot chat whose agent crashed mid-turn, once the exit cleanup saved the turn', async () => {
-  const { host, store, journal, events, fence } = await botChat((failure) =>
+  let beforeSave: Promise<unknown> | undefined
+  const { host, store, journal, events, fence } = await botChat((failure) => {
     moveBotChatOffUnresponsiveAgent(failure, rig!.host)
-  )
+    beforeSave = rig!.host.usageLimitContinue.fallback.moveOf(SESSION, failure.id)
+  })
   await rig!.settleAccepted(await rig!.workingSend(), 'user-item-1')
   await journal.appendItem(
     { provider: 'codex', threadId: 'thread-1', turnId: 'working-turn', ordinal: 0 },
@@ -438,6 +441,7 @@ it('moves a bot chat whose agent crashed mid-turn, once the exit cleanup saved t
   })
 
   await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(await beforeSave).toEqual({ kind: 'due' })
   expect(events).toEqual([`begin ${SESSION} codex`])
 })
 
@@ -509,6 +513,42 @@ it('never moves a bot chat whose refused send was a person’s queued pick that 
   ).toBe('none')
   expect(events).toEqual([])
   expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('delivers the backup answer after a watchdog cancellation', async () => {
+  const { host, journal, fence } = await botChat()
+  const watch = watchBotTurnEnds(host, { fallbackWait: { recheckMs: 20 } })
+  try {
+    const id = await rig!.workingSend()
+    await rig!.settleAccepted(id, 'user-item-1')
+    const fallback = host.usageLimitContinue.fallback
+    const finish = fallback.beginTurnMove(SESSION, 'orca:hang')
+    await appendTurn(journal, fence(), {
+      name: 'hang',
+      outcome: 'cancellation',
+      userItemId: (await journal.reads.submission(id))!.providerItemId!,
+      failure: agentSessionFailureFact('cancelled')
+    })
+    const end = watch.next({ sessionId: SESSION, clientMessageId: id, fingerprint: '' })
+    expect(await fallback.moveOf(SESSION, 'orca:hang')).toEqual({ kind: 'due' })
+    expect(await fallback.moveUnresponsive(SESSION, { hungTurn: 'orca:hang' })).toBe('sent')
+    finish()
+    const moved = async () => fallback.moveOf(SESSION, 'orca:hang')
+    await eventually(async () => expect(await moved()).toMatchObject({ kind: 'moved' }))
+    const move = await moved()
+    if (move.kind !== 'moved') {
+      throw new Error('Expected a watchdog move')
+    }
+    await rig!.settleAccepted(move.clientMessageId, 'backup-item')
+    await appendTurn(journal, fence(), {
+      name: 'answer',
+      outcome: 'success',
+      userItemId: agentJournalSubmissionKey(move.clientMessageId)
+    })
+    await expect(end).resolves.toMatchObject({ outcome: 'success' })
+  } finally {
+    watch.dispose()
+  }
 })
 
 it('moves a bot chat whose turn Orca stopped as hung, and only that turn', async () => {

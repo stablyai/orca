@@ -34,10 +34,14 @@ export function primarySummary(bot: Pick<Bot, 'agent' | 'launch'>) {
     .join(' · ')
 }
 
-export function SharedBotPrimary({ bots }: { bots: readonly Bot[] }) {
+export function SharedBotPrimary({ bots: all }: { bots: readonly Bot[] }) {
+  const bots = all.filter((bot) => !bot.deleting)
   const t = useTranslate()
   const [notice, setNotice] = useState('')
   const [snapshot, setSnapshot] = useState<readonly Bot[] | null>(null)
+  if (!bots.length) {
+    return null
+  }
   const shared = bots.find((b) => b.beforeSharedPrimary)
   return (
     <div className="space-y-2 pb-3">

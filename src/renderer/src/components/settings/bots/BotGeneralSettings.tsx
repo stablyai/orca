@@ -1,4 +1,5 @@
 // A bot's general settings, one subpage each: its agent and model, and its permissions.
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useContext } from 'react'
 import { Check, Settings } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
@@ -54,6 +55,7 @@ type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 /** Agent and model: the picker, under its label at any width; switching agents asks first. */
 export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
+  const owner = useBotAccess(bot) === 'owner'
   const menu = useBotAgentMenu(bot.hostId, true, bot.agent)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
@@ -101,7 +103,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           />
         </div>
       </SettingsInsetGroup>
-      <BotFallbackSettings bot={bot} update={update} />
+      {owner ? <BotFallbackSettings bot={bot} update={update} /> : null}
     </>
   )
 }

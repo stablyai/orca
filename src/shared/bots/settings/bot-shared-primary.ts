@@ -27,9 +27,10 @@ export function sharedPrimaryFollowers(
   bots: readonly Bot[],
   includeOverrides = false
 ): Set<string> {
-  const active = bots.some((bot) => bot.beforeSharedPrimary)
+  const active = bots.some((bot) => !bot.deleting && bot.beforeSharedPrimary)
   return new Set(
     bots
+      .filter((bot) => !bot.deleting)
       .filter((bot) => includeOverrides || bot.beforeSharedPrimary || (!active && !bot.launch))
       .map((bot) => bot.id)
   )
@@ -43,11 +44,13 @@ export function sharedPrimaryEdit(
 ): SharedPrimaryEdit {
   return {
     setup: setup && { agent: setup.agent, launch: setup.launch },
-    bots: bots.map((bot) => ({
-      id: bot.id,
-      expected: botHomeSwitchKey(bot, bot.beforeSharedPrimary ? 'shared' : 'own'),
-      follow: setup !== null && selected.has(bot.id)
-    })),
+    bots: bots
+      .filter((bot) => !bot.deleting)
+      .map((bot) => ({
+        id: bot.id,
+        expected: botHomeSwitchKey(bot, bot.beforeSharedPrimary ? 'shared' : 'own'),
+        follow: setup !== null && selected.has(bot.id)
+      })),
     preview
   }
 }
@@ -57,11 +60,10 @@ export function primaryChanges(bots: readonly Bot[], edit: SharedPrimaryEdit) {
   const changed: { bot: Bot; setup: BotAgentSetup; follow: boolean }[] = []
   for (const { id, expected, follow } of edit.bots) {
     const bot = current.get(id)
-    if (
-      !bot ||
-      bot.deleting ||
-      expected !== botHomeSwitchKey(bot, bot.beforeSharedPrimary ? 'shared' : 'own')
-    ) {
+    if (bot?.deleting) {
+      continue
+    }
+    if (!bot || expected !== botHomeSwitchKey(bot, bot.beforeSharedPrimary ? 'shared' : 'own')) {
       return null
     }
     current.delete(id)
@@ -70,5 +72,5 @@ export function primaryChanges(bots: readonly Bot[], edit: SharedPrimaryEdit) {
       changed.push({ bot, setup, follow })
     }
   }
-  return current.size ? null : changed
+  return [...current.values()].some((bot) => !bot.deleting) ? null : changed
 }

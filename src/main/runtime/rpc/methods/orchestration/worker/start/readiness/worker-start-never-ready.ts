@@ -1,4 +1,9 @@
-import { readTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { redactString } from '#shared/observability/redactor'
+import { replaceDispatchCapabilities } from '../../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
+import {
+  formatTerminalStartFailure,
+  readTerminalStartFailure
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   reportNeverReadyWorkerStart,
@@ -54,7 +59,8 @@ export function isAgentExitedBeforeReady(error: unknown): boolean {
 export async function failNeverReady(
   start: AwaitingWorkerStart,
   unresponsive: boolean,
-  why: string
+  why: string,
+  error?: unknown
 ): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
   const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
@@ -73,10 +79,15 @@ export async function failNeverReady(
   } catch (error) {
     console.warn('[orchestration] could not bind a never-ready worker terminal', dispatchId, error)
   }
+  const detail =
+    error instanceof LaunchedAgentExitedError ? error.message : formatTerminalStartFailure(error)
+  const reason = start.readiness.carriedPrompt
+    ? `${why}.`
+    : `${why}, so Orca never typed its brief.`
   const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
-    start.readiness.carriedPrompt ? `${why}.` : `${why}, so Orca never typed its brief.`
+    detail ? `${reason} ${redactString(replaceDispatchCapabilities(detail).value)}` : reason
   )
   reportNeverReadyWorkerStart(
     db,
