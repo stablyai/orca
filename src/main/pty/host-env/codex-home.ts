@@ -95,7 +95,7 @@ export function getCompatibleSelectedCodexHomePath(
     : selectedCodexHomePath
 }
 
-export const MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE =
+const MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE =
   'The selected Codex account credentials are temporarily unavailable. Try opening the terminal again.'
 export const CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE =
   'The Codex account credentials for this session are temporarily unavailable. Try opening the terminal again.'
@@ -191,7 +191,7 @@ async function continueCodexHomeAfterManagedAuthWait(
   throw new Error(MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE)
 }
 
-export function codexHomeSelectionsEqual(left: string | null, right: string | null): boolean {
+function codexHomeSelectionsEqual(left: string | null, right: string | null): boolean {
   return (
     left === right ||
     (left !== null &&

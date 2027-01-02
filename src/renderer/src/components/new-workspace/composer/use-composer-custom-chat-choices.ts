@@ -5,7 +5,10 @@ import type {
   AgentPickerDraft,
   AgentPickerModel
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import { customChatChoice, useCustomChatModels } from '@/components/agent/custom-chat-picker'
+import {
+  customChatChoice,
+  useCustomChatModels
+} from '@/components/agent/picker-catalog/custom-chat-picker'
 import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import type { AgentComboboxSurfaceRows } from '@/components/agent/agent-combobox-surface-items'
 

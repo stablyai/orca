@@ -5,13 +5,10 @@ type AppRailIntroAudienceState = Pick<
   AppState,
   | 'persistedUIReady'
   | 'appRailIntroSeen'
-  | 'appRailIntroStage'
   | 'activeContextualTourId'
   | 'settings'
   | 'repos'
   | 'agentStatusByPaneKey'
-  | 'worktreeCardsIntroChoice'
-  | 'worktreeCardsMinimalDisplayIntroOpen'
   | 'folderWorkspaces'
 >
 
@@ -23,14 +20,9 @@ export function isAppRailIntroAudience(state: AppRailIntroAudienceState): boolea
   if (
     !state.persistedUIReady ||
     state.appRailIntroSeen ||
-    state.appRailIntroStage !== null ||
     state.activeContextualTourId !== null ||
     state.settings?.experimentalAppRail !== false
   ) {
-    return false
-  }
-  // The worktree card intro shares the left edge; let it finish first.
-  if (state.worktreeCardsIntroChoice !== null || state.worktreeCardsMinimalDisplayIntroOpen) {
     return false
   }
   const hasProjects = state.repos.length > 0 || selectFolderWorkspaces(state).length > 0

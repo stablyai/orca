@@ -153,6 +153,20 @@ export function claudeTurnDoneOnScreen(
   return TURN_DONE_RE.test(block.join('')) || TURN_DONE_RE.test(block.join(' '))
 }
 
+// 2.1.358 on screen: "\u25CF Inferring\u2026 (19s)" with reduced motion, else a spinner glyph; a reply's bullet is alike.
+const STATUS_OR_REPLY_RE = /^\s*[\u00B7\u2722\u2733\u2736\u273B\u273D*\u2726\u25CF\u23FA]\s+\S/u
+const RUNNING_STATUS_RE = /(?:\u2026|\.\.\.)\s*(?:\(|$)/u
+
+/** A turn still runs: its status is the last block above the composer, or the footer offers to stop it.
+ *  Both, because vim keys hide the footer's offer and a narrow pane wraps the status. */
+export function claudeTurnRunsOnScreen(lines: readonly string[]): boolean {
+  const body = linesAboveComposer(lines)
+  return (
+    /esc to interrupt/i.test(lines.slice(body.length).join(' ')) ||
+    RUNNING_STATUS_RE.test(body.findLast((line) => STATUS_OR_REPLY_RE.test(line)) ?? '')
+  )
+}
+
 /** Claude compacting: its request writes no `api-request` row, so the transcript cannot tell. */
 export function claudeCompactingOnScreen(lines: readonly string[]): boolean {
   // Whitespace dropped: a narrow pane wraps the words onto separate rows.

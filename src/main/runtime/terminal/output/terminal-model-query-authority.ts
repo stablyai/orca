@@ -20,7 +20,7 @@ type TerminalModelQueryAuthoritySettings = Pick<
 >
 
 /** Require both hidden-delivery switches plus the independent responder switch; otherwise no authoritative drop marks exist. */
-export function isTerminalModelQueryAuthorityEnabled(
+function isTerminalModelQueryAuthorityEnabled(
   settings: TerminalModelQueryAuthoritySettings | null | undefined
 ): boolean {
   return isHiddenPtyDeliveryGateEnabled(settings) && settings?.terminalModelQueryAuthority !== false

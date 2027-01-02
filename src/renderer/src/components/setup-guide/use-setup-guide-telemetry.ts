@@ -101,7 +101,7 @@ export function useSetupGuideOpenCloseTelemetry(args: {
   }, [closeSession])
 }
 
-export function getSetupGuideTelemetryFirstIncompleteStepId(
+function getSetupGuideTelemetryFirstIncompleteStepId(
   progress: FeatureWallSetupProgress
 ): FeatureWallSetupStepId | 'none' {
   return countCompletedSetupSteps(progress.stepDone) >= FEATURE_WALL_SETUP_STEP_IDS.length
@@ -127,14 +127,14 @@ export function useSetupGuideStepCompletionTelemetry(args: {
   }, [args.progress, args.progress.stepDone, args.setupGuideVisible])
 }
 
-export function createSetupGuideStepCompletionTelemetryState(): SetupGuideStepCompletionTelemetryState {
+function createSetupGuideStepCompletionTelemetryState(): SetupGuideStepCompletionTelemetryState {
   return {
     previousDone: null,
     emitted: null
   }
 }
 
-export function recordSetupGuideStepCompletionTelemetry(args: {
+function recordSetupGuideStepCompletionTelemetry(args: {
   state: SetupGuideStepCompletionTelemetryState
   progress: FeatureWallSetupProgress
   setupGuideVisible: boolean

@@ -24,6 +24,8 @@ export function useAnnotationNoteEdit({
   const editImages = useBrowserAnnotationImages(worktreeId)
 
   const editedAnnotation = browserAnnotations.find(({ id }) => id === editedFrom?.id)
+  const canStartEdit = !editImages.saving
+  const canSaveEdit = canStartEdit && Boolean(editComment.trim())
 
   // Why: a delete or clear while a row is mid-edit must not leave edit state pointing at nothing.
   if (editedFrom && !editedAnnotation) {
@@ -32,6 +34,9 @@ export function useAnnotationNoteEdit({
   }
 
   const handleStartEdit = (annotation: BrowserPageAnnotation): void => {
+    if (!canStartEdit) {
+      return
+    }
     storeEdit()
     setEditedFrom(annotation)
     setEditComment(annotation.comment)
@@ -78,7 +83,6 @@ export function useAnnotationNoteEdit({
       )
     }
   }
-  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
   const handleSaveEdit = (): void => {
     if (!canSaveEdit) {
       return
@@ -123,6 +127,7 @@ export function useAnnotationNoteEdit({
     editIntent,
     setEditIntent,
     editImages,
+    canStartEdit,
     canSaveEdit,
     handleStartEdit,
     handleCancelEdit,

@@ -7,6 +7,7 @@ export type TaskProviderErrorCode =
   | 'linear.commentFailed'
   | 'linear.projectCreateFailed'
   | 'linear.noApiKey'
+  | 'linear.changedWhileTested'
   | 'linear.workspaceAuthExpired'
   | 'linear.projectNameRequired'
   | 'linear.projectIdRequired'

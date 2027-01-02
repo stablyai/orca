@@ -9,9 +9,9 @@ import { connectorRetryDelayMs } from '../connector-outbox'
 
 // A deploy drains every host at once, and a crashed instance fails ~1,000 polls at once: their next
 // requests spread over this.
-export const CONNECTOR_RECONNECT_SPREAD_MS = 20_000
+const CONNECTOR_RECONNECT_SPREAD_MS = 20_000
 
-export function connectorReconnectSpreadMs(random: () => number): number {
+function connectorReconnectSpreadMs(random: () => number): number {
   return random() * CONNECTOR_RECONNECT_SPREAD_MS
 }
 
@@ -19,7 +19,7 @@ export function connectorReconnectSpreadMs(random: () => number): number {
 // waits up to this long before its new hello and snapshot, so they don't all land at once.
 export const CONNECTOR_REHELLO_SPREAD_MS = 60_000
 
-export function connectorRehelloSpreadMs(random: () => number): number {
+function connectorRehelloSpreadMs(random: () => number): number {
   return random() * CONNECTOR_REHELLO_SPREAD_MS
 }
 
@@ -69,7 +69,7 @@ export function connectorPollDropReason(failure: ConnectorFailure): ConnectorSna
 }
 
 /** A failed poll's wait: the first spreads like a drain's re-poll, later ones double as usual. */
-export function connectorPollRetryMs(
+function connectorPollRetryMs(
   failures: number,
   failure: ConnectorFailure,
   random: () => number
@@ -80,7 +80,7 @@ export function connectorPollRetryMs(
 }
 
 /** Waits out a failed poll's wait, or until `signal` aborts. */
-export async function waitPollRetry(
+async function waitPollRetry(
   failures: number,
   failure: ConnectorFailure,
   random: () => number,

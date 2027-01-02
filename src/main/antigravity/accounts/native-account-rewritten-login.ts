@@ -8,9 +8,14 @@ import type { AntigravityLoginResolver } from './native-account-state'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 
 /** Saving agy's current login. `keepUnidentified`: saves one without an id_token or stored email.
+ *  `skipRemoved`: leaves a login the user removed unsaved.
  *  `replacing`: the saved account a sign-in replaced in agy's login; while it is selected, the
  *  saved login takes over the selection so launches don't restore the one signed in over. */
-export type AntigravityLoginSaveOptions = { keepUnidentified?: boolean; replacing?: string }
+export type AntigravityLoginSaveOptions = {
+  keepUnidentified?: boolean
+  skipRemoved?: boolean
+  replacing?: string
+}
 
 /** Moves the selection from the account a sign-in replaced to the login it saved. */
 export function takeOverReplacedSelection(

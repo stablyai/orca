@@ -116,7 +116,7 @@ export function BotNoConnectors({ bot }: { bot: Bot }): React.JSX.Element {
 
 function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: (() => void) | null }): React.JSX.Element {
   const t = useTranslate()
-  const available = useBotConnectorAvailable(bot.hostId, Boolean(bot.shareViewer))
+  const available = useBotConnectorAvailable(bot.hostId, bot.shareViewer)
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
       <div className="flex flex-wrap justify-center gap-2">

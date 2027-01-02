@@ -59,15 +59,15 @@ it.each(['declined', 'inspection-failed'])(
 )
 
 it.each([
-  { chatInputHandedOff: undefined, destroyed: ['vm-1'] },
-  { chatInputHandedOff: true, destroyed: [] }
+  { workspaceCreated: undefined, destroyed: ['vm-1'] },
+  { workspaceCreated: true, destroyed: [] }
 ])(
   'destroys the VM of a dismissed create only before its workspace exists: $destroyed',
-  ({ chatInputHandedOff, destroyed }) => {
+  ({ workspaceCreated, destroyed }) => {
     const pending = makeVisiblePendingWorktreeCreation('creation-1')
     const request = { ...pending.request, ephemeralVmRuntimeId: 'vm-1' }
     useAppStore.setState({
-      pendingWorktreeCreations: { 'creation-1': { ...pending, request, chatInputHandedOff } }
+      pendingWorktreeCreations: { 'creation-1': { ...pending, request, workspaceCreated } }
     })
     const cleaned: string[] = []
     const cleanup = async ({ runtimeId }: { runtimeId: string }) => cleaned.push(runtimeId)

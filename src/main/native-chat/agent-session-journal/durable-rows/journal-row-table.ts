@@ -5,7 +5,7 @@ import { serializeJournalRow } from './journal-row-encoding'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type Database from '../../../sqlite/sync-database'
 
-export type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
+type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
 
 const SELECT_EPOCH = 'SELECT epoch FROM journal_sessions WHERE session_id = ?'
 const PUBLISH_SESSION_EPOCH = `INSERT INTO journal_sessions (session_id, workspace_id, epoch)
@@ -44,7 +44,7 @@ export function insertJournalRow(
 
 /** Rejects a row the reader would not read back before it can break the next load, and returns the
  * row the reader sees: without the annotations it drops as unusable. */
-export function journalRowReadBack(
+function journalRowReadBack(
   sessionId: string,
   row: JournalRow
 ): { rowJson: string; stored: JournalRow } {

@@ -16,9 +16,9 @@ const IMAGE_MIME_TYPES: Record<string, string> = {
   '.webp': 'image/webp'
 }
 
-export const FS_TIMESTAMP_SLACK_MS = 2_000
+const FS_TIMESTAMP_SLACK_MS = 2_000
 
-export type FileIdentity = {
+type FileIdentity = {
   dev: number
   ino: number
 }

@@ -5,6 +5,7 @@ import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-
 import {
   busyKeyEquals,
   prActionsIdentity,
+  reviewerLoginKey,
   type PrActionBusyKey,
   type PrActionsEngineConfig
 } from './pr-action-mutation-contract'
@@ -65,10 +66,11 @@ export class PrActionsEngine {
   }
 
   private reviewerField(login: string): OptimisticField<boolean> {
-    let f = this.reviewerFields.get(login)
+    const key = reviewerLoginKey(login)
+    let f = this.reviewerFields.get(key)
     if (!f) {
       f = createOptimisticField<boolean>(this.cfg.onChange)
-      this.reviewerFields.set(login, f)
+      this.reviewerFields.set(key, f)
     }
     return f
   }
@@ -179,7 +181,8 @@ export class PrActionsEngine {
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
     onDone?: (queued: boolean) => void,
-    expectedBaseRefName?: string | null
+    expectedBaseRefName?: string | null,
+    methodChosen?: boolean
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
@@ -188,6 +191,7 @@ export class PrActionsEngine {
       const outcome = await cfg.mutations.mergePR({
         prNumber,
         method,
+        methodChosen,
         prRepo,
         expectedHeadSha,
         expectedBaseRefName
@@ -317,14 +321,14 @@ export class PrActionsEngine {
     }
   }
 
-  async rerunFailingChecks(): Promise<void> {
+  async rerunFailingChecks(heads: { headSha?: string; expectedHeadSha?: string }): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     this.begin({ kind: 'rerun' })
     try {
       const outcome = await cfg.mutations.rerunChecks({
         prNumber: cfg.prNumber,
-        headSha: cfg.headSha,
+        ...heads,
         failedOnly: true,
         prRepo: cfg.prRepo
       })
@@ -343,7 +347,7 @@ export class PrActionsEngine {
   }
 
   resolveReviewerRequested(login: string, authoritative: boolean): boolean {
-    const f = this.reviewerFields.get(login)
+    const f = this.reviewerFields.get(reviewerLoginKey(login))
     return f ? f.resolve(authoritative) : authoritative
   }
 }

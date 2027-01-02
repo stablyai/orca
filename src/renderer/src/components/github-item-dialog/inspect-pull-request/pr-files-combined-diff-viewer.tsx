@@ -21,7 +21,7 @@ import {
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
-import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
+import { buildInlineReviewComments } from '@/components/diff-comments/github-review-diff-comments'
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { PRFilesCombinedDiffBody } from './pr-files-combined-diff-body'
 import { getPRFilesCombinedDiffSignature } from './pr-files-combined-diff-signature'
