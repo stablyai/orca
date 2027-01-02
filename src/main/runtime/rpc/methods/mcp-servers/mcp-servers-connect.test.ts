@@ -53,7 +53,11 @@ describe('mcpServers.add', () => {
       initOrcaProfilePaths()
       const add = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.add')
       const line = new AbortController()
-      const phone = pairedContext({ pairedDeviceId: 'phone', signal: line.signal })
+      const phone = pairedContext({
+        pairedDeviceId: 'phone',
+        caller: { kind: 'paired-device', deviceId: 'phone' },
+        signal: line.signal
+      })
       Object.assign(phone, {
         runtime: { parts: { events: { notifyMcpServersChanged: () => {} } } }
       })

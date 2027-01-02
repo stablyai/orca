@@ -23,13 +23,12 @@ import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { defineMethod, type RpcContext } from '../../core'
 import { inHostWords } from '../bots/tools/owned-sign-in'
 import { changed, onHost } from './mcp-servers'
+import { peopleOnly } from './mcp-servers-command-line'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The device asking, by the identity its connection proved; only it may wait on, finish or cancel. */
 function signInOwner(context: RpcContext): string {
-  if (!context.caller) {
-    throw new Error('This client can’t sign in to servers on this computer.')
-  }
+  peopleOnly(context)
   return rpcCallerOperationKey(context.caller)
 }
 
@@ -67,7 +66,10 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     params: McpServerTarget,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.signOut']> =>
       // Sign-in state changes notify clients and advance epoch through `onMcpHostListSignInChanged`.
-      onHost(context, async () => changed(await signOutMcpServer(params.id)))
+      onHost(context, async () => {
+        peopleOnly(context)
+        return changed(await signOutMcpServer(params.id))
+      })
   }),
   defineMethod({
     name: 'mcpServers.signIn.wait',

@@ -398,6 +398,14 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   expect(rule).toEqual(heard && expect.stringContaining(heard))
 })
 
+it('holds a Member’s turn to the same rule for the MCP servers of this computer', async () => {
+  journals[RANGER_THREAD] = [message('m1', typed('lea'))]
+  const asked = { caller: LOCAL_CLI_RPC_CALLER }
+  for (const method of ['mcpServers.add', 'mcpServers.remove']) {
+    expect(await memberTurnRefuses(runtime, method, {}, RANGER_THREAD, asked), method).toBe(true)
+  }
+})
+
 it.each<[string, BotRequestAsker[], boolean]>([
   ['two people without Orca', [DANA_ON_GITHUB], true],
   ['a Member and somebody else', [LEA_ON_GITHUB], true],

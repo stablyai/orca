@@ -6,8 +6,13 @@ import { freeBotToolName, type BotToolServer } from '#shared/bot-tools'
 import { redactedBotToolDetail } from '../bots/tools/bot-tool-redaction'
 
 /** The servers a paste names; a single one takes the name the client gave it. */
-export function mcpServersOfPaste(source: string, name?: string): BotToolServer[] {
-  const servers = parseMcpServersPaste(source, process.platform)
+export function mcpServersOfPaste(
+  source: string,
+  name?: string,
+  onLeftOut?: (name: string) => void,
+  onNameMade?: (server: BotToolServer) => void
+): BotToolServer[] {
+  const servers = parseMcpServersPaste(source, process.platform, undefined, onLeftOut, onNameMade)
   return name !== undefined && servers.length === 1 ? [{ ...servers[0], name }] : servers
 }
 
