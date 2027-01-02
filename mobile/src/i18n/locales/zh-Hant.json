@@ -1718,6 +1718,13 @@
       "responseNotSentDisconnected": "回應未傳送（已中斷連線）",
       "responseUnconfirmed": "無法確認回應是否送達 — 重試前請先檢查聊天內容"
     },
+    "find": {
+      "title": "在聊天中尋找",
+      "next": "下一則相符的訊息",
+      "previous": "上一則相符的訊息",
+      "earlier": "搜尋較早的訊息",
+      "none": "沒有相符的訊息"
+    },
     "listHeader": {
       "earlierUnavailable": "無法載入較早的訊息。",
       "loadEarlierFailed": "無法載入較早的訊息",

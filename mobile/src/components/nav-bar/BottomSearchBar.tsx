@@ -8,8 +8,10 @@ import {
   View,
   type HostInstance,
   type TextInputInstance,
+  type ViewProps,
   type ViewStyle
 } from 'react-native'
+import { requireNativeViewManager } from 'expo-modules-core'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
@@ -39,6 +41,13 @@ import { useSecondTabTap } from './second-tab-tap'
 
 /** The fade over the field: part of the covered height, but only the page shows in it. */
 export const BOTTOM_SEARCH_BAR_FADE = 36
+const SearchShortcutView =
+  Platform.OS === 'ios'
+    ? requireNativeViewManager<ViewProps & { onDismissSearch?: () => void }>(
+        'OrcaMobileWebShell',
+        'OrcaSearchShortcutView'
+      )
+    : null
 const BUTTON_SIZE = 44
 const BAR_INSET = spacing.md
 
@@ -200,6 +209,7 @@ function SearchBar({
   // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
   const raised = useRaisedByKeyboard(keyboardUp)
 
+  const FieldContainer = searchShortcutPage && SearchShortcutView ? SearchShortcutView : View
   const closeSearch = () => {
     if (onClear) {
       onClear()
@@ -273,7 +283,10 @@ function SearchBar({
             hidden={leadingWithSearch ? focused || keyboardUp : searching}
           />
         ) : null}
-        <View style={styles.search}>
+        <FieldContainer
+          style={styles.search}
+          {...(FieldContainer === View ? {} : { onDismissSearch: closeSearch })}
+        >
           <MobileSearchField
             inputRef={searchInputRef}
             nativeID={searchShortcutPage ? 'orca-global-search' : undefined}
@@ -296,7 +309,7 @@ function SearchBar({
             accessibilityLabel={accessibilityLabel}
             style={[styles.field, prominent && styles.prominent]}
           />
-        </View>
+        </FieldContainer>
         {searching || raised ? (
           <RoundButton
             button={{

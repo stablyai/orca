@@ -1820,6 +1820,13 @@
       "responseNotSentDisconnected": "Resposta não enviada (desconectado)",
       "responseUnconfirmed": "Resposta não confirmada — verifique o chat antes de tentar novamente"
     },
+    "find": {
+      "title": "Buscar no chat",
+      "next": "Próxima mensagem correspondente",
+      "previous": "Mensagem correspondente anterior",
+      "earlier": "Buscar em mensagens anteriores",
+      "none": "Nenhuma mensagem correspondente"
+    },
     "listHeader": {
       "earlierUnavailable": "Não é possível carregar mensagens anteriores.",
       "loadEarlierFailed": "Não foi possível carregar mensagens anteriores",

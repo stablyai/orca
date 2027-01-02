@@ -1788,6 +1788,13 @@
       "responseNotSentDisconnected": "応答未送信（切断中）",
       "responseUnconfirmed": "応答の送信を確認できませんでした — 再試行する前にチャットを確認してください"
     },
+    "find": {
+      "title": "チャット内を検索",
+      "next": "次の一致するメッセージ",
+      "previous": "前の一致するメッセージ",
+      "earlier": "以前のメッセージを検索",
+      "none": "一致するメッセージはありません"
+    },
     "listHeader": {
       "earlierUnavailable": "以前のメッセージを読み込めません。",
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした",

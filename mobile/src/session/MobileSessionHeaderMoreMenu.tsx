@@ -226,6 +226,13 @@ export function MobileSessionHeaderMoreMenu({
     if (!tab) {
       return []
     }
+    const findInChat: ActionSheetAction = {
+      id: 'find-in-chat',
+      label: t('chat.find.title', 'Find in chat'),
+      icon: Search,
+      closeBeforePress: true,
+      onPress: () => find?.current?.()
+    }
     // Open a copy in terminal for a chat, resume in new chat for a terminal: [] for any other tab.
     const continueIn: ActionSheetAction[] = [
       ...getMobileNativeChatCliForkActions({
@@ -258,6 +265,7 @@ export function MobileSessionHeaderMoreMenu({
               nativeChatTranscriptIsLocalReadable:
                 controller.nativeChat.nativeChatTranscriptIsLocalReadable,
               onToggleChat: controller.nativeChat.toggleTabChatView,
+              findInChat,
               chatContinuationActions: continueIn,
               isPhoneMode: (handle) =>
                 isTerminalPhoneDisplayMode(handle, controller.terminalState.terminalModes),
@@ -270,13 +278,7 @@ export function MobileSessionHeaderMoreMenu({
           : []
       case 'agent-session':
         return [
-          {
-            id: 'find-in-chat',
-            label: t('chat.find.title', 'Find in chat'),
-            icon: Search,
-            closeBeforePress: true,
-            onPress: () => find?.current?.()
-          },
+          findInChat,
           ...continueIn,
           ...(renamesChats
             ? [

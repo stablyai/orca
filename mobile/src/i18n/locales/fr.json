@@ -1844,6 +1844,13 @@
       "responseNotSentDisconnected": "Réponse non envoyée (déconnecté)",
       "responseUnconfirmed": "Réponse non confirmée — vérifiez le chat avant de réessayer"
     },
+    "find": {
+      "title": "Rechercher dans la discussion",
+      "next": "Message correspondant suivant",
+      "previous": "Message correspondant précédent",
+      "earlier": "Rechercher dans les messages précédents",
+      "none": "Aucun message correspondant"
+    },
     "listHeader": {
       "earlierUnavailable": "Impossible de charger les messages précédents.",
       "loadEarlierFailed": "Impossible de charger les messages précédents",

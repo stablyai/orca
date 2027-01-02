@@ -150,7 +150,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       prominent
       inColumn
       autoFocus={props.focusSearch}
-      searchShortcutPage={!!props.onDismissSearch}
+      searchShortcutPage={Platform.OS === 'ios' || !!props.onDismissSearch}
       onFocus={() => {
         props.onFocusHandled?.()
         if (!open) {

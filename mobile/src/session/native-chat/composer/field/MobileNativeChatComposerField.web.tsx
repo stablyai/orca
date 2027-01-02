@@ -426,7 +426,11 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         ...(offersSuggestion && promptSuggestionSwipeStyle)
       }}
     >
-      <div data-chat-composer="" ref={mountRef} style={{ gridArea: '1 / 1', minWidth: 0 }} />
+      <div
+        data-chat-composer={props.mainComposer && top && !covered ? '' : undefined}
+        ref={mountRef}
+        style={{ gridArea: '1 / 1', minWidth: 0 }}
+      />
       {placeholder && !dictationPreview ? (
         <div
           aria-hidden

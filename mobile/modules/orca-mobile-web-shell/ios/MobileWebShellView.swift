@@ -101,6 +101,15 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink {
     )
   }
 
+  func restoreSearchFocus() {
+    guard bridgeEnabled, let webView = document?.webView, webView.window?.isKeyWindow == true,
+          !webView.isHidden else { return }
+    webView.becomeFirstResponder()
+    webView.evaluateJavaScript(
+      "window.dispatchEvent(new Event('orca-search-return'));void 0", completionHandler: nil
+    )
+  }
+
   func postBridgeMessage(_ json: String, promise: Promise) throws {
     guard let document else { throw MobileWebShellBridgeUnavailableException() }
     try document.postBridgeMessage(json, promise: promise)

@@ -7,8 +7,14 @@ import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { RouteBackActiveContext, ScreenCoveredContext } from '../../../../navigation/route-shown'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
-import { captureSearchFocus } from '../../../../platform/keyboard/search-return-focus'
-import { useMobileSearchKey } from '../../../../platform/keyboard/use-mobile-search-key'
+import {
+  captureSearchFocus,
+  chatComposerField
+} from '../../../../platform/keyboard/search-return-focus'
+import {
+  useDoubleControl,
+  useMobileSearchKey
+} from '../../../../platform/keyboard/use-mobile-search-key'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { OlderPagePhase } from '../ingestion/use-mobile-older-page-loader'
@@ -43,7 +49,6 @@ export function useMobileChatFind(args: {
   const at = selected === null ? -1 : matches.findIndex((hit) => hit.row.id === selected)
   const index = at < 0 ? matches.length - 1 : at
   const hit = matches[index]
-  const id = hit?.row.id
   const change = (text: string) => {
     setQuery(text)
     select(null)
@@ -80,6 +85,17 @@ export function useMobileChatFind(args: {
     }
   }
   useMobileSearchKey('f', active ? (visible ? close : open) : null)
+  useDoubleControl(active ? scope : null, () => {
+    const field = chatComposerField()
+    if (!field) {
+      return
+    }
+    if (visible) {
+      returnFocus.current = null
+      close()
+    }
+    field.focus({ preventScroll: true })
+  })
   useBackClaim(visible && active ? close : null)
   if (opened !== null && opened !== scope) {
     close()
@@ -208,7 +224,7 @@ export function useMobileChatFind(args: {
       ) : null}
     </View>
   ) : null
-  return { bar, jump, id }
+  return { bar, jump, row: hit?.row }
 }
 
 const sheet = themedStyleSheet((colors) => ({

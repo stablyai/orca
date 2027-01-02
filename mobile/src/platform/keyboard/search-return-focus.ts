@@ -1,4 +1,12 @@
-// Remember the actual editor, not a selector that might match a different chat on return.
+// A queued edit can precede the draft in the same chat. Only the main composer is a fallback.
+export function chatComposerField() {
+  const fields = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-chat-composer] [contenteditable="true"]')
+  ).filter(canFocus)
+  return fields.length === 1 ? fields[0] : fields.find((field) => field === document.activeElement)
+}
+
+// Save the actual field so returning cannot target a different chat.
 // The composer's focus() restores its ProseMirror selection, including a non-empty range.
 export function captureSearchFocus(allowComposerFallback = false) {
   if (typeof document === 'undefined') {
@@ -9,9 +17,7 @@ export function captureSearchFocus(allowComposerFallback = false) {
     active instanceof HTMLElement && active.matches('[contenteditable="true"],input,textarea')
       ? active
       : allowComposerFallback
-        ? Array.from(
-            document.querySelectorAll<HTMLElement>('[data-chat-composer] [contenteditable="true"]')
-          ).find(canFocus)
+        ? chatComposerField()
         : undefined
   if (!field) {
     return null

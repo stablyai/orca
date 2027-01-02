@@ -122,7 +122,8 @@ export function useMobileNativeChatTurnDisclosure({
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]
   )
-  const [expandedTurnIds, toggleExpandedTurn] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const [expandedTurnIds, toggleExpandedTurn, openTurn] =
+    useMobileNativeChatScopedOpenKeys(scopeKey)
   const { turnEnds, keptOpenTurnKeys, closeKeptTurn, closeKeptTurns } = useMobileNativeChatTurnEnd({
     scopeKey,
     isWorking: enabled && isWorking,
@@ -136,7 +137,8 @@ export function useMobileNativeChatTurnDisclosure({
     [closeKeptTurn, keptOpenTurnKeys, toggleExpandedTurn]
   )
   const [expandedReasoning, toggleReasoning] = useMobileNativeChatScopedOpenKeys(scopeKey)
-  const [openUserMessages, toggleUserMessage] = useMobileNativeChatScopedOpenKeys(scopeKey)
+  const [openUserMessages, toggleUserMessage, openUserMessage] =
+    useMobileNativeChatScopedOpenKeys(scopeKey)
   const bars = useMemo(() => mobileNativeChatTurnBars(rows, turnKeys), [rows, turnKeys])
 
   const inLiveTurn = useCallback(
@@ -351,6 +353,8 @@ export function useMobileNativeChatTurnDisclosure({
     drawnRuns: workRuns.heads,
     activeActivityText,
     onToggleTurn,
+    openTurn,
+    openUserMessage,
     turnEnds,
     onStepsLeft: keptOpenTurnKeys.size > 0 ? closeKeptTurns : undefined,
     resolveRow,

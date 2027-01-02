@@ -1794,6 +1794,13 @@
       "responseNotSentDisconnected": "Rückmeldung nicht gesendet (getrennt)",
       "responseUnconfirmed": "Rückmeldung unbestätigt – prüfe den Chat vor einem erneuten Versuch"
     },
+    "find": {
+      "title": "Im Chat suchen",
+      "next": "Nächste passende Nachricht",
+      "previous": "Vorherige passende Nachricht",
+      "earlier": "Ältere Nachrichten durchsuchen",
+      "none": "Keine passenden Nachrichten"
+    },
     "listHeader": {
       "earlierUnavailable": "Ältere Nachrichten können nicht geladen werden.",
       "loadEarlierFailed": "Ältere Nachrichten konnten nicht geladen werden",

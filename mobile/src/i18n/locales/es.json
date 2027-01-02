@@ -1844,6 +1844,13 @@
       "responseNotSentDisconnected": "Respuesta no enviada (desconectado)",
       "responseUnconfirmed": "Respuesta sin confirmar: revisa el chat antes de reintentar"
     },
+    "find": {
+      "title": "Buscar en el chat",
+      "next": "Siguiente mensaje coincidente",
+      "previous": "Mensaje coincidente anterior",
+      "earlier": "Buscar en mensajes anteriores",
+      "none": "No hay mensajes coincidentes"
+    },
     "listHeader": {
       "earlierUnavailable": "No se pueden cargar mensajes anteriores.",
       "loadEarlierFailed": "No se pudieron cargar los mensajes anteriores",

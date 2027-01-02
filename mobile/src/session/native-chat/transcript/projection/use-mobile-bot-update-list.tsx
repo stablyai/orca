@@ -1,11 +1,13 @@
 import { useMobileNativeChatItemNavigation } from '../viewport/use-mobile-native-chat-item-navigation'
 import { useMobileChatFind } from '../find/use-mobile-chat-find'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
-import { useCallback, useMemo, useContext } from 'react'
+import { useCallback, useMemo, useContext, useLayoutEffect } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatUserMessageFolds } from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
 import { MobileNativeChatUnreadableLine } from '../messages/MobileNativeChatUnreadableRow'
@@ -43,10 +45,37 @@ export function useMobileChatListNavigation(
   const { list } = useMobileBotUpdateList(turns, renderItem, {
     ...options,
     keyOf: rowKeys.keyOf,
-    target: navigation?.target.itemId ?? find.id
+    target: navigation?.target.itemId ?? find.row?.id
   })
   const linkJump = useMobileNativeChatItemNavigation({ ...options, rows: list.rows })
-  return { list, itemJump: navigation ? linkJump : find.jump, findBar: find.bar }
+  const revealing = useRevealFindMatch(turns, !navigation && find.jump ? find.row : undefined)
+  const itemJump = navigation ? linkJump : revealing ? undefined : find.jump
+  return { list, itemJump, findBar: find.bar }
+}
+
+// Measure only after the matching row has its body and the whole message is visible.
+function useRevealFindMatch(
+  turns: MobileNativeChatTurnDisclosureResult,
+  row: NativeChatMessage | undefined
+) {
+  const { listMessages, resolveRow, openTurn, openUserMessage } = turns
+  const state = row && resolveRow(listMessages.indexOf(row), row)
+  const turnKey = state?.foldedAway && !state.turnExpanded ? state.turnKey : undefined
+  const messageId =
+    row?.role === 'user' &&
+    !state?.userMessageOpen &&
+    nativeChatUserMessageFolds(deriveNativeChatRowContent(row.blocks).markdown)
+      ? row.id
+      : undefined
+  useLayoutEffect(() => {
+    if (turnKey !== undefined) {
+      openTurn(turnKey)
+    }
+    if (messageId !== undefined) {
+      openUserMessage(messageId)
+    }
+  }, [turnKey, messageId, openTurn, openUserMessage])
+  return turnKey !== undefined || messageId !== undefined
 }
 
 function useMobileBotUpdateList(
