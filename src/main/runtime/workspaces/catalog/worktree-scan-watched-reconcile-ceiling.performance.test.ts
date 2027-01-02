@@ -631,4 +631,117 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       setFullWindowLiveChecker(null)
     }
   })
+
+  it('clears runtime failure backoff when a deferred head-only flush invalidates the failed revision', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const startMs = 4_000_000
+    vi.setSystemTime(startMs)
+
+    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-backoff-recovery-'))
+    tempDirs.push(root)
+    const repoDir = path.join(root, 'backoff-recovery-repo')
+    const commonDir = path.join(repoDir, '.git')
+    mkdirSync(repoDir, { recursive: true })
+
+    const store = minimalStore()
+    const repo = makeRepo('windowless-backoff-recovery-repo', repoDir)
+    const rows = (head: string): GitWorktreeInfo[] =>
+      Array.from({ length: 600 }, (_, index) => ({
+        path: index === 0 ? repoDir : path.join(root, `wt-${index}`),
+        head,
+        branch: `refs/heads/r-${index}`,
+        isBare: false,
+        isMainWorktree: index === 0
+      }))
+    invalidateDetectedWorktreeScanCache(repo.id)
+
+    listRepoWorktreesForDetectedScan.mockResolvedValue(rows('c'.repeat(40)))
+    let runtimeScans = 0
+    let failRuntime = true
+    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
+      runtimeScans += 1
+      return failRuntime
+        ? { ok: false, worktrees: [], error: new Error('transient git timeout') }
+        : { ok: true, worktrees: rows('d'.repeat(40)) }
+    })
+
+    const scans = new RepoWorktreeScans({
+      getStore: () => store,
+      requireStore: () => store
+    })
+    let windowOpen = true
+    setFullWindowLiveChecker(() => windowOpen)
+    setWorktreeAdminWatchCoveragePredicate(isLiveNativeGitCommonWatchRepo)
+    const watch: ActiveWatch = {
+      key: `git-common:${commonDir}`,
+      kind: 'git-common',
+      path: commonDir,
+      repos: new Map([
+        [repo.id, { repoId: repo.id, repoName: 'backoff-recovery-repo', nestWorkspaces: false }]
+      ]),
+      mainWindow: null,
+      subscription: { unsubscribe: async () => {}, isNativeLive: () => true },
+      notifyTimer: null,
+      pendingStructureRepoIds: new Set(),
+      pendingGitStatusRepoIds: new Set(),
+      pendingHeadIdentityRepoIds: new Set(),
+      pendingHeadMoveRepoIds: new Set(),
+      pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
+      headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
+      isRuntimeEnvironmentActive: () => false,
+      gitStatusRefPaths: new Set(),
+      watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown(),
+      disposed: false
+    }
+    updateGitCommonWatchIndex(watch, true)
+
+    try {
+      await listDetectedGitWorktrees(store, repo)
+      const generationBefore = getLocalWorktreeScanGeneration(repo.id)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+
+      // Runtime scan fails while windowless, recording backoff while keeping last-good rows.
+      windowOpen = false
+      vi.setSystemTime(startMs + 35_000)
+      const failed = await scans.list(repo)
+      expect(runtimeScans).toBe(1)
+      expect(failed.ok).toBe(false)
+      expect('storedRows' in failed).toBe(false)
+      expect(failed.worktrees).toHaveLength(600)
+
+      // Without invalidation, backoff still holds and keeps last-good rows.
+      failRuntime = false
+      vi.setSystemTime(startMs + 40_000)
+      const backedOff = await scans.list(repo)
+      expect(runtimeScans).toBe(1)
+      expect('storedRows' in backedOff).toBe(false)
+      expect(backedOff.worktrees).toHaveLength(600)
+
+      // A deferred head-only flush invalidates the failed revision and allows recovery.
+      handleLocalWatchEvents(
+        watch,
+        null,
+        [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }],
+        () => [watch]
+      )
+      windowOpen = true
+      notifyFullWindowOpened()
+      vi.setSystemTime(startMs + 45_000)
+      const recovered = await scans.list(repo)
+      expect(runtimeScans).toBe(2)
+      expect(recovered.ok).toBe(true)
+      expect('storedRows' in recovered).toBe(false)
+      expect(recovered.worktrees).toHaveLength(600)
+      expect(recovered.worktrees[0]?.head).toBe('d'.repeat(40))
+      expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
+      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+    } finally {
+      clearTimeout(watch.notifyTimer ?? undefined)
+      watch.watcherFailureRefresh.dispose()
+      updateGitCommonWatchIndex(watch, false)
+      clearWindowlessWatchDirty()
+      setFullWindowLiveChecker(null)
+    }
+  })
 })

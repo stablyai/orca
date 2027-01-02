@@ -22,6 +22,7 @@ import {
   peekWorktreeCatalog,
   readWorktreeCatalog,
   invalidateWorktreeCatalogForRepo,
+  isWorktreeCatalogEntryCurrent,
   retireObsoleteWorktreeCatalogs
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import {
@@ -61,6 +62,7 @@ type RepoScanFailureBackoff = {
   consecutiveFailures: number
   lastCompletedAt: number
   backoffUntil: number
+  observation: WorktreeCatalogObservation
 }
 type RepoWorktreeScansHost = {
   getStore(): RuntimeStore | null
@@ -133,7 +135,8 @@ export class RepoWorktreeScans {
         !areWorktreePathsEqual(activeBackoff.repoPath, repo.path)
       const newerSuccess =
         known?.current === true && known.observation.completedAt > activeBackoff.lastCompletedAt
-      if (routeChanged || newerSuccess) {
+      const invalidated = !isWorktreeCatalogEntryCurrent(activeBackoff.observation)
+      if (routeChanged || newerSuccess || invalidated) {
         this.failureBackoff.delete(repo.id)
       } else if (now >= activeBackoff.lastCompletedAt && now < activeBackoff.backoffUntil) {
         return this.fallbackResult(repo, runtimeKey)
@@ -253,7 +256,8 @@ export class RepoWorktreeScans {
       repoPath: repo.path,
       consecutiveFailures,
       lastCompletedAt: observation.completedAt,
-      backoffUntil: observation.completedAt + backoffMs
+      backoffUntil: observation.completedAt + backoffMs,
+      observation
     })
   }
 

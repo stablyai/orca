@@ -324,6 +324,11 @@ export function isCurrentWorktreeCatalogObservation(
   return entry !== undefined && entry.success === observation && isCurrent(entry, observation)
 }
 
+export function isWorktreeCatalogEntryCurrent(observation: WorktreeCatalogObservation): boolean {
+  const entry = entryByObservation.get(observation)
+  return entry !== undefined && isCurrent(entry, observation)
+}
+
 /** Stops readers from reusing settled rows; joiners of an older flight follow the next one. */
 export function invalidateWorktreeCatalogForRepo(repoId: string): boolean {
   let invalidated = false
