@@ -43,10 +43,8 @@ import {
 import { promptPlan } from './structured-agent-session-prompt-plan'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
-import {
-  admitStructuredAgentSessionCommandSend,
-  admitStructuredAgentSessionSend
-} from '../delivery/structured-agent-session-send-admission'
+import { admitStructuredAgentSessionCommandSend } from '../delivery/structured-agent-session-command-send-admission'
+import { admitStructuredAgentSessionSend } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop, type ChatStopSurface } from './structured-agent-session-chat-stop'
 import {

@@ -4,11 +4,16 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentSessionSendSubmission,
   type AgentSessionQueuedSendReceipt
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  AgentSessionRefusalError,
+  type AgentSessionWireRefusal
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import {
   structuredAgentSessionMessageSendMutation,
@@ -16,10 +21,16 @@ import {
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { sendAdmissionSupersededRefusal } from '../../../native-chat/agent-session-journal/journal-send-admission'
 import {
   dispatchPreambleSendOptions,
   type DispatchPreambleSendOptions
 } from '../workers/launch/worker-dispatch-preamble'
+import {
+  normalizeSessionDispatchPreamble,
+  type ChosenSessionDispatchPreambleFallback,
+  type SessionDispatchPreamble
+} from '../workers/launch/held-dispatch-preamble'
 import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-prompt-write-options'
 
 /** now steers a running turn; queue holds busy-chat input until its turn ends. */
@@ -39,6 +50,8 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  /** Refuses fresh admission if the send would queue or the public cursor moved past this position. */
+  immediateAtCursor?: AgentJournalCursor
   steerIntoTurnItemId?: string
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
@@ -189,6 +202,7 @@ async function sendStructuredSessionTurn(
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
+      ...(turn.immediateAtCursor ? { immediateAtCursor: turn.immediateAtCursor } : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )
@@ -219,4 +233,63 @@ async function sendStructuredSessionTurn(
     ...admission,
     submission: agentSessionSendSubmission(settled?.value) ?? answered
   }
+}
+
+/** Sends a chosen dispatch preamble with its atomic cursor guard, falling back once to the full
+ *  preamble if the chat turned busy or moved past the proven cursor before admission. */
+export async function sendChosenDispatchPreambleTurn(args: {
+  host: StructuredAgentTurnHost
+  sessionId: string
+  callerKey: string
+  budgetMs?: number
+  chosen: SessionDispatchPreamble
+  from: AgentMessageSource
+  delivery: AgentTurnDelivery
+  operationId: string
+  expectedRuntimeFence: number
+  admitting?: () => void
+}): Promise<StructuredSessionTurnOutcome> {
+  const { text, fallback } = normalizeSessionDispatchPreamble(args.chosen)
+  const sendBody = (value: string, held?: ChosenSessionDispatchPreambleFallback) => {
+    // A stop, idle release or restart changes the chat's record and writes no journal row, so the
+    // cursor guard cannot see it. The short form asks again inside the admission write.
+    const admitting = held
+      ? () => {
+          args.admitting?.()
+          if (!held.stillHeld()) {
+            throw new AgentSessionRefusalError(sendAdmissionSupersededRefusal())
+          }
+        }
+      : args.admitting
+    return sendAgentTurn({
+      kind: 'structured-session',
+      host: args.host,
+      sessionId: args.sessionId,
+      callerKey: args.callerKey,
+      ...(args.budgetMs === undefined ? {} : { budgetMs: args.budgetMs }),
+      turn: {
+        body: {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: value }],
+          from: args.from
+        },
+        delivery: args.delivery,
+        operationId: args.operationId,
+        expectedRuntimeFence: args.expectedRuntimeFence,
+        ...(held ? { immediateAtCursor: held.cursor } : {}),
+        ...(admitting ? { admitting } : {})
+      }
+    })
+  }
+  const first = await sendBody(text, fallback)
+  if (
+    first.kind === 'refused' &&
+    fallback &&
+    first.refusal.details?.reason === 'continuationSuperseded'
+  ) {
+    fallback.replaceReceipt()
+    return sendBody(fallback.fullText)
+  }
+  return first
 }
