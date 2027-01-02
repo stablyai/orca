@@ -20,6 +20,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
+import { resolveAgentStartupPlanInputs } from '../../agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
 import {
@@ -248,24 +249,18 @@ export function buildAiVaultForkStartup(
   const { settings } = args
   const session = aiVaultSessionInNewFolder(args.session)
   const { platform, codexHome, liveShell } = args.host
-  if (!isResumableTuiAgent(session.agent)) {
-    return null
-  }
-  const launch = {
-    agent: session.agent,
-    cmdOverrides: resumeCommandOverrides(args),
-    platform,
-    shell: liveShell,
-    agentArgs: resolveTuiAgentLaunchRawArgs(
-      session.agent,
-      settings,
-      undefined,
-      resolveStartupShell(platform, liveShell)
-    ),
-    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform)
-  }
-  if (session.fresh) {
-    const startup = buildAgentStartupPlan({ ...launch, prompt: '', allowEmptyPromptLaunch: true })
+  if (session.fresh && isTuiAgent(session.agent)) {
+    const startup = buildAgentStartupPlan({
+      ...resolveAgentStartupPlanInputs({
+        agent: session.agent,
+        platform,
+        shell: liveShell,
+        isRemote: false,
+        settings: { ...settings, agentCmdOverrides: resumeCommandOverrides(args) }
+      }),
+      prompt: '',
+      allowEmptyPromptLaunch: true
+    })
     return (
       startup && {
         command: startup.launchCommand,
@@ -279,13 +274,23 @@ export function buildAiVaultForkStartup(
     ...session,
     filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
   })
-  if (!providerSession) {
+  if (!providerSession || !isResumableTuiAgent(session.agent)) {
     return null
   }
   const plan = buildAgentResumeStartupPlan({
-    ...launch,
+    agent: session.agent,
     providerSession,
+    cmdOverrides: resumeCommandOverrides(args),
+    platform,
     agentHostPlatform: args.host.agentHostPlatform,
+    shell: liveShell,
+    agentArgs: resolveTuiAgentLaunchRawArgs(
+      session.agent,
+      settings,
+      undefined,
+      resolveStartupShell(platform, liveShell)
+    ),
+    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform),
     resumeInLaunchCwd: true,
     fork: true
   })

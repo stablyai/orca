@@ -124,6 +124,7 @@ export async function prepareStructuredChatCliFork(
         sessionId: '',
         filePath: '',
         cwd,
+        // A fresh TUI follows the selected account. There is no transcript to repin.
         codexHome: null,
         executionHostPlatform: process.platform
       }
