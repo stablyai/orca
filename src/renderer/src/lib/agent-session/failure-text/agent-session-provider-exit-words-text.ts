@@ -23,6 +23,12 @@ export const PROVIDER_EXIT_PIECES = {
       'components.native-chat.failureWords.providerExitedAnswer',
       COPY.providerExitedAnswer,
       values
+    ),
+  toolFreeRunStopped: (values) =>
+    translate(
+      'components.native-chat.failureWords.toolFreeRunStopped',
+      COPY.toolFreeRunStopped,
+      values
     )
 } satisfies Partial<
   Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopyValues) => string>

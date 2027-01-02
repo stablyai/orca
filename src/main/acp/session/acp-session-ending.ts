@@ -109,6 +109,7 @@ export function endAcpStructuredSession(
   }
   // Publishing the ending can re-enter cleanup, so attribution comes from before it.
   const failureClose = session.failureClose
+  const failureCloseFact = session.failureCloseFact ?? null
   session.ended = true
   session.events?.observeExit?.(undefined, observedAt)
   session.exitObservedAt = observedAt
@@ -131,6 +132,15 @@ export function endAcpStructuredSession(
   )
   // The tail spans the whole run, so a startup warning can still be in it: a log, not the cause.
   const detail = providerDiagnostic([how, stderr].filter(Boolean).join('\n'), 'log')
+  const endedFailure =
+    session.closeRequested || session.connection.exitStatus?.outcomeLost
+      ? agentSessionFailureFact('hostFault')
+      : failureCloseFact
+        ? agentSessionFailureFact(
+            failureCloseFact.kind,
+            detail ? { ...failureCloseFact, detail } : failureCloseFact
+          )
+        : agentSessionFailureFact('providerExited', detail ? { detail } : {})
   onEvent?.({
     type: 'ended',
     ...(session.connection.lastCloseResult?.killDelivered && !session.connection.exited
@@ -139,10 +149,7 @@ export function endAcpStructuredSession(
     ...(session.connection.exitStatus?.outcomeLost ? { outcomeLost: true as const } : {}),
     sessionId: session.sessionId,
     reason,
-    failure:
-      session.closeRequested || session.connection.exitStatus?.outcomeLost
-        ? agentSessionFailureFact('hostFault')
-        : agentSessionFailureFact('providerExited', detail ? { detail } : {}),
+    failure: endedFailure,
     cause: session.closeRequested ? 'requested-close' : 'unexpected-exit',
     ...(failureClose !== null && !session.closeRequested ? { closedByOrca: true as const } : {}),
     fence: session.fence,

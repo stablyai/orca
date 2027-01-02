@@ -1,5 +1,9 @@
 // Publish and track the child before handshaking so startup cancellation can reach it.
 
+import {
+  agentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '#shared/agent-session/failures/agent-session-failure'
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
 import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
 import { acpLocalPidProbe } from './acp-structured-location-support'
@@ -51,7 +55,7 @@ export async function acquireAcpStructuredSession(input: {
   onSettled: AcpStructuredTurnsDeps['settle']
   forceClose: (sessionId: string, reason: string) => void
   /** Like `forceClose`, and its running turn ends interrupted at once. */
-  interrupt: (sessionId: string, reason: string) => void
+  interrupt: (sessionId: string, reason: string, failure?: SubmissionRejectionFact) => void
   recycleAfterCancelTimeout: (sessionId: string, reason: string) => void
 }): Promise<{
   acquisition: AgentSessionAcquisition
@@ -113,7 +117,9 @@ export async function acquireAcpStructuredSession(input: {
     track: input.track,
     ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
   })
-  stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
+  stopAtToolWork(launch, connection, (reason) =>
+    input.interrupt(sessionId, reason, agentSessionFailureFact('toolFreeRunStopped'))
+  )
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw

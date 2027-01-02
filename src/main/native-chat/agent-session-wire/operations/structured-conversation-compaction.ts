@@ -1,4 +1,7 @@
-import { assertChatNotPaused } from '../termination/structured-agent-session-update-admission'
+import {
+  assertChatNotPaused,
+  assertChatNotReplyOnly
+} from '../termination/structured-agent-session-update-admission'
 import type { AgentSessionConversationCommandResult } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import {
@@ -198,7 +201,10 @@ function acceptUnderSerialize(
         }
         return plan.run({
           ...ctx,
-          admitting: () => assertChatNotPaused(context, ctx.sessionId)
+          admitting: () => {
+            assertChatNotPaused(context, ctx.sessionId)
+            assertChatNotReplyOnly(context, ctx.sessionId)
+          }
         })
       }
     },

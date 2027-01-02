@@ -287,6 +287,8 @@ export type StructuredAgentSessionHostDeps = {
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
   /** 'leaving': its bot is being moved to another computer. */
   chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean | 'leaving'
+  /** A reply-only background run (e.g. Memory Tidy-up) takes only its opening prompt; follow-up sends and commands are refused. */
+  chatReplyOnly?: (sessionId: string) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

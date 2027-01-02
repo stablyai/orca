@@ -241,6 +241,7 @@ const FAILURE_SENTENCES = {
           : 'providerExitedRejection',
       agent(say, context)
     ),
+  toolFreeRunStopped: namingAgent('toolFreeRunStopped'),
   restartFailed: couldNot('couldNotRestart'),
   modelUnavailable: modelUnavailableSentence,
   modelNotSelected: (context, _fact, _surface, say) => say('modelNotSelected', agent(say, context)),

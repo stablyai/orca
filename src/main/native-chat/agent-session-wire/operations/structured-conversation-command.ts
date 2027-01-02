@@ -17,6 +17,7 @@ import type { StructuredAgentSessionCaller } from '../host/structured-agent-sess
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
+import { assertChatNotReplyOnly } from '../termination/structured-agent-session-update-admission'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -127,6 +128,7 @@ async function clearUnderSerialize(
       // No committed clear means no effects, so replay can safely rerun it.
       rerunWhenReplayMissing: () => true,
       run: async (ctx) => {
+        assertChatNotReplyOnly(context, sessionId)
         const record = store.requireWritableRecord(sessionId)
         const blocked = await conversationCommandBlocked(
           ctx,

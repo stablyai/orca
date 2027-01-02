@@ -1,3 +1,4 @@
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   AgentChatPermissionChoice,
@@ -45,6 +46,8 @@ export type AcpStructuredSession = {
   closeRequested: boolean
   /** Why Orca stopped this agent after its own failure (stream loss, a refused journal write). */
   failureClose: string | null
+  /** Typed failure for an Orca-initiated failure close, when more specific than providerExited. */
+  failureCloseFact?: SubmissionRejectionFact | null
   /** Pending reads of resets omitted by usage limits, keyed by turnItemId. */
   resetReads?: ReadonlyMap<string, { ready: Promise<void> }>
   /** Null while provider events can still reach the journal. */

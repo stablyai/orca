@@ -106,6 +106,7 @@ export function noticeLineText(
         'autoPermissionUnavailable',
         'claudeBackgroundSessionOwned',
         'pluginInputRequired',
+        'toolFreeRunStopped',
         'modelUnavailable',
         'providerUnavailable',
         'providerSafetyStopped',

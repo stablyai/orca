@@ -1,3 +1,4 @@
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -89,7 +90,8 @@ export async function acquireScriptedAcpRun(input: {
     onConnectionLost: () => {},
     onSettled: (settlement: unknown) => settled.push(settlement),
     forceClose: (id: string, reason: string) => children.stopAfterFailure(id, reason),
-    interrupt: (id: string, reason: string) => children.interrupt(id, reason)
+    interrupt: (id: string, reason: string, failure?: SubmissionRejectionFact) =>
+      children.interrupt(id, reason, failure)
   } as never)
   children.sessions.set('chat-1', session)
   const agent = child!.agent

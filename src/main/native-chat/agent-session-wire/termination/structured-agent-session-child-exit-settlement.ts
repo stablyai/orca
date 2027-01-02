@@ -69,9 +69,11 @@ export function structuredAgentSessionChildExitSettlement(
       submissions: () => after.submissions,
       itemBody: (id) => bodies.get(id) ?? null
     }),
-    // Failed starts need explicit wording because no response can carry the reason.
+    // Failed starts and tool-free stops need explicit wording even when the prompt was already accepted.
     showUnexpectedExitOutcome:
-      startFailed || input.abortedBoundHandover || (!expected && exitInterruptedWork(input)),
+      startFailed ||
+      input.abortedBoundHandover ||
+      (!expected && (reportedFailure?.kind === 'toolFreeRunStopped' || exitInterruptedWork(input))),
     ...(reportedFailure ? { exitFailure: reportedFailure } : {}),
     ...(startFailed && child.generation
       ? {

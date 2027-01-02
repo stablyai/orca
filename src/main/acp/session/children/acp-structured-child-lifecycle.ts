@@ -1,3 +1,4 @@
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRootExitObservedError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { ProviderAcquisitionStarts } from '../../../provider-process/provider-acquisition-starts'
@@ -92,10 +93,13 @@ export class AcpStructuredChildren {
 
   /** Orca ends the run itself: its turn ends interrupted now, so a reply the agent still sends
    *  before it exits can't settle it, then the child stops. */
-  interrupt(sessionId: string, reason: string): void {
+  interrupt(sessionId: string, reason: string, failure?: SubmissionRejectionFact): void {
     const session = this.sessions.get(sessionId)
     if (session && isAcpReadySession(session) && !session.closeRequested) {
       session.failureClose ??= reason
+      if (failure) {
+        session.failureCloseFact ??= failure
+      }
       const interrupted = { state: 'interrupted' as const, completedAt: this.now() }
       closeAcpSessionJournal(session, reason, new Error(reason), interrupted)
     }
