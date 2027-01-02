@@ -30651,10 +30651,14 @@
     },
     "remoteUpdateBusy": "Ce serveur est déjà en cours de mise à jour. Vérifiez à nouveau une fois qu'elle sera terminée.",
     "ready": {
-      "cliBusy": "En attente de la fin de la mise à jour de la CLI de l’agent local"
+      "cliBusy": "En attente de la fin de la mise à jour de la CLI de l’agent local",
+      "title": "Une nouvelle version d’Orca est prête"
     },
     "releaseNotReady": {
       "title": "Aucune mise à jour pour le moment"
+    },
+    "available": {
+      "title": "Une nouvelle version d’Orca est disponible"
     }
   },
   "onboarding": {

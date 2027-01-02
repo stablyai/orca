@@ -62,8 +62,8 @@ export function isUpdateCardVisible({
 /** Both titles of an ordinary update: still to download, or waiting for a restart. */
 export function updateOfferTitle(downloaded: boolean, t: Translate): string {
   return downloaded
-    ? t('auto.components.status.bar.UpdateStatusSegment.57a29c3b0e', 'Update ready')
-    : t('auto.components.UpdateCard.aria.statusAvailable', 'Update available')
+    ? t('updates.ready.title', 'A new version of Orca is ready')
+    : t('updates.available.title', 'A new version of Orca is available')
 }
 
 export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = translate): string {
@@ -82,7 +82,9 @@ export function getUpdateCardAriaLabel(status: UpdateStatus, t: Translate = tran
     case 'downloading':
       return t('auto.components.UpdateCard.aria.statusDownloading', 'Downloading update')
     case 'downloaded':
-      return t('auto.components.UpdateCard.aria.statusDownloaded', 'Update ready to install')
+      return status.teamRestart && !status.installing
+        ? t('auto.components.UpdateCard.aria.statusDownloaded', 'Update ready to install')
+        : updateOfferTitle(true, t)
     case 'error':
       if (status.messageCode === 'releaseNotReady') {
         return t('updates.releaseNotReady.title', 'No update yet')

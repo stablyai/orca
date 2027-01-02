@@ -29778,7 +29778,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "正在等待本機代理程式 CLI 更新完成"
+      "cliBusy": "正在等待本機代理程式 CLI 更新完成",
+      "title": "Orca 新版本已準備就緒"
     },
     "installOnQuit": {
       "title": "更新已可安裝",
@@ -29876,6 +29877,9 @@
     "remoteUpdateBusy": "此伺服器已在更新中。請在更新完成後再檢查一次。",
     "releaseNotReady": {
       "title": "尚無更新"
+    },
+    "available": {
+      "title": "Orca 有新版本可用"
     }
   },
   "jira": {

@@ -29874,7 +29874,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "로컬 에이전트 CLI 업데이트가 끝나기를 기다리는 중"
+      "cliBusy": "로컬 에이전트 CLI 업데이트가 끝나기를 기다리는 중",
+      "title": "새 버전의 Orca가 준비되었습니다"
     },
     "releaseNotReady": {
       "title": "아직 업데이트 없음"
@@ -29972,7 +29973,10 @@
       "deadline": "{{deadline}}까지 다시 시작하세요. Orca는 다시 시작하기 전에 세션을 저장합니다.",
       "download": "다운로드 페이지 열기"
     },
-    "remoteUpdateBusy": "이 서버는 이미 업데이트 중입니다. 끝난 뒤 다시 확인하세요."
+    "remoteUpdateBusy": "이 서버는 이미 업데이트 중입니다. 끝난 뒤 다시 확인하세요.",
+    "available": {
+      "title": "새 버전의 Orca를 사용할 수 있습니다"
+    }
   },
   "onboarding": {
     "language": {

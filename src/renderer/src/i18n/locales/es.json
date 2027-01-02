@@ -30452,7 +30452,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "Esperando a que termine la actualización de la CLI del agente local"
+      "cliBusy": "Esperando a que termine la actualización de la CLI del agente local",
+      "title": "Hay una nueva versión de Orca lista"
     },
     "releaseNotReady": {
       "title": "Aún sin actualización"
@@ -30552,7 +30553,10 @@
       "deadline": "Reinicia antes de {{deadline}}. Orca guarda tus sesiones antes de reiniciar.",
       "download": "Abrir descargas"
     },
-    "remoteUpdateBusy": "Este servidor ya se está actualizando. Vuelve a comprobarlo cuando termine."
+    "remoteUpdateBusy": "Este servidor ya se está actualizando. Vuelve a comprobarlo cuando termine.",
+    "available": {
+      "title": "Hay una nueva versión de Orca disponible"
+    }
   },
   "jira": {
     "savedFilters": {
