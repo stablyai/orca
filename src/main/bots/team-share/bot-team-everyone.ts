@@ -108,8 +108,9 @@ export class BotTeamEveryone {
     }
   }
 
-  /** On or off, for the team the owner saw. Happened once this returns. */
-  set(botId: string, seen: SeenTeam, on: boolean): Promise<void> {
+  /** On or off, for the team the owner saw. Happened once this returns. `teamName`: of a team that need not be
+   *  the active one. */
+  set(botId: string, seen: SeenTeam, on: boolean, teamName?: string): Promise<void> {
     return this.serialize(async () => {
       const { shareRoles } = this.deps.records
       const current = shareRoles.teamOf(botId)
@@ -124,7 +125,7 @@ export class BotTeamEveryone {
         await this.dropLeftovers(this.bot(botId))
       } else if (!current) {
         const read = await this.lists.read(seen, this.lists.known(seen) ? WINDOW_GAP_MS : 0)
-        const active = this.deps.activeTeam()
+        const active = teamName === undefined ? this.deps.activeTeam() : { ...seen, teamName }
         if (!active || !sameTeam(seen, active)) {
           throw new Error(TEAM_CHANGED)
         }

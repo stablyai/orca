@@ -13,7 +13,7 @@ import { ghLoginNow } from '../connectors/bot-local-sign-ins'
 export async function closeForOldOwner(
   runtime: OrcaRuntimeService,
   botId: string,
-  { orgId, to }: Pick<BotOldOwner, 'orgId' | 'to'>
+  { orgId, orgName = '', to }: Pick<BotOldOwner, 'orgId' | 'orgName' | 'to'>
 ): Promise<void> {
   const { bots } = runtime.parts
   const bot = bots.records.list().find(({ id }) => id === botId)
@@ -49,14 +49,15 @@ export async function closeForOldOwner(
       ? { shares: shares.filter((share) => share.kind !== 'account' || share.accountId !== to) }
       : {})
   }))
-  await shareWithTeam(runtime, botId, { orgId, ownerId: to })
+  await shareWithTeam(runtime, botId, { orgId, ownerId: to }, orgName)
 }
 
 /** It stays the team's. */
 async function shareWithTeam(
   runtime: OrcaRuntimeService,
   botId: string,
-  seen: { orgId: string; ownerId: string }
+  seen: { orgId: string; ownerId: string },
+  teamName: string
 ): Promise<void> {
   const { botTeamEveryone, records } = runtime.parts.bots
   const { shareRoles } = records
@@ -68,7 +69,7 @@ async function shareWithTeam(
     if (team) {
       await shareRoles.saveTeams(new Map([[botId, null]]))
     }
-    await botTeamEveryone.set(botId, seen, true)
+    await botTeamEveryone.set(botId, seen, true, teamName)
   } else if (team.ownerId !== seen.ownerId) {
     // Under the same key, so nobody has to accept the bot again.
     const { notOnItSince: _since, ...rest } = team
