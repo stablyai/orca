@@ -103,18 +103,26 @@ export function AutomationWorkspaceField({
                 }
               />
             ) : (
-              <CreateFromPicker
-                // Reset project-specific branch search before paint when the project changes.
-                key={draft.projectId}
-                repoId={draft.projectId}
-                repoMap={repoMap}
-                worktrees={worktrees}
-                value={draft.baseBranch}
-                triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
-                onValueChange={(baseBranch) =>
-                  onDraftChange((current) => ({ ...current, baseBranch }))
-                }
-              />
+              <>
+                <CreateFromPicker
+                  // Reset project-specific branch search before paint when the project changes.
+                  key={draft.projectId}
+                  repoId={draft.projectId}
+                  repoMap={repoMap}
+                  worktrees={worktrees}
+                  value={draft.baseBranch}
+                  triggerClassName={`min-w-0 ${pickerTriggerClassName}`}
+                  onValueChange={(baseBranch) =>
+                    onDraftChange((current) => ({ ...current, baseBranch }))
+                  }
+                />
+                <p className="pt-1.5 text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.automations.AutomationEditorDialog.localBranchHint',
+                    'Local branches include unpushed commits. To leave them out, choose a remote branch such as origin/main.'
+                  )}
+                </p>
+              </>
             )}
           </div>
         </Collapse>
