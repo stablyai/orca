@@ -78,7 +78,10 @@ export class StructuredAgentSessionHost {
     () => this.now(),
     () => this.deps,
     this.queued,
-    (sessionId) => this.restartResume.onAgentStarted(sessionId),
+    (sessionId) => {
+      this.conversationDelivery?.keptOpens.release(sessionId)
+      this.restartResume.onAgentStarted(sessionId)
+    },
     (sessionId) => {
       this.background.publish(sessionId)
       if (!this.clientDelivery.childWorkOpen(sessionId)) {

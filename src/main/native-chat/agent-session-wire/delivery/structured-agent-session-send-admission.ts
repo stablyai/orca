@@ -275,7 +275,11 @@ export async function admitStructuredAgentSessionSend(
           facts: {
             send: copyJournalCurrentWorkAuthority(
               captureHostStructuredAgentSessionWork(host, ctx.sessionId, ctx.journal)
-            )
+            ),
+            ...(!context.sessions.get(ctx.sessionId)?.child &&
+            context.keptAgentAwaited?.(ctx.sessionId)
+              ? { keptAgentAwaited: true as const }
+              : {})
           },
           custody: (sender) =>
             context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed',

@@ -65,6 +65,8 @@ export type StructuredAgentSessionMutationContext = {
   readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
   wakeDelivery: (sessionId: string) => void
   awaitDelivery?: (sessionId: string) => Promise<void>
+  /** The last run's agent is being waited for or reattached, and the end of that wakes the queue. */
+  keptAgentAwaited?: (sessionId: string) => boolean
   /** Stop the provider child inside serialization, retaining the conversation. */
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   /** Wake for row-free record-store gates; draft writes already notify through journal commits. */

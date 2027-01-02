@@ -42,6 +42,8 @@ type JournalDomainQueueSelection = {
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
   queueBehindFailure?: true
+  /** Mail waiting for a kept agent holds no other message behind it. */
+  passesMail?: boolean
   releasedMailTurn?: string
   mail?: JournalMailCustody
   /** The turn has not taken in earlier mail yet: only more mail and steers may join it. */
@@ -210,6 +212,9 @@ export function nextJournalDomainQueueCard(
         continue
       }
       const mail = orchestrationMailNotice(card.body.from)
+      if (mail && selection.passesMail) {
+        continue
+      }
       const picks = selection.picks
       const picked =
         card.targetSelection?.agent ?? (queuedForSavedAgent(card) ? picks?.saved : undefined)

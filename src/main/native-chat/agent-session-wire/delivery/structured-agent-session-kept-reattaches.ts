@@ -30,6 +30,8 @@ type StructuredAgentSessionKeptReattachesInput = {
   ) => Promise<void>
   /** Whether the open chat still waits on its daemon start after a failed reattach. */
   waitAgain: (sessionId: string, open: StructuredAgentSessionHostSession) => boolean
+  /** Asked once the chat is released, or mail sent again at once would wait for nothing. */
+  returnMail: (sessionId: string, open: StructuredAgentSessionHostSession) => Promise<void>
   release: (sessionId: string) => void
   warn: (sessionId: string, error: unknown) => void
 }
@@ -71,7 +73,7 @@ export class StructuredAgentSessionKeptReattaches {
     let run = this.runs.get(open)
     if (!run) {
       run = {
-        since: open.journal.cursor().sequence + 1,
+        since: open.journal.cursor().sequence,
         reattaches: 0,
         timeouts: 0,
         timedOut: false
@@ -88,6 +90,7 @@ export class StructuredAgentSessionKeptReattaches {
     const run = this.runOf(open)
     if (run.reattaches >= MAX_REATTACHES) {
       this.input.release(id)
+      await this.input.returnMail(id, open)
       return
     }
     const outcome = await this.input
@@ -105,13 +108,11 @@ export class StructuredAgentSessionKeptReattaches {
     }
     if (outcome === 'gone') {
       await this.input.settleGone(id, open, run.since)
-    } else if (
-      outcome === 'attached' ||
-      outcome === 'superseded' ||
-      outcome === 'failed' ||
-      !this.input.waitAgain(id, open)
-    ) {
+    } else if (outcome === 'attached' || outcome === 'superseded') {
       this.input.release(id)
+    } else if (outcome === 'failed' || !this.input.waitAgain(id, open)) {
+      this.input.release(id)
+      await this.input.returnMail(id, open)
     }
   }
 }

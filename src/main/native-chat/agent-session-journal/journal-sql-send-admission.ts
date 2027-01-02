@@ -170,7 +170,14 @@ export function applyJournalSqlSendAdmission(
   let queue = false
   let staleCard = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
-    queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
+    const keptAwaited = facts.keptAgentAwaited === true && facts.send.child === null
+    const keptHoldsMail =
+      keptAwaited && operation.fromAgent && orchestrationMailNotice(input.body.from) !== null
+    queue =
+      eligibility.prompts.length > 0 ||
+      eligibility.work.working() ||
+      keptHoldsMail ||
+      !!eligibility.pending
     queue ||= operation.fromAgent && journalFailureHoldsSend(db, scope, facts, input.body.from)
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
@@ -179,6 +186,7 @@ export function applyJournalSqlSendAdmission(
         automatic: failedTurn,
         queueBehindFailure: operation.queueBehindFailure,
         steer: false,
+        passesMail: keptAwaited,
         mail: facts.mail,
         // Unclaimed mail must not supersede a continuation of the turn that held it.
         releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn

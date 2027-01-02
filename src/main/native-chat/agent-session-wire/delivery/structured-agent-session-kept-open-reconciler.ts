@@ -6,12 +6,16 @@ import {
   unroutedProviderRelayRunLiveness,
   type ProviderRelayRunRecord
 } from '../../../provider-relay/app-provider-relays'
+import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
+import {
+  returnWaitingMail,
+  type RetryKeptAgent
+} from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionKeptReattaches } from './structured-agent-session-kept-reattaches'
 
@@ -83,6 +87,12 @@ export class StructuredAgentSessionKeptOpens {
         return this.settleSerialized(id)
       },
       waitAgain: (id, open) => this.adopted(id, open, true),
+      returnMail: (id, open) =>
+        this.input.serialize(id, async () => {
+          if (this.input.sessions.get(id) === open) {
+            await returnWaitingMail(open)
+          }
+        }),
       release: (id) => this.release(id),
       warn: (id, error) => this.warn('reattaching a kept chat agent failed', id, error)
     })
@@ -108,7 +118,11 @@ export class StructuredAgentSessionKeptOpens {
         : await unroutedProviderRelayRunLiveness(record)
       if (verdict === 'gone') {
         await this.settleNow(chatKey)
-      } else if (verdict === 'kept') {
+      } else if (
+        verdict === 'kept' &&
+        !input.sessions.get(chatKey)?.journal.queuedMessages.waitingCount()
+      ) {
+        // Else the wait goes on, so a start that fails now can't strand the waiting cards.
         this.release(chatKey)
       }
       return verdict
@@ -144,6 +158,11 @@ export class StructuredAgentSessionKeptOpens {
     this.waitingOn.set(sessionId, instance)
     this.arm(retry.dueAt)
     return true
+  }
+
+  /** Whether a retry or a reattach under way will decide the open chat's agent. */
+  awaits(sessionId: string): boolean {
+    return providerRelayRebinding(sessionId) || this.waitingOn.has(sessionId)
   }
 
   /** A person looks at the chat: one still waiting asks now, not at its next backoff. */
@@ -373,7 +392,8 @@ export class StructuredAgentSessionKeptOpens {
     }
   }
 
-  private release(sessionId: string): void {
+  /** Its agent is attached, or nothing will retry. */
+  release(sessionId: string): void {
     const session = this.input.sessions.get(sessionId)
     if (session) {
       this.opened.delete(session)

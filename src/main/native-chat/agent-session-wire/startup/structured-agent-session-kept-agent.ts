@@ -11,6 +11,7 @@ import {
   withProviderRelayRebind
 } from '../../../provider-relay/app-provider-relays'
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
@@ -50,6 +51,24 @@ async function mustWaitForDistro(
   return (await readBackgroundStartHold(deps, sessionId, 'relay-rebind')) !== null
 }
 
+/** Return waiting agent mail to its mailbox once kept-agent reattach gives up. */
+export async function returnWaitingMail(session: StructuredAgentSessionHostSession): Promise<void> {
+  if (session.journal.locked) {
+    return
+  }
+  const ids = (await session.journal.queuedMessages.list())
+    .filter(
+      (card) =>
+        card.state === 'waiting' &&
+        card.holdReason === null &&
+        orchestrationMailNotice(card.body.from) !== null
+    )
+    .map((card) => card.messageId)
+  if (ids.length > 0) {
+    await session.journal.queuedMessages.withdraw(ids, undefined, true)
+  }
+}
+
 /** Reattaches the agent the terminal host kept running for this chat while Orca was closed. */
 export async function rebindKeptStructuredAgentSessionAgent(
   open: (sessionId: string) => Promise<unknown>,
@@ -73,11 +92,9 @@ async function rebind(
   sessionId: string,
   start: StartKeptAgent
 ): Promise<KeptAgentRebind> {
-  const awaitRun = (): void => {
+  const awaitRun = (): boolean => {
     const waiting = context.sessions.get(sessionId)
-    if (waiting && !waiting.child) {
-      context.awaitKeptRun?.(sessionId, waiting)
-    }
+    return !!waiting && !waiting.child && context.awaitKeptRun?.(sessionId, waiting) === true
   }
   const listed = keptProviderRelay(sessionId)
   const waits = await mustWaitForDistro(context, sessionId)
@@ -113,11 +130,21 @@ async function rebind(
   }
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
-  if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
-    if (outcome && !outcome.ok && outcome.childPublished) {
+  const live = record ? await providerRelayRunLiveness(record, { fresh: true }) : 'gone'
+  if (live !== 'gone') {
+    // Undecided again, its daemon start is asked again instead.
+    const failed = live === 'kept' && outcome && !outcome.ok && outcome.childPublished
+    if (failed || !awaitRun()) {
+      await context.serialize(sessionId, async () => {
+        const waiting = context.sessions.get(sessionId)
+        if (waiting) {
+          await returnWaitingMail(waiting)
+        }
+      })
+    }
+    if (failed) {
       return 'failed'
     }
-    awaitRun()
     return keptProviderRelayAttachTimedOut(keptProviderRelay(sessionId)?.info.relayId)
       ? 'timed-out'
       : 'unresolved'

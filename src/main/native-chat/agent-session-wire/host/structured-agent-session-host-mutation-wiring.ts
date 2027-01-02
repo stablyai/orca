@@ -128,6 +128,7 @@ export function createStructuredAgentSessionHostMutationContext(
     readStatusSummary: input.clientDelivery.readStatusSummary,
     wakeDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
     awaitDelivery: (sessionId) => input.conversationDelivery.loop.wake(sessionId),
+    keptAgentAwaited: (sessionId) => input.conversationDelivery.keptOpens.awaits(sessionId),
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     publishLeftOut: (sessionId) => {
