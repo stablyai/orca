@@ -29390,7 +29390,10 @@
       "onwardStopped": "{{from}} oturumu kapalı ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
       "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
       "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
-      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek."
+      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
+      "availableCoolingDown": "Kullanılabilir tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
+      "availableCoolingDownModel": "Kullanılabilir tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
+      "availableCoolingDownUnnamedModel": "Kullanılabilir tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek."
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",

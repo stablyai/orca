@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -31,7 +31,8 @@ it('reports why each blocked account was cooling down', async () => {
   const accounts = makeCodexAccounts(root, ['alpha', 'bravo', 'charlie'])
   const resolve = (
     marks: Record<string, number>,
-    { guesses = {}, ...at }: { updatedAt?: number; signedOutAt?: number; guesses?: object } = {}
+    { guesses = {}, ...at }: { updatedAt?: number; signedOutAt?: number; guesses?: object } = {},
+    pausedAccounts: { codex?: string[] } = {}
   ) => {
     const session = [0, NOW + 4 * HOUR] as const
     const reading = (id: string, weekly: readonly [number, number]) => ({
@@ -42,6 +43,7 @@ it('reports why each blocked account was cooling down', async () => {
       provider: 'codex',
       settings: {
         codexManagedAccounts: accounts,
+        pausedAccounts,
         providerAccountOrder: { codex: accounts.map((a) => a.id) },
         accountFallbackCooldowns: { codex: { ...guesses } }
       },
@@ -77,7 +79,17 @@ it('reports why each blocked account was cooling down', async () => {
   expect(accepts({ ...skip, skip_reason: 'all-paused', cooldown_room: 'other' })).toBe(false)
   expect(accepts({ outcome: 'moved', cooldown_room: 'other' })).toBe(false)
 
+  // Charlie still has usage, so "all saved accounts are out" would be untrue.
+  expect(await resolve(full, {}, { codex: ['charlie'] })).toMatchObject({
+    reason: 'available-cooling-down',
+    cooldownRoom: 'other'
+  })
+
   const index = vi.spyOn(codec, 'indexProviderCooldowns')
   expect(await resolve(full)).toMatchObject({ candidate: { id: 'charlie' } })
   expect(index).toHaveBeenCalledTimes(1)
+
+  // A half-written login can't be checked, so nobody knows that Charlie is out.
+  writeFileSync(join(accounts[2].managedHomePath, 'auth.json'), '{')
+  expect(await resolve(full)).toMatchObject({ reason: 'available-cooling-down' })
 })

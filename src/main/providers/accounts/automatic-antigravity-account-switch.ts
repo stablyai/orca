@@ -127,7 +127,7 @@ export async function switchAntigravityAfterLimit(
       deps
     )
     const pickCandidate = quotaCuts.createAgyCandidatePicker(
-      snapshot.backups,
+      snapshot,
       settings,
       hostTarget,
       now,

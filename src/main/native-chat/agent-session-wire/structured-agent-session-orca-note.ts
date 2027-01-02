@@ -16,6 +16,7 @@ import type {
 import {
   automaticAccountSwitchOnwardStoppedText,
   automaticAccountSwitchReasonText,
+  isCoolingDownSkip,
   translateAutomaticSwitchText,
   type AutomaticAccountSwitchSkipReason
 } from '../../providers/accounts/automatic-switch-reason'
@@ -45,10 +46,23 @@ function reasonText(
   profiles: { from: string; to: string } | undefined,
   cut: AutomaticAccountSwitchCut
 ): string {
-  if (reason !== 'all-cooling-down' || cut.cut.window !== 'weeklyModel') {
+  if (!isCoolingDownSkip(reason) || cut.cut.window !== 'weeklyModel') {
     return automaticAccountSwitchReasonText(reason, label, profiles)
   }
   const model = usageLimitModelFamily(cut.cut)
+  if (reason === 'available-cooling-down') {
+    return model
+      ? translateAutomaticSwitchText(
+          'accounts.automaticSwitchReason.availableCoolingDownModel',
+          'All available {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.',
+          { agent: label, model }
+        )
+      : translateAutomaticSwitchText(
+          'accounts.automaticSwitchReason.availableCoolingDownUnnamedModel',
+          "All available {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
+          { agent: label }
+        )
+  }
   return model
     ? translateAutomaticSwitchText(
         'accounts.automaticSwitchReason.allCoolingDownModel',
