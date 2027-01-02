@@ -17,13 +17,16 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   failure?: EphemeralVmFailure
   /** False when the recipe snapshot has no suspend step, so Suspend VM would do nothing. */
   canSuspend: boolean
-  /** False when deleting its last workspace leaves the VM running. */
-  destroys: boolean
 }
+
+/** A VM that goes with its last workspace. */
+type DestroyableVm = Pick<EphemeralVmRuntimeRecord, 'workspaceId' | 'runtimeEnvironmentId'>
 
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
+  /** A list, because two VMs can share a workspace id. */
+  destroyableVms: readonly DestroyableVm[]
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -78,8 +81,7 @@ function projectEphemeralVmWorkspaceRuntimes(
       ...(failure ? { failure } : {}),
       // Records without a snapshot resolve the recipe from the repo at suspend time.
       // Main only suspends a VM whose repo it can resolve (findWorkspaceEphemeralVmRuntime).
-      canSuspend: Boolean(record.repoId) && (!record.recipe || Boolean(record.recipe.suspend)),
-      destroys: destroysVm(record)
+      canSuspend: Boolean(record.repoId) && (!record.recipe || Boolean(record.recipe.suspend))
     }
   }
   return byWorkspaceId
@@ -103,12 +105,19 @@ function sameRuntimes(
       left.sourceRepoId === right.sourceRepoId &&
       left.runtimeEnvironmentId === right.runtimeEnvironmentId &&
       left.canSuspend === right.canSuspend &&
-      left.destroys === right.destroys &&
       left.failure?.error === right.failure?.error &&
       left.failure?.errorCode === right.failure?.errorCode &&
       JSON.stringify(left.failure?.errorParams) === JSON.stringify(right.failure?.errorParams)
     )
   })
+}
+
+function projectDestroyableVms(records: readonly EphemeralVmRuntimeRecord[]): DestroyableVm[] {
+  return records
+    .filter(
+      (record) => record.workspaceId && !RETIRED_STATUSES.has(record.status) && destroysVm(record)
+    )
+    .map(({ workspaceId, runtimeEnvironmentId }) => ({ workspaceId, runtimeEnvironmentId }))
 }
 
 let refreshSequence = 0
@@ -121,6 +130,7 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
+  destroyableVms: [],
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -129,16 +139,19 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
     }
     const sequence = ++refreshSequence
     const refresh = (async (): Promise<void> => {
-      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
+      const records = await listRuntimes()
+      const next = projectEphemeralVmWorkspaceRuntimes(records)
+      const destroyableVms = projectDestroyableVms(records)
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
       set((state) =>
-        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next) &&
+        JSON.stringify(state.destroyableVms) === JSON.stringify(destroyableVms)
           ? state
-          : { ephemeralVmRuntimesByWorkspaceId: next }
+          : { ephemeralVmRuntimesByWorkspaceId: next, destroyableVms }
       )
     })()
     latestRefresh = refresh

@@ -80,11 +80,8 @@ function getBatchDeleteDescription(
 /** The cloud VMs a deletion destroys, and whether every deleted workspace is on one. */
 type CloudVmLoss = { vmCount: number; coversAllTargets: boolean }
 
-function withCloudVmLoss(description: string, { vmCount }: CloudVmLoss, t: Translate): string {
-  if (vmCount === 0) {
-    return description
-  }
-  const loss = t(
+export function cloudVmsTooSentence(vmCount: number, t: Translate): string {
+  return t(
     'worktree.delete.cloudVmsToo',
     '{{count}} cloud VMs are deleted too. Anything on them you haven’t pushed will be lost.',
     {
@@ -92,7 +89,10 @@ function withCloudVmLoss(description: string, { vmCount }: CloudVmLoss, t: Trans
       defaultValue_one: 'A cloud VM is deleted too. Anything on it you haven’t pushed will be lost.'
     }
   )
-  return `${description} ${loss}`
+}
+
+function withCloudVmLoss(description: string, { vmCount }: CloudVmLoss, t: Translate): string {
+  return vmCount === 0 ? description : `${description} ${cloudVmsTooSentence(vmCount, t)}`
 }
 
 function getBatchCloudVmDescription(

@@ -23,6 +23,8 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
+import { cloudVmsTooSentence } from './delete-worktree-dialog-copy'
+import { useLostCloudVms } from './use-lost-cloud-vms'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useAppStore } from '@/store'
 import { previewNestedWorktreeRemoval } from '@/store/slices/worktrees/teardown/preview-nested-worktree-removal'
@@ -78,6 +80,17 @@ export function DeleteNestedWorktreesDialog({
           .map((row) => ({ id: row.id, hostId: row.hostId ?? hostId }))
       : [{ id: target.id, hostId }]
   }, [target, listed])
+  const cloudVmTargets = useMemo(() => {
+    const owners = unsavedTargets.filter(({ id }) => id === target.id)
+    // The plan also names nested worktrees that Orca doesn't list.
+    const planned = (plan ?? []).map(({ path }) => ({
+      id: composeWorktreeId(getRepoIdFromWorktreeId(target.id), path),
+      hostId: owners[0]?.hostId
+    }))
+    return { owners, all: [...unsavedTargets, ...planned] }
+  }, [plan, target.id, unsavedTargets])
+  // Only the workspace asked for can take its VM along.
+  const cloudVms = useLostCloudVms(cloudVmTargets.all, open, { owners: cloudVmTargets.owners })
 
   const review = async (): Promise<void> => {
     const generation = ++request.current
@@ -252,7 +265,17 @@ export function DeleteNestedWorktreesDialog({
                 'worktree.nestedRemoval.description',
                 'This permanently deletes "{{name}}", every nested worktree listed below, and all files inside them, including uncommitted changes. Their terminals and agents will be stopped.',
                 { name: worktreeName }
-              )}
+              )}{' '}
+              {cloudVms.atRisk.length > 0 ? (
+                <span
+                  aria-live="polite"
+                  className={cn(
+                    (!plan || cloudVms.checking || cloudVms.lost.size === 0) && 'invisible'
+                  )}
+                >
+                  {cloudVmsTooSentence(cloudVms.atRisk.length, t)}
+                </span>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
           <div className="min-w-0">
@@ -303,7 +326,7 @@ export function DeleteNestedWorktreesDialog({
             ) : (
               <Button
                 variant="destructive"
-                disabled={!plan || deleting}
+                disabled={!plan || cloudVms.checking || deleting}
                 onClick={() => void remove()}
               >
                 {deleting ? <LoaderCircle className="size-4 animate-spin" /> : null}

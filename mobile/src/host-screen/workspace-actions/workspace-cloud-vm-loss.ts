@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { vmWorkspacesLeft } from '#shared/remote-runtime/ephemeral-vm-store/vm-workspaces-left'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -32,20 +33,29 @@ const vmWorkspacesRead = bindDeferredRpcOperation(
   })
 )
 
+// Delete waits this long for the VM; then the sheet warns.
+const ANSWER_LIMIT_MS = 2_000
+
 const vmWorkspacesQuery = defineHostQuery({
   family: 'worktree.list.cloudVm',
   staleTime: 0,
-  fetch: async (client: RpcClient) =>
-    vmWorkspacesRead.interpret(await vmWorkspacesRead.request(client, {}))
+  // Null takes an earlier answer's place, so a read that failed or came late never hides the warning.
+  fetch: async (client: RpcClient) => {
+    const read = vmWorkspacesRead.request(client, {}).then(vmWorkspacesRead.interpret)
+    const answer = await withTimeoutResult(read, ANSWER_LIMIT_MS)
+    return answer.ok ? answer.value : null
+  }
 })
 
-/** True when deleting this row destroys its cloud VM: the VM names no other workspace, or hasn't answered. */
-export function useDeletesCloudVm(args: {
+/** `none`: this row can't take a VM along. `kept`: the VM names another workspace. */
+type CloudVmLoss = 'none' | 'checking' | 'kept' | 'lost'
+
+export function useCloudVmLoss(args: {
   hostId: string
   rowClient: RpcClient | null
   routeHost: ExecutionHostId | undefined
   row: Worktree
-}): boolean {
+}): CloudVmLoss {
   const { hostId, rowClient, routeHost, row } = args
   const destroys = row.recipeEnvironment !== undefined && row.recipeEnvironment.destroys !== false
   const listing = useHostQuery(
@@ -54,8 +64,13 @@ export function useDeletesCloudVm(args: {
     { exec: routeHost ?? LOCAL_EXECUTION_HOST_ID },
     {}
   )
-  if (!destroys || listing.isFetching || !listing.data) {
-    return destroys
+  if (!destroys) {
+    return 'none'
   }
-  return !vmWorkspacesLeft(listing.data, new Set([row.worktreeId]))?.length
+  if (rowClient && listing.isFetching) {
+    return 'checking'
+  }
+  const left =
+    rowClient && listing.data && vmWorkspacesLeft(listing.data, new Set([row.worktreeId]))
+  return left?.length ? 'kept' : 'lost'
 }

@@ -15,7 +15,7 @@ import {
   getWorkspaceCleanupCandidateIdentity
 } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
-import { toCloudVmDeleteTarget } from './workspace-cleanup-removal-candidates'
+import { toCloudVmDeleteTarget } from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
 import { WorkspaceCleanupDialogHeader } from '../dialog/workspace-cleanup-dialog-header'
 import { WorkspaceCleanupRunRowLabel } from './run/workspace-cleanup-run-row-label'
 import { formatWorkspaceCleanupRelativeTime } from '../candidate-list/workspace-cleanup-relative-time'
@@ -63,10 +63,10 @@ export function WorkspaceCleanupConfirmStep({
   const t = useTranslate()
   const backButton = useRef<HTMLButtonElement>(null)
   const targets = useMemo(() => candidates.map(toCloudVmDeleteTarget), [candidates])
-  const lostVmHosts = useLostCloudVms(targets, true)
+  const { lost, checking } = useLostCloudVms(targets, true)
   const sections = useMemo(
-    () => splitWorkspaceCleanupConfirmSections(candidates, lostVmHosts),
-    [candidates, lostVmHosts]
+    () => splitWorkspaceCleanupConfirmSections(candidates, lost),
+    [candidates, lost]
   )
   useLayoutEffect(() => backButton.current?.focus(), [])
   return (
@@ -78,7 +78,8 @@ export function WorkspaceCleanupConfirmStep({
         })}
         onClose={onClose}
       />
-      <ScrollArea className="min-h-0 flex-1">
+      {/* A VM's answer decides the headings, which would move every row below them. */}
+      <ScrollArea className={cn('min-h-0 flex-1', checking && 'invisible')}>
         {sections.cloudVm.length > 0 ? (
           <ConfirmSection
             title={t(
@@ -113,7 +114,11 @@ export function WorkspaceCleanupConfirmStep({
         <Button ref={backButton} variant="outline" onClick={onBack}>
           {t('components.workspace.cleanup.confirm.back', 'Back')}
         </Button>
-        <Button variant="destructive" disabled={candidates.length === 0} onClick={onConfirm}>
+        <Button
+          variant="destructive"
+          disabled={candidates.length === 0 || checking}
+          onClick={onConfirm}
+        >
           {t('components.workspace.cleanup.confirm.deletePermanently', 'Delete permanently')}
         </Button>
       </DialogFooter>

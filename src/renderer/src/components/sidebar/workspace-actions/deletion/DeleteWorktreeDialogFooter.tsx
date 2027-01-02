@@ -7,6 +7,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -37,7 +38,8 @@ export function DeleteWorktreeDialogFooter({
   onForceDelete,
   onSavingChange,
   onDelete,
-  onAlwaysDelete
+  onAlwaysDelete,
+  keepsAlwaysDeleteRoom = false
 }: {
   start?: ReactNode
   isMainWorktree: boolean
@@ -50,6 +52,8 @@ export function DeleteWorktreeDialogFooter({
   onDelete: () => void
   /** Saves the skip-confirmation preference; omitted where skipping is not allowed. */
   onAlwaysDelete?: () => Promise<void>
+  /** Keeps the checkbox's place while it isn't offered, so it can come without moving anything. */
+  keepsAlwaysDeleteRoom?: boolean
 }): JSX.Element {
   const t = useTranslate()
   const checkboxId = useId()
@@ -95,7 +99,8 @@ export function DeleteWorktreeDialogFooter({
     run()
   }
 
-  const hasStart = Boolean(start || (!isMainWorktree && saveRemembered))
+  const hasRememberRow = !isMainWorktree && Boolean(saveRemembered || keepsAlwaysDeleteRoom)
+  const hasStart = Boolean(start || hasRememberRow)
   const footer = (
     <DialogFooter
       className={
@@ -107,8 +112,8 @@ export function DeleteWorktreeDialogFooter({
         hasStart ? (
           <div className="min-w-0 space-y-1.5">
             {start}
-            {!isMainWorktree && saveRemembered ? (
-              <div className="flex items-center gap-2">
+            {hasRememberRow ? (
+              <div className={cn('flex items-center gap-2', !saveRemembered && 'invisible')}>
                 <Checkbox
                   id={checkboxId}
                   checked={remember}

@@ -57,7 +57,6 @@ export const cards = defineFixture({
           status: entry.status,
           runtimeEnvironmentId: `env-${entry.id}`,
           canSuspend: true,
-          destroys: true,
           ...(entry.failure ? { failure: entry.failure } : {})
         }
       ])

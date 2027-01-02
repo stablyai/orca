@@ -2,11 +2,7 @@ import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/worksp
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import {
-  getWorkspaceCleanupCandidateHostId,
-  resolveWorkspaceCleanupRemovalHostId
-} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
-import type { CloudVmDeleteTarget } from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
+import { resolveWorkspaceCleanupRemovalHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { WorkspaceCleanupAgentStopRequest } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
 import type { WorkspaceCleanupRemovalProgress } from './settlement/workspace-cleanup-background-removal'
 
@@ -41,10 +37,6 @@ export function filterWorkspaceCleanupRemovalCandidates(
   return candidates.filter(
     (candidate) => !isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
   )
-}
-
-export function toCloudVmDeleteTarget(candidate: WorkspaceCleanupCandidate): CloudVmDeleteTarget {
-  return { id: candidate.worktreeId, hostId: getWorkspaceCleanupCandidateHostId(candidate) }
 }
 
 export function isWorkspaceCleanupRemovalBusy(

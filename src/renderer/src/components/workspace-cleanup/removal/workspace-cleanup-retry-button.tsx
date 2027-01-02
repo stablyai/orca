@@ -20,10 +20,9 @@ import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/
 import { getWorkspaceCleanupCandidateAccessibleName } from '../candidate-list/workspace-cleanup-host-label'
 import { findWorkspaceCleanupFocusFallback } from '../dialog/workspace-cleanup-confirm-opener-focus'
 import { useLostCloudVms } from '../../sidebar/workspace-actions/deletion/use-lost-cloud-vms'
-import {
-  isWorkspaceCleanupRemovalBusy,
-  toCloudVmDeleteTarget
-} from './workspace-cleanup-removal-candidates'
+import { CloudVmSentences } from '../../sidebar/workspace-actions/deletion/DeleteWorktreeDialogDescription'
+import { toCloudVmDeleteTarget } from '../../sidebar/workspace-actions/deletion/cloud-vm-loss'
+import { isWorkspaceCleanupRemovalBusy } from './workspace-cleanup-removal-candidates'
 
 export function WorkspaceCleanupRetryButton({
   candidate,
@@ -40,7 +39,17 @@ export function WorkspaceCleanupRetryButton({
   const title = t('components.workspace.cleanup.browse.deleteAnyway', 'Delete anyway')
   const name = getWorkspaceCleanupCandidateAccessibleName(candidate, t)
   const targets = React.useMemo(() => [toCloudVmDeleteTarget(candidate)], [candidate])
-  const losesCloudVm = useLostCloudVms(targets, open).size > 0
+  const cloudVms = useLostCloudVms(targets, open)
+  const description = t(
+    'components.workspace.cleanup.confirm.retryDescription',
+    'This permanently deletes {{name}} and its local files.',
+    { name }
+  )
+  const cloudVmDescription = t(
+    'components.workspace.cleanup.confirm.retryCloudVmDescription',
+    'This permanently deletes {{name}}, its local files and its cloud VM. Anything you haven’t pushed will be lost.',
+    { name }
+  )
   const busy = useAppStoreKey('deleteStateByWorktreeId', (deleteStateByWorktreeId) =>
     isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
   )
@@ -97,17 +106,12 @@ export function WorkspaceCleanupRetryButton({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {losesCloudVm
-              ? t(
-                  'components.workspace.cleanup.confirm.retryCloudVmDescription',
-                  'This permanently deletes {{name}}, its local files and its cloud VM. Anything you haven’t pushed will be lost.',
-                  { name }
-                )
-              : t(
-                  'components.workspace.cleanup.confirm.retryDescription',
-                  'This permanently deletes {{name}} and its local files.',
-                  { name }
-                )}
+            <CloudVmSentences
+              sentences={
+                cloudVms.atRisk.length > 0 ? [description, cloudVmDescription] : [description]
+              }
+              shown={cloudVms.checking ? null : cloudVms.lost.size}
+            />
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -115,7 +119,7 @@ export function WorkspaceCleanupRetryButton({
           <DialogClose asChild>
             <Button
               variant="destructive"
-              disabled={busy}
+              disabled={busy || cloudVms.checking}
               onClick={() => {
                 submitted.current = true
                 onConfirm(candidate)

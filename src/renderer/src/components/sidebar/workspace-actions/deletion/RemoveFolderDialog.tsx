@@ -102,12 +102,11 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       getRecipeVmSshTargetForHost(environments, hostId) !== null ||
       isRuntimeOwnedSshTargetId(sshConnectionId)
   )
-  const vmRecipeDestroys = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
-    Object.values(runtimes).some(
-      (vm) =>
-        vm.destroys &&
-        vm.runtimeEnvironmentId !== undefined &&
-        toRuntimeExecutionHostId(vm.runtimeEnvironmentId) === hostId
+  const vmRecipeDestroys = useAppStoreKey('destroyableVms', (vms) =>
+    vms.some(
+      ({ runtimeEnvironmentId }) =>
+        runtimeEnvironmentId !== undefined &&
+        toRuntimeExecutionHostId(runtimeEnvironmentId) === hostId
     )
   )
 

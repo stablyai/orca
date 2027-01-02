@@ -151,39 +151,50 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     () => (deleteAllLineage ? lineageDelete.deleteAllTargets : worktrees),
     [deleteAllLineage, lineageDelete.deleteAllTargets, worktrees]
   )
-  const lostVmHosts = useLostCloudVms(deleteTargets, isOpen)
-  const cloudVmLoss = {
-    vmCount: lostVmHosts.size,
-    coversAllTargets: deleteTargets.every(({ hostId }) => hostId && lostVmHosts.has(hostId))
-  }
-  const deleteCopy = getDeleteWorktreeDialogCopy(
-    {
-      isBatchDelete,
-      worktreeCount: worktrees.length,
-      folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repos, worktrees),
-      isFolderWorkspaceDelete,
-      hasTaskFolder: worktrees.some((target) => target.taskFolderRoot),
-      cloudVmLoss
-    },
-    t
+  const cloudVms = useLostCloudVms(deleteTargets, isOpen, {
+    knownLost: modalData.lostVmHosts instanceof Set ? modalData.lostVmHosts : undefined
+  })
+  const allOnCloudVms = deleteTargets.every(
+    ({ hostId }) => hostId && cloudVms.atRisk.includes(hostId)
   )
-  const lineageDeleteDescription = getDeleteWorktreeLineageDialogDescription(
-    {
-      childWorkspaceCount,
-      keepChildren: preserveChildrenSelected,
-      isFolderWorkspaceDelete,
-      deleteTargetCount: lineageDelete.deleteAllTargets.length,
-      folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
-      hasTaskFolder: lineageDelete.deleteAllTargets.some((target) => target.taskFolderRoot),
-      cloudVmLoss
-    },
-    t
-  )
-  const allowSkipConfirm =
+  // One copy for each number of cloud VMs that can go, from none to all.
+  const deleteCopies = [null, ...cloudVms.atRisk].map((_, vmCount, { length }) => {
+    const cloudVmLoss = { vmCount, coversAllTargets: allOnCloudVms && vmCount === length - 1 }
+    const copy = getDeleteWorktreeDialogCopy(
+      {
+        isBatchDelete,
+        worktreeCount: worktrees.length,
+        folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repos, worktrees),
+        isFolderWorkspaceDelete,
+        hasTaskFolder: worktrees.some((target) => target.taskFolderRoot),
+        cloudVmLoss
+      },
+      t
+    )
+    const lineageDescription = getDeleteWorktreeLineageDialogDescription(
+      {
+        childWorkspaceCount,
+        keepChildren: preserveChildrenSelected,
+        isFolderWorkspaceDelete,
+        deleteTargetCount: lineageDelete.deleteAllTargets.length,
+        folderWorkspaceDeleteCount: lineageFolderWorkspaceDeleteCount,
+        hasTaskFolder: lineageDelete.deleteAllTargets.some((target) => target.taskFolderRoot),
+        cloudVmLoss
+      },
+      t
+    )
+    return {
+      ...copy,
+      description: (canDeleteAllLineage && lineageDescription) || copy.description
+    }
+  })
+  const [deleteCopy] = deleteCopies
+  const mayAllowSkipConfirm =
     !isBatchDelete &&
     !hasLineageReview &&
-    lostVmHosts.size === 0 &&
+    !worktree?.taskFolderRoot &&
     modalData.allowSkipConfirm !== false
+  const allowSkipConfirm = mayAllowSkipConfirm && !cloudVms.checking && cloudVms.lost.size === 0
   const [isSavingForcePreference, setIsSavingForcePreference] = useState(false)
   const deleteState = worktree
     ? getDeleteStateForWorktreeHost(worktree, deleteStateByWorktreeId)
@@ -364,7 +375,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           mainWorktreeBlocker={isMainWorktree ? deleteCopy.mainWorktreeBlocker : null}
           targetClassName={deleteCopy.targetClassName}
           targetName={isBatchDelete ? undefined : worktree?.displayName}
-          description={(canDeleteAllLineage && lineageDeleteDescription) || deleteCopy.description}
+          descriptions={deleteCopies.map(({ description }) => description)}
+          shownDescription={cloudVms.checking ? null : cloudVms.lost.size}
         />
 
         <div className="min-w-0">
@@ -434,7 +446,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           isMainWorktree={isMainWorktree}
           isDeleting={isDeleting || isSavingForcePreference}
           isDetachingChildren={isDetachingChildren}
-          deleteDisabled={taskBlocked || (preserveChildrenSelected && !canPreserveChildren)}
+          deleteDisabled={
+            cloudVms.checking || taskBlocked || (preserveChildrenSelected && !canPreserveChildren)
+          }
           canForceDelete={canForceDelete}
           onForceDelete={
             preserveChildrenSelected ? handleDetachAndDelete : () => handleDelete(true)
@@ -447,9 +461,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
                 ? handleDeleteAll
                 : handleDelete
           }
-          onAlwaysDelete={
-            allowSkipConfirm && !worktree?.taskFolderRoot ? persistSkipConfirmPreference : undefined
-          }
+          onAlwaysDelete={allowSkipConfirm ? persistSkipConfirmPreference : undefined}
+          keepsAlwaysDeleteRoom={mayAllowSkipConfirm && cloudVms.atRisk.length > 0}
         />
       </DialogContent>
     </Dialog>
