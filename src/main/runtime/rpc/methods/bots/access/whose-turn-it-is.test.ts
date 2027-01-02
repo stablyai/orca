@@ -524,13 +524,29 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
   for (const wrote of [typed(), owner, typed('ana'), slack('U_ANA', 'ana')]) {
     expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
   }
-  // The last Member is removed while their turn runs: it still may not change the bot.
-  const withMember = bot.shares
-  const shares = byHand.slice(1)
-  Object.assign(bot, { shares })
-  records.shareRoles.sharesChanging('ranger', withMember, shares)
+  // The last Member loses the bot while their turn runs: it stays a Member's to its end, and no other.
+  const { shares } = bot
+  const writerLines = createBotWriterLines(runtime)
+  vi.spyOn(runtime.parts.bots, 'botSessions', 'get').mockReturnValue({
+    ...runtime.parts.bots.botSessions,
+    writerLines
+  })
+  const change = { file: 'soul', old: '', next: 'Be brief.', title: 'brief', why: 'asked' } as const
+  const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
+  make.mockResolvedValue({ id: 'w1', again: false })
   for (const wrote of [typed('lea'), slack('U_LEA', 'lea')]) {
-    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+    for (const after of [byHand.slice(1), byHand]) {
+      Object.assign(bot, { shares })
+      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      Object.assign(bot, { shares: after })
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+      const orchestrationCaller = caller(RANGER_THREAD)
+      const asked = await askForBotChange(change, { runtime, orchestrationCaller })
+      expect(asked.kind).toBe('asked')
+      expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
+      // The next turn goes by what they may do then.
+      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+    }
   }
-  expect(await refusedFor(typed('ana'))).toBe(false)
 })
