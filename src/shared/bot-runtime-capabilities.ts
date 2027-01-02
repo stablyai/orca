@@ -25,6 +25,10 @@ export const BOTS_TEMPLATES_RUNTIME_CAPABILITY = 'bots.templates.v2' as const
 // ignores the link, so a client offers chat picks only where this is advertised.
 export const BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY = 'bots.chat-mentions.v1' as const
 
+// Host reads `[Bot: …](bot-chat:<bot>/new)` and starts a fresh chat instead of looking up a row
+// named `new`; an older host refuses it, so clients offer and accept `new` only where advertised.
+export const BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY = 'bots.chat-mentions.new.v1' as const
+
 // Host checks linked-chat authority at open commit; the served phone page selects the exact item.
 export const BOTS_SESSION_LINKS_RUNTIME_CAPABILITY = 'bots.session-links.v1' as const
 
@@ -250,6 +254,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY,
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
+  BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,

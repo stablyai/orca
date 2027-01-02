@@ -14,7 +14,10 @@ import {
   botMentionOffersChat,
   botMentionToken
 } from '#shared/bots/turns/bot-mention-context'
-import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import {
+  BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
+  BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -60,8 +63,13 @@ export function useBotChatPicker(
     hostId ?? LOCAL_EXECUTION_HOST_ID,
     BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY
   )
+  const hostHasNewChatPick = useBotHostHas(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY
+  )
   const hostVerified = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const capable = hostId !== null && hostHasChatPicks
+  const canPickNewChat = capable && hostHasNewChatPick
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
   // A watched pick needs a fresh check on host changes, including disconnects that keep the last bot list.
@@ -123,6 +131,7 @@ export function useBotChatPicker(
                 tree.chats,
                 viewed,
                 viewed.id === self?.id,
+                canPickNewChat,
                 t,
                 intlLocale
               )
@@ -133,7 +142,7 @@ export function useBotChatPicker(
       avatar: <BotAvatar bot={viewed} className="size-4 rounded-sm text-3xs" />,
       chats
     }
-  }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
+  }, [viewed, reads, tree.chats, self, canPickNewChat, hostLabel, t, intlLocale])
 
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
@@ -162,11 +171,28 @@ export function useBotChatPicker(
               )
         }
       }
+      if (chatId === BOT_NEW_CHAT_MENTION_ID && !canPickNewChat) {
+        return {
+          state: 'unavailable',
+          why: hostLabel
+            ? t(
+                'bots.chat.mentionChatOlderHost',
+                "The Orca on {{host}} can't send to a specific chat yet.",
+                {
+                  host: hostLabel
+                }
+              )
+            : t(
+                'bots.chat.mentionChatOlderHostHere',
+                "This Orca can't send to a specific chat yet."
+              )
+        }
+      }
       return chatPick(reads(bot), bot, chatId, unreachable(bot), t, () =>
         requestBotMentionChats(bot, caller)
       )
     },
-    [botOf, capable, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
+    [botOf, capable, canPickNewChat, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
   )
 
   return useMemo(() => {
@@ -230,6 +256,7 @@ function mailableChats(
   tree: readonly BotChatTreeChat[],
   bot: Bot,
   self: boolean,
+  canPickNewChat: boolean,
   t: Translate,
   intlLocale: string
 ): NativeChatMentionChat[] {
@@ -255,7 +282,7 @@ function mailableChats(
     plain: false
   }
   return [
-    newChat,
+    ...(canPickNewChat ? [newChat] : []),
     ...listed.map((chat): NativeChatMentionChat => {
       const title = chat.title || untitled
       return {
