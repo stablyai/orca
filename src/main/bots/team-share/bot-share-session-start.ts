@@ -16,7 +16,7 @@ import { openBotShareNewChat } from './bot-share-new-chats'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { teammateTabListKey } from './teammate-rules'
 
-type ChatStart = { newChatId?: string; tabGroupId?: string }
+type ChatStart = { alwaysNew?: boolean; newChatId?: string; tabGroupId?: string }
 
 function isMissingOrUnreadableChatError(error: unknown): boolean {
   if (!(error instanceof AgentSessionRefusalError)) {
@@ -90,7 +90,7 @@ export async function startBotSessionForCaller(
   const start = (reuse: boolean, excludedSessionId?: string) =>
     startNewBotSession(runtime, bot, scope, options, reuse, excludedSessionId)
   if (!newChatId) {
-    return await start(true)
+    return await start(!options.alwaysNew)
   }
   const viewer = scope?.viewedBy
   return await openBotShareNewChat(
@@ -120,13 +120,14 @@ async function startNewBotSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
   scope: BotShareCallerScope | null,
-  { newChatId, tabGroupId }: ChatStart,
+  { newChatId, tabGroupId, alwaysNew }: ChatStart,
   reuse: boolean,
   excludedSessionId?: string
 ): Promise<string> {
   if (scope?.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
+      alwaysNew,
       actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
     })
   }
@@ -134,6 +135,7 @@ async function startNewBotSession(
   if (scope && viewer) {
     // The viewer's chat beside theirs: the viewer's, listed with theirs; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
+      alwaysNew,
       actsFor: {
         actsFor:
           viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
@@ -178,6 +180,7 @@ async function startNewBotSession(
   const sessionId = newChatId ? randomUUID() : undefined
   try {
     return await startBotSession(runtime, bot, {
+      alwaysNew,
       sessionId,
       actsFor: { actsFor, newChatId },
       tabGroupId

@@ -170,12 +170,13 @@ export const BotRoster = lazyZodSchema(() =>
 )
 
 /** A new conversation with the bot; `agent` runs it on another of the agents a bot can be.
- *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. */
+ *  `newChatId` keeps starts with a first message separate until delivery and identifies retries. `alwaysNew` skips empty chat reuse. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: BotAgentSchema.optional(),
     tabGroupId: Identifier('Invalid group id').optional(),
-    newChatId: z.string().min(1).max(128).optional()
+    newChatId: z.string().min(1).max(128).optional(),
+    alwaysNew: z.boolean().optional()
   })
 )
 

@@ -11,9 +11,68 @@ import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
-} from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { unpickedFastModeIsOff } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { unpickedFastModeIsOff } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+
+/** Chats an `alwaysNew` start opened for a caller that sends next: kept out of empty-chat reuse
+ *  while still empty, so a plain New Chat cannot adopt the conversation a caller is about to write
+ *  its first message into. In memory only, so a host restart releases the claim. */
+const claimedNewChats = new Map<string, { botId: string; state: 'starting' | 'started' }>()
+
+/** Whether a chat is empty right now, by the same fields `botChatRecordEmpty` reads.
+ *  Null when the host has no record of it, undefined while there is no host to ask. */
+function currentBotChatEmpty(chatId: string): boolean | null | undefined {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return undefined
+  }
+  const record = host.deps.store.getConversation(chatId)
+  if (!record) {
+    return null
+  }
+  return (
+    !record.lastTurn &&
+    record.providerHandleChain.length === 0 &&
+    !record.conversationName &&
+    !record.forkedFrom
+  )
+}
+
+/** Runs a chat's start, claiming the chat from before it exists when `alwaysNew`. A failed start
+ *  drops its claim: no caller holds that chat, so a plain start may reuse it. */
+export async function claimingNewBotChat(
+  botId: string,
+  sessionId: string,
+  alwaysNew: boolean | undefined,
+  start: () => Promise<void>
+): Promise<string> {
+  if (alwaysNew !== true) {
+    await start()
+    return sessionId
+  }
+  // Only `alwaysNew` starts prune, and only their own bot's claims, so other starts never pay for them.
+  // A chat that is still empty is never pruned, nor one whose record is still being created.
+  for (const [claimedId, { botId: claimedBotId, state }] of claimedNewChats) {
+    if (claimedBotId !== botId) {
+      continue
+    }
+    const empty = currentBotChatEmpty(claimedId)
+    if (empty === false || (empty === null && state === 'started')) {
+      claimedNewChats.delete(claimedId)
+    }
+  }
+  claimedNewChats.set(sessionId, { botId, state: 'starting' })
+  try {
+    await start()
+  } catch (error) {
+    claimedNewChats.delete(sessionId)
+    throw error
+  }
+  claimedNewChats.set(sessionId, { botId, state: 'started' })
+  return sessionId
+}
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
 
@@ -47,6 +106,21 @@ export function botEffectiveLaunchOptions(
     bot.agent,
     botStartOptions(() => settings, bot, true)
   )
+}
+
+/** The start options the agent still offers; the ones it dropped are logged and left out. */
+export function offeredBotStartOptions(
+  ...[settings, bot, background]: Parameters<typeof botStartOptions>
+): Record<string, string> {
+  const saved = botStartOptions(settings, bot, background)
+  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const dropped = Object.keys(saved).filter((key) => !(key in launch))
+  if (dropped.length) {
+    console.warn(
+      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
+    )
+  }
+  return launch
 }
 
 export function botEffectivePermissionMode(
@@ -131,6 +205,11 @@ export function findReusableEmptyBotChat(
 ): string | null {
   // A retry keeps its reserved chat even if the bot defaults or its staged agent changed.
   const expected = newChatId ? null : launchOptions(bot)
+  for (const chat of chats) {
+    if (!chat.empty) {
+      claimedNewChats.delete(chat.chatId)
+    }
+  }
   const expectedPermissionMode = permissionMode(bot)
   return (
     chats.find((c) => {
@@ -145,6 +224,9 @@ export function findReusableEmptyBotChat(
         (expected === null ||
           (!record.stagedTargetSelection &&
             botLaunchOptionsMatch(bot.agent, record.options, expected))) &&
+        !claimedNewChats.has(c.chatId) &&
+        // The chat list was read before the tab lookup awaited, so a first turn may have landed since.
+        currentBotChatEmpty(c.chatId) !== false &&
         reusable(c.chatId, newChatId)
       )
     })?.chatId ?? null

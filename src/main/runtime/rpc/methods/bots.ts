@@ -333,6 +333,7 @@ export const BOT_METHODS = [
       const tabGroupId = share ? undefined : params.tabGroupId
       const sessionId = await startBotSessionForCaller(runtime, onAgent, share, {
         newChatId: params.newChatId,
+        alwaysNew: params.alwaysNew,
         tabGroupId
       })
       // Echo the group so only a compatible host receives it on a missing-tab reveal.

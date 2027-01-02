@@ -5,6 +5,8 @@ import type { BotRunFields } from '../runs/bot-run-message-body'
 
 export type BotSessionStart = {
   sessionId?: string
+  /** Keep the new empty chat out of ordinary empty-chat reuse until its first message lands. */
+  alwaysNew?: boolean
   message?: { text: string; clientMessageId: string; run?: BotRunFields }
   /** Background work that cancels instead of installing the host once it is shutting down. */
   refuseDuringShutdown?: true
