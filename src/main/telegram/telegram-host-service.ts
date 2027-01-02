@@ -289,12 +289,20 @@ export class TelegramHostService {
       }
       throw new Error(BOT_TELEGRAM_OFF)
     }
+    this.listenWith(saved)
+    return this.toStatus(saved)
+  }
+
+  /** Starts with a saved sign-in, and leaves the file alone. While Telegram is off, its next start does this. */
+  listenWith(saved: TelegramBotCredential): void {
+    if (!this.isLive()) {
+      return
+    }
     this.activateCredential(saved)
     this.bridge.startWatching()
     // A drain that began on the replaced client stops without sending.
     void this.bridge.drainReplies(saved.telegramBotId)
     this.deps.onStateChanged?.()
-    return this.toStatus(saved)
   }
 
   async updateBotMetadata(
