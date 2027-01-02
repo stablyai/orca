@@ -36181,16 +36181,10 @@
       "allAdded": "Quem você encontrou já pode pedir"
     },
     "firstScreen": {
-      "projectsReading": "Projetos: vendo o que você tem…",
-      "githubReading": "GitHub: lendo seus PRs abertos…",
-      "linearReading": "Linear: lendo suas issues abertas…",
-      "workspacesReading": "Espaços de trabalho: seus agentes…",
-      "toolsReading": "Suas ferramentas: servidores MCP…",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
       "starting": "Iniciando {{agent}}…",
       "failed": "Não foi possível terminar a configuração",
       "tryAgain": "Tentar novamente",
-      "reading": "Conhecendo sua configuração…",
       "notSignedInOnHost": "{{agent}} não está conectado em {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} não está conectado no computador que executa este bot.",
       "notSignedInOnWindows": "{{agent}} não está conectado no Windows. Conectado dentro do WSL? Crie o bot no seu host WSL em vez disso.",

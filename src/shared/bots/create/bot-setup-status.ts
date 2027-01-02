@@ -1,10 +1,10 @@
-// A new bot's setup after it exists, as its first screen says it in one line: its agent starting, then
-// what it reads. Read from the kickoff turn's own journal rows, so a network retry or a failure shows
-// with the agent's words.
+// A new bot's setup after it exists, as its first screen says it in one line. Read from the kickoff
+// turn's own journal rows, so a network retry or a failure shows with the agent's words.
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat/native-chat-types'
 import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
 import type { AgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
+import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 /** Why the host refused the kickoff before any turn opened, with the agent's own words when it has
  *  them; `notSignedIn` names the account a refusal for a missing sign-in is about. */
@@ -22,7 +22,7 @@ type Problem = { detail?: string; providerDetail?: string; notice?: NativeChatTe
 /** `detail`: the latest status line (a retry, a failure), as the agent reported it.
  *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited.
  *  `notice`: the line both came from. */
-export type BotSetupStatus = Problem & { state: 'starting' | 'reading' | 'failed' }
+export type BotSetupStatus = Problem & { state: 'starting' | 'failed' }
 
 const PROBLEM_TONES: ReadonlySet<string> = new Set(['warning', 'error', 'failed', 'failure'])
 
@@ -55,24 +55,29 @@ function withProviderDetail(text: string, providerDetail: string | undefined): P
   }
 }
 
-/** `turn`: the kickoff turn's rows so far. `ended`: it ended without the bot's words. `agentReady`:
- *  the host says the agent is up. `refused`: why the kickoff was refused before any turn opened. */
+/** `turn`: the kickoff turn's rows so far. `ended`: it ended without the bot's words.
+ *  `refused`: why the kickoff was refused before any turn opened. */
 export function botSetupStatus(input: {
   turn: readonly NativeChatMessage[]
   ended: boolean
-  agentReady: boolean
   refused: BotSetupRefusal | null
 }): BotSetupStatus {
-  const { turn, ended, agentReady, refused } = input
+  const { turn, ended, refused } = input
   if (refused !== null) {
     return { state: 'failed', ...withProviderDetail(refused.reason, refused.providerDetail) }
   }
-  // It answered (words or a tool call), so it is up even if the host's phase lags.
-  const started = agentReady || turn.some((message) => message.role === 'assistant')
   // Ended, the last problem line says why; running, a retry line is current only while nothing came after it.
   const last = turn.at(-1)
   const problem = ended
     ? turn.flatMap((message) => problemOf(message) ?? []).at(-1)
     : last && problemOf(last)
-  return { state: ended ? 'failed' : started ? 'reading' : 'starting', ...problem }
+  return { state: ended ? 'failed' : 'starting', ...problem }
+}
+
+/** The one line under a new bot's name, until its first words. */
+export function botSetupLine(status: BotSetupStatus, agent: string, t: BotChatTranslate): string {
+  if (status.state === 'failed') {
+    return t('bots.firstScreen.failed', 'Couldn’t finish setting up')
+  }
+  return status.detail ?? t('bots.firstScreen.starting', 'Starting {{agent}}…', { agent })
 }

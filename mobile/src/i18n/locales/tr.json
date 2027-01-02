@@ -9494,13 +9494,7 @@
       "starting": "{{agent}} başlatılıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
-      "reading": "Kurulumunuz tanınıyor…",
-      "namesMore": "{{names}} ve {{count}} tane daha",
-      "projectsReading": "Projeler: projelerinize bakılıyor…",
-      "githubReading": "GitHub: açık PR'larınız okunuyor…",
-      "linearReading": "Linear: açık sorunlarınız okunuyor…",
-      "workspacesReading": "Çalışma alanları: ajanlarınıza bakılıyor…",
-      "toolsReading": "Araçlarınız: MCP sunucuları…"
+      "namesMore": "{{names}} ve {{count}} tane daha"
     },
     "accessRequest": {
       "review": "İncele"

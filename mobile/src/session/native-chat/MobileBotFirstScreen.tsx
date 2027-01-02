@@ -9,10 +9,7 @@ import {
   nativeChatKickoffRefusal,
   type NativeChatFirstScreen
 } from '#shared/bots/create/bot-first-screen'
-import { botSetupStatus } from '#shared/bots/create/bot-setup-status'
-import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
-import { firstLookArea } from '#shared/bots/look-around/bot-first-look'
-import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
+import { botSetupLine, botSetupStatus } from '#shared/bots/create/bot-setup-status'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
@@ -24,8 +21,6 @@ import { triggerError } from '../../platform/haptics/haptics'
 import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
@@ -83,15 +78,7 @@ export function MobileBotFirstScreen({
   const bot = useHostBotById(identity?.botId ?? '')
   const client = useMobileBotCardHost()?.client ?? null
   const notices = useContext(MobileNativeChatNoticeContext)
-  const statusFeed = useRouteCapability(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY)
-  const agentReady =
-    useMobileStructuredSessionHostExecutionPhase({
-      client,
-      sessionId: identity?.sessionId ?? null,
-      enabled: statusFeed
-    }) === 'ready'
   const failed = firstScreen.phase === 'failed'
-  const area = useMemo(() => firstLookArea(firstScreen.turn), [firstScreen.turn])
   const [asking, setAsking] = useState(false)
   const [retryFailedFor, setRetryFailedFor] = useState<string | null>(null)
   const agent = useBotAgentLabel(bot?.agent ?? 'claude')
@@ -102,10 +89,9 @@ export function MobileBotFirstScreen({
   const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
-    agentReady,
     refused: firstScreen.refused
   })
-  const line = botSetupLine(status, area, agent, t)
+  const line = botSetupLine(status, agent, t)
   // A sign-in the failure owes, as the transcript's own failure row offers it: in a host terminal.
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   const started = startFailure?.blocks.find((block) => block.type === 'text')

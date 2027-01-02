@@ -9115,13 +9115,7 @@
       "starting": "{{agent}} を起動中…",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
-      "reading": "環境を把握しています…",
-      "namesMore": "{{names}} ほか {{count}} 件",
-      "projectsReading": "プロジェクト: 内容を確認中…",
-      "githubReading": "GitHub: オープンな PR を読み込み中…",
-      "linearReading": "Linear: オープンな Issue を読み込み中…",
-      "workspacesReading": "ワークスペース: Agent を確認中…",
-      "toolsReading": "ツール: MCP サーバー…"
+      "namesMore": "{{names}} ほか {{count}} 件"
     },
     "accessRequest": {
       "review": "レビュー"

@@ -34990,16 +34990,10 @@
       "lookingShort": "Tour d’horizon en cours"
     },
     "firstScreen": {
-      "projectsReading": "Projets : examen de ce que vous avez…",
-      "githubReading": "GitHub : lecture de vos PR ouvertes…",
-      "linearReading": "Linear : lecture de vos issues ouvertes…",
-      "workspacesReading": "Espaces de travail : vos agents…",
-      "toolsReading": "Vos outils : serveurs MCP…",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
       "starting": "Démarrage de {{agent}}…",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
-      "reading": "Découverte de votre configuration…",
       "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} n’est pas connecté sur l’ordinateur qui exécute ce bot.",
       "notSignedInOnWindows": "{{agent}} n’est pas connecté sous Windows. Connecté dans WSL ? Créez plutôt le bot sur votre hôte WSL.",

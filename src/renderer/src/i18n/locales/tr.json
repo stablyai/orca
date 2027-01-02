@@ -35296,16 +35296,10 @@
       "failedToStart": "Başlatılamadı"
     },
     "firstScreen": {
-      "projectsReading": "Projeler: projelerinize bakılıyor…",
-      "githubReading": "GitHub: açık PR'larınız okunuyor…",
-      "linearReading": "Linear: açık sorunlarınız okunuyor…",
-      "workspacesReading": "Çalışma alanları: ajanlarınıza bakılıyor…",
-      "toolsReading": "Araçlarınız: MCP sunucuları…",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
       "starting": "{{agent}} başlatılıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Yeniden deneyin",
-      "reading": "Kurulumunuz tanınıyor…",
       "notSignedInOnHost": "{{agent}}, {{host}} üzerinde oturum açmamış.",
       "notSignedInOnBotComputer": "{{agent}}, bu botu çalıştıran bilgisayarda oturum açmamış.",
       "notSignedInOnWindows": "{{agent}}, Windows'ta oturum açmamış. WSL içinde mi oturum açtınız? Bunun yerine botu WSL ana makinenizde oluşturun.",

@@ -34611,16 +34611,10 @@
       "lookingShort": "Sieht sich um"
     },
     "firstScreen": {
-      "projectsReading": "Projekte: Ich sehe mich um…",
-      "githubReading": "GitHub: deine offenen PRs…",
-      "linearReading": "Linear: deine offenen Issues…",
-      "workspacesReading": "Arbeitsbereiche: deine Agenten…",
-      "toolsReading": "Deine Werkzeuge: MCP-Server…",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
       "starting": "{{agent}} wird gestartet…",
       "failed": "Einrichtung nicht abgeschlossen",
       "tryAgain": "Erneut versuchen",
-      "reading": "Ich lerne dein Setup kennen…",
       "notSignedInOnHost": "{{agent}} ist auf {{host}} nicht angemeldet.",
       "notSignedInOnBotComputer": "{{agent}} ist auf dem Computer, auf dem dieser Bot läuft, nicht angemeldet.",
       "notSignedInOnWindows": "{{agent}} ist unter Windows nicht angemeldet. In WSL angemeldet? Erstelle den Bot stattdessen auf deinem WSL-Host.",

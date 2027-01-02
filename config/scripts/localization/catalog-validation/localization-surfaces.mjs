@@ -83,7 +83,7 @@ export const LOCALIZATION_SURFACES = {
       // Shared copy the desktop draws (the phone draws it too).
       path.join('src', 'shared', 'remote-runtime', 'wsl-hosts', 'wsl-host-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-note-lines.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
+      path.join('src', 'shared', 'bots', 'create', 'bot-setup-status.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-limit-line.ts'),
@@ -172,7 +172,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'core', 'bot-usage-limit-stop.ts'),
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-limit-line.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-note-lines.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
+      path.join('src', 'shared', 'bots', 'create', 'bot-setup-status.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
       BOT_WISH_COPY,

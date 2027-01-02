@@ -34857,16 +34857,10 @@
       "lookingShort": "둘러보는 중"
     },
     "firstScreen": {
-      "projectsReading": "프로젝트: 무엇이 있는지 확인 중…",
-      "githubReading": "GitHub: 열린 PR 읽는 중…",
-      "linearReading": "Linear: 열린 이슈 읽는 중…",
-      "workspacesReading": "워크스페이스: 에이전트 확인 중…",
-      "toolsReading": "내 도구: MCP 서버…",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
       "starting": "{{agent}} 시작 중…",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
-      "reading": "설정을 파악하는 중…",
       "notSignedInOnHost": "{{host}}에서 {{agent}}에 로그인되어 있지 않습니다.",
       "notSignedInOnBotComputer": "이 봇을 실행하는 컴퓨터에서 {{agent}}에 로그인되어 있지 않습니다.",
       "notSignedInOnWindows": "Windows에서 {{agent}}에 로그인되어 있지 않습니다. WSL 내부에서 로그인하셨나요? 대신 WSL 호스트에서 봇을 만드세요.",

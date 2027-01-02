@@ -8569,13 +8569,7 @@
       "starting": "Starting {{agent}}…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
-      "reading": "Getting to know your setup…",
-      "namesMore": "{{names}} and {{count}} more",
-      "projectsReading": "Projects: looking at what you have…",
-      "githubReading": "GitHub: reading your open PRs…",
-      "linearReading": "Linear: reading your open issues…",
-      "workspacesReading": "Workspaces: looking at your agents…",
-      "toolsReading": "Your tools: MCP servers…"
+      "namesMore": "{{names}} and {{count}} more"
     },
     "accessRequest": {
       "review": "Review"

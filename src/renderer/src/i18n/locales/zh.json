@@ -33701,16 +33701,10 @@
       }
     },
     "firstScreen": {
-      "projectsReading": "项目：正在查看你的项目…",
-      "githubReading": "GitHub：正在读取你未关闭的 PR…",
-      "linearReading": "Linear：正在读取你未完成的议题…",
-      "workspacesReading": "工作区：正在查看你的智能体…",
-      "toolsReading": "你的工具：MCP 服务器…",
       "retryFailed": "无法重试。请稍后再试",
       "starting": "正在启动 {{agent}}…",
       "failed": "无法完成设置",
       "tryAgain": "重试",
-      "reading": "正在了解你的工作环境…",
       "notSignedInOnHost": "{{agent}} 未在 {{host}} 上登录。",
       "notSignedInOnBotComputer": "{{agent}} 未在运行此 bot 的电脑上登录。",
       "notSignedInOnWindows": "{{agent}} 未在 Windows 上登录。如果已在 WSL 内登录，请改在你的 WSL 主机上创建 bot。",

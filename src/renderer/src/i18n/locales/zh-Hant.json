@@ -34616,16 +34616,10 @@
       "lookingShort": "檢視中"
     },
     "firstScreen": {
-      "projectsReading": "專案：正在檢視你的專案…",
-      "githubReading": "GitHub：正在讀取你未關閉的 PR…",
-      "linearReading": "Linear：正在讀取你未關閉的議題…",
-      "workspacesReading": "工作區：正在檢視你的代理程式…",
-      "toolsReading": "你的工具：MCP 伺服器…",
       "retryFailed": "無法重試。請稍後再試。",
       "starting": "正在啟動 {{agent}}…",
       "failed": "無法完成設定",
       "tryAgain": "重試",
-      "reading": "正在瞭解你的環境…",
       "notSignedInOnHost": "{{agent}} 尚未在 {{host}} 上登入。",
       "notSignedInOnBotComputer": "{{agent}} 尚未在執行此 bot 的電腦上登入。",
       "notSignedInOnWindows": "{{agent}} 尚未在 Windows 上登入。是在 WSL 內登入的嗎？請改在你的 WSL 主機上建立此 bot。",

@@ -9324,13 +9324,7 @@
       "starting": "Iniciando {{agent}}…",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
-      "reading": "Conhecendo sua configuração…",
-      "namesMore": "{{names}} e mais {{count}}",
-      "projectsReading": "Projetos: vendo o que você tem…",
-      "githubReading": "GitHub: lendo seus PRs abertos…",
-      "linearReading": "Linear: lendo suas issues abertas…",
-      "workspacesReading": "Espaços de trabalho: seus agentes…",
-      "toolsReading": "Suas ferramentas: servidores MCP…"
+      "namesMore": "{{names}} e mais {{count}}"
     },
     "accessRequest": {
       "review": "Revisão"

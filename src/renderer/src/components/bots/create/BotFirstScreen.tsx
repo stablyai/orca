@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Check, ChevronRight, Copy, RotateCcw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { botTarget } from '@/lib/bot-hosts'
@@ -12,12 +12,10 @@ import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { firstLookArea } from '#shared/bots/look-around/bot-first-look'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
-import { botSetupStatus } from '#shared/bots/create/bot-setup-status'
+import { botSetupLine, botSetupStatus } from '#shared/bots/create/bot-setup-status'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
@@ -33,7 +31,6 @@ import { BotAvatar } from '../avatars/BotAvatar'
 import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatDetailsBody } from '@/components/native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
-import { useStructuredAgentSessionHostExecutionPhase } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { NativeChatLiveSweep } from '@/components/native-chat/conversation/turns/NativeChatLiveClock'
 import { useNativeChatNoticeAuthRecovery } from '@/components/native-chat/antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NativeChatInstallStrip } from '@/components/native-chat/host-access/NativeChatInstallStrip'
@@ -288,13 +285,9 @@ function NewBot({
     botAgentLabel(bot.agent, bot.hostId, statuses)
   )
   const failed = firstScreen.phase === 'failed'
-  const area = useMemo(() => firstLookArea(firstScreen.turn), [firstScreen.turn])
-  const agentReady =
-    useStructuredAgentSessionHostExecutionPhase(bot.chatSessionId ?? '', botTarget(bot)) === 'ready'
   const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
-    agentReady,
     refused: firstScreen.refused
   })
   const retry = useCallback(() => void tryAgain(bot), [bot])
@@ -317,7 +310,7 @@ function NewBot({
         remoteHost: bot.hostId !== LOCAL_EXECUTION_HOST_ID || isPairedWebClientWindow(),
         t
       })
-  const line = botSetupLine(status, area, agent, t)
+  const line = botSetupLine(status, agent, t)
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
       <div className="flex w-96 max-w-full shrink-0 flex-col items-center gap-2 text-center">

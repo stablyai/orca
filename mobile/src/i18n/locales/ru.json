@@ -9197,13 +9197,7 @@
       "starting": "Запуск {{agent}}…",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить попытку",
-      "reading": "Знакомлюсь с вашей средой…",
-      "namesMore": "{{names}} и ещё {{count}}",
-      "projectsReading": "Проекты: смотрю, что у вас есть…",
-      "githubReading": "GitHub: читаю ваши открытые PR…",
-      "linearReading": "Linear: читаю ваши открытые задачи…",
-      "workspacesReading": "Рабочие пространства: ваши агенты…",
-      "toolsReading": "Ваши инструменты: MCP-серверы…"
+      "namesMore": "{{names}} и ещё {{count}}"
     },
     "accessRequest": {
       "review": "Проверка"

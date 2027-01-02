@@ -36316,16 +36316,10 @@
       "startsAutomation": "«{{automation}}» · {{results}}"
     },
     "firstScreen": {
-      "projectsReading": "Проекты: смотрю, что у вас есть…",
-      "githubReading": "GitHub: читаю ваши открытые PR…",
-      "linearReading": "Linear: читаю ваши открытые задачи…",
-      "workspacesReading": "Рабочие пространства: ваши агенты…",
-      "toolsReading": "Ваши инструменты: MCP-серверы…",
       "retryFailed": "Не удалось повторить попытку. Попробуйте чуть позже.",
       "starting": "Запуск {{agent}}…",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить",
-      "reading": "Знакомлюсь с вашей конфигурацией…",
       "notSignedInOnHost": "Вход в {{agent}} на сервере {{host}} не выполнен.",
       "notSignedInOnBotComputer": "Вход в {{agent}} на компьютере, где работает этот бот, не выполнен.",
       "notSignedInOnWindows": "Вход в {{agent}} в Windows не выполнен. Если вы вошли в WSL, создайте бота на сервере WSL.",

@@ -35515,16 +35515,10 @@
       "lookingShort": "Revisando"
     },
     "firstScreen": {
-      "projectsReading": "Proyectos: viendo lo que tienes…",
-      "githubReading": "GitHub: leyendo tus PR abiertos…",
-      "linearReading": "Linear: leyendo tus issues abiertos…",
-      "workspacesReading": "Espacios de trabajo: tus agentes…",
-      "toolsReading": "Tus herramientas: servidores MCP…",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
       "starting": "Iniciando {{agent}}…",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Reintentar",
-      "reading": "Conociendo tu configuración…",
       "notSignedInOnHost": "{{agent}} no tiene sesión iniciada en {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} no tiene sesión iniciada en el equipo que ejecuta este bot.",
       "notSignedInOnWindows": "{{agent}} no tiene sesión iniciada en Windows. ¿Iniciaste sesión dentro de WSL? Crea el bot en tu host WSL en su lugar.",

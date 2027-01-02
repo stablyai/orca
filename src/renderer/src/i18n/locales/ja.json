@@ -34898,16 +34898,10 @@
       "lookingShort": "見回り中"
     },
     "firstScreen": {
-      "projectsReading": "プロジェクト: 内容を確認中…",
-      "githubReading": "GitHub: オープンな PR を読み込み中…",
-      "linearReading": "Linear: オープンな Issue を読み込み中…",
-      "workspacesReading": "ワークスペース: Agent を確認中…",
-      "toolsReading": "ツール: MCP サーバー…",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
       "starting": "{{agent}} を起動中…",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
-      "reading": "環境を把握しています…",
       "notSignedInOnHost": "{{host}} で {{agent}} にサインインしていません。",
       "notSignedInOnBotComputer": "このボットを実行しているコンピュータで {{agent}} にサインインしていません。",
       "notSignedInOnWindows": "Windows で {{agent}} にサインインしていません。WSL 内でサインインしている場合は、WSL ホスト上にボットを作成してください。",
