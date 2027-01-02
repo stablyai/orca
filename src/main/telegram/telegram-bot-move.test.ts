@@ -176,6 +176,24 @@ it('takes no Telegram bot that another bot connects to meanwhile, and leaves no 
     expect.not.stringMatching('disconnected')
   ])
 
+  // The disk fails while that is put back, too.
+  saving.mockImplementationOnce(save).mockRejectedValue(new Error('disk full'))
+  const flushing = vi.spyOn(stateStore, 'flush')
+  const fails: typeof next.update = async () => {
+    flushing.mockRejectedValue(new Error('disk full'))
+    throw new Error('disk full')
+  }
+  const one = [{ credential: CREDENTIAL, state: place(9) }]
+  await expect(keepTelegramBots(next.host, fails, next.bot(), one)).rejects.toThrow('disk')
+  expect(next.host.getCredential(ID)).toMatchObject({ ownerUserId: '4' })
+  expect([stateStore.getOffset(ID), poller.getState(ID)]).toEqual([
+    5,
+    expect.not.stringMatching('disconnected')
+  ])
+  saving.mockRestore()
+  flushing.mockRestore()
+  await next.host.credentialStore.saveBot(older)
+
   const theirs = { ...second, botId: 'bot-robin' }
   const taking = commitTelegramLink(next.host, async () => {}, theirs, undefined)
   expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID])

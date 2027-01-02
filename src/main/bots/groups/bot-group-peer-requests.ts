@@ -24,6 +24,7 @@ import {
   mailRoot,
   mailTurnRan,
   ownRequestMail,
+  peerAskTurn,
   rootOf
 } from './bot-group-mail-root'
 import { botGroupPeerInstruction } from './bot-group-post-label'
@@ -190,7 +191,8 @@ export function reserveGroupMailTurn(
   // A reply about what the member asked for or started posts where it ends, below newer posts.
   const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
   const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
-  const askedBy = asker ? first.operationId : undefined
+  // A reply's own operation is the turn that answered; what it replies to names the one that asked.
+  const askedBy = asker ? (peerAskTurn(groups, mails[0]!) ?? first.operationId) : undefined
   const source =
     askedBy && !groups.store.peerMailOperation(guessedOperation(askedBy))
       ? groups.store.operationMessage(askedBy)
