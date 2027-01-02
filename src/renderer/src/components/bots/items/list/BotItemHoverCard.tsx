@@ -2,6 +2,8 @@
 // rows, and full title plus a 3-line clamped description (or wait details) for all other rows.
 import { LoaderCircle, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNow } from '@/lib/window-activity/use-now'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
@@ -34,6 +36,8 @@ export function BotItemHoverCard({
   item,
   question,
   waitingCard,
+  runLabel,
+  runStarts,
   wait,
   onOpen,
   onClose
@@ -42,6 +46,8 @@ export function BotItemHoverCard({
   item: BotItem
   question: NonNullable<BotItem['question']> | null
   waitingCard: BotItemWaitingCard | null
+  runLabel: string | null
+  runStarts?: number[]
   wait: BotItem['wait']
   onOpen: () => void
   onClose: () => void
@@ -73,7 +79,27 @@ export function BotItemHoverCard({
   return (
     <>
       <p className={TITLE_CLASS}>{item.title}</p>
+      {runLabel ? (
+        <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+          {runLabel}
+          {runStarts?.length ? <Elapsed starts={runStarts} /> : null}
+        </p>
+      ) : null}
       {item.descriptionSnippet ? <p className={DESC_CLASS}>{item.descriptionSnippet}</p> : null}
+    </>
+  )
+}
+
+// Subscribe to the shared clock only while a card with known start times is open.
+function Elapsed({ starts }: { starts: number[] }): React.JSX.Element {
+  const now = useNow(1_000)
+  const t = useTranslate()
+  const shown = starts.slice(0, 3)
+  return (
+    <>
+      {' · '}
+      {shown.map((at) => formatNativeChatDuration((now - at) / 1_000, t)).join(' · ')}
+      {starts.length > shown.length ? ' …' : null}
     </>
   )
 }

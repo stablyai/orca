@@ -68,6 +68,8 @@ type BotItemsListProps = {
   asks?: BotNeedsYouAsks
   /** The host is offline: Needs you shows every row, its footer being off with the panel. */
   offline?: boolean
+  /** A kept list can still show the last known item status, but not live worker activity. */
+  activityUnavailable?: boolean
   /** Takes focus when a focused Needs you row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** The panel's scroller, which a long group windows its rows against. */
@@ -240,6 +242,7 @@ function BotItemGroup({
   staleReason,
   asks = NO_ASKS,
   offline = false,
+  activityUnavailable = false,
   focusFallback,
   viewport,
   listRef,
@@ -338,6 +341,7 @@ function BotItemGroup({
       bot={owner.botOf(item)}
       item={item}
       stale={id === 'stale'}
+      activityUnavailable={id === 'working' && (offline || activityUnavailable)}
       snoozed={id === 'snoozed'}
       snoozing={snoozing}
       unseen={owner.isUnseen(item)}

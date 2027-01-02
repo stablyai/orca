@@ -18,9 +18,8 @@ import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading, BotItemsLoadingStatus } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+import type { BotItemsShownList, BotItemsShownReadState } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
-import type { BotHostReadState } from '../../hosts/use-bot-host-read'
 
 const NO_GROUPS: BotItemGroups = {
   needs_you: [],
@@ -35,6 +34,7 @@ const NO_GROUPS: BotItemGroups = {
 export function BotItemsSection({
   bot,
   list,
+  held,
   listKey,
   seenEventId,
   readMarks,
@@ -54,6 +54,8 @@ export function BotItemsSection({
 }: {
   bot: Bot
   list: BotItemsShownList
+  /** The previous person's list stays visible while the new one loads. Its read may be closed. */
+  held: boolean
   listKey: string
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
@@ -65,7 +67,7 @@ export function BotItemsSection({
   focusUid: string | null
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
-  botRead: { state: BotHostReadState; retry: () => void }
+  botRead: BotItemsShownReadState
   /** Orca's asks; they lead Needs you whatever the item read says. */
   asks: BotNeedsYouAsks
   offline: boolean
@@ -185,13 +187,14 @@ export function BotItemsSection({
         seenEventId={seenEventId ?? ''}
         readMarks={readMarks}
         closedTotal={list.closedTotal}
-        onMoreClosed={list.loadMoreClosed}
+        onMoreClosed={held ? null : list.loadMoreClosed}
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}
+        activityUnavailable={held || !botRead.landed || botRead.refreshFailed}
         focusFallback={focusFallback}
         scroller={scroller}
         personMark={personMark}

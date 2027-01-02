@@ -414,7 +414,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
-          list={isHeld ? { ...list, loadMoreClosed: null } : list}
+          list={list}
+          held={isHeld}
           listKey={`${botRefKey(bot)}:${botItemsWhoseOfPick(shownPick, bot)}`}
           seenEventId={seenAtOpen}
           readMarks={readMarks}

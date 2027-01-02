@@ -10,10 +10,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useMenuPointerExitClose } from '@/components/ui/menu-pointer-exit-close'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import { botItemActivityAt, type BotItem } from '../../../../../../shared/bots/items/bot-items'
+import {
+  botItemActivityAt,
+  botItemLinksOnePerChain,
+  type BotItem
+} from '../../../../../../shared/bots/items/bot-items'
 import {
   sameBotItemSearchMatch,
   type BotItemSearchMatch
@@ -36,6 +40,7 @@ type BotItemRowProps = {
   bot: Bot
   item: BotItem
   stale: boolean
+  activityUnavailable?: boolean
   /** In the Snoozed group: grey like Stale, its wake time where the age goes. */
   snoozed?: boolean
   snoozing: BotItemSnoozing
@@ -62,11 +67,66 @@ type BotItemRowProps = {
   enterTarget?: boolean
 }
 
+const NO_RUNS = { count: 0, starts: [], unknown: false }
+const UNAVAILABLE_RUNS = { ...NO_RUNS, unknown: true }
+
+// Unlike a cleanup guard, the row needs positive evidence before it shows a worker as running.
+function linkedRuns(item: BotItem) {
+  if (!item.links.length) {
+    return NO_RUNS
+  }
+  let count = 0
+  let unknown = false
+  const starts: number[] = []
+  for (const link of botItemLinksOnePerChain(item.links)) {
+    if (link.kind !== 'dispatch') {
+      continue
+    }
+    if (link.state === 'working' && !link.idle) {
+      count++
+      if (link.startedAt != null) {
+        starts.push(link.startedAt)
+      }
+    } else if (link.state === 'unknown' || link.state === 'missing') {
+      unknown = true
+    }
+  }
+  return { count, starts, unknown }
+}
+
+function rowRunActivity(
+  {
+    item,
+    face,
+    stale,
+    snoozed,
+    activityUnavailable
+  }: Pick<BotItemRowProps, 'item' | 'face' | 'stale' | 'snoozed' | 'activityUnavailable'>,
+  t: Translate
+) {
+  if (face || stale || snoozed || item.status !== 'working') {
+    return { runLabel: null, runStarts: undefined, iconClassName: undefined }
+  }
+  const { count, starts, unknown } = activityUnavailable ? UNAVAILABLE_RUNS : linkedRuns(item)
+  const label =
+    count > 0 || !unknown
+      ? t('bots.chats.runningCount', '{{count}} running', { count })
+      : t('bots.chats.workers', 'Workers')
+  return {
+    runLabel: unknown
+      ? [label, t('bots.chats.statusUnknown', 'Status unknown')].join(' · ')
+      : label,
+    runStarts: starts,
+    iconClassName:
+      count > 0 ? 'motion-safe:animate-spin motion-safe:[animation-duration:3s]' : undefined
+  }
+}
+
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
- *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
+ *  so its long texts skip, links compare only the visible run or wait details, its question by
  *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
 const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   uid: (a, b) => a.uid === b.uid,
@@ -91,10 +151,18 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
-  links: (a, b, now) =>
-    a.status !== 'waiting' && b.status !== 'waiting'
-      ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
+  links: (a, b, now) => {
+    if (a.links === b.links) {
+      return true
+    }
+    if (a.status === 'working') {
+      return structuralValuesEqual(linkedRuns(a), linkedRuns(b))
+    }
+    return (
+      a.status !== 'waiting' ||
+      structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now))
+    )
+  },
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,
@@ -144,6 +212,7 @@ function BotItemRowView({
   bot,
   item,
   stale,
+  activityUnavailable,
   snoozed = false,
   snoozing,
   unseen,
@@ -174,6 +243,10 @@ function BotItemRowView({
     !snoozed && item.status === 'waiting'
       ? botItemWaitingCard(item, now, t, formatBotItemSnoozeTime)
       : null
+  const { runLabel, runStarts, iconClassName } = rowRunActivity(
+    { item, face, stale, snoozed, activityUnavailable },
+    t
+  )
   const descriptionText = question
     ? question.text
     : waitingCard
@@ -183,6 +256,7 @@ function BotItemRowView({
       : wait
         ? wait.text
         : (item.descriptionSnippet ?? '')
+  const description = [runLabel, descriptionText].filter(Boolean).join(' · ')
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -204,7 +278,11 @@ function BotItemRowView({
     >
       <span className="group/check flex h-5 w-4 shrink-0 items-center justify-center">
         <span className={cn('flex', checkbox ? 'hidden' : 'group-hover/check:hidden')}>
-          <BotItemStatusIcon status={item.status} stale={stale || snoozed} />
+          <BotItemStatusIcon
+            status={item.status}
+            stale={stale || snoozed}
+            className={iconClassName}
+          />
         </span>
         <Checkbox
           tabIndex={tabbable ? undefined : -1}
@@ -225,6 +303,8 @@ function BotItemRowView({
             item={item}
             question={question}
             waitingCard={waitingCard}
+            runLabel={runLabel}
+            runStarts={runStarts}
             wait={wait}
             onOpen={() => onAction(item, { kind: 'open' })}
             onClose={close}
@@ -235,7 +315,7 @@ function BotItemRowView({
           type="button"
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
-          aria-describedby={descriptionText ? questionId : undefined}
+          aria-describedby={description ? questionId : undefined}
           className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
@@ -294,9 +374,9 @@ function BotItemRowView({
           </span>
         </button>
       </BotRowHoverCard>
-      {descriptionText ? (
+      {description ? (
         <span id={questionId} hidden>
-          {descriptionText}
+          {description}
         </span>
       ) : null}
       {closed ? null : (
