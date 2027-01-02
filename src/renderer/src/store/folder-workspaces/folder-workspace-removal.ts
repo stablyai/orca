@@ -24,6 +24,7 @@ import {
 } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR,
   ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR,
   worktreeRemovalReplyTimeoutMs,
   isArchiveHookRemovalError
@@ -138,12 +139,15 @@ export function createFolderWorkspaceDeleteAction(
           { description: error }
         )
       }
-      if (!options?.remove && isArchiveHookRemovalError(error)) {
+      const canWaiveArchiveHook = isArchiveHookRemovalError(error)
+      const staysOpen = error === readIpcErrorDetail(new Error(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR))
+      if (!options?.remove && (canWaiveArchiveHook || staysOpen)) {
         await showLazyDeleteWorktreeFailureToast({
           error,
           canForceDelete: false,
           forceDeleteReason: null,
-          canWaiveArchiveHook: true,
+          canWaiveArchiveHook,
+          staysOpen,
           onViewChanges: () => {
             get().setActiveWorktree(workspaceKey)
           },
@@ -157,6 +161,7 @@ export function createFolderWorkspaceDeleteAction(
           },
           worktreeId: workspaceKey,
           executionHostId: ownerHostId,
+          dismissWhenRowRemoved: true,
           worktreeName:
             selectFolderWorkspaces(state).find(
               (workspace) =>
