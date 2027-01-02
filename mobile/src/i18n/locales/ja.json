@@ -8798,9 +8798,9 @@
         "attention": "チャットであなたの対応を待っています"
       },
       "now": {
-        "checksRunning": "#{{number}} のチェックを待っています",
-        "checksFailed": "#{{number}} のチェックに失敗しました",
-        "notMerged": "#{{number}} はまだマージされていません",
+        "checksRunning": "{{ref}} のチェックを待っています",
+        "checksFailed": "{{ref}} のチェックに失敗しました",
+        "notMerged": "{{ref}} はまだマージされていません",
         "nothing": "実行中のものはありません"
       }
     },

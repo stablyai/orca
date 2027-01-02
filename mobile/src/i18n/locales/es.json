@@ -9005,9 +9005,9 @@
         "attention": "Te espera en el chat"
       },
       "now": {
-        "checksRunning": "Esperando los checks de #{{number}}",
-        "checksFailed": "Fallaron los checks de #{{number}}",
-        "notMerged": "#{{number}} aún no se ha fusionado",
+        "checksRunning": "Esperando los checks de {{ref}}",
+        "checksFailed": "Fallaron los checks de {{ref}}",
+        "notMerged": "{{ref}} aún no se ha fusionado",
         "nothing": "No hay nada en ejecución"
       }
     },

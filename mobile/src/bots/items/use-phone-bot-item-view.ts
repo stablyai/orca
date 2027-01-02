@@ -29,6 +29,8 @@ export type PhoneBotItemView = {
   earlierFailed: boolean
   /** The latest read failed; `item` is the last good read, if any. */
   failed: boolean
+  /** This view's own latest read landed; a reopened item paints first from an older read. */
+  refreshed: boolean
   /** The host doesn't have this item. */
   notFound: boolean
   /** `item` is its list's row, and `events` only its question: its page isn't read yet. */
@@ -138,6 +140,7 @@ export function usePhoneBotItemView({
     seed?.itemKey === itemKey ? loadedFrom(uid, seed.page) : keptPage(itemKey, row)
   )
   const [failure, setFailure] = useState<{ uid: string; notFound: boolean } | null>(null)
+  const [landed, setLanded] = useState<{ client: RpcClient; uid: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const current = useRef<Loaded | null>(null)
   // Every render, so a seed for the item already open is dropped too, never shown on a later open.
@@ -168,6 +171,7 @@ export function usePhoneBotItemView({
         if (page.kind === 'read') {
           setLoaded(loadedFrom(uid, page.value))
           setFailure(null)
+          setLanded({ client, uid })
         } else {
           setFailure({ uid, notFound: page.notFound })
         }
@@ -215,6 +219,7 @@ export function usePhoneBotItemView({
             : prev
         )
         setFailure(null)
+        setLanded({ client, uid })
       }
     })()
     return () => {
@@ -286,6 +291,7 @@ export function usePhoneBotItemView({
     hasEarlier: Boolean(own?.earlierCursor),
     earlierFailed: own?.earlierFailed ?? false,
     failed: failed !== null,
+    refreshed: failed === null && landed?.uid === uid && landed.client === client,
     notFound,
     loadEarlier,
     retry: () => setAttempt((value) => value + 1)

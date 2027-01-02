@@ -255,6 +255,7 @@ export function BotItemActivityList({
   item,
   events,
   early = false,
+  current = false,
   pending,
   quickReplies,
   onWindowDrawn
@@ -264,6 +265,8 @@ export function BotItemActivityList({
   events: readonly BotItemEvent[]
   /** `events` is only the open question: the rest is not read yet. */
   early?: boolean
+  /** The host's latest read of `item` landed: what it shows as now is so. */
+  current?: boolean
   /** Comments sent from the box the host's read doesn't show yet: last, as they were sent. */
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
@@ -284,7 +287,7 @@ export function BotItemActivityList({
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useBotItemNow(bot, item, !early && !offline && quickReplies !== undefined)
+  const nowLine = useBotItemNow(bot, item, current && !offline)
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:

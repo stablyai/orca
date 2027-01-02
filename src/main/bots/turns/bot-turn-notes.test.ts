@@ -220,7 +220,7 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
   // What the chat's record holds from the build before reads as nothing said.
   const first = await noteAfter('[[7,"e10"]]')
   expect(first?.text).toBe(
-    '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked. If something else moves it on, set it to Waiting and say what.]'
+    '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked. For an external wait, set it to Waiting with a note and link a wake-up.]'
   )
   items.comment(item.uid, 'Still on it', actor)
   items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)

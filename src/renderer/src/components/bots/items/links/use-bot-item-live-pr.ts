@@ -5,6 +5,10 @@
 // stops when the page closes.
 import { useEffect, useMemo } from 'react'
 import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
+import {
+  useGitHubLinkPeekPrReads,
+  type GitHubLinkPeekPrRead
+} from '@/components/native-chat/links/previews/use-github-link-peek-pr-reads'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
@@ -81,6 +85,19 @@ function newestPrRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubR
   return merged ? { ...fresh, state: 'merged' as const, checks: null } : fresh
 }
 
+/** The row, or the link card's read of the PR where that is newer. The card reads no checks. */
+function peekedPrRow(
+  row: BotItemGitHubRow,
+  peek: GitHubLinkPeekPrRead | undefined
+): BotItemGitHubRow {
+  if (!peek || row.state === 'merged' || row.state === peek.state) {
+    return row
+  }
+  return peek.state === 'merged' || row.checkedAt === null || peek.at > row.checkedAt
+    ? { ...row, state: peek.state, checks: null, checkedAt: peek.at }
+    : row
+}
+
 /** These PR rows as fresh as this window has them, asking for nothing. */
 export function useBotItemNewestPrs(rows: readonly BotItemGitHubRow[]): BotItemGitHubRow[] {
   const reads = useAppStoreKey(
@@ -89,9 +106,11 @@ export function useBotItemNewestPrs(rows: readonly BotItemGitHubRow[]): BotItemG
       rows.map((row) => prReads(prCache).get(row.url.toLowerCase()) ?? null)
     )
   )
+  const peeks = useGitHubLinkPeekPrReads(useMemo(() => rows.map((row) => row.url), [rows]))
   return useMemo(
-    () => rows.map((row, index) => newestPrRow(row, reads[index] ?? null)),
-    [rows, reads]
+    () =>
+      rows.map((row, index) => peekedPrRow(newestPrRow(row, reads[index] ?? null), peeks[index])),
+    [rows, reads, peeks]
   )
 }
 

@@ -8975,9 +8975,9 @@
         "attention": "Ждёт вас в чате"
       },
       "now": {
-        "checksRunning": "Ожидает проверок #{{number}}",
-        "checksFailed": "Проверки #{{number}} не пройдены",
-        "notMerged": "#{{number}} ещё не слит",
+        "checksRunning": "Ожидает проверок {{ref}}",
+        "checksFailed": "Проверки {{ref}} не пройдены",
+        "notMerged": "{{ref}} ещё не слит",
         "nothing": "Ничего не выполняется"
       }
     },

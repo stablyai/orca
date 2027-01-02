@@ -9005,9 +9005,9 @@
         "attention": "Vous attend dans le chat"
       },
       "now": {
-        "checksRunning": "En attente des vérifications de #{{number}}",
-        "checksFailed": "Échec des vérifications de #{{number}}",
-        "notMerged": "#{{number}} n’est pas encore fusionnée",
+        "checksRunning": "En attente des vérifications de {{ref}}",
+        "checksFailed": "Échec des vérifications de {{ref}}",
+        "notMerged": "{{ref}} n’est pas encore fusionnée",
         "nothing": "Rien en cours"
       }
     },

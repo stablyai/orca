@@ -459,6 +459,7 @@ export function MobileBotItemPage({
                     sent={sent}
                   />
                 }
+                wait={item.status === 'waiting' ? item.wait : null}
               >
                 <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
                   <MobileBotItemActivity
@@ -471,7 +472,7 @@ export function MobileBotItemPage({
                     sent={sent}
                     answeredThisVisit={answered.ids}
                     asking={askOpen || answeringEarlier}
-                    online={online}
+                    current={online && view.refreshed}
                     hasEarlier={view.hasEarlier}
                     earlierFailed={view.earlierFailed}
                     onLoadEarlier={view.loadEarlier}

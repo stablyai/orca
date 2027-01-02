@@ -35658,9 +35658,9 @@
         "attention": "Waiting for you in the chat"
       },
       "now": {
-        "checksRunning": "Waiting for checks on #{{number}}",
-        "checksFailed": "Checks failed on #{{number}}",
-        "notMerged": "#{{number}} isn't merged yet",
+        "checksRunning": "Waiting for checks on {{ref}}",
+        "checksFailed": "Checks failed on {{ref}}",
+        "notMerged": "{{ref}} isn't merged yet",
         "nothing": "Nothing running"
       }
     },

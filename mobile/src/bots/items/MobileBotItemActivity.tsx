@@ -59,7 +59,7 @@ export function MobileBotItemActivity({
   sent,
   answeredThisVisit,
   asking,
-  online,
+  current,
   hasEarlier = false,
   earlierFailed = false,
   onLoadEarlier,
@@ -84,8 +84,8 @@ export function MobileBotItemActivity({
   answeredThisVisit?: ReadonlySet<string>
   /** The docked answer card asks the waiting question now, so its comment doesn't repeat it. */
   asking: boolean
-  /** The host answers, so what the item shows as now is so. */
-  online: boolean
+  /** The host answers and its latest read of the item landed, so what the item shows as now is so. */
+  current: boolean
   /** Host has older activity pages beyond the loaded events. */
   hasEarlier?: boolean
   /** The last ask for those pages failed. */
@@ -114,7 +114,7 @@ export function MobileBotItemActivity({
   // Its move shows as the last line while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useMobileBotItemNow(online ? attachments.client : null, item)
+  const nowLine = useMobileBotItemNow(current ? attachments.client : null, item)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(

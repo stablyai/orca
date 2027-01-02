@@ -3,14 +3,14 @@
 import type { AgentSessionStatusSummary } from '../../agent-session/agent-session-wire'
 import { structuredAgentSessionAgentStatus } from '../../agent-session/view/structured-agent-session-agent-status'
 import type { BotChatTranslate as Translate } from '../chat-tree/bot-chat-tree'
-import { botItemLinkRows, type BotItemGitHubRow } from './bot-item-link-rows'
+import { botItemGitHubRef, botItemLinkRows, type BotItemGitHubRow } from './bot-item-link-rows'
 import { isBotItemLive, isBotItemSnoozed, type BotItem, type BotItemLinkView } from './bot-items'
 
 /** How old a pull request's read may be to still be said as now. */
 const READ_FRESH_MS = 5 * 60_000
 
-/** `live`: something really goes on, so the line has the spinner. `prUrl`: the pull request it names. */
-export type BotItemNow = { text: string; live: boolean; prUrl?: string }
+/** `live`: something really goes on, so the line has the spinner. */
+export type BotItemNow = { text: string; live: boolean }
 
 /** The item's pull requests that can still change, as rows a newer read can replace. */
 export function botItemOpenPrRows(links: readonly BotItemLinkView[]): BotItemGitHubRow[] {
@@ -56,20 +56,18 @@ export function botItemNow(
     read.findLast(({ checks }) => checks === 'failure') ??
     read.at(-1)
   if (pr) {
-    const { number, url: prUrl } = pr
+    const ref = botItemGitHubRef(pr)
     return pr.checks === 'pending'
       ? {
           live: true,
-          prUrl,
-          text: t('bots.items.now.checksRunning', 'Waiting for checks on #{{number}}', { number })
+          text: t('bots.items.now.checksRunning', 'Waiting for checks on {{ref}}', { ref })
         }
       : {
           live: false,
-          prUrl,
           text:
             pr.checks === 'failure'
-              ? t('bots.items.now.checksFailed', 'Checks failed on #{{number}}', { number })
-              : t('bots.items.now.notMerged', "#{{number}} isn't merged yet", { number })
+              ? t('bots.items.now.checksFailed', 'Checks failed on {{ref}}', { ref })
+              : t('bots.items.now.notMerged', "{{ref}} isn't merged yet", { ref })
         }
   }
   const mayMoveOn =

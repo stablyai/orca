@@ -6,7 +6,6 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { useSessionFeed } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
-import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import {
@@ -20,7 +19,7 @@ import { useBotItemNewestPrs } from '../links/use-bot-item-live-pr'
 import { botItemChatTarget } from '../opening/bot-item-chat-target'
 import { BOT_ITEM_RAIL_ICON, BOT_ITEM_RAIL_ROW } from './bot-item-activity-rail'
 
-/** `known`: the item shown is the host's read, and the host answers. */
+/** `known`: the host's latest read of the item landed, and the host answers. */
 export function useBotItemNow(bot: Bot, item: BotItem, known: boolean): BotItemNow | null {
   const t = useTranslate()
   const now = useNow(60_000)
@@ -30,10 +29,7 @@ export function useBotItemNow(bot: Bot, item: BotItem, known: boolean): BotItemN
   const chatQuiet = useSyncExternalStore(subscribe, () =>
     isBotItemChatQuiet(feed.getSnapshot().get(sessionId))
   )
-  const line = known ? botItemNow(item, prs, chatQuiet, now, t) : null
-  // The chip's own lookup can know first that the PR closed.
-  const peeked = useGitHubLinkPeekPrState(line?.prUrl ?? null, false)
-  return peeked === 'merged' || peeked === 'closed' ? null : line
+  return known ? botItemNow(item, prs, chatQuiet, now, t) : null
 }
 
 export function BotItemNowRow({ line }: { line: BotItemNow }): React.JSX.Element {

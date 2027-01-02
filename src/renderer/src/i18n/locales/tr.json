@@ -33243,9 +33243,9 @@
         "attention": "Sohbette sizi bekliyor"
       },
       "now": {
-        "checksRunning": "#{{number}} için kontroller bekleniyor",
-        "checksFailed": "#{{number}} için kontroller başarısız oldu",
-        "notMerged": "#{{number}} henüz birleştirilmedi",
+        "checksRunning": "{{ref}} için kontroller bekleniyor",
+        "checksFailed": "{{ref}} için kontroller başarısız oldu",
+        "notMerged": "{{ref}} henüz birleştirilmedi",
         "nothing": "Çalışan bir şey yok"
       }
     },

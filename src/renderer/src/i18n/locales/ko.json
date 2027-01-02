@@ -34041,9 +34041,9 @@
         "attention": "채팅에서 답변 대기 중"
       },
       "now": {
-        "checksRunning": "#{{number}} 체크 대기 중",
-        "checksFailed": "#{{number}} 체크 실패",
-        "notMerged": "#{{number}}은(는) 아직 병합되지 않았습니다",
+        "checksRunning": "{{ref}} 체크 대기 중",
+        "checksFailed": "{{ref}} 체크 실패",
+        "notMerged": "{{ref}}은(는) 아직 병합되지 않았습니다",
         "nothing": "실행 중인 작업 없음"
       }
     },
