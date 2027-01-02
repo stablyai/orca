@@ -60,7 +60,7 @@ export async function saveSourceControlAiActionRecipeForTarget({
     await updateSettings({ sourceControlAi: result.sourceControlAi })
     return
   }
-  if (!(await updateRepo(result.target.repoId, result.update))) {
+  if (!(await updateRepo(result.target.repoId, result.update, { hostId }))) {
     throw new Error('Could not save the Source Control AI action.')
   }
 }
