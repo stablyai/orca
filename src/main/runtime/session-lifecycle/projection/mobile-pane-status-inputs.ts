@@ -8,7 +8,10 @@ import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
-import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type {
+  RestoredShellsReading,
+  RuntimeAgentRowSnapshot
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { HookLiveAgentRow } from '../../workspaces/process-listing/hook-live-agent-row'
 import {
   classifyAgentTitle,
@@ -30,6 +33,8 @@ export type RuntimeMobileAgentStatusHost = {
   getPtyTitleObservedAtEpochMs?(ptyId: string | null): number | null
   /** When main started the PTY's current process; null when it attached to a running one. */
   getPtyProcessStartedAtEpochMs?(ptyId: string): number | null
+  /** Whether the PTY's screen still lists the background shells a restored Claude hold waits on. */
+  readBackgroundShells?(ptyId: string): RestoredShellsReading
 }
 
 /** What the status rules share about one pane's agent; a rule asks the host for a time only it needs. */

@@ -2,7 +2,8 @@ import type { PtyHookRows } from '../../terminal/query/pty-hook-rows'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import {
   selectFreshExplicitAgentStatus,
-  type HookRowSelectionOptions
+  type HookRowSelectionOptions,
+  type RestoredShellsReading
 } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 
 export type FreshHookStatus = ReturnType<typeof selectFreshExplicitAgentStatus>
@@ -10,6 +11,8 @@ export type FreshHookStatus = ReturnType<typeof selectFreshExplicitAgentStatus>
 type FreshHookStatusesHost = {
   /** A dialog from before a restart may still stand on this terminal's screen. */
   restoredDialogMayStand(ptyId: string): boolean
+  /** Whether this terminal's screen still lists background shells from before a restart. */
+  readBackgroundShells(ptyId: string): RestoredShellsReading
   /** Rows no newer than this belong to the process before a respawn. */
   getRespawnedAt(ptyId: string): number | undefined
   /** The handle the terminal gets its mail under. */
@@ -28,7 +31,11 @@ export class FreshHookStatuses {
     const join = this.hookRows.read(ptyId, handle)
     return join
       ? selectFreshExplicitAgentStatus(
-          { ...join, screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId) },
+          {
+            ...join,
+            screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId),
+            readBackgroundShells: () => this.host.readBackgroundShells(ptyId)
+          },
           options
         )
       : null

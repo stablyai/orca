@@ -69,8 +69,10 @@ export function createPaneAgentStatusReaders(
 
   const restoredAgentDialogs = new RestoredAgentDialogs(
     {
+      getPty,
       prefersProvider,
-      readWaitScreen: (ptyId) => input().readCurrentTerminalWaitScreen(ptyId)
+      readWaitScreen: (ptyId) => input().readCurrentTerminalWaitScreen(ptyId),
+      shellsReadingChanged: (ptyId) => deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
     },
     ptyHookRows,
     screens.terminalScreens,
@@ -80,6 +82,7 @@ export function createPaneAgentStatusReaders(
   const freshHookStatuses = new FreshHookStatuses(
     {
       restoredDialogMayStand: (ptyId) => restoredAgentDialogs.mayStand(ptyId),
+      readBackgroundShells: (ptyId) => restoredAgentDialogs.readBackgroundShells(ptyId),
       getRespawnedAt,
       getMailHandle: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle
     },

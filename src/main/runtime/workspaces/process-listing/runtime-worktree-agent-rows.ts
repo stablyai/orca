@@ -65,7 +65,7 @@ function agentListVerdict(
 ): AgentListVerdict | undefined {
   return (
     agentList.verdicts[source.paneKey] ??
-    (source.updatedAt > agentList.publishedAt ? undefined : UNLISTED)
+    ((source.hookObservedAt ?? source.updatedAt) > agentList.publishedAt ? undefined : UNLISTED)
   )
 }
 

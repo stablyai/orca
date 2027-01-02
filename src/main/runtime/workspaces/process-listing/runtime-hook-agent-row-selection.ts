@@ -17,6 +17,7 @@ import {
   mainAgentDoneAt,
   mainAgentState
 } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { publishedSessionFields } from '../../session-lifecycle/projection/published-session-fields'
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
@@ -59,6 +60,8 @@ type HookRowJoin = {
   hookRows: readonly AgentStatusIpcPayload[]
   /** Lets a restored permission wait stand while the pane's screen could still show its dialog. */
   screenMayHoldDialog?: () => boolean
+  /** Lets a restored Claude background-shell hold stand while the pane's screen still lists its shells. */
+  readBackgroundShells?: () => RestoredShellsReading
 }
 
 function isPermissionState(state: AgentStatusEntry['state']): boolean {
@@ -78,6 +81,46 @@ export function isHeldRestoredPermission(
   )
 }
 
+/** What a pane's screen says of the background shells a restored Claude hold waits on: `gone`, or when a
+ *  screen last listed them; null when none has since this runtime attached. */
+export type RestoredShellsReading = 'gone' | { listedAt: number | null }
+
+/** When a restored Claude background-shell hold was last evidenced; null when it does not stand. Claude sends
+ *  no hook until a shell ends, so each screen that lists the shells renews the hold; the normal limit runs from the last one. */
+export function restoredShellHoldEvidenceAt(
+  row: Pick<
+    AgentStatusIpcPayload,
+    | 'restoredUnconfirmed'
+    | 'providerSessionOnly'
+    | 'state'
+    | 'agentType'
+    | 'workingMode'
+    | 'mainAgent'
+    | 'claudeTaskWakeupPending'
+    | 'receivedAt'
+    | 'evidenceObservedAt'
+  >,
+  readShells: (() => RestoredShellsReading) | undefined
+): number | null {
+  if (
+    row.restoredUnconfirmed !== true ||
+    row.providerSessionOnly === true ||
+    row.agentType !== 'claude' ||
+    !isLeadDoneUnderMonitoring(row)
+  ) {
+    return null
+  }
+  const reading = readShells?.() ?? 'gone'
+  if (reading === 'gone') {
+    return null
+  }
+  const listedAt = reading.listedAt ?? 0
+  // Whole minutes, so an unchanged tab list still compares equal and is not sent again.
+  const listedMinute = listedAt - (listedAt % 60_000)
+  const evidenceAt = Math.max(row.evidenceObservedAt ?? row.receivedAt, listedMinute)
+  return Date.now() - evidenceAt <= AGENT_STATUS_STALE_AFTER_MS ? evidenceAt : null
+}
+
 /** A caller that confirms the row on screen may accept stale rows. */
 export type HookRowSelectionOptions = { ignoreStaleness?: boolean }
 
@@ -94,13 +137,15 @@ export function selectFreshExplicitAgentStatusRow(
     if (!(row.terminalHandle && handles.has(row.terminalHandle)) && !paneKeys.has(row.paneKey)) {
       continue
     }
+    const heldShells = restoredShellHoldEvidenceAt(row, args.readBackgroundShells) !== null
     if (
       !row.state ||
       typeof row.receivedAt !== 'number' ||
       (!row.paneSleep &&
+        !heldShells &&
         !options.ignoreStaleness &&
         now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) ||
-      !(isLiveObservation(row) || isHeldRestoredPermission(row, args))
+      !(isLiveObservation(row) || heldShells || isHeldRestoredPermission(row, args))
     ) {
       continue
     }

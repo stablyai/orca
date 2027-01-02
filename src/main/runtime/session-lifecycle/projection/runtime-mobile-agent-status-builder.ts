@@ -17,7 +17,10 @@ import {
   type RuntimeMobileAgentStatusHost
 } from './mobile-pane-status-inputs'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import {
+  restoredShellHoldEvidenceAt,
+  type RuntimeAgentRowSnapshot
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { restatedShownDone } from './restated-shown-done'
 import { restatedSegmentAgentType } from './restated-segment-agent-type'
 import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -46,6 +49,7 @@ export function buildRuntimeMobileAgentStatus(
     agentStatus:
       earlierProcessStatus(inputs, host) ??
       liveHookStatus(inputs) ??
+      heldRestoredShellsStatus(inputs, host) ??
       restoredTurnStatus(inputs, host) ??
       titleStatus(inputs)
   }
@@ -102,6 +106,41 @@ function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null
     : renewRuntimeMobileAgentStatusFromPtyTitle(status, pty, {
         preserveQuestionUnderShellTitle: true
       })
+}
+
+/** A restored hold on background shells stands as current on its screen's evidence, unless a shell title says Claude quit. */
+function heldRestoredShellsStatus(
+  inputs: MobilePaneStatusInputs,
+  host: RuntimeMobileAgentStatusHost
+): AgentStatusEntry | null {
+  const { pty, leaf } = inputs
+  const { restored } = inputs.hookRow
+  const ptyId = pty?.ptyId ?? leaf?.ptyId
+  if (!restored || !ptyId || terminalTitleBlocksExplicitAgentStatus(inputs.paneTitle)) {
+    return null
+  }
+  const evidenceObservedAt = restoredShellHoldEvidenceAt(
+    {
+      ...restored.payload,
+      restoredUnconfirmed: true,
+      receivedAt: restored.updatedAt,
+      evidenceObservedAt: restored.evidenceObservedAt
+    },
+    () => host.readBackgroundShells?.(ptyId) ?? 'gone'
+  )
+  if (evidenceObservedAt === null) {
+    return null
+  }
+  return ownedStatus(inputs, {
+    ...restored.payload,
+    updatedAt: restored.updatedAt,
+    evidenceObservedAt,
+    stateStartedAt: restored.stateStartedAt,
+    ...pickHostTurnEnd(restored),
+    ...inputs.rowFields,
+    ...worktreeField(pty?.worktreeId ?? restored.worktreeId),
+    ...(restored.programStatus ? { programStatus: restored.programStatus } : {})
+  })
 }
 
 /** Restored turns are unverifiable: retain original date and omit question fields (#12346). */

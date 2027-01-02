@@ -5,6 +5,7 @@ import { buildRuntimeMobileAgentStatus } from '../../session-lifecycle/projectio
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
+import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import {
   selectFreshAgentRowForMobileTab,
   type RuntimeAgentRowSnapshot
@@ -12,7 +13,10 @@ import {
 
 /** What a phone shows of the agent in a terminal tab. */
 export class MobileTabAgentStatus {
-  constructor(private readonly records: TerminalRecords) {}
+  constructor(
+    private readonly records: TerminalRecords,
+    private readonly agents: Pick<PaneAgents, 'restoredAgentDialogs'>
+  ) {}
 
   /** The newest hook row still fresh for the tab's pane, or for a handle its terminal goes by. */
   freshRow(
@@ -56,7 +60,8 @@ export class MobileTabAgentStatus {
       getTrackedTitle: (ptyId) => terminalTitles.unpersisted(ptyId),
       getPtyTitleObservedAtEpochMs: (ptyId) =>
         ptyId ? (ptysById.get(ptyId)?.lastOscTitleEpochMs ?? null) : null,
-      getPtyProcessStartedAtEpochMs: (ptyId) => terminalRunFacts.readProcessStartedAt(ptyId)
+      getPtyProcessStartedAtEpochMs: (ptyId) => terminalRunFacts.readProcessStartedAt(ptyId),
+      readBackgroundShells: (ptyId) => this.agents.restoredAgentDialogs.readBackgroundShells(ptyId)
     })
   }
 

@@ -12,6 +12,10 @@ import {
 } from './runtime-mobile-agent-status-projection'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
+import {
+  selectFreshExplicitAgentStatusRow,
+  type RestoredShellsReading
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 
 const now = 1_800_000_000_000
 const hour = 60 * 60 * 1000
@@ -165,4 +169,70 @@ it('names no agent from the resume-only row kept after Pi ended, but keeps its r
   expect(lookup.providerSession).toEqual({ key: 'session_id', id: 'session-a' })
   // While Pi still runs, the same resume-only row is its identity (#10814).
   expect(selectRuntimeHookAgentRowForPane([resumeOnly({ agent: 'pi' })]).agentType).toBe('pi')
+})
+
+// After a restart the saved hold is unconfirmed and its shell watch is gone; Claude still sends no hook.
+const restoredHold = hookRow({
+  workingMode: 'monitoring',
+  mainAgent: { state: 'done', stateStartedAt: now - 3 * hour },
+  restoredUnconfirmed: true
+})
+
+function buildRestored(row: AgentStatusIpcPayload, reading: RestoredShellsReading) {
+  const tab: RuntimeMobileSessionTerminalTab = {
+    type: 'terminal',
+    id: 'tab',
+    title: '\u2733 Claude Code',
+    parentTabId: 'tab',
+    leafId: 'leaf',
+    ptyId: 'pty-1',
+    isActive: true
+  }
+  return buildRuntimeMobileAgentStatus(restingClaudeTitle, tab, null, null, () => [row], {
+    getPaneKey: () => 'tab:leaf',
+    getLeaf: () => null,
+    getTrackedTitle: () => null,
+    readBackgroundShells: () => reading
+  }).agentStatus
+}
+
+function selectRestored(row: AgentStatusIpcPayload, reading: RestoredShellsReading) {
+  return selectFreshExplicitAgentStatusRow({
+    handles: [],
+    paneKeys: ['tab:leaf'],
+    hookRows: [row],
+    readBackgroundShells: () => reading
+  })
+}
+
+it('keeps a restored hold of any age while its screen lists the shells', () => {
+  expect(selectRestored(restoredHold, { listedAt: now })).toBe(restoredHold)
+  const shown = buildRestored(restoredHold, { listedAt: now })
+  expect(shown?.workingMode).toBe('monitoring')
+  expect(shown?.restoredUnconfirmed).toBeUndefined()
+  expect(shown?.evidenceObservedAt).toBe(now)
+
+  // Later output outdates the frame; the limit then runs from the last screen that listed the shells.
+  const minute = 60_000
+  expect(buildRestored(restoredHold, { listedAt: now - 30 * minute })?.workingMode).toBe(
+    'monitoring'
+  )
+  expect(selectRestored(restoredHold, { listedAt: now - 31 * minute })).toBeNull()
+})
+
+it('never holds a restored row past the normal limit on a screen it could not read', () => {
+  expect(selectRestored(restoredHold, { listedAt: null })).toBeNull()
+  expect(buildRestored(restoredHold, { listedAt: null })?.workingMode).toBeUndefined()
+
+  const recent = { ...restoredHold, receivedAt: now - 60_000 }
+  expect(selectRestored(recent, { listedAt: null })).toBe(recent)
+  const shown = buildRestored(recent, { listedAt: null })
+  expect(shown?.workingMode).toBe('monitoring')
+  expect(shown?.evidenceObservedAt).toBe(now - 60_000)
+})
+
+it('drops a restored hold once its screen shows no shells', () => {
+  const recent = { ...restoredHold, receivedAt: now - 60_000 }
+  expect(selectRestored(recent, 'gone')).toBeNull()
+  expect(buildRestored(recent, 'gone')?.workingMode).toBeUndefined()
 })

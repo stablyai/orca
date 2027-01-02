@@ -16,7 +16,11 @@ import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source
 import { agentAttentionTurnAt } from '../../../../shared/agent-status/presentation/agent-turn-unread'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isHeldRestoredPermission } from './runtime-hook-agent-row-selection'
+import {
+  isHeldRestoredPermission,
+  restoredShellHoldEvidenceAt,
+  type RestoredShellsReading
+} from './runtime-hook-agent-row-selection'
 
 export type ConnectedPtyEvidence = {
   tabIds: ReadonlySet<string>
@@ -55,6 +59,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
   chatOrcaSessionId?: (sessionId: string) => string
   /** Whether a live PTY's screen may still show the dialog its restored hook row waits on (#35962). */
   screenMayHoldDialog: (ptyId: string) => boolean
+  readBackgroundShells: (ptyId: string) => RestoredShellsReading
 }): RuntimeWorktreeAgentSource[] {
   const rowSources = new Map<
     string,
@@ -77,12 +82,18 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
     const ptyId = terminalHandle
       ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(terminalHandle)
       : undefined
+    const shellHoldEvidenceAt =
+      ptyId === undefined
+        ? null
+        : restoredShellHoldEvidenceAt(entry, () => args.readBackgroundShells(ptyId))
     if (
       entry.restoredUnconfirmed === true &&
       (ptyId === undefined ||
-        !isHeldRestoredPermission(entry, {
-          screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
-        }))
+        !(
+          isHeldRestoredPermission(entry, {
+            screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
+          }) || shellHoldEvidenceAt !== null
+        ))
     ) {
       continue
     }
@@ -128,7 +139,10 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         ? { isSleeping: true as const }
         : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
-      updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
+      updatedAt: shellHoldEvidenceAt ?? entry.evidenceObservedAt ?? entry.receivedAt,
+      ...(shellHoldEvidenceAt !== null
+        ? { hookObservedAt: entry.evidenceObservedAt ?? entry.receivedAt }
+        : {}),
       ...(children !== undefined ? { children } : {}),
       ...(published?.botLatestRequest !== undefined
         ? { botLatestRequest: published.botLatestRequest }

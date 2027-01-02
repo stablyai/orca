@@ -42,6 +42,10 @@ export class TerminalScreens {
     { generation: number; promise: Promise<RuntimeVisibleTerminalState | null> }
   >()
   private readonly providerRetryAt = new Map<string, number>()
+  private readonly lateProviderFrames = new Map<
+    string,
+    Promise<RuntimeVisibleTerminalState | null>
+  >()
 
   constructor(
     private readonly host: TerminalScreensHost,
@@ -141,6 +145,11 @@ export class TerminalScreens {
       : null
   }
 
+  /** The frame of a capture that outlived its wait, once it lands in the cache; undefined when none is pending. */
+  lateProviderFrame(ptyId: string): Promise<RuntimeVisibleTerminalState | null> | undefined {
+    return this.lateProviderFrames.get(ptyId)
+  }
+
   /** Asks the provider for its current frame and caches it; null while it cannot give one now. */
   async captureProviderFrame(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
     const generation = this.host.getLifecycleGeneration(ptyId)
@@ -156,7 +165,16 @@ export class TerminalScreens {
     if (late && this.host.isCurrentGeneration(ptyId, generation)) {
       // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
       this.providerRetryAt.set(ptyId, Number.POSITIVE_INFINITY)
-      void late.then((landed) => this.adoptProviderFrame(ptyId, generation, landed)).catch(() => {})
+      const landing = late
+        .then((landed) => this.adoptProviderFrame(ptyId, generation, landed))
+        .catch(() => null)
+      this.lateProviderFrames.set(ptyId, landing)
+      // A replaced process's later capture owns the entry by then.
+      void landing.finally(() => {
+        if (this.lateProviderFrames.get(ptyId) === landing) {
+          this.lateProviderFrames.delete(ptyId)
+        }
+      })
       return null
     }
     return this.adoptProviderFrame(ptyId, generation, snapshot)
@@ -320,5 +338,6 @@ export class TerminalScreens {
   forgetProviderFrame(ptyId: string): void {
     this.providerFrames.delete(ptyId)
     this.providerRetryAt.delete(ptyId)
+    this.lateProviderFrames.delete(ptyId)
   }
 }

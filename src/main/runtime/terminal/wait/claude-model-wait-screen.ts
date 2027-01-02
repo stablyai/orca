@@ -176,3 +176,55 @@ export function claudeCompactingOnScreen(lines: readonly string[]): boolean {
 export function claudeToolRunsOnScreen(lines: readonly string[]): boolean {
   return lines.some((line) => TOOL_RUNNING_RE.test(line))
 }
+
+// Claude's count of background work in its footer ("· 2 shells ·", "· 1 monitor").
+const BACKGROUND_SHELLS_RE = /\u00B7\s*\d+\s+(?:shells?|monitors?)\b/u
+// The shortcut list `?` shows in place of the footer.
+const SHORTCUTS_HELP_RE = /^\s+! for (?:shell|bash) mode\b/
+// A pane too narrow for the footer cuts its last row inside the count ("· 1 she").
+const CUT_COUNT_RE =
+  /\u00B7(?:\s*\d+(?:\s+(?:s|sh|she|shel|shell|m|mo|mon|moni|monit|monito|monitor))?)?$/u
+
+// A shell prompt's end, as a shell left under the footer of a Claude that exited paints it.
+const SHELL_PROMPT_END_RE = /[$#%]\s*$/
+
+/** Rows below Claude's composer; null when no composer is on screen or a shell sits under its footer.
+ *  A turn-end line above keeps its old count. */
+function claudeFooterRows(
+  screenLines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): string[] | null {
+  const lines = unwrapTerminalLines(screenLines, tailRows)
+  const promptIndex = lines.findLastIndex((line) => COMPOSER_PROMPT_RE.test(line))
+  const composerEnd = lines.findLastIndex((line) => RULE_ONLY_RE.test(line))
+  if (promptIndex === -1 || composerEnd < promptIndex) {
+    return null
+  }
+  const footer = lines.slice(composerEnd + 1).filter((line) => line.trim() !== '')
+  // Claude indents its footer; a row that is not indented, or ends like a prompt, is a shell under the footer it left.
+  return footer.every((line) => /^\s/.test(line)) && !SHELL_PROMPT_END_RE.test(footer.at(-1) ?? '')
+    ? footer
+    : null
+}
+
+/** Claude's footer still counts background shells or monitors. */
+export function claudeBackgroundShellsOnScreen(
+  screenLines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): boolean {
+  const footer = claudeFooterRows(screenLines, tailRows)
+  return footer !== null && BACKGROUND_SHELLS_RE.test(footer.join(' '))
+}
+
+/** Claude's footer cannot show its count: the `?` shortcut list replaces it, or the pane cuts it short. */
+export function claudeFooterHidesShellCount(
+  screenLines: readonly string[],
+  tailRows?: readonly RuntimeTerminalRowMetadata[]
+): boolean {
+  const footer = claudeFooterRows(screenLines, tailRows)
+  return (
+    footer !== null &&
+    (footer.some((line) => SHORTCUTS_HELP_RE.test(line)) ||
+      CUT_COUNT_RE.test(footer.at(-1)?.trimEnd() ?? ''))
+  )
+}
