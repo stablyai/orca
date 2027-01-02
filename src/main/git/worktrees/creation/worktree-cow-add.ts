@@ -12,6 +12,7 @@ import {
   type AddWorktreeOptions,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
+import { runCheckoutHook } from './checkout-hook-failure'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
 import { trySeedWorktreeFromReadyCowTemplate } from './worktree-cow-template'
 import { readCowTemplateMachineIdentity } from './worktree-cow-template-registry'
@@ -32,7 +33,7 @@ export async function addWorktreeWithCowTemplate(args: {
   checkoutWorkersArgs: Promise<readonly string[]> | readonly string[]
   onCheckoutStderr?: (chunk: string) => void
   options: AddWorktreeOptions
-}): Promise<void> {
+}): Promise<string | undefined> {
   const {
     repoPath,
     workspaceRoot,
@@ -153,16 +154,12 @@ export async function addWorktreeWithCowTemplate(args: {
   }
 
   // Run post-checkout outside rollback: native `git worktree add` keeps the worktree when the hook fails.
-  if (targetHead.length === 40 || targetHead.length === 64) {
-    const nullOid = '0'.repeat(targetHead.length)
-    await gitExecFileAsync(
-      ['hook', 'run', '--ignore-missing', 'post-checkout', '--', nullOid, targetHead, '1'],
-      {
-        ...gitExecOptions(worktreePath, options),
+  return targetHead.length === 40 || targetHead.length === 64
+    ? runCheckoutHook(worktreePath, targetHead, {
+        ...options,
         timeout: resolveWorktreeAddTimeoutMs()
-      }
-    )
-  }
+      })
+    : undefined
 }
 
 /** Seed a freshly locked detached prepared checkout from a ready CoW template; returns true on CoW hit. */

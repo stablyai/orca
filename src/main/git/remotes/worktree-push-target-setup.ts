@@ -5,6 +5,7 @@ import {
   parseGitRemoteFetchUrls
 } from '#shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
+import { getGitConfigValue } from '#shared/git/remotes/git-configured-branch-target'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
@@ -13,7 +14,7 @@ import {
   sameGitHubRemoteUrl,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
-import { followForkRemoteRename, isPushTargetHostInUse, pushTargetHost } from './fork-push-route'
+import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
@@ -34,21 +35,28 @@ async function readRemotesVerbose(execGit: GitRemoteExec, repoPath: string): Pro
   }
 }
 
-// Persisted push targets cross IPC; only github.com, a host this repo already uses, or one gh or glab is logged in to may gain a new remote.
+// Persisted push targets cross IPC; only github.com, a host this repo already uses, or a gh-authenticated host may gain a new remote.
 async function isKnownPushTargetHost(
   remotesVerbose: string,
   remoteUrl: string,
-  isAuthenticatedHost: (host: string) => Promise<boolean>
+  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>
 ): Promise<boolean> {
-  const host = pushTargetHost(remoteUrl)
+  const host = parseGitHubRemoteIdentity(remoteUrl)?.host
   if (!host) {
     return false
   }
-  return (
-    isPushTargetHostInUse(parseGitRemoteFetchUrls(remotesVerbose).values(), remoteUrl) ||
-    // SSH Host aliases hide the API host from remote URLs; the review lookup already required a login for it.
-    isAuthenticatedHost(host)
-  )
+  if (host === 'github.com') {
+    return true
+  }
+  for (const url of parseGitRemoteFetchUrls(remotesVerbose).values()) {
+    const knownHost = parseGitHubRemoteIdentity(url)?.host
+    // Enterprise SSH-over-443 remotes use ssh.<host> while the API reports <host>.
+    if (knownHost === host || knownHost === `ssh.${host}`) {
+      return true
+    }
+  }
+  // SSH Host aliases hide the API host from remote URLs; the PR lookup already required gh auth for it.
+  return isAuthenticatedGitHubHost(host)
 }
 
 // Named-remote probes keep repeated materialization independent of remote-table size.
@@ -203,7 +211,7 @@ export async function prepareWorktreePushTargetWithExec(
   repoPath: string,
   target: GitPushTarget,
   isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean,
-  isAuthenticatedHost: (host: string) => Promise<boolean>,
+  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>,
   queueConfig: ForkRemoteConfigQueue = (write) => write()
 ): Promise<GitPushTarget> {
   const { remoteCreated: _ignoredRemoteCreated, ...sanitizedTarget } = target
@@ -220,7 +228,7 @@ export async function prepareWorktreePushTargetWithExec(
     // The auth check can use the network, so it stays out of the queue.
     if (
       !isConfigured &&
-      !(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedHost))
+      !(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))
     ) {
       throw new Error('Invalid PR push target remote URL.')
     }
@@ -276,7 +284,6 @@ export async function restoreUpstreamAfterMaterialize(
   ) {
     return target
   }
-  await followForkRemoteRename(execGit, worktreePath, checkedOutBranch, target)
   return configureCreatedWorktreePushTargetWithExec(execGit, worktreePath, checkedOutBranch, target)
 }
 
@@ -306,5 +313,21 @@ export async function configureCreatedWorktreePushTargetWithExec(
       throw error
     }
   }
+  if (target.remoteUrl) {
+    await dropForkUrlPushRemote(execGit, worktreePath, branchName, target.remoteUrl)
+  }
   return target
+}
+
+/** Creation named the fork by URL until its remote existed; a push remote of the user's own stays. */
+async function dropForkUrlPushRemote(
+  execGit: GitRemoteExec,
+  worktreePath: string,
+  branchName: string,
+  remoteUrl: string
+): Promise<void> {
+  const key = `branch.${branchName}.pushRemote`
+  if ((await getGitConfigValue((args) => execGit(args, worktreePath), key)) === remoteUrl) {
+    await execGit(['config', '--local', '--unset', key], worktreePath)
+  }
 }

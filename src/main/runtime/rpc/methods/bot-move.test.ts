@@ -5,6 +5,8 @@ import { BOT_MOVE_METHODS } from './bot-move'
 
 const mocks = vi.hoisted(() => ({
   works: vi.fn(),
+  workers: vi.fn(() => false),
+  mail: vi.fn((_root: string) => false),
   chats: vi.fn(),
   changed: vi.fn(),
   held: vi.fn(),
@@ -32,7 +34,11 @@ vi.mock('./structured-sessions/subscriptions/structured-agent-session-status-str
   bindStructuredAgentSessionStream: (_ctx: unknown, _id: string, closed: () => void) =>
     mocks.held(closed)
 }))
-vi.mock('./chat-move-check', () => ({ chatWork: async () => mocks.works() }))
+vi.mock('./chat-move-check', () => ({
+  chatWork: async () => mocks.works(),
+  hasRunningWorkers: async () => mocks.workers(),
+  chatMoveMailCheck: (_db: unknown, root: string) => () => mocks.mail(root)
+}))
 vi.mock('./chat-move', () => ({
   streamMove: async (
     _ctx: unknown,
@@ -68,6 +74,7 @@ function start({
       done.push('call-off')
       return 'here'
     },
+    holds: () => true,
     open: async (): Promise<unknown> => null,
     hear: async () => 'gone',
     leftBehind: (): unknown => undefined
@@ -92,8 +99,9 @@ function start({
   }
   const ask = async (step: BotMoveStep) => {
     let answer: unknown
+    const orchestration = { getOrchestrationDb: () => null }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step reads only the bots' records
-    const ctx = { runtime: { parts: { bots: { records } } } } as never
+    const ctx = { runtime: { parts: { bots: { records }, orchestration } } } as never
     await BOT_MOVE_METHODS[0].handler(step, ctx, (said: unknown) => (answer = said))
     return answer
   }
@@ -106,19 +114,42 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.works.mockReturnValue({ working: true, asks: false })
   const { ask, done, departures } = start()
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
-  expect(done).toEqual(['lock', 'call-off'])
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
+  // Nor may it leave a worker whose report would find no bot here.
+  mocks.workers.mockReturnValueOnce(true)
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
   // The desktop that drives the move went away: nobody else would let the bot go again.
   const lost = mocks.held.mock.calls[0]?.[0]
   expect([mocks.held.mock.calls.length, done.pop()]).toEqual([1, 'lock'])
   lost()
   expect(done.pop()).toBe('call-off')
+  // A message ended the lock while the bot was looked at.
+  departures.holds = () => false
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   // A message that ended the last try is still on its way back: the desktop waits and asks again.
   departures.lock = async () => {
     throw new Error('bot_move_busy')
   }
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
+})
+
+// A worker's report to a seat in a group: the seat stays, so nobody would read it any more.
+it('does not leave while mail for one of its seats in groups is unread', async () => {
+  const seat = 'bot-group-member-1b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01'
+  mocks.chats.mockReturnValue([
+    { root: 'one', records: [{ sessionId: 'one' }] },
+    { root: seat, records: [{ sessionId: seat }] }
+  ])
+  mocks.works.mockReturnValue({ working: false, asks: false })
+  mocks.mail.mockImplementation((root) => root === seat)
+  const { ask, done } = start()
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'mail' })
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
+  mocks.mail.mockReset().mockReturnValue(false)
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
 })
 
 // A desktop that went away meanwhile never hears of the lock, and would not end it.

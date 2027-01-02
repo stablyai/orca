@@ -1,7 +1,6 @@
 import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
-import { hasStoredGlabLogin } from '../../gitlab/projects/glab-remote-host-login'
 import { validateGitPushTarget } from './push-target-validation'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -50,13 +49,6 @@ function forkRemoteConfigQueue(configKey: string): ForkRemoteConfigQueue {
   return (write) => runKeyedSerializedOperation(forkRemoteConfigQueues, configKey, write)
 }
 
-export async function forkRemoteConfigQueueFor(
-  repoPath: string,
-  gitOptions: { wslDistro?: string }
-): Promise<ForkRemoteConfigQueue> {
-  return forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
-}
-
 // Bound only network fetch; local remote/config probes retain normal untimed behavior.
 function forkRemoteGitExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
   return (args, cwd) =>
@@ -77,7 +69,7 @@ export async function prepareWorktreePushTarget(
   hostId?: ExecutionHostId
 ): Promise<GitPushTarget> {
   await validateGitPushTarget(repoPath, target, gitOptions)
-  const queueConfig = await forkRemoteConfigQueueFor(repoPath, gitOptions)
+  const queueConfig = forkRemoteConfigQueue(await resolveForkRemoteConfigKey(repoPath, gitOptions))
   const prepared = await prepareWorktreePushTargetWithExec(
     forkRemoteGitExec(gitOptions),
     repoPath,
@@ -91,9 +83,7 @@ export async function prepareWorktreePushTarget(
             hostId
           )
         : false,
-    async (host) =>
-      (await isGitHubHostAuthenticated(host, repoPath, null, gitOptions)) ||
-      hasStoredGlabLogin(host, repoPath, null, gitOptions),
+    (host) => isGitHubHostAuthenticated(host, repoPath, null, gitOptions),
     queueConfig
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.

@@ -269,7 +269,8 @@ describe('files of a move on this computer', () => {
     const store = {
       getFolderWorkspaces: none,
       listAutomations: none,
-      getAutomationRunsSnapshot: none
+      getAutomationRunsSnapshot: none,
+      parts: { automations: { automationClocks: () => ({}) } }
     }
     const host = { getRuntimeId: () => '', requireStore: () => store }
     const botConversationActsFor = { listBotConversationActsFor: () => new Map() }
@@ -286,7 +287,9 @@ describe('files of a move on this computer', () => {
       assertRead: () => {}
     }
     const commands = { automations: { getWebhooks: () => null } }
-    const both = { host, orchestration, commands, bots: { records, botItems, lookAround } }
+    const getConnectorCloud = () => ({ signedInAccount: () => move.account })
+    const moving = { records, botItems, lookAround, getConnectorCloud }
+    const both = { host, orchestration, commands, bots: moving }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
     const withBots = { runtime: { parts: both } } as unknown as RpcContext
     installFakeAppEnvironment({ getPath: () => root })

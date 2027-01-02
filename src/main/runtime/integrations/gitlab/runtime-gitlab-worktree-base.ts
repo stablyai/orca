@@ -18,8 +18,6 @@ import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
 import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
-import { getMergeRequestPushTarget } from '../../../gitlab/merge-requests/merge-request-push-target'
-import { recordPullRequestForkLookup } from '../../../github/pull-requests/start-points/unknown-pull-request-forks'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
@@ -127,11 +125,6 @@ async function resolveGitLabMrBaseInRepo(
   }
   const pushTarget = { remoteName: remote, branchName: sourceBranch }
   const resolveMrHead = async (): Promise<RuntimeGitLabWorktreeBaseResult> => {
-    // Never rejects, so it can run beside the fetch.
-    const findingHeadTarget =
-      isCrossRepository === false
-        ? pushTarget
-        : getMergeRequestPushTarget(repo.path, remote, args.mrIid, localWorktreeGitOptions)
     const result = await resolveRuntimeGitLabForkMrBase({
       repo,
       remote,
@@ -143,18 +136,11 @@ async function resolveGitLabMrBaseInRepo(
     if ('error' in result) {
       return result
     }
-    const headTarget = await findingHeadTarget
-    recordPullRequestForkLookup(
-      repo.path,
-      args.mrIid,
-      headTarget ? null : { branchName: sourceBranch, headSha: result.baseBranch },
-      'gitlab'
-    )
     return {
       ...result,
       branchNameOverride: sourceBranch,
       // Lets the create keep the name when a stale tracking ref outlives the deleted branch.
-      ...(headTarget ? { pushTarget: headTarget } : {})
+      ...(isCrossRepository === false ? { pushTarget } : {})
     }
   }
   if (isCrossRepository) {

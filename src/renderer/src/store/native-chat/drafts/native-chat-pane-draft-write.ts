@@ -112,6 +112,105 @@ function resolveTransfer(
   return rebasePaneDraft(shown && savedForm(shown), input, latest && savedForm(latest))
 }
 
+function resolveReplay(
+  scope: string,
+  change: UnconfirmedDraftChange,
+  replay: ReplayedPaneEdit,
+  transferId: string | undefined,
+  current: Draft | null,
+  committed: ReadonlySet<string>
+): Draft | null {
+  const everyStepSaved =
+    committed.size === replay.steps.size ||
+    (replay.steps.size === 1 && current?.paneTransferId === transferId)
+  if (everyStepSaved && change.at === replay.at) {
+    return current
+  }
+  const previous = latestRevision(replay)
+  const before =
+    previous && previous.at === current?.savedAt
+      ? previous.input
+      : replayBase(scope, replay, committed)
+  return rebasePaneDraft(before, change.draft, current)
+}
+
+/** Content that differs from the input, or a newer stored copy, needs a later time to win. */
+function withWinningSaveTime(
+  result: Draft | null,
+  input: Draft | null,
+  current: Draft | null
+): Draft | null {
+  if (!result) {
+    return null
+  }
+  const storedIsNewer = current !== null && current.savedAt >= result.savedAt
+  if (result === input && !storedIsNewer) {
+    return result
+  }
+  return { ...result, savedAt: nextSavedAt(Math.max(result.savedAt, current?.savedAt ?? 0)) }
+}
+
+/** Receipts to look up in storage: those found belong to edits that are already saved. */
+function moveReceipts(
+  scope: string,
+  { retire, transfer }: UnconfirmedDraftChange,
+  captured: readonly PendingPaneEdit[]
+): string[] {
+  const receipts = transfer ? [transfer.id] : []
+  for (const key of [scope, ...(retire?.keys() ?? [])]) {
+    const history =
+      captured.find((edit) => edit.scope === key)?.replay ?? replayedPaneEdits.get(key)
+    for (const id of history?.steps.keys() ?? []) {
+      receipts.push(`${id}:${key}`)
+    }
+  }
+  return receipts
+}
+
+/** A delayed transaction can outlive a return to the source or a newer save. */
+function moveWasOvertaken(
+  { at, retire }: UnconfirmedDraftChange,
+  keys: ReadonlySet<WriteKey>
+): boolean {
+  return (
+    [...(retire ?? [])].some(([from, copy]) => deferredRemovals.get(from)?.pane !== copy) ||
+    [...keys].some((key) => (latestRevision(key)?.submittedAt ?? -Infinity) > at)
+  )
+}
+
+/** Brings the draft on screen up to what was saved, keeping anything typed while the save was out. */
+function showSavedDraft(
+  scope: string,
+  input: Draft | null,
+  saved: Draft | null,
+  transferId: string | undefined
+): void {
+  const shown = records.get(scope)
+  const editedSince = dirtyScopes.has(scope)
+  if (saved === input) {
+    if (transferId && shown && saved && !editedSince) {
+      installNativeChatDraftRecord(scope, { ...shown, paneTransferId: transferId })
+    }
+    return
+  }
+  const clearedSince = !shown && input && !editedSince
+  if (deferredRemovals.has(scope) || clearedSince) {
+    return
+  }
+  const updated = editedSince ? rebasePaneDraft(input, shown ?? null, saved) : saved
+  const next = updated && transferId ? { ...updated, paneTransferId: transferId } : updated
+  if (next) {
+    if (editedSince) {
+      rememberPaneEdit(scope, next, saved ?? undefined)
+    }
+    noteRestoredNativeChatDraft(scope, next)
+  }
+  reconcileRestoredImageChecks(scope, next?.images ?? [], shown?.images ?? [])
+  installNativeChatDraftRecord(scope, next ?? undefined)
+  notifyScope(scope)
+}
+
+/** Saves a moved or replayed pane draft on top of whatever other windows stored meanwhile, then shows the outcome. */
 export async function writeMovedPaneDraft(
   scope: string,
   change: UnconfirmedDraftChange,
@@ -125,32 +224,19 @@ export async function writeMovedPaneDraft(
   if (earlier.length) {
     await Promise.all(earlier)
   }
-  let result = input
   const transferId = change.transfer?.id ?? (replay && [...replay.steps.keys()].at(-1))
-  const receipts = change.transfer ? [change.transfer.id] : []
-  for (const key of [scope, ...(retire?.keys() ?? [])]) {
-    const history =
-      captured.find((edit) => edit.scope === key)?.replay ?? replayedPaneEdits.get(key)
-    for (const id of history?.steps.keys() ?? []) {
-      receipts.push(`${id}:${key}`)
-    }
-  }
   const keys = new Set<WriteKey>(replay ? [replay] : [])
   for (const copy of retire?.values() ?? []) {
     keys.add(copy.origin)
   }
   const revision: Revision = { scope, input, submittedAt: change.at, at: undefined }
+  let result = input
   let superseded = false
   try {
     await nativeChatComposerDraftStorage().update(
       scope,
       (stored, sources, committed) => {
-        // A delayed transaction can outlive a return to the source or a newer save.
-        if (
-          (retire &&
-            [...retire].some(([from, copy]) => deferredRemovals.get(from)?.pane !== copy)) ||
-          [...keys].some((key) => (latestRevision(key)?.submittedAt ?? -Infinity) > change.at)
-        ) {
+        if (moveWasOvertaken(change, keys)) {
           superseded = true
           return undefined
         }
@@ -158,24 +244,9 @@ export async function writeMovedPaneDraft(
         if (retire) {
           result = resolveTransfer(scope, input, current, sources, retire, committed)
         } else if (replay) {
-          const previous = latestRevision(replay)
-          const before =
-            previous && previous.at === current?.savedAt
-              ? previous.input
-              : replayBase(scope, replay, committed)
-          result =
-            (committed.size === replay.steps.size ||
-              (replay.steps.size === 1 && current?.paneTransferId === transferId)) &&
-            change.at === replay.at
-              ? current
-              : rebasePaneDraft(before, input, current)
+          result = resolveReplay(scope, change, replay, transferId, current, committed)
         }
-        if (result && (result !== input || (current && current.savedAt >= result.savedAt))) {
-          result = {
-            ...result,
-            savedAt: nextSavedAt(Math.max(result.savedAt, current?.savedAt ?? 0))
-          }
-        }
+        result = withWinningSaveTime(result, input, current)
         revision.at = result?.savedAt
         for (const key of keys) {
           pendingWrites.set(key, revision)
@@ -184,7 +255,7 @@ export async function writeMovedPaneDraft(
         return result && transferId ? committedPaneRevision(transferId, result, input) : result
       },
       retire?.keys(),
-      receipts
+      moveReceipts(scope, change, captured)
     )
     if (superseded) {
       return
@@ -199,28 +270,7 @@ export async function writeMovedPaneDraft(
       }
     }
   }
-  if (unconfirmed.get(scope) !== change) {
-    return
+  if (unconfirmed.get(scope) === change) {
+    showSavedDraft(scope, input, result, transferId)
   }
-  const current = records.get(scope)
-  if (result === input) {
-    if (transferId && current && result && !dirtyScopes.has(scope)) {
-      installNativeChatDraftRecord(scope, { ...current, paneTransferId: transferId })
-    }
-    return
-  }
-  if (deferredRemovals.has(scope) || (!current && input && !dirtyScopes.has(scope))) {
-    return
-  }
-  const updated = dirtyScopes.has(scope) ? rebasePaneDraft(input, current ?? null, result) : result
-  const next = updated && transferId ? { ...updated, paneTransferId: transferId } : updated
-  if (next) {
-    if (dirtyScopes.has(scope)) {
-      rememberPaneEdit(scope, next, result ?? undefined)
-    }
-    noteRestoredNativeChatDraft(scope, next)
-  }
-  reconcileRestoredImageChecks(scope, next?.images ?? [], current?.images ?? [])
-  installNativeChatDraftRecord(scope, next ?? undefined)
-  notifyScope(scope)
 }

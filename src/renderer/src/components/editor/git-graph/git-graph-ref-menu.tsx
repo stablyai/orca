@@ -20,6 +20,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitHistoryItemRef } from '#shared/git/history/git-history-types'
 import type { Worktree } from '#shared/worktree/types'
 import { cn } from '@/lib/class-names'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { issueCopyFailedMessage } from '@/components/clipboard/issue-copy-target-messages'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {
   const worktrees = useAppStore(selectWorktreesByRepo)
@@ -76,6 +78,7 @@ export function GitGraphRefs({
     }
   }
   const hiddenRefCount = references.length - inline.length
+  const isTag = menuRef?.id.startsWith('refs/tags/')
   const badge = (ref: GitHistoryItemRef) => (
     <ContextMenuTrigger asChild key={ref.id}>
       <span
@@ -147,10 +150,17 @@ export function GitGraphRefs({
       </div>
       {menuRef && (
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-          <ContextMenuItem onSelect={() => void window.api.ui.writeClipboardText(menuRef.name)}>
-            {menuRef.id.startsWith('refs/tags/')
-              ? t('common.copy', 'Copy')
-              : t('gitGraph.copyBranch', 'Copy branch name')}
+          <ContextMenuItem
+            onSelect={() =>
+              void copyClipboardText({
+                text: menuRef.name,
+                failureMessage: isTag
+                  ? t('browser.grabToast.copyFailed', "Couldn't copy")
+                  : issueCopyFailedMessage('branchName')
+              })
+            }
+          >
+            {isTag ? t('common.copy', 'Copy') : t('gitGraph.copyBranch', 'Copy branch name')}
           </ContextMenuItem>
           {menuRef.id !== currentRefId &&
             !workspaces.has(menuRef.id) &&

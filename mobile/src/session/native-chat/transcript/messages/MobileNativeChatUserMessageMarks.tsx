@@ -288,6 +288,7 @@ function MobileNativeChatConnectorNoAccessNote({
         style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         hitSlop={{ top: 8, bottom: 8 }}
         onPress={() => setOpen(!open)}
       >

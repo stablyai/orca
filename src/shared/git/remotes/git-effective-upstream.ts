@@ -5,7 +5,7 @@ import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
   getGitConfigValue,
-  hasConfiguredRemote,
+  isUrlValuedRemote,
   resolveConfiguredBranchPushTarget
 } from './git-configured-branch-target'
 import { tracksOwnBranchOutsideOrigin } from './git-branch-tracked-remote'
@@ -104,22 +104,18 @@ async function getConfiguredUpstream(
     if (!branch) {
       throw error
     }
-    const pushed = await getConfiguredBranchRemoteUpstream(
-      runGit,
-      branch,
-      (remoteName, branchName) => remoteTrackingRefExists(runGit, remoteName, branchName)
+    const pushed = await getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, name) =>
+      remoteTrackingRefExists(runGit, remoteName, name)
     )
-    if (pushed || !(await tracksConfiguredRemote(runGit, branch))) {
+    // Git keeps no tracking ref for a URL remote, so there is nothing to compare with.
+    if (
+      pushed ||
+      isUrlValuedRemote((await getGitConfigValue(runGit, `branch.${branch}.remote`)) ?? '')
+    ) {
       return pushed
     }
     throw error
   }
-}
-
-/** False for a URL or a name without a remote, such as a fork whose remote isn't set up yet. */
-async function tracksConfiguredRemote(runGit: GitCommandRunner, branch: string): Promise<boolean> {
-  const remote = await getGitConfigValue(runGit, `branch.${branch}.remote`)
-  return remote === null || hasConfiguredRemote(runGit, remote)
 }
 
 function stripRefPrefix(refName: string, prefix: string): string | null {

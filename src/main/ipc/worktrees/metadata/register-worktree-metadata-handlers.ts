@@ -28,7 +28,6 @@ import {
   shouldDropWslMoveProjectUpdate,
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { trackWorktreePushRoute } from '../../../runtime/workspaces/metadata/worktree-push-route-updates'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
 
 export function registerWorktreeMetadataHandlers(
@@ -38,7 +37,7 @@ export function registerWorktreeMetadataHandlers(
   const { mainWindow, store, runtime } = context
   ipc.handle(
     'worktrees:updateMeta',
-    async (
+    (
       _event,
       args: {
         worktreeId: string
@@ -89,7 +88,6 @@ export function registerWorktreeMetadataHandlers(
         sanitizedUpdates.isPinned !== undefined
           ? (store.peekWorktreeMetaForHost(target.id, target.hostId)?.isPinned ?? false)
           : undefined
-      const followPushRoute = trackWorktreePushRoute(store, target)
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
@@ -120,7 +118,6 @@ export function registerWorktreeMetadataHandlers(
           getRepoIdFromWorktreeId(args.worktreeId)
         )
       }
-      await followPushRoute(meta)
       return meta
     }
   )

@@ -157,7 +157,6 @@ export async function createRuntimeLocalGitWorktree(
     verifiedBase: base.verifiedBase,
     sparseDirectories,
     pushTarget: request.pushTarget,
-    review: request,
     generatedNameToRetire:
       request.nameWasGenerated === true &&
       effectiveSanitizedName &&

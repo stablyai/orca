@@ -17,18 +17,22 @@ import {
 } from '#shared/github/repositories/repository-identity-key'
 import {
   createNativeChatFileLinkChecker,
-  type NativeChatFileLinkExistence,
   type NativeChatFileLinkSnapshot
 } from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { nativeChatRootName } from '#shared/native-chat/file-access/native-chat-root-name'
 import {
   createPathExistenceBatch,
   requirePathExistenceResults
 } from '#shared/file-access/path-existence-batch'
-import { resolveTerminalFileLink } from '#shared/terminal/links/terminal-links'
+import {
+  resolveTerminalFileLink,
+  type ParsedTerminalFileLink
+} from '#shared/terminal/links/terminal-links'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   useRecheckNativeChatFileLinksWhenSettled,
+  type MobileFileLinkExistence,
   type MobileMarkdownLinks
 } from '../../../components/markdown/links/mobile-markdown-links-context'
 import { BotItemNumberOpenContext, BotPanelOpenContext } from '../../../bots/items/bot-item-open'
@@ -44,9 +48,10 @@ import { githubPrRepoSlugSchema } from '../../../source-control/review/github-op
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
 import { EMPTY_WORKSPACE_ROOTS } from './known-workspace-roots'
 
-type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
+type MobileNativeChatFileLinkExistence = MobileFileLinkExistence & {
   /** Updates cached workspace root keys in place without discarding files.pathsExist answers. */
   setKnownWorkspaceRoots: (roots: ReadonlySet<string>) => void
+  isUnverifiedFallback: FileLinkExists
 }
 
 const chatPathsExistRead = bindDeferredRpcOperation(
@@ -101,34 +106,44 @@ export function createMobileNativeChatFileLinkExistence(
   const expectedHostId = worktreeHostId ?? 'local'
   const hostForbidsTilde = expectedHostId.startsWith('ssh:') || isWslUncPath(worktreePath)
   const rootName = nativeChatRootName(pathBase ?? worktreePath)
+  const classify = (
+    link: ParsedTerminalFileLink
+  ):
+    | { kind: 'linked' }
+    | { kind: 'fallback' }
+    | { kind: 'plain' }
+    | { kind: 'ask'; key: string; target: string } => {
+    if (hostForbidsTilde && /^~[\\/]/.test(link.pathText)) {
+      return { kind: 'plain' }
+    }
+    const resolved = resolveTerminalFileLink(link, pathBase ?? worktreePath, null)
+    const relativePath = resolved
+      ? relativePathInsideRoot(worktreePath, resolved.absolutePath)
+      : null
+    if (relativePath === '') {
+      return { kind: 'linked' }
+    }
+    if (
+      resolved &&
+      link.line === null &&
+      link.column === null &&
+      knownWorkspaceRoots.has(normalizeRuntimePathForComparison(resolved.absolutePath))
+    ) {
+      return { kind: 'linked' }
+    }
+    if (/[\\/]$/.test(link.pathText)) {
+      return { kind: 'plain' }
+    }
+    // Why: the host checks only its workspace; outside paths link as the old detector linked them.
+    if (relativePath === null || !hostPaths.checks()) {
+      return isFilePathCodeSpan(link.pathText) ? { kind: 'fallback' } : { kind: 'plain' }
+    }
+    return { kind: 'ask', key: relativePath, target: relativePath }
+  }
   const checker = createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
-      if (hostForbidsTilde && /^~[\\/]/.test(link.pathText)) {
-        return { kind: 'plain' }
-      }
-      const resolved = resolveTerminalFileLink(link, pathBase ?? worktreePath, null)
-      const relativePath = resolved
-        ? relativePathInsideRoot(worktreePath, resolved.absolutePath)
-        : null
-      if (relativePath === '') {
-        return { kind: 'linked' }
-      }
-      if (
-        resolved &&
-        link.line === null &&
-        link.column === null &&
-        knownWorkspaceRoots.has(normalizeRuntimePathForComparison(resolved.absolutePath))
-      ) {
-        return { kind: 'linked' }
-      }
-      if (/[\\/]$/.test(link.pathText)) {
-        return { kind: 'plain' }
-      }
-      // Why: the host checks only its workspace; outside paths link as the old detector linked them.
-      if (relativePath === null || !hostPaths.checks()) {
-        return isFilePathCodeSpan(link.pathText) ? { kind: 'linked' } : { kind: 'plain' }
-      }
-      return { kind: 'ask', key: relativePath, target: relativePath }
+      const result = classify(link)
+      return result.kind === 'fallback' ? { kind: 'linked' } : result
     },
     ask: (relativePath) => hostPaths.ask(worktreeId, relativePath)
   })
@@ -164,6 +179,7 @@ export function createMobileNativeChatFileLinkExistence(
       }
     },
     recheck: checker.recheck,
+    isUnverifiedFallback: (link) => classify(link).kind === 'fallback',
     // Why: an older host links code spans unchecked, so a stripped guess would go unverified.
     get rootName() {
       return hostPaths.checks() ? rootName : undefined

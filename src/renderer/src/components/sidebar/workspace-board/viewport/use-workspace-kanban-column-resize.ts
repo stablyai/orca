@@ -83,9 +83,13 @@ export function useWorkspaceKanbanColumnResize(
       if (!dragRef.current) {
         return
       }
+      if ((event.buttons & 1) === 0) {
+        stopResize()
+        return
+      }
       publishDraftWidth(startWidthRef.current + event.clientX - startXRef.current)
     },
-    [publishDraftWidth]
+    [publishDraftWidth, stopResize]
   )
 
   useEffect(() => {

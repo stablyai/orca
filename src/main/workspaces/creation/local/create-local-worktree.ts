@@ -185,7 +185,6 @@ async function performLocalWorktreeCreate(
     verifiedBase: base.verifiedBase,
     sparseDirectories: sparse.directories,
     pushTarget: args.pushTarget,
-    review: args,
     generatedNameToRetire: shouldRetireLocalCreateName(create) ? name.sanitizedName : undefined,
     gitOptions: create.gitOptions,
     onCheckoutProgress: args.creationId

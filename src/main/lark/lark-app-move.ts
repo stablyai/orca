@@ -3,7 +3,11 @@ import { z } from 'zod'
 import { botLarkApps, type Bot } from '#shared/bot-types'
 import { BotLarkLinkSchema } from '#shared/bots/core/bot-record-schemas'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { LarkAppCredentialSchema, LarkCredentialStore } from './lark-credential-store'
+import {
+  LarkAppCredentialSchema,
+  LarkCredentialStore,
+  type LarkAppCredential
+} from './lark-credential-store'
 import type { InstalledLarkHost } from './lark-host-install'
 import type { LarkHostService } from './lark-host-service'
 
@@ -41,23 +45,30 @@ export async function keepLarkApps(
   sent: readonly LarkAppOnMove[]
 ): Promise<string[]> {
   const kept: string[] = []
+  const added: { saved: LarkAppCredential; link: LarkAppOnMove['link'] }[] = []
   for (const { credential, link, state } of sent) {
     const { appId, botId } = credential
     const here = await host.credentialStore.getApp(appId)
-    if (here && here.botId !== botId) {
-      continue
-    }
-    if (!here || !botLarkApps(bot).some((app) => app.appId === appId)) {
-      if (state) {
-        await host.stateStore.restoreApp(state)
+    if (here?.botId !== botId || !botLarkApps(bot).some((app) => app.appId === appId)) {
+      // First, as another bot may connect to it meanwhile.
+      const saved = await host.credentialStore.saveAppUnlessTaken(credential)
+      if (!saved) {
+        continue
       }
-      const saved = await host.credentialStore.saveApp(credential)
-      await updateBot(botId, (now) => ({
-        larkApps: [...botLarkApps(now).filter((app) => app.appId !== appId), link]
-      }))
-      await host.connectAppWithRetry(saved)
+      await (state && host.stateStore.restoreApp(state))
+      added.push({ saved, link })
     }
     kept.push(appId)
+  }
+  if (added.length > 0) {
+    // In one write: with only some of them, the people of the others would lose the bot.
+    const isOld = ({ appId }: { appId: string }) => !added.some(({ link }) => link.appId === appId)
+    await updateBot(bot.id, (now) => ({
+      larkApps: [...botLarkApps(now).filter(isOld), ...added.map(({ link }) => link)]
+    }))
+  }
+  for (const { saved } of added) {
+    await host.connectAppWithRetry(saved)
   }
   return kept
 }

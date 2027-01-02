@@ -27,6 +27,7 @@ export function redactApprovalSummaryFields(summary: WorkerApprovalPayload['summ
   return {
     summary: {
       title: title.value,
+      ...(summary.isCommand !== undefined ? { isCommand: summary.isCommand } : {}),
       ...(tool ? { tool: tool.value } : {}),
       detail: detail?.value ?? null,
       reason: reason?.value ?? null
@@ -194,6 +195,7 @@ export function workerApprovalPayload(input: {
     worker: input.worker,
     summary: {
       title: titleMask.value,
+      ...(item.isCommand !== undefined ? { isCommand: item.isCommand } : {}),
       ...(item.toolName ? { tool: replaceWrappedDispatchCapabilities(item.toolName).value } : {}),
       detail,
       reason: reasonMask?.value ?? null
