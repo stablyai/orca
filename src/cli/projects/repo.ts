@@ -173,6 +173,9 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       ref: getRequiredStringFlag(flags, 'ref')
     })
     printResult(result, json, formatRepoShow)
+    if (!json && result.result.warning) {
+      console.error(`warning: ${result.result.warning}`)
+    }
   },
   'repo search-refs': async ({ flags, client, json }) => {
     const result = await client.call('repo.searchRefs', {

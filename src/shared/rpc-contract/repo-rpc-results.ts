@@ -72,7 +72,7 @@ export type RepoRpcResults = {
   'repo.reorder': { status: 'applied' | 'rejected' }
   'repo.saveSparsePreset': { preset: SparsePreset }
   'repo.searchRefs': RuntimeRepoSearchRefs
-  'repo.setBaseRef': { repo: Repo }
+  'repo.setBaseRef': { repo: Repo; warning?: string }
   'repo.setHidden': { repo: Repo; hostId: ExecutionHostId; hidden: boolean }
   'repo.setupScriptImports': SetupScriptImportCandidate[]
   'repo.show': { repo: Repo }

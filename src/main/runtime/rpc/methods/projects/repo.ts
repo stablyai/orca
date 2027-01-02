@@ -227,12 +227,14 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoSetBaseRef,
-    handler: async (params, context) => ({
-      repo: projectRepoVisibilityForClient(
-        await context.runtime.setRepoBaseRef(params.repo, params.ref),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      const repo = await context.runtime.setRepoBaseRef(params.repo, params.ref)
+      const warning = await context.runtime.getSavedBaseRefWarning(repo)
+      return {
+        repo: projectRepoVisibilityForClient(repo, context),
+        ...(warning ? { warning } : {})
+      }
+    }
   }),
   defineMethod({
     name: 'repo.baseRefDefault',

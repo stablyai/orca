@@ -85,6 +85,19 @@ export class RuntimeRepositoryRefQueries {
     }
   }
 
+  /** A warning for the caller that just saved this base ref; silent when the host can't tell. */
+  async getSavedBaseRefWarning(repo: Repo): Promise<string | undefined> {
+    if (
+      !repo.worktreeBaseRef ||
+      getRepoRoutingConnectionId(repo) ||
+      (await blockedWslGitForPath(repo.path))
+    ) {
+      return undefined
+    }
+    const { savedBaseRefWarning } = await import('./saved-base-ref-warning')
+    return savedBaseRefWarning(repo.path, repo.worktreeBaseRef).catch(() => undefined)
+  }
+
   async getDefault(
     repoSelector: string,
     /** `wakeWslDistro`: a client's Retry, a user act that may start the stopped distro. */

@@ -112,7 +112,7 @@ orca repo hide --repo id:<repoId> --json
 orca repo unhide --repo id:<repoId> --json
 ```
 
-Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
+Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default. Use a branch, a full ref such as `refs/tags/v1`, or a full commit ID. The command saves any ref, and warns when it finds that new worktrees can't start from it.
 
 `repo list --json` and `project list --json` omit embedded images from `repoIcon.src`; `repo show --json` includes them.
 

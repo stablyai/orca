@@ -91,6 +91,9 @@ export class LazyRuntimeRepositoryRefQueries {
 
   getDefault: RuntimeRepositoryRefQueries['getDefault'] = async (...args) =>
     (await this.load()).getDefault(...args)
+
+  getSavedBaseRefWarning: RuntimeRepositoryRefQueries['getSavedBaseRefWarning'] = async (...args) =>
+    (await this.load()).getSavedBaseRefWarning(...args)
 }
 
 export class LazyRuntimeServerEnvironmentCommands {
