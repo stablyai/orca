@@ -9,6 +9,7 @@ import { usageLimitedWorkflowAgents } from '../child-work/claude-workflow-progre
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import { classifyClaudeBackgroundTaskKind } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
+  claudeTaskNotificationRunState,
   liveClaudeTaskRunState,
   record,
   taskAliasId,
@@ -69,7 +70,7 @@ function claudeBackgroundTaskNotificationChange(
   message: Record<string, unknown>
 ): ClaudeBackgroundTaskChange {
   return {
-    state: terminalClaudeTaskRunState(message.status) ?? 'done',
+    state: claudeTaskNotificationRunState(message) ?? 'done',
     summary: taskText(message.summary),
     error: taskText(message.error),
     outputFile: taskText(message.output_file),
@@ -150,7 +151,7 @@ export function finalizeClaudeBackgroundTaskRow(
     ...(row.block.parentToolUseId === undefined && notificationToolUseId !== undefined
       ? { parentToolUseId: notificationToolUseId }
       : {}),
-    state: terminalClaudeTaskRunState(message.status) ?? 'done',
+    state: claudeTaskNotificationRunState(message) ?? 'done',
     settledAt: now
   }
   row.terminalNotificationReceived = true
