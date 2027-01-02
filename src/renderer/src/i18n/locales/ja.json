@@ -24742,8 +24742,7 @@
       },
       "needsYou": {
         "tag": "対応が必要",
-        "answered": "回答済み",
-        "count": "対応が必要 · {{count}}"
+        "answered": "回答済み"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
