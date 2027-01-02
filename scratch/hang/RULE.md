@@ -126,3 +126,22 @@ The retries are the product's own: `RuntimeHostStatusOwner` (3, 6, 12, 30, then 
 **keep-starve and keep-busy** published after 2.5 s in the pilot, because the step needs under 10 ms of CPU. They now start with the step and press harder. A server counts only if the step then lasts at least 60 s; a shorter one is INVALID. With fewer than 5 that count per chip, the case is listed as untested.
 
 **The `unix` wait** in the `waits` job was wrong (its other end was closed at once). Fixed; if it stays unread, the wait is listed as unmeasured. The name must then match the list or the server is left alone.
+
+## Changed after seeing results (run 53250858126, not counted)
+
+On all 4 servers of that run the Node server came up 35 to 39 s after the second failure, and the terminal daemon had a new PID. The rule demanded the old PID. A planned live handover moves the terminals to a daemon of the new build, so the PID says nothing about them. The line "the terminal daemon keeps its PID, the Node server reports that same daemon, and the terminal never pauses for more than 3 s" is replaced by **the terminals survive**. The old line is still reported beside it (`OLD RULE same daemon pid`).
+
+Four terminals are open during the whole case: one prints a numbered line every 0.02 s, one every 0.2 s, one runs a full-screen program that redraws and reads keys, one is an idle shell with 200 lines in its scrollback. They survive only if all of this holds:
+
+- The same 4 shells and the same 3 programs in front of them: same PID, same start time.
+- No numbered line lost or doubled. The lines the daemon holds right after the server answered must reach back before the daemon changed, or the case shows nothing and fails.
+- The 200 old lines are still in the scrollback, once each and in order.
+- The full-screen program is still on its own screen, goes on drawing, and gets a key typed afterwards.
+- Typed input reaches the other three shells afterwards.
+- No program was held up for more than 3 s, and all still print 60 s later.
+- All 4 are held by the daemon the new server reports, and that is the only daemon left.
+- If the daemon changed, the new server's log says that the live handover moved 4 sessions and none failed.
+
+`control-plain` and `control-update`: the same terminals through a start with no failure before it, from the published Bun server to its Node server and to another Bun build. They show what an ordinary move or update does today. At least 3 per chip, same demands.
+
+The median time from first connect to a working server is reported. The time spent waiting for the lock to be 30 s old is a known cost.

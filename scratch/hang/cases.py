@@ -324,11 +324,12 @@ def trace(round_):
 def moved(case, how, limit):
     """A served run with a terminal, a clean stop, then only the desktop's own retries against a Bun server that always hangs.
     `exit`: full output pipe, the server ends itself. `main`: the same with its main thread stuck, so it cannot.
+    `plain`, `update`: no failure at all, the record simply names the Node server or another Bun build, as today's moves and updates do.
     `loop`: a start file that never opens; taken away once the Bun process is gone, or the Node server would read it too."""
     case.data = f'{case.home}/.orca'
     def body():
         case.install()
-        if how != 'loop':
+        if how in ('exit', 'main'):
             full_pipe(f'/run/probe-{case.user}', case.own)
         sh(f'install -d -o {case.user} {case.home}/fake')
         with open(f'{case.home}/fake/nohup', 'w') as f:
@@ -340,17 +341,22 @@ def moved(case, how, limit):
         case.note('first', **case.drive('wake', '1'))
         bun_pid = f'{case.slot}/.orcad-pid'
         first = case.pid = int(read(bun_pid))
-        sh(f'cp {HERE}/terminal.py /tmp/terminal.py; chmod 755 /tmp/terminal.py')
-        tick = "while :; do date +%s >> ~/ticks; sleep 1; done"
-        ask = lambda what: sh(f"runuser -u {case.user} -- python3 /tmp/terminal.py {case.data} '{what}' 2>&1", check=False)[-4000:]
-        opened = ask(tick)
-        case.note('terminal', answer=opened)
-        wait(lambda: os.path.exists(f'{case.home}/ticks'), 20)
-        shell = json.loads(opened)['payload']['pid']
-        def shell_state():
-            try: return read(f'/proc/{shell}/stat').rpartition(') ')[2].split()[19]
-            except OSError: return None
-        shell_before = shell_state()
+        sh(f'cp {HERE}/terminals.py /tmp/terminals.py; chmod 755 /tmp/terminals.py')
+        def ask(what):
+            out = sh(f"runuser -u {case.user} -- env HOME={case.home} python3 /tmp/terminals.py {case.data} {what} 2>&1", check=False)
+            return json.loads(out.split('TERMINALS ', 1)[1]) if 'TERMINALS ' in out else {'error': out[-900:]}
+        opened = ask('open')
+        case.note('terminal', **opened)
+        # The shells, the programs in front of them, and whatever holds them: same PID and start time, or it is another process.
+        def processes():
+            found = {}
+            for line in sh(f'ps -u {case.user} -o pid=,args=').splitlines():
+                pid, args = line.strip().split(None, 1)
+                name = next((n for n in ('count.py fast', 'count.py slow', 'screen.py') if n in args), None) or next((f'shell {k}' for k, v in opened['shells'].items() if str(v) == pid), None)
+                if name:
+                    found[name] = [int(pid), int(read(f'/proc/{pid}/stat').rpartition(') ')[2].split()[19])]
+            return found
+        programs = processes()
         daemons = lambda: [int(l.split()[0]) for l in sh(f'ps -u {case.user} -o pid=,args=').splitlines() if 'daemon-entry' in l]
         before = daemons()
         os.kill(case.pid, signal.SIGTERM)
@@ -360,8 +366,15 @@ def moved(case, how, limit):
         if how == 'loop':
             sh(f'rm -f {late}')
             silent_fifo(case, FILES['loop-mid'])
-        else:
+        elif how in ('exit', 'main'):
             open(f'{case.home}/block', 'w').close()
+        goal = NODE
+        if how == 'update':
+            other = one(f'{REL}/patched/*/orcad')
+            goal = read(f'{other}/.version').strip()
+            sh(f'cp -r {other} "{case.home}/.orca-remote/orcad-{goal}" && chown -R {case.user}: "{case.home}/.orca-remote/orcad-{goal}"')
+        if how in ('plain', 'update'):
+            case.note('activate', **case.drive('activate', goal))
         seen, touched, stop, stuck = [], [], threading.Event(), {}
         def watch():
             last = None
@@ -390,14 +403,20 @@ def moved(case, how, limit):
         watcher = threading.Thread(target=watch); watcher.start()
         answer = case.drive('client', str(limit + 60))
         ended = time.time()
-        # The Node server may hand the terminals to a new daemon: long enough to see whether they live on.
+        # Early enough for the last 1000 lines of the fast printer to reach back before a handover.
+        soon = ask('look')
         time.sleep(60)
         stop.set(); watcher.join()
-        case.note('sessions', answer=ask('--list'))
+        later, after = ask('look'), processes()
+        now = daemons()
+        typed = ask('type')
+        printed = {n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')}
         case.note('client', **answer)
-        ticks = [int(x) for x in read(f'{case.home}/ticks').split()]
-        case.note('moved', shell=shell, same_shell=shell_before is not None and shell_before == shell_state(), how=how, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
-                  longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
+        case.note('terminals', soon=soon, later=later, typed=typed)
+        case.note('printed', **printed)
+        case.note('moved', how=how, goal=goal, limit=limit, ended=ended, seen=seen, lock_written=touched, daemons_before=before, daemons_after=now,
+                  programs_before=programs, programs_after=after, log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:],
+                  goal_log=[l[:300] for l in read(f'{case.home}/.orca-remote/orcad-{goal}/orcad.log').splitlines() if '[daemon]' in l][-10:])
     guarded(case, body)
 
 EXIT_LIMIT, HUNG_LIMIT = 300, 480
@@ -407,6 +426,10 @@ def group_exit(round_):
 
 def group_recover(round_):
     together([lambda h=h: moved(Case(f'recover-{h}-{round_}', kind='recover-' + h, expect='MOVED'), h, HUNG_LIMIT) for h in ('main', 'loop')])
+
+def group_control(round_):
+    """The same terminals through a move and an update without any failure: what happens today."""
+    together([lambda h=h: moved(Case(f'control-{h}-{round_}', kind='control-' + h, expect='MOVED'), h, EXIT_LIMIT) for h in ('plain', 'update')])
 
 # ---- 6. a publish that is slow for a good reason must never end in an exit -----------
 HOLD = 90
@@ -568,6 +591,8 @@ for round_ in range(1, rounds + 1):
         group_keep(round_)
     elif group == 'exit':
         group_exit(round_)
+    elif group == 'control':
+        group_control(round_)
     elif group == 'recover':
         group_recover(round_)
     elif group == 'fs':

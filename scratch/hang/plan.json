@@ -3,7 +3,7 @@
     "group": "exit",
     "arch": "x64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -11,7 +11,7 @@
     "group": "recover",
     "arch": "x64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -19,7 +19,7 @@
     "group": "recover",
     "arch": "x64",
     "server": "published",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -27,7 +27,15 @@
     "group": "keep",
     "arch": "x64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "control",
+    "arch": "x64",
+    "server": "published",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -35,7 +43,7 @@
     "group": "exit",
     "arch": "arm64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -43,7 +51,7 @@
     "group": "recover",
     "arch": "arm64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -51,7 +59,7 @@
     "group": "recover",
     "arch": "arm64",
     "server": "published",
-    "part": "pilot4",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   },
@@ -59,7 +67,15 @@
     "group": "keep",
     "arch": "arm64",
     "server": "patched",
-    "part": "pilot4",
+    "part": "pilot5",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "control",
+    "arch": "arm64",
+    "server": "published",
+    "part": "pilot5",
     "rounds": 1,
     "names": ""
   }

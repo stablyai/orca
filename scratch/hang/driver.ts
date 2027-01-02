@@ -209,6 +209,14 @@ async function run(): Promise<void> {
       }
     }
     say({ wakes })
+  } else if (command === 'activate') {
+    const record = await readOrcadActivationRecord(options)
+    const at = new Date()
+    await writeOrcadActivationRecord(
+      options,
+      withActivatedVersion(record, rest[0] ?? '', record.active, at, '1.4.329')
+    )
+    say({ active: (await readOrcadActivationRecord(options)).active })
   } else if (command === 'client') {
     await client(Number(rest[0]) * 1000)
   } else if (command === 'exec') {
