@@ -184,16 +184,13 @@ export async function listLarkDirectory(
     }
   }
   const searchWords = toSearchWords(query)
-  const matchesSearch = (text: string): boolean => {
-    if (searchWords.length === 0) {
-      return true
-    }
-    const folded = foldSearchText(text)
+  const matchesSearch = (name: string, id: string): boolean => {
+    const folded = foldSearchText(`${name}\n${id}`)
     return searchWords.every((word) => includesComposedSearchText(folded, word))
   }
   const people = [...byId.entries()]
     .map(([openId, found]) => ({ openId, ...found }))
-    .filter((p) => matchesSearch(`${p.name} ${p.openId}`))
+    .filter((p) => matchesSearch(p.name, p.openId))
   // From every listed group, so a query that finds one of two namesakes still says so.
   const names = new Set<string>()
   const sharedNames = new Set<string>()
@@ -205,7 +202,7 @@ export async function listLarkDirectory(
     names.add(key)
   }
   const groups = (dir?.groups ?? [])
-    .filter((g) => matchesSearch(`${g.name} ${g.chatId}`))
+    .filter((g) => matchesSearch(g.name, g.chatId))
     .map((g) =>
       sharedNames.has(g.name.trim())
         ? ({ ...g, nameShared: true } satisfies AddedReplyField<ConnectorLarkGroup, 'nameShared'>)
