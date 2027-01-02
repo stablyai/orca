@@ -1,5 +1,6 @@
 // How each agent's own CLI reports its version, where its releases are published, and how it updates.
 
+import { isAbsolute, join } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import {
   compareAppVersions,
@@ -19,9 +20,9 @@ import {
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
+/** Runs `args` on the found CLI (or on `program`, the package manager that owns it), or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
-  | { runnable: true; args: readonly string[] }
+  | { runnable: true; program?: string; args: readonly string[] }
   | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
@@ -40,7 +41,11 @@ type AgentCliUpdateDefinition = {
     /** The CLI as found: the command its update runs and the environment it runs in. */
     cli?: { program: string; env: Readonly<Record<string, string>> }
   ) => AgentCliReleaseSource
-  plan: (installed: string, realPath: string) => AgentCliUpdatePlan
+  plan: (
+    installed: string,
+    realPath: string,
+    cli?: { command: string; env: Readonly<Record<string, string>> }
+  ) => AgentCliUpdatePlan
 }
 
 const npm = (pkg: string): AgentCliReleaseSource => ({ kind: 'npm', package: pkg })
@@ -135,6 +140,24 @@ function isDshDesktopAppBinaryPath(realPath: string): boolean {
 
 function isUnifiedGrokBinary(realPath: string): boolean {
   return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
+}
+
+// `vibe update` asks before installing and needs a terminal, so Orca runs the uv command it would.
+// On Windows a running Vibe locks the files uv replaces.
+function vibeUpdatePlan(
+  _installed: string,
+  realPath: string,
+  cli?: { command: string; env: Readonly<Record<string, string>> }
+): AgentCliUpdatePlan {
+  const tools = cli?.env.UV_TOOL_DIR
+  const command = cli?.command ?? 'vibe'
+  const owned =
+    tools &&
+    isAbsolute(tools) &&
+    ['vibe', 'mistral-vibe'].some((name) => realPath === join(tools, 'mistral-vibe', 'bin', name))
+  return process.platform !== 'win32' && owned
+    ? { runnable: true, program: 'uv', args: ['tool', 'upgrade', 'mistral-vibe'] }
+    : { runnable: false, command: `${command} update` }
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
@@ -295,6 +318,11 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     parseVersion: parseAntigravityCliVersion,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
+  },
+  // Vibe publishes releases on GitHub (tags vX.Y.Z), not npm.
+  'mistral-vibe': {
+    latest: () => ({ kind: 'github', repo: 'mistralai/mistral-vibe', tagPrefix: 'v' }),
+    plan: vibeUpdatePlan
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {

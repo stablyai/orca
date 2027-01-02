@@ -1,9 +1,15 @@
-import { agentCliVersionReadNote } from './agent-cli-version-read-note'
+import {
+  agentCliVersionReadNote,
+  agentCliUpdateUnverifiedNote
+} from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,
   AgentCliUpdateRunResult
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { UpdaterRun } from './agent-cli-updater-process'
 import { npmFailureReason, stripNpmTempLogPointers, type NpmRunLogs } from './agent-cli-npm-failure'
@@ -51,6 +57,16 @@ export async function manualUpdateResult(
     after && latest
       ? compareAppVersions(after, latest) >= 0
       : result.code === 0 && result.stoppedBecause === null
+  if (
+    agent === 'mistral-vibe' &&
+    (!after || !latest || !isValidAppVersion(after) || !isValidAppVersion(latest))
+  ) {
+    return {
+      ok: false,
+      output: [agentCliUpdateUnverifiedNote(agent), output].filter(Boolean).join('\n\n'),
+      command
+    }
+  }
   if (current) {
     return { ok: true }
   }

@@ -41,7 +41,11 @@ import {
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
-import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
+import {
+  agentCliUpdateCommand,
+  agentCliUpdaterLaunch,
+  resolveUpdaterProgram
+} from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { errorMessage } from '#shared/errors/error-message'
@@ -237,13 +241,16 @@ async function updateAgentCli(
         return { ok: false, output: 'Update deferred' }
       }
       const launch = local ?? (await agentCliUpdaterLaunch(agent, cli))
+      const program = plan.program
+        ? await resolveUpdaterProgram(plan.program, launch.env)
+        : launch.program
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
           run.started = true
           run.auto?.onStart()
         },
-        program: launch.program,
+        program,
         args: local?.agent === 'opencode2' && auto ? ['upgrade', auto.targetVersion] : plan.args,
         cwd: homedir(),
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
@@ -265,7 +272,8 @@ async function updateAgentCli(
       return await verifyLocal(local, cli, found, initial.targetVersion, result)
     }
     const updated = found ?? cli
-    const after = await installedVersion(agent, updated, 'fresh')
+    const after =
+      !found && agent === 'mistral-vibe' ? null : await installedVersion(agent, updated, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
       if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
