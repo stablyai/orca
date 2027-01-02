@@ -1,7 +1,7 @@
 // #57828: does the old terminal service go away after an update on Windows, and do its terminals and chats live on? One state per round
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
@@ -44,7 +44,7 @@ async function askAll(t) {
 }
 const walk = (d, re, n = 0) => { let o = []; try { for (const e of readdirSync(d, { withFileTypes: true })) { if (e.isDirectory() && n < 4) o.push(...walk(join(d, e.name), re, n + 1)); else if (re.test(e.name)) o.push(join(d, e.name)) } } catch {} return o }
 const read = {}; function fresh(t, re, keep) { for (const f of walk(q.dataDir(TAG), re)) { const s = readFileSync(f, 'utf8'), l = s.slice(read[f] ?? 0).split('\n').filter((x) => x.trim() && keep(x)); read[f] = s.length; if (l.length) log(`${f.split(/[\\/]/).pop()} ${t}\n  ${l.slice(-45).map((x) => x.slice(0, 420)).join('\n  ')}`) } }
-const logs = (t) => { fresh(t, /^daemon.*\.log$/, (l) => !/client-hello-accepted/.test(l)); fresh(t, /^main\.trace\.ndjson$/, (l) => /agent_kept_running|relay-rebind|provider-relay|handover|daemon_replaced|daemon\.(re|ha)/i.test(l)) }
+const logs = (t) => { fresh(t, /^daemon.*\.log$/, (l) => !/client-hello-accepted/.test(l)); fresh(t, /^main\.trace\.ndjson$/, (l) => /agent_kept_running|relay-rebind|provider-relay|handover|daemon_replaced|daemon\.(re|ha)/i.test(l) && !/journal-writer-volume/.test(l)) }
 const refusals = () => walk(q.dataDir(TAG), /^main\.trace\.ndjson$/).reduce((a, f) => a + (readFileSync(f, 'utf8').match(/agent_kept_running_unreachable/g)?.length ?? 0), 0)
 const unproven = () => walk(q.dataDir(TAG), /^daemon.*\.log$/).some((f) => /relay-close-unproven/.test(readFileSync(f, 'utf8')))
 
@@ -63,7 +63,7 @@ async function shellPid(n) { await q.type(`Set-Content '${out(n)}' "$PID"`); awa
 async function terminal(n) { await js(`g().createTab(g().activeWorktreeId);await zz(9000);return 1`); await front('terminal', -1); const pid = await shellPid(n); log(`terminal ${n}: shell ${pid}`); await q.shot('terminal-' + n); return pid }
 async function oldTerminal() { const pid = await terminal('before'); if (!pid) throw new Error('SETUP: the terminal does not answer'); await clean(); await front('terminal'); await q.type(`echo OLDTEXT-${W}`); await key(); await sleep(1500); await q.type(`$h='AB`); await sleep(1500); await q.shot('terminal-typed'); return pid }
 const serves = (o, pid) => Object.entries(o).filter(([, x]) => x.sessions?.some((s) => s.pid === pid && s.alive !== false)).map(([v, x]) => `v${v} ${x.version} pid ${x.pid}`).join() || null
-const turns = () => q.agentTail(400), agentPid = () => Number([...turns().matchAll(/pid=(\d+)/g)].at(-1)?.[1]) || null, alive = (pid) => !!pid && q.sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(String(pid))
+const turns = () => q.agentTail(400), agentPid = () => Number(turns().split('\n').filter((l) => l.includes(DIR)).at(-1)?.match(/pid=(\d+)/)?.[1]) || null, alive = (pid) => !!pid && q.sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(String(pid))
 const until = async (f, ms, every = 2000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return Math.round((Date.now() - t0) / 1000) || 1; await sleep(every) } return null }
 async function chat(prompt, done) { const r = await q.newChat(prompt); log('new chat ' + J(r, 900)); if (done) { const s = await until(async () => (await body()).includes(done), 60000); if (!s) { await q.shot('no-chat'); throw new Error('SETUP: the chat did not answer') } } await clean(); await front('agent-session'); await q.shot('chat-before') }
 /** a message in the old chat, as a user sends it; true once its answer is on the screen and in the agent's own log */
@@ -72,13 +72,13 @@ const idleStop = (m) => js(`await g().updateSettings({nativeChatIdleStopMinutes:
 /** Orca itself stops the agent of an idle chat after one minute; the tab stays */
 async function evicted(pid, strict = true) { log('idle stop after minutes: ' + await idleStop(1)); const s = await until(() => !alive(pid), 420000, 3000); log(`agent ${pid} stopped by Orca after ${s} s`); if (!s && strict) throw new Error('SETUP: Orca did not stop the idle agent'); await sleep(25000); return s }
 let held = null
-function holdChild(pid) { const state = join(q.tmp, 'hold-state.txt'), release = join(q.tmp, 'hold-release.txt'); for (const f of [state, release]) rmSync(f, { force: true }); spawn('pwsh', ['-NoProfile', '-File', join(q.here, 'hold-debug.ps1'), '-Id', String(pid), '-State', state, '-Release', release], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); return { pid, state: () => { try { return readFileSync(state, 'utf8').trim() } catch { return '' } }, release: () => writeFileSync(release, '1'), listed: () => q.ps(`[bool](Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}')`).trim() } }
+function holdChild(pid) { const state = join(q.tmp, 'hold-state.txt'), release = join(q.tmp, 'hold-release.txt'); for (const f of [state, release]) rmSync(f, { force: true }); spawn('pwsh', ['-NoProfile', '-File', join(q.here, 'hold-debug.ps1'), '-Id', String(pid), '-State', state, '-Release', release], { stdio: ['ignore', openSync(join(q.out, 'hold.txt'), 'a'), openSync(join(q.out, 'hold.txt'), 'a')], windowsHide: true }).unref(); return { pid, state: () => { try { return readFileSync(state, 'utf8').trim() } catch { return '' } }, release: () => writeFileSync(release, '1'), listed: () => q.ps(`[bool](Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}')`).trim() } }
 const SETUP = {
   async 1() { await js(`for(const t of (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).slice())g().closeUnifiedTab(t.id);await zz(3000);return 1`) },
   async 2() { return { shell: await oldTerminal() } },
   async 3() { await chat('turn-1 first', 'Finished turn-1.'); const pid = agentPid(); await evicted(pid); return { agent: pid } },
   async '3u'() { await chat('turn-1 first', 'Finished turn-1.'); await q.say('until-told', 4000); await until(() => turns().includes('start until-told'), 30000); return { agent: agentPid(), gone: true } },
-  async 4() { await chat('hold-child', 'Finished hold-child.'); const pid = agentPid(), child = Number(turns().match(/CHILD (\d+)/)?.[1]); held = holdChild(child); await until(() => held.state(), 40000); log(`debugger on the child ${child}: ${held.state()}`); if (held.state() !== 'attached') throw new Error('SETUP: no debugger'); await evicted(pid); log(`child ${child}: debugger says ${held.state()}, Windows lists it ${held.listed()}; the service says that the close is unproven: ${unproven()}`); return { agent: pid } },
+  async 4() { await chat('hold-child', 'Finished hold-child.'); const pid = agentPid(), child = Number(turns().match(/CHILD (\d+)/)?.[1]); held = holdChild(child); await until(() => held.state(), 90000); log(`debugger on the child ${child}: ${held.state()}`); if (held.state() !== 'attached') throw new Error('SETUP: no debugger'); await evicted(pid); log(`child ${child}: debugger says ${held.state()}, Windows lists it ${held.listed()}; the service says that the close is unproven: ${unproven()}`); return { agent: pid } },
   async 5() { const shell = await oldTerminal(); await chat('turn-1 first', 'Finished turn-1.'); await q.say('until-told', 4000); await until(() => turns().includes('start until-told'), 30000); return { shell, agent: agentPid(), runs: true } }
 }
 async function main(state, from, to) {
