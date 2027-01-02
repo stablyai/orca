@@ -7,8 +7,12 @@ import {
   type InboxState,
   type Machine
 } from './desktop-receipt-storage'
+
 export const notSent = new Error('CLI request was not dispatched')
+
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref())
+
+/** One way to reach a host; `env` is '' for this computer. */
 export type ReceiptTarget = {
   id: string
   env: string
@@ -16,17 +20,22 @@ export type ReceiptTarget = {
   pairing?: string
   call: (retry?: Machine['retry'], reconcile?: boolean) => Promise<unknown>
 }
+type Receipt = Machine['rows'][number]
+
 const warn = (error: unknown) => console.warn('[CLI receipts] refresh failed', error)
 
 export class DesktopReceiptInbox {
   private state!: InboxState
+  /** Settles with the last queued change; every change waits for the one before. */
   private tail: Promise<unknown>
-  private targets = new Map<string, ReceiptTarget>()
-  private slots = new PrioritySemaphore(4)
-  private sending = new Set<string>()
-  private work = new Map<string, boolean>()
-  private batch = new Map<string, { id: string; row: Machine['rows'][number] }>()
-  private timer?: NodeJS.Timeout
+  private targetByEnv = new Map<string, ReceiptTarget>()
+  private requestSlots = new PrioritySemaphore(4)
+  private machinesSendingRetry = new Set<string>()
+  /** Present while a machine's refresh loop runs; true asks it for one more round. */
+  private refreshWanted = new Map<string, boolean>()
+  private unreadNotices = new Map<string, { id: string; row: Receipt }>()
+  private noticeTimer?: NodeJS.Timeout
+
   constructor(
     private path: string,
     private changed: () => void,
@@ -37,6 +46,7 @@ export class DesktopReceiptInbox {
     })
     void this.tail.catch(warn)
   }
+
   // 'memory' skips the write and 'disk' skips the renderer notice for changes no reader can see.
   private commit(
     edit: (state: typeof this.state) => boolean | void | 'memory' | 'disk',
@@ -44,7 +54,10 @@ export class DesktopReceiptInbox {
   ) {
     const write = this.tail.then(async () => {
       this.state ??= await readInbox(this.path)
-      const next = { ...this.state, machines: this.state.machines.map((m) => ({ ...m })) }
+      const next = {
+        ...this.state,
+        machines: this.state.machines.map((machine) => ({ ...machine }))
+      }
       const change = current() && edit(next)
       if (change === false) {
         return false
@@ -61,228 +74,244 @@ export class DesktopReceiptInbox {
     this.tail = write.catch(warn)
     return write
   }
-  private machine(id: string) {
-    return this.state?.machines.find((m) => m.id === id)
+
+  private findMachine(id: string) {
+    return this.state?.machines.find((machine) => machine.id === id)
   }
-  private target(id: string) {
-    return [...this.targets.values()].find((t) => t.id === id && t.current())
+
+  private currentTarget(id: string) {
+    return [...this.targetByEnv.values()].find((target) => target.id === id && target.current())
   }
+
   async connect(env: string, target?: ReceiptTarget, token?: string, removed = false) {
-    const prior = this.targets.get(env)
+    const prior = this.targetByEnv.get(env)
     const same = prior?.current() && prior.id === target?.id && prior.pairing === target?.pairing
     if (!same && (target || prior)) {
       if (target) {
-        this.targets.set(env, target)
+        this.targetByEnv.set(env, target)
       } else {
-        this.targets.delete(env)
+        this.targetByEnv.delete(env)
       }
-      if ([prior, target].some((t) => t && this.machine(t.id)?.rows.length)) {
+      if ([prior, target].some((either) => either && this.findMachine(either.id)?.rows.length)) {
         this.changed()
       }
     }
-    if (removed || (target && (!same || !this.machine(target.id)?.aliases.includes(env)))) {
-      await this.commit((s) => {
-        const previous = s.machines.find((m) => m.aliases.includes(env))
+    if (removed || (target && (!same || !this.findMachine(target.id)?.aliases.includes(env)))) {
+      await this.commit((state) => {
+        const previous = state.machines.find((machine) => machine.aliases.includes(env))
         if (previous?.id === target?.id) {
           return false
         }
         if (previous) {
-          previous.aliases = previous.aliases.filter((a) => a !== env)
+          previous.aliases = previous.aliases.filter((alias) => alias !== env)
         }
-        s.machines = s.machines.filter((m) => m.aliases.length)
+        state.machines = state.machines.filter((machine) => machine.aliases.length)
         if (target) {
           const empty: Machine = { id: target.id, aliases: [], rows: [], seen: [] }
-          const m = s.machines.find((m) => m.id === target.id) ?? empty
-          m.aliases = [...m.aliases, env]
-          s.machines = [...s.machines.filter((x) => x !== m), m]
-          if (m.rows.length) {
+          const connected = state.machines.find((machine) => machine.id === target.id) ?? empty
+          connected.aliases = [...connected.aliases, env]
+          state.machines = [...state.machines.filter((machine) => machine !== connected), connected]
+          if (connected.rows.length) {
             return true
           }
         }
         // A row-less machine's alias is rebuilt on every connect; its next snapshot persists it.
         return previous?.rows.length ? true : previous ? 'disk' : 'memory'
       })
-      for (const [key, notice] of this.batch) {
-        if (!this.machine(notice.id)) {
-          this.batch.delete(key)
+      for (const [key, notice] of this.unreadNotices) {
+        if (!this.findMachine(notice.id)) {
+          this.unreadNotices.delete(key)
         }
       }
     }
     if (target) {
-      const m = this.machine(target.id)
-      if ((!same && m?.retry) || (token ? token !== m?.token : !same)) {
+      const machine = this.findMachine(target.id)
+      if ((!same && machine?.retry) || (token ? token !== machine?.token : !same)) {
         this.invalidate(env)
       }
     }
   }
+
   invalidate(env: string) {
-    const id = this.targets.get(env)?.id
+    const id = this.targetByEnv.get(env)?.id
     if (id) {
-      const busy = this.work.has(id)
-      this.work.set(id, true)
-      if (!busy) {
-        void this.drain(id).catch(warn)
+      const refreshing = this.refreshWanted.has(id)
+      this.refreshWanted.set(id, true)
+      if (!refreshing) {
+        void this.refreshWhileWanted(id).catch(warn)
       }
     }
   }
-  private async drain(id: string) {
-    while (this.work.get(id)) {
+
+  private async refreshWhileWanted(id: string) {
+    while (this.refreshWanted.get(id)) {
       await delay(300)
-      this.work.set(id, false)
+      this.refreshWanted.set(id, false)
       await this.refresh(id).catch(warn)
     }
-    this.work.delete(id)
+    this.refreshWanted.delete(id)
   }
-  private async request(t: ReceiptTarget, ...args: Parameters<ReceiptTarget['call']>) {
-    const release = await this.slots.acquire(0)
+
+  private async request(target: ReceiptTarget, ...args: Parameters<ReceiptTarget['call']>) {
+    const release = await this.requestSlots.acquire(0)
     const cooldown = delay(1000)
     try {
-      if (!this.live(t)) {
+      if (!this.isLive(target)) {
         throw notSent
       }
-      return await t.call(...args)
+      return await target.call(...args)
     } finally {
       void cooldown.then(release)
     }
   }
-  private live(t: ReceiptTarget) {
-    return this.active() && this.targets.get(t.env) === t && t.current()
+
+  private isLive(target: ReceiptTarget) {
+    return this.active() && this.targetByEnv.get(target.env) === target && target.current()
   }
+
   private async refresh(id: string) {
-    const t = this.target(id)
-    if (!t || this.sending.has(id)) {
+    const target = this.currentTarget(id)
+    if (!target || this.machinesSendingRetry.has(id)) {
       return
     }
-    const retry = this.machine(id)?.retry
-    let result = retry ? await this.request(t, retry, true) : null
-    if (retry && result === null) {
-      result = await this.request(t, retry)
+    const retry = this.findMachine(id)?.retry
+    let retryResult = retry ? await this.request(target, retry, true) : null
+    if (retry && retryResult === null) {
+      retryResult = await this.request(target, retry)
     }
-    const { receipts, token } = history.parse(await this.request(t))
-    const terminal = receipts.filter((r) => ['failed', 'succeeded'].includes(r.outcome))
-    const seen = terminal.map((r) => r.requestId)
-    const visible = receipts.filter((r) => !['manual', 'deferred'].includes(r.outcome))
-    const rows = [...new Map(visible.map((r) => [r.agent, r])).values()]
-    const fresh: Machine['rows'] = []
+    const { receipts, token } = history.parse(await this.request(target))
+    const finished = receipts.filter((receipt) => ['failed', 'succeeded'].includes(receipt.outcome))
+    const seen = finished.map((receipt) => receipt.requestId)
+    const visible = receipts.filter((receipt) => !['manual', 'deferred'].includes(receipt.outcome))
+    const rows = [...new Map(visible.map((receipt) => [receipt.agent, receipt])).values()]
+    const unseen: Receipt[] = []
     const saved = await this.commit(
-      (s) => {
-        const m = s.machines.find((x) => x.id === id)
-        if (!m || m.retry !== retry || (!retry && m.token === token)) {
+      (state) => {
+        const machine = state.machines.find((candidate) => candidate.id === id)
+        if (!machine || machine.retry !== retry || (!retry && machine.token === token)) {
           return false
         }
         if (retry) {
-          const reply = receipts.find((r) => r.requestId === retry.requestId) ?? result
+          const reply =
+            receipts.find((receipt) => receipt.requestId === retry.requestId) ?? retryResult
           const outcome = reply && typeof reply === 'object' && 'outcome' in reply && reply.outcome
           if (outcome && outcome !== 'pending') {
-            m.retry = undefined
-            m.denied = seen.includes(retry.requestId) ? undefined : retry.retryOfRequestId
+            machine.retry = undefined
+            machine.denied = seen.includes(retry.requestId) ? undefined : retry.retryOfRequestId
           }
         }
-        for (const r of new Map(terminal.map((r) => [r.agent, r])).values()) {
-          if (!s.muted && !m.seen.includes(r.requestId)) {
-            fresh.push(r)
+        const latestFinished = new Map(finished.map((receipt) => [receipt.agent, receipt]))
+        for (const receipt of latestFinished.values()) {
+          if (!state.muted && !machine.seen.includes(receipt.requestId)) {
+            unseen.push(receipt)
           }
         }
-        const shown = m.rows.length || rows.length
-        Object.assign(m, { token, seen, rows })
+        const shown = machine.rows.length || rows.length
+        Object.assign(machine, { token, seen, rows })
         return shown ? true : 'disk'
       },
-      () => this.live(t)
+      () => this.isLive(target)
     )
-    if (saved && fresh.length) {
-      for (const row of fresh) {
+    if (saved && unseen.length) {
+      for (const row of unseen) {
         const key = JSON.stringify([id, row.agent])
-        this.batch.delete(key)
-        this.batch.set(key, { id, row })
-        const first = this.batch.keys().next()
-        if (this.batch.size > 128 && !first.done) {
-          this.batch.delete(first.value)
+        this.unreadNotices.delete(key)
+        this.unreadNotices.set(key, { id, row })
+        const oldest = this.unreadNotices.keys().next()
+        if (this.unreadNotices.size > 128 && !oldest.done) {
+          this.unreadNotices.delete(oldest.value)
         }
       }
-      this.timer ??= setTimeout(() => {
-        this.timer = undefined
+      this.noticeTimer ??= setTimeout(() => {
+        this.noticeTimer = undefined
         if (this.active()) {
           this.changed()
         }
       }, 750).unref()
     }
   }
+
   async retry(id: string, parent: string) {
-    const t = this.target(id)
-    if (!t) {
+    const target = this.currentTarget(id)
+    if (!target) {
       return
     }
     const accepted = await this.commit(
-      (s) => {
-        const m = s.machines.find((x) => x.id === id)
-        const r = m?.rows.find((x) => x.requestId === parent)
-        if (!m || !r || this.disabled(m, r)) {
+      (state) => {
+        const machine = state.machines.find((candidate) => candidate.id === id)
+        const failed = machine?.rows.find((row) => row.requestId === parent)
+        if (!machine || !failed || this.retryBlockedBy(machine, failed)) {
           return false
         }
-        const { agent, targetVersion } = r
-        m.retry = { agent, targetVersion, retryOfRequestId: parent, requestId: randomUUID() }
+        const { agent, targetVersion } = failed
+        machine.retry = { agent, targetVersion, retryOfRequestId: parent, requestId: randomUUID() }
         return true
       },
-      () => this.live(t)
+      () => this.isLive(target)
     )
     if (accepted) {
-      this.sending.add(id)
-      const retry = this.machine(id)?.retry
+      this.machinesSendingRetry.add(id)
+      const retry = this.findMachine(id)?.retry
       try {
-        await this.request(t, retry)
+        await this.request(target, retry)
       } catch (error) {
         if (error === notSent) {
-          await this.commit((s) => {
-            const m = s.machines.find((m) => m.id === id)
-            if (m && m.retry === retry) {
-              m.retry = undefined
+          await this.commit((state) => {
+            const machine = state.machines.find((candidate) => candidate.id === id)
+            if (machine && machine.retry === retry) {
+              machine.retry = undefined
             }
           })
         }
         throw error
       } finally {
-        this.sending.delete(id)
-        this.invalidate(this.target(id)?.env ?? t.env)
+        this.machinesSendingRetry.delete(id)
+        this.invalidate(this.currentTarget(id)?.env ?? target.env)
       }
     }
   }
-  private disabled(m: Machine, r: Machine['rows'][number]) {
-    if (m.retry || r.pendingRetry) {
+
+  private retryBlockedBy(machine: Machine, row: Receipt) {
+    if (machine.retry || row.pendingRetry) {
       return 'pending'
     }
-    if (!this.target(m.id)) {
+    if (!this.currentTarget(machine.id)) {
       return 'offline'
     }
-    const allowed = r.retryable && !r.retryUsed && r.outcome === 'failed'
-    return m.denied === r.requestId ? 'denied' : allowed ? null : 'unavailable'
+    const allowed = row.retryable && !row.retryUsed && row.outcome === 'failed'
+    return machine.denied === row.requestId ? 'denied' : allowed ? null : 'unavailable'
   }
+
   async mute(muted: boolean) {
-    await this.commit((s) => {
-      s.muted = muted
+    await this.commit((state) => {
+      state.muted = muted
     })
     if (muted) {
-      this.batch.clear()
+      this.unreadNotices.clear()
     }
   }
+
   async read() {
     await this.tail
-    const display = (m: Machine, r: Machine['rows'][number]) => {
-      const key = JSON.stringify([m.id, r.agent])
-      const disabled = m.rows.some((x) => x.requestId === r.requestId)
-        ? this.disabled(m, r)
+    const display = (machine: Machine, row: Receipt) => {
+      const key = JSON.stringify([machine.id, row.agent])
+      const disabled = machine.rows.some((current) => current.requestId === row.requestId)
+        ? this.retryBlockedBy(machine, row)
         : 'stale'
-      return { ...r, key, id: m.id, aliases: m.aliases, disabled }
+      return { ...row, key, id: machine.id, aliases: machine.aliases, disabled }
     }
-    const rows = this.state.machines.flatMap((m) => m.rows.map((r) => display(m, r)))
+    const rows = this.state.machines.flatMap((machine) =>
+      machine.rows.map((row) => display(machine, row))
+    )
     const announcements =
-      this.timer || this.state.muted
+      this.noticeTimer || this.state.muted
         ? []
-        : [...this.batch.values()].flatMap(({ id, row }) => {
-            const m = this.machine(id)
-            return m ? [display(m, row)] : []
+        : [...this.unreadNotices.values()].flatMap(({ id, row }) => {
+            const machine = this.findMachine(id)
+            return machine ? [display(machine, row)] : []
           })
-    if (!this.timer) {
-      this.batch.clear()
+    if (!this.noticeTimer) {
+      this.unreadNotices.clear()
     }
     return { rows, announcements, muted: this.state.muted }
   }
