@@ -11,8 +11,10 @@ import type { Bot } from '#shared/bot-types'
 import type { BotItemCommentSkill } from '#shared/bots/items/bot-items'
 import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
 import { SkillRefLimitError } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { useTranslate } from '@/i18n/use-translate'
+import { SKILL_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { promptSkillRefs } from '../../../native-chat/composer/editor/native-chat-prompt-document'
 import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
@@ -91,19 +93,56 @@ export function useBotItemCommentPickers(args: {
       ),
     [completeItem]
   )
-  const commentSkills = useBotItemCommentSkills(bot, setNotice)
+  const commentSkills = useBotItemCommentSkills(bot, draft, args.isComposing, setNotice)
   return { picker: { ...picker, completeItem: completeWithFile }, mentions, commentSkills }
+}
+
+type SubmittedCommentDraft = { text: string; document?: JSONContent }
+
+export function resolveBotItemCommentSkills(
+  text: string,
+  draft: string,
+  submitted: SubmittedCommentDraft,
+  agent: Bot['agent'],
+  composing = false
+): BotItemCommentSkill[] {
+  if (composing || submitted.text !== draft) {
+    return sentBotItemCommentSkills(text, promptSkillRefs(submitted.document), agent)
+  }
+  const prefix = getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
+  const skills = new Map<string, BotItemCommentSkill>()
+  const blocks = submitted.document?.type === 'doc' ? submitted.document.content : undefined
+  for (const block of Array.isArray(blocks) ? blocks : []) {
+    const nodes = block?.type === 'paragraph' && Array.isArray(block.content) ? block.content : []
+    for (const node of nodes) {
+      const token = node?.type === SKILL_NODE ? node.attrs?.token : undefined
+      const path = node?.attrs?.path
+      if (typeof token !== 'string' || typeof path !== 'string' || !path) {
+        continue
+      }
+      if (token.length <= 1 || !token.startsWith(prefix) || skills.has(path)) {
+        continue
+      }
+      if (skills.size >= MAX_SKILL_REFS) {
+        throw new SkillRefLimitError()
+      }
+      skills.set(path, { name: token.slice(1), path })
+    }
+  }
+  return [...skills.values()]
 }
 
 /** The skills a comment's pills pick, as chat sends them; null, with chat's notice, past its limit. */
 function useBotItemCommentSkills(
   bot: Bot,
+  draft: string,
+  isComposing: () => boolean,
   setNotice: (text: string | null) => void
-): (text: string, document: JSONContent | undefined) => BotItemCommentSkill[] | null {
+): (text: string, submitted: SubmittedCommentDraft) => BotItemCommentSkill[] | null {
   const t = useTranslate()
-  return (text, document) => {
+  return (text, submitted) => {
     try {
-      return sentBotItemCommentSkills(text, promptSkillRefs(document), bot.agent)
+      return resolveBotItemCommentSkills(text, draft, submitted, bot.agent, isComposing())
     } catch (error) {
       if (!(error instanceof SkillRefLimitError)) {
         throw error
