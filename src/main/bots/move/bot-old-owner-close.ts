@@ -4,6 +4,7 @@
 // bot goes to work.
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forgetLocalChatApps } from '../../runtime/agent-session/bots/bot-removal'
+import { signBotOutOfComposio } from '../../runtime/rpc/methods/bots/composio/bots-composio'
 import { removeAllBotTools } from '../../runtime/rpc/methods/bots/tools/bots-tools'
 import type { BotOldOwner } from '#shared/bots/move/bot-move'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'
@@ -36,6 +37,7 @@ export async function closeForOldOwner(
     await bots.imessageHost!.setup({ action: 'disconnect', botId })
   }
   await removeAllBotTools(runtime, bot)
+  await signBotOutOfComposio(runtime, botId)
   // The new owner chooses anew what the bot may use, and has no share of their own bot.
   await bots.records.update(botId, ({ shares }) => ({
     google: false,
