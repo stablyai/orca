@@ -1,6 +1,6 @@
 // Tells a team's audit log who got or lost a bot shared with the team. A line waits in an owner-only file,
 // over restarts, until the server has it. The change it tells of never waits for it.
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -19,7 +19,7 @@ const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const RETRY_MAX_MS = 60 * 60 * 1000
 
 /** `account`: the bot's owner, as whom alone it is sent. */
-export type TeamBotLine = {
+type TeamBotLine = {
   account: string
   orgId: string
   bot: { id: string; name: string }
@@ -67,7 +67,9 @@ const refusedForGood = ({ status, error }: ConnectorFailure): boolean =>
   (status === 403 && error === 'not_on_team') || (status === 400 && error === 'invalid_request')
 
 export class TeamBotReports {
-  private lines: TeamBotLine[] | null = null
+  private lines: readonly TeamBotLine[] = []
+  private loading: Promise<void> | null = null
+  private loaded = false
   private path: string | null = null
   private readonly writer = new CoalescingFileWriter<readonly TeamBotLine[]>(async (lines) => {
     try {
@@ -98,7 +100,7 @@ export class TeamBotReports {
 
   add(lines: readonly TeamBotLine[]): void {
     if (lines.length > 0 && this.deps.on()) {
-      this.keep([...this.waiting(), ...lines])
+      this.keep([...this.lines, ...lines])
       this.send()
     }
   }
@@ -124,17 +126,16 @@ export class TeamBotReports {
   }
 
   private async sendAll(): Promise<void> {
+    await (this.loading ??= this.load())
     while (this.deps.on()) {
-      this.keep(withoutGivenUp(this.waiting(), Date.now()))
+      this.keep(withoutGivenUp(this.lines, Date.now()))
       const cloud = this.deps.cloud()
       const account = cloud?.signedInAccount()
-      const first = this.waiting().find((line) => line.account === account)
+      const first = this.lines.find((line) => line.account === account)
       if (!cloud || !first) {
         return
       }
-      const batch = this.waiting()
-        .filter((line) => botKey(line) === botKey(first))
-        .slice(0, BATCH)
+      const batch = this.lines.filter((line) => botKey(line) === botKey(first)).slice(0, BATCH)
       const body = { orgId: first.orgId, bot: first.bot, events: batch.map(({ event }) => event) }
       const sent = await cloud.call(PATH, body, z.undefined())
       if (!sent.ok && !refusedForGood(sent)) {
@@ -147,26 +148,33 @@ export class TeamBotReports {
       }
       this.failures = 0
       const done = new Set(batch.map(({ event }) => event.id))
-      this.keep(this.waiting().filter(({ event }) => !done.has(event.id)))
+      this.keep(this.lines.filter(({ event }) => !done.has(event.id)))
     }
   }
 
-  private keep(lines: TeamBotLine[]): void {
-    const before = this.waiting()
+  private keep(lines: readonly TeamBotLine[]): void {
+    const before = this.lines
     this.lines = lines
-    if (lines.length !== before.length || lines.some((line, at) => line !== before[at])) {
+    // Before the file is read, a save would drop what it holds.
+    if (
+      this.loaded &&
+      (lines.length !== before.length || lines.some((line, at) => line !== before[at]))
+    ) {
       this.writer.save(lines)
     }
   }
 
-  private waiting(): readonly TeamBotLine[] {
-    this.lines ??= this.read()
-    return this.lines
+  private async load(): Promise<void> {
+    const saved = await this.read()
+    this.loaded = true
+    const added = this.lines
+    this.lines = saved
+    this.keep([...saved, ...added])
   }
 
-  private read(): TeamBotLine[] {
+  private async read(): Promise<TeamBotLine[]> {
     try {
-      return LinesFile.parse(JSON.parse(readFileSync(this.file(), 'utf8'))).lines as TeamBotLine[]
+      return LinesFile.parse(JSON.parse(await readFile(this.file(), 'utf8'))).lines as TeamBotLine[]
     } catch (error) {
       if (!isFileMissing(error)) {
         console.warn('[bots] could not read what the team’s audit log is still to be told', error)
