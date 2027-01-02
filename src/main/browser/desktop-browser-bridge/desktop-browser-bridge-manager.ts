@@ -35,6 +35,10 @@ const MIN_RETRY_MS = 2_000
 const MAX_RETRY_MS = 60_000
 const UNSUPPORTED_RETRY_MS = 5 * 60_000
 
+function retryDelayMs(failures: number): number {
+  return Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** Math.min(failures - 1, 5))
+}
+
 type Entry = {
   candidate: DesktopBrowserBridgeCandidate
   connection: DesktopBrowserBridgeConnection | null
@@ -47,14 +51,41 @@ export class DesktopBrowserBridgeManager {
   private readonly entries = new Map<string, Entry>()
   private disposed = false
   private reconcileRevision = 0
+  private reconcileTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly deps: DesktopBrowserBridgeManagerDeps) {}
 
   reconcile(): void {
+    this.runReconcile(0)
+  }
+
+  private runReconcile(failures: number): void {
+    this.clearReconcileTimer()
     const revision = ++this.reconcileRevision
-    void this.reconcileCurrent(revision).catch((error: unknown) =>
+    void this.reconcileCurrent(revision).catch((error: unknown) => {
       this.deps.log(`reconcile failed: ${String(error)}`)
-    )
+      if (this.disposed || revision !== this.reconcileRevision) {
+        return
+      }
+      const setTimer = this.deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
+      this.reconcileTimer = setTimer(
+        () => {
+          this.reconcileTimer = null
+          if (!this.disposed && revision === this.reconcileRevision) {
+            this.runReconcile(failures + 1)
+          }
+        },
+        retryDelayMs(failures + 1)
+      )
+      this.reconcileTimer.unref?.()
+    })
+  }
+
+  private clearReconcileTimer(): void {
+    if (this.reconcileTimer) {
+      ;(this.deps.clearTimer ?? clearTimeout)(this.reconcileTimer)
+      this.reconcileTimer = null
+    }
   }
 
   private async reconcileCurrent(revision: number): Promise<void> {
@@ -112,6 +143,7 @@ export class DesktopBrowserBridgeManager {
 
   dispose(): void {
     this.disposed = true
+    this.clearReconcileTimer()
     for (const environmentId of this.entries.keys()) {
       this.detach(environmentId, 'desktop is shutting down')
     }
@@ -165,11 +197,7 @@ export class DesktopBrowserBridgeManager {
     entry.failures += 1
     const message = errorMessage(error)
     this.deps.log(`lost: host=${entry.candidate.hostLabel} env=${environmentId} (${message})`)
-    this.scheduleRetry(
-      environmentId,
-      entry,
-      Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** Math.min(entry.failures - 1, 5))
-    )
+    this.scheduleRetry(environmentId, entry, retryDelayMs(entry.failures))
   }
 
   private scheduleRetry(environmentId: string, entry: Entry, delayMs: number): void {

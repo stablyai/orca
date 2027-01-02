@@ -582,53 +582,37 @@ it('waits or fails closed when the backend is away and pins replacement proxy ce
   }
 })
 
-it('delivers early bridge events after subscription install and fences stale re-enables across backend restarts', async () => {
+const readyBridgeState: {
+  connected: boolean
+  unavailable: boolean
+  phase: 'starting' | 'ready'
+  incarnation: string | null
+} = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
+
+it('delivers early bridge events after subscription install and retries failed host lists with backoff', async () => {
   const { createHostedBrowserAdapters, hostedBrowserEvent } =
     await import('../backend-desktop/backend-hosted-browser')
   const { DesktopBrowserBridgeManager } =
     await import('../browser/desktop-browser-bridge/desktop-browser-bridge-manager')
-  const {
-    copyDesktopBrowserBridgeStops,
-    desktopBrowserBridgeStops,
-    disposeDesktopBrowserBridgeControl,
-    isDesktopBrowserBridgeHostStopped,
-    setDesktopBrowserBridgeHostStopped
-  } = await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
+  const { disposeDesktopBrowserBridgeControl } =
+    await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
 
-  let state: {
-    connected: boolean
-    unavailable: boolean
-    phase: 'starting' | 'ready'
-    incarnation: string | null
-  } = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
-  const listeners = new Set<(next: typeof state) => void>()
-  const setConn = (next: Partial<typeof state>) => {
-    state = { ...state, ...next }
-    listeners.forEach((l) => l(state))
-  }
-  const seenCandidates: { stopped: string[]; revision: number; inc: string | null }[] = []
+  const scheduled: { delayMs: number; run: () => void; cleared: boolean }[] = []
   const sentResults: unknown[] = []
-  const closedIds: string[] = []
+  let failCandidates = true
   let openCount = 0
 
   const backend = {
-    getConnectionState: () => state,
-    onConnectionStateChanged: (listener: (next: typeof state) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    getConnectionState: () => readyBridgeState,
+    onConnectionStateChanged: () => () => {},
     callRuntimeControl: async (_method: string, params: unknown) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted bridge call shape in test.
       const call = params as Record<string, unknown>
       if (call.op === 'candidates') {
-        const stopped = Array.isArray(call.stopped)
-          ? call.stopped.filter((entry): entry is string => typeof entry === 'string')
-          : []
-        const revision = typeof call.revision === 'number' ? call.revision : 0
-        seenCandidates.push({ stopped, revision, inc: state.incarnation })
-        return stopped.includes('target-1')
-          ? []
-          : [{ environmentId: 'env-1', targetId: 'target-1', hostLabel: 'Host 1' }]
+        if (failCandidates) {
+          throw new Error('Too many requests')
+        }
+        return [{ environmentId: 'env-1', targetId: 'target-1', hostLabel: 'Host 1' }]
       }
       if (call.op === 'bridgeSupport') {
         return true
@@ -666,10 +650,6 @@ it('delivers early bridge events after subscription install and fences stale re-
         sentResults.push(call.params)
         return { id: '3', ok: true, result: { accepted: true } }
       }
-      if (call.op === 'close') {
-        closedIds.push(String(call.id))
-        return null
-      }
       return null
     }
   }
@@ -678,73 +658,69 @@ it('delivers early bridge events after subscription install and fences stale re-
   const manager = new DesktopBrowserBridgeManager({
     ...hosted.deps,
     execute: async () => ({ ok: true, result: { title: 'ok' } }),
-    log: () => {}
+    log: () => {},
+    setTimer(run, delayMs) {
+      const entry = { delayMs, run, cleared: false }
+      scheduled.push(entry)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Opaque timer handle passed back to clearTimer.
+      return entry as unknown as ReturnType<typeof setTimeout>
+    },
+    clearTimer(timer) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Matches opaque timer handle returned by setTimer.
+      ;(timer as unknown as { cleared: boolean }).cleared = true
+    }
   })
   try {
     hosted.bind(manager)
+    await vi.waitFor(() => expect(scheduled).toHaveLength(1))
+    expect(scheduled[0]?.delayMs).toBe(2_000)
+
+    // Next consecutive failure backs off to 4 s.
+    scheduled[0]?.run()
+    await vi.waitFor(() => expect(scheduled).toHaveLength(2))
+    expect(scheduled[1]?.delayMs).toBe(4_000)
+
+    // A new reconcile replaces the pending retry timer and resets backoff to 2 s.
+    expect(hostedBrowserEvent({ op: 'bridgeReconcile' })).toBe(true)
+    expect(scheduled[1]?.cleared).toBe(true)
+    await vi.waitFor(() => expect(scheduled).toHaveLength(3))
+    expect(scheduled[2]?.delayMs).toBe(2_000)
+
+    // Once candidates succeeds, the scheduled retry attaches without any other event.
+    failCandidates = false
+    scheduled[2]?.run()
     await vi.waitFor(() => {
       expect(manager.isAttached('env-1')).toBe(true)
       expect(sentResults).toHaveLength(1)
     })
 
-    const revBeforeStop = desktopBrowserBridgeStops().revision
-    setDesktopBrowserBridgeHostStopped('target-1', true)
-    expect(manager.isAttached('env-1')).toBe(false)
-    expect(closedIds.length).toBeGreaterThanOrEqual(1)
-
-    // Stale re-enable with pre-stop revision must be fenced.
-    expect(
-      hostedBrowserEvent({ op: 'bridgeAllowed', targetId: 'target-1', revision: revBeforeStop })
-    ).toBe(true)
-    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(true)
-
-    // Backend crash + replacement must still receive Electron's session stop.
-    setConn({ connected: false, incarnation: null })
-    setConn({ connected: true, incarnation: 'inc-2' })
-    await vi.waitFor(() =>
-      expect(seenCandidates.some((c) => c.inc === 'inc-2' && c.stopped.includes('target-1'))).toBe(
-        true
-      )
-    )
-    expect(manager.isAttached('env-1')).toBe(false)
-
-    // Matching revision re-enables and bumps revision so an older snapshot cannot re-stop it.
-    const revAtStop = desktopBrowserBridgeStops().revision
-    expect(
-      hostedBrowserEvent({ op: 'bridgeAllowed', targetId: 'target-1', revision: revAtStop })
-    ).toBe(true)
-    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(false)
-    expect(desktopBrowserBridgeStops().revision).toBeGreaterThan(revAtStop)
-    copyDesktopBrowserBridgeStops({ stopped: ['target-1'], revision: revAtStop })
-    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(false)
-    await vi.waitFor(() => expect(manager.isAttached('env-1')).toBe(true))
+    // Disposing clears any pending failed-list retry timer.
+    failCandidates = true
+    expect(hostedBrowserEvent({ op: 'bridgeReconcile' })).toBe(true)
+    await vi.waitFor(() => expect(scheduled).toHaveLength(4))
+    disposeDesktopBrowserBridgeControl()
+    expect(scheduled[3]?.cleared).toBe(true)
   } finally {
     disposeDesktopBrowserBridgeControl()
-    setDesktopBrowserBridgeHostStopped('target-1', false)
   }
 })
 
-it('aborts in-flight bridge waits on reset or dispose', async () => {
+it('aborts in-flight bridge waits on reset or dispose and retries a failed reconcile event', async () => {
   const { createHostedBrowserAdapters, hostedBrowserEvent } =
     await import('../backend-desktop/backend-hosted-browser')
+  const { createHostedBridge } = await import('./backend-hosted-bridge')
   const { DesktopBrowserBridgeManager } =
     await import('../browser/desktop-browser-bridge/desktop-browser-bridge-manager')
-  const { disposeDesktopBrowserBridgeControl } =
+  const { disposeDesktopBrowserBridgeControl, requestDesktopBrowserBridgeReconcile } =
     await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
 
-  const state: {
-    connected: boolean
-    unavailable: boolean
-    phase: 'starting' | 'ready'
-    incarnation: string | null
-  } = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
   const openSignals: AbortSignal[] = []
   let openCalls = 0
   const firstOpenStarted = Promise.withResolvers<void>()
   const secondOpenStarted = Promise.withResolvers<void>()
 
   const backend = {
-    getConnectionState: () => state,
+    getConnectionState: () => readyBridgeState,
     onConnectionStateChanged: () => () => {},
     callRuntimeControl: async (_method: string, params: unknown, signal?: AbortSignal) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted bridge call shape in test.
@@ -795,5 +771,85 @@ it('aborts in-flight bridge waits on reset or dispose', async () => {
     expect(hostedBrowserEvent({ op: 'bridgeReconcile' })).toBe(false)
   } finally {
     disposeDesktopBrowserBridgeControl()
+  }
+
+  // A failed bridgeReconcile event repeats with backoff instead of deactivating, and stops on dispose.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { port1, port2 } = new MessageChannel()
+  let failEvents = 2
+  let reconcileAttempts = 0
+  let deliveredEvents = 0
+  let nextAttempt = Promise.withResolvers<void>()
+  const main = new BackendPortRpc(wrap(port1), 'main', async (_method, params) => {
+    if (params && typeof params === 'object' && 'op' in params && params.op === 'bridgeReconcile') {
+      reconcileAttempts += 1
+      nextAttempt.resolve()
+      if (failEvents > 0) {
+        failEvents -= 1
+        throw new Error('Too many requests')
+      }
+      deliveredEvents += 1
+      return true
+    }
+    return false
+  })
+  const back = new BackendPortRpc(wrap(port2), 'backend', async () => null)
+  const bridge = createHostedBridge('/r', back)
+  const cleanup = bridge.install()
+  const flushPort = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
+  const waitAttempt = async () => {
+    await nextAttempt.promise
+    await flushPort()
+    nextAttempt = Promise.withResolvers<void>()
+  }
+  try {
+    await bridge.query({ op: 'candidates' }, new AbortController().signal)
+    nextAttempt = Promise.withResolvers<void>()
+    requestDesktopBrowserBridgeReconcile()
+    await waitAttempt()
+    expect(reconcileAttempts).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(1_999)
+    await flushPort()
+    expect(reconcileAttempts).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await waitAttempt()
+    expect(reconcileAttempts).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(3_999)
+    await flushPort()
+    expect(reconcileAttempts).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    await waitAttempt()
+    expect(deliveredEvents).toBe(1)
+
+    failEvents = 2
+    requestDesktopBrowserBridgeReconcile()
+    await waitAttempt()
+    expect(reconcileAttempts).toBe(4)
+
+    // A new reconcile replaces the pending retry timer rather than letting the old one fire early.
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(reconcileAttempts).toBe(4)
+    requestDesktopBrowserBridgeReconcile()
+    await waitAttempt()
+    expect(reconcileAttempts).toBe(5)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await flushPort()
+    expect(reconcileAttempts).toBe(5)
+
+    cleanup()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPort()
+    expect(reconcileAttempts).toBe(5)
+  } finally {
+    cleanup()
+    back.close()
+    main.close()
+    vi.useRealTimers()
   }
 })

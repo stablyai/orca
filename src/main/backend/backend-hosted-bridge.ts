@@ -14,11 +14,7 @@ import {
   areActiveTeamCapabilitiesKnown,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import {
-  copyDesktopBrowserBridgeStops,
-  desktopBrowserBridgeStops,
-  setDesktopBrowserBridgeControl
-} from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
+import { setDesktopBrowserBridgeControl } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
   attachDesktopBrowserBridge,
   isDesktopBrowserBridgeCandidate,
@@ -35,9 +31,22 @@ import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
 const BRIDGE_NOTIFY_TIMEOUT_MS = 15_000
 const BRIDGE_QUERY_TIMEOUT_MS = 20_000
 const BRIDGE_OPEN_PREPARE_TIMEOUT_MS = 30_000
+const MIN_RETRY_MS = 2_000
+const MAX_RETRY_MS = 60_000
 
 const unavailable = (message: string) =>
   new RemoteRuntimeClientError('remote_runtime_unavailable', message)
+
+const reconcileRetryDelayMs = (failures: number) =>
+  Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** Math.min(failures, 5))
+
+const isBridgeEligible = (environmentId: string, targetId: string) =>
+  areActiveTeamCapabilitiesKnown() &&
+  isDesktopBrowserBridgeCandidate(
+    environmentId,
+    getSshTargetRegistryStore()?.getTarget(targetId),
+    connectionManager
+  )
 
 function watchBridgeEligibility(reconcile: () => void): () => void {
   const offSettings = persistedStore?.onSettingsChanged?.((updates) => {
@@ -67,6 +76,8 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
   let installed = false
   let active = false
   let activation = 0
+  let reconcileRevision = 0
+  let reconcileTimer: ReturnType<typeof setTimeout> | null = null
   let stopWatching: (() => void) | undefined
   const lifecycle = new AbortController()
   const sockets = new Map<string, { targetId?: string; retire(): void }>()
@@ -75,14 +86,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     AbortSignal.any([...(signal ? [signal] : []), lifecycle.signal, AbortSignal.timeout(timeoutMs)])
 
   const eligible = (environmentId: string, targetId: string) =>
-    active &&
-    !lifecycle.signal.aborted &&
-    areActiveTeamCapabilitiesKnown() &&
-    isDesktopBrowserBridgeCandidate(
-      environmentId,
-      getSshTargetRegistryStore()?.getTarget(targetId),
-      connectionManager
-    )
+    active && !lifecycle.signal.aborted && isBridgeEligible(environmentId, targetId)
 
   const retireAll = () => {
     for (const socket of Array.from(sockets.values())) {
@@ -90,20 +94,55 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     }
   }
 
-  function notify(event: HostedBridgeEvent): void {
+  function cancelReconcileRetry(): number {
+    clearTimeout(reconcileTimer ?? undefined)
+    reconcileTimer = null
+    return ++reconcileRevision
+  }
+
+  function deactivate(gen: number): void {
+    if (gen === activation) {
+      active = false
+      cancelReconcileRetry()
+      retireAll()
+    }
+  }
+
+  const onDisconnect = () => deactivate(activation)
+  control.connectionSignal.addEventListener('abort', onDisconnect, { once: true })
+
+  function notify(event: HostedBridgeEvent, failures = 0): void {
     if (!active || lifecycle.signal.aborted) {
       return
     }
+    const isReconcile = event.op === 'bridgeReconcile'
     const gen = activation
-    const deactivate = () => {
-      if (gen === activation) {
-        active = false
-        retireAll()
+    const rev = isReconcile ? cancelReconcileRetry() : reconcileRevision
+    void control.call(HOSTED_BROWSER_EVENT, event, bounded(BRIDGE_NOTIFY_TIMEOUT_MS)).then(
+      (delivered) => delivered !== true && deactivate(gen),
+      () => {
+        if (control.connectionSignal.aborted) {
+          deactivate(gen)
+          return
+        }
+        const retryRev = isReconcile ? rev : cancelReconcileRetry()
+        if (
+          !active ||
+          lifecycle.signal.aborted ||
+          gen !== activation ||
+          retryRev !== reconcileRevision
+        ) {
+          return
+        }
+        reconcileTimer = setTimeout(() => {
+          reconcileTimer = null
+          if (gen === activation && retryRev === reconcileRevision) {
+            notify({ op: 'bridgeReconcile' }, failures + 1)
+          }
+        }, reconcileRetryDelayMs(failures))
+        reconcileTimer.unref?.()
       }
-    }
-    void control
-      .call(HOSTED_BROWSER_EVENT, event, bounded(BRIDGE_NOTIFY_TIMEOUT_MS))
-      .then((delivered) => delivered !== true && deactivate(), deactivate)
+    )
   }
 
   function sync(environmentId?: string): void {
@@ -127,7 +166,9 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
 
   function dispose(): void {
     lifecycle.abort()
+    control.connectionSignal.removeEventListener('abort', onDisconnect)
     active = false
+    cancelReconcileRetry()
     stopWatching?.()
     stopWatching = undefined
     if (installed) {
@@ -150,10 +191,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
         sync(environmentId)
         notify({ op: 'bridgeReset', environmentId })
       },
-      onSharedControlReady: sync,
-      onAllowed(targetId) {
-        notify({ op: 'bridgeAllowed', targetId, revision: desktopBrowserBridgeStops().revision })
-      }
+      onSharedControlReady: sync
     })
     stopWatching = watchBridgeEligibility(reconcile)
     reconcile()
@@ -188,7 +226,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
       active = true
       activation += 1
     }
-    copyDesktopBrowserBridgeStops(call)
+    cancelReconcileRetry()
     if (!installed) {
       return []
     }

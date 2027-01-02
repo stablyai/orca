@@ -51,10 +51,9 @@ export type HostedBridgeCandidate = {
 }
 
 export type HostedBridgeQuery =
-  | { op: 'candidates'; stopped: string[]; revision: number }
+  | { op: 'candidates' }
   | { op: 'bridgeSupport'; environmentId: string }
 
 export type HostedBridgeEvent =
   | { op: 'bridgeReconcile' }
   | { op: 'bridgeReset'; environmentId: string }
-  | { op: 'bridgeAllowed'; targetId: string; revision: number }

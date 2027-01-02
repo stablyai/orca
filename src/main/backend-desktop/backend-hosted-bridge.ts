@@ -11,8 +11,6 @@ import type {
   DesktopBrowserBridgeManagerDeps
 } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
 import {
-  allowDesktopBrowserBridgeHost,
-  desktopBrowserBridgeStops,
   isDesktopBrowserBridgeHostStopped,
   setDesktopBrowserBridgeControl
 } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
@@ -76,12 +74,10 @@ export function createHostedBridge(
     'listCandidates' | 'supportsBridge' | 'subscribe'
   > = {
     async listCandidates() {
-      const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({
-        op: 'candidates',
-        ...desktopBrowserBridgeStops()
-      })
+      const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({ op: 'candidates' })
       for (const [envId, targetId] of targets) {
         if (isDesktopBrowserBridgeHostStopped(targetId)) {
+          abortOpening(envId)
           targets.delete(envId)
         }
       }
@@ -133,9 +129,6 @@ export function createHostedBridge(
         case 'bridgeReset':
           resetEnv(event.environmentId)
           return true
-        case 'bridgeAllowed':
-          allowDesktopBrowserBridgeHost(event.targetId, event.revision)
-          return true
       }
     })
 
@@ -153,19 +146,6 @@ export function createHostedBridge(
     setDesktopBrowserBridgeControl({
       reconcile: () => manager.reconcile(),
       resetEnvironment: resetEnv,
-      onStopped(targetId) {
-        let reset = false
-        for (const [id, target] of Array.from(targets.entries())) {
-          if (target === targetId) {
-            resetEnv(id)
-            reset = true
-          }
-        }
-        // A repeated Stop still advances the revision the backend echoes on re-enable.
-        if (!reset) {
-          manager.reconcile()
-        }
-      },
       dispose() {
         if (disposed.signal.aborted) {
           return
