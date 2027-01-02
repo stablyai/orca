@@ -1,6 +1,7 @@
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import { isPairedElectronDesktop } from '../../callers/paired-electron-desktop'
 import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import {
   MAX_AGENT_COOKIE_IMPORT_SITES,
@@ -15,6 +16,7 @@ import {
   ProfileImportFromBrowser,
   ProfileImportSitesFromBrowser,
   ProfileListSourceSites,
+  ProfileReadSourceCookies,
   ProfileCookieRefreshSource,
   ProfileRefreshCookies,
   TabProfileClone,
@@ -39,6 +41,20 @@ function refuseAgentCookieImport(
 ): void {
   if ((!context.caller || isAgentRpcCaller(context.caller)) && !isBrowserEngineSidecarLaunch()) {
     throw new InvalidArgumentError(message)
+  }
+}
+
+/** The reply holds another browser's sign-ins, so only the app on the person's own paired computer gets it. */
+function refuseSourceCookieRead(
+  context: Pick<RpcContext, 'caller' | 'plugin'> & Parameters<typeof isPairedElectronDesktop>[0]
+): void {
+  if (isBrowserEngineSidecarLaunch()) {
+    return
+  }
+  if (!isPersonRpcCaller(context) || !isPairedElectronDesktop(context)) {
+    throw new InvalidArgumentError(
+      "Only the Orca app on a paired computer can copy this computer's browser cookies."
+    )
   }
 }
 
@@ -163,6 +179,19 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (params, context) => {
       refuseAgentCookieImport(context, "Agents can't list another browser's sites.")
       return context.runtime.browserProfileListSourceSites(params)
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileReadSourceCookies',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProfileReadSourceCookies,
+    handler: async (params, context) => {
+      refuseSourceCookieRead(context)
+      return context.runtime.parts.browser.edgeCommands
+        .getBrowserCommands()
+        .browserProfileReadSourceCookies(params)
     }
   }),
   defineMethod({

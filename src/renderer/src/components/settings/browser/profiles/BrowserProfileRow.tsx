@@ -8,10 +8,10 @@ import type {
 import { Button } from '../../../ui/button'
 import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import { useAppStore } from '../../../../store/index'
-import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
+import { browserProfileSourceLabel } from '@/lib/browser/cookies/browser-profile-source-label'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useBrowserCookieRefresh } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
 import { BrowserDataImportDialog } from '../../../browser-pane/import/BrowserDataImportDialog'
@@ -62,14 +62,16 @@ export function BrowserProfileRow({
   })
 
   const sourceLabel = (() => {
-    if (refreshSource) {
+    const { source } = profile
+    const ts = Math.max(refreshSource?.lastImportAt ?? 0, refreshSource?.lastRefreshedAt ?? 0)
+    // An import from the server's own browser leaves nothing to refresh, so it can be the newer one.
+    if (refreshSource && !(source?.fromServer && source.importedAt > ts)) {
       const scope = refreshSource.allSites
         ? t('browser.cookieRefresh.rowAllSites', 'all sites')
         : t('browser.cookieRefresh.rowSiteCount', '{{count}} sites', {
             count: refreshSource.siteCount,
             defaultValue_one: '{{count}} site'
           })
-      const ts = Math.max(refreshSource.lastImportAt, refreshSource.lastRefreshedAt ?? 0)
       const diffMs = Math.min(0, ts - refreshLoadedAt)
       const time =
         Math.abs(diffMs) < 60_000
@@ -86,8 +88,12 @@ export function BrowserProfileRow({
         when
       })
     }
-    return profile.source
-      ? `${BROWSER_FAMILY_LABELS[profile.source.browserFamily] ?? profile.source.browserFamily}${profile.source.profileName ? ` (${profile.source.profileName})` : ''}`
+    return source
+      ? browserProfileSourceLabel(
+          source,
+          destinationRoute && destinationRoute.kind !== 'local' ? destinationRoute.hostLabel : null,
+          t
+        )
       : t('auto.components.settings.BrowserProfileRow.796d846483', 'No cookies imported')
   })()
 

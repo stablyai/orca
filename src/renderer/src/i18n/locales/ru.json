@@ -837,6 +837,7 @@
         "noCookiesForSites": "Файлы cookie для {{sites}} не найдены.",
         "serverCantImportSites": "Обновите Orca на этом сервере, чтобы импортировать выбранные сайты.",
         "noRefreshSource": "Для этого профиля нет импорта из браузера, который можно обновить.",
+        "tooManyCookies": "В этом браузере слишком много файлов cookie, чтобы скопировать их за один раз. Выберите отдельные сайты.",
         "blockedByTeamPolicy": "Импорт файлов cookie отключён вашей командой."
       },
       "notice": {
@@ -1061,6 +1062,9 @@
     },
     "import": {
       "cookiesHost": "Импорт в {{host}}",
+      "cookiesFromHost": "Копирует данные входа с {{host}} на это устройство",
+      "sourceOnHost": "{{source}} на {{host}}",
+      "errorOnHost": "{{host}}: {{error}}",
       "unavailableInWeb": "Импорт данных браузера недоступен в веб-клиенте.",
       "menuItem": "Импортировать данные браузера…",
       "fileImported_one": "Из файла импортирован {{count}} файл cookie.",

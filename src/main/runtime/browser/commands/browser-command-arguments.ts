@@ -122,6 +122,7 @@ export const browserCommandArguments = {
   browserProfileDetectBrowsers: 'data',
   browserProfileImportFromBrowser: 'data',
   browserProfileListSourceSites: 'data',
+  browserProfileReadSourceCookies: 'data',
   browserProfileCookieRefreshSource: 'data',
   browserProfileRefreshCookies: 'data',
   browserProfileClearGoogleCookies: 'data',

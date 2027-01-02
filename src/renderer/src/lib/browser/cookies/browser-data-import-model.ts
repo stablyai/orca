@@ -28,7 +28,7 @@ export type BrowserImportSourceOption = {
   profileName: string
   available: BrowserDataImportSelection
   duplicateName?: boolean
-  /** The computer it was listed on, for a paired server's import from Settings. */
+  /** The computer it was listed on, for a paired server's import; a page leaves this desktop's unset. */
   machine?: 'client' | 'remote'
 }
 
@@ -42,6 +42,8 @@ export type BrowserImportRun = {
 }
 
 export type BrowserImportGroup = {
+  /** Two computers can list the same browser, so the family alone doesn't name a row. */
+  key: string
   family: string
   label: string
   profiles: BrowserImportSourceOption[]
@@ -116,7 +118,12 @@ export function buildBrowserImportGroups(
       options.push(option)
     }
     if (options.length) {
-      groups.push({ family: browser.family, label: browser.label, profiles: options })
+      groups.push({
+        key: `${machine ?? ''}\0${browser.family}`,
+        family: browser.family,
+        label: browser.label,
+        profiles: options
+      })
     }
   }
   return groups

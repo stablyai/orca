@@ -37,7 +37,7 @@ export async function importChromiumCookies(
         if (options.shouldWrite && !options.shouldWrite()) {
           return browserCookieImportFailure('noRefreshSource')
         }
-        const preparation = await prepareChromiumCookieImport(browser, options, targetSession)
+        const preparation = await prepareChromiumCookieImport(browser, options)
         if ('result' in preparation) {
           return preparation.result
         }
@@ -58,7 +58,7 @@ export async function importChromiumCookies(
         if (options.shouldWrite && !options.shouldWrite()) {
           return browserCookieImportFailure('noRefreshSource')
         }
-        return await finalizeChromiumCookieImport(context, targetPartition)
+        return await finalizeChromiumCookieImport(context, targetSession, targetPartition)
       } catch (err) {
         diag(`  SQLite import failed: ${String(err)}`)
         return browserCookieImportFailure(

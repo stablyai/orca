@@ -74,6 +74,7 @@ const COPY: Record<BrowserCookieImportFailureCode, (values: Values) => string | 
       ? null
       : translate('browser.cookieImport.errors.noCookiesForSites', EN.noCookiesForSites, { sites })
   },
+  tooManyCookies: () => translate('browser.cookieImport.errors.tooManyCookies', EN.tooManyCookies),
   noRefreshSource: () =>
     translate('browser.cookieImport.errors.noRefreshSource', EN.noRefreshSource),
   noValidCookies: ({ text }) => {

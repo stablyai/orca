@@ -19,6 +19,7 @@ export const BROWSER_COOKIE_IMPORT_FAILURE_COPY = {
   databaseCopyFailed: 'Could not copy {{browser}} cookies database. Try closing {{browser}} first.',
   noCookies: 'No cookies found in {{browser}}.',
   noCookiesForSites: 'No cookies found for {{sites}}.',
+  tooManyCookies: 'This browser has too many cookies to copy at once. Choose sites instead.',
   noRefreshSource: 'There is no browser import to refresh for this profile.',
   noValidCookies: 'No valid cookies found in {{browser}}.',
   allCookiesExpired: 'All {{browser}} cookies are expired.',
@@ -54,6 +55,8 @@ export type BrowserCookieImportFailure = {
   reasonCode?: string
   reasonParams?: BrowserCookieImportFailureParams
   reasonDetail?: string
+  /** A paired server reports it about its own browser, for an import this desktop runs. */
+  onServer?: true
 }
 
 function englishTemplate(code: BrowserCookieImportFailureCode): string {

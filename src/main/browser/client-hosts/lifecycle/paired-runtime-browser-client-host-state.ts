@@ -4,6 +4,8 @@ import type { BrowserPageCreationPlacement } from '#shared/browser/client-hostin
 
 export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
   orcaProfileId: string
+  /** The pairing it was made for; during a re-pair the registry already names the next one. */
+  pairingRevision: number
   /** Pairs with `authorityConnectionIdentity` and `pairingAuthorityConnectionIdentity`. */
   executionHostIdentity: string
   /** Pairs with `legacyAuthorityConnectionIdentity`, naming the partition an older build populated. */

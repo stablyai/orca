@@ -1,4 +1,4 @@
-import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain
@@ -22,19 +22,13 @@ const CHROMIUM_COOKIE_PRIORITIES: readonly CookiePriority[] = ['Low', 'Medium', 
 
 export type ChromiumRowScanContext = Omit<
   ChromiumImportContext,
-  | 'browser'
-  | 'targetSession'
-  | 'sourceSnapshot'
-  | 'nativePlan'
-  | 'memoryLoaded'
-  | 'memoryFailed'
-  | 'domainSet'
+  'browser' | 'sourceSnapshot' | 'nativePlan' | 'memoryLoaded' | 'memoryFailed' | 'domainSet'
 > & { browser: { label: string } }
 
 /** Decrypt readable source rows for the live merge. */
 export function scanChromiumCookieRows(
   context: ChromiumRowScanContext
-): BrowserCookieImportResult | null {
+): BrowserCookieImportFailure | null {
   const { sourceRows, sourceKey, plannedSourceRows, partitionBySourceRow } = context
 
   let v11KeyringFailed = 0

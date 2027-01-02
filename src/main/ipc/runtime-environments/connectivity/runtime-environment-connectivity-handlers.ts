@@ -26,6 +26,7 @@ import {
   type RecordRuntimeEnvironmentAnswer,
   type WindowCallArgs
 } from '../../../runtime/environments/connectivity/runtime-environment-window-call'
+import { refusedWindowCall } from '../../../runtime/environments/connectivity/main-only-host-methods'
 import { manuallyDisconnectedResponse } from '../../../runtime/environments/requests/runtime-environment-call-failure'
 import { desktopChatCreationHistory } from '../../../runtime/client/navigation/desktop-chat-creation-history'
 import {
@@ -290,6 +291,10 @@ function registerPassiveCallHandler(
   ipc.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
+      const refused = refusedWindowCall(args.method)
+      if (refused) {
+        return refused
+      }
       if (isTeammateViewSelector(args.selector)) {
         return answerTeammateViewCall(args, isHostWindowDocument(event))
       }

@@ -1917,6 +1917,7 @@
         "noCookiesForSites": "Nenhum cookie encontrado para {{sites}}.",
         "serverCantImportSites": "Atualize o Orca neste servidor para importar os sites escolhidos.",
         "noRefreshSource": "Não há nenhuma importação de navegador para atualizar neste perfil.",
+        "tooManyCookies": "Este navegador tem cookies demais para copiar de uma vez. Escolha sites específicos.",
         "blockedByTeamPolicy": "A importação de cookies foi desativada pela sua equipe."
       },
       "notice": {
@@ -2196,6 +2197,9 @@
         "error": "Falha"
       },
       "cookiesHost": "Importa para {{host}}",
+      "cookiesFromHost": "Copia os logins de {{host}} para este dispositivo",
+      "sourceOnHost": "{{source}} em {{host}}",
+      "errorOnHost": "Em {{host}}: {{error}}",
       "sites": {
         "label": "Sites",
         "all": "Todos os sites",

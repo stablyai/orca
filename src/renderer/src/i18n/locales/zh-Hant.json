@@ -764,6 +764,7 @@
         "noCookiesForSites": "找不到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "請更新此伺服器上的 Orca 以匯入所選網站。",
         "noRefreshSource": "此設定檔沒有可重新整理的瀏覽器匯入記錄。",
+        "tooManyCookies": "此瀏覽器的 Cookie 過多，無法一次複製。請改為選擇網站。",
         "blockedByTeamPolicy": "你的團隊已關閉 Cookie 匯入功能。"
       },
       "notice": {
@@ -1009,6 +1010,9 @@
         "error": "失敗"
       },
       "cookiesHost": "匯入至 {{host}}",
+      "cookiesFromHost": "將 {{host}} 上的登入資訊複製到這部裝置",
+      "sourceOnHost": "{{host}} 上的 {{source}}",
+      "errorOnHost": "{{host}}：{{error}}",
       "canceled": "匯入已取消。",
       "closeBrowserFirst": "請確認 {{browser}} 已完全關閉",
       "cookiesAppBound": "有 {{count}} 個 Cookie 使用應用程式繫結加密，無法解密。",

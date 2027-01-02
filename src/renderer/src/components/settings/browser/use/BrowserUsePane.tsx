@@ -13,7 +13,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
+import { browserProfileSourceLabel } from '@/lib/browser/cookies/browser-profile-source-label'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../../search/settings-search'
@@ -149,7 +149,7 @@ function BrowserUseSetupContent({
   const skillDisabled = Boolean(skillRuntime.installDisabledReason)
 
   const sourceLabel = targetProfile?.source
-    ? `${BROWSER_FAMILY_LABELS[targetProfile.source.browserFamily] ?? targetProfile.source.browserFamily}${targetProfile.source.profileName ? ` (${targetProfile.source.profileName})` : ''}`
+    ? browserProfileSourceLabel(targetProfile.source, hostLabel, t)
     : null
 
   if (!browserUseEnabled) {

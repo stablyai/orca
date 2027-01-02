@@ -1863,6 +1863,7 @@
     "browser.import.chooseSites",
     "browser.import.completeTitle",
     "browser.import.cookieDescription",
+    "browser.import.cookiesFromHost",
     "browser.import.cookiesHost",
     "browser.import.detectFailed",
     "browser.import.detectingBrowsers",

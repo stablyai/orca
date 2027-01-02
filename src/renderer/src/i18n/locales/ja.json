@@ -26840,6 +26840,7 @@
         "noCookiesForSites": "{{sites}} の Cookie が見つかりません。",
         "serverCantImportSites": "選択したサイトをインポートするには、このサーバーの Orca を更新してください。",
         "noRefreshSource": "このプロファイルには更新できるブラウザのインポートがありません。",
+        "tooManyCookies": "このブラウザは Cookie が多すぎるため、一度にコピーできません。代わりにサイトを選択してください。",
         "blockedByTeamPolicy": "Cookie のインポートはチームによってオフにされています。"
       },
       "notice": {
@@ -27081,6 +27082,9 @@
         "error": "失敗"
       },
       "cookiesHost": "{{host}} にインポート",
+      "cookiesFromHost": "{{host}} のログイン情報をこのデバイスにコピー",
+      "sourceOnHost": "{{host}} の {{source}}",
+      "errorOnHost": "{{host}}: {{error}}",
       "sites": {
         "label": "サイト",
         "all": "すべてのサイト",

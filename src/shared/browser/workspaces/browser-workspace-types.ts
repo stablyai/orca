@@ -161,6 +161,8 @@ export type BrowserSessionProfileSource = {
     | 'vivaldi'
     | 'manual'
   profileName?: string
+  /** A paired server's own browser, not one on the desktop that keeps the jar. */
+  fromServer?: true
   importedAt: number
 }
 

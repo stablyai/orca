@@ -38,13 +38,20 @@ export function categoryDescription(
   t: Translate,
   file?: BrowserImportFile,
   host?: string | null,
-  complete = false
+  complete = false,
+  /** They are copied from that host's own browser to this device. */
+  cookiesFromHost = false
 ): string | undefined {
   if (file) {
     return t('browser.import.files.from', 'From {{file}}', { file: file.name })
   }
   switch (category) {
     case 'cookies':
+      if (host && cookiesFromHost) {
+        return t('browser.import.cookiesFromHost', 'Copies logins from {{host}} to this device', {
+          host
+        })
+      }
       return host
         ? t('browser.import.cookiesHost', 'Imports into {{host}}', { host })
         : t('browser.import.cookieDescription', 'Site sign-ins and preferences')
@@ -99,6 +106,7 @@ type Props = {
   sources: BrowserImportSources
   selection: BrowserDataImportSelection
   available: BrowserDataImportSelection
+  cookiesFromHost: boolean
   preview: BrowserImportPreview
   files: BrowserImportRun['files']
   siteScope: BrowserCookieImportSiteScopeState
@@ -113,6 +121,7 @@ export function BrowserDataImportCategoryList({
   sources,
   selection,
   available,
+  cookiesFromHost,
   preview,
   files,
   siteScope,
@@ -140,8 +149,6 @@ export function BrowserDataImportCategoryList({
       : scope.mode === 'page'
         ? pageSite
         : null
-  const environmentId =
-    sources.route?.kind === 'remote-runtime' ? sources.route.environmentId : null
   return (
     <ul>
       {BROWSER_IMPORT_CATEGORY_ORDER.map((category) => {
@@ -155,7 +162,14 @@ export function BrowserDataImportCategoryList({
         const mixed = extensions && checked && chosenIds.length < choices.length
         const showSites = category === 'cookies' && checked && !file
         const id = prefix + category
-        const description = categoryDescription(category, t, file, sources.remoteHostLabel)
+        const description = categoryDescription(
+          category,
+          t,
+          file,
+          sources.remoteHostLabel,
+          false,
+          cookiesFromHost
+        )
         const count = countLabel(category, preview, t, file)
         return (
           <li key={category}>
@@ -219,7 +233,7 @@ export function BrowserDataImportCategoryList({
                 <BrowserCookieImportSitePicker
                   siteScope={siteScope}
                   source={source}
-                  environmentId={environmentId}
+                  environmentId={source.machine === 'remote' ? sources.environmentId : null}
                   disabled={disabled}
                 />
               </Collapse>

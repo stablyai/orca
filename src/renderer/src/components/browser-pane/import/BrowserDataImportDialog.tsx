@@ -228,7 +228,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
       files.reset()
       setPage({
         kind: 'start',
-        initial: chooser.kind === 'profiles' ? chooser.group.family : 'folder'
+        initial: chooser.kind === 'profiles' ? chooser.group.key : 'folder'
       })
     }
   }
@@ -241,7 +241,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
     if (group.profiles.length > 1) {
       setPage({ kind: 'profiles', group, scrollTop: 0 })
     } else {
-      setPage({ kind: 'start', initial: group.family })
+      setPage({ kind: 'start', initial: group.key })
       setSource(group.profiles[0])
     }
   }
@@ -324,6 +324,7 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
           ) : chooser.kind === 'profiles' ? (
             <DetectedProfiles
               group={chooser.group}
+              remoteHostLabel={sources.remoteHostLabel}
               initial={chooser.initial}
               scrollTop={chooser.scrollTop}
               back={back}

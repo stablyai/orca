@@ -7,6 +7,7 @@ import {
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_SOURCE_COOKIE_READ_RUNTIME_CAPABILITY,
   BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
@@ -100,6 +101,7 @@ export class AdvertisedRuntimeCapabilities {
   private mask = -1
   private streamedFind = false
   private tabProfileSwitch = false
+  private sourceCookieRead = false
   private capabilities: Capabilities | null = null
 
   read(facts: AdvertisedCapabilityFacts): Capabilities {
@@ -113,6 +115,7 @@ export class AdvertisedRuntimeCapabilities {
     const engineHas = runtimeBrowserCommandsFactorySupportsEngineCapability
     const supportsGoogleCookieClear = engineHas(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
     const supportsProfileCookieClear = engineHas(BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY)
+    const supportsSourceCookieRead = engineHas(BROWSER_SOURCE_COOKIE_READ_RUNTIME_CAPABILITY)
     const supportsEngineScreencast = engineHas(BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY)
     // orcad's pages live in its sidecar app, which may be too old to search them.
     const supportsStreamedFind =
@@ -187,13 +190,16 @@ export class AdvertisedRuntimeCapabilities {
       capabilities === null ||
       capabilitiesMask !== this.mask ||
       supportsStreamedFind !== this.streamedFind ||
-      supportsTabProfileSwitch !== this.tabProfileSwitch
+      supportsTabProfileSwitch !== this.tabProfileSwitch ||
+      supportsSourceCookieRead !== this.sourceCookieRead
     ) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&
           (capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY || supportsProfileCookieClear) &&
+          (capability !== BROWSER_SOURCE_COOKIE_READ_RUNTIME_CAPABILITY ||
+            supportsSourceCookieRead) &&
           (capability !== BROWSER_SCREENCAST_RUNTIME_CAPABILITY ||
             canBrowse ||
             supportsEngineScreencast) &&
@@ -255,6 +261,7 @@ export class AdvertisedRuntimeCapabilities {
       this.mask = capabilitiesMask
       this.streamedFind = supportsStreamedFind
       this.tabProfileSwitch = supportsTabProfileSwitch
+      this.sourceCookieRead = supportsSourceCookieRead
       this.capabilities = capabilities
     }
     return capabilities

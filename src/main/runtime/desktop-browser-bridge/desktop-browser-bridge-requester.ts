@@ -1,10 +1,9 @@
-import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   getActiveRpcDesktopBridgeRequester,
   type ActiveRpcDesktopBridgeRequester
 } from '../rpc/callers/active-call'
 import type { RuntimeKey } from '../construction/runtime-key'
-import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
+import { isPairedElectronDesktop } from '../rpc/callers/paired-electron-desktop'
 import {
   desktopBrowserBridgePeerKey,
   isDesktopBrowserBridgeHostEnabled
@@ -15,24 +14,14 @@ import {
   type DesktopBrowserBridgeRequesterKey
 } from './desktop-browser-bridge-routing-state'
 
-/** Only transport-proven paired Electron desktops (never paired servers/CLIs, web, delegated, mobile, or bot-share) may pin SSH bridge routing. */
+/** Only paired Electron desktops may pin SSH bridge routing. */
 export function desktopBrowserBridgeRequesterPeerKey(
-  context: {
-    clientKind?: 'mobile' | 'runtime'
-    pairedDeviceId?: string
-    pairedDeviceParentId?: string
-    callerScope?: RpcCallerScope
-    clientCapabilities?: readonly string[]
+  context: Parameters<typeof isPairedElectronDesktop>[0] & {
     deviceSelf?: { clientInstanceId(): string | undefined }
   },
   fallbackClientInstanceId?: string
 ): string | undefined {
-  return context.clientKind === 'runtime' &&
-    context.pairedDeviceId &&
-    context.pairedDeviceParentId === undefined &&
-    context.callerScope?.kind !== 'bot-share' &&
-    !(context.callerScope?.kind === 'runtime-paired' && context.callerScope.browser === true) &&
-    context.clientCapabilities?.includes(BROWSER_CLIENT_HOST_REQUEST_CAPABILITY) === true
+  return context.pairedDeviceId && isPairedElectronDesktop(context)
     ? desktopBrowserBridgePeerKey(
         context.pairedDeviceId,
         context.deviceSelf?.clientInstanceId() ?? fallbackClientInstanceId

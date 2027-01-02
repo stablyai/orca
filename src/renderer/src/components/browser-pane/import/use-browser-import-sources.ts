@@ -13,9 +13,13 @@ import {
   type BrowserImportSourceOption,
   type DetectedImportBrowser
 } from '@/lib/browser/cookies/browser-data-import-model'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { browserPickerSources } from '#shared/browser/import/firefox-profile-labels'
+import { BROWSER_SOURCE_COOKIE_READ_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { BrowserDataImportDialogProps } from './BrowserDataImportDialog'
 
@@ -119,25 +123,84 @@ export function browserImportTargetKey(props: BrowserDataImportDialogProps): str
   return JSON.stringify([props.profileId, route.kind, host, page])
 }
 
+/** The browsers installed on a paired server that can hand their cookies to this desktop. */
+function useServerSources(environmentId: string | null) {
+  const canRead = useRuntimeHostStatusSelector(
+    environmentId,
+    (entry) =>
+      entry?.status?.capabilities?.includes(BROWSER_SOURCE_COOKIE_READ_RUNTIME_CAPABILITY) === true
+  )
+  const target = canRead ? environmentId : null
+  const [found, setFound] = useState<{
+    environmentId: string
+    browsers: readonly DetectedImportBrowser[]
+  } | null>(null)
+
+  useEffect(() => {
+    if (!target) {
+      return
+    }
+    let current = true
+    void callRuntimeRpc(
+      { kind: 'environment', environmentId: target },
+      'browser.profileDetectBrowsers',
+      undefined,
+      { timeoutMs: 15_000 }
+    )
+      .then(({ browsers }) => browserPickerSources(browsers))
+      .catch(() => null)
+      .then((browsers) => {
+        if (current) {
+          setFound((earlier) =>
+            browsers === null && earlier?.environmentId === target
+              ? earlier
+              : { environmentId: target, browsers: browsers ?? EMPTY_BROWSERS }
+          )
+        }
+      })
+    return () => {
+      current = false
+    }
+  }, [target])
+
+  // Kept while the server is away, so its rows don't vanish from an open dialog.
+  const settled = found !== null && found.environmentId === environmentId
+  const browsers = settled ? found.browsers : EMPTY_BROWSERS
+  const groups = useMemo(() => buildBrowserImportGroups(browsers, 'remote', true), [browsers])
+  return { groups, searching: target !== null && !settled }
+}
+
+/** The browsers an import can read: this desktop's, then in `server` the paired server's own. */
 export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
   const route = importRoute(props)
   const cookiesOnlyRemote = route?.kind === 'client-host' || route?.kind === 'remote-runtime'
+  const environmentId = cookiesOnlyRemote ? route.environmentId : null
   const sshTargetId = route?.kind === 'ssh' ? route.sshTargetId : undefined
   const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
 
   const installed = useInstalledSources(props, cookiesOnlyRemote)
+  // Settings already lists the server's own browsers unless this desktop hosts its pages.
+  const server = useServerSources(
+    route?.kind === 'client-host' ||
+      (installed.detectedBrowsersLoaded && installed.sourceMachine === 'client')
+      ? environmentId
+      : null
+  )
   const policy = useImportPolicy()
   const [localApi] = useState(() => window.api.browser.sessionImportSources)
   const previewApi = !installed.sourceMachine && !cookiesOnlyRemote ? localApi : undefined
   const api = !route || route.kind === 'local' ? previewApi : undefined
   return {
     ...installed,
+    detectedBrowsersLoaded: installed.detectedBrowsersLoaded && !server.searching,
+    server,
     api,
     previewApi,
     policy: { ...policy, history: true },
     route,
     cookiesOnlyRemote,
     blockedByPolicy: cookiesOnlyRemote && !policy.cookies,
+    environmentId,
     sshTargetId,
     remoteHostLabel
   }
