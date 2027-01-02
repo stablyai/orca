@@ -245,7 +245,7 @@ function NewBot({
   const retry = useCallback(() => void tryAgain(bot), [bot])
   const needs = useBotSetupInstall(bot, isVisible && failed, retry)
   const kind = firstScreen.refused?.kind ?? status.notice?.failure?.kind
-  // The row that fixes it already says this reason, but no other one.
+  // The row that fixes it already shows this reason, but no other one; a screen reader still hears it.
   const saidByRow =
     (needs.install !== null && kind === 'cliMissing') ||
     (needs.signIn !== null && kind === 'notSignedIn')
@@ -267,7 +267,9 @@ function NewBot({
             {line}
             {failed ? null : <NativeChatLiveSweep words={line} />}
           </p>
-          {failed && why && !saidByRow ? <p className="text-chat-foreground-faint">{why}</p> : null}
+          {failed && why ? (
+            <p className={saidByRow ? 'sr-only' : 'text-chat-foreground-faint'}>{why}</p>
+          ) : null}
         </div>
         {failed ? (
           <SetupFailure
