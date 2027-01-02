@@ -21,7 +21,6 @@ import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repos
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '#shared/errors/error-message'
-import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -33,31 +32,11 @@ export async function saveFixChecksActionDefault(
   updateRepo: StoreState['updateRepo'],
   hostId?: ExecutionHostId
 ): Promise<void> {
-  let expectedRepo: StoreState['repos'][number] | undefined
-  if (target.type === 'repo') {
-    const matches = useAppStore
-      .getState()
-      .repos.filter((candidate) =>
-        hostId
-          ? repoMatchesHostIdentity(candidate, target.repoId, hostId)
-          : candidate.id === target.repoId
-      )
-    if (matches.length !== 1) {
-      throw new Error('Could not save the Source Control AI action.')
-    }
-    expectedRepo = matches[0]
-  }
-  const updateTargetRepo: StoreState['updateRepo'] = (repoId, updates, options) =>
-    hostId
-      ? updateRepo(repoId, updates, { ...options, hostId, expectedRepo })
-      : expectedRepo
-        ? updateRepo(repoId, updates, { ...options, expectedRepo })
-        : updateRepo(repoId, updates, options)
   await saveSourceControlAiActionRecipeForTarget({
     hostId,
     getStoreState: useAppStore.getState,
     updateSettings,
-    updateRepo: updateTargetRepo,
+    updateRepo,
     target,
     actionId,
     recipe
@@ -69,7 +48,7 @@ export async function startFixChecksFromDialog(args: {
   onCreateAccepted?: () => void
   onFailureNotified?: () => void
   targetRepoId: string | null
-  ownerHostId?: Parameters<typeof launchWorkItemDirect>[0]['ownerHostId']
+  ownerHostId?: ExecutionHostId
   item: GitHubWorkItem
   agent: Parameters<typeof launchWorkItemDirect>[0]['agentOverride']
   commandInput: string
@@ -97,7 +76,7 @@ export async function startFixChecksFromDialog(args: {
     onFailureNotified,
     item: { ...args.item, repoId: args.targetRepoId, pasteContent: args.commandInput },
     repoId: args.targetRepoId,
-    ...(args.ownerHostId ? { ownerHostId: args.ownerHostId } : {}),
+    ownerHostId: args.ownerHostId,
     launchSource: 'task_page',
     telemetrySource: 'sidebar',
     promptDelivery: 'submit-after-ready',
@@ -173,7 +152,7 @@ export async function fixBrokenPullRequestChecks(args: {
     const started = await startFixChecksAgent({
       item: args.item,
       repoId: args.targetRepoId,
-      ...(args.sourceContext?.hostId ? { workspaceHostId: args.sourceContext.hostId } : {}),
+      workspaceHostId: args.sourceContext?.hostId,
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
       isStillOnPage: () => args.mountedRef.current,

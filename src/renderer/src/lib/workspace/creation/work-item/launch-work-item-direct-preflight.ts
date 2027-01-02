@@ -87,7 +87,7 @@ type DirectLaunchOwnerRow = {
   target: RuntimeClientTarget
 }
 
-/** Share one repo owner across setup, PR start, trust and creation; null/ambiguous owner goes to the modal rather than focus-based guessing. An explicit owner host picks among same-id twins. */
+/** Share one repo owner across setup, PR start, trust and creation; null/ambiguous owner goes to the modal rather than focus-based guessing. */
 export function resolveDirectLaunchOwnerRow(
   repos: readonly Repo[],
   repoId: string,
