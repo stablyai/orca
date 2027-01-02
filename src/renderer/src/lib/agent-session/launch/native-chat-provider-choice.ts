@@ -11,6 +11,11 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { chatProviderAgents } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { useAppStore } from '../../../store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readPairedComputerAgents,
+  type PairedComputerAgents
+} from './inventory/paired-computer-agents'
 import { createAgentSettingsUpdateQueue } from './agent-settings-update-queue'
 
 // Serialize the default and shared-map writes so rapid flips cannot overwrite each other.
@@ -27,9 +32,11 @@ export function agentsKeepingOwnSurface(
   surface: AgentDefaultSurface
 ): TuiAgent[] {
   const choices = normalizeNativeChatProviderChoices(settings.nativeChatProviders)
-  return chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).filter(
+  const paired = readPairedComputerAgents(useAppStore.getState(), readRuntimeStatuses())
+  const here = chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined)
+  return [...new Set([...here, ...paired.keys()])].filter(
     (agent) =>
-      isTuiAgentEnabled(agent, settings.disabledTuiAgents) &&
+      (paired.has(agent) || isTuiAgentEnabled(agent, settings.disabledTuiAgents)) &&
       typeof choices[agent] === 'boolean' &&
       choices[agent] !== (surface === 'chat')
   )
@@ -89,8 +96,10 @@ function saveNativeChatProviderChoice({
 
 export type AgentOpensAs = {
   value: 'chat' | 'cli'
-  /** Chat runs from Orca's downloaded program, so there is no terminal to open. */
+  /** Chat runs from a downloaded program and no paired computer has the CLI: no terminal to open. */
   cliMissing: boolean
+  /** Turned off here and on no paired computer, so the choice decides nothing. */
+  disabled?: boolean
   onChange: (value: 'chat' | 'cli') => void
 }
 
@@ -99,6 +108,7 @@ export function buildAgentOpensAs({
   agent,
   cliDetected,
   chatProgramHere,
+  paired,
   settings,
   updateSettings,
   includeDisabled = false
@@ -106,20 +116,26 @@ export function buildAgentOpensAs({
   agent: TuiAgent
   cliDetected: boolean | null
   chatProgramHere: boolean
+  paired: PairedComputerAgents
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Keep the choice for a turned-off agent so its row can show it grayed out. */
   includeDisabled?: boolean
 }): AgentOpensAs | undefined {
+  const onPaired = paired.get(agent)
+  const disabled = !onPaired && !isTuiAgentEnabled(agent, settings.disabledTuiAgents)
   const offered =
-    chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent) &&
-    (includeDisabled || isTuiAgentEnabled(agent, settings.disabledTuiAgents))
+    onPaired !== undefined ||
+    (chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent) &&
+      (includeDisabled || !disabled))
   if (!offered) {
     return undefined
   }
   return {
     value: nativeChatPreferenceFor(settings, agent) ? 'chat' : 'cli',
-    cliMissing: chatProgramHere && cliDetected === false,
+    cliMissing:
+      onPaired !== 'cli' && cliDetected === false && (chatProgramHere || onPaired === 'chat-only'),
+    disabled,
     onChange: (value) =>
       void saveNativeChatProviderChoice({
         agent,

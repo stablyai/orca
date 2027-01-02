@@ -16,6 +16,8 @@ import {
   resolveChatProgramContext
 } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
+import { usePairedComputerAgents } from '@/lib/agent-session/launch/inventory/paired-computer-agents'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { useAppStore } from '@/store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { agentLaunchRouteStoreFor } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
@@ -47,6 +49,7 @@ export function ChatAgentLaunchSettings({
   const t = useTranslate()
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   useChatProgramFacts(WORKSPACE)
+  const paired = usePairedComputerAgents()
   useEffect(() => {
     void useAppStore.getState().ensureNativeDetectedAgents()
   }, [])
@@ -73,6 +76,7 @@ export function ChatAgentLaunchSettings({
         agent: agent.id,
         cliDetected: detected === null ? null : detected.includes(agent.id),
         chatProgramHere: chatOnly.has(agent.id),
+        paired,
         settings,
         updateSettings
       })
@@ -80,7 +84,9 @@ export function ChatAgentLaunchSettings({
     if (!opensAs) {
       return []
     }
-    return managedChatAgents.has(agent.id) && !chatUnavailableOnThisDesktop(agent.id) ? (
+    const installOffered =
+      managedChatAgents.has(agent.id) && isTuiAgentEnabled(agent.id, settings.disabledTuiAgents)
+    return installOffered && !chatUnavailableOnThisDesktop(agent.id) ? (
       <ManagedChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
     ) : (
       <ChatAgentRow key={agent.id} agent={agent.id} label={agent.label} opensAs={opensAs} />
