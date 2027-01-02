@@ -29,7 +29,7 @@ import {
   botPersonPickName,
   type BotPersonPickLabelled
 } from '../../access/BotPersonPickItems'
-import type { BotGroupItemsScope } from '#shared/bots/groups/bot-group-items-scope'
+import type { GroupItemsView } from '../../groups/use-bot-group-items-scope'
 import { isBotItemFilterOn, type BotItemFilter } from '#shared/bots/bot-item-groups'
 
 /** What a group's menu adds: a Show scope section, a Bot section, Clear filters, and a
@@ -37,9 +37,10 @@ import { isBotItemFilterOn, type BotItemFilter } from '#shared/bots/bot-item-gro
 type BotItemsFilterGroup = {
   bots: readonly { bot: Bot; count: number }[]
   scope?: {
-    value: BotGroupItemsScope
+    value: GroupItemsView
     groupName: string
-    onChange: (s: BotGroupItemsScope) => void
+    canFollow: boolean
+    onChange: (s: GroupItemsView) => void
   }
   needsYouCount?: number
   /** Resets scope, bots, and Needs you only to the default. */
@@ -143,12 +144,17 @@ export function BotItemsFilterButton({
                   aria-label={t('bots.groups.items.filterShow', 'Show items from')}
                   value={group.scope.value}
                   onValueChange={(value) =>
-                    group.scope!.onChange(value === 'all' ? 'all' : 'group')
+                    group.scope!.onChange(value === 'all' || value === 'thread' ? value : 'group')
                   }
                 >
                   <DropdownMenuRadioItem value="group" indicator="check">
                     <span className="min-w-0 flex-1 truncate">{group.scope.groupName}</span>
                   </DropdownMenuRadioItem>
+                  {group.scope.canFollow ? (
+                    <DropdownMenuRadioItem value="thread" indicator="check">
+                      {t('bots.groups.items.filterThread', 'Current thread')}
+                    </DropdownMenuRadioItem>
+                  ) : null}
                   <DropdownMenuRadioItem value="all" indicator="check">
                     <span className="min-w-0 flex-1 truncate">
                       {t('bots.groups.items.filterEverywhere', 'Everywhere')}

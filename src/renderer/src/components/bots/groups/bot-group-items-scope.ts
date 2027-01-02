@@ -234,7 +234,10 @@ export function useGroupItemOwnerCheck(
 export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
   shownReads: readonly T[],
   memberScopes: ReadonlyMap<string, string>,
-  filter: Pick<BotItemFilter, 'botIds' | 'needsYou'> & { view: BotGroupItemsScope },
+  filter: Pick<BotItemFilter, 'botIds' | 'needsYou'> & {
+    view: BotGroupItemsScope
+    threadId?: string
+  },
   botByUid: ReadonlyMap<string, Bot>,
   memberClosed: (read: T) => { closed: BotItem[]; more: boolean; endAt: number | null }
 ): GroupClosedPaging & {
@@ -242,7 +245,12 @@ export function useGroupPagedClosedItems<T extends GroupClosedMemberRead>(
 } {
   // Whose each paged item is, before its member's read reports it: pruned once incorporated into botByUid.
   const pagedOwners = useRef(new Map<string, Bot>())
-  const filterKey = JSON.stringify([filter.view, filter.botIds?.toSorted(), filter.needsYou])
+  const filterKey = JSON.stringify([
+    filter.view,
+    filter.threadId,
+    filter.botIds?.toSorted(),
+    filter.needsYou
+  ])
   const generation = useMemo(() => ({ filterKey }), [filterKey])
   const visible = useRef<{
     generation: typeof generation
