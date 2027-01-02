@@ -7,7 +7,7 @@ import { isEditorModelDirty } from '../../save/queue/editor-save-disk-preconditi
 export function isStaleCachedEditorText(fileId: string, content: string): boolean {
   const state = useAppStore.getState()
   const file = state?.openFiles?.find((openFile) => openFile.id === fileId)
-  if (!file || file.isDirty || file.mode !== 'edit') {
+  if (!file || file.isDirty || file.mode !== 'edit' || (file.readOnly && file.liveTail)) {
     return false
   }
   const baseline = file.lastKnownDiskSignature

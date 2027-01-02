@@ -37665,9 +37665,6 @@
   "sidebarPill": {
     "avail": "Orca の更新",
     "details": "詳細",
-    "dl": "ダウンロード中 {{p}}%",
-    "orcaFail": "Orca の更新に失敗",
-    "prep": "準備中…",
     "ready": "Orca の準備完了",
     "readyTitle": "Orca v{{v}} の準備完了"
   },
@@ -38383,6 +38380,38 @@
     "limit": "ピン留めできる Web サイトは {{count}} 件までです。先に 1 件のピン留めを解除してください。",
     "iconUpload": "画像をアップロード…",
     "iconCustom": "自分の画像",
-    "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。"
+    "iconFailed": "その画像は使用できませんでした。10 MB 以下の PNG、JPEG、WebP、SVG、ICO ファイルをお試しください。",
+    "unpinFromRail": "アプリレールからピン留めを外す",
+    "pinToRail": "アプリレールにピン留め",
+    "pinHost": "{{host}} をアプリレールにピン留め",
+    "pinHostDescription": "どのワークスペースからでも開けます",
+    "searchDescription": "ピン留めした Web サイト · {{address}}",
+    "addWebsite": "Web サイト…",
+    "groupTitle": "Web サイト",
+    "pinned": "{{name}} をピン留めしました",
+    "open": "開く",
+    "editShort": "編集",
+    "unpin": "Web サイトのピン留めを解除",
+    "pinAction": "Web サイトをピン留め…",
+    "saveFailed": "ピン留めした Web サイトを保存できませんでした。もう一度お試しください。",
+    "pinTitle": "Web サイトをピン留め",
+    "pinDescription": "どのワークスペースからでも、好きなサイトをワンクリックで開けます。",
+    "options": "オプション",
+    "signedInAs": "使用するログイン情報の取得元",
+    "save": "保存",
+    "pin": "ピン留め",
+    "signIn": {
+      "label": "サインインのヘルプ",
+      "title": "{{name}} へのサインイン状態を維持できます。",
+      "onPage": "下のページで一度サインインしてください。",
+      "either": "下のページで一度サインインするか、別のブラウザからログイン情報をインポートしてください。",
+      "import": "ログイン情報をインポート…",
+      "dismiss": "サインインのヘルプを非表示にする"
+    },
+    "pinThisInstead": "代わりにこのページをピン留め",
+    "unpinned": "{{name}} のピン留めを解除しました",
+    "undo": "元に戻す",
+    "openedInTab": "{{host}} をブラウザタブで開きました",
+    "rename": "名前を変更"
   }
 }

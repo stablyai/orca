@@ -26,6 +26,7 @@ export function structuredHostBotChatSweeps(
         .then(() => runtime.parts.bots.records.departures.resume())
         .then(() => resumeBotHandOvers(runtime))
         .catch((error: unknown) => console.warn('[bots] could not read cut moves', error))
+        .then(() => runtime.parts.bots.records.oldOwners.settle())
         .then(() => syncDefaultBotHomePermissions(runtime))
         .catch((error: unknown) =>
           console.warn('[bots] could not put Home chats on the permission default', error)

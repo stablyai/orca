@@ -37693,9 +37693,6 @@
   "sidebarPill": {
     "avail": "Orca 更新",
     "details": "详情",
-    "dl": "正在下载 {{p}}%",
-    "orcaFail": "Orca 更新失败",
-    "prep": "正在准备…",
     "ready": "Orca 已就绪",
     "readyTitle": "Orca v{{v}} 已就绪"
   },
@@ -38415,6 +38412,38 @@
     "limit": "最多可固定 {{count}} 个网站。请先取消固定其中一个。",
     "iconUpload": "上传图片…",
     "iconCustom": "你的图片",
-    "iconFailed": "无法使用该图片。请尝试不超过 10 MB 的 PNG、JPEG、WebP、SVG 或 ICO 文件。"
+    "iconFailed": "无法使用该图片。请尝试不超过 10 MB 的 PNG、JPEG、WebP、SVG 或 ICO 文件。",
+    "unpinFromRail": "从应用栏取消固定",
+    "pinToRail": "固定到应用栏",
+    "pinHost": "将 {{host}} 固定到应用栏",
+    "pinHostDescription": "可从任意工作区打开",
+    "searchDescription": "已固定的网站 · {{address}}",
+    "addWebsite": "网站…",
+    "groupTitle": "网站",
+    "pinned": "已固定 {{name}}",
+    "open": "打开",
+    "editShort": "编辑",
+    "unpin": "取消固定网站",
+    "pinAction": "固定网站…",
+    "saveFailed": "无法保存你固定的网站。请重试。",
+    "pinTitle": "固定网站",
+    "pinDescription": "在任何工作区中，只需点击一次即可打开任意网站",
+    "options": "选项",
+    "signedInAs": "使用以下来源的登录信息",
+    "save": "保存",
+    "pin": "固定",
+    "signIn": {
+      "label": "登录帮助",
+      "title": "保持 {{name}} 的登录状态。",
+      "onPage": "请在下方页面登录一次。",
+      "either": "请在下方登录一次，或从其他浏览器导入登录信息。",
+      "import": "导入登录信息…",
+      "dismiss": "隐藏登录帮助"
+    },
+    "pinThisInstead": "改为固定此页面",
+    "unpinned": "已取消固定 {{name}}",
+    "undo": "撤销",
+    "openedInTab": "已在浏览器标签页中打开 {{host}}",
+    "rename": "重命名"
   }
 }

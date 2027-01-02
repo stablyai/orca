@@ -3,6 +3,7 @@ import {
   summarizeSecretBinding,
   type HostProjectSecretBinding
 } from '#shared/project/secrets/project-secret-types'
+import { mergeSecretDeclarations } from './project-runtime-secret-env'
 import { ProjectSecretResolver } from './project-secret-resolver'
 
 describe('ProjectSecretResolver', () => {
@@ -269,4 +270,20 @@ describe('ProjectSecretResolver', () => {
     expect((await fourth).resolvedEnv).toEqual({ TOKEN: 'v4' })
     expect(opBatchCalls).toBe(4)
   })
+})
+
+it('takes no secret that makes Git run a command, and keeps the ones tools are set up with', () => {
+  const git = [
+    'GIT_SSH',
+    'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_COUNT',
+    'GIT_CONFIG_KEY_0',
+    'git_config_value_0',
+    'GIT_EXTERNAL_DIFF',
+    'GIT_TEMPLATE_DIR',
+    'GIT_EXEC_PATH'
+  ]
+  const tools = ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'RUSTC_WRAPPER', 'NODE_EXTRA_CA_CERTS']
+  const declared = [...git, ...tools].map((name) => ({ name, required: true }))
+  expect(mergeSecretDeclarations(declared, declared).map(({ name }) => name)).toEqual(tools)
 })
