@@ -402,8 +402,7 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     removedMeta: undefined,
     localWorktreeGitOptions: {},
     hasLocalWorktreeGitOptions: false,
-    deleteBranch: true,
-    assertShown: async () => {}
+    deleteBranch: true
   })
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
