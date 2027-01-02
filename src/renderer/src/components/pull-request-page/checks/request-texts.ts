@@ -8,5 +8,12 @@ export const CHECK_REQUEST_TEXTS: PRCheckRequestTexts = {
       'No inline details are available for this check.'
     ),
   detailsFailed: () =>
-    translate('auto.components.PullRequestPage.e04c027d98', 'Failed to load check details.')
+    translate('auto.components.PullRequestPage.e04c027d98', 'Failed to load check details.'),
+  refreshNeedsRepository: () =>
+    translate(
+      'auto.components.PullRequestPage.c057f2fcb0',
+      'Unable to refresh checks without a repository path.'
+    ),
+  refreshFailed: () =>
+    translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks')
 }

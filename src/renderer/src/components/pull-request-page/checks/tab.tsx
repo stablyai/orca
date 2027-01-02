@@ -38,7 +38,7 @@ import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { refreshPullRequestChecks } from './refresh'
+import { refreshPRChecks } from '@/components/github/pr-checks-refresh'
 import { rerunPullRequestChecks } from './rerun'
 import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
 import { CHECK_REQUEST_TEXTS } from './request-texts'
@@ -140,7 +140,8 @@ export function ChecksTab({
 
   const handleRefresh = useCallback(
     async (expectedContextOwner?: GitHubChecksContextOwner) =>
-      refreshPullRequestChecks({
+      refreshPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         expectedContextOwner,
         committedChecksContextOwnerRef,

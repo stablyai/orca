@@ -1,14 +1,8 @@
-import { readPRCheckRefreshOwner } from '@/lib/source-control/checks/pr-check-refresh-owner'
 import type React from 'react'
 import { toast } from 'sonner'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import {
-  resetGitHubChecksTabForSource,
-  updateGitHubChecksTabLocalChecks,
-  type GitHubChecksContextOwner,
-  type GitHubChecksTabState
-} from '@/components/github/github-checks-tab-state'
+import type { GitHubChecksContextOwner } from '@/components/github/github-checks-tab-state'
 import {
   getGitHubRuntimeRepoId,
   type GitHubRuntimeHost
@@ -35,124 +29,14 @@ export type ChecksTabActionContext = {
   repoId: string | null
   repoPath: string | null
   item: GitHubWorkItem
-  onOwnerUpdated?: (item: GitHubWorkItem) => void
   itemNumber: number
   itemRepoId: string
   headSha: string | undefined
   prRepo: GitHubOwnerRepo | null
   mountedRef: { current: boolean }
   committedChecksContextOwnerRef: { current: GitHubChecksContextOwner }
-  nextChecksRefreshRequestIdRef: { current: number }
-  activeChecksRefreshRequestIdRef: { current: number | null }
-  setChecksState: React.Dispatch<React.SetStateAction<GitHubChecksTabState>>
-  setRefreshingOwner: React.Dispatch<
-    React.SetStateAction<{ contextOwner: GitHubChecksContextOwner; requestId: number } | null>
-  >
   setRerunningOwner: React.Dispatch<React.SetStateAction<GitHubChecksContextOwner | null>>
-  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
-}
-
-export async function refreshGitHubChecksTab(
-  ctx: ChecksTabActionContext,
-  expectedContextOwner?: GitHubChecksContextOwner
-): Promise<PRCheckDetail[] | null> {
-  if (!ctx.canUseChecksRepoContext) {
-    toast.error(
-      translate(
-        'auto.components.GitHubItemDialog.e7007aa1d8',
-        'Unable to refresh checks without a repository path.'
-      )
-    )
-    return null
-  }
-  const refreshContextOwner = expectedContextOwner ?? ctx.committedChecksContextOwnerRef.current
-  if (ctx.committedChecksContextOwnerRef.current !== refreshContextOwner) {
-    return null
-  }
-  const refreshRequestId = ++ctx.nextChecksRefreshRequestIdRef.current
-  ctx.activeChecksRefreshRequestIdRef.current = refreshRequestId
-  ctx.setRefreshingOwner({ contextOwner: refreshContextOwner, requestId: refreshRequestId })
-  try {
-    const observation = await readPRCheckRefreshOwner({
-      repoPath: ctx.repoPath,
-      repoId: ctx.repoId ?? ctx.itemRepoId,
-      sourceContext: ctx.sourceContext,
-      ownerRepo: ctx.prRepo,
-      item: ctx.item,
-      accepts: () =>
-        ctx.mountedRef.current &&
-        ctx.committedChecksContextOwnerRef.current === refreshContextOwner &&
-        ctx.activeChecksRefreshRequestIdRef.current === refreshRequestId
-    })
-    if (!observation.current()) {
-      return null
-    }
-    if (observation.owner) {
-      ctx.onOwnerUpdated?.(observation.owner)
-    }
-    const nextChecks = await (ctx.runtimeHost
-      ? callRuntimeRpc(
-          { kind: 'environment', environmentId: ctx.runtimeHost.environmentId },
-          'github.prChecks',
-          {
-            repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
-            prNumber: ctx.itemNumber,
-            headSha: observation.owner?.headSha ?? ctx.headSha,
-            prRepo: ctx.prRepo,
-            noCache: true,
-            // Refresh and rerun are user acts on the owning host too; older hosts drop it.
-            wakeWslDistro: true
-          },
-          { timeoutMs: 30_000, ...observation.rpcOptions }
-        )
-      : window.api.gh.prChecks({
-          repoPath: ctx.repoPath ?? '',
-          repoId: ctx.repoId ?? undefined,
-          sourceContext: ctx.sourceContext,
-          prNumber: ctx.itemNumber,
-          headSha: observation.owner?.headSha ?? ctx.headSha,
-          prRepo: ctx.prRepo,
-          noCache: true,
-          // Refresh and rerun are user acts: they may start a stopped WSL distro.
-          wakeWslDistro: true
-        }))
-    if (
-      !observation.current() ||
-      !ctx.mountedRef.current ||
-      ctx.committedChecksContextOwnerRef.current !== refreshContextOwner ||
-      ctx.activeChecksRefreshRequestIdRef.current !== refreshRequestId
-    ) {
-      return null
-    }
-    ctx.setChecksState((current) =>
-      current.contextOwner === refreshContextOwner
-        ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
-        : current
-    )
-    ctx.onChecksUpdated(nextChecks, observation.owner)
-    return nextChecks
-  } catch (err) {
-    if (
-      ctx.mountedRef.current &&
-      ctx.committedChecksContextOwnerRef.current === refreshContextOwner &&
-      ctx.activeChecksRefreshRequestIdRef.current === refreshRequestId
-    ) {
-      toast.error(
-        readIpcErrorDetail(err) ??
-          translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
-      )
-    }
-    return null
-  } finally {
-    if (ctx.activeChecksRefreshRequestIdRef.current === refreshRequestId) {
-      ctx.activeChecksRefreshRequestIdRef.current = null
-    }
-    if (ctx.mountedRef.current) {
-      ctx.setRefreshingOwner((current) =>
-        current?.requestId === refreshRequestId ? null : current
-      )
-    }
-  }
+  handleRefresh: (expectedContextOwner?: GitHubChecksContextOwner) => Promise<unknown>
 }
 
 export async function rerunGitHubChecksTab(
@@ -201,7 +85,7 @@ export async function rerunGitHubChecksTab(
       toast.error(codeHostErrorText(result))
       // Other runs may have started; a partial start carries no code.
       if (!isCodeHostUnavailable(result)) {
-        await refreshGitHubChecksTab(ctx, rerunContextOwner)
+        await ctx.handleRefresh(rerunContextOwner)
       }
       return
     }
@@ -210,7 +94,7 @@ export async function rerunGitHubChecksTab(
         ? translate('auto.components.GitHubItemDialog.ddafe851e1', 'Check rerun requested')
         : translate('auto.components.GitHubItemDialog.e463ec935f', 'Check reruns requested')
     )
-    await refreshGitHubChecksTab(ctx, rerunContextOwner)
+    await ctx.handleRefresh(rerunContextOwner)
   } catch (err) {
     if (
       ctx.mountedRef.current &&

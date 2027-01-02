@@ -8,5 +8,12 @@ export const CHECK_REQUEST_TEXTS: PRCheckRequestTexts = {
       'No inline details are available for this check.'
     ),
   detailsFailed: () =>
-    translate('auto.components.GitHubItemDialog.e45324fbed', 'Failed to load check details.')
+    translate('auto.components.GitHubItemDialog.e45324fbed', 'Failed to load check details.'),
+  refreshNeedsRepository: () =>
+    translate(
+      'auto.components.GitHubItemDialog.e7007aa1d8',
+      'Unable to refresh checks without a repository path.'
+    ),
+  refreshFailed: () =>
+    translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
 }

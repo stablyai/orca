@@ -20,4 +20,6 @@ export type PRCheckRequestContext = {
 export type PRCheckRequestTexts = {
   noDetails: () => string
   detailsFailed: () => string
+  refreshNeedsRepository: () => string
+  refreshFailed: () => string
 }
