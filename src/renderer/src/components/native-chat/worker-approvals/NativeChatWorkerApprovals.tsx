@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useWorkerDockStructuralValue } from '../tools/tasks/dock/NativeChatWorkerDockFrame'
 import { useNativeChatViewState } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
@@ -108,6 +109,7 @@ export function NativeChatWorkerApprovalStack({
   }, [liveApprovals, t])
   const approvals = useWorkerDockStructuralValue(liveApprovals)
   const root = useRef<HTMLDivElement>(null)
+  const lastOpenedIdRef = useRef<string | null>(null)
   const [short, setShort] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
@@ -185,6 +187,32 @@ export function NativeChatWorkerApprovalStack({
         })
       )
   }
+  const compact = short
+  const selectedEntry =
+    approvals.length > 0 && selected
+      ? open.find((entry) => entry.approval.approvalId === selected)
+      : undefined
+  // No DialogTrigger: Radix only refocuses that, so closing would drop the keyboard on the page.
+  const returnFocus = useDialogFocusReturn(Boolean(compact && selectedEntry), {
+    fallback: () => {
+      const container = root.current
+      if (!container) {
+        return null
+      }
+      const lastId = lastOpenedIdRef.current
+      const row = lastId
+        ? [
+            ...container.querySelectorAll<HTMLElement>('[data-native-chat-worker-question-summary]')
+          ].find((item) => item.dataset.nativeChatWorkerQuestionSummary === lastId)
+        : null
+      return (
+        row?.querySelector<HTMLElement>('button:not(:disabled)') ??
+        container.querySelector<HTMLElement>(
+          '[data-native-chat-worker-approval] button:not(:disabled), [data-native-chat-worker-question-summary] button:not(:disabled)'
+        )
+      )
+    }
+  })
   if (approvals.length === 0) {
     return (
       <span key={announcement?.id} className="sr-only" role="status" aria-live="polite">
@@ -192,10 +220,6 @@ export function NativeChatWorkerApprovalStack({
       </span>
     )
   }
-  const compact = short
-  const selectedEntry = selected
-    ? open.find((entry) => entry.approval.approvalId === selected)
-    : undefined
   const shown = compact
     ? undefined
     : (selectedEntry ?? open.find((entry) => !folded.has(entry.approval.approvalId)))
@@ -306,6 +330,7 @@ export function NativeChatWorkerApprovalStack({
                     { name: entry.worker.label }
                   )}
                   onClick={() => {
+                    lastOpenedIdRef.current = entry.approval.approvalId
                     setSelected(entry.approval.approvalId)
                     setFolded((current) => {
                       const next = new Set(current)
@@ -330,7 +355,7 @@ export function NativeChatWorkerApprovalStack({
             }
           }}
         >
-          <DialogContent surface="security" scrollable>
+          <DialogContent surface="security" scrollable onCloseAutoFocus={returnFocus}>
             <DialogHeader className="sr-only">
               <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
               <DialogDescription>{selectedEntry.worker.label}</DialogDescription>
