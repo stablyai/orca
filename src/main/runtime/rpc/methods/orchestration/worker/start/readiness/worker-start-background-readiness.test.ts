@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
+import { observeWorkerTurnStart } from './worker-start-turn-observation'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import '../../../../../../orchestration/db/contract-constants'
@@ -149,5 +151,61 @@ describe('a worker start waiting on a startup prompt', () => {
         processIncarnation: replaced
       })
     ).toBe(false)
+  })
+})
+
+describe('Windows Muse worker brief observation', () => {
+  const prompt: RuntimeTerminalPromptDelivery = {
+    requestId: 'brief',
+    stages: ['input_accepted'],
+    observation: 'unsupported',
+    provider: 'unsupported',
+    processIncarnation: 'pty-live',
+    generation: 1,
+    baselineWorkingSequence: 0,
+    submit: { pastedAt: 1, enteredAt: 2 }
+  }
+
+  function observe(promptDelivery: RuntimeTerminalPromptDelivery, requireBriefFetch = true) {
+    const { db, dispatchId, identity } = startingDispatch()
+    const input = { forgetTerminalAgentPromptRequest: () => {} }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: brief-only observation cannot read the terminal.
+    const runtime = { parts: { input } } as unknown as OrcaRuntimeService
+    const args = {
+      runtime,
+      db,
+      dispatchId,
+      terminalHandle: identity.handle,
+      prompt: promptDelivery,
+      requireBriefFetch,
+      timeoutMs: 1000
+    }
+    return {
+      result: observeWorkerTurnStart(args),
+      fetchBrief: () => db.dispatchBriefs.recordDispatchBriefFetched(dispatchId)
+    }
+  }
+
+  it('requires a brief fetch for a submitted Muse pointer and respects a withheld Enter', async () => {
+    vi.useFakeTimers()
+    const delayed = observe(prompt)
+    const missing = observe(prompt)
+    await vi.advanceTimersByTimeAsync(500)
+    delayed.fetchBrief()
+    delayed.fetchBrief()
+    await expect(delayed.result).resolves.toMatchObject({
+      verdict: 'observed',
+      prompt: { stages: ['input_accepted', 'turn_started'] }
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    await expect(missing.result).resolves.toEqual({ verdict: 'unobserved', prompt })
+
+    await expect(
+      observe({ ...prompt, submit: { pastedAt: 1, withheldFor: 'agent-approval-prompt' } }).result
+    ).resolves.toMatchObject({ verdict: 'unobserved' })
+    await expect(observe(prompt, false).result).resolves.toEqual({
+      verdict: 'unsupported',
+      prompt
+    })
   })
 })
