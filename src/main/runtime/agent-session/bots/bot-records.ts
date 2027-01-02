@@ -55,6 +55,7 @@ export function createBotRecords(
         }
       }
     },
+    connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)
@@ -62,6 +63,10 @@ export function createBotRecords(
     installArrivedChat: async (...args) => {
       const { installBotChat } = await import('../../rpc/methods/chat-move-install')
       await installBotChat({ runtime: host.service }, ...args)
+    },
+    unlockDepartedChats: async ({ moveId }) => {
+      const { unlockBotChats } = await import('../../rpc/methods/chat-move')
+      await unlockBotChats({ runtime: host.service }, moveId)
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,

@@ -35,7 +35,6 @@ import { ListMoves } from '../../components/motion/ListMoves'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { useBottomBarSpace } from '../../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
@@ -267,7 +266,6 @@ export function MobileHomeActivityTab(props: {
     )
   }
 
-  const barSpace = useBottomBarSpace()
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
   const filteredTitle = useHostDisplay(hosts.find((host) => host.id === hostFilter) ?? null).title
   const label = hostFilter === null ? allComputers : filteredTitle
@@ -332,7 +330,7 @@ export function MobileHomeActivityTab(props: {
             />
           }
           contentContainerStyle={[
-            { paddingBottom: barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
+            styles.content,
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
         />
@@ -347,10 +345,7 @@ export function MobileHomeActivityTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-      <TransientToast
-        message={message}
-        bottomInset={barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg}
-      />
+      <TransientToast message={message} bottomInset={ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg} />
       {picker}
     </>
   )
@@ -368,11 +363,11 @@ function ActivityEmpty(props: { title: string; message?: string }) {
 const stylesSheet = themedStyleSheet((colors) => ({
   list: { flex: 1 },
   // The last row scrolls clear of the floating toggle.
+  content: { paddingBottom: ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg * 2 },
   inset: { paddingHorizontal: spacing.lg },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: ACTIVITY_ROW_TEXT_INSET,
-    marginRight: spacing.lg
+    marginLeft: ACTIVITY_ROW_TEXT_INSET
   }
 }))
