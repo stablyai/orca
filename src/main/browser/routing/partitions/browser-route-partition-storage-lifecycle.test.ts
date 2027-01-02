@@ -250,7 +250,7 @@ async function setUpSshCookieImport(targetId: string) {
             secure: true,
             httpOnly: true,
             sameSite: 'lax',
-            expirationDate: Math.floor(Date.now() / 1000) + 3600
+            expirationDate: 4_102_444_800
           }
         ])
       )
