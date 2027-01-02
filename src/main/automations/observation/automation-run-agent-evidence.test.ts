@@ -137,7 +137,8 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
 
   expect(await settle(makeEvidence(expired))).toMatchObject({
     status: 'dispatch_failed',
-    blockedReason: 'agent-sign-in-prompt'
+    blockedReason: 'agent-sign-in-prompt',
+    errorCode: 'agentStoppedOnError'
   })
   const exited = Object.assign(new Error('terminal_exited'), {
     terminalExitCause: { kind: 'exited', exitCode: 1 }
@@ -146,7 +147,11 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
     await settle(makeEvidence(expired), async () => {
       throw exited
     })
-  ).toMatchObject({ status: 'dispatch_failed', blockedReason: 'agent-sign-in-prompt' })
+  ).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-sign-in-prompt',
+    errorCode: 'agentStoppedOnError'
+  })
   // An unconfirmed gateway 401 stays a provider error.
   expect(
     await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))

@@ -206,7 +206,12 @@ function blockedObservation(
     outputSnapshot,
     ...(blockedReason === 'agent-hooks-review-prompt'
       ? automationRunFailure('hooksReviewBlocked')
-      : { error: `Automation agent is blocked: ${blockedReason}.` })
+      : blockedReason === 'agent-sign-in-prompt'
+        ? {
+            error: `Automation agent is blocked: ${blockedReason}.`,
+            errorCode: 'agentStoppedOnError'
+          }
+        : { error: `Automation agent is blocked: ${blockedReason}.` })
   }
 }
 
