@@ -298,7 +298,8 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleTransportFailure = async (error: Error): Promise<void> => {
-    if (!closing && child.stdin.errored) {
+    // The daemon's reap kills nothing from here, so a relayed agent has no exit to protect.
+    if (!closing && !spawner.relayed && child.stdin.errored) {
       void tree.capture()
       // A failing wrapper can close its input before it exits; a kill now would replace its real exit.
       await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
