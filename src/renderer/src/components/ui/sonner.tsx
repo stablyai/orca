@@ -15,6 +15,7 @@ import {
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
+import { toastDurationMs } from '@/lib/notifications/toast-duration'
 import { recordToasts } from '@/lib/notifications/toast-history'
 import { useToasterModalLayer } from './toaster-modal-layer'
 import { useTranslate } from '@/i18n/use-translate'
@@ -111,13 +112,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
       <Sonner
         theme={theme as ToasterProps['theme']}
         position="bottom-right"
-        duration={
-          duration === 'manual'
-            ? Infinity
-            : duration && duration !== 'default'
-              ? Number(duration) * 1000
-              : undefined
-        }
+        duration={toastDurationMs(duration)}
         // Clear the status bar, then any notification cards in this corner, at both breakpoints.
         offset={TOASTER_OFFSET}
         mobileOffset={TOASTER_OFFSET}

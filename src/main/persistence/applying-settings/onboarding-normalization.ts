@@ -47,6 +47,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
           : typeof candidate.customSoundPath === 'string'
             ? 'custom'
             : defaults.customSoundId
+  const toastDuration = TOAST_DURATIONS.find((value) => value === candidate.toastDuration)
   const rawVolume = candidate.customSoundVolume
   const customSoundVolume =
     typeof rawVolume === 'number' && Number.isFinite(rawVolume)
@@ -72,8 +73,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       typeof candidate.customSoundPath === 'string'
         ? candidate.customSoundPath
         : defaults.customSoundPath,
-    toastDuration:
-      TOAST_DURATIONS.find((value) => value === candidate.toastDuration) ?? defaults.toastDuration,
+    ...(toastDuration ? { toastDuration } : {}),
     customSoundVolume,
     mutedNotificationSourceIds: normalizeMutedNotificationSourceIds(
       candidate.mutedNotificationSourceIds
@@ -120,8 +120,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Missing preferences use their defaults without forcing an upgrade-time profile save.
-      !((key === 'dockUnreadBadge' || key === 'toastDuration') && raw[key] === undefined) &&
+      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
+      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

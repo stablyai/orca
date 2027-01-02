@@ -1,3 +1,5 @@
+import { showToastCard } from '@/lib/notifications/toast-history'
+import { restoredTitle } from './local-base-ref-local-only-copy'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -131,7 +133,8 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
     stopChecking: live(() => ctx.stopChecking(close))
   }
   const render = (): void => {
-    toast.custom(
+    showToastCard(
+      phase.kind === 'restored' ? { title: restoredTitle(ctx.localBranch) } : undefined,
       () => (
         <LocalBaseRefNotUpdatedCard
           // Remounts only to open the details by default, when a checkout landed as the branch moved.

@@ -1,4 +1,8 @@
 import { ArrowUpRight, X } from 'lucide-react'
+import { showToastCard } from '@/lib/notifications/toast-history'
+import { translate } from '@/i18n/i18n'
+import { toastDurationMs } from '@/lib/notifications/toast-duration'
+import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
@@ -105,7 +109,15 @@ export function showAgentSessionContinuationToast({
   workspaceName: string
   executionHostId?: ExecutionHostId
 }): string | number {
-  return toast.custom(
+  return showToastCard(
+    {
+      title: translate(
+        'components.agentSessionContinuation.sentShort',
+        'Context sent to {{agent}}',
+        { agent: agentLabel }
+      ),
+      description: workspaceName
+    },
     (id) => (
       <AgentSessionContinuationToast
         agent={agent}
@@ -124,7 +136,9 @@ export function showAgentSessionContinuationToast({
       />
     ),
     {
-      duration: CONTINUATION_TOAST_DURATION_MS,
+      duration:
+        toastDurationMs(useAppStore.getState().settings?.notifications?.toastDuration) ??
+        CONTINUATION_TOAST_DURATION_MS,
       dismissible: true,
       closeButton: false,
       unstyled: true

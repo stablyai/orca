@@ -2,7 +2,6 @@ import type { NotificationSettings } from './notification-settings-types'
 
 export function getDefaultNotificationSettings(): NotificationSettings {
   return {
-    toastDuration: 'default',
     enabled: true,
     agentTaskComplete: true,
     agentNeedsInput: true,

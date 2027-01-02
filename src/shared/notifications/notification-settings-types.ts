@@ -17,7 +17,7 @@ export const TOAST_DURATIONS = ['default', '5', '10', '15', '30', 'manual'] as c
 export type ToastDuration = (typeof TOAST_DURATIONS)[number]
 
 export type NotificationSettings = {
-  toastDuration: ToastDuration
+  toastDuration?: ToastDuration
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
