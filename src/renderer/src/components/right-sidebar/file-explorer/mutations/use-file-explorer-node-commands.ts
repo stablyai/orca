@@ -172,7 +172,8 @@ export function useFileExplorerNodeCommands({
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath),
+        worktreeId: activeWorktreeId
       })
     },
     [activeWorktreeId, showRightSidebarSearch, worktreePath]

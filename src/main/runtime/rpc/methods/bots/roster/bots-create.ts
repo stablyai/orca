@@ -47,7 +47,21 @@ async function createOwnerBot(
     'A bot can’t create a bot. Propose one with `orca bot create --offer`; your owner creates it from the card.'
   )
   let bot: Bot
-  if (fromShare) {
+  if (params.projectOwned) {
+    if (!params.projectId?.trim()) {
+      throw new InvalidArgumentError('A project bot must be bound to a project.')
+    }
+    if (fromShare || fromTemplate || fromOffer || handOff || params.importFrom) {
+      throw new InvalidArgumentError(
+        'A project bot cannot be created from a share, template, offer, handoff, or import.'
+      )
+    }
+    const made = await runtime.parts.bots.records.createOrReuseProjectBot(params)
+    if (made.existing) {
+      return { bot: made.bot }
+    }
+    bot = made.bot
+  } else if (fromShare) {
     bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
   } else if (fromOffer) {
     if (!runtime.parts.bots.records.list().some((entry) => entry.id === fromOffer.botId)) {

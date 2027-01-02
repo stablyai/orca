@@ -134,7 +134,9 @@ export function InlineUsageBars({
               usedPercent={window.used}
               display={display}
               tone={dimmed ? 'plain' : 'health'}
-              className="h-1 [&>span]:transition-none"
+              paceWindow={window.source}
+              now={now}
+              className="h-1 w-full [&_span]:transition-none"
               trackClassName={STRONG_USAGE_TRACK_CLASS}
             />
             <span className="text-right tabular-nums">

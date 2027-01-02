@@ -26,6 +26,8 @@ import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-seconda
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
+import { useShallow } from '@/store/shallow'
+import { findActiveDispatchedWorkerForWorktree } from './active-worktree-worker'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -83,6 +85,15 @@ export function useWorktreeCardSecondaryDetails({
   const metaBot = useWorktreeBot(
     worktree,
     showBot && showBotOwner && settings?.botsEnabled !== false
+  )
+  const activeWorker = useAppStoreFields(
+    [
+      'agentStatusByPaneKey',
+      'runtimeAgentOrchestrationByPaneKey',
+      'tabsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
+    useShallow((state) => findActiveDispatchedWorkerForWorktree(state, worktree, repo))
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
@@ -247,7 +258,8 @@ export function useWorktreeCardSecondaryDetails({
       comment: metaComment,
       automationProvenance: metaAutomationProvenance,
       cliProvenance: metaCliProvenance,
-      bot: metaBot
+      bot: metaBot,
+      activeWorker
     })
   const hasPorts = showPorts && workspacePorts.length > 0
   const cacheStartedAt = usePromptCacheCountdownStartedAt(worktree.id, showAggregateCacheTimer)
@@ -269,6 +281,7 @@ export function useWorktreeCardSecondaryDetails({
     metaAutomationProvenance,
     metaCliProvenance,
     metaBot,
+    activeWorker,
     metaComment,
     showInlineAgentList,
     inlineAgentRows,

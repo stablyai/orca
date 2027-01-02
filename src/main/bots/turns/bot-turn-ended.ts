@@ -22,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { closeFinishedBotChat } from '../chats/bot-finished-chat-close'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
+import { isWorkspaceOwnedByProjectBot } from '../workspaces/bot-project-session-context'
 import { botSessionAgent } from './bot-preamble'
 import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
@@ -166,6 +167,10 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('../chats/bot-recent-chats').then(({ readBotRecentChats }) =>
         readBotRecentChats(runtime, botId, sessionId, agent)
       ),
+    projectWorktrees: (botId, sessionId, agent, activeWork) =>
+      import('../chats/project-active-worktrees-digest').then(({ readProjectActiveWorktrees }) =>
+        readProjectActiveWorktrees(runtime, botId, sessionId, agent, activeWork)
+      ),
     activeWork: (botId, scope, turn) =>
       import('../work/bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, turn)
@@ -177,7 +182,20 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         const bot = bots.byId(turn.botId)
         const records = bot ? readAgentSessionRecordStore() : null
         return bot && records
-          ? routeIdleItem(bot, records, turn.sessionId, items, runtime.parts.bots.records.list())
+          ? routeIdleItem(
+              bot,
+              records,
+              turn.sessionId,
+              items,
+              runtime.parts.bots.records.list(),
+              (workspaceId) =>
+                isWorkspaceOwnedByProjectBot(
+                  bot,
+                  { workspaceId },
+                  runtime.parts.host.store,
+                  runtime.parts.bots.botGroupHomeIds()
+                )
+            )
           : undefined
       }),
     isLookOpening: (botId, sessionId, clientMessageId) =>

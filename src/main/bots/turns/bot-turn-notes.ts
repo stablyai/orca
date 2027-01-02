@@ -32,6 +32,13 @@ type BotTurnNoteSources = {
     sessionId: string,
     agent: BotAgent | undefined
   ) => Promise<BotRecentChatsSection | null>
+  /** Active/recent worktrees in a Project Bot's Project; omitted or null for non-Project bots. */
+  projectWorktrees?: (
+    botId: string,
+    sessionId: string,
+    agent: BotAgent | undefined,
+    activeWork: Promise<BotActiveWorkSection | undefined>
+  ) => Promise<BotRecentChatsSection | null>
   activeWork: (
     botId: string,
     scope: BotActiveWorkScope,
@@ -90,19 +97,32 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
-      const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerChats
+      const scope = botTurnScope(audience)
+      const workPromise = activeWorkSlot(botId, audience, {
+        agent,
+        cliCommand: botSessionCliCommand(sessionId)
+      })
+      const [chats, work, projectWorktrees] = await Promise.all([
+        scope.ownerChats
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
               undefined
             )
           : undefined,
-        activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
+        workPromise,
+        scope.ownerChats && sources.projectWorktrees
+          ? withTimeout(
+              sources.projectWorktrees(botId, sessionId, agent, workPromise),
+              BOT_WORK_NOTE_TIMEOUT_MS,
+              undefined
+            )
+          : undefined
       ])
       return {
         chats,
         work: work?.key === NOTHING_LIVE_KEY ? null : work,
+        projectWorktrees,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },

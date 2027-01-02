@@ -1,10 +1,18 @@
 import { useState } from 'react'
+import { FolderInput } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { NativeChatEventIcon } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { Button } from '@/components/ui/button'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger
+} from '@/components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ActivityRowButton } from './ActivityRowButton'
 import { useBotRowCardPlacement } from '../sidebar/rows/use-bot-row-card-placement'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -21,6 +29,13 @@ import {
 } from '@/components/bots/work/orchestration-session-worker-status'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { unnestWorktrees } from '@/components/sidebar/workspace-actions/parenting/worktree-unnest'
+import { useBotHiddenWorktreeIdentities } from '../workspaces/use-bot-listed-worktree-identities'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   sessionWorkerIsRunning,
@@ -105,6 +120,70 @@ function Detail({
   )
 }
 
+function WorkerPromoteMenuWrap({
+  worktree,
+  onPromote,
+  children
+}: {
+  worktree: Worktree
+  onPromote: () => void
+  children: React.ReactElement
+}): React.JSX.Element {
+  const t = useTranslate()
+  const hiddenIdentities = useBotHiddenWorktreeIdentities()
+  if (!hiddenIdentities.has(getWorktreeHostIdentity(worktree))) {
+    return children
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className="w-48">
+        <ContextMenuItem onSelect={onPromote}>
+          <FolderInput className="size-3.5" />
+          {t('bots.workspaces.showInSidebar', 'Show in sidebar')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function WorkerPromoteHoverButton({
+  worktree,
+  promoting,
+  onPromote
+}: {
+  worktree: Worktree
+  promoting: boolean
+  onPromote: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hiddenIdentities = useBotHiddenWorktreeIdentities()
+  if (!hiddenIdentities.has(getWorktreeHostIdentity(worktree))) {
+    return null
+  }
+  const label = t('bots.workspaces.showInSidebar', 'Show in sidebar')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          disabled={promoting}
+          onClick={(event) => {
+            event.stopPropagation()
+            onPromote()
+          }}
+        >
+          <FolderInput className="size-3" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="left">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** One worker in the Activity panel: status, title, time while it works, workspace; hover for details; Stop while it runs. */
 export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Element {
   const t = useTranslate()
@@ -115,6 +194,26 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.title,
     props.onStopped
   )
+  const [promoting, setPromoting] = useState(false)
+  const hideBotCreatedWorkspaces = useAppStoreKey('hideBotCreatedWorkspaces') !== false
+  const worktree = useWorktreeById(
+    props.workspaceId && !props.workspaceId.startsWith('folder:') ? props.workspaceId : null
+  )
+  const promotableWorktree =
+    hideBotCreatedWorkspaces && worktree && !worktree.isArchived && !worktree.isMainWorktree
+      ? worktree
+      : null
+  const promoteToSidebar = (): void => {
+    if (!promotableWorktree || promoting) {
+      return
+    }
+    setPromoting(true)
+    void unnestWorktrees([promotableWorktree], appStoreActions.updateWorktreeLineage).finally(
+      () => {
+        setPromoting(false)
+      }
+    )
+  }
   const workspace = useAppStore((state) =>
     props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
   )
@@ -129,84 +228,92 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
   const placement = useBotRowCardPlacement()
-  return (
-    <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
-      <div
-        className={cn(
-          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm',
-          props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
-          props.nested && 'relative'
-        )}
-      >
-        <HoverCardTrigger asChild {...placement.trigger}>
-          <ActivityRowButton
-            disabled={!props.onOpen}
-            onClick={props.onOpen}
-            nested={props.nested}
-            icon={
-              props.icon ? (
-                props.icon
-              ) : badge ? (
-                <NativeChatEventIcon
-                  badge={badge}
-                  badgeClassName={cn(
-                    'bg-background',
-                    props.onOpen &&
-                      'group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent'
-                  )}
-                >
-                  <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
-                </NativeChatEventIcon>
-              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
-                <StatusIndicator status={look.status} />
-              ) : props.dot ? (
-                <AgentStateDot state={props.dot} />
-              ) : null
-            }
-            title={
-              <>
-                {props.title || t('bots.activity.worker', 'Worker')}
-                {spokenBadge ? <span className="sr-only">{`, ${spokenBadge}`}</span> : null}
-              </>
-            }
-            meta={
-              props.meta !== undefined ? (
-                props.meta
-              ) : worker && look && (look.group !== 'working' || badge) ? (
-                <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
-              ) : null
-            }
-            metaClassName={props.meta === undefined ? 'max-w-[60%] truncate' : undefined}
-            detail={
-              props.detail !== undefined ? (
-                props.detail
-              ) : (
-                <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
-                  {/* The short time suffix never shrinks: the workspace gives way first, then the note
-                      down to a few characters. */}
-                  {progressNote ? (
-                    <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
-                  ) : null}
-                  {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
-                  {where ? (
-                    <span className="min-w-0 shrink-[1000] truncate">
-                      {progressNote ? ` · ${where}` : where}
-                    </span>
-                  ) : null}
-                </span>
-              )
-            }
-          />
-        </HoverCardTrigger>
-        {props.running && props.canStop ? (
-          // Shown on hover, as the row's other actions are; centered on the title's line box.
-          <span
-            className={cn(
-              'mr-1 flex items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100',
-              // Nested rows are narrow: Stop covers the time on hover rather than taking width from the title.
-              props.nested ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent' : 'mt-1.5 h-5'
-            )}
-          >
+  const showStop = props.running && props.canStop
+  const rowContent = (
+    <div
+      className={cn(
+        'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm',
+        props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
+        props.nested && 'relative'
+      )}
+    >
+      <HoverCardTrigger asChild {...placement.trigger}>
+        <ActivityRowButton
+          disabled={!props.onOpen}
+          onClick={props.onOpen}
+          nested={props.nested}
+          icon={
+            props.icon ? (
+              props.icon
+            ) : badge ? (
+              <NativeChatEventIcon
+                badge={badge}
+                badgeClassName={cn(
+                  'bg-background',
+                  props.onOpen &&
+                    'group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent'
+                )}
+              >
+                <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
+              </NativeChatEventIcon>
+            ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
+              <StatusIndicator status={look.status} />
+            ) : props.dot ? (
+              <AgentStateDot state={props.dot} />
+            ) : null
+          }
+          title={
+            <>
+              {props.title || t('bots.activity.worker', 'Worker')}
+              {spokenBadge ? <span className="sr-only">{`, ${spokenBadge}`}</span> : null}
+            </>
+          }
+          meta={
+            props.meta !== undefined ? (
+              props.meta
+            ) : worker && look && (look.group !== 'working' || badge) ? (
+              <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
+            ) : null
+          }
+          metaClassName={props.meta === undefined ? 'max-w-[60%] truncate' : undefined}
+          detail={
+            props.detail !== undefined ? (
+              props.detail
+            ) : (
+              <span className="flex min-w-0 text-2xs whitespace-pre text-muted-foreground">
+                {/* The short time suffix never shrinks: the workspace gives way first, then the note
+                    down to a few characters. */}
+                {progressNote ? (
+                  <span className="min-w-[4ch] shrink-[100] truncate">{progressNote}</span>
+                ) : null}
+                {progressNote ? <span className="shrink-0">{` ${progressAge}`}</span> : null}
+                {where ? (
+                  <span className="min-w-0 shrink-[1000] truncate">
+                    {progressNote ? ` · ${where}` : where}
+                  </span>
+                ) : null}
+              </span>
+            )
+          }
+        />
+      </HoverCardTrigger>
+      {showStop || promotableWorktree ? (
+        // Shown on hover, as the row's other actions are; centered on the title's line box.
+        <span
+          className={cn(
+            'mr-1 flex items-center gap-0.5 opacity-0 transition-opacity empty:hidden group-hover/worker:opacity-100 focus-within:opacity-100',
+            // Nested rows are narrow: actions cover the time on hover rather than taking width from the title.
+            props.nested ? 'absolute top-1.5 right-0 h-4 rounded-sm bg-accent' : 'mt-1.5 h-5'
+          )}
+        >
+          {promotableWorktree ? (
+            <WorkerPromoteHoverButton
+              worktree={promotableWorktree}
+              promoting={promoting}
+              onPromote={promoteToSidebar}
+            />
+          ) : null}
+          {showStop ? (
             <Button
               type="button"
               variant="ghost"
@@ -219,9 +326,20 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             >
               {t('bots.activity.stop', 'Stop')}
             </Button>
-          </span>
-        ) : null}
-      </div>
+          ) : null}
+        </span>
+      ) : null}
+    </div>
+  )
+  return (
+    <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
+      {promotableWorktree ? (
+        <WorkerPromoteMenuWrap worktree={promotableWorktree} onPromote={promoteToSidebar}>
+          {rowContent}
+        </WorkerPromoteMenuWrap>
+      ) : (
+        rowContent
+      )}
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
           agent={worker?.agent ?? props.agent}

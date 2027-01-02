@@ -94,6 +94,8 @@ export async function sessionMcpLaunchTools(
     isHostMcpEnabled?: () => boolean
     /** Optional override workspace key (e.g., bound Project primary repo ID for project-bound bots). */
     workspaceKey?: string | null
+    /** Bot's managed home folder (`~/.orca/bots/<slug>`) when session cwd points to a bound Project checkout. */
+    botHomeDirectory?: string
   } = {}
 ): Promise<{ tools: SessionMcpTools; launched: SessionLaunchedTools | null }> {
   const relay = deps.relay ?? botToolRelay
@@ -110,8 +112,9 @@ export async function sessionMcpLaunchTools(
       : {}
   const defaultKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   if (bot) {
+    const botFolder = deps.botHomeDirectory ?? launchDirectory
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
-    const own = await readBotLaunchServers(launchDirectory)
+    const own = await readBotLaunchServers(botFolder)
     const botWorkspace: HostWorkspace = {
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
@@ -128,7 +131,7 @@ export async function sessionMcpLaunchTools(
     const tools = await SessionMcpTools.for(
       relay,
       {
-        bot: { botId: bot.id, folder: launchDirectory },
+        bot: { botId: bot.id, folder: botFolder },
         agent: record.provider,
         ...keep,
         ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })

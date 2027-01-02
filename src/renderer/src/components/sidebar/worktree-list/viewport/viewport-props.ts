@@ -17,8 +17,8 @@ import type {
   Worktree
 } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
+import type { RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type {
@@ -38,7 +38,7 @@ export type VirtualizedWorktreeViewportProps = {
   occurrencePlan: SidebarOccurrencePlan
   settings: AppState['settings']
   visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   hostOptions?: readonly ExecutionHostRegistryEntry[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null

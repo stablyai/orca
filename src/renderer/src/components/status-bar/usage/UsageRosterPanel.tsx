@@ -215,6 +215,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
+                now={now}
                 read={() => formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />

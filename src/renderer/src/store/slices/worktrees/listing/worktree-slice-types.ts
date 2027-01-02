@@ -83,6 +83,8 @@ export type WorktreeLineageUpdateResult = {
   lineage: WorktreeLineage | null
   /** The host's own workspace record (a folder parent has no worktree lineage); absent from older hosts. */
   workspaceLineage?: WorkspaceLineage | null
+  /** True when `noParent: true` detached the worktree and cleared any botOwner stamp on the host. */
+  clearedBotOwner?: boolean
   updatedRemoteWorktree?: WorktreeWithLineage
 }
 

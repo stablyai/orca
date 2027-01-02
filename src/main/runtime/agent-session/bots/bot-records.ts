@@ -5,11 +5,12 @@ import { BotController, type BotControllerDependencies } from '../../../bots/cor
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'
+import { loadedBotGroupHomeFolderIds } from '../../../bots/groups/bot-group-runtime-registry'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** The bots' saved records, whose changes also reach their home workspaces and automations. */
 export function createBotRecords(
-  { host, projects, commands }: RuntimeBotsDeps,
+  { host, projects, commands, orchestration }: RuntimeBotsDeps,
   parts: {
     written: BotControllerDependencies['notifyBotsWritten']
     leaveGroups: (botId: string) => Promise<void>
@@ -47,6 +48,8 @@ export function createBotRecords(
       const profileId = parts.servedProfileId()
       return profileId ? profileAccountUserId(profileId, getProfileUserDataPath()) : null
     },
-    forgetBot: parts.forget
+    forgetBot: parts.forget,
+    getOrchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    groupHomeIds: () => loadedBotGroupHomeFolderIds(host.key)
   })
 }

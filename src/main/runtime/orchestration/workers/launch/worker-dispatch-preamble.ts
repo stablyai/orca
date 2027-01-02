@@ -43,6 +43,8 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  // Optional read-only shared project MEMORY.md block (for terminal workers; structured chats get it in system prompt).
+  sharedProjectMemory?: string
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -192,7 +194,9 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  const sharedMemory = params.sharedProjectMemory ? `\n\n${params.sharedProjectMemory}` : ''
+
+  return `${header}${drift}${subDispatch}${sharedMemory}
 
 === TASK ===
 ${params.taskSpec}`

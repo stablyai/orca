@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { openBotHomeTab } from '@/lib/bot-catalog'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
@@ -73,21 +74,40 @@ function toTarget(
   if (stop.section === 'projects') {
     const { row } = stop
     const executionHostId = getWorktreeExecutionHostId(row.worktree, row.repo)
-    const reveal = (): void =>
+    const reveal = (): void => {
+      if (row.projectBotChat) {
+        useAppStore.getState().revealSidebarRow(row.rowKey, {
+          behavior: 'auto',
+          highlight: false
+        })
+        return
+      }
       useAppStore.getState().revealWorktreeInSidebar(row.worktree.id, {
         behavior: 'auto',
         executionHostId,
         rowKey: row.rowKey
       })
+    }
     return {
       worktreeId: row.worktree.id,
       executionHostId,
       row,
       reveal,
       activate: () => {
-        void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
-          revealInSidebar: false
-        })
+        if (row.projectBotChat) {
+          const { bot, chat } = row.projectBotChat
+          void import('@/components/bots/chats/bot-session-open').then(
+            ({ openWorkspaceChatRow }) => {
+              openWorkspaceChatRow(bot, chat)
+            }
+          )
+        } else if (row.projectBot) {
+          void openBotHomeTab(row.projectBot)
+        } else {
+          void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
+            revealInSidebar: false
+          })
+        }
         reveal()
       }
     }

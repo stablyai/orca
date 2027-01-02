@@ -64,6 +64,7 @@ export function SectionHeaderActions({
           repo={row.repo}
           iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
+          headerHostId={row.hostId}
           label={label}
           pinHost={isSingleHostProjectHeader(row)}
           hostLocalized={row.hostId !== undefined}

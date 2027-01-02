@@ -91,7 +91,7 @@ export const BOT_MEMORY_METHODS = [
     params: BotMemoryEdit,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
-      const { bot } = namedOrCallerBot(params, context)
+      const { bot, caller } = namedOrCallerBot(params, context)
       if (params.fact === undefined && params.text.trim() === '') {
         throw new InvalidArgumentError('Missing text')
       }
@@ -100,7 +100,7 @@ export const BOT_MEMORY_METHODS = [
       await context.runtime.parts.bots.records.memory.change(
         bot.id,
         botHomeFolder(bot),
-        unnamedAuthor(context, bot),
+        caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context, bot),
         (file) => {
           if (params.fact === undefined) {
             const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))

@@ -299,6 +299,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         readinessDeadline: deliveryDeadline,
         effects,
         terminalRevealWarning: warning,
+        worktreeId: worktree.id,
         onStage
       })
     }

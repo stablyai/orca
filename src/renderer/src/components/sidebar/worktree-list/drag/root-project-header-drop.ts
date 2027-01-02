@@ -11,6 +11,7 @@ import { getDistinctProjectGroups } from '../../../../../../shared/project/group
 import { getLogicalRepoOrderRankById } from '../../../../../../shared/sidebar-list/sections/project-section-order'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
+import type { RenderRow } from '../listing/render-row'
 
 export type RootProjectHeaderDrag = {
   rootProjectHeaderKeys?: readonly string[]
@@ -62,7 +63,9 @@ export function getRootProjectHeaderKey(row: GroupHeaderRow): string | undefined
       : undefined
 }
 
-export function getSidebarRootProjectHeaderKeys(rows: readonly HostSectionRow[]): string[] {
+export function getSidebarRootProjectHeaderKeys(
+  rows: readonly (HostSectionRow | RenderRow)[]
+): string[] {
   const keys: string[] = []
   const seen = new Set<string>()
   for (const row of rows) {

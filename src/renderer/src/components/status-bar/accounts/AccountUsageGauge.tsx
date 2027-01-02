@@ -212,6 +212,8 @@ export function AccountUsageGauge({
           usedPercent={headline.usedPercent}
           display={display}
           tone="health"
+          paceWindow={headline}
+          now={now}
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />

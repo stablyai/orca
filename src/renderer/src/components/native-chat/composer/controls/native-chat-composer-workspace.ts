@@ -27,12 +27,20 @@ import {
   isFloatingWorkspaceId
 } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import {
+  isProjectOwnedBot,
+  resolveProjectBotPrimaryWorktree,
+  resolveProjectBotWorkingDirectory
+} from '#shared/bots/workspaces/project-bot'
+import type { Bot } from '#shared/bot-types'
+import { getDirectoryName } from '@/components/sidebar/workspace-card/controller/worktree-card-model'
 import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
 import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 
 const OWNER_CONTEXT_INPUT_KEYS = FILE_LINK_CONTEXT_INPUT_KEYS.filter(
@@ -48,10 +56,131 @@ export type NativeChatComposerWorkspaceTarget = Pick<
   'worktreeId' | 'runtimeEnvironmentId' | 'pendingCreationId'
 >
 
+export type NativeChatComposerProjectBot = Pick<Bot, 'projectId' | 'projectOwned'> & {
+  hostId: ExecutionHostId
+}
+
+type ComposerPresentation = {
+  ownerWorktreeId?: string
+  worktreeId?: string
+  repoId?: string
+  hostId?: ExecutionHostId
+  machine?: string
+  checkout?: string
+  kind?: 'folder' | 'main' | 'worktree'
+  path?: string
+  branch?: string
+  head?: string
+}
+
+function resolveComposerProjectBotTarget(args: {
+  projectBot: NativeChatComposerProjectBot | null
+  state: Pick<AppState, 'projects' | 'projectHostSetups' | 'repos'>
+  worktreesByRepo: Readonly<Record<string, readonly Worktree[]>>
+  host: ExecutionHostId | null | undefined
+  rawRow: ReturnType<typeof findKnownWorktreeById>
+  rawPath: string | null
+}): {
+  row: ReturnType<typeof findKnownWorktreeById>
+  repo: Repo | null | undefined
+  path: string | null
+  fallbackPath: string | null
+} {
+  const { projectBot, state, worktreesByRepo, host, rawRow, rawPath } = args
+  if (projectBot) {
+    const primary = resolveProjectBotPrimaryWorktree({
+      bot: projectBot,
+      projects: state.projects,
+      projectHostSetups: state.projectHostSetups,
+      repos: state.repos,
+      worktreesByRepo,
+      sameHostOnly: true
+    })
+    if (primary) {
+      return {
+        row: primary.worktree,
+        repo: primary.repo,
+        path: primary.worktree.path,
+        fallbackPath: null
+      }
+    }
+    const fallbackPath = resolveProjectBotWorkingDirectory({
+      bot: projectBot,
+      projects: state.projects,
+      projectHostSetups: state.projectHostSetups,
+      repos: state.repos,
+      hostId: host && !isUnresolvedOwnerHostId(host) ? host : projectBot.hostId
+    })
+    if (fallbackPath) {
+      return { row: rawRow, repo: undefined, path: fallbackPath, fallbackPath }
+    }
+  }
+  const repo = rawRow
+    ? findIndexedRepoOwnerForHost(state.repos, rawRow.repoId, host ?? 'local')
+    : undefined
+  return { row: rawRow, repo, path: rawPath, fallbackPath: null }
+}
+
+function buildComposerPresentation(args: {
+  ownerWorktreeId: string | null | undefined
+  row: ReturnType<typeof findKnownWorktreeById>
+  repo: Repo | null | undefined
+  path: string | null
+  fallbackPath: string | null
+}): ComposerPresentation {
+  const { ownerWorktreeId, row, repo, path, fallbackPath } = args
+  if (fallbackPath) {
+    return {
+      ownerWorktreeId: ownerWorktreeId ?? undefined,
+      worktreeId: row?.id,
+      checkout: getDirectoryName(fallbackPath),
+      kind: 'folder',
+      path: fallbackPath
+    }
+  }
+  const kind = row
+    ? (repo && isFolderRepo(repo)) ||
+      parseWorkspaceKey(physicalWorkspaceOf(row.id))?.type === 'folder' ||
+      isFloatingWorkspaceId(row.id)
+      ? 'folder'
+      : row.isMainWorktree
+        ? 'main'
+        : 'worktree'
+    : undefined
+  const identity = row
+    ? getWorktreeGitIdentityDisplay({ branch: row.branch, head: row.head })
+    : null
+  const rawBranch = row?.branch?.replace(/^refs\/heads\//, '')
+  const repoName = repo?.displayName?.trim()
+  // Show the repo name when an unpinned checkout label duplicates the branch beside the branch picker.
+  const checkout =
+    kind &&
+    kind !== 'folder' &&
+    identity?.kind === 'branch' &&
+    rawBranch === identity.branchName &&
+    row?.displayNameMode !== 'fixed' &&
+    row?.displayName === rawBranch &&
+    repoName &&
+    repoName !== identity.branchName
+      ? repoName
+      : row?.displayName
+  return {
+    ownerWorktreeId: ownerWorktreeId ?? undefined,
+    worktreeId: row?.id,
+    repoId: repo?.id,
+    checkout,
+    kind,
+    path: path ?? undefined,
+    branch: row?.branch,
+    head: row?.head
+  }
+}
+
 export function createNativeChatComposerWorkspaceSelector(
   tabId: string,
   target?: NativeChatComposerWorkspaceTarget,
-  pendingCreationId?: string
+  pendingCreationId?: string,
+  projectBot?: NativeChatComposerProjectBot | null
 ) {
   const creationId = pendingCreationId ?? target?.pendingCreationId
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
@@ -62,17 +191,7 @@ export function createNativeChatComposerWorkspaceSelector(
   let runtimeSource: AppState['runtimeEnvironments']
   let runtimeIds: string[] = []
   const selectMachine = createComposerMachineSelector(!target)
-  let presentation: {
-    worktreeId?: string
-    repoId?: string
-    hostId?: ExecutionHostId
-    machine?: string
-    checkout?: string
-    kind?: 'folder' | 'main' | 'worktree'
-    path?: string
-    branch?: string
-    head?: string
-  } = {}
+  let presentation: ComposerPresentation = {}
   return (state: AppState) => {
     const pendingOwner = creationId ? pendingChatAccountOwner(state, creationId) : undefined
     // The pending transport points at the source checkout until the new workspace is published.
@@ -92,10 +211,11 @@ export function createNativeChatComposerWorkspaceSelector(
           ? toRuntimeExecutionHostId(target.runtimeEnvironmentId)
           : 'local'
         : tabHost
+    const worktreesByRepo = selectWorktreesByRepo(state)
     const catalog = {
       repos: state.repos,
       projectGroups: state.projectGroups,
-      worktreesByRepo: selectWorktreesByRepo(state),
+      worktreesByRepo,
       folderWorkspaces: selectFolderWorkspaces(state),
       detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
       floatingWorkspacePath: state.floatingWorkspacePath
@@ -107,6 +227,7 @@ export function createNativeChatComposerWorkspaceSelector(
         runtimeIds = ids
       }
     }
+    const activeProjectBot = projectBot && isProjectOwnedBot(projectBot) ? projectBot : null
     const next = [
       worktreeId,
       explicitHost,
@@ -114,6 +235,7 @@ export function createNativeChatComposerWorkspaceSelector(
       unified,
       state.structuredSessionLaunchDirectoryByTabId[tabId],
       ...Object.values(catalog),
+      ...(activeProjectBot ? [state.projects, state.projectHostSetups] : []),
       // Names and connection status cannot change a chat's catalog address.
       ...(explicitHost
         ? []
@@ -128,53 +250,27 @@ export function createNativeChatComposerWorkspaceSelector(
       const host = pendingOwner
         ? pendingOwner.hostId
         : (explicitHost ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
-      const { path, row } = worktreeId
+      const { path: rawPath, row: rawRow } = worktreeId
         ? resolveComposerCheckout(state, catalog, tabId, worktreeId, host)
         : {}
-      const repo = row
-        ? findIndexedRepoOwnerForHost(state.repos, row.repoId, host ?? 'local')
-        : undefined
+      const resolved = resolveComposerProjectBotTarget({
+        projectBot: activeProjectBot,
+        state,
+        worktreesByRepo,
+        host,
+        rawRow,
+        rawPath: rawPath ?? null
+      })
       context = {
         host: host && !isUnresolvedOwnerHostId(host) ? host : undefined,
-        row,
-        repo,
-        path
+        row: resolved.row,
+        repo: resolved.repo,
+        path: resolved.path ?? undefined
       }
-      const kind = row
-        ? (repo && isFolderRepo(repo)) ||
-          parseWorkspaceKey(physicalWorkspaceOf(row.id))?.type === 'folder' ||
-          isFloatingWorkspaceId(row.id)
-          ? 'folder'
-          : row.isMainWorktree
-            ? 'main'
-            : 'worktree'
-        : undefined
-      const identity = row
-        ? getWorktreeGitIdentityDisplay({ branch: row.branch, head: row.head })
-        : null
-      const rawBranch = row?.branch?.replace(/^refs\/heads\//, '')
-      const repoName = repo?.displayName?.trim()
-      // Show the repo name when an unpinned checkout label duplicates the branch beside the branch picker.
-      const checkout =
-        kind &&
-        kind !== 'folder' &&
-        identity?.kind === 'branch' &&
-        rawBranch === identity.branchName &&
-        row?.displayNameMode !== 'fixed' &&
-        row?.displayName === rawBranch &&
-        repoName &&
-        repoName !== identity.branchName
-          ? repoName
-          : row?.displayName
-      presentation = {
-        worktreeId: row?.id,
-        repoId: repo?.id,
-        checkout,
-        kind,
-        path,
-        branch: row?.branch,
-        head: row?.head
-      }
+      presentation = buildComposerPresentation({
+        ownerWorktreeId: worktreeId,
+        ...resolved
+      })
     }
     const machine = selectMachine(state, context)
     if (presentation.hostId !== context.host || presentation.machine !== machine) {

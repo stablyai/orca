@@ -14,9 +14,13 @@ export type SectionHeaderRowContext = {
   collapsedGroups: Set<string>
   /** Unified sidebar: the fold arrow follows the name instead of joining the hover actions. */
   foldBesideTitle?: boolean
+  /** Whether worktree cards use the v2 active paint style. */
+  v2ActivePaint?: boolean
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectGroups: readonly ProjectGroup[]
   highlightedRevealRowKey: string | null
+  activeWorktreeId?: string | null
+  activeWorkspaceExecutionHostId?: ExecutionHostId | null
   dragOverStatus: WorkspaceStatus | null
   pinDragOver: boolean
   headerDrag: WorktreeSidebarHeaderDrag
@@ -26,6 +30,7 @@ export type SectionHeaderRowContext = {
   }) => FolderWorkspacePathStatus | null
   toggleGroupWithScrollAnchor: (groupKey: string) => void
   toggleAllProjects?: () => void
+  onProjectBotOpen?: () => void
   projectActions: RepoHeaderProjectActions
   onRenameProjectGroup: (groupId: string, currentName: string, hostId?: ExecutionHostId) => void
   onDeleteProjectGroup: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void

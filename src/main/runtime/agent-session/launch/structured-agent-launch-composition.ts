@@ -31,6 +31,8 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
+  resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
   /** Settles once a desktop-managed host has its first account push, or stops waiting for it. */
   awaitHostAccount?: () => Promise<void>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
@@ -346,6 +348,9 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveProjectBotLaunchDirectory
+      ? { resolveProjectBotLaunchDirectory: deps.resolveProjectBotLaunchDirectory }
+      : {}),
     ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,

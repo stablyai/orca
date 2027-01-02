@@ -1,5 +1,5 @@
 import { useContext, useMemo } from 'react'
-import { FolderKanban, KeyRound } from 'lucide-react'
+import { Bot as BotIcon, FolderKanban, KeyRound } from 'lucide-react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -7,8 +7,12 @@ import {
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { useHostBots } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -80,6 +84,14 @@ export function BotProjectBindingGroup({
         .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
     [bot.hostId, boundProjectId, hostProjects, projectHostSetups, repos]
   )
+  const supportsProjectOwned = useBotHostHas(bot.hostId, BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY)
+  const hostBots = useHostBots(bot.hostId, Boolean(boundProject && supportsProjectOwned))
+  const otherProjectBot = boundProject
+    ? (hostBots.find(
+        (entry) =>
+          entry.id !== bot.id && isProjectOwnedBot(entry) && entry.projectId === boundProject.id
+      ) ?? null)
+    : null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -88,15 +100,23 @@ export function BotProjectBindingGroup({
       return
     }
     if (value === STANDALONE_VALUE) {
-      void update({ projectId: null, projectSecretGrants: [] })
+      void update({
+        projectId: null,
+        projectSecretGrants: [],
+        ...(supportsProjectOwned ? { projectOwned: false } : {})
+      })
       return
     }
     // Only offer projects the host's own catalog knows; a stale or foreign id must not be saved.
     if (!selectableProjects.some((project) => project.id === value)) {
       return
     }
-    // Reset secret grants when switching projects so secrets never carry over implicitly.
-    void update({ projectId: value, projectSecretGrants: [] })
+    // Reset secret grants and Project Bot ownership when switching projects so secrets never carry over implicitly.
+    void update({
+      projectId: value,
+      projectSecretGrants: [],
+      ...(supportsProjectOwned ? { projectOwned: false } : {})
+    })
   }
 
   const handleToggleSecretGrant = (name: string): void => {
@@ -149,6 +169,40 @@ export function BotProjectBindingGroup({
           </Select>
         }
       />
+      {boundProject && supportsProjectOwned ? (
+        <SettingsInsetRow
+          icon={<BotIcon />}
+          title={t('bots.settingsView.projectOwned', 'Project Bot')}
+          detail={
+            otherProjectBot
+              ? t(
+                  'bots.settingsView.projectOwnedConflict',
+                  '{{bot}} is already the Project Bot for {{project}}.',
+                  { bot: otherProjectBot.name, project: boundProject.displayName }
+                )
+              : t(
+                  'bots.settingsView.projectOwnedDetail',
+                  'Act as the Project Bot for {{project}} in Projects, with unified Files, Diff, and Items panels.',
+                  { project: boundProject.displayName }
+                )
+          }
+          wrapDetail
+          end={
+            <Switch
+              size="compact"
+              checked={Boolean(bot.projectOwned)}
+              disabled={disabled || (!bot.projectOwned && otherProjectBot !== null)}
+              aria-label={t('bots.settingsView.projectOwned', 'Project Bot')}
+              onCheckedChange={(checked) => {
+                if (controlsOff || !ready) {
+                  return
+                }
+                void update({ projectOwned: checked })
+              }}
+            />
+          }
+        />
+      ) : null}
       {boundProject && declaredSecrets.length > 0
         ? declaredSecrets.map((decl) => (
             <SettingsInsetRow

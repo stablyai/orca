@@ -160,6 +160,8 @@ export function UsageRosterRowSummary({
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
+        paceWindow={headline.window}
+        now={now}
         className="h-[5px] w-[30px] shrink-0"
       />
       <UsageValue

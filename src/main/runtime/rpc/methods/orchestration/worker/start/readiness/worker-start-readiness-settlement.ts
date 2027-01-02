@@ -81,6 +81,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   readinessDeadline: number
   effects: WorkerEffect[]
   terminalRevealWarning: string | undefined
+  /** Target worktree or folder workspace id for terminal worker shared project memory injection. */
+  worktreeId?: string
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
 }): Promise<WorkerStartReceipt> {
@@ -117,7 +119,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,
-        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
+        readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now()),
+        worktreeId: args.worktreeId
       })
   const warning = joinWorkerStartWarnings(
     args.terminalRevealWarning,

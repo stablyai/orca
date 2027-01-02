@@ -39,6 +39,7 @@ export function WorktreeCardDetailsHover({
   automationProvenance,
   cliProvenance,
   bot,
+  activeWorker,
   children,
   branchName,
   workspaceTitle,
@@ -99,7 +100,8 @@ export function WorktreeCardDetailsHover({
       comment,
       automationProvenance,
       cliProvenance,
-      bot
+      bot,
+      activeWorker
     }) &&
     !autoNameFailure &&
     !detailsAfter
@@ -150,6 +152,7 @@ export function WorktreeCardDetailsHover({
             automationProvenance={automationProvenance}
             cliProvenance={cliProvenance}
             bot={bot}
+            activeWorker={activeWorker}
             branchName={branchName}
             workspaceTitle={workspaceTitle}
             titleTab={titleTab}

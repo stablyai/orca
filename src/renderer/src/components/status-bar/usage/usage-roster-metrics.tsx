@@ -8,12 +8,14 @@ export function DetailMetric({
   section,
   label,
   display,
+  now,
   read,
   blocked = false
 }: {
   section: UsageSection
   label: string
   display: UsagePercentageDisplay
+  now?: number
   read: () => string
   blocked?: boolean
 }): React.JSX.Element {
@@ -26,6 +28,8 @@ export function DetailMetric({
       <UsageBar
         usedPercent={section.window.usedPercent}
         display={display}
+        paceWindow={section.window}
+        now={now}
         className="h-[5px] w-7"
       />
       <UsageValue

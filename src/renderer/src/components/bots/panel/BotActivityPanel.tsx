@@ -7,9 +7,12 @@ import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
+import type { Bot } from '#shared/bot-types'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import type { Worktree } from '#shared/worktree/types'
+import { HiddenWorkerPromoteBanner } from '../workspaces/HiddenWorkerPromoteBanner'
+import { ChatWorkersActivity, ChatWorkersActivitySections } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
 import { useBotAutomationDelete } from '../automations/use-bot-automation-delete'
@@ -36,6 +39,7 @@ import {
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useRightSidebarProjectBotContext } from '@/components/right-sidebar/activity-bar/use-right-sidebar-project-bot'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
 import { useGroupItemOwnerCheck, type GroupItemOwner } from '../groups/bot-group-items-scope'
 import {
@@ -103,32 +107,73 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const bot = useBotForWorkspace(workspaceId, hostId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const projectBotContext = useRightSidebarProjectBotContext(!bot && !group)
   if (group) {
     return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
-  if (!bot) {
+  const effectiveBot = bot ?? projectBotContext?.bot ?? null
+  if (!effectiveBot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
-}
-
-function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
-  return useBotAccess(bot) === 'use' ? (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <BotActivityTab bot={bot} />
-    </div>
-  ) : (
-    <BotActivityOrSettings bot={bot} />
+  const showFocusedChatWorkers =
+    isProjectOwnedBot(effectiveBot) || (!bot && projectBotContext?.mode === 'project-worktree')
+  const activeProjectWorktree =
+    !bot && projectBotContext?.mode === 'project-worktree' ? projectBotContext.targetWorktree : null
+  return (
+    <BotActivityForBot
+      key={botRefKey(effectiveBot)}
+      bot={effectiveBot}
+      showFocusedChatWorkers={showFocusedChatWorkers}
+      activeProjectWorktree={activeProjectWorktree}
+    />
   )
 }
 
-function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
+function BotActivityForBot({
+  bot,
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
+}: {
+  bot: Bot
+  showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
+}): React.JSX.Element {
+  return useBotAccess(bot) === 'use' ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <BotActivityTab
+        bot={bot}
+        showFocusedChatWorkers={showFocusedChatWorkers}
+        activeProjectWorktree={activeProjectWorktree}
+      />
+    </div>
+  ) : (
+    <BotActivityOrSettings
+      bot={bot}
+      showFocusedChatWorkers={showFocusedChatWorkers}
+      activeProjectWorktree={activeProjectWorktree}
+    />
+  )
+}
+
+function BotActivityOrSettings({
+  bot,
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
+}: {
+  bot: Bot
+  showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
+}): React.JSX.Element {
   const settings = useBotSettingsPlace('panel', bot)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
       <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-        <BotActivityTab bot={bot} />
+        <BotActivityTab
+          bot={bot}
+          showFocusedChatWorkers={showFocusedChatWorkers}
+          activeProjectWorktree={activeProjectWorktree}
+        />
       </div>
     )
   }
@@ -151,7 +196,15 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
+function BotActivityTab({
+  bot,
+  showFocusedChatWorkers = false,
+  activeProjectWorktree = null
+}: {
+  bot: Bot
+  showFocusedChatWorkers?: boolean
+  activeProjectWorktree?: Worktree | null
+}): React.JSX.Element {
   const t = useTranslate()
   const access = useBotAccess(bot)
   const activityRead = useBotActivityAuthorityRead(bot)
@@ -407,6 +460,10 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             </div>
           </Collapse>
         </div>
+        {activeProjectWorktree && access !== 'use' && !search.searching ? (
+          <HiddenWorkerPromoteBanner worktree={activeProjectWorktree} />
+        ) : null}
+        {showFocusedChatWorkers && !search.searching ? <ChatWorkersActivitySections /> : null}
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}

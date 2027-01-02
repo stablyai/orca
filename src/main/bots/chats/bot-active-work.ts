@@ -31,6 +31,10 @@ export type BotActiveWorkSection = {
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
+  /** Live worker dispatch IDs actively tracked in this section (for worktree deduplication). */
+  activeDispatchIds?: readonly string[]
+  /** Dispatch IDs linked to active open items (checked against DB state for deduplication). */
+  itemDispatchIds?: readonly string[]
 }
 
 export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'> & {
@@ -271,7 +275,30 @@ export function botActiveWorkSection(
       .toSorted(([a], [b]) => a.localeCompare(b)),
     more
   ])
-  return { text, key, idleLookItems, needsYou }
+  const activeDispatchIds = [
+    ...new Set(
+      workers
+        .filter((worker) => worker.state === null || LIVE_WORKER.has(worker.state))
+        .map((worker) => worker.dispatchId)
+    )
+  ]
+  const itemDispatchIds = [
+    ...new Set(
+      items
+        .filter((item) => item.status !== 'planned' || staleAge(item) !== null)
+        .flatMap(({ links }) =>
+          links.flatMap((link) => (link.kind === 'dispatch' ? [link.latest ?? link.ref] : []))
+        )
+    )
+  ]
+  return {
+    text,
+    key,
+    idleLookItems,
+    needsYou,
+    ...(activeDispatchIds.length > 0 ? { activeDispatchIds } : {}),
+    ...(itemDispatchIds.length > 0 ? { itemDispatchIds } : {})
+  }
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */

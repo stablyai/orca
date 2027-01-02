@@ -48,6 +48,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
+  resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.awaitHostAccount`. */
   awaitHostAccount?: () => Promise<void>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>

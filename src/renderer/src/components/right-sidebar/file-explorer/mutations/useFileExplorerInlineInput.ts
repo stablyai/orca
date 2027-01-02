@@ -39,6 +39,7 @@ import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
+  placementWorkspaceId?: string
   worktreePath: string | null
   displayRootPath?: string | null
   expanded: Set<string>
@@ -110,6 +111,7 @@ async function assertCreatedPathUnchanged(
 /** Positions creation input under the displayed root while retaining true workspace paths for edits and undo. */
 export function useFileExplorerInlineInput({
   activeWorktreeId,
+  placementWorkspaceId,
   worktreePath,
   displayRootPath = worktreePath,
   expanded,
@@ -275,7 +277,8 @@ export function useFileExplorerInlineInput({
                   suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
                   newlyCreated: true,
                   // A slow host can answer after the user has moved on to another field.
-                  focusEditor: typingFocusTarget() === null
+                  focusEditor: typingFocusTarget() === null,
+                  ...(placementWorkspaceId ? { placementWorkspaceId } : {})
                 }
               )
             }
@@ -303,6 +306,7 @@ export function useFileExplorerInlineInput({
     [
       inlineInput,
       activeWorktreeId,
+      placementWorkspaceId,
       worktreePath,
       refreshDir,
       openFile,

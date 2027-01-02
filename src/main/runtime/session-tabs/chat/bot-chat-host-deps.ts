@@ -64,10 +64,15 @@ export function botChatHostDeps(
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
-      return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
+      const chatEnv = await resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
         read: () => orchestration.getExistingOrchestrationDbForReceipts(),
         path: () => orchestration.orchestrationDbPath()
       })
+      if (!wired.isProjectBotSession(record)) {
+        return chatEnv
+      }
+      const botEnv = await wired.resolveSessionEnv(record, launch)
+      return { ...botEnv, ...chatEnv }
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
       const db = orchestration.getExistingOrchestrationDbForReceipts()
@@ -149,6 +154,7 @@ function wireBotSessions(
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
     ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    groupHomeIds: bots.botGroupHomeIds
   })
 }

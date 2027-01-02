@@ -24,6 +24,7 @@ import {
   isProjectSectionGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
+import { useProjectBotSidebarRows } from './use-project-bot-rows'
 import { listsThreadHomes } from './no-project-rows'
 import { useNoProjectRows } from './use-no-project-rows'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
@@ -193,6 +194,13 @@ const WorktreeList = React.memo(function WorktreeList({
     hideWorkspacesFromOtherDevices: filterState.hideWorkspacesFromOtherDevices,
     projectWindowScope
   })
+  const renderedSectionRows = useProjectBotSidebarRows({
+    rows: sectionRows,
+    groupBy,
+    collapsedGroups: effectiveCollapsedGroups,
+    projects: projectHostSetupProjection.projects,
+    projectHostSetups: projectHostSetupProjection.setups
+  })
   const projectSectionCount = useMemo(
     () =>
       new Set([
@@ -206,7 +214,7 @@ const WorktreeList = React.memo(function WorktreeList({
   // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
   const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
   const selection = useSidebarWorktreeSelection({
-    sectionRows,
+    sectionRows: renderedSectionRows,
     pinnedDisplayPolicy,
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
@@ -215,7 +223,7 @@ const WorktreeList = React.memo(function WorktreeList({
 
   useSidebarRevealRequests({
     groupBy,
-    sectionRows,
+    sectionRows: renderedSectionRows,
     visibleWorktrees,
     visibleFolderWorkspaces: listedFolders,
     currentSidebarWorktreeId,
@@ -302,7 +310,7 @@ const WorktreeList = React.memo(function WorktreeList({
         settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
-        rows={sectionRows}
+        rows={renderedSectionRows}
         hostOptions={rowModel.hostOptions}
         occurrencePlan={rowModel.occurrencePlan}
         visibleProjectRepoIdsBySection={visibleProjectRepoIdsBySection}

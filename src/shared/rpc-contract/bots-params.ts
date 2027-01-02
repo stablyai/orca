@@ -263,6 +263,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    projectOwned,
     removeMember,
     removeMembers,
     addMembers,
@@ -284,8 +285,14 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   }
   if (projectId === null) {
     delete next.projectId
+    delete next.projectOwned
   } else if (projectId !== undefined) {
     next.projectId = projectId
+  }
+  if (projectOwned === false || !next.projectId) {
+    delete next.projectOwned
+  } else if (projectOwned === true) {
+    next.projectOwned = true
   }
   if (
     bot.generatedOverMascot &&

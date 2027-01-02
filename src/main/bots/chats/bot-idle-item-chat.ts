@@ -16,7 +16,8 @@ export function createBotIdleItemChatRouter() {
     records: AgentSessionRecordReader,
     turnSessionId: string,
     items: readonly { chatId: string }[],
-    roster?: readonly { id: string }[]
+    roster?: readonly { id: string }[],
+    ownsWorkspace?: (workspaceId: string) => boolean
   ): ((chatId: string) => string | null) => {
     const home = bot.chatSessionId
     const kept = new Set(items.map(({ chatId }) => chatId))
@@ -27,6 +28,7 @@ export function createBotIdleItemChatRouter() {
     // The running host supports keyed tab queries. An older reader cannot prove retirement cheaply.
     const closed = records.isSessionTabRetired ? sessionTabClosedCheck(records) : () => false
     const workspace = folderWorkspaceKey(bot.folderWorkspaceId)
+    const owns = ownsWorkspace ?? ((workspaceId: string) => workspaceId === workspace)
     const endpoint = (root: string) => {
       if (!isOrcaSessionId(root)) {
         return null
@@ -49,7 +51,7 @@ export function createBotIdleItemChatRouter() {
       }
       if (
         !record ||
-        record.location.workspaceId !== workspace ||
+        !owns(record.location.workspaceId) ||
         record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID
       ) {
         return null

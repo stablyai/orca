@@ -58,6 +58,9 @@ import {
   sidebarHasActiveFilters
 } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
+import { openBotHomeTab } from '@/lib/bot-catalog'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { RenderRow } from './render-row'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
 export type VisibleWorktreeShortcutTarget = {
@@ -262,7 +265,7 @@ export function computeUnmountedSidebarRows(
 }
 
 export function buildShortcutTargetsFromRenderedRows(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): VisibleWorktreeShortcutTarget[] {
   const targets: VisibleWorktreeShortcutTarget[] = []
@@ -290,6 +293,28 @@ export function buildShortcutTargetsFromRenderedRows(
       targets.push({
         id: row.key,
         focusWindowKey: row.windowKey
+      })
+    },
+    (row) => {
+      targets.push({
+        id: folderWorkspaceKey(row.projectBot.home.id),
+        executionHostId: row.projectBot.bot.hostId,
+        open: () => {
+          void openBotHomeTab(row.projectBot.bot)
+        }
+      })
+    },
+    (row) => {
+      targets.push({
+        id: row.key,
+        executionHostId: row.bot.hostId,
+        open: () => {
+          void import('@/components/bots/chats/bot-session-open').then(
+            ({ openWorkspaceChatRow }) => {
+              openWorkspaceChatRow(row.bot, row.chat)
+            }
+          )
+        }
       })
     }
   )

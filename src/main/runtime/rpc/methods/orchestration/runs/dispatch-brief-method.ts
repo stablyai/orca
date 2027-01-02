@@ -6,6 +6,7 @@ import {
   authorizeDispatchBriefAccess,
   buildStoredDispatchBriefPreamble
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { resolveWorkspaceProjectSharedMemory } from '../../../../../bots/workspaces/project-shared-memory'
 import { BriefParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 
 export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
@@ -15,7 +16,7 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
-  handler: (params, ctx) => {
+  handler: async (params, ctx) => {
     const { runtime } = ctx
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
@@ -30,12 +31,28 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
     }
     const { stampFetched } = authorizeDispatchBriefAccess({ dispatch, db, runtime, ctx })
+    let sharedProjectMemory: string | undefined
+    if (!dispatch.assignee_orca_session_id) {
+      const worktreeId = db.workerDispatches.getWorkerDispatch(dispatch.id)?.worktree_id
+      if (worktreeId) {
+        try {
+          sharedProjectMemory =
+            (await resolveWorkspaceProjectSharedMemory({
+              workspaceId: worktreeId,
+              store: runtime.parts.host.requireStore()
+            })) ?? undefined
+        } catch {
+          sharedProjectMemory = undefined
+        }
+      }
+    }
     const preamble = buildStoredDispatchBriefPreamble({
       runtime,
       db,
       dispatch,
       task,
-      devMode: params.devMode
+      devMode: params.devMode,
+      ...(sharedProjectMemory ? { sharedProjectMemory } : {})
     })
     let fetchedAt = dispatch.brief_fetched_at
     if (stampFetched) {

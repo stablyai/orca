@@ -40,7 +40,8 @@ export function mergeRemoteWorktreeLineage(
         instanceId: worktree.instanceId ?? updatedWorktree.instanceId,
         parentWorktreeId: updatedWorktree.lineage?.parentWorktreeId ?? null,
         lineage: updatedWorktree.lineage ?? null,
-        workspaceLineage: updatedWorktree.workspaceLineage ?? null
+        workspaceLineage: updatedWorktree.workspaceLineage ?? null,
+        botOwner: updatedWorktree.botOwner
       }
     })
   }

@@ -466,6 +466,19 @@
       "startFailedDetail": "Nothing was deleted. Try again."
     },
     "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
+    "projectBot": {
+      "open": "Open Project Bot",
+      "newChat": "New Bot Chat",
+      "menu": "Project Bot",
+      "enable": "Enable Project Bot",
+      "settings": "Project Bot Settings",
+      "convertToStandalone": "Convert to standalone bot"
+    },
+    "worktreeCard": {
+      "activeWorker": "Active worker",
+      "activeWorkersCount": "{{count}} active workers",
+      "activeWorkersMore": "+{{count}} more active"
+    },
     "unified": {
       "show": "Show",
       "agentStatus": "Agent status",
@@ -9767,7 +9780,10 @@
           "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Orca.",
           "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Orca.",
           "openTerminalWarning_one": "{{count}} open terminal in this project will be closed.",
-          "openTerminalWarning_other": "{{count}} open terminals in this project will be closed."
+          "openTerminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "projectBotPreservedNotice": "Project Bot {{bot}} is not deleted — it will move to Bots, and its automations will stay active.",
+          "linkedBotPreservedNotice": "Linked bot {{bot}} is not deleted, and its automations will stay active.",
+          "linkedBotsPreservedNotice": "{{count}} linked bots are not deleted, and their automations will stay active."
         },
         "SetupScriptCodeBlock": {
           "showLess": "Show less",
@@ -32764,6 +32780,8 @@
       "madeBy": "Made by {{name}}",
       "botHeader": "Bot",
       "moveToProject": "Move to Project",
+      "showInSidebar": "Show in sidebar",
+      "hiddenWorkerNote": "Private worker worktree (hidden from sidebar)",
       "heading": "Workspaces · {{total}}"
     },
     "connectorSetup": {
@@ -35322,7 +35340,10 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "projectOwned": "Project Bot",
+      "projectOwnedConflict": "{{bot}} is already the Project Bot for {{project}}.",
+      "projectOwnedDetail": "Act as the Project Bot for {{project}} in Projects, with unified Files, Diff, and Items panels."
     },
     "items": {
       "activity": {
@@ -35626,7 +35647,8 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
-      }
+      },
+      "panelTitle": "Items"
     },
     "search": {
       "open": "Search bots",
@@ -36542,6 +36564,9 @@
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
     },
+    "sourceControl": {
+      "tab": "Changes"
+    },
     "teams": {
       "setup": {
         "close": "Close",
@@ -37439,7 +37464,14 @@
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
       "limitReached": "{{limit}} limit reached · {{usage}}",
       "modelWeekly": "{{model}} weekly",
-      "cursorModelsPool": "Cursor Models"
+      "cursorModelsPool": "Cursor Models",
+      "pace": {
+        "expectedUsed": "Pace: {{percent}}% used",
+        "expectedRemaining": "Pace: {{percent}}% left",
+        "ahead": "{{percent}}% ahead of pace",
+        "behind": "{{percent}}% behind pace",
+        "onPace": "On pace"
+      }
     }
   },
   "files": {

@@ -25,6 +25,13 @@ import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
 import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  findProjectIdForRepo,
+  isProjectOwnedBot,
+  resolveProjectBotHostId
+} from '#shared/bots/workspaces/project-bot'
+import type { Repo } from '#shared/repository/repo-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useRemovedWslDistro } from '@/components/wsl-move/distro-offline/use-removed-wsl-distro'
 import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/move-dialog/wsl-move-left-out-project'
@@ -42,6 +49,55 @@ import {
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
 const NO_TARGETS: readonly WorktreePurgeTarget[] = []
+
+function useRemoveFolderProjectBotNotice(args: {
+  isOpen: boolean
+  folderWorkspaceId: string | null
+  repo: Repo | null
+  t: ReturnType<typeof useTranslate>
+}): string | null {
+  const { isOpen, folderWorkspaceId, repo, t } = args
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const botsEnabled = useBotsEnabled()
+  const projectId = useMemo(
+    () => (!folderWorkspaceId ? findProjectIdForRepo(repo, projects, projectHostSetups) : null),
+    [folderWorkspaceId, projectHostSetups, projects, repo]
+  )
+  const targetBotHostId = repo ? resolveProjectBotHostId(repo) : null
+  const rosterBots = useBots(Boolean(isOpen && botsEnabled && projectId), 'roster')
+  return useMemo(() => {
+    if (!projectId || !targetBotHostId) {
+      return null
+    }
+    const linkedOnHost = rosterBots.filter(
+      (entry) => entry.projectId === projectId && entry.hostId === targetBotHostId
+    )
+    if (linkedOnHost.length === 0) {
+      return null
+    }
+    const projectBot = linkedOnHost.find(isProjectOwnedBot) ?? null
+    if (projectBot) {
+      return t(
+        'auto.components.sidebar.RemoveFolderDialog.projectBotPreservedNotice',
+        'Project Bot {{bot}} is not deleted — it will move to Bots, and its automations will stay active.',
+        { bot: projectBot.name }
+      )
+    }
+    if (linkedOnHost.length === 1) {
+      return t(
+        'auto.components.sidebar.RemoveFolderDialog.linkedBotPreservedNotice',
+        'Linked bot {{bot}} is not deleted, and its automations will stay active.',
+        { bot: linkedOnHost[0]!.name }
+      )
+    }
+    return t(
+      'auto.components.sidebar.RemoveFolderDialog.linkedBotsPreservedNotice',
+      '{{count}} linked bots are not deleted, and their automations will stay active.',
+      { count: linkedOnHost.length }
+    )
+  }, [projectId, rosterBots, t, targetBotHostId])
+}
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
@@ -66,14 +122,22 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
 
   const filesGone = useRemovedWslDistro(repoId, folderWorkspaceId, hostId)
 
-  // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
-  const sshConnectionId = useAppStoreKey(
+  const repo = useAppStoreKey(
     'repos',
     (repos) =>
-      repos
-        .find((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
-        ?.connectionId?.trim() ?? null
+      repos.find(
+        (candidate) =>
+          candidate.id === repoId && (!hostId || getRepoExecutionHostId(candidate) === hostId)
+      ) ?? null
   )
+  // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
+  const sshConnectionId = repo?.connectionId?.trim() ?? null
+  const projectBotNotice = useRemoveFolderProjectBotNotice({
+    isOpen,
+    folderWorkspaceId,
+    repo,
+    t
+  })
   const sshHostLabel = useAppStoreFields(['sshTargetLabels', 'removedSshTargetLabels'], (s) => {
     if (!sshConnectionId) {
       return null
@@ -248,6 +312,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           </DialogDescription>
           {linkedWorkspaceWarning ? (
             <p className="text-xs font-medium text-foreground">{linkedWorkspaceWarning}</p>
+          ) : null}
+          {projectBotNotice ? (
+            <p className="text-xs text-muted-foreground">{projectBotNotice}</p>
           ) : null}
           {openTerminalWarning ? (
             <p className="text-xs font-medium text-foreground">{openTerminalWarning}</p>

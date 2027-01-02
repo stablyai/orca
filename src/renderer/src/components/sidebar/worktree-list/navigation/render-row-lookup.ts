@@ -37,6 +37,9 @@ export function getRenderRowSidebarKey(row: RenderRow): string | null {
   if (row.type === 'new-external-worktrees-inbox') {
     return row.key
   }
+  if (row.type === 'project-bot-chat' || row.type === 'project-bot-read-error') {
+    return row.key
+  }
   return null
 }
 
@@ -76,6 +79,12 @@ export function renderRowContainsWorktree(
           composeWorktreeHostIdentity(executionHostId, worktreeId))
     )
   }
+  if (row.type === 'header' && row.projectBot) {
+    return (
+      folderWorkspaceKey(row.projectBot.home.id) === worktreeId &&
+      (executionHostId === undefined || row.projectBot.bot.hostId === executionHostId)
+    )
+  }
   return row.type === 'item' && itemMatchesWorktree(row, worktreeId, executionHostId)
 }
 
@@ -83,11 +92,15 @@ export function renderRowContainsWorktree(
 function preferredRowIndex(
   rows: readonly RenderRow[],
   policy: PinnedWorktreeDisplayPolicy,
-  matches: (row: WorkspaceItemRow) => boolean
+  matches: (row: WorkspaceItemRow) => boolean,
+  matchesProjectBotHeader?: (row: Extract<RenderRow, { type: 'header' }>) => boolean
 ): number {
   let fallbackIndex = -1
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]
+    if (row.type === 'header' && row.projectBot && matchesProjectBotHeader?.(row)) {
+      return index
+    }
     if (!isWorkspaceItemRow(row) || !matches(row)) {
       continue
     }
@@ -106,8 +119,11 @@ export function findPreferredRenderRowIndexForWorktree(
   worktreeId: string,
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): number {
-  return preferredRowIndex(renderRows, pinnedDisplayPolicy, (row) =>
-    renderRowContainsWorktree(row, worktreeId)
+  return preferredRowIndex(
+    renderRows,
+    pinnedDisplayPolicy,
+    (row) => renderRowContainsWorktree(row, worktreeId),
+    (row) => renderRowContainsWorktree(row, worktreeId)
   )
 }
 
@@ -117,9 +133,16 @@ export function findPreferredRenderRowIndexForWorktreeIdentity(
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): number {
   const identity = getWorktreeHostIdentity(worktree)
-  return preferredRowIndex(renderRows, pinnedDisplayPolicy, (row) =>
-    row.type === 'folder-workspace' && !worktree.hostId
-      ? folderWorkspaceKey(row.folderWorkspace.id) === worktree.id
-      : workspaceRowIdentity(row) === identity
+  return preferredRowIndex(
+    renderRows,
+    pinnedDisplayPolicy,
+    (row) =>
+      row.type === 'folder-workspace' && !worktree.hostId
+        ? folderWorkspaceKey(row.folderWorkspace.id) === worktree.id
+        : workspaceRowIdentity(row) === identity,
+    (row) =>
+      row.projectBot !== undefined &&
+      folderWorkspaceKey(row.projectBot.home.id) === worktree.id &&
+      (!worktree.hostId || row.projectBot.bot.hostId === worktree.hostId)
   )
 }

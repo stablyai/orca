@@ -5,6 +5,8 @@ import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { chatWorkspaceByTabId } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { Button } from '@/components/ui/button'
 import { detachedHeadTooltip } from '@/components/source-control/detached-head-labels'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -12,9 +14,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   createNativeChatComposerWorkspaceSelector,
+  type NativeChatComposerProjectBot,
   type NativeChatComposerWorkspaceTarget
 } from './native-chat-composer-workspace'
 import { NativeChatComposerBranchPicker } from './NativeChatComposerBranchPicker'
@@ -24,6 +32,37 @@ import { NativeChatAntigravityAuthChip } from '../../antigravity-auth/NativeChat
 // Trim to cap height so flex centering aligns glyphs with icons; clip x only to keep descenders.
 const FOOTER_TEXT =
   'min-w-0 overflow-x-clip text-ellipsis text-2xs whitespace-nowrap [text-box:trim-both_cap_alphabetic]'
+
+function useComposerProjectBot(
+  terminalTabId: string,
+  structuredTransport?: NativeChatComposerWorkspaceTarget
+): NativeChatComposerProjectBot | null {
+  const hasTransport = structuredTransport !== undefined
+  const tabOwnerWorktreeId = useAppStoreKeyWhen(
+    !hasTransport,
+    'tabsByWorktree',
+    (tabsByWorktree) => chatWorkspaceByTabId(tabsByWorktree, terminalTabId),
+    null
+  )
+  const ownerWorktreeId = hasTransport
+    ? (structuredTransport.worktreeId ?? null)
+    : tabOwnerWorktreeId
+  const ownerHostId = hasTransport
+    ? structuredTransport.runtimeEnvironmentId
+      ? toRuntimeExecutionHostId(structuredTransport.runtimeEnvironmentId)
+      : 'local'
+    : undefined
+  const homeBot = useBotForWorkspace(ownerWorktreeId, ownerHostId)
+  const projectBotId = homeBot && isProjectOwnedBot(homeBot) ? homeBot.projectId : undefined
+  const projectBotHostId = homeBot && isProjectOwnedBot(homeBot) ? homeBot.hostId : undefined
+  return useMemo(
+    () =>
+      projectBotId && projectBotHostId
+        ? { projectId: projectBotId, projectOwned: true as const, hostId: projectBotHostId }
+        : null,
+    [projectBotId, projectBotHostId]
+  )
+}
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
@@ -40,6 +79,7 @@ export function NativeChatComposerWorkspace({
   const { worktreeId, runtimeEnvironmentId } = structuredTransport ?? {}
   const creationId = pendingCreationId ?? structuredTransport?.pendingCreationId
   const hasTransport = structuredTransport !== undefined
+  const projectBot = useComposerProjectBot(terminalTabId, structuredTransport)
   const selector = useMemo(
     () =>
       createNativeChatComposerWorkspaceSelector(
@@ -47,9 +87,10 @@ export function NativeChatComposerWorkspace({
         hasTransport
           ? { worktreeId, runtimeEnvironmentId: runtimeEnvironmentId ?? null }
           : undefined,
-        creationId
+        creationId,
+        projectBot
       ),
-    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId]
+    [terminalTabId, worktreeId, runtimeEnvironmentId, hasTransport, creationId, projectBot]
   )
   const {
     worktreeId: rowWorktreeId,

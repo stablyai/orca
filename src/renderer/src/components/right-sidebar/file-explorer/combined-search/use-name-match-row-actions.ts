@@ -28,6 +28,8 @@ export type NameMatchRowActions = {
   ) => void
   deleteShortcutLabel: string
   connectionId: string | null
+  sourceWorkspaceId?: string | null
+  placementWorkspaceId?: string
   runtimeDownloadContext: RuntimeFileOperationArgs | null
 }
 
@@ -38,6 +40,7 @@ function withoutTrailingSeparators(path: string): string {
 /** Tree actions for flat name rows; anything that edits inline first clears the query and reveals the row. */
 export function useNameMatchRowActions({
   activeWorktreeId,
+  placementWorkspaceId,
   searchActive,
   clearSearch,
   pathOwner,
@@ -53,6 +56,7 @@ export function useNameMatchRowActions({
   requestDelete
 }: {
   activeWorktreeId: string | null
+  placementWorkspaceId?: string
   searchActive: boolean
   clearSearch: () => void
   pathOwner: LocalPathOpenOwner
@@ -160,15 +164,19 @@ export function useNameMatchRowActions({
       dragStart,
       deleteShortcutLabel,
       connectionId,
+      sourceWorkspaceId: activeWorktreeId,
+      placementWorkspaceId,
       runtimeDownloadContext
     }),
     [
+      activeWorktreeId,
       connectionId,
       copyPaths,
       deleteShortcutLabel,
       dragStart,
       duplicate,
       open,
+      placementWorkspaceId,
       requestDelete,
       runtimeDownloadContext,
       startNew,

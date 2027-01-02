@@ -38,6 +38,12 @@ export type WorktreeCardJiraIssueDisplay = {
   url: string
 }
 
+export type WorktreeCardActiveWorkerDisplay = {
+  count: number
+  taskTitle?: string
+  displayName?: string
+}
+
 export type WorktreeCardMetaBadgesProps = {
   referenceItems?: readonly WorkspaceAttachment[]
   referenceDetails?: WorkspaceReferenceDetailsMap
@@ -51,6 +57,8 @@ export type WorktreeCardMetaBadgesProps = {
   cliProvenance?: CliWorkspaceProvenance | null
   /** The bot whose worker made the workspace. */
   bot?: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'> | null
+  /** Present when an active dispatched orchestration worker is currently running inside this worktree. */
+  activeWorker?: WorktreeCardActiveWorkerDisplay | boolean | null
 }
 
 export type WorktreeCardMetaBadgesRootProps = WorktreeCardMetaBadgesProps &

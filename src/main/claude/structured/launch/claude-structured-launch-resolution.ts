@@ -44,6 +44,8 @@ import {
   claudeLastLaunchedHome,
   claudeLaunchResumesTranscript
 } from './claude-structured-launch-home'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
 import {
@@ -208,6 +210,12 @@ export function claudeStructuredLaunchPart(
       hasTranscript,
       followDesktopSelection
     }
+    const migratedFromBotHome = Boolean(
+      record.launchDirectory &&
+      isLocalBotHomeDirectory(record.launchDirectory) &&
+      normalizeRuntimePathForComparison(record.launchDirectory) !==
+        normalizeRuntimePathForComparison(cwd)
+    )
     const resumes = (claudeConfigDir: string): Promise<boolean> =>
       claudeLaunchResumesTranscript({
         ...resumeCheck,
@@ -215,7 +223,8 @@ export function claudeStructuredLaunchPart(
         adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
-        cwdBucketOnly: head === null && !active.pendingClear,
+        cwdBucketOnly: (head === null && !active.pendingClear) || migratedFromBotHome,
+        allowFreshOnMissingBucket: migratedFromBotHome,
         ephemeral: basis.readOnly !== null
       })
     // Fixed homes can be checked before the final account-routing recheck.

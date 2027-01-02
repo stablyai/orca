@@ -34,6 +34,7 @@ import { fenceQuotedText } from '../../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '#shared/bots/items/bot-items-ui'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   BOT_SHELL_QUOTING,
   type BotHomeFilesystem,
@@ -236,13 +237,45 @@ export function buildBotPreamble(
     memory: string | null
     /** Connected chat apps for this bot; rendered outside the shared rules cache. */
     chatApps?: readonly ChatAppSource[]
+    /** Managed bot home (`~/.orca/bots/<slug>`) when the session runs with a different working directory. */
+    homeDirectory?: string
+    /** Session working directory (`cwd`) when decoupled from `homeDirectory` (Project Bots). */
+    workingDirectory?: string
+    /** True for Project Bot sessions (both Home Chat and worktree sub-sessions) that share one bot home across sibling threads. */
+    isProjectBot?: boolean
+    /** True when this session runs inside a Project worktree/folder rather than the bot home workspace. */
+    isWorktreeSubsession?: boolean
   },
   block = botRulesBlock(input.agent, null, input.chatApps)
 ): string {
   const soul = input.soul?.trim() ?? ''
+  const decoupledHome =
+    Boolean(input.homeDirectory && input.workingDirectory) &&
+    normalizeRuntimePathForComparison(input.homeDirectory!) !==
+      normalizeRuntimePathForComparison(input.workingDirectory!)
+  const intro = decoupledHome
+    ? input.isWorktreeSubsession
+      ? `You are ${input.name}, a bot that runs in Orca. You are in a Project Bot worktree sub-session whose working directory is this worktree (\`${input.workingDirectory}\`), while your managed bot home is \`${input.homeDirectory}\` (keep SOUL.md, MEMORY.md, memory/, and own skills under \`${input.homeDirectory}\`, never in the project repository).`
+      : `You are ${input.name}, a bot that runs in Orca. Your working directory is the bound project folder (\`${input.workingDirectory}\`), while your managed bot home is \`${input.homeDirectory}\` (keep SOUL.md, MEMORY.md, memory/, and own skills under \`${input.homeDirectory}\`, never in the project repository).`
+    : `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`
+  const siblingCoordination =
+    input.isProjectBot || input.isWorktreeSubsession
+      ? [
+          '## Project Bot Multi-Thread Coordination',
+          '- Sibling threads and worktrees share your Items, SOUL.md, and MEMORY.md: check live work/Items (`orca bot item list`) and sibling active worktrees/threads before duplicating work or spawning a worker into a worktree where another thread is actively working.',
+          `- Concurrent memory safety: when updating shared \`${input.homeDirectory ? `${input.homeDirectory}/MEMORY.md` : 'MEMORY.md'}\`, edit or append only the specific durable fact line(s) — never rewrite the entire file from a stale copy (use \`orca bot memory forget --fact '<its words>'\` to remove a fact). Orca serializes turn-end memory writes, preserves sibling additions, and syncs updates to other threads on their next turn.`,
+          '- Worktree visibility: private/one-off workers (`orca orchestration worker-start --worktree new-child`) stay hidden from the Projects sidebar; use `--no-parent` (`orca worktree create --name <name> --no-parent` or `worker-start --worktree new-top-level`) for long-lived feature worktrees that belong in the sidebar, or promote a private worker later with `orca worktree set --worktree <selector> --no-parent`.',
+          ...(input.isWorktreeSubsession
+            ? [
+                `- Direct worktree execution: your working directory is bound to this worktree (\`${input.workingDirectory ?? 'current folder'}\`), so you may edit code, run checks, and manage git directly here when asked, while using workers for parallel or unrelated branches.`
+              ]
+            : [])
+        ].join('\n')
+      : null
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    intro,
     block,
+    ...(siblingCoordination ? [siblingCoordination] : []),
     `## SOUL.md\n\n${soul || '(empty)'}`,
     botNameLine(input.name),
     `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`
@@ -345,23 +378,43 @@ async function readBotPreamble(
   bot: BotRulesOwner & Pick<Bot, 'agent'> & { chatApps?: readonly ChatAppSource[] },
   folder: string,
   onRead?: (files: BotHomeFiles, block: string) => void,
-  cliCommand?: string
+  cliCommand?: string,
+  workingDirectory?: string,
+  options?: { isProjectBot?: boolean; isWorktreeSubsession?: boolean }
 ): Promise<string> {
   const files = await readBotHomeFiles(fs, folder)
   const block = botRulesBlock(bot.agent, bot, bot.chatApps, cliCommand)
   onRead?.(files, block)
-  return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files }, block)
+  return buildBotPreamble(
+    {
+      name: bot.name,
+      agent: bot.agent,
+      ...files,
+      ...(workingDirectory ? { homeDirectory: folder, workingDirectory } : {}),
+      ...(options?.isProjectBot ? { isProjectBot: true } : {}),
+      ...(options?.isWorktreeSubsession ? { isWorktreeSubsession: true } : {})
+    },
+    block
+  )
 }
 
-/** The preamble for a session in a bot's home workspace, read from the folder it runs in; null elsewhere. */
+/** The preamble for a session in a bot's home workspace or a Project Bot worktree sub-session, read from `botHomeDirectory` (or `launchDirectory`); null elsewhere. */
 export async function botSessionPreamble<
-  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'>
+  B extends BotRulesOwner & Pick<Bot, 'agent' | 'folderWorkspaceId'> & Partial<Pick<Bot, 'id'>>
 >(
   bots: readonly B[],
   session: {
     sessionId?: string
     workspaceId: string
     launchDirectory: string
+    /** Managed bot home (`~/.orca/bots/<slug>`) when decoupled from `launchDirectory`. */
+    botHomeDirectory?: string
+    /** Explicit bot id when the session runs in a Project Bot worktree outside the bot home workspace. */
+    botId?: string
+    /** True when the bot is a Project Bot (Home Chat or worktree sub-session). */
+    isProjectBot?: boolean
+    /** True when this session runs inside a Project worktree/folder rather than the bot home workspace. */
+    isWorktreeSubsession?: boolean
     /** The agent the session started on: its workers start on it too. */
     provider?: string
     /** Connected iMessage bot id on this host, if paired. */
@@ -374,20 +427,26 @@ export async function botSessionPreamble<
   /** `agent` is the one the preamble was rendered for. */
   onRead?: (bot: B, files: BotHomeFiles, agent: BotAgent, block: string, cliCommand: string) => void
 ): Promise<string | null> {
-  const bot = bots.find(
-    (entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId
-  )
+  const bot =
+    bots.find((entry) => folderWorkspaceKey(entry.folderWorkspaceId) === session.workspaceId) ??
+    (session.botId ? bots.find((entry) => entry.id === session.botId) : undefined)
   if (!bot) {
     return null
   }
   const agent = botSessionAgent(bot.agent, session.provider)
   const chatApps = botConnectedChatApps(bot, session)
   const cliCommand = botOrcaCliCommand(agent, session.location)
+  const homeFolder = session.botHomeDirectory ?? session.launchDirectory
   return readBotPreamble(
     fs,
     { ...bot, agent, chatApps },
-    session.launchDirectory,
+    homeFolder,
     (files, block) => onRead?.(bot, files, agent, block, cliCommand),
-    cliCommand
+    cliCommand,
+    session.botHomeDirectory ? session.launchDirectory : undefined,
+    {
+      isProjectBot: session.isProjectBot,
+      isWorktreeSubsession: session.isWorktreeSubsession
+    }
   )
 }

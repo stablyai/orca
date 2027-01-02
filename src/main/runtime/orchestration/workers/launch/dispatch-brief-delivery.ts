@@ -83,6 +83,7 @@ export function buildStoredDispatchBriefPreamble(args: {
   task: TaskRow
   devMode?: boolean
   fallbackAgent?: string | null
+  sharedProjectMemory?: string
 }): string {
   const { runtime, db, dispatch, task } = args
   const briefContext = parseDispatchBriefContext(dispatch.brief_context)
@@ -128,7 +129,8 @@ export function buildStoredDispatchBriefPreamble(args: {
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
     unreadMail:
-      db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
+      db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined,
+    ...(args.sharedProjectMemory ? { sharedProjectMemory: args.sharedProjectMemory } : {})
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }

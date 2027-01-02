@@ -74,11 +74,13 @@ export function UsageLimitLines({
                 usedPercent={usedPercent}
                 display={display}
                 tone={dimmed ? 'plain' : 'health'}
+                paceWindow={window}
+                now={now}
                 trackClassName={STRONG_USAGE_TRACK_CLASS}
                 className={cn(
                   'h-1 w-full @max-[240px]:col-span-full @max-[240px]:row-start-2',
                   dimmed && 'opacity-50',
-                  getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
+                  getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span>span]:min-w-1'
                 )}
               />
               <span className="text-right whitespace-nowrap tabular-nums">

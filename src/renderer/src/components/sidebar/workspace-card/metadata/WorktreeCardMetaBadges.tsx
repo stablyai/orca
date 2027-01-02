@@ -1,5 +1,5 @@
 import React from 'react'
-import { CalendarClock, CircleDot, Link2, SquareTerminal, StickyNote } from 'lucide-react'
+import { CalendarClock, CircleDot, Cpu, Link2, SquareTerminal, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { JiraIcon } from '@/components/icons/JiraIcon'
@@ -27,7 +27,8 @@ export function hasWorktreeCardDetails({
   comment,
   automationProvenance,
   cliProvenance,
-  bot
+  bot,
+  activeWorker
 }: WorktreeCardMetaBadgesProps): boolean {
   return Boolean(
     linkedItemCount > 0 ||
@@ -38,7 +39,8 @@ export function hasWorktreeCardDetails({
     hasComment(comment) ||
     automationProvenance ||
     cliProvenance ||
-    bot
+    bot ||
+    activeWorker
   )
 }
 
@@ -58,6 +60,7 @@ export const WorktreeCardMetaBadges = React.forwardRef<
     automationProvenance,
     cliProvenance,
     bot,
+    activeWorker,
     wrapLinear,
     wrapTaskStack,
     className,
@@ -76,7 +79,8 @@ export const WorktreeCardMetaBadges = React.forwardRef<
       comment,
       automationProvenance,
       cliProvenance,
-      bot
+      bot,
+      activeWorker
     })
   ) {
     return null
@@ -161,6 +165,11 @@ export const WorktreeCardMetaBadges = React.forwardRef<
           )}
         >
           <CalendarClock className="text-muted-foreground" />
+        </MetaIconBadge>
+      )}
+      {activeWorker && (
+        <MetaIconBadge label={t('sidebar.worktreeCard.activeWorker', 'Active worker')}>
+          <Cpu className="text-agent-working-text" />
         </MetaIconBadge>
       )}
       {bot && (

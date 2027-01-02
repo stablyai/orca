@@ -1,3 +1,7 @@
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   isPinnedWorktreeRow,
@@ -5,21 +9,64 @@ import {
   workspaceRowIdentity,
   workspaceRowKey
 } from '../listing/renderable-rows'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type {
+  ProjectBotChatRow,
+  ProjectBotHeaderBinding,
+  ProjectBotHeaderRow,
+  RenderRow
+} from '../listing/render-row'
 import type {
   PinnedWorktreeDisplayPolicy,
   ProjectWindowMarkerRow,
   WorktreeRow
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 
-export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'>
+type BoundProjectBotHeaderRow = ProjectBotHeaderRow & {
+  projectBot: ProjectBotHeaderBinding
+}
+
+export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'> & {
+  /** Present when this rendered row is a Project Bot home bound to its Project header. */
+  projectBot?: Bot
+  /** Present when this rendered row is a surfaced non-Home Project Bot sub-chat row. */
+  projectBotChat?: { bot: Bot; chat: BotChatTreeChat; isActive: boolean }
+}
+
+export function projectBotHeaderToRenderedWorkspaceRow(
+  row: BoundProjectBotHeaderRow
+): RenderedWorkspaceRow {
+  return {
+    worktree: {
+      ...getFolderWorkspaceWorktree(row.projectBot.home),
+      hostId: row.projectBot.bot.hostId
+    },
+    repo: undefined,
+    rowKey: row.key,
+    projectBot: row.projectBot.bot
+  }
+}
+
+export function projectBotChatToRenderedWorkspaceRow(row: ProjectBotChatRow): RenderedWorkspaceRow {
+  return {
+    worktree: {
+      ...getFolderWorkspaceWorktree(row.home),
+      id: row.key,
+      hostId: row.bot.hostId
+    },
+    repo: undefined,
+    rowKey: row.key,
+    projectBotChat: { bot: row.bot, chat: row.chat, isActive: row.isActive }
+  }
+}
 
 export function forEachRenderedWorkspaceRow(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy,
   visitItem: (row: WorktreeRow) => void,
-  visitFolderWorkspace: (row: Extract<HostSectionRow, { type: 'folder-workspace' }>) => void,
-  visitProjectMarker?: (row: ProjectWindowMarkerRow) => void
+  visitFolderWorkspace: (row: Extract<RenderRow, { type: 'folder-workspace' }>) => void,
+  visitProjectMarker?: (row: ProjectWindowMarkerRow) => void,
+  visitProjectBot?: (row: BoundProjectBotHeaderRow) => void,
+  visitProjectBotChat?: (row: ProjectBotChatRow) => void
 ): void {
   let nonPinnedIdentities: Set<string> | null = null
   if (pinnedDisplayPolicy !== 'single-location') {
@@ -60,6 +107,23 @@ export function forEachRenderedWorkspaceRow(
       } else {
         visitFolderWorkspace(row)
       }
+    } else if (row.type === 'header' && row.projectBot && visitProjectBot) {
+      const identity = composeWorktreeHostIdentity(
+        row.projectBot.bot.hostId,
+        folderWorkspaceKey(row.projectBot.home.id)
+      )
+      if (emitted.has(identity)) {
+        continue
+      }
+      emitted.add(identity)
+      visitProjectBot({ ...row, projectBot: row.projectBot })
+    } else if (row.type === 'project-bot-chat' && visitProjectBotChat) {
+      const identity = composeWorktreeHostIdentity(row.bot.hostId, row.key)
+      if (emitted.has(identity)) {
+        continue
+      }
+      emitted.add(identity)
+      visitProjectBotChat(row)
     } else if (row.type === 'project-window-marker' && visitProjectMarker) {
       visitProjectMarker(row)
     }
@@ -67,7 +131,7 @@ export function forEachRenderedWorkspaceRow(
 }
 
 export function getRenderedWorkspaceRowsInSidebarOrder(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): RenderedWorkspaceRow[] {
   const renderedRows: RenderedWorkspaceRow[] = []
@@ -83,6 +147,13 @@ export function getRenderedWorkspaceRowsInSidebarOrder(
         repo: undefined,
         rowKey: workspaceRowKey(row)
       })
+    },
+    undefined,
+    (row) => {
+      renderedRows.push(projectBotHeaderToRenderedWorkspaceRow(row))
+    },
+    (row) => {
+      renderedRows.push(projectBotChatToRenderedWorkspaceRow(row))
     }
   )
   return renderedRows

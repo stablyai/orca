@@ -21,6 +21,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
 import type {
@@ -35,6 +37,7 @@ import {
 import { getProjectGroupMoveTargetHosts } from '@/store/project-groups/project-group-owner-routing'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { ProjectGroupMoveTargetName } from './ProjectGroupMoveTargetName'
+import { RepoHeaderProjectBotMenuItem } from './RepoHeaderProjectBotMenuItem'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
@@ -67,20 +70,24 @@ export function RepoHeaderProjectActionsMenuContent({
   repo,
   iconRepo = repo,
   hostRepos,
+  headerHostId,
   label,
   projectGroups,
   actions,
   resolvedWindowEntries,
+  onShareBot,
   align = 'end',
   sideOffset = 6
 }: {
   repo: Repo
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
+  headerHostId?: ExecutionHostId
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
   resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+  onShareBot?: (bot: Bot) => void
   align?: 'start' | 'end'
   sideOffset?: number
 }): React.JSX.Element {
@@ -104,6 +111,11 @@ export function RepoHeaderProjectActionsMenuContent({
         <SlidersHorizontal className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}
       </DropdownMenuItem>
+      <RepoHeaderProjectBotMenuItem
+        repo={repo}
+        headerHostId={headerHostId}
+        onShareBot={onShareBot}
+      />
       <DropdownMenuItem
         onSelect={() =>
           actions.onOpenRepoSettings(iconRepo, getRepositoryIconSectionId(iconRepo.id))

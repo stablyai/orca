@@ -35,6 +35,11 @@ import { askSet } from '@/lib/bot-catalog-attention'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
+import {
+  computeRepresentedProjectBotKeys,
+  filterUpperSidebarBots
+} from '../../../../shared/bots/workspaces/project-bot'
+import { readRepresentedProjectBotKeys } from './worktree-list/listing/project-bot-representation'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -183,7 +188,22 @@ function ownerInputs(
   groups: readonly BotGroup[],
   pins = readBotPins()
 ): SidebarWorkspaceOwnerInputs {
-  const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
+  const representedProjectBotKeys =
+    readRepresentedProjectBotKeys() ??
+    computeRepresentedProjectBotKeys({
+      bots,
+      projects: state.projects,
+      projectHostSetups: state.projectHostSetups,
+      repos: state.repos,
+      projectsGroupedByRepo: state.groupBy === 'repo'
+    })
+  const upperBots = filterUpperSidebarBots(bots, representedProjectBotKeys)
+  const entries = ownerEntries(
+    upperBots,
+    groups,
+    selectFolderWorkspaces(state) ?? [],
+    readBotHostIds()
+  )
   const botsEnabled = selectBotsListed(state)
   const hideBotCreatedWorkspaces =
     state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)

@@ -54,9 +54,14 @@ import {
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
+import { findReusableProjectBot } from '#shared/bots/workspaces/project-bot'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { resolveProjectBotForWorkspace } from '../workspaces/bot-project-session-context'
+import { isWorkerSession } from '../chats/bot-session-instructions'
+import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -89,6 +94,10 @@ export type BotControllerDependencies = {
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
   forgetBot?: (botId: string) => Promise<void>
+  /** Reads orchestration worker identity to distinguish owner Project worktree chats from dispatched workers. */
+  getOrchestrationDb?: () => SessionPartyReader | null
+  /** Active bot group home folder ids so group homes are never resolved as Project worktree sub-sessions. */
+  groupHomeIds?: () => readonly string[]
 }
 
 export class BotController {
@@ -146,6 +155,23 @@ export class BotController {
     return this.deps.getStore()?.getBots() ?? []
   }
 
+  /** Resolves the Project Bot owning an owner direct chat in a Project worktree/folder; null for dispatched workers. */
+  projectBotForSession(
+    sessionId: string,
+    location: { workspaceId: string; executionHostId?: ExecutionHostId }
+  ): Bot | null {
+    const bot = resolveProjectBotForWorkspace({
+      workspaceId: location.workspaceId,
+      executionHostId: location.executionHostId,
+      store: this.deps.getStore(),
+      groupHomeIds: this.deps.groupHomeIds?.()
+    })
+    if (!bot || isWorkerSession(sessionId, this.deps.getOrchestrationDb)) {
+      return null
+    }
+    return bot
+  }
+
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
   async generationRevision(
     botId: string,
@@ -199,6 +225,35 @@ export class BotController {
       await persistBotStore(store)
       this.deps.notifyBotsWritten(true)
       return bot
+    })
+  }
+
+  /** Creates a Project Bot, or reuses/re-attaches an existing bot linked to `projectId` atomically inside the write queue. */
+  createOrReuseProjectBot(input: BotCreateParams): Promise<{ bot: Bot; existing: boolean }> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const projectId = input.projectId?.trim()
+      if (projectId) {
+        const reusable = findReusableProjectBot(store.getBots(), projectId)
+        if (reusable) {
+          if (!reusable.reattach) {
+            return { bot: reusable.bot, existing: true }
+          }
+          const reattached: Bot = {
+            ...applyBotUpdates(reusable.bot, { projectOwned: true }),
+            updatedAt: Date.now()
+          }
+          store.saveBot(reattached)
+          await persistBotStore(store)
+          this.deps.notifyBotsWritten(true)
+          return { bot: reattached, existing: true }
+        }
+      }
+      const bot = await this.makeBot(store, input)
+      store.saveBot(bot)
+      await persistBotStore(store)
+      this.deps.notifyBotsWritten(true)
+      return { bot, existing: false }
     })
   }
 

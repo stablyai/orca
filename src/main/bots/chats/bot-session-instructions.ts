@@ -8,7 +8,13 @@ import {
 } from '../../../shared/connectors/chat-app-registry'
 import type { BotSessionPlace } from '../turns/bot-orca-cli-command'
 import { botSessionPreamble, type BotRulesOwner } from '../turns/bot-preamble'
-import { type BotHomeFilesystem, localBotHomeFilesystem } from '../workspaces/bot-home'
+import {
+  botHomeFolder,
+  type BotHomeFilesystem,
+  localBotHomeFilesystem
+} from '../workspaces/bot-home'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { isProjectOwnedBot } from '../../../shared/bots/workspaces/project-bot'
 import type { BotTurnContext } from '../turns/bot-turn-context'
 import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
 import {
@@ -42,7 +48,9 @@ type BotSessionLaunch = Pick<
   | 'forkedFrom'
   | 'providerSwitchedAtFence'
 > & {
-  location: Pick<AgentSessionRecord['location'], 'workspaceId'> & BotSessionPlace
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'> &
+    Partial<Pick<AgentSessionRecord['location'], 'executionHostId'>> &
+    BotSessionPlace
   /** Empty until the provider has a conversation to resume. */
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
@@ -76,7 +84,9 @@ export function isWorkerSession(
 }
 
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
- *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
+ *  Project; a bot chat (including an owner Project Bot worktree sub-session) gets the full preamble
+ *  bound to its turn context and live iMessage pairing; a dispatched worker in a Project worktree
+ *  gets concise read-only shared Project MEMORY.md. */
 export function createBotSessionInstructionsResolver(
   context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
   deps: {
@@ -84,12 +94,18 @@ export function createBotSessionInstructionsResolver(
     imessageBotId?: () => string | null
     cloudHasTeams?: () => boolean
     orchestrationDb?: () => SessionPartyReader | null
+    /** Resolves a bot's managed home folder (`~/.orca/bots/<slug>`) when decoupled from session CWD. */
+    botHomeDirectory?: (bot: Pick<Bot, 'folder'>) => string
+    /** Read-only shared project MEMORY.md for non-bot Project worktree/folder sessions. */
+    resolveWorktreeSharedMemory?: (
+      record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>
+    ) => Promise<string | null>
   }
 ) {
   return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId' | 'projectOwned' | 'folder'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>,
@@ -97,7 +113,14 @@ export function createBotSessionInstructionsResolver(
     linkedSkills: string | null = null,
     instructionsEachStart = false
   ): Promise<string | null> => {
-    if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+    if (!bot) {
+      const sharedMemory = await deps.resolveWorktreeSharedMemory?.(record)
+      if (!sharedMemory) {
+        return linkedSkills
+      }
+      return linkedSkills ? `${linkedSkills}\n\n${sharedMemory}` : sharedMemory
+    }
+    if (isWorkerSession(record.sessionId, deps.orchestrationDb)) {
       context.workerLaunched(
         record.sessionId,
         bot.id,
@@ -112,9 +135,15 @@ export function createBotSessionInstructionsResolver(
         ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
         : buildBotBoundProjectInstructions(bot, deps.store())
     }
+    const isWorktreeSubsession =
+      folderWorkspaceKey(bot.folderWorkspaceId) !== record.location.workspaceId
+    const homeDirectory =
+      (isProjectOwnedBot(bot) || isWorktreeSubsession) && bot.folder
+        ? (deps.botHomeDirectory?.({ folder: bot.folder }) ?? botHomeFolder({ folder: bot.folder }))
+        : undefined
     const instructions = await botSessionInstructions(
       context,
-      bot ? [bot] : [],
+      [bot],
       {
         ...record,
         instructionsEachStart,
@@ -122,7 +151,14 @@ export function createBotSessionInstructionsResolver(
         cloudHasTeams: deps.cloudHasTeams?.()
       },
       launchDirectory,
-      linkedSkills
+      linkedSkills,
+      localBotHomeFilesystem,
+      {
+        botHomeDirectory: homeDirectory,
+        botId: bot.id,
+        isProjectBot: isProjectOwnedBot(bot),
+        isWorktreeSubsession
+      }
     )
     return appendBotBoundProjectInstructions(instructions, bot, deps.store())
   }
@@ -147,7 +183,7 @@ export function botTurnChatApps(
   }
 }
 
-/** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
+/** A bot session's preamble, read from `botHomeDirectory` (or `launchDirectory`), recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
   bots: readonly (BotRulesOwner &
@@ -157,15 +193,28 @@ export async function botSessionInstructions(
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
-  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
+  /** Managed bot home (`~/.orca/bots/<slug>`) and Project Bot session metadata when decoupled from `launchDirectory`. */
+  projectBotSession?: {
+    botHomeDirectory?: string
+    botId?: string
+    isProjectBot?: boolean
+    isWorktreeSubsession?: boolean
+  }
 ): Promise<string | null> {
   let neverLinked = false
+  const botHomeDirectory = projectBotSession?.botHomeDirectory
+  const homeFolder = botHomeDirectory ?? launchDirectory
   const preamble = await botSessionPreamble(
     bots,
     {
       sessionId: record.sessionId,
       workspaceId: record.location.workspaceId,
       launchDirectory,
+      ...(botHomeDirectory ? { botHomeDirectory } : {}),
+      ...(projectBotSession?.botId ? { botId: projectBotSession.botId } : {}),
+      ...(projectBotSession?.isProjectBot ? { isProjectBot: true } : {}),
+      ...(projectBotSession?.isWorktreeSubsession ? { isWorktreeSubsession: true } : {}),
       provider: record.provider,
       imessageBotId: record.imessageBotId,
       cloudHasTeams: record.cloudHasTeams,
@@ -178,7 +227,7 @@ export async function botSessionInstructions(
       context.launched(
         record.sessionId,
         bot.id,
-        launchDirectory,
+        homeFolder,
         files,
         startsFresh(record),
         {

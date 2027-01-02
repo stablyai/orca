@@ -387,8 +387,12 @@ export function ProviderSegment({
         <UsageBar
           usedPercent={tightest.window.usedPercent}
           display={display}
+          paceWindow={tightest.window}
+          now={activeNow}
+          showPaceTitle={!measuring}
           trackClassName="bg-foreground/20"
-          className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
+          fillClassName="bg-muted-foreground"
+          className="h-[6px] w-[48px] shrink-0"
         />
       ) : null}
       {template ? (

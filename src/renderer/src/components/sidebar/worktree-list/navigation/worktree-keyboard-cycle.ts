@@ -3,7 +3,7 @@ import {
   isViewEntry,
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
@@ -12,9 +12,12 @@ import {
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
 import { workspaceRowKey } from '../listing/renderable-rows'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
+  projectBotChatToRenderedWorkspaceRow,
+  projectBotHeaderToRenderedWorkspaceRow,
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
@@ -38,6 +41,17 @@ function resolveActiveCycleIdentity(args: {
   const { rows, activeWorktreeId, activeWorkspaceExecutionHostId } = args
   if (!activeWorktreeId) {
     return null
+  }
+  // When a surfaced Project Bot sub-chat is active in its Bot Home, anchor cycling on that sub-chat row.
+  const activeSubChat = rows.find(
+    (candidate) =>
+      candidate.projectBotChat?.isActive === true &&
+      folderWorkspaceKey(candidate.projectBotChat.bot.folderWorkspaceId) === activeWorktreeId &&
+      (!activeWorkspaceExecutionHostId ||
+        candidate.projectBotChat.bot.hostId === activeWorkspaceExecutionHostId)
+  )
+  if (activeSubChat) {
+    return getCyclableRowIdentity(activeSubChat)
   }
   if (activeWorkspaceExecutionHostId) {
     return composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
@@ -119,7 +133,7 @@ export function resolveCycledWorktreeId(args: {
 
 /** The rendered row one keyboard step lands on, in exact sidebar order. */
 export function resolveCycledWorkspaceRow(args: {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -157,7 +171,7 @@ export function resolveCycledWorkspaceRow(args: {
 
 /** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): CycledSidebarTarget[] {
   const targets: CycledSidebarTarget[] = []
@@ -186,6 +200,18 @@ export function getCyclableSidebarTargets(
         windowKey: row.windowKey,
         key: row.key
       })
+    },
+    (row) => {
+      targets.push({
+        kind: 'workspace',
+        row: projectBotHeaderToRenderedWorkspaceRow(row)
+      })
+    },
+    (row) => {
+      targets.push({
+        kind: 'workspace',
+        row: projectBotChatToRenderedWorkspaceRow(row)
+      })
     }
   )
   return targets
@@ -193,7 +219,7 @@ export function getCyclableSidebarTargets(
 
 /** The rendered target (workspace or popped-out project marker) one keyboard step lands on. */
 export function resolveCycledSidebarTarget(args: {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
