@@ -28,9 +28,6 @@
   & details {
     margin-block: 8px;
   }
-  & summary {
-    list-style: none;
-  }
   /* The app's chevron in place of the browser's triangle. */
   & summary::before {
     content: '';

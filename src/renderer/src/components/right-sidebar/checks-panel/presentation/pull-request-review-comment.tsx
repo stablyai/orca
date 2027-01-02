@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Copy, FileText, Reply, Sparkles } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
@@ -51,19 +51,24 @@ function CommentText(props: Pick<ReviewCommentContext, 'githubRepo'> & { comment
   const [whole, setWhole] = useState(false)
   const [height, setHeight] = useState<number | null>(null)
   const long = comment.body.length > LONG_COMMENT_LENGTH
-  const watchClip = useCallback((clip: HTMLDivElement) => {
+  const clipRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const clip = clipRef.current
+    if (!clip?.firstElementChild || !long) {
+      return
+    }
     const measure = (): void => setHeight(cutHeight(clip))
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(clip.firstElementChild!)
+    observer.observe(clip.firstElementChild)
     return () => observer.disconnect()
-  }, [])
+  }, [long])
   return (
     <>
       <div
-        ref={long ? watchClip : undefined}
+        ref={clipRef}
         data-slot="pull-request-comment"
-        className="overflow-clip wrap-anywhere"
+        className="overflow-clip wrap-anywhere [&_summary]:list-none"
         style={{ maxHeight: long && !whole && height !== null ? height : undefined }}
       >
         <CommentMarkdown
@@ -139,14 +144,14 @@ export function PullRequestReviewComment(
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null)
   const replyChosenRef = useRef(false)
   const editRef = useRef<HTMLTextAreaElement>(null)
-  const [startedEdit, setStartedEdit] = useState(false)
   const editKey = `${props.reviewKey}::edit:${comment.id}`
   const hasUnsentEdit = useHasUnsentReviewText(editKey)
+  const [startedEdit, setStartedEdit] = useState(false)
   const mutable = isMutablePRConversationComment(comment)
   const editing = Boolean(mutable && onEditComment && (startedEdit || hasUnsentEdit))
-  const { path, side, line, startLine } = comment
   // LEFT and outdated threads can refer to lines from an earlier revision.
-  const jumpLine = side === 'LEFT' || comment.isOutdated ? undefined : (startLine ?? line)
+  const { path, side, isOutdated, startLine, line } = comment
+  const jumpLine = side === 'LEFT' || isOutdated ? undefined : (startLine ?? line)
   const openFile = path && onOpenLocation ? () => onOpenLocation(path, jumpLine) : undefined
   const copyFailed = t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy")
   const queueLabel = queue?.queued

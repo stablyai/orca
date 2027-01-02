@@ -51,7 +51,6 @@ export function PullRequestReviewThread({
   const replyKey = savedReviewTextKey(context.reviewKey, `reply:${root.id}`)
   const hasUnsentReply = useHasUnsentReviewText(replyKey)
   const busy = resolving || inFlight
-  const isThread = group.kind === 'thread'
   const toggleResolved = async (): Promise<void> => {
     if (!threadId || !onResolve || busy) {
       return
@@ -79,7 +78,7 @@ export function PullRequestReviewThread({
     count === 1
       ? t('components.native-chat.githubPeek.oneComment', '1 comment')
       : t('components.native-chat.githubPeek.comments', '{{count}} comments', { count })
-  const showReply = isThread || replying || hasUnsentReply
+  const showReply = group.kind === 'thread' || replying || hasUnsentReply
   const footer = (
     <div className="flex empty:hidden flex-col gap-3 border-t border-border p-3 dark:border-border/60">
       {onReply && showReply ? (
@@ -171,7 +170,7 @@ export function PullRequestReviewThread({
                 comment={comment}
                 showLocation={index === 0 && !resolved}
                 queue={index === 0 && !resolved ? queue : undefined}
-                onReply={onReply && !isThread ? startReply : undefined}
+                onReply={onReply && group.kind !== 'thread' ? startReply : undefined}
               />
             ))}
             {footer}
