@@ -165,15 +165,18 @@ it.each([
   ['unlinked', [{ linkedPR: null }], ['pr-bob']],
   ['replaced', [{ linkedPR: 99 }], ['pr-bob']],
   ['replaced by another fork', [{ linkedPR: 99 }, { pushTarget: forkTarget('bob') }], ['']]
-])('removes the remote of a %s pull request with its workspace', async (_name, updates, left) => {
-  const { store, row, remotesAfterDelete } = createForkWorkspace()
-  for (const update of updates) {
-    const { pushTarget } = store.setWorktreeMeta(row('slot'), update)
-    expect(pushTarget?.remoteName).not.toBe('pr-alice')
-  }
+])(
+  'removes the remote with its workspace after its pull request is %s',
+  async (_name, updates, left) => {
+    const { store, row, remotesAfterDelete } = createForkWorkspace()
+    for (const update of updates) {
+      const { pushTarget } = store.setWorktreeMeta(row('slot'), update)
+      expect(pushTarget?.remoteName).not.toBe('pr-alice')
+    }
 
-  expect(await remotesAfterDelete()).toEqual(left)
-})
+    expect(await remotesAfterDelete()).toEqual(left)
+  }
+)
 
 it.each<[string, (workspace: ReturnType<typeof createForkWorkspace>) => void]>([
   [
