@@ -253,7 +253,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       if (!isCurrent()) {
         return
       }
-      const reread = rereadRef.current
+      const failedReread = rereadRef.current && result.status === 'error'
       rereadRef.current = false
       showsKeptRef.current = false
       if (shouldKeepDirtyDraftOnPreviewLoadResult(keepsDraft(), result)) {
@@ -261,7 +261,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         return
       }
       // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
-      if (keepsDraft() || (reread && result.status === 'error')) {
+      if (keepsDraft() || failedReread) {
         return
       }
       const loadedContent =
