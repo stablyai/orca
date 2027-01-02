@@ -81,7 +81,7 @@ export type GitHubRpcResults = {
   'github.project.workItemDetailsBySlug': ProjectWorkItemDetailsBySlugResult
   'github.rateLimit': GetRateLimitResult
   'github.removePRReviewers': GitHubActionResult
-  'github.repoIssueSource': GitHubRepositoryIdentity | null
+  'github.repoIssueSource': GitHubRepositoryIdentity | 'no-github-remote' | null
   'github.repoSlug': GitHubRepositoryIdentity | null
   'github.repoUpstream': GitHubRepositoryIdentity | null
   'github.requestPRReviewers': GitHubActionResult

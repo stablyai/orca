@@ -45,7 +45,8 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.getRepoIssueSource(
         hostQualifiedRepoSelector(params.repo, params.repoHostId),
-        params.preference
+        params.preference,
+        params.confirmNoGitHubRemote
       )
   }),
   defineMethod({

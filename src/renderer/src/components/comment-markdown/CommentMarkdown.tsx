@@ -52,8 +52,9 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
-  type GitHubRepoReference
-} from '../../../../shared/github/markdown/github-reference-links'
+  type GitHubRepoReference,
+  type GitHubProjectReferences
+} from '#shared/github/markdown/github-reference-links'
 
 type MarkdownPlugins = NonNullable<MarkdownOptions['rehypePlugins']>
 type RemarkPlugins = NonNullable<MarkdownOptions['remarkPlugins']>
@@ -81,9 +82,11 @@ function remarkNativeChatFileLinks(
 }
 
 export function remarkGitHubReferences(
-  defaultRepo: GitHubRepoReference | null
+  defaultRepo: GitHubRepoReference | null,
+  projectRepos?: GitHubProjectReferences,
+  linkQualified = true
 ): () => (tree: Parameters<typeof linkGitHubReferences>[0]) => void {
-  return () => (tree) => linkGitHubReferences(tree, defaultRepo)
+  return () => (tree) => linkGitHubReferences(tree, defaultRepo, { projectRepos, linkQualified })
 }
 
 const unknownHtmlRendersAsText = (html: string): boolean =>
@@ -130,6 +133,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   math?: boolean
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  projectGitHubRepos?: GitHubProjectReferences
   linkQualifiedGitHubReferences?: boolean
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
@@ -172,6 +176,7 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      projectGitHubRepos,
       linkQualifiedGitHubReferences,
       onLinkClick,
       allowFileUriLinks = false,
@@ -249,8 +254,14 @@ const CommentMarkdown = React.memo(
           ? [remarkNativeChatFileLinks(fileLinkExists, fileLinkWindowsHost, fileLinkRootName)]
           : []),
         ...grammar.end,
-        ...(githubRepo || linkQualifiedGitHubReferences
-          ? [remarkGitHubReferences(githubRepo ?? null)]
+        ...(githubRepo || linkQualifiedGitHubReferences || projectGitHubRepos?.repos.length
+          ? [
+              remarkGitHubReferences(
+                githubRepo ?? null,
+                projectGitHubRepos,
+                Boolean(githubRepo || linkQualifiedGitHubReferences)
+              )
+            ]
           : []),
         ...grammar.last
       ],
@@ -260,6 +271,7 @@ const CommentMarkdown = React.memo(
         fileLinkRootName,
         fileLinkWindowsHost,
         githubRepo,
+        projectGitHubRepos,
         linkQualifiedGitHubReferences
       ]
     )

@@ -58,6 +58,12 @@ export async function getGitHubApiRepositoryForRemote(
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
+    if (!connectionId && probeOptions.remoteSnapshot) {
+      const url = probeOptions.remoteSnapshot.urls.get(remoteName)
+      return url
+        ? getGitHubApiRepositoryForRemoteUrl(repoPath, url, connectionId, localGitOptions, true)
+        : null
+    }
     // Why: skip remotes the listing says are absent; origin stays unconditional so its absence is definitive.
     if (
       remoteName !== 'origin' &&
@@ -91,7 +97,8 @@ export async function getGitHubApiRepositoryForRemote(
     )
     const now = Date.now()
     pruneOriginRepoCache(now)
-    const cached = originRepoCache.get(cacheKey)
+    // A verified issue-source lookup must see a changed remote even within the identity TTL.
+    const cached = verification === 'all' ? undefined : originRepoCache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
       return cached.value
     }
@@ -118,7 +125,7 @@ export async function getGitHubApiRepositoryForRemote(
               ...verifiedIdentityArgs
             )
       // Undefined means auth inventory was unreadable; do not cache transient probe failures.
-      if (slug !== undefined) {
+      if (verification !== 'all' && slug !== undefined) {
         originRepoCache.set(cacheKey, {
           value: slug,
           expiresAt: Date.now() + ORIGIN_REPO_CACHE_TTL_MS
@@ -145,8 +152,16 @@ export async function getOriginGitHubApiRepository(
   localGitOptions: LocalGitExecOptions = {},
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
-    getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
+  return resolveOriginWithStandIn(
+    repoPath,
+    connectionId,
+    {
+      ...localGitOptions,
+      requireVerifiedProbe: probeOptions.requireVerifiedProbe,
+      standIn: probeOptions.remoteSnapshot?.standIn
+    },
+    (name) =>
+      getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
   )
 }
 
@@ -190,22 +205,30 @@ export async function getGitHubApiRepositoryForRemoteUrl(
   repoPath: string,
   remoteUrl: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  verified = false
 ): Promise<GitHubApiRepository | null> {
-  const github = await classifyGitHubOwnerRepoFromRemoteUrl(remoteUrl, {
-    repoPath,
-    connectionId,
-    ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
-  })
+  const github = await classifyGitHubOwnerRepoFromRemoteUrl(
+    remoteUrl,
+    {
+      repoPath,
+      connectionId,
+      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {})
+    },
+    verified ? Date.now() : 0
+  )
   if (github.kind === 'github') {
     return { ...github.ownerRepo, host: 'github.com' }
   }
-  return (
-    (await getEnterpriseGitHubRepoSlugForRemoteUrl(
-      repoPath,
-      remoteUrl,
-      connectionId,
-      localGitOptions
-    )) ?? null
+  if (verified && github.kind === 'indeterminate') {
+    throw new Error('Remote repository identity is unverifiable.')
+  }
+  const slug = await getEnterpriseGitHubRepoSlugForRemoteUrl(
+    repoPath,
+    remoteUrl,
+    connectionId,
+    localGitOptions,
+    { requireVerifiedProbe: verified }
   )
+  return resolveGitHubApiRepositoryProbe(slug, verified)
 }

@@ -135,7 +135,8 @@ export async function resolveSshConfigHostname(
 /** Resolve github.com identity without rewriting the Git transport URL. */
 export async function classifyGitHubOwnerRepoFromRemoteUrl(
   remoteUrl: string,
-  context: SshConfigResolutionContext = { repoPath: '' }
+  context: SshConfigResolutionContext = { repoPath: '' },
+  notBefore = 0
 ): Promise<GitHubOwnerRepoResolution> {
   const direct = parseGitHubOwnerRepo(remoteUrl)
   if (direct) {
@@ -145,7 +146,7 @@ export async function classifyGitHubOwnerRepoFromRemoteUrl(
   if (!aliasHost) {
     return { kind: 'not-github', cacheWithGitConfigSignature: true }
   }
-  const { hostname, resolved } = await resolveSshConfigHostname(aliasHost, context)
+  const { hostname, resolved } = await resolveSshConfigHostname(aliasHost, context, notBefore)
   if (!resolved || !hostname) {
     return { kind: 'indeterminate' }
   }

@@ -59,8 +59,8 @@ import {
   withBoundBotMentions
 } from '../native-chat-markdown-mentions'
 import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import { useChatGitHubReferences } from '../links/previews/native-chat-project-github-repos'
 import type { NativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
-import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import { withImageTags } from './native-chat-image-tags'
@@ -422,9 +422,7 @@ export function NativeChatMarkdown({
   )
   const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
   const fileLinkRootName = useNativeChatFileLinkRootName()
-  const { githubRepo: chatRepo } = useContext(NativeChatLinkPeekContext)
-  // Only the document variant's links can peek; bare #123 links follow it.
-  const githubRepo = variant === 'document' ? chatRepo : null
+  const references = useChatGitHubReferences(chatSyntax && variant === 'document', content)
   const contentGrowing = growing || streaming
   const cardContent = streaming ? withoutPendingCodexAutomationCard(content) : content
   const shownContent =
@@ -446,8 +444,7 @@ export function NativeChatMarkdown({
           {...props}
           variant={variant}
           growing={contentGrowing}
-          githubRepo={chatSyntax ? githubRepo?.referenceRepo : callerRepo}
-          linkQualifiedGitHubReferences={chatSyntax && githubRepo?.linkQualifiedGitHubReferences}
+          {...(chatSyntax ? references : { githubRepo: callerRepo })}
           onLinkClick={onLinkClick}
           allowFileUriLinks={chatSyntax && onLinkClick !== undefined}
           content={shown.content}
