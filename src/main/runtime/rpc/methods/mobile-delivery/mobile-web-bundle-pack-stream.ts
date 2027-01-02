@@ -31,7 +31,8 @@ import {
 } from './mobile-web-bundle-read-admission'
 
 const BACKLOG_RETRY_DELAY_MS = 10
-const BACKLOG_MAX_WAIT_MS = 30_000
+// One 128 KiB frame at about 1.5 KB/s; the phone gives a link that still delivers as long.
+const BACKLOG_MAX_WAIT_MS = 90_000
 
 const activePackStreams = new Map<string, AbortController>()
 

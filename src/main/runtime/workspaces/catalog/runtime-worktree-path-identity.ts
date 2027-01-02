@@ -19,7 +19,9 @@ export type ResolvedWorktree = Worktree & {
 
 export function branchSelectorMatches(branch: string, selector: string): boolean {
   // Git plumbing may report local branches with or without refs/heads/.
-  return normalizeLocalBranchName(branch) === normalizeLocalBranchName(selector)
+  const name = normalizeLocalBranchName(selector)
+  // A detached or folder workspace has an empty branch, which an empty selector must not name.
+  return name !== '' && normalizeLocalBranchName(branch) === name
 }
 
 export function runtimePathsEqual(left: string, right: string): boolean {

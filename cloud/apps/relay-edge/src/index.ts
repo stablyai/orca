@@ -8,6 +8,7 @@ import { HOST_ID, readBearer, verifyRelayJwt } from './jwt'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
+import { refusesPhoneFallback } from './phone-fallback-switch'
 import { objectHealth } from './health'
 import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
@@ -259,6 +260,7 @@ export default {
       if (!isUpgrade) { return reject(426) }
       // 429 for malformed ids matches the GCE cells.
       if (!HOST_ID.test(phone[1])) { return reject(429) }
+      if (await refusesPhoneFallback(env, request, ingress)) { return reject(403) }
       // The host object picks the least-busy slot of its splice pool, so concurrent phones land in
       // different objects (isolation) and reuse existing ones (no object creation per connect).
       const host = env.HOST_RELAY.get(env.HOST_RELAY.idFromName(phone[1]))

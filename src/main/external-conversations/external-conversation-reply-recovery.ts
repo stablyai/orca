@@ -220,7 +220,9 @@ export class ConnectorReplyRecovery {
           console.warn('[connector] could not settle reply outbox rows', error)
         )
       } while (this.again.has(sessionId))
-    })().finally(() => this.settling.delete(sessionId))
+      // In the same step as the last check: a call after it starts a new pass.
+      this.settling.delete(sessionId)
+    })()
     this.settling.set(sessionId, pass)
     return pass
   }
@@ -312,7 +314,7 @@ export class ConnectorReplyRecovery {
         account: row.account,
         deliveryId: row.deliveryId,
         outcome: verdict.outcome,
-        answerDeliveryId: heads.get(row) ?? row.deliveryId,
+        answerDeliveryId: heads.get(row) ?? view.headOf(row),
         ...expectOf(row),
         ...(verdict.failure ? { failure: verdict.failure } : {}),
         ...(verdict.prose ? { prose: verdict.prose } : {}),
@@ -360,7 +362,7 @@ export class ConnectorReplyRecovery {
     submission: AgentJournalSubmission
   ): { failure?: ConnectorFailure } {
     const fact = readAgentSessionFailureFact(submission.rejection)
-    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId), sessionId)
+    const failure = fact && connectorFailure(fact, this.deps.agentOf(sessionId))
     return failure ? { failure } : {}
   }
 

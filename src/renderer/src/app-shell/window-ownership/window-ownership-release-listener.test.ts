@@ -66,7 +66,8 @@ import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/draft
 import { captureOwnershipHeldInput } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
-import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { installPureClientOverlaySavers } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -193,8 +194,10 @@ describe('window ownership release listener draft flush budget', () => {
           savePureClientDesktopOverlay: async (
             _environmentId: string,
             { draftsSet }: PureClientDesktopOverlayPatch
-          ) =>
-            void sent.push(...Object.values(draftsSet ?? {}).map((f) => f.dirtyDraftContent ?? ''))
+          ) => {
+            sent.push(...Object.values(draftsSet ?? {}).map((f) => f.dirtyDraftContent ?? ''))
+            return true
+          }
         }
       }
     })
@@ -215,10 +218,9 @@ describe('window ownership release listener draft flush budget', () => {
         ],
         editorDrafts: { 'file-1': content }
       })
-      controller.onStoreChange(store.getState(), true)
     }
-    const controller = createPureClientFreezeController('env-1', store.getState)
-    controller.settle(true, false)
+    const stop = installPureClientOverlaySavers(store)
+    setPureClientPartitionFrozen('env-1', true)
     dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
     // Past the time after another test's release, when typing goes out at once.
     await vi.advanceTimersByTimeAsync(20_000)
@@ -232,7 +234,7 @@ describe('window ownership release listener draft flush budget', () => {
     })
     await vi.advanceTimersByTimeAsync(0)
     expect(sent).toEqual(['typed', 'released'])
-    controller.close(true)
+    stop()
   })
 
   it('saves the unsaved text of a moving diff, and opens nothing for a clean one', async () => {

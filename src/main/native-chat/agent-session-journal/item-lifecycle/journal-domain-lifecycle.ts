@@ -13,6 +13,7 @@ import {
   removeJournalDomainItem,
   journalDomainEventItem
 } from '../items/journal-domain-item-removal'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { journalLifecycleMutationItemId } from '../writing/journal-lifecycle-mutation'
 import {
@@ -166,7 +167,10 @@ export function applyJournalDomainLifecycle(
         (mutation.kind === 'tombstone'
           ? tombstone
           : previous &&
-            isDeepStrictEqual(previous.item.body, mutation.body) &&
+            isDeepStrictEqual(
+              previous.item.body,
+              withSavedToolCallEnd(previous.item.body, mutation.body)
+            ) &&
             (!Object.hasOwn(mutation, 'echoOf') ||
               db
                 .prepare(

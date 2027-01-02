@@ -17,6 +17,7 @@ import {
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
@@ -78,6 +79,8 @@ export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'acti
 export type AutomationRunsFilter = {
   status: AutomationRunsStatusFilter
   hostKeys: string[]
+  /** Labels of selected hosts, so a host whose last row disappeared can still be unselected. */
+  selectedHostLabels?: Record<string, string>
   query: string
 }
 
@@ -131,6 +134,30 @@ export function getAutomationRunsScope(row: AutomationListRow): AutomationRunsSc
     : 'local'
 }
 
+/** Hosts with rows first (their label wins); then selected hosts that no longer have rows. */
+export function buildAutomationRunsHostOptions(
+  rows: readonly AutomationListRow[],
+  hostKeys: readonly string[],
+  selectedHostLabels: Readonly<Record<string, string>>,
+  fallbackLabel: (row: AutomationListRow) => string
+): { key: string; label: string }[] {
+  const options = new Map<string, string>()
+  for (const row of rows) {
+    options.set(getAutomationRunsHostKey(row), row.hostLabel || fallbackLabel(row))
+  }
+  for (const key of hostKeys) {
+    if (!options.has(key)) {
+      options.set(key, selectedHostLabels[key] ?? key)
+    }
+  }
+  return [...options].map(([key, label]) => ({ key, label }))
+}
+
+// Accents fold too, so `ejecucion` finds "Ejecución"; the text and the query fold the same way.
+function foldRunSearchText(text: string): string {
+  return foldLatinAccents(foldSearchText(text))
+}
+
 export function buildAutomationRunsDashboardEntries(
   rows: readonly AutomationListRow[],
   runsByRowKey: ReadonlyMap<string, readonly AutomationRunsDashboardRun[]>,
@@ -142,7 +169,7 @@ export function buildAutomationRunsDashboardEntries(
         key: `${row.key}:${run.id}`,
         hostKey: getAutomationRunsHostKey(row),
         // Stored titles say "run N"; the row shows the localized "Run #N" identity.
-        searchText: foldSearchText(
+        searchText: foldRunSearchText(
           [
             row.automation.name,
             run.title,
@@ -174,6 +201,8 @@ function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatus
   return status === 'pending' || status === 'dispatching' || status === 'dispatched'
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterAutomationRunsDashboardEntries({
   entries,
   status,
@@ -185,8 +214,12 @@ export function filterAutomationRunsDashboardEntries({
   query: string
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
+  const foldedQuery = foldRunSearchText(query.trim())
+  // Why per word: the indexed fields have a fixed order, and a person may type them in any other.
   // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
-  const search = toComposedSearchQuery(foldSearchText(query.trim()))
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))].map(toComposedSearchQuery)
+    : []
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (
@@ -195,10 +228,10 @@ export function filterAutomationRunsDashboardEntries({
     ) {
       return false
     }
-    if (!search.lower) {
+    if (words.length === 0) {
       return true
     }
-    return includesComposedSearchText(entry.searchText, search)
+    return words.every((word) => includesComposedSearchText(entry.searchText, word))
   })
 }
 

@@ -1,6 +1,9 @@
 // Where a connector conversation for a bot runs: a native chat in the bot's home, while the bot takes conversations.
 import type { Bot } from '#shared/bot-types'
-import { CONNECTOR_MAX_WORK_LINKS, ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import {
+  CONNECTOR_MAX_WORK_LINKS,
+  ConnectorWorkLink
+} from '#shared/connectors/connector-work-link-contract'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { ConversationBots } from '../../external-conversations/external-conversation-bots'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

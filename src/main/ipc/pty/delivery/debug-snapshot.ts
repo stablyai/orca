@@ -20,7 +20,7 @@ import { DELIVERY_DIAGNOSTICS_MAX_PTYS } from '../../../pty/delivery/constants'
 import type { PtyIpcSession } from '../session'
 import { pendingPtyDataLength } from '../../../pty/delivery/pending-pty-chunks'
 
-export function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
+function buildMainDeliveryDiagnostics(session: PtyIpcSession): PtyMainDeliveryDiagnostics {
   const now = Date.now()
   // Include PTYs gated before their first byte even when send accounting never started.
   const ids = new Set<string>([

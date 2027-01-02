@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ChangelogData, UpdateStatus } from '#shared/updater/update-status-types'
 import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import type * as ElectronUpdaterLoader from '../electron-updater-loader'
 import type * as MeteredNetwork from './metered-network'
 const { dl, chkFn, bus, metered, m, N } = await vi.hoisted(async () => {
   const { EventEmitter: E } = await import('node:events')
@@ -35,7 +36,10 @@ vi.mock('./metered-network', async (importOriginal) => ({
   ...(await importOriginal<typeof MeteredNetwork>()),
   isMeteredNetwork: metered
 }))
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bus }))
+vi.mock('../electron-updater-loader', async (importOriginal) => ({
+  ...(await importOriginal<typeof ElectronUpdaterLoader>()),
+  loadElectronAutoUpdater: () => bus
+}))
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { createUpdaterHandlerContext } from '../updater-handler-context'
@@ -424,4 +428,27 @@ it('transfers an in-flight metered probe to a same-version background reoffer', 
   await flush()
   eq([n(metered), n(dl), outcomes.length], [1, 1, 0])
   match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
+})
+it('clears a refused build on dismissal but keeps a downloaded update whose install failed', async () => {
+  make(ok)
+  u!.feed.usePinnedBuild('release')
+  u!.check.claimForUser()
+  const attemptId = u!.check.begin()
+  await u!.check.launch(attemptId)
+  bus.emit('checking-for-update')
+  bus.emit('update-available', { version: '1.4.0', vendor: { daemonProtocolVersion: 1 } })
+  match(st(), { state: 'error', messageCode: 'daemonProtocolDowngrade', retryable: false })
+  eq(u!.feed.isRoutine, true)
+  u!.status.dismissError()
+  eq(st(), { state: 'idle' })
+
+  u!.status.send(done)
+  u!.requiredRestart.sendInstallFailure({
+    state: 'error',
+    message: 'Could not prepare the session for restart.',
+    version: '1.6.0',
+    retryAction: 'install'
+  })
+  u!.status.dismissError()
+  match(st(), { state: 'error', version: '1.6.0', retryAction: 'install' })
 })

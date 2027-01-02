@@ -103,10 +103,10 @@ export type AgentJournalMessageItem = {
  *  as one line each in `blocks`, for an agent that takes the mail apart from the words. `text` is
  *  the workers' words, `orca` what Orca wrote around them. */
 export type OutgoingAgentMessage = AgentJournalMessageItem & {
-  /** Changed standing instructions (`text`: SOUL.md; `rules`: Orca's), and `blocks` without them and
-   *  with the mail as lines. */
+  /** Changed standing instructions and the full message without those instructions. */
   standing?: { text?: string; rules?: string; blocks: NativeChatBlock[] }
   beside?: {
+    /** Short mail lines, also omitting any standing instructions sent separately. */
     blocks: NativeChatBlock[]
     mail: { id: string; text: string; orca: string }
   }
@@ -139,6 +139,9 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
+  /** Host clock when a live or history catch-up write ended a saved running call; observedAt stays
+   *  its start. Absent for a call already settled when first written. */
+  completedAt?: number
   output?: AgentJournalBoundedPayload
   /** Saved edges omit or change the pull request URLs from the original result. */
   incompletePrEvidence?: true
@@ -256,6 +259,8 @@ export type AgentJournalApprovalItem = {
   displayName?: string
   /** The tool being asked about, when the provider names one; readers fall back to the title. */
   toolName?: string
+  /** Explicit operation takes precedence over command-like filenames. */
+  isCommand?: boolean
   description?: string
   decisionReason?: string
   blockedPath?: string

@@ -17,7 +17,7 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { ThreadPickTimeSheet } from './ThreadPickTimeSheet'
 
-function choiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
+export function snoozeChoiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
   switch (id) {
     case 'quarter-hour':
       return t('agents.threads.snoozeQuarterHour', '15 minutes')
@@ -74,7 +74,7 @@ function SnoozeChoices(props: SheetProps & { onPick: () => void }) {
           return (
             <ListRow
               key={id}
-              title={choiceLabel(id, t)}
+              title={snoozeChoiceLabel(id, t)}
               value={formatPhoneSnoozeTime(shown, now, locale)}
               onPress={() => {
                 props.onClose()

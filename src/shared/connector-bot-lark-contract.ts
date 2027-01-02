@@ -17,6 +17,8 @@ export const LARK_CONNECT_ERRORS = {
   platformPolicy: 'platform_policy',
   botFeatureDisabled: 'bot_feature_disabled',
   network: 'network_error',
+  /** Only for a company's own server. */
+  certificate: 'certificate_error',
   apiRefused: 'api_refused',
   /** The host's own endpoint env override is malformed; `detail` names it without its value. */
   invalidEndpointSetting: 'invalid_endpoint_setting'
@@ -24,6 +26,22 @@ export const LARK_CONNECT_ERRORS = {
 
 /** The SDK's own App ID check: its WebSocket client silently never starts for any other shape. */
 export const LARK_APP_ID_PATTERN = /^cli_[0-9a-fA-F]{16}$/
+
+/**
+ * Orca's id of an app, called `appId` all over Orca: its App ID, and the address after it on a company's
+ * own server. One App ID on two servers is two apps, with separate logins, access lists and chats.
+ */
+export const larkAppKey = (appId: string, serverAddress?: string): string =>
+  // Chat ids are `<app>:<chat>`, so a port can't keep its colon.
+  serverAddress ? `${appId}@${serverAddress.replaceAll(':', '~')}` : appId
+
+/** The App ID that Feishu/Lark knows, and the `host[:port]` of its own server if it is on one. */
+export function larkAppOfKey(key: string): { appId: string; serverAddress?: string } {
+  const at = key.indexOf('@')
+  return at === -1
+    ? { appId: key }
+    : { appId: key.slice(0, at), serverAddress: key.slice(at + 1).replaceAll('~', ':') }
+}
 
 type LarkEndpoints = {
   region: LarkRegion

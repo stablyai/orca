@@ -22,8 +22,6 @@ const STARTUP_ACTIONS: StartupActions = {
   fetchBrowserSessionProfiles: appStoreActions.fetchBrowserSessionProfiles,
   reconnectPersistedTerminals: appStoreActions.reconnectPersistedTerminals,
   setTerminalStartupRestorationReady: appStoreActions.setTerminalStartupRestorationReady,
-  setDeferredSshReconnectTargets: appStoreActions.setDeferredSshReconnectTargets,
-  removeDeferredSshReconnectTarget: appStoreActions.removeDeferredSshReconnectTarget,
   setSshConnectionState: appStoreActions.setSshConnectionState,
   hydratePersistedUI: appStoreActions.hydratePersistedUI,
   setHydrationSucceeded: appStoreActions.setHydrationSucceeded,

@@ -7,8 +7,10 @@ import { normalizeWorkspaceDirInput } from '#shared/worktree/paths/workspace-dir
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { runOnFieldLeave } from '../../ui/run-on-field-leave'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -63,12 +65,21 @@ export function RemoteWorkspaceDirectorySetting({
   const draftValueRef = useRef(confirmedValue)
   const skipNextBlurCommitRef = useRef(false)
   const editedRef = useRef(false)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const ownerRef = useRef(environmentId)
 
   useEffect(() => {
+    const ownerChanged = ownerRef.current !== environmentId
+    ownerRef.current = environmentId
+    // A slow save must not overwrite text typed while its response is in flight.
+    if (!ownerChanged && editedRef.current) {
+      return
+    }
     setDraftValue(confirmedValue)
     draftValueRef.current = confirmedValue
     editedRef.current = false
-  }, [confirmedValue])
+  }, [confirmedValue, environmentId])
 
   const setDraft = (next: string): void => {
     draftValueRef.current = next
@@ -97,13 +108,13 @@ export function RemoteWorkspaceDirectorySetting({
     await workspaceDir.update(next)
   }
 
-  const handleBlur = (): void => {
+  const handleBlur = useLatestHandler((): void => {
     if (skipNextBlurCommitRef.current) {
       skipNextBlurCommitRef.current = false
       return
     }
     void commitDraftValue()
-  }
+  })
 
   useSaveBeforeWindowClose(draftValue, async (automatic) => {
     // Saving creates directories, so an automatic reload must not save a half-typed path.
@@ -141,7 +152,7 @@ export function RemoteWorkspaceDirectorySetting({
           editedRef.current = true
           setDraft(e.target.value)
         }}
-        onBlur={handleBlur}
+        onBlur={(e) => runOnFieldLeave(e.currentTarget, handleBlur)}
         onKeyDown={(e) => {
           if (isImeCompositionKeyDown(e)) {
             return

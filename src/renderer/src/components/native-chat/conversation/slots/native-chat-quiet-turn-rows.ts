@@ -1,4 +1,7 @@
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  isBackgroundTaskBlock,
+  type NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
 import {
   drawsOnlyQuietMarker,
   nativeChatQuietTurns as quietTurns
@@ -14,7 +17,10 @@ import {
   type NativeChatLeavingTurns
 } from '../turns/use-native-chat-quiet-turn-leave'
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
-import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import {
+  createNativeChatCutZoneCursor,
+  type NativeChatTranscriptSlotsInput
+} from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
 import { nativeChatBotChatRowKind } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
@@ -39,6 +45,7 @@ function nativeChatQuietTurns(
     NativeChatTranscriptSlotsInput,
     | 'turnKeys'
     | 'partialTurnKey'
+    | 'paintedCut'
     | 'turnDiffs'
     | 'openedPullRequests'
     | 'turnStatuses'
@@ -54,7 +61,11 @@ function nativeChatQuietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
-    (key) => key === partialTurnKey || turnDiffs.has(key) || openedPullRequests?.has(key) === true,
+    (key) =>
+      key === partialTurnKey ||
+      input.paintedCut?.resolvedPartialTurnKeys?.has(key) === true ||
+      turnDiffs.has(key) ||
+      openedPullRequests?.has(key) === true,
     { botChat, botAnswers: input.botAnswers }
   )
   const { leavingTurns = NO_LEAVING_TURNS } = input
@@ -156,19 +167,17 @@ export function nativeChatShownRows(
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
-  const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
-  const notes = foldBotItemNotes(
-    input.messages,
-    turnKeys,
-    input.isWorking || input.lifecycleWorking ? input.liveTurnKey : undefined
-  )
+  const { turnKeys, turnDiffs, openedPullRequests, workers = [], paintedCut } = input
+  const notes = foldBotItemNotes(input.messages)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
+  const cutZone = createNativeChatCutZoneCursor(paintedCut)
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,
     quiet,
+    eventZone: cutZone ? (message) => cutZone(message.journalPosition) : undefined,
     separatesEvents: timedAnchors
       ? (message) =>
           input.unfoldBotUpdates === true ||
@@ -186,7 +195,7 @@ export function nativeChatShownRows(
 }
 
 /** A new bot's first turn when it only greeted: the intro already shows its start time, so its
- *  bar and response actions don't draw. One that ran tools (an import) or failed keeps them. */
+ *  bar and response actions don't draw. Keep the bar to open folded work or show a failure. */
 export function nativeChatBotIntroTurn(
   input: Pick<NativeChatTranscriptSlotsInput, 'turnKeys' | 'turnStatuses'>,
   messages: readonly NativeChatMessage[]
@@ -200,7 +209,8 @@ export function nativeChatBotIntroTurn(
   const verdict = turnStatuses.completedByTurn[key]?.verdict
   const ranTools = messages.some(
     (message, index) =>
-      turnKeys[index] === key && message.blocks.some((block) => block.type === 'tool-call')
+      turnKeys[index] === key &&
+      message.blocks.some((block) => block.type === 'tool-call' || isBackgroundTaskBlock(block))
   )
   return ranTools || (verdict !== undefined && verdict !== 'success') ? undefined : key
 }

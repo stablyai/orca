@@ -1,4 +1,4 @@
-import { rendererStatusGraphAccepted } from '../agent-status/renderer-status-publication'
+import { rendererStatusGraphAccepted } from './renderer-status-publication'
 import { syncedPaneTitleFields } from '@/store/terminals/tabs/presentation/renderer-owned-pane-title'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { serializePaneTree } from '@/lib/terminal/layout/terminal-layout-dom-serialization'

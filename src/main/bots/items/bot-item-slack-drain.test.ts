@@ -10,7 +10,7 @@ import {
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import SyncDatabase from '../../sqlite/sync-database'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'

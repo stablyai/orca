@@ -16,7 +16,6 @@ import {
   StarNagAgentValueMomentObserver
 } from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
@@ -25,7 +24,7 @@ import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
-import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { WslMoveDialogHost } from '../components/wsl-move/move-dialog/WslMoveDialog'
 import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
@@ -39,6 +38,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getTitlebarSidebarToggle } from '@/components/app-rail/titlebar-sidebar-toggle-ref'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
@@ -66,7 +67,6 @@ import {
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
-  MoveTabToWorkspaceDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -83,6 +83,9 @@ import {
   WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+const isLeftColumnOpener = (opener: HTMLElement | null): boolean =>
+  opener?.closest('[data-app-left-column]') != null
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
@@ -98,6 +101,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStoreKey('activeView')
   const activeModal = useAppStoreKey('activeModal')
+  const returnSetupGuideFocus = useDialogFocusReturn(activeModal === 'setup-guide', {
+    fallback: getTitlebarSidebarToggle,
+    fallbackFor: isLeftColumnOpener,
+    matchLabel: false
+  })
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const shouldMountDictation = useAppStore(
     (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
@@ -210,11 +218,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NodeDistMirrorDialog />
           </ModalBoundary>
         ) : null}
-        {activeModal === 'move-tab-to-workspace' ? (
-          <ModalBoundary boundaryId="modal.move-tab-to-workspace" resetKey>
-            <MoveTabToWorkspaceDialog />
-          </ModalBoundary>
-        ) : null}
         <AgentCliUpdateFailedDialogHost />
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
@@ -246,7 +249,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
-            <SetupGuideModal />
+            <SetupGuideModal onCloseAutoFocus={returnSetupGuideFocus} />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('feature-wall') ? (
@@ -292,8 +295,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <AppNotificationCards
         activeView={activeView}
         shouldMountUpdateCard={shouldMountUpdateCard}
-        chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
-        onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
+        nudgesAllowed={onboardingGate.nudgesAllowed}
+        dueFeatureTipIds={onboardingGate.dueFeatureTipIds}
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
@@ -310,10 +313,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : (
         <StarNagAgentValueMomentObserver />
       )}
-      <LanguagePackDiscoveryHost
-        onboardingKnown={onboardingGate.onboarding !== null}
-        onboardingVisible={onboardingGate.shouldRender}
-      />
       <PluginInstallTrustDialogHost />
       <WslMoveTypingLockDialog />
       {/* Mount once per session; the internal gate selects pre-telemetry users. */}
