@@ -100,6 +100,7 @@ it.each(['approval', 'question'] as const)(
       await eventually(async () =>
         expect(rig.dispatch.mock.lastCall?.[0].clientMessageId).toBe(await rig.handoffId(messageId))
       )
+      expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
       await rig.settleAccepted(await rig.handoffId(messageId), messageId)
     }
     expect(rig.dispatch.mock.calls.slice(2).map(([call]) => call.clientMessageId)).toEqual(
