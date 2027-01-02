@@ -315,7 +315,7 @@ describe('Codex account selection by model', () => {
       now: () => now,
       publish: () => {},
       serialize: (_id, run) => run(),
-      send: async ({ sessionId }) => {
+      send: async ({ envelope: { sessionId } }) => {
         continued.add(sessionId)
         sends.push(hostAccount())
         return sendOk
