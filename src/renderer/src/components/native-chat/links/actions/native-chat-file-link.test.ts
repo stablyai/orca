@@ -160,74 +160,83 @@ describe('resolveNativeChatFileLink', () => {
     ],
     [
       'text',
-      'file:///demo/page.html?v=1#L12C3-L15…x',
+      'file:///demo/page.HTML?v=1#L12C3-L15…x',
       {
-        absolutePath: '/demo/page.html',
+        absolutePath: '/demo/page.HTML',
         line: null,
         column: null,
         htmlHash: '#L12C3-L15%E2%80%A6x'
       }
-    ],
-    [
-      'text',
-      'file:///demo/page.html#L12',
+    ]
+  ])('keeps HTML section hashes in auto-detected %s %s', (nodeType, value, expected) => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const files = ['/demo/page.html', '/demo/page.htm', '/demo/page.HTML']
+    const tree: Node = { type: 'root', children: [{ type: nodeType, value }] }
+    linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+    const url = tree.children?.find(({ type }) => type === 'link')?.url ?? ''
+    expect(
+      resolveNativeChatFileLink(url, {
+        worktreeId: 'w',
+        worktreePath: '/demo',
+        runtimeEnvironmentId: null
+      })
+    ).toEqual(expected)
+  })
+
+  it('keeps HTML section hashes while preserving line positions in a mixed chat message', () => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const files = ['/demo/page.html', '/demo/app.ts']
+    const tree: Node = {
+      type: 'root',
+      children: [
+        {
+          type: 'text',
+          value: [
+            'Check file:///demo/page.html#L12—notes and file:///demo/page.html#L12',
+            'Query file:///demo/page.html?v=1:7:31#section and file:///demo/page.html?v=1:7:31，notes#sec',
+            'Also file:///demo/app.ts#L12，請查看'
+          ].join(' ')
+        },
+        { type: 'text', value: '    at file:///demo/page.html#section:7:31' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+    const context = { worktreeId: 'w', worktreePath: '/demo', runtimeEnvironmentId: null }
+    const resolved = (tree.children ?? [])
+      .filter(({ type }) => type === 'link')
+      .map(({ url }) => resolveNativeChatFileLink(url, context))
+    expect(resolved).toEqual([
+      {
+        absolutePath: '/demo/page.html',
+        line: null,
+        column: null,
+        htmlHash: '#L12%E2%80%94notes'
+      },
       {
         absolutePath: '/demo/page.html',
         line: 12,
         column: null
-      }
-    ],
-    [
-      'text',
-      'file:///demo/page.html?v=1:7:31#section',
+      },
       {
         absolutePath: '/demo/page.html',
         line: 7,
         column: 31
-      }
-    ],
-    [
-      'text',
-      'file:///demo/page.html?v=1:7:31，notes#sec',
+      },
       {
         absolutePath: '/demo/page.html',
         line: 7,
         column: 31
-      }
-    ],
-    [
-      'text',
-      '    at file:///demo/page.html#section:7:31',
-      {
-        absolutePath: '/demo/page.html',
-        line: 7,
-        column: 31
-      }
-    ],
-    [
-      'text',
-      'file:///demo/app.ts#L12，請查看',
+      },
       {
         absolutePath: '/demo/app.ts',
         line: 12,
         column: null
+      },
+      {
+        absolutePath: '/demo/page.html',
+        line: 7,
+        column: 31
       }
-    ]
-  ])(
-    'keeps HTML section hashes while preserving line positions for %s %s',
-    (nodeType, value, expected) => {
-      type Node = { type: string; url?: string; value?: string; children?: Node[] }
-      const files = ['/demo/page.html', '/demo/page.htm', '/demo/app.ts']
-      const tree: Node = { type: 'root', children: [{ type: nodeType, value }] }
-      linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
-      const url = tree.children?.find(({ type }) => type === 'link')?.url ?? ''
-      expect(
-        resolveNativeChatFileLink(url, {
-          worktreeId: 'w',
-          worktreePath: '/demo',
-          runtimeEnvironmentId: null
-        })
-      ).toEqual(expected)
-    }
-  )
+    ])
+  })
 })
