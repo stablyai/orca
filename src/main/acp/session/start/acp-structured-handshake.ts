@@ -36,7 +36,7 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
 import { readAcpUsageLimitReset } from '../../turns/acp-usage-limit-reset'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { observeAntigravitySuspendedFailure } from '../../../telemetry/antigravity-suspension-telemetry'
+import { observeAntigravitySuspendedFailure } from '../../acp-dialects/antigravity-suspension-telemetry'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'

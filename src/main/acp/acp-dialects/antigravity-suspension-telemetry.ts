@@ -1,6 +1,6 @@
-import { isAntigravitySuspendedText } from '../acp/acp-dialects/antigravity-executor-error'
-import { AGY_HOST_SELECTION } from '../antigravity/accounts/agy-account-selection'
-import { track } from './client'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import { track } from '../../telemetry/client'
+import { isAntigravitySuspendedText } from './antigravity-executor-error'
 
 function savedAccountsBucket(hostStore: boolean): '0' | '1' | '2+' | 'unknown' {
   if (!hostStore) {

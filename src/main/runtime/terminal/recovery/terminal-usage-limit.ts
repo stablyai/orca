@@ -9,7 +9,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
-import { observeAntigravitySuspendedFailure } from '../../../telemetry/antigravity-suspension-telemetry'
+import { observeAntigravityTerminalSuspension } from './antigravity-terminal-suspension'
 import { trackAutomaticAccountSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import {
   classifyTerminalAdapterLimit,
@@ -170,32 +170,14 @@ export class TerminalUsageLimit {
     }
     const now = this.deps.now()
     const isRemote = Boolean(change.workspace?.sshHostId)
-    if (
-      !retry &&
-      isTurnEnd &&
-      eligibleRow?.agentType === 'antigravity' &&
-      !eligibleRow.isReplay &&
-      !eligibleRow.restoredUnconfirmed &&
-      eligibleRow.mainAgent?.outcome === 'failure' &&
-      eligibleRow.turnEndDisposition !== 'ambiguous'
-    ) {
-      observeAntigravitySuspendedFailure(
-        eligibleRow.mainAgent.failure?.message,
-        !isRemote && !eligibleRow.connectionId,
-        () => {
-          const sessionId = eligibleRow.providerSession?.id
-          if (!sessionId) {
-            return undefined
-          }
-          const terminal = this.adapterForAgent('antigravity')?.terminal
-          const pane = terminal?.paneForKey?.(change.paneKey)
-          if (!pane || (pane.session?.id && pane.session.id !== sessionId)) {
-            return undefined
-          }
-          return terminal?.paneAccountForSession?.(pane, sessionId)
-        }
-      )
-    }
+    observeAntigravityTerminalSuspension({
+      isRetry: Boolean(retry),
+      isTurnEnd,
+      isRemote,
+      row: eligibleRow,
+      paneKey: change.paneKey,
+      adapter: () => this.adapterForAgent('antigravity')
+    })
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,
