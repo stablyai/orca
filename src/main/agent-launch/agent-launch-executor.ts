@@ -17,10 +17,9 @@ import {
 import {
   launchPromptCreateInputs,
   deliverTerminalLaunchPrompt,
-  HANDED_TO_TERMINAL,
   promptReceipt,
   settledAtCreation,
-  settleLaunchPromptDisposal,
+  settleTerminalLaunch,
   terminalPromptCreateInputs
 } from './agent-launch-prompt-delivery'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
@@ -126,22 +125,17 @@ export async function openAgentLaunch(
       })
       surfacePublished = true
       launch?.release()
-      const { startupTerminalHandle, startupTerminalCreation, promptRodeLaunchCommand } = placed
+      const { startupTerminalCreation: terminalCreation, promptRodeLaunchCommand } = placed
       return opening(
         startup,
         async () => ({
           ...startup,
-          ...promptReceipt(
-            intent,
-            promptRodeLaunchCommand
-              ? HANDED_TO_TERMINAL
-              : await deliverTerminalLaunchPrompt(execution, startupTerminalHandle, {
-                  freshLaunch: true,
-                  terminalCreation: startupTerminalCreation
-                })
-          )
+          ...(await settleTerminalLaunch(execution, startup, {
+            promptRodeLaunchCommand,
+            terminalCreation
+          }))
         }),
-        startupTerminalCreation
+        terminalCreation
       )
     }
 
@@ -213,7 +207,7 @@ export async function openAgentLaunch(
       surface,
       async () => ({
         ...surface,
-        ...promptReceipt(intent, await settleLaunchPromptDisposal(execution, created))
+        ...(created.structured ? {} : await settleTerminalLaunch(execution, surface, created))
       }),
       created.terminalCreation
     )

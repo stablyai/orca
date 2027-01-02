@@ -80,6 +80,13 @@ export type AgentLaunchSurfaceFactory = {
     /** Abort readiness waits and refuse pending pastes. */
     signal?: AbortSignal
   }): Promise<boolean>
+  /** For a caller that can't see the terminal: what it says when the shell came back without the agent, else null. */
+  readFailedStart?(args: {
+    handle: string
+    agent: TuiAgent
+    terminalCreation?: RuntimeTerminalCreate
+    signal?: AbortSignal
+  }): Promise<string | null>
 }
 
 /** The created chat and its committed opening submission. */
