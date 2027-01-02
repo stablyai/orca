@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import {
@@ -12,7 +13,6 @@ import { innerRepoNodeStatus, openInnerRepos } from '#shared/git/status/inner-re
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { useAppScreenFocused } from '../../navigation/use-app-screen-focus'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
@@ -121,10 +121,16 @@ export function useMobileFileExplorerDecorations(args: {
     [entries, ignoreCase, openFolders]
   )
   // Without a client the last letters stay and nothing is read, so they are there when Files is uncovered.
-  const focused = useAppScreenFocused()
+  const [covered, setCovered] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setCovered(false)
+      return () => setCovered(true)
+    }, [])
+  )
   const innerRepoStatuses = useHostQueries(
     isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery,
-    focused ? host : { ...host, client: null },
+    covered ? { ...host, client: null } : host,
     target,
     innerRepos,
     combineInnerRepoStatuses
