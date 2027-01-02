@@ -27,7 +27,7 @@ export function resolveTerminalFileTapFailure(
     failure.kind === 'unresolved' ||
     (failure.kind === 'failed' && !failure.resolved && fallback?.guessOnly === true)
   if (shouldFallback) {
-    if (!fallback) {
+    if (!fallback || fallback.type === 'none') {
       return
     }
     const ageMs = (options.nowMs ?? Date.now()) - options.tapStartedAtMs

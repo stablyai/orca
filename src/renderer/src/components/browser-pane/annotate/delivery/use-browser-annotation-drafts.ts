@@ -3,6 +3,7 @@ import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-gr
 import { elementSelectionKey } from '../grab/browser-multi-selection'
 import type { BrowserAnnotateToolSwitch } from '../palette/browser-annotate-tool-types'
 import type { BrowserAnnotationDraft } from './pending-browser-annotation-card'
+import { useCarriedAnnotationDraftKey } from './use-carried-annotation-draft-key'
 
 /** Identifies the picked element across picks, so reopening its comment card restores what was typed. */
 export const browserAnnotationDraftKey = elementSelectionKey
@@ -28,16 +29,27 @@ function recoveryTarget(payload: BrowserGrabPayload): string {
 export function useBrowserAnnotationDrafts(
   toolSwitch: BrowserAnnotateToolSwitch | undefined,
   documentUrl: string | undefined,
-  openKey: string | null,
+  owner: string,
+  pending: BrowserGrabPayload | null,
   selected: readonly BrowserGrabPayload[],
   pickerInterrupted: boolean
 ): {
+  pendingDraftKey: string | null
+  carryDraft: (key: string | null) => void
   get: (key: string | null) => BrowserAnnotationDraft | undefined
   set: (key: string, draft: BrowserAnnotationDraft) => void
   remove: (key: string) => void
 } {
   const draftsRef = useRef(new Map<string, BrowserAnnotationDraft>())
   const recoveryRef = useRef<InterruptedDraft | null>(null)
+  const hasDraft = useCallback((key: string): boolean => draftsRef.current.has(key), [])
+  const { pendingDraftKey: openKey, carryDraft } = useCarriedAnnotationDraftKey(
+    owner,
+    toolSwitch?.activeTool === 'annotate',
+    pending,
+    selected,
+    hasDraft
+  )
   const targets = useMemo(
     () => (openKey && selected.length ? selected.map(recoveryTarget) : null),
     [openKey, selected]
@@ -131,5 +143,5 @@ export function useBrowserAnnotationDrafts(
     },
     [documentUrl, matches]
   )
-  return { get, set, remove }
+  return { pendingDraftKey: openKey, carryDraft, get, set, remove }
 }

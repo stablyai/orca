@@ -1318,7 +1318,6 @@
         "notConnected": "Nicht verbunden",
         "declined": "Abgelehnt",
         "waitingOn": "Wartet auf Genehmigung auf {{computer}}",
-        "couldNotReach": "{{name}} war nicht erreichbar",
         "waiting": "Wartet auf Antwort"
       },
       "offer": {
@@ -1967,6 +1966,12 @@
       "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadShort": "Download von {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} nimmt erst wieder Nachrichten an, wenn du den Bot fortsetzt.",
+      "unpaired": "{{host}} akzeptiert dieses Telefon nicht mehr.",
+      "savedAt": "Chat-Stand: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2544,6 +2549,7 @@
       },
       "botRequest": {
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an"
       },
       "clientAsk": {
@@ -4699,7 +4705,7 @@
       "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
       "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
-      "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+      "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
       "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
@@ -4736,7 +4742,9 @@
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
-      "tabsAndFiles": "Tabs und Dateien"
+      "tabsAndFiles": "Tabs und Dateien",
+      "notPaired": "Nicht gekoppelt",
+      "limitReached": "Limit erreicht"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -6652,7 +6660,8 @@
       "connectLinear": "Linear verbinden",
       "source": "Erstellen in",
       "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
-      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden.",
+      "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -10392,6 +10401,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "newCode": "Neuen Code anfordern",
         "useTitle": "Angemeldet als @{{login}}",
         "useNote": "Dieses Konto für {{bot}} verwenden?",
@@ -10620,6 +10630,18 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "people": {
+      "title": "Personen",
+      "admin": "Admin",
+      "member": "Mitglied",
+      "declined": "Abgelehnt",
+      "emailNotSent": "E-Mail nicht gesendet",
+      "invited": "Eingeladen"
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin."
     }
   },
   "hostMutation": {
