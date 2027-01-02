@@ -294,6 +294,38 @@ function bodyColumns(
   ].join(', ')
 }
 
+const SKILL_HEADER =
+  /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
+const SKILL_FOOTER =
+  ']\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+// Only the exact blocks Hermes writes after the manual: it can also join a later prompt to this row.
+const SKILL_CONFIG_BLOCK =
+  /\n\n\[Skill config \(from [^\n]+[/\\]config\.yaml\):\n(?: {2}[^\n=]+ = [^\n]*\n)+\]/
+const SKILL_SETUP_NOTE_BLOCK =
+  /\n\n\[Skill setup note: (?:Required environment setup was skipped\. Continue loading the skill and explain any reduced functionality if it matters\.|Secure secret entry is not (?:supported over messaging|available)\. Load this skill in the local CLI to be prompted, or add the key to [^\n]+[/\\]\.env manually\.|Setup needed before using this skill: missing [^\n]+)\]/
+const SKILL_SUPPORTING_FILES_BLOCK =
+  /\n\n\[This skill has supporting files(?: \(paths relative to the skill directory above\))?:\]\n(?:- [^\n]+\n)+\nLoad any of these with skill_view\(name="[^"\n]+", file_path="<path>"\), or run scripts directly by absolute path \(e\.g\. `node [^\n]+[/\\]scripts\/foo\.js`\)\./
+const SKILL_INSTRUCTION_BLOCK =
+  /\n\nThe user has provided the following instruction alongside the skill invocation: (?<instruction>[^]*?)/
+const SKILL_RUNTIME_NOTE_BLOCK =
+  /\n\n\[Runtime note: Save the markdown plan with write_file to this exact relative path inside the active workspace\/backend cwd: \.hermes[/\\]plans[/\\][^\n]+\.md\]/
+const SKILL_TAIL = new RegExp(
+  `^(?:${SKILL_CONFIG_BLOCK.source})?(?:${SKILL_SETUP_NOTE_BLOCK.source})?(?:${SKILL_SUPPORTING_FILES_BLOCK.source})?(?:${SKILL_INSTRUCTION_BLOCK.source})?(?:${SKILL_RUNTIME_NOTE_BLOCK.source})?$`
+)
+
+// Hermes sends `/skill ask` as the whole manual with the ask last, past where a long row is cut.
+function readSkillCommand(db: SyncDatabase, row: MessageRow, name: string): string | null {
+  const tail = db
+    .prepare(
+      `WITH turn AS MATERIALIZED (
+         SELECT ${row.compressed_summary ? SUMMARY_TEXT : 'm.content'} AS value FROM messages m WHERE m.id = ?
+       ) SELECT substr(value, nullif(instr(value, ?), 0) + ?, ?) AS tail FROM turn`
+    )
+    .get(row.id, SKILL_FOOTER, SKILL_FOOTER.length, row.content?.length ?? 0)?.tail
+  const match = typeof tail === 'string' && SKILL_TAIL.exec(tail)
+  return match ? `/${name} ${match.groups?.instruction ?? ''}`.trimEnd() : row.content
+}
+
 const BODY_BATCH = 200
 
 /** Bodies of the chosen rows, in their order, a batch at a time so a capture never holds them all.
@@ -332,6 +364,10 @@ export function* readMessageBodies(
           body.content = body.content.slice(REPLAY.length)
         } else if (body.content?.startsWith(`${CONTINUE}\n`)) {
           body.content = body.content.slice(CONTINUE.length).replace(/^\n+/, '')
+        }
+        const skill = body.typed_ask === null && SKILL_HEADER.exec(body.content ?? '')
+        if (skill) {
+          body.content = readSkillCommand(db, body, skill[1])
         }
       }
       if (body) {

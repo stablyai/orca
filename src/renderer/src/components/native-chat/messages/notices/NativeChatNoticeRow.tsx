@@ -103,6 +103,7 @@ export function NativeChatNoticeRow({
   timestamp = null,
   agentName,
   hostAgentName,
+  executionHostId,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -112,6 +113,7 @@ export function NativeChatNoticeRow({
   agentName?: string
   /** The agent's English name as its host writes it; matches host words the shown label may not. */
   hostAgentName?: string
+  executionHostId?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element | null {
@@ -143,7 +145,7 @@ export function NativeChatNoticeRow({
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
-    return <NativeChatHarnessSwitchedRow look={look} />
+    return <NativeChatHarnessSwitchedRow look={look} executionHostId={executionHostId} />
   }
   if (look.kind === 'automatic-switch') {
     return <NativeChatAutomaticSwitchRow look={look} />

@@ -10,6 +10,7 @@ import {
   settle
 } from './connector-poll-client.test-fixture'
 import { ConnectorCloud } from '../connector-cloud'
+import { missesFirstAnswer } from '../connector-first-answer'
 import { FAKE_BOT, fakeMachine, fakeSeam } from '../fake-connector-seam.test-fixture'
 
 const h = pollClientHarness()
@@ -28,6 +29,18 @@ describe('ConnectorPollClient', () => {
     const unasked = client.sayAgain()
     await settle(12_000)
     await expect(unasked).resolves.toBe(false)
+    client.stop()
+  })
+
+  it("says it can work under a bot's own name, and does so only once the cloud offers that", async () => {
+    const { client } = startClient()
+    await settle()
+    expect(h.fake.hellos[0]).toMatchObject({ features: expect.arrayContaining(['bots.ownName']) })
+    expect(client.cloudFeatures?.has('bots.ownName')).not.toBe(true)
+    h.fake.features = ['bots.ownName']
+    void client.sayAgain()
+    await settle(1_000)
+    expect(client.cloudFeatures?.has('bots.ownName')).toBe(true)
     client.stop()
   })
 
@@ -100,6 +113,59 @@ describe('ConnectorPollClient', () => {
     await settle(6_000)
     await expect(late).resolves.toEqual([])
     client.stop()
+  })
+
+  it.each([
+    [426, 'client_too_old'],
+    [403, 'host_proof_required']
+  ])('expects no first answer once the cloud stopped it for good: %i %s', async (status, error) => {
+    const seam = fakeSeam()
+    let isRefused = true
+    const cloud = new ConnectorCloud({
+      userDataPath: h.userDataPath,
+      machine: fakeMachine(() => seam),
+      origin: h.fake.origin,
+      account: () => 'ada',
+      isFenced: () => false,
+      mintFor: (account) => h.fake.mintFor(account),
+      fetchImpl: async (input, init) =>
+        isRefused && String(input).endsWith(CONNECTOR_PATHS.hello)
+          ? Response.json({ error }, { status })
+          : h.fake.fetch(input, init)
+    })
+    cloud.connect()
+    expect(cloud.awaitsFirstAnswer()).toBe(true)
+    await settle(1_000)
+    expect(cloud.cloudFeatures()).toBeNull()
+    expect(cloud.awaitsFirstAnswer()).toBe(false)
+    // A new sign-in starts a client that asks again.
+    isRefused = false
+    cloud.accountChanged()
+    expect(cloud.awaitsFirstAnswer()).toBe(true)
+    await settle(1_000)
+    expect(cloud.cloudFeatures()).not.toBeNull()
+    expect(cloud.awaitsFirstAnswer()).toBe(false)
+    cloud.signOutStarted()
+  })
+
+  it('takes no first answer that comes after the five seconds', async () => {
+    const missedWith = async (answerAt: number) => {
+      const startedAt = performance.now()
+      let looks = 0
+      const missed = missesFirstAnswer({
+        awaitsFirstAnswer: () => {
+          // The first look is slow, so the later ones don't fall on the limit by themselves.
+          if (looks++ === 0) {
+            vi.advanceTimersByTime(30)
+          }
+          return performance.now() - startedAt < answerAt
+        }
+      }).then((value) => [value, performance.now() - startedAt])
+      await vi.advanceTimersByTimeAsync(6_000)
+      return missed
+    }
+    expect(await missedWith(5_010)).toEqual([true, 5_000])
+    expect(await missedWith(4_990)).toEqual([false, 5_000])
   })
 
   describe('a call that moved a bot here', () => {

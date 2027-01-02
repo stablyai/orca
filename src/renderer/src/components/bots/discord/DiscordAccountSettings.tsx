@@ -11,7 +11,11 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
+import {
+  refreshBotDiscord,
+  useBotDiscord,
+  type BotDiscordView
+} from '@/lib/bots/connectors/bot-discord-state'
 import { botDiscordServers } from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,

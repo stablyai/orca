@@ -12,13 +12,14 @@ import queue
 import sys
 import sysconfig
 import threading
-import time
+import traceback
 
 # Frames own the real stdout; anything else writing to fd 1 (imports, C code) lands on stderr.
 _frames = os.fdopen(os.dup(1), "wb", buffering=0)
 os.dup2(2, 1)
 sys.stdout = sys.stderr
 _frames_lock = threading.Lock()
+BRIDGE_FAILED = object()
 
 OUTPUT_TYPES = {
     "stream",
@@ -78,14 +79,47 @@ def execute_all(client, codes):
         )
 
 
-def exit_when_dead(manager):
+def exit_when_dead(manager, stopping):
     while manager.is_alive():
-        time.sleep(0.5)
+        if stopping.wait(0.5):
+            return
+    if stopping.is_set():
+        return
     # Exit even if cleanup fails (cleanup_resources is missing before jupyter_client 6.1.5).
     try:
         manager.cleanup_resources()
     finally:
         os._exit(1)
+
+
+def read_commands(commands):
+    for line in sys.stdin.buffer:
+        commands.put(line)
+    commands.put(None)
+
+
+def report_thread_failure(commands, run, *args):
+    try:
+        run(*args)
+    except Exception:
+        try:
+            traceback.print_exc()
+        finally:
+            commands.put(BRIDGE_FAILED)
+
+
+def dispatch_commands(manager, commands, codes):
+    while True:
+        line = commands.get()
+        if line is None:
+            return 0
+        if line is BRIDGE_FAILED:
+            return 1
+        command = json.loads(line)
+        if command["op"] == "execute":
+            codes.put(command["code"])
+        elif command["op"] == "interrupt":
+            manager.interrupt_kernel()
 
 
 def put_environment_first_on_path():
@@ -119,19 +153,33 @@ def main():
         manager.shutdown_kernel(now=True)
         sys.exit(1)
 
+    commands = queue.Queue()
     codes = queue.Queue()
-    threading.Thread(target=execute_all, args=(client, codes), daemon=True).start()
-    threading.Thread(target=exit_when_dead, args=(manager,), daemon=True).start()
+    stopping = threading.Event()
+    threading.Thread(
+        target=report_thread_failure, args=(commands, execute_all, client, codes), daemon=True
+    ).start()
+    threading.Thread(target=exit_when_dead, args=(manager, stopping), daemon=True).start()
     send({"type": "ready"})
 
-    for line in sys.stdin.buffer:
-        command = json.loads(line)
-        if command["op"] == "execute":
-            codes.put(command["code"])
-        elif command["op"] == "interrupt":
-            manager.interrupt_kernel()
-    manager.shutdown_kernel(now=True)
-    os._exit(0)
+    # Let a failed execution wake the owner even while stdin has no more commands.
+    threading.Thread(
+        target=report_thread_failure, args=(commands, read_commands, commands), daemon=True
+    ).start()
+    exit_code = 1
+    try:
+        exit_code = dispatch_commands(manager, commands, codes)
+    except Exception:
+        traceback.print_exc()
+    finally:
+        stopping.set()
+        try:
+            manager.shutdown_kernel(now=True)
+        except Exception:
+            traceback.print_exc()
+            exit_code = 1
+        finally:
+            os._exit(exit_code)
 
 
 main()

@@ -107,7 +107,14 @@ export function writeJournalDomainLifecycleItem(
     mutation.linkage,
     position.sequenceIndex
   )
-  const written = previous ? journalItemRevisionValue(previous.item, rendered) : rendered
+  // Codex backdates observedAt to the call's start; the write time is the host's end for it.
+  const written = previous
+    ? journalItemRevisionValue(
+        previous.item,
+        rendered,
+        position.recovered ? null : position.savedAt
+      )
+    : rendered
   const items = writeJournalDomainCurrentItem(db, target, {
     item: written,
     ...(previous ? { previous } : {}),

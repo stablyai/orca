@@ -1,5 +1,6 @@
 import type { ThreadState } from '#shared/threads/thread-wire'
 import { listsThreads } from '../../threads/closed-thread-list'
+import { isThreadWorker } from '../../threads/worker-questions'
 import type { ActivityMarks } from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   isFreshNonDoneAgentStatus,
@@ -128,6 +129,7 @@ function nestingOf(
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
   chatHost?: StructuredAgentSessionHost | null
+  includeAgentObservation?: boolean
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByRow: ReadonlyMap<
     RuntimeWorktreePsSummary,
@@ -205,13 +207,19 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(args.placedAt ? { placedAt: args.placedAt(source) } : {})
     }
     // A worker belongs to the thread that started it.
-    const thread = orchestration || !listsThreads(summary) ? undefined : args.threadOf?.(source)
+    const thread =
+      isThreadWorker(orchestration) || !listsThreads(summary) ? undefined : args.threadOf?.(source)
     if (thread) {
       row.thread = thread
       row.conversationName ??= thread.title
     }
-    if (source.children !== undefined || source.subagents !== undefined) {
-      row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
+    if (
+      args.includeAgentObservation ||
+      source.children !== undefined ||
+      source.subagents !== undefined
+    ) {
+      const restored = args.includeAgentObservation && source.restoredUnconfirmed
+      row.subagentObservation = !restored && isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
     if (args.agentList) {
       const activity = agentListVerdict(args.agentList, source)

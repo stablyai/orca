@@ -9,6 +9,7 @@ import type {
   InstalledTelegramHost,
   TelegramHostService
 } from '../../../telegram/telegram-host-install'
+import { dropOffers } from '../../../bots/connectors/bot-offered-files'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { LazyBotShareServices } from '../../orca-runtime-bot-shares'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
@@ -54,19 +55,31 @@ export async function forgetDeletedBot(
   const pendingPicks = shares.picks()
   void pendingPicks.then((picks) => picks.forget(botId)).catch(() => undefined)
   lookAround.forget(botId)
+  void dropOffers((offer) => offer.botId === botId).catch(() => undefined)
   unsettledSessions.forget(botId)
   void work.botWork.forgetBot(botId)
   void wishes.forget(botId).catch(() => undefined)
   await work.botItems.forgetBot(botId)
   bots.memory.removed(botId)
+  bots.soul.removed(botId)
   const salvage = hostSalvageStore()
   void salvage.forget(botId).catch(() => undefined)
   // A deleted agent leaves no teammate workspace or device that reached it.
   await workspaceRemoval().teammateWorkspaceEnding.endUnshared()
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
-  void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
+  void forgetOnLark(messaging, botId)?.catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
+}
+
+/** Also while Feishu/Lark is off: nothing starts it again for a bot that is gone. */
+function forgetOnLark({ larkHost, larkHostLifecycle }: BotMessagingHosts, botId: string) {
+  return larkHost
+    ? larkHost.forgetBot(botId)
+    : larkHostLifecycle &&
+        import('../../../lark/lark-credential-store').then(({ LarkCredentialStore }) =>
+          new LarkCredentialStore(larkHostLifecycle.credentialFilePath()).deleteAppsForBot(botId)
+        )
 }
 
 function forgetOnTelegram(

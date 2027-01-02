@@ -73,6 +73,7 @@ import {
   registerLazyDashboardHandlers,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
+import { registerDictationScreenAwakeHandler } from '../ipc/dictation-screen-awake'
 import { registerNativeUIHandlers } from '../ipc/ui'
 import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
@@ -110,6 +111,7 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  'runtimeEnvironments:browserClientHostViewer',
   ...PET_IPC_CHANNELS,
   ...EXPORT_IPC_CHANNELS,
   ...FEEDBACK_IPC_CHANNELS,
@@ -264,7 +266,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           contentPacksChanged: true,
           requiredPluginFailuresChanged: true
         })
-        broadcastToAllWindows('plugins:statusBarChanged', {})
       }
       hadConnection = true
     }
@@ -367,9 +368,17 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   }
   ipcMain.handle('orcaProfiles:list', () => readOrcaProfileListResult(options.profileUserDataPath))
   const disposeNativeUI = registerNativeUIHandlers()
+  const disposeDictationScreenAwake = registerDictationScreenAwakeHandler()
   ipcMain.handle('settings:listFonts', async () =>
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
+  registerLazyIpcHandleGroup(['runtimeEnvironments:browserClientHostViewer'], async (ipc) => {
+    const { pairedRuntimeBrowserClientHostViewer } =
+      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers')
+    ipc.handle('runtimeEnvironments:browserClientHostViewer', (_event, id: unknown) =>
+      typeof id === 'string' ? pairedRuntimeBrowserClientHostViewer(id) : null
+    )
+  })
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),
@@ -430,6 +439,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     unsubscribeAgentAwakeChanged()
     unsubscribeBrowserKeybindings()
     agentAwakeService.dispose()
+    disposeDictationScreenAwake()
     if (state.agentAwakeService === agentAwakeService) {
       state.agentAwakeService = null
     }

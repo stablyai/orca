@@ -89,7 +89,8 @@ const wordsOf = (line: string): string[] => line.toLowerCase().match(/[\p{L}\p{N
 
 /** Whether two lines are one line reworded, not one gone and another new. */
 function reworded(old: string[], next: ReadonlySet<string>): boolean {
-  return old.filter((word) => next.has(word)).length * 2 >= Math.max(old.length, next.size)
+  const longer = Math.max(old.length, next.size)
+  return longer > 0 && old.filter((word) => next.has(word)).length * 2 >= longer
 }
 
 /** A line gone or new is marked whole, a reworded one by its words. `named`: what stands for a change too

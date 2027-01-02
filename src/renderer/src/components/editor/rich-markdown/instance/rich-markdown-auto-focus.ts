@@ -12,7 +12,8 @@ export function autoFocusRichEditor(
 ): () => void {
   // Why: Tiptap can recreate the instance before its deferred focus lands, losing explicit handoffs.
   if (force && !nextEditor.isDestroyed && shouldFocus()) {
-    nextEditor.view?.dom?.focus?.({ preventScroll: true })
+    // The DOM's own focus() would put the caret at the top until the next frame.
+    nextEditor.view.focus()
   }
   const scheduled = nextEditor.state
   let frameId: number | null = requestAnimationFrame(() => {
@@ -26,9 +27,13 @@ export function autoFocusRichEditor(
       return
     }
     const active = document.activeElement
-    // Only explicit opens may steal focus from unrelated inputs or dialogs.
+    // Only explicit opens may steal focus from unrelated inputs or dialogs, or from a note on this text.
+    const isInNote = active?.closest('.orca-diff-comment-popover') != null
     const canTakeFocus =
-      force || active === null || active === document.body || (rootEl?.contains(active) ?? false)
+      force ||
+      active === null ||
+      active === document.body ||
+      (!isInNote && (rootEl?.contains(active) ?? false))
     if (!canTakeFocus) {
       return
     }

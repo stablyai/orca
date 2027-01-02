@@ -19,6 +19,8 @@ export type TerminalCreationHost = {
   getShownGroupId(worktreeId: string): string | null | undefined
   handleForPaneSpawn(paneKey: string): string
   getWindowNotifier(worktreeId: string): RuntimeNotifier | null
+  /** The window that draws this tab is open but not listening yet. */
+  isTabWindowStarting(worktreeId: string, tabId: string): boolean
   /** A create that names no workspace goes to the window's current one. */
   createInWindow(
     opts: TerminalCreateOptions,

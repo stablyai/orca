@@ -50,6 +50,59 @@ describe('redactPostText', () => {
     expect(redactPostText(marker)).toBe(marker)
   })
 
+  it('takes out a webhook key whose underscores are escaped or encoded', () => {
+    const key = `orcawh_${'made_up-'.repeat(6).slice(0, 43)}`
+    for (const underscore of ['\\_', '%5F', '\\u005f']) {
+      const written = key.replaceAll('_', underscore)
+      expect(redactPostText(`key ${written} ok`)).toBe('key [orca webhook key] ok')
+    }
+  })
+
+  it('takes out keys whose "_" or "-" is escaped or encoded, and keeps the escapes around them', () => {
+    const body = 'Made0Up1'.repeat(8)
+    const github = ['github', 'pat', body.slice(0, 22), body.slice(0, 59)].join('_')
+    const gitlab = ['glpat', body.slice(0, 20)].join('-')
+    for (const [underscore, dash] of [
+      ['\\_', '\\-'],
+      ['%5F', '%2d'],
+      ['\\u005f', '\\u002D']
+    ] as const) {
+      const written = [github.replaceAll('_', underscore), gitlab.replaceAll('-', dash)]
+      expect(redactPostText(`my\\_key=${written.join(' a\\-b ')}\\n%20c\\_d`)).toBe(
+        `my\\_key=[GitHub token removed] a\\-b ${GONE}\\n%20c\\_d`
+      )
+    }
+    const placeholder = 'Set ghp\\_your\\_token\\_here in C:\\my\\_app.'
+    expect(redactPostText(placeholder)).toBe(placeholder)
+
+    // Unescaped, the Slack token runs on into the login token and would leave the rest of it.
+    const slack = ['xoxb', '123456789012', body.slice(0, 24)].join('-')
+    expect(redactPostText(`${slack}\\-${JWT}`)).toBe('[Slack token removed]')
+  })
+
+  it('takes out a key right after an escape and keeps the escape', () => {
+    const key = ['ghp', 'Made0Up1'.repeat(5).slice(0, 36)].join('_')
+    for (const escape of ['\\n', '\\t', '\\u0022', '\\x22', '%2F', '%3D', '%20', '%252F']) {
+      expect(redactPostText(`a${escape}${key}${escape}b`)).toBe(
+        `a${escape}[GitHub token removed]${escape}b`
+      )
+      expect(redactPostText(`a${escape}Bearer ${OPAQUE}${escape}b`)).toBe(
+        `a${escape}Bearer ${GONE}${escape}b`
+      )
+    }
+    for (const space of ['%20', '+', '%2520', '\\u0020']) {
+      expect(redactPostText(`?auth=Bearer${space}${OPAQUE}&b=1, Bearer${space}${OPAQUE}.`)).toBe(
+        `?auth=Bearer${space}${GONE}&b=1, Bearer${space}${GONE}.`
+      )
+    }
+    for (const word of [
+      `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`,
+      `?q=bearer+token+authentication+oauth+2 Bearer%20tokens%20in%202%20steps myBearer%20${OPAQUE}`
+    ]) {
+      expect(redactPostText(word)).toBe(word)
+    }
+  })
+
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
     for (const last of '-_~') {
       const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`
@@ -80,6 +133,23 @@ describe('redactPostText', () => {
       expect(redactPostText(`Call ${written}.`)).toBe('Call [orca webhook URL].')
     }
     expect(redactPostText('src/hooks/wh_handler/index.ts')).toBe('src/hooks/wh_handler/index.ts')
+  })
+
+  it('keeps Chinese, Japanese or Korean text right after a webhook address, but no part of its key', () => {
+    const key = `orcawh_${'madeup'.repeat(8).slice(0, 43)}`
+    const url = `https://hooks.example.com/hooks/wh_a1B2c3D4e5F6g7H8/${key}`
+    for (const after of ['，填进GitHub仓库设置。', 'です。古い方は削除。', '을 지우세요']) {
+      expect(redactPostText(`${url}${after}`)).toBe(`[orca webhook URL]${after}`)
+    }
+    expect(redactPostText(`${url}和${url}。`)).toBe('[orca webhook URL]和[orca webhook URL]。')
+
+    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&')]
+    const queries = ['？key=madeup', '?名字=madeup', '？名字=madeup'].map(
+      (query) => `${url}${query}`
+    )
+    for (const written of [...broken, ...queries]) {
+      expect(redactPostText(`${written}。`)).toBe('[orca webhook URL]。')
+    }
   })
 
   it('takes out a private key that was cut off before its end', () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   ClaudeSessionContinuationTracker,
   heldByAnotherPane
-} from '#shared/agent-hook-listener/claude-session-continuation'
+} from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-session-continuation'
 import { endedPresenceOf } from '../exits/agent-exit-evidence'
 import type { AgentExits } from '../exits/agent-exits'
 import type { AgentStatusApplier } from '../ingest/agent-status-applier'

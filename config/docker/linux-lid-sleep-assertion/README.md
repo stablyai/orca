@@ -1,7 +1,7 @@
 # Linux sleep inhibitor lifetime regression
 
 ```sh
-ORCA_BACKGROUND_LAUNCH=1 node config/scripts/run-linux-lid-sleep-assertion-docker.mjs --baseline <git-ref>
+ORCA_BACKGROUND_LAUNCH=1 node config/scripts/runtime-verification/desktop-transport/run-linux-lid-sleep-assertion-docker.mjs --baseline <git-ref>
 ```
 
 The runner builds the selected baseline and current production `LinuxLidSleepAssertion`,

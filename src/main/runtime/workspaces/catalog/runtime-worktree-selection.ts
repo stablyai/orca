@@ -42,6 +42,8 @@ export type RemoveManagedWorktreeOptions = {
   runHooks?: boolean
   /** Hash of the shared archive script the user approved; any other content is refused. */
   approvedArchiveHash?: string
+  /** The checkout the person was shown (null: no id, not checked); any other is refused. */
+  shownCheckoutId?: string | null
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
   /** Set for a phone: it always forces, but never lists a multi-repo workspace's other changes. */
@@ -101,6 +103,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
+    | 'shownCheckoutId'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -127,7 +130,11 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${uncommittedKey}${mergedKey}${vetoKey}${callerKey}`
+  // Each person's answer must be about the checkout they were shown.
+  const shownKey = options.shownCheckoutId
+    ? `:shown=${JSON.stringify(options.shownCheckoutId)}`
+    : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${uncommittedKey}${mergedKey}${vetoKey}${callerKey}${shownKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

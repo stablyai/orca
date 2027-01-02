@@ -11,9 +11,14 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
-import { durableWriteTempPath } from '../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  removeStaleDurableWriteTempFiles
+} from '../../filesystem/durable-file-write'
 import type { ClaudeForkCheckpoint } from './claude-conversation-fork-boundary'
 import type { ClaudeConversationForkWork } from './claude-conversation-fork-worker-entry'
+
+const STALE_COPY_AGE_MS = 10 * 60_000
 
 type ConversationCopy = {
   sessionId: string
@@ -36,7 +41,10 @@ export async function materializeClaudeConversationTranscript(input: {
 }): Promise<ConversationCopy | null> {
   input.signal?.throwIfAborted()
   const destinationDirectory = input.destinationDirectory ?? dirname(input.sourcePath)
-  const temporaryPath = durableWriteTempPath(join(destinationDirectory, 'conversation.jsonl'))
+  const stagingPath = join(destinationDirectory, 'conversation.jsonl')
+  // Quitting mid-copy skips the cleanup below.
+  await removeStaleDurableWriteTempFiles(stagingPath, { minimumAgeMs: STALE_COPY_AGE_MS })
+  const temporaryPath = durableWriteTempPath(stagingPath)
   const signal = input.signal
   const failure = input.rewind
     ? 'Claude could not rewind this chat. Try again.'

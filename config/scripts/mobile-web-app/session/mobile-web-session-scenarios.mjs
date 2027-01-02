@@ -40,35 +40,63 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
       throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`)
     }
   }
-  const openSheet = async (text) => {
-    await visible(page.getByText(text)).click({ delay: 800 })
+  const select = (drawn, words) =>
+    drawn.evaluate((node, wanted) => {
+      const text = node.firstChild
+      const start = text.data.indexOf(wanted)
+      getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
+    }, words)
+  const bar = visible(page.getByTestId('selection-quote-tab'))
+  const openReplySheet = async () => {
+    await select(visible(page.getByText(reply)), 'OOMKilled')
+    await bar.getByRole('button', { name: 'More actions' }).click()
     await button('Select text').waitFor()
     await settle()
   }
   const selectWords = async (words) => {
-    await openSheet(reply)
+    await openReplySheet()
     await button('Select text').click()
     await visible(page.getByRole('button', { name: 'Quote', disabled: true })).waitFor()
     await settle()
     // The Select text page is the last drawn copy of the reply.
-    await page
-      .getByText(reply)
-      .last()
-      .evaluate((node, wanted) => {
-        const text = node.firstChild
-        const start = text.data.indexOf(wanted)
-        getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
-      }, words)
+    await select(page.getByText(reply).last(), words)
     await visible(page.getByRole('button', { name: 'Quote', disabled: false })).waitFor()
+    // The app can ignore a tap for a moment after the page slides in; 600 ms is still too soon.
+    await page.waitForTimeout(1500)
   }
 
-  const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
+  const inChat = 'typed first\n\n> OOMKilled\n\n'
+  const bothQuoted = `${inChat}> ${reply}\n\n> 请调高内存上限\n\n`
   await field.click()
   await field.pressSequentially('typed first')
-  await openSheet(reply)
+  // A held reply leaves its words to the selection, and the bar it raises must not move them.
+  const drawn = visible(page.getByText(reply))
+  await drawn.click({ delay: 800 })
+  await settle()
+  if (await button('Select text').count()) {
+    throw new Error('Holding a reply opened its sheet instead of selecting its words')
+  }
+  // A mouse hold selects nothing, so check that a finger's could.
+  const selectable = await drawn.evaluate((node) => getComputedStyle(node).webkitUserSelect)
+  if (selectable !== 'text') {
+    throw new Error(`A finger cannot select the reply's words: user-select is ${selectable}`)
+  }
+  const before = await drawn.boundingBox()
+  await select(drawn, 'OOMKilled')
+  await bar.waitFor()
+  await settle()
+  const after = await drawn.boundingBox()
+  if (!before || !after || Math.abs(before.y - after.y) > 1) {
+    throw new Error(`The selection bar moved the reply from ${before?.y} to ${after?.y}`)
+  }
+  await bar.getByRole('button', { name: 'Quote' }).click()
+  await bar.waitFor({ state: 'detached' })
+  await draftHolds(inChat)
+
+  await openReplySheet()
   await button('Quote').click()
   await button('Select text').waitFor({ state: 'detached' })
-  await draftHolds(`typed first\n\n> ${reply}\n\n`)
+  await draftHolds(`${inChat}> ${reply}\n\n`)
 
   await selectWords('请调高内存上限')
   await button('Quote').click()
@@ -84,7 +112,9 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   await button('Select text').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
-  await openSheet('why is my deploy failing?')
+  await visible(page.getByText('why is my deploy failing?')).click({ delay: 800 })
+  await button('Select text').waitFor()
+  await settle()
   if (await button('Quote').count()) {
     throw new Error('Your own message offers Quote')
   }
@@ -341,6 +371,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       'bots.chatTree',
       'bots.composio.status',
       'bots.tools.list',
+      'bots.wishes.list',
       'folderWorkspace.list',
       'orchestration.workerDockRead',
       'worktree.lineageList'

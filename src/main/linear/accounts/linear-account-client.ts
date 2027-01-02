@@ -9,7 +9,6 @@ import {
   inWorkspaceRegistryOrder,
   getWorkspaceState,
   resolveWorkspaceId,
-  upsertWorkspace,
   withListedSelection,
   writeWorkspaceFile
 } from './linear-workspace-registry'
@@ -19,7 +18,7 @@ import {
   getCredentialError,
   loadCredential,
   type LinearCredential,
-  replaceLegacyWorkspace,
+  saveTestedConnection,
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
@@ -113,6 +112,7 @@ export async function connect(
 
     await inWorkspaceRegistryOrder(async (upsert) => {
       await saveWorkspaceToken(workspace.id, apiKey)
+      await upsert(workspace, { select: true, keyAccepted: true })
       const legacyWorkspace = await getLegacyWorkspace()
       if (
         legacyWorkspace &&
@@ -120,10 +120,9 @@ export async function connect(
         legacyWorkspace.email === workspace.email
       ) {
         await clearTokenFile(LEGACY_WORKSPACE_ID)
-        clearLegacyViewerOnDisk()
+        await clearLegacyViewerOnDisk()
         forgetLegacyViewer()
       }
-      await upsert(workspace, { select: true, keyAccepted: true })
     })
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
@@ -237,13 +236,12 @@ export async function testConnection(
     const me = await client.viewer
     const org = await me.organization
     const workspace = workspaceFromLinearData(me, org)
-    if (!('apiKey' in credential)) {
-      await upsertWorkspace(workspace, { select: true })
-    } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
-      await replaceLegacyWorkspace(workspace, credential.apiKey)
-    } else {
-      await saveWorkspaceToken(workspace.id, credential.apiKey)
-      await upsertWorkspace(workspace, { select: true, keyAccepted: true })
+    const apiKey = 'apiKey' in credential ? credential.apiKey : undefined
+    if (!(await saveTestedConnection(resolvedWorkspaceId, workspace, apiKey))) {
+      return taskProviderFailure(
+        'linear.changedWhileTested',
+        'This Linear connection changed while it was being tested.'
+      )
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {

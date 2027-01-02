@@ -188,6 +188,8 @@ const KnownItemBody = lazyZodSchema(() => {
       state: z.string().min(1),
       // Open like `state`: an ending a newer build writes reads as the `state` beside it.
       endedAs: z.string().min(1).optional(),
+      // Additive annotation: the host time a live revision ended the call, while observedAt keeps its start.
+      completedAt: z.number().finite().optional(),
       output: BoundedPayload.optional(),
       incompletePrEvidence: z.literal(true).optional(),
       verifiedPushEdges: z.literal(true).optional(),

@@ -8,17 +8,22 @@ import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getUncommittedAreaPathKey } from '../resolve-changes/combined-diff-entries'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
 import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
-import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-tree-filter'
+import { replacesFollowedList } from '../resolve-changes/follow-section-files'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
 import { buildCombinedDiffSections } from './build-combined-diff-sections'
-import { combinedDiffViewPreferences } from './combined-diff-view-memory'
+import {
+  keepAnchorInList,
+  moveAnchorToNextSections,
+  restoreCachedRows,
+  updateSnapshotRows
+} from './continue-combined-diff-rows'
 import { retainCombinedDiffEntryMetadata } from './retain-combined-diff-entry-metadata'
 import {
   claimCombinedDiffView,
-  markCombinedDiffViewForReload,
+  markCombinedDiffSectionUnread,
   readCombinedDiffViewMemory,
   releaseCombinedDiffView,
   type CombinedDiffViewLease,
@@ -27,10 +32,18 @@ import {
 import type { CombinedDiffViewSeed } from './combined-diff-view-seed'
 
 export type CombinedDiffViewRestore = {
-  invalidateViewStateCache: () => void
+  invalidateViewStateCache: (index: number) => void
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
+}
+
+type InitializedEntryState = {
+  viewStateKey: string
+  ownerKey: string
+  sourceKey: string
+  entrySet: CombinedDiffEntrySet
+  listSnapshot: OpenFile['uncommittedEntriesSnapshot']
 }
 
 // A file without a status row was committed or reverted. Only an all-changes tab can reopen on newer commits.
@@ -46,44 +59,6 @@ function readSectionChangeCheck(
       : !changedKeys || changedKeys.has(getUncommittedAreaPathKey({ area, path }))
 }
 
-/** If the file being read is gone, its place falls to one seen above it, else to the next one, or to the last. */
-function moveAnchorToNextSections(
-  anchor: NonNullable<VirtualizedScrollAnchor>,
-  previousSections: readonly DiffSection[],
-  nextSections: readonly DiffSection[]
-): void {
-  // Staging gives a file a new key; it is still the same file. A committed row never stands in for it.
-  const nextKeys = new Set(nextSections.map((section) => section.key))
-  const uncommittedKeys = new Map(
-    nextSections.flatMap(({ area, path, key }) => (area === undefined ? [] : [[path, key]]))
-  )
-  const newKeys = new Map<string, string>()
-  for (const { area, key, path } of previousSections) {
-    const newKey = uncommittedKeys.get(path)
-    if (area !== undefined && newKey !== undefined && !nextKeys.has(key)) {
-      newKeys.set(key, newKey)
-    }
-  }
-  const toNextKey = (key: string): string => newKeys.get(key) ?? key
-
-  const previousKeys = previousSections.map((section) => section.key)
-  const anchorIndex = previousKeys.indexOf(anchor.key)
-  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
-  anchor.key = toNextKey(anchor.key)
-  if (anchorIndex === -1) {
-    anchor.fallbackKeys = fallbackKeys.map(toNextKey)
-    return
-  }
-  const isSeenAbove = (_: unknown, index: number): boolean =>
-    index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
-  anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
-  anchor.fallbackKeys = [
-    ...fallbackKeys.filter(isSeenAbove),
-    ...previousKeys.slice(anchorIndex + 1),
-    ...previousKeys.slice(0, anchorIndex).toReversed()
-  ].map(toNextKey)
-}
-
 export function useCombinedDiffViewRestore({
   entrySet,
   file,
@@ -94,6 +69,7 @@ export function useCombinedDiffViewRestore({
   setSections,
   succession,
   viewSeed,
+  onSnapshotShown,
   onViewSeedConsumed,
   viewStateKey
 }: {
@@ -107,11 +83,12 @@ export function useCombinedDiffViewRestore({
   /** Set for tab-scoped keys so a reopened tab restores the view its closed predecessor left. */
   succession?: CombinedDiffViewSuccession
   viewSeed: CombinedDiffViewSeed
+  onSnapshotShown: (snapshot: OpenFile['uncommittedEntriesSnapshot']) => void
   /** Resolve rows again after mounting with a previewed or claimed draft. */
   onViewSeedConsumed: () => void
   viewStateKey: string
 }): CombinedDiffViewRestore {
-  const { worktreeId } = file
+  const { worktreeId, uncommittedEntriesSnapshot } = file
   const ownerKey = JSON.stringify([worktreeId, file.filePath, file.runtimeEnvironmentId ?? null])
   const sourceKey = useMemo(
     () =>
@@ -178,45 +155,69 @@ export function useCombinedDiffViewRestore({
   ])
 
   // Cache sections and scroll by pane so remount restores them before repaint.
-  const initializedEntryStateRef = useRef<{
-    viewStateKey: string
-    ownerKey: string
-    sourceKey: string
-    entrySet: CombinedDiffEntrySet
-  } | null>(null)
+  const initializedEntryStateRef = useRef<InitializedEntryState | null>(null)
   useLayoutEffect(() => {
+    onSnapshotShown(uncommittedEntriesSnapshot)
     const initializedEntryState = initializedEntryStateRef.current
+    const previousView =
+      initializedEntryState?.viewStateKey === viewStateKey ? initializedEntryState : null
+    const sameSource =
+      previousView && previousView.ownerKey === ownerKey && previousView.sourceKey === sourceKey
     // Fresh live arrays can change submodule admission without changing the cache signature.
     if (
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      initializedEntryState.ownerKey === ownerKey &&
-      initializedEntryState.sourceKey === sourceKey &&
-      initializedEntryState.entrySet.entrySignature === entrySignature &&
-      initializedEntryState.entrySet.hasUncommittedEntriesSnapshot ===
-        hasUncommittedEntriesSnapshot &&
-      (!shouldAutoReloadFromGitStatus || initializedEntryState.entrySet.entries === entries)
+      sameSource &&
+      previousView.entrySet.entrySignature === entrySignature &&
+      previousView.entrySet.hasUncommittedEntriesSnapshot === hasUncommittedEntriesSnapshot &&
+      (!shouldAutoReloadFromGitStatus || previousView.entrySet.entries === entries) &&
+      !replacesFollowedList(
+        previousView.listSnapshot,
+        uncommittedEntriesSnapshot,
+        sectionsRef.current
+      )
     ) {
+      previousView.listSnapshot = uncommittedEntriesSnapshot
       return
     }
     initializedEntryStateRef.current = {
       viewStateKey,
       ownerKey,
       sourceKey,
-      entrySet
+      entrySet,
+      listSnapshot: uncommittedEntriesSnapshot
     }
-    let requiresFreshSections =
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      (initializedEntryState.ownerKey !== ownerKey || initializedEntryState.sourceKey !== sourceKey)
+    let requiresFreshSections = previousView !== null && !sameSource
+    // Clicking View all again reads every row anew, so only the same list keeps its loaded rows.
     if (
-      initializedEntryState?.viewStateKey === viewStateKey &&
-      initializedEntryState.ownerKey === ownerKey &&
-      initializedEntryState.sourceKey === sourceKey &&
-      initializedEntryState.entrySet.shouldAutoReloadFromGitStatus &&
+      sameSource &&
+      previousView.listSnapshot === uncommittedEntriesSnapshot &&
+      previousView.entrySet.hasUncommittedEntriesSnapshot &&
+      updateSnapshotRows({
+        anchor: scrollAnchorRef.current,
+        entrySet,
+        registry: {
+          deferredLoadRequestsRef,
+          loadedIndicesRef,
+          pendingIndexOidReloadsRef,
+          reloadTimersRef,
+          requestSectionReloadRef,
+          sectionLoadTokensRef,
+          sectionsRef,
+          supersededLoadIndicesRef
+        },
+        setSectionHeights,
+        setSections
+      })
+    ) {
+      return
+    }
+    if (
+      sameSource &&
+      previousView.entrySet.shouldAutoReloadFromGitStatus &&
       shouldAutoReloadFromGitStatus
     ) {
       const retained = retainCombinedDiffEntryMetadata({
         entrySet,
-        previousEntrySet: initializedEntryState.entrySet,
+        previousEntrySet: previousView.entrySet,
         sections: sectionsRef.current
       })
       if (retained) {
@@ -256,29 +257,27 @@ export function useCombinedDiffViewRestore({
       (!shouldAutoReloadFromGitStatus ||
         (cached.gitStatusSignature ?? '') ===
           buildCombinedGitStatusSignature(cached.sections, gitStatusEntries)) &&
-      (cached.sections.length > 0 || entries.length === 0)
-    if (canRestoreCachedSections && cached) {
-      const collapsedPreference = combinedDiffViewPreferences.collapsed
-      const restoredSections =
-        collapsedPreference === null
-          ? cached.sections
-          : cached.sections.map((section) => ({
-              ...section,
-              collapsed: collapsedPreference
-            }))
-      sectionsRef.current = restoredSections
-      setSections(restoredSections)
-      setSectionHeights(cached.sectionHeights)
-      loadedIndicesRef.current = new Set(
-        cached.loadedIndices.filter((index) => {
-          const section = restoredSections[index]
-          return section !== undefined && isCombinedDiffSectionViewed(section)
-        })
-      )
+      (cached.sections.length > 0 || entries.length === 0) &&
+      !replacesFollowedList(cached.listSnapshot, uncommittedEntriesSnapshot, cached.sections)
+    const restored =
+      cached &&
+      restoreCachedRows({
+        cached,
+        canRestoreCachedSections: Boolean(canRestoreCachedSections),
+        entrySet,
+        // Only a mount continues the remembered rows, and only for the list they belong to.
+        listSnapshot: initializedEntryState ? undefined : uncommittedEntriesSnapshot
+      })
+    if (cached && restored) {
+      sectionsRef.current = restored.sections
+      setSections(restored.sections)
+      setSectionHeights(restored.sectionHeights)
+      loadedIndicesRef.current = restored.loadedIndices
       loadingIndicesRef.current.clear()
       pendingIndexOidReloadsRef.current.clear()
       scrollOffsetRef.current = memory?.scrollTop ?? 0
       scrollAnchorRef.current = memory?.scrollAnchor ?? null
+      keepAnchorInList(scrollAnchorRef.current, cached.sections, restored.sections)
       return
     }
 
@@ -286,9 +285,9 @@ export function useCombinedDiffViewRestore({
     scrollAnchorRef.current = memory?.scrollAnchor ?? null
     // A mount takes drafts from the remembered view; a refresh of the same file keeps its own.
     let draftSourceSections: readonly DiffSection[] = []
-    if (initializedEntryState?.viewStateKey !== viewStateKey) {
+    if (!previousView) {
       draftSourceSections = memory?.view?.sections ?? []
-    } else if (initializedEntryState.ownerKey === ownerKey) {
+    } else if (previousView.ownerKey === ownerKey) {
       draftSourceSections = sectionsRef.current
     }
     const nextSections = buildCombinedDiffSections({
@@ -333,6 +332,8 @@ export function useCombinedDiffViewRestore({
     setSections,
     shouldAutoReloadFromGitStatus,
     treeMode,
+    uncommittedEntriesSnapshot,
+    onSnapshotShown,
     onViewSeedConsumed,
     viewSeed,
     ownerKey,
@@ -340,9 +341,9 @@ export function useCombinedDiffViewRestore({
     viewStateKey
   ])
 
-  const invalidateViewStateCache = useCallback((): void => {
-    markCombinedDiffViewForReload(memoryLeaseRef.current, sectionsRef.current)
-  }, [sectionsRef])
+  const invalidateViewStateCache = useCallback((index: number): void => {
+    markCombinedDiffSectionUnread(memoryLeaseRef.current, index)
+  }, [])
 
   return {
     invalidateViewStateCache,
