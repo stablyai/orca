@@ -3587,7 +3587,8 @@
       "useAppHostList": "Bu ana makineyi Orca uygulamasındaki ana makine listesinden kaldırın."
     },
     "routeNotice": {
-      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil."
+      "worktreeMissing": "Bu çalışma alanı artık bu ana makinede mevcut değil.",
+      "botMoved": "Bu bot artık başka bir bilgisayarda."
     }
   },
   "hostScreen": {
@@ -3764,6 +3765,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
+      "archiveTimeoutKept": "Arşiv betiği zaman aşımına uğradı ve Orca betiğin durduğunu doğrulayamadı. Bu nedenle çalışma alanı korundu. Çalışan işlemleri kontrol edip tekrar deneyin.",
       "archiveUnreadable": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
       "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
@@ -9508,6 +9510,14 @@
       "tryAgain": "Tekrar dene",
       "namesMore": "{{names}} ve {{count}} tane daha"
     },
+    "move": {
+      "row": {
+        "moving": "{{computer}} üzerine taşınıyor…"
+      },
+      "phone": {
+        "moving": "{{name}}, {{computer}} üzerine taşınıyor. Birazdan bota orada yazabilirsiniz."
+      }
+    },
     "accessRequest": {
       "review": "İncele"
     },
@@ -10418,6 +10428,10 @@
       "invited": "Davet edildi"
     },
     "member": {
+      "sharedBotsNotice": "Paylaşılan botların artık izinleri var. Artık yalnızca kendi sohbetlerinizi görüyorsunuz. Botun sahibi size daha fazla erişim verebilir.",
+      "otherChat": "Bu sohbeti açamazsınız",
+      "otherChatAsk": "Üye olarak yalnızca {{bot}} ile kendi sohbetlerinizi görürsünüz. Bu sohbetten bir şeye ihtiyacınız varsa şu kişiye sorun: {{owner}}.",
+      "itsOwner": "sahibi",
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }

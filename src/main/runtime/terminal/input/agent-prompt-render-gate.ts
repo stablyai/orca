@@ -42,7 +42,8 @@ export function createAgentPromptRenderGate(
   host: AgentPromptRenderGateHost,
   ptyId: string,
   pasteIngestMs: number,
-  prompt?: string
+  prompt?: string,
+  leadLine?: string
 ): AgentPromptRenderGate | null {
   const agent = host.getPtyAgent(ptyId)
   const isClaude = agent === 'claude' || agent === 'claude-agent-teams'
@@ -141,7 +142,7 @@ export function createAgentPromptRenderGate(
         if (
           !isCompleteAgentPromptDraft(typed, prompt, wrapColumns) &&
           !(isClaude
-            ? isClaudePastedTextChipDraft(typed, prompt)
+            ? isClaudePastedTextChipDraft(typed, prompt, leadLine)
             : isCodexPastedContentChipDraft(typed, prompt))
         ) {
           draftMatchedAt = null

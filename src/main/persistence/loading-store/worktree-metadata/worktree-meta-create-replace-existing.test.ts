@@ -72,6 +72,7 @@ it('remembers the branch of a review a create names only as an attachment', () =
     taskFolder: null,
     baseRef: 'main',
     branchName: 'task',
+    createdBranch: 'refs/heads/task',
     checkoutExistingBranch: false,
     pushTarget: undefined,
     sparseDirectories: [],

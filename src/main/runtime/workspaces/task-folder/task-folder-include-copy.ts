@@ -47,7 +47,7 @@ export async function copyWorktreeIncludedFiles(
       /^[a-zA-Z]:/.test(normalized) ||
       normalized
         .split('/')
-        .some((seg) => seg === '' || seg === '.' || seg === '..' || seg === '.git')
+        .some((seg) => seg === '' || seg === '.' || seg === '..' || seg.toLowerCase() === '.git')
     ) {
       continue
     }

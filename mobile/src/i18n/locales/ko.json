@@ -3652,7 +3652,8 @@
       "useAppHostList": "Orca 앱의 호스트 목록에서 이 호스트를 제거하세요."
     },
     "routeNotice": {
-      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다."
+      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다.",
+      "botMoved": "이 봇은 이제 다른 컴퓨터에 있습니다."
     }
   },
   "hostMutation": {
@@ -3835,6 +3836,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "아카이브 스크립트를 신뢰하도록 설정하지 못했습니다.",
+      "archiveTimeoutKept": "아카이브 스크립트가 시간 초과되었고 Orca가 스크립트 중지 여부를 확인할 수 없어 워크스페이스를 유지했습니다. 실행 중인 프로세스를 확인한 후 다시 시도하세요.",
       "archiveUnreadable": "아카이브 스크립트가 실행되지 않았습니다. orca.yaml을 읽을 수 없습니다. 워크스페이스는 유지되었습니다. 파일을 수정하거나, 다시 삭제하면 스크립트 없이 삭제됩니다.",
       "keptUnconfirmed": "Git에서 확인할 수 없어 Orca가 워크스페이스를 유지했습니다.",
       "keptListed": "Git에 이 경로의 체크아웃이 등록되어 있어 Orca가 워크스페이스를 유지했습니다.",
@@ -9714,6 +9716,14 @@
       "tryAgain": "다시 시도",
       "namesMore": "{{names}} 외 {{count}}개"
     },
+    "move": {
+      "row": {
+        "moving": "{{computer}}(으)로 이동 중…"
+      },
+      "phone": {
+        "moving": "{{name}}이(가) {{computer}}(으)로 이동하는 중입니다. 잠시 후 그곳에서 이 봇에게 메시지를 보낼 수 있습니다."
+      }
+    },
     "accessRequest": {
       "review": "리뷰"
     },
@@ -10618,6 +10628,10 @@
       "invited": "초대됨"
     },
     "member": {
+      "sharedBotsNotice": "공유 봇에 이제 권한이 있습니다. 이제 내 채팅만 볼 수 있습니다. 봇의 소유자가 더 많은 권한을 줄 수 있습니다.",
+      "otherChat": "이 채팅을 열 수 없습니다",
+      "otherChatAsk": "멤버는 {{bot}}와(과) 나눈 자신의 채팅만 볼 수 있습니다. 이 채팅의 내용이 필요하면 {{owner}}에게 문의하세요.",
+      "itsOwner": "소유자",
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다."
     }

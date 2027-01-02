@@ -10531,20 +10531,13 @@
           "modalTitle": "Enable Linear ticket access",
           "modalPrompt": "Enable agents to read and edit the attached Linear ticket.",
           "dontShowAgain": "Don't show again",
-          "missingSkill": "Linear agent skill is missing.",
-          "title": "Set up Linear agent skill",
-          "remoteCopy": "This installs host setup; remote agent environments may need separate setup.",
-          "hostCopy": "Install it for host agent handoffs from linked Linear work.",
-          "dismiss": "Dismiss Linear agent skill setup",
           "setup": "Set up",
-          "recheck": "Re-check",
           "successTitle": "Linear ticket access is ready",
           "successDescription": "Agents can now read and update linked Linear tickets from this workspace.",
           "successDescriptionWsl": "WSL agents can now use linked Linear tickets from this workspace.",
           "successDescriptionRemote": "Host agents can now use linked Linear tickets. Remote agent environments may still need their own setup.",
           "successStatus": "Linear ticket access ready",
           "done": "Done",
-          "wslCopy": "Install it for WSL agent handoffs from linked Linear work.",
           "wslLabel": "WSL default",
           "toastMissingSkill": "Linear skill is missing",
           "toastInstallSkillDescription": "Install the Linear skill to enable your agents to read and edit Linear tasks through the Orca CLI.",
@@ -29619,6 +29612,7 @@
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
       "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again.",
+      "timeoutKept": "The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.",
       "unreadableKept": "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script.",
       "saveFailed": "Couldn't save orca.yaml approval.",
       "saveFailedDescription": "Check that the repository host is reachable, then try again."
@@ -35950,11 +35944,11 @@
       },
       "member": "Member",
       "level": {
-        "memberLine": "Own chats with {{agent}}.",
-        "adminLine": "Changes {{agent}} and sees all chats.",
+        "memberLine": "Uses {{agent}}. Sees only their own chats.",
+        "adminLine": "Sees all chats and can change {{agent}}.",
         "none": "No access",
         "admin": "Admin",
-        "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
+        "memberLineShared": "Uses {{agent}}. Sees their own chats and chats shared with them."
       },
       "accessWarningLevels": "{{name}} always uses your plan, files and accounts.",
       "addedBy": "Added by {{name}}",
@@ -36732,6 +36726,10 @@
       }
     },
     "member": {
+      "otherChat": "You can't open this chat",
+      "otherChatAsk": "As a Member, you see only your own chats with {{bot}}. If you need something from this one, ask {{owner}}.",
+      "itsOwner": "its owner",
+      "ownChatsOnly": "You see only your own chats. To see all chats or change {{bot}}, ask {{owner}} to make you an Admin.",
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "teamOwnerLeft": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
@@ -36808,7 +36806,8 @@
         "title": "Move {{name}} to {{computer}}?",
         "confirm": "Move",
         "hostTools": "The tools that it uses from {{computer}} stay there.",
-        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}.",
+        "comesAlongGoogle": "{{name}}’s chats, memory, automations and a copy of its Google sign-in come along."
       }
     },
     "wish": {
@@ -36855,6 +36854,13 @@
       "share": "Share chat",
       "failed": "Couldn't change who this chat is shared with",
       "ended": "“{{title}}” is no longer shared with you."
+    },
+    "sharedBotsCard": {
+      "memberLine": "You now see only your own chats. The bot's owner can give you more access.",
+      "dismiss": "Dismiss",
+      "title": "Shared bots now have permissions",
+      "line": "Choose who can see every chat and change the bot.",
+      "choose": "Choose"
     }
   },
   "plugins": {
@@ -37766,9 +37772,6 @@
   "sidebarPill": {
     "avail": "Orca update",
     "details": "Details",
-    "dl": "Downloading {{p}}%",
-    "orcaFail": "Orca failed",
-    "prep": "Preparing…",
     "ready": "Orca ready",
     "readyTitle": "Orca v{{v}} ready"
   },
@@ -38391,5 +38394,73 @@
     "back": "Back",
     "next": "Next",
     "gotIt": "Got it"
+  },
+  "websites": {
+    "edit": "Edit website…",
+    "unpin": "Unpin website",
+    "pinAction": "Pin website…",
+    "address": {
+      "invalid": "Enter a website address, like linear.app.",
+      "blockedScheme": "Only web addresses can be pinned. This one starts with “{{scheme}}:”.",
+      "credentials": "Remove the username and password from this address.",
+      "insecure": "This address isn’t secure.",
+      "useHttps": "Use https instead",
+      "duplicate": "{{name}} is already pinned.",
+      "openIt": "Open it",
+      "label": "Address",
+      "placeholder": "Paste a link or type an address"
+    },
+    "fromHistory": "Sites you visit",
+    "icon": "Icon",
+    "iconFromSite": "The site’s own icon",
+    "iconLetter": "Letter on {{color}}",
+    "saveFailed": "Couldn’t save your pinned websites. Try again.",
+    "note": {
+      "local": "Opens on this computer. Its icon appears after your first visit.",
+      "unreached": "Orca couldn’t look this site up. You can still pin it: it may need a login or your VPN.",
+      "signIn": "Next, sign in on the page or import your login from another browser."
+    },
+    "editTitle": "Edit website",
+    "pinTitle": "Pin a website",
+    "pinDescription": "Keep any site one click away, from every workspace.",
+    "name": "Name",
+    "options": "Options",
+    "signedInAs": "Use logins from",
+    "defaultLogins": "Your browser tabs",
+    "openLinksIn": "Open new-tab links in",
+    "linksInOrca": "An Orca browser tab",
+    "linksInSystem": "Your default browser",
+    "save": "Save",
+    "pin": "Pin",
+    "signIn": {
+      "label": "Sign-in help",
+      "title": "Stay signed in to {{name}}.",
+      "onPage": "Sign in once on the page below.",
+      "either": "Sign in once below, or import your login from another browser.",
+      "import": "Import login…",
+      "dismiss": "Hide sign-in help"
+    },
+    "backToPinned": "Back to pinned page",
+    "pinThisInstead": "Pin this page instead",
+    "linkCopied": "Link copied",
+    "copyLink": "Copy link",
+    "limit": "You can pin up to {{count}} websites. Unpin one first.",
+    "unpinned": "Unpinned {{name}}",
+    "undo": "Undo",
+    "openedInTab": "Opened {{host}} in a browser tab",
+    "rename": "Rename",
+    "iconUpload": "Upload image…",
+    "iconCustom": "Your image",
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB.",
+    "unpinFromRail": "Unpin from app rail",
+    "pinToRail": "Pin to app rail",
+    "pinHost": "Pin {{host}} to app rail",
+    "pinHostDescription": "Open it from any workspace",
+    "searchDescription": "Pinned website · {{address}}",
+    "addWebsite": "Website…",
+    "groupTitle": "Websites",
+    "pinned": "Pinned {{name}}",
+    "open": "Open",
+    "editShort": "Edit"
   }
 }
