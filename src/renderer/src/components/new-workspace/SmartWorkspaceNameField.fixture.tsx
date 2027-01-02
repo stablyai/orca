@@ -237,7 +237,7 @@ function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }
     <div className="space-y-4 rounded-xl border border-border bg-background p-4">
       <div className="space-y-1">
         <span className="text-xs font-medium text-muted-foreground">
-          Create From <span className="text-muted-foreground/70">[Optional]</span>
+          Create From <span className="text-muted-foreground/70">(optional)</span>
         </span>
         <SmartWorkspaceNameField
           repos={[repo]}
@@ -271,7 +271,7 @@ function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }
         />
       </div>
       <div className="space-y-1">
-        <span className="text-xs font-medium text-muted-foreground">Agent [Optional]</span>
+        <span className="text-xs font-medium text-muted-foreground">Agent (optional)</span>
         <div className="flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-muted-foreground">
           Claude Code
         </div>

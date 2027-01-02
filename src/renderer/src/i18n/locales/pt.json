@@ -22372,7 +22372,7 @@
         "f0470c7383": "Avançado",
         "ba64270bdb": "Configurar agentes",
         "ab63f25397": "Abrir configurações de agente",
-        "0c5d6a479c": "[Opcional]",
+        "0c5d6a479c": "(opcional)",
         "dccd26d4e4": "Escolher projeto",
         "d6b0a96f32": "Adicionar projeto",
         "969a8bff66": "Projeto",
@@ -28761,7 +28761,7 @@
       "runTerminalUnavailable": "O terminal da execução está indisponível."
     },
     "newWorkspace": {
-      "agentOptional": "Agente [Opcional]",
+      "agentOptional": "Agente (opcional)",
       "createDescription": "Escolha o projeto e o nome do espaço de trabalho. Selecione um agente se quiser iniciar um.",
       "directSetup": {
         "run": "Executar configuração",

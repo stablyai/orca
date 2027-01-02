@@ -5958,7 +5958,7 @@
         "f0470c7383": "Advanced",
         "ba64270bdb": "Configure agents",
         "ab63f25397": "Open agent settings",
-        "0c5d6a479c": "[Optional]",
+        "0c5d6a479c": "(optional)",
         "dccd26d4e4": "Choose project",
         "d6b0a96f32": "Add project",
         "969a8bff66": "Project",
@@ -27383,7 +27383,7 @@
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
     "newWorkspace": {
-      "agentOptional": "Agent [Optional]",
+      "agentOptional": "Agent (optional)",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one.",
       "setupCheckFailed": "Could not check setup configuration. Try again.",
       "directSetup": {

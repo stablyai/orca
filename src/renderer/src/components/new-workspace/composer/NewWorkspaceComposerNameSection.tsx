@@ -128,7 +128,7 @@ export function NewWorkspaceComposerNameSection({
               ? t('auto.components.NewWorkspaceComposerCard.ac3748dcda', 'Create From')
               : t('auto.components.NewWorkspaceComposerCard.0ee17638fe', 'Workspace name')}{' '}
           <span className="text-muted-foreground/70">
-            {t('auto.components.NewWorkspaceComposerCard.0c5d6a479c', '[Optional]')}
+            {t('auto.components.NewWorkspaceComposerCard.0c5d6a479c', '(optional)')}
           </span>
         </label>
         {showBaseRefPicker && onBaseBranchChange ? (

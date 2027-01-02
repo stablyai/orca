@@ -4704,7 +4704,7 @@
         "f0470c7383": "Avanzado",
         "ba64270bdb": "Configurar agentes",
         "ab63f25397": "Abrir configuración del agente",
-        "0c5d6a479c": "[Opcional]",
+        "0c5d6a479c": "(opcional)",
         "dccd26d4e4": "Elige proyecto",
         "d6b0a96f32": "Agregar proyecto",
         "969a8bff66": "Proyecto",
@@ -26481,7 +26481,7 @@
       "failed": "No se pudo generar un resumen a partir de la descripción."
     },
     "newWorkspace": {
-      "agentOptional": "Agente [Opcional]",
+      "agentOptional": "Agente (opcional)",
       "createDescription": "Elige el proyecto y el nombre del espacio de trabajo. Selecciona un agente si quieres iniciar uno.",
       "directSetup": {
         "run": "Ejecutar configuración",

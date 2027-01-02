@@ -4617,7 +4617,7 @@
         "f0470c7383": "詳細設定",
         "ba64270bdb": "Agent を構成する",
         "ab63f25397": "Agent 設定を開く",
-        "0c5d6a479c": "[任意]",
+        "0c5d6a479c": "（任意）",
         "dccd26d4e4": "プロジェクトを選択",
         "d6b0a96f32": "プロジェクトを追加",
         "969a8bff66": "プロジェクト",
@@ -26035,7 +26035,7 @@
       "failed": "説明から概要を生成できませんでした。"
     },
     "newWorkspace": {
-      "agentOptional": "Agent [任意]",
+      "agentOptional": "Agent（任意）",
       "createDescription": "プロジェクトとワークスペース名を選択します。開始する場合は Agent を選択してください。",
       "setupCheckFailed": "セットアップ構成を確認できませんでした。もう一度お試しください。",
       "directSetup": {
