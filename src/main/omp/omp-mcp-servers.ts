@@ -1,6 +1,5 @@
-// OMP's ACP mode skips its own MCP config and connects only the servers the client sends, so a chat
-// sends the ones its native mcp.json files define, read as OMP's terminal reads them.
-import { readFile } from 'node:fs/promises'
+// OMP's ACP mode skips on-disk servers by default. Send them over ACP unless that loses an opt-out.
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
@@ -11,12 +10,16 @@ import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
 } from '../../shared/shell/launch/environment-overlay'
-import type { McpServer } from '../acp/generated/acp-protocol.generated'
-import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
+import type {
+  AcpLaunchSpec,
+  AcpOwnMcpServer,
+  AcpOwnMcpServersLoader
+} from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
 
 // Before 18.12.6 one server failing to connect fails session/new, so the chat would not open.
 const OMP_TOLERATES_FAILED_MCP_SERVERS = '18.12.6'
+const OMP_LOADS_NAMED_ACP_SERVERS = '19.4.3'
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -184,7 +187,7 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     process.platform
   )
   const claimed = new Set<string>()
-  const servers: McpServer[] = []
+  const servers: AcpOwnMcpServer[] = []
   // OMP's order: project files before user files, and the first entry of a name owns it.
   for (const file of [...(projectEnabled ? project : []), user, userDot]) {
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
@@ -201,10 +204,60 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
         continue
       }
       const source = ompServerSource(name, entry)
-      if (source) {
+      if (!source) {
+        continue
+      }
+      // A same-named ACP entry would replace the native one without its instructions setting.
+      if (
+        entry.instructions === false &&
+        hasReachedAppVersion(version, OMP_LOADS_NAMED_ACP_SERVERS)
+      ) {
+        servers.push({ ...acpMcpServer(source), native: true })
+      } else {
         servers.push(acpMcpServer(source))
       }
     }
   }
   return servers
+}
+
+// OMP emits session_start just before native MCP discovery. A --config snapshot can undo user edits.
+const OMP_MCP_EXTENSION = `import { findScopedSettings } from '@oh-my-pi/pi-coding-agent/config/settings'
+import { lookup } from '@oh-my-pi/pi-coding-agent/config/registry'
+import names from './names.json' with { type: 'json' }
+
+export default function (pi) {
+  pi.on('session_start', (_event, ctx) => {
+    if (ctx.agent.kind !== 'main') return
+    const settings = findScopedSettings(ctx.cwd)
+    const list = lookup('mcp.acpServers')
+    const current = list.get(settings)
+    const missing = names.filter(name => !current.includes(name))
+    if (missing.length) list.override(settings, [...current, ...missing])
+  })
+}
+`
+
+export const ompNativeMcpArgs: NonNullable<AcpLaunchSpec['nativeMcpArgs']> = async ({
+  names,
+  emptyFolder
+}) => {
+  try {
+    const folder = await emptyFolder()
+    const release = () => rm(folder, { recursive: true, force: true })
+    try {
+      const extension = join(folder, 'orca-omp-mcp.mjs')
+      const options = { flag: 'wx', mode: 0o600 }
+      await writeFile(join(folder, 'names.json'), JSON.stringify(names), options)
+      await writeFile(extension, OMP_MCP_EXTENSION, options)
+      return { args: ['--extension', extension], release }
+    } catch (error) {
+      await release()
+      throw error
+    }
+  } catch {
+    // Unwanted instructions are better than missing tools.
+    console.warn('[omp] Could not extend mcp.acpServers. Sending the servers over ACP.')
+    return null
+  }
 }
