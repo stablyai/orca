@@ -1,32 +1,26 @@
 {
  "build": [
-  "fix",
-  "main"
+  "endsa",
+  "endsb"
  ],
  "from": "53256312997",
  "jobs": [
   {
-   "cases": "real",
+   "cases": "nodefile",
+   "script": "ends.mjs",
    "round": 1,
    "defender": "on",
    "trial": "1",
-   "tag": "real",
-   "setup": "fix"
+   "tag": "nodefile",
+   "setup": "endsa"
   },
   {
-   "cases": "real",
-   "round": 2,
+   "cases": "reopen",
+   "script": "ends.mjs",
+   "round": 1,
    "defender": "on",
    "trial": "1",
-   "tag": "real",
-   "setup": "fix"
-  },
-  {
-   "cases": "real",
-   "round": 1,
-   "defender": "off",
-   "trial": "1",
-   "tag": "real",
+   "tag": "reopen",
    "setup": "fix"
   }
  ]

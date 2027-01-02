@@ -28,7 +28,7 @@ jobs:
           for k in jobs build from; do echo "$k=$(jq -c "if .$k|type==\"string\" then \"\" + .$k else .$k end" lab/win/run.json | sed 's/^"\(.*\)"$/\1/')" >> "$GITHUB_OUTPUT"; done
   build:
     needs: plan
-    if: needs.plan.outputs.from == ''
+    if: needs.plan.outputs.build != '[]'
     name: build ${{ matrix.what }}
     runs-on: windows-2022
     timeout-minutes: 90
@@ -40,8 +40,8 @@ jobs:
       JOBS: max
       NODE_OPTIONS: --max-old-space-size=4096
       ORCA_WIN_HOURLY: '1'
-      ORCA_HOURLY_BUILD_VERSION: ${{ matrix.what == 'fix' && '1.4.330-hourly.202701020501' || '1.4.330-hourly.202701020500' }}
-      REF: ${{ matrix.what == 'fix' && '292b86717340' || 'aaf38e69eb0a' }}
+      ORCA_HOURLY_BUILD_VERSION: ${{ matrix.what == 'fix' && '1.4.330-hourly.202701020501' || matrix.what == 'endsa' && '1.4.330-hourly.202701020600' || matrix.what == 'endsb' && '1.4.330-hourly.202701020700' || '1.4.330-hourly.202701020500' }}
+      REF: ${{ matrix.what == 'fix' && '292b86717340' || startsWith(matrix.what, 'ends') && '70199743ccd3c94da9fdb8f5090f870fbd26a93b' || 'aaf38e69eb0a' }}
     steps:
       - shell: bash
         run: |
@@ -53,6 +53,7 @@ jobs:
           persist-credentials: false
       - shell: bash
         run: |
+          git cat-file -e "$REF^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$REF"
           git checkout --force --detach "$REF"
           git log -1 --format='%H %s'
       - uses: pnpm/setup@v2
@@ -97,7 +98,7 @@ jobs:
           retention-days: 7
   run:
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.from != '' || needs.build.result != 'skipped')
+    if: always() && needs.plan.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled'
     name: ${{ matrix.trial && 'trial ' || '' }}${{ matrix.cases }} ${{ matrix.round }} defender ${{ matrix.defender }}
     runs-on: windows-2025
     timeout-minutes: 200
@@ -121,11 +122,17 @@ jobs:
           package-manager-cache: false
       - shell: powershell
         run: ./lab/win/defender.ps1 -Mode ${{ matrix.defender }}
-      - uses: actions/download-artifact@v8
+      - if: needs.plan.outputs.build != '[]'
+        uses: actions/download-artifact@v8
         with:
           pattern: installer-*
           path: C:\wd3\in
-          run-id: ${{ needs.plan.outputs.from || github.run_id }}
+      - if: needs.plan.outputs.from != ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: installer-*
+          path: C:\wd3\in
+          run-id: ${{ needs.plan.outputs.from }}
           github-token: ${{ github.token }}
       - shell: bash
         run: |
@@ -133,12 +140,13 @@ jobs:
           mkdir -p /c/wd3/tool; ls -R /c/wd3/in
           echo 'SETUP=C:\wd3\in\installer-${{ matrix.setup }}\orca-windows-setup.exe' >> "$GITHUB_ENV"
           echo 'SETUP_MAIN=C:\wd3\in\installer-main\orca-windows-setup.exe' >> "$GITHUB_ENV"
+          echo 'SETUP_B=C:\wd3\in\installer-endsb\orca-windows-setup.exe' >> "$GITHUB_ENV"
           cp lab/win/* /c/wd3/tool/
           cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
       - name: Test
         shell: bash
         working-directory: C:\wd3\tool
-        run: node win.mjs ${{ matrix.cases }}
+        run: node ${{ matrix.script || 'win.mjs' }} ${{ matrix.cases }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
