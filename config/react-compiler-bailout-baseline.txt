@@ -442,7 +442,7 @@
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-workspace-detail-state.ts
 1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx
-1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
+1 src/renderer/src/components/task-page/linear/item-drawer/use-linear-issue-comment-draft.ts
 3 src/renderer/src/components/task-page/use-task-page-detail-routing.ts
 1 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
 2 src/renderer/src/components/terminal-pane/chat/use-covered-terminal-focus-handoff.ts
