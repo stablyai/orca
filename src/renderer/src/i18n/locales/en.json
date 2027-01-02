@@ -9950,6 +9950,7 @@
           "visibleHosts_one": "{{count}} host"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "switchToManualOnDrag": "Switch to Manual on drag",
           "hosts": "Hosts",
           "selectionSection": "Selection",
           "allHostsDetail": "Show every host",

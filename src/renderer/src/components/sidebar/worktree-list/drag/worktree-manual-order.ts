@@ -243,9 +243,13 @@ export function shouldWriteManualOrderForGroupDrop(args: {
   sortBy: string
   sourceGroupKeys: readonly string[]
   targetGroupKey: string
+  switchToManualSortOnDrag?: boolean
 }): boolean {
   if (args.sortBy === 'manual') {
     return true
+  }
+  if (args.switchToManualSortOnDrag === false) {
+    return false
   }
   return (
     args.sourceGroupKeys.length > 0 &&
