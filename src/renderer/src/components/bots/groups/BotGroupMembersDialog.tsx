@@ -10,7 +10,8 @@ import {
   useBotDialogNameRef,
   type BotDialogDismissRef
 } from '../create/bot-dialog-layout'
-import { useImperativeHandle, useRef, useMemo, useState } from 'react'
+import { lazy, Suspense, useImperativeHandle, useRef, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -60,6 +61,57 @@ import {
 } from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+
+const NewBotDialog = lazy(() =>
+  import('../create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+)
+
+function NewGroupBotButton({
+  hostId,
+  disabled,
+  onCreated
+}: {
+  hostId: BotGroup['hostId']
+  disabled: boolean
+  onCreated: (bot: Bot) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <Button
+        ref={trigger}
+        type="button"
+        size="xs"
+        variant="ghost"
+        className="ml-auto mr-2"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <Plus aria-hidden />
+        {t('bots.section.newBot', 'New bot')}
+      </Button>
+      {open && (
+        <Suspense fallback={null}>
+          <NewBotDialog
+            open
+            hosts={[hostId]}
+            offerHostId={hostId}
+            openHomeOnCreate={false}
+            returnFocusTo={trigger}
+            origin={t(
+              'bots.groups.newBotHint',
+              'Create the bot here, then save the member list to add it to the group.'
+            )}
+            onOpenChange={setOpen}
+            onCreated={onCreated}
+          />
+        </Suspense>
+      )}
+    </>
+  )
+}
 
 export function BotGroupMembersDialog({
   dismissRef,
@@ -330,6 +382,16 @@ export function BotGroupMembersDialog({
             }
           >
             <Label id="bot-group-members">{t('bots.groups.members', 'Members')}</Label>
+            {group && (
+              <NewGroupBotButton
+                hostId={group.hostId}
+                disabled={saving}
+                onCreated={(bot) => {
+                  setQuery('')
+                  toggle(bot)
+                }}
+              />
+            )}
             <span className="text-xs text-muted-foreground tabular-nums">
               {pickedCount > 0
                 ? t('bots.groups.picked', '{{count}} picked', { count: pickedCount })

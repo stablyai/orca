@@ -75,6 +75,7 @@ export function NewBotDialogBody({
   open,
   onOpenChange,
   onCreated,
+  openHomeOnCreate = true,
   initialName,
   initialPurpose,
   initialSetup,
@@ -259,6 +260,11 @@ export function NewBotDialogBody({
     if (!bot) {
       return
     }
+    if (!openHomeOnCreate) {
+      close(bot)
+      onCreated?.(bot)
+      return
+    }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
     markCreated()
@@ -272,7 +278,8 @@ export function NewBotDialogBody({
 
   const shownOrigin = useShareOrigin(fromShare) ?? origin
   const pictureButton = { picture, intake, submitted, generate: face, disabled: creating }
-  const showTemplateLink = !proposal && !fromShare && !fromTemplates && !name && !draft.purpose
+  const showTemplateLink =
+    openHomeOnCreate && !proposal && !fromShare && !fromTemplates && !name && !draft.purpose
   const band = picture.shownUpload
     ? pictureTintFor(picture.shownUpload)
     : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
