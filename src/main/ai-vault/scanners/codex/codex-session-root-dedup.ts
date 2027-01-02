@@ -195,6 +195,46 @@ export async function groupCodexRolloutCopyAliases<T>(
   readSessionMetaId: (filePath: string) => Promise<string | null>,
   signal?: AbortSignal
 ): Promise<{ survivors: readonly T[]; outranked: ReadonlyMap<T, readonly T[]> }> {
+  // Outranked copy -> the copy it folds into, which a later step may fold again.
+  const outrankedBy = new Map<T, T>()
+  const contestedGroups: T[][] = []
+  for (const group of groupByRolloutName(candidates, accessors)) {
+    // Proven hardlinks need no read.
+    const physical = foldHardlinks(group, accessors, outrankedBy)
+    if (physical.length > 1) {
+      contestedGroups.push(physical)
+    }
+  }
+  // Batch across same-name groups so large mirrored histories do not serialize thousands of two-file reads.
+  const contested = contestedGroups.flat()
+  const identifiedIds = await mapWithConcurrency(
+    contested,
+    COPY_PROOF_READ_CONCURRENCY,
+    async (candidate) => {
+      throwIfAiVaultScanCancelled(signal)
+      return readSessionMetaId(accessors.getFilePath(candidate))
+    }
+  )
+  const idByCandidate = new Map<T, string | null>(
+    contested.map((candidate, index) => [candidate, identifiedIds[index]])
+  )
+  for (const group of contestedGroups) {
+    foldCopiesOfSameSession(group, idByCandidate, accessors, outrankedBy)
+  }
+  return {
+    survivors:
+      outrankedBy.size === 0
+        ? candidates
+        : candidates.filter((candidate) => !outrankedBy.has(candidate)),
+    outranked: groupBySurvivor(outrankedBy)
+  }
+}
+
+/** Rollouts with the same name in one execution namespace; only those can be copies of each other. */
+function groupByRolloutName<T>(
+  candidates: readonly T[],
+  accessors: CodexAliasAccessors<T>
+): Iterable<T[]> {
   const groups = new Map<string, T[]>()
   for (const candidate of candidates) {
     if (!accessors.isCodex(candidate)) {
@@ -213,94 +253,83 @@ export async function groupCodexRolloutCopyAliases<T>(
       groups.set(key, [candidate])
     }
   }
+  return groups.values()
+}
 
-  // Outranked copy -> the copy it folds into; proven hardlinks need no read.
-  const outrankedBy = new Map<T, T>()
-  const contested: T[] = []
-  for (const [key, group] of groups) {
-    if (group.length < 2) {
-      continue
-    }
-    const physical = dedupeCodexRolloutFileAliases(group, accessors)
-    if (physical !== group) {
-      const twinByInode = new Map(physical.map((kept) => [hardlinkKey(kept, accessors), kept]))
-      for (const candidate of group) {
-        const inode = hardlinkKey(candidate, accessors)
-        const twin = inode === null ? undefined : twinByInode.get(inode)
-        if (twin !== undefined && twin !== candidate) {
-          outrankedBy.set(candidate, twin)
-        }
-      }
-      groups.set(key, physical)
-    }
-    // Batch across same-name groups so large mirrored histories do not serialize thousands of two-file reads.
-    if (physical.length > 1) {
-      contested.push(...physical)
+/** Returns the group with one path per physical file, and records which path each dropped one folds into. */
+function foldHardlinks<T>(
+  group: T[],
+  accessors: CodexAliasAccessors<T>,
+  outrankedBy: Map<T, T>
+): T[] {
+  if (group.length < 2) {
+    return group
+  }
+  const physical = dedupeCodexRolloutFileAliases(group, accessors)
+  if (physical === group) {
+    return group
+  }
+  const twinByInode = new Map(physical.map((kept) => [hardlinkKey(kept, accessors), kept]))
+  for (const candidate of group) {
+    const inode = hardlinkKey(candidate, accessors)
+    const twin = inode === null ? undefined : twinByInode.get(inode)
+    if (twin !== undefined && twin !== candidate) {
+      outrankedBy.set(candidate, twin)
     }
   }
-  const identifiedIds = await mapWithConcurrency(
-    contested,
-    COPY_PROOF_READ_CONCURRENCY,
-    async (candidate) => {
-      throwIfAiVaultScanCancelled(signal)
-      return readSessionMetaId(accessors.getFilePath(candidate))
-    }
-  )
-  const idByCandidate = new Map<T, string | null>(
-    contested.map((candidate, index) => [candidate, identifiedIds[index]])
-  )
+  return physical
+}
 
-  for (const group of groups.values()) {
-    if (group.length < 2) {
+/** Records, per session id, which copy the others fold into; a copy without a proven id stays alone. */
+function foldCopiesOfSameSession<T>(
+  group: readonly T[],
+  idByCandidate: ReadonlyMap<T, string | null>,
+  accessors: CodexAliasAccessors<T>,
+  outrankedBy: Map<T, T>
+): void {
+  const bestById = new Map<string, { candidate: T; rank: number; filePath: string }>()
+  for (const candidate of group) {
+    const id = idByCandidate.get(candidate)
+    if (!id) {
       continue
     }
-    const bestById = new Map<string, { candidate: T; rank: number; filePath: string }>()
-    for (const candidate of group) {
-      const id = idByCandidate.get(candidate)
-      if (!id) {
-        continue
-      }
-      const filePath = accessors.getFilePath(candidate)
-      const rank = codexRolloutCopyRank(accessors.getCodexHome(candidate), filePath)
-      const best = bestById.get(id)
-      if (
-        !best ||
-        rank < best.rank ||
-        (rank === best.rank &&
-          (codexLiveAliasBeats(filePath, best.filePath) ?? filePath < best.filePath))
-      ) {
-        bestById.set(id, { candidate, rank, filePath })
-      }
-    }
-    for (const candidate of group) {
-      const id = idByCandidate.get(candidate)
-      const best = id ? bestById.get(id)?.candidate : undefined
-      if (best !== undefined && best !== candidate) {
-        outrankedBy.set(candidate, best)
-      }
+    const filePath = accessors.getFilePath(candidate)
+    const rank = codexRolloutCopyRank(accessors.getCodexHome(candidate), filePath)
+    const best = bestById.get(id)
+    if (
+      !best ||
+      rank < best.rank ||
+      (rank === best.rank &&
+        (codexLiveAliasBeats(filePath, best.filePath) ?? filePath < best.filePath))
+    ) {
+      bestById.set(id, { candidate, rank, filePath })
     }
   }
+  for (const candidate of group) {
+    const id = idByCandidate.get(candidate)
+    const best = id ? bestById.get(id)?.candidate : undefined
+    if (best !== undefined && best !== candidate) {
+      outrankedBy.set(candidate, best)
+    }
+  }
+}
 
+/** Follows each fold to the copy that stays, and lists the outranked copies under it. */
+function groupBySurvivor<T>(outrankedBy: ReadonlyMap<T, T>): Map<T, T[]> {
   const outranked = new Map<T, T[]>()
   for (const [candidate, outranker] of outrankedBy) {
-    let preferred = outranker
-    for (let next = outrankedBy.get(preferred); next !== undefined; next = outrankedBy.get(next)) {
-      preferred = next
+    let survivor = outranker
+    for (let next = outrankedBy.get(survivor); next !== undefined; next = outrankedBy.get(next)) {
+      survivor = next
     }
-    const copies = outranked.get(preferred)
+    const copies = outranked.get(survivor)
     if (copies) {
       copies.push(candidate)
     } else {
-      outranked.set(preferred, [candidate])
+      outranked.set(survivor, [candidate])
     }
   }
-  return {
-    survivors:
-      outrankedBy.size === 0
-        ? candidates
-        : candidates.filter((candidate) => !outrankedBy.has(candidate)),
-    outranked
-  }
+  return outranked
 }
 
 function hardlinkKey<T>(candidate: T, accessors: CodexAliasAccessors<T>): string | null {
