@@ -82,10 +82,9 @@ export function mergeWorktreeMetaForWrite(
     ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
   }
-  // Another link must not inherit it, and a branch awaiting its automatic name will be renamed.
+  // Another link must not inherit it.
   if (
     !hasHostedReviewLink(updated) ||
-    updated.pendingFirstAgentMessageRename ||
     (linksNewHostedReview(updated, base) && !updates.reviewLinkBranch)
   ) {
     delete updated.reviewLinkBranch
