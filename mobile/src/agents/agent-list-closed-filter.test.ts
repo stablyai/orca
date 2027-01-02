@@ -1,6 +1,40 @@
 import { describe, expect, it } from 'vitest'
+import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { ClosedThread } from '../../../src/shared/threads/thread-wire'
 import { agentListProjects, buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
 import type { AgentListInput } from './agent-list-rows'
+
+function agentRow(
+  overrides: Partial<RuntimeWorktreeAgentRow> & { paneKey: string }
+): RuntimeWorktreeAgentRow {
+  return {
+    parentPaneKey: null,
+    state: 'idle',
+    agentType: 'claude',
+    prompt: '',
+    taskTitle: null,
+    displayName: null,
+    lastAssistantMessage: 'Done',
+    toolName: null,
+    toolInput: null,
+    interrupted: false,
+    stateStartedAt: 0,
+    updatedAt: 0,
+    ...overrides
+  }
+}
+
+function closedThread(
+  overrides: Partial<ClosedThread> & { id: string; worktreeId: string; at: number }
+): ClosedThread {
+  return {
+    state: 'closed',
+    workspaceName: 'main',
+    agent: 'claude',
+    title: 'Closed chat',
+    ...overrides
+  }
+}
 
 function makeInput(): AgentListInput {
   return {
@@ -18,16 +52,15 @@ function makeInput(): AgentListInput {
             workspaceName: 'master',
             repo: 'orca',
             branch: 'refs/heads/master',
-            agent: {
+            agent: agentRow({
               paneKey: 'open-1',
-              agentType: 'claude',
               state: 'working',
               stateStartedAt: 5_000,
-              lastMessageAt: 9_000,
+              updatedAt: 9_000,
               prompt: 'Release build',
               lastAssistantMessage: 'Working',
               thread: { id: 't-open', state: 'open', at: 9_000 }
-            } as NonNullable<AgentListInput['worktreeInfo'][string]['agents']>[number]['agent']
+            })
           }
         ]
       }
@@ -35,56 +68,47 @@ function makeInput(): AgentListInput {
     closedThreads: {
       'mac-1': [
         {
-          thread: {
+          thread: closedThread({
             id: 't-closed',
             state: 'closed',
             at: 8_000,
-            worktreeId: 'doop::/doop',
-            agentType: 'claude'
-          } as unknown as NonNullable<
-            NonNullable<AgentListInput['closedThreads']>[string]
-          >[number]['thread'],
+            worktreeId: 'doop::/doop'
+          }),
           entry: {
             worktreeId: 'doop::/doop',
             workspaceName: 'main',
             repo: 'doop',
             branch: 'refs/heads/main',
-            agent: {
+            agent: agentRow({
               paneKey: 'closed-1',
-              agentType: 'claude',
               state: 'idle',
               stateStartedAt: 7_000,
-              lastMessageAt: 8_000,
-              prompt: 'Closed chat',
-              lastAssistantMessage: 'Done'
-            } as NonNullable<AgentListInput['worktreeInfo'][string]['agents']>[number]['agent']
+              updatedAt: 8_000,
+              prompt: 'Closed chat'
+            })
           }
         },
         {
-          thread: {
+          thread: closedThread({
             id: 't-done',
             state: 'done',
             at: 6_000,
             doneAt: 7_500,
             worktreeId: 'done-proj::/done',
-            agentType: 'claude'
-          } as unknown as NonNullable<
-            NonNullable<AgentListInput['closedThreads']>[string]
-          >[number]['thread'],
+            title: 'Explicitly done chat'
+          }),
           entry: {
             worktreeId: 'done-proj::/done',
             workspaceName: 'main',
             repo: 'done-proj',
             branch: 'refs/heads/main',
-            agent: {
+            agent: agentRow({
               paneKey: 'done-1',
-              agentType: 'claude',
               state: 'idle',
               stateStartedAt: 6_000,
-              lastMessageAt: 6_000,
-              prompt: 'Explicitly done chat',
-              lastAssistantMessage: 'Done'
-            } as NonNullable<AgentListInput['worktreeInfo'][string]['agents']>[number]['agent']
+              updatedAt: 6_000,
+              prompt: 'Explicitly done chat'
+            })
           }
         }
       ]

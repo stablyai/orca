@@ -18,13 +18,19 @@ const baseWorktree = (overrides: Partial<Worktree> = {}): Worktree => ({
   agents: [
     {
       paneKey: 'pane-1',
+      parentPaneKey: null,
       agentType: 'claude',
       state: 'working',
       stateStartedAt: 100,
-      lastMessageAt: 200,
+      updatedAt: 200,
       prompt: 'Fix tests',
-      lastAssistantMessage: 'Running vitest'
-    } as NonNullable<Worktree['agents']>[number]
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: 'Running vitest',
+      toolName: null,
+      toolInput: null,
+      interrupted: false
+    }
   ],
   ...overrides
 })
