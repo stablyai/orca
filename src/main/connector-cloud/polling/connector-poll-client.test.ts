@@ -495,17 +495,18 @@ describe('Slack-bound words from the client', () => {
     comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at /Users/ada/shots/a.png' }]
   }
 
-  it('sends a Slack reply and its notes with no path on this machine, folded or not', async () => {
+  it('sends a Slack reply and its notes with home prefixes folded to ~/ and no OS username', async () => {
     const { client, machine } = startClient()
     await settle()
-    const text = 'Report: ![side by side](~/.orca/reports/r/side.png)'
+    const text =
+      'Report: ![side by side](~/.orca/reports/r/side.png) and [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
     await client.reply({ replyId: 'r1', conversation, turnId: 7, text, review })
     expect(h.fake.replies.get('r1')).toEqual({
       v: 1,
       replyId: 'r1',
       conversation,
       turnId: 7,
-      text: 'Report: side by side\n\nsrc/a.ts:3: Screenshot at a.png'
+      text: 'Report: side by side (`~/.orca/reports/r/side.png`) and `~/.openviking/server/ov.conf`\n\nsrc/a.ts:3: Screenshot at ~/shots/a.png'
     })
 
     h.fake.features = ['review']
@@ -518,8 +519,8 @@ describe('Slack-bound words from the client', () => {
       replyId: 'r2',
       conversation,
       turnId: 7,
-      text: 'Report: side by side',
-      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at a.png' }] }
+      text: 'Report: side by side (`~/.orca/reports/r/side.png`) and `~/.openviking/server/ov.conf`',
+      review: { comments: [{ path: 'src/a.ts', line: 3, body: 'Screenshot at ~/shots/a.png' }] }
     })
     client.stop()
   })

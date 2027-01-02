@@ -63,7 +63,7 @@ describe('connectorTurnActivityLine', () => {
     ['C:\\Users\\morgan\\bin\\lint.exe', undefined, 'Using a tool'],
     ['/Users/morgan', undefined, 'Using a tool'],
     ['API_KEY=sk-1234567890abcdef', undefined, 'Using a tool'],
-    ['mcp__/Users/morgan/srv__run_check', undefined, 'Using srv (run check)'],
+    ['mcp__/Users/morgan/srv__run_check', undefined, 'Using ~/srv (run check)'],
     ['mcp__API_KEY=sk-1234567890abcdef__run', undefined, 'Using a tool'],
     ['constructor', 'demo.ts', 'Using constructor']
   ])(

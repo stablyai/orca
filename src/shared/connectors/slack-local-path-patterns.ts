@@ -23,7 +23,9 @@ const UNC_ROOT = String.raw`(?:\\\\${UNC_HOST}\\${SEGMENT}|${FILE_SCHEME}\/\/${U
 const UNC_SLASH_BARE = String.raw`\/\/${UNC_HOST}\/${SEGMENT}(?=\/)`
 const PROTOCOL_RELATIVE = String.raw`\/\/(?![wW][sS][lL](?:\$|\.[lL][oO][cC][aA][lL][hH][oO][sS][tT])[\\/])(?=[A-Za-z0-9\[])`
 const TILDE_USER = String.raw`(?:(?<![\p{L}\p{N}])|${FLAG_LOOKBEHIND})~[A-Za-z_][A-Za-z0-9._-]{0,63}(?=[\\/])`
-const HOME = String.raw`(?:${TILDE_USER}|~|\$HOME|\/${ROOT_DIR}|\/(?:${USERS}|${HOME_DIR})\/${SEGMENT}|\/(?:mnt|cygdrive)\/[A-Za-z]\/${USERS}\/${SEGMENT}|\/[A-Za-z]\/${USERS}\/${SEGMENT}|[A-Za-z]:[\\/](?:${USERS}|${DOCS_AND_SETTINGS})[\\/]${WINDOWS_OWNER}|${WSL_DISTRO}[\\/](?:${HOME_DIR}[\\/]${SEGMENT}|${ROOT_DIR}))`
+const homeOf = (owner: string, windowsOwner = owner): string =>
+  String.raw`(?:${TILDE_USER}|~|\$HOME|\/${ROOT_DIR}|\/(?:${USERS}|${HOME_DIR})\/${owner}|\/(?:mnt|cygdrive)\/[A-Za-z]\/${USERS}\/${owner}|\/[A-Za-z]\/${USERS}\/${owner}|[A-Za-z]:[\\/](?:${USERS}|${DOCS_AND_SETTINGS})[\\/]${windowsOwner}|${WSL_DISTRO}[\\/](?:${HOME_DIR}[\\/]${owner}|${ROOT_DIR}|mnt[\\/][A-Za-z][\\/]${USERS}[\\/]${owner}))`
+const HOME = homeOf(SEGMENT, WINDOWS_OWNER)
 const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_DIR}|tmp|private|opt|srv|[Vv]olumes|var\/(?:folders|tmp|www|log|lib|run))|\/(?:mnt|cygdrive)\/[A-Za-z](?=\/)|\/[A-Za-z]\/${USERS}|[A-Za-z]:(?=\\|\/(?!\/)))|${UNC_ROOT}`
 // Windows folder names often hold spaces: a spaced word still belongs to the path when a separator follows it.
 const wslPath = (guard: string): string => {
@@ -56,7 +58,9 @@ const referenceWith = (guard: string): RegExp =>
       String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
       String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
       String.raw`(?<remote>${REMOTE})`,
-      String.raw`(?<bare>${BARE_BOUNDARY}(?:${wslPath(guard)}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${pathChars(guard)}))`
+      String.raw`(?<bare>${BARE_BOUNDARY}(?:${wslPath(guard)}|${QUOTED_PATH}|(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END}${pathChars(guard)}))`,
+      // Encoded roots such as `file:///%55sers` show only once decoded.
+      String.raw`(?<bareFile>(?<![\w.+-])${FILE_SCHEME}\/(?:${guard}${PATH_CHAR}){1,4096})`
     ].join('|'),
     'gu'
   )
@@ -64,7 +68,29 @@ export const REFERENCE = referenceWith('')
 /** The same, but a bare path ends where the next URL starts. */
 export const REFERENCE_BEFORE_URL = referenceWith(`(?!${REMOTE})`)
 export const STARTS_LOCAL = new RegExp(String.raw`^(?:${LOCAL_ROOT}|${WSL_DISTRO})${END}`, 'u')
-export const HOME_PREFIX = new RegExp(String.raw`^(?:${FILE_ROOT})?${HOME}(?=[\\/]|$)`, 'u')
+// In a whole target only a separator ends an account name, so `Ada Lovelace (Admin)` is one.
+const WHOLE_OWNER = String.raw`[^\\/\s](?:[^\\/]*[^\\/\s])?`
+export const WHOLE_HOME_PREFIX = new RegExp(
+  String.raw`^(?:${FILE_ROOT})?${homeOf(WHOLE_OWNER)}(?=\s*(?:[\\/]|$))`,
+  'u'
+)
+// The colon of a drive or a file scheme belongs to the root after it.
+const ROOT_COLON = String.raw`(?:(?:^|[,;:=&?#@+!]|${FILE_SCHEME}\/{0,3}(?:${LOCALHOST}\/)?)[A-Za-z]|[fF][iI][lL][eE]):`
+/** Where another absolute target starts after punctuation in the same unbroken text. */
+export const NEXT_GLUED_TARGET = new RegExp(
+  String.raw`(?<=[,;:=&?#@+!])(?<!${ROOT_COLON})(?=(?:${LOCAL_ROOT})${END})`,
+  'u'
+)
+/** Another account's folder below a home folder, such as a backup or a path glued to other text. */
+export const NESTED_ACCOUNT = new RegExp(
+  String.raw`[\\/](?:Users|User Profiles|Home Folders|${DOCS_AND_SETTINGS})[\\/]+[^\\/]+[\\/]|[^\0-\x7f]\/home\/[^\\/]+(?:[\\/]|$)|[^\0-\x7f]\/Users\/`,
+  'u'
+)
+/** Spaces before another target, which would otherwise start a path of its own once decoded. */
+export const SPACE_BEFORE_ROOT = new RegExp(
+  String.raw`([ \t]+)(?=(?:\([^()\r\n]{0,256}\))?(?:(?:${LOCAL_ROOT})${END}|${FILE_SCHEME}\/\/))`,
+  'gu'
+)
 
 // Chinese and Japanese put no space after a path, so their punctuation can end one. Quotes that other languages share count only before such text.
 const CJK_WORD = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u30fc]`
