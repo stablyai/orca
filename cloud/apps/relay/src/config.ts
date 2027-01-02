@@ -43,6 +43,8 @@ const EnvSchema = z.object({
   ORCA_RELAY_AUTH_ISSUER: z.string().url(),
   ORCA_RELAY_AUTH_AUDIENCE: z.literal('orca-relay').default('orca-relay'),
   ORCA_RELAY_JWKS_URL: z.string().url(),
+  // Self-hosted: comma-separated account ids (relay token `sub`) that may use this relay. Unset: any.
+  ORCA_RELAY_ALLOWED_USERS: z.string().optional(),
   ORCA_RELAY_ASSIGNMENT_SIGNING_KEY: z.string().min(32),
   ORCA_RELAY_ROLE: z.enum(['combined', 'director', 'cell']).default('combined'),
   ORCA_RELAY_CELL_ID: z.string().min(1).max(128).default('combined'),
@@ -224,6 +226,7 @@ export type RelayConfig = {
   authIssuer: string
   authAudience: 'orca-relay'
   jwksUrl: string
+  allowedUsers?: ReadonlySet<string>
   assignmentSigningKey: Uint8Array
   role: 'combined' | 'director' | 'cell'
   cellId: string
@@ -389,6 +392,7 @@ export function loadRelayConfig(env: NodeJS.ProcessEnv = process.env): RelayConf
     authIssuer: canonicalOrigin(parsed.ORCA_RELAY_AUTH_ISSUER, 'ORCA_RELAY_AUTH_ISSUER'),
     authAudience: parsed.ORCA_RELAY_AUTH_AUDIENCE,
     jwksUrl: parsed.ORCA_RELAY_JWKS_URL,
+    allowedUsers: parseAllowedUsers(parsed.ORCA_RELAY_ALLOWED_USERS),
     assignmentSigningKey: new TextEncoder().encode(parsed.ORCA_RELAY_ASSIGNMENT_SIGNING_KEY),
     role: parsed.ORCA_RELAY_ROLE,
     cellId: ownCell.id,
@@ -459,14 +463,26 @@ function hostIdList(value: string, name: string): Set<string> {
   return new Set(ids)
 }
 
-function userIdList(value: string): Set<string> {
+// A set but empty list is a mistake, not "allow everyone".
+function parseAllowedUsers(value: string | undefined): ReadonlySet<string> | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  const users = userIdList(value, 'ORCA_RELAY_ALLOWED_USERS')
+  if (users.size === 0) {
+    throw new Error('ORCA_RELAY_ALLOWED_USERS must name at least one account id')
+  }
+  return users
+}
+
+function userIdList(value: string, name: string): Set<string> {
   const ids = value
     .split(',')
     .map((id) => id.trim())
     .filter((id) => id.length > 0)
   for (const id of ids) {
     if (id.length > 128 || !/^[A-Za-z0-9_.:|-]+$/.test(id)) {
-      throw new Error('ORCA_RELAY_EDGE_ALLOW_USERS has an invalid account id')
+      throw new Error(`${name} has an invalid account id`)
     }
   }
   return new Set(ids)
@@ -501,7 +517,7 @@ function parseEdgeConfig(
     adminSigningKey: new TextEncoder().encode(adminKey),
     rolloutPercent: parsed.ORCA_RELAY_EDGE_ROLLOUT_PERCENT,
     allowHosts: hostIdList(parsed.ORCA_RELAY_EDGE_ALLOW_HOSTS, 'ORCA_RELAY_EDGE_ALLOW_HOSTS'),
-    allowUsers: userIdList(parsed.ORCA_RELAY_EDGE_ALLOW_USERS),
+    allowUsers: userIdList(parsed.ORCA_RELAY_EDGE_ALLOW_USERS, 'ORCA_RELAY_EDGE_ALLOW_USERS'),
     denyHosts: hostIdList(parsed.ORCA_RELAY_EDGE_DENY_HOSTS, 'ORCA_RELAY_EDGE_DENY_HOSTS'),
     regions: new Set(regions),
     ...(parsed.ORCA_RELAY_EDGE_EXPORT_SKIP_AFTER_MS === undefined

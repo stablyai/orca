@@ -110,5 +110,9 @@ Configuration is validated in `apps/relay/src/config.ts`. The default
 - `ORCA_RELAY_ASSIGNMENT_SIGNING_KEY`: a disposable signing key of at least
   32 characters for local development.
 
+Set `ORCA_RELAY_ALLOWED_USERS` to a comma-separated list of account ids (the relay
+token's `sub`) to let only those accounts connect a desktop. Unset, any account the
+issuer signs for can use the relay.
+
 A director role also requires at least one cell in `ORCA_RELAY_CELLS_JSON`.
 The database defaults to SQLite when no PostgreSQL URL is supplied.
