@@ -36632,6 +36632,10 @@
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
     },
     "move": {
+      "cancel": "取消移動",
+      "menu": "移到電腦",
+      "offline": "離線",
+      "thisComputer": "這台電腦",
       "row": {
         "stopped": "無法移動",
         "moving": "正在移動到 {{computer}}…",
@@ -36675,7 +36679,19 @@
       "resume": "繼續",
       "keepHere": "留在這裡",
       "details": "詳細資料",
-      "tryAgain": "再試一次"
+      "tryAgain": "再試一次",
+      "ask": {
+        "tools": "{{count}} 個工具",
+        "comesAlong": "{{name}} 的聊天、記憶和自動化會一起移動。",
+        "signIn": "你需要重新登入 {{apps}}。",
+        "agentMissing": "在 {{computer}} 上安裝 {{agent}} 之前，bot 無法在那裡工作。",
+        "agentSignedOut": "在 {{computer}} 上登入 {{agent}} 之前，bot 無法在那裡工作。",
+        "programs": "這個 bot 的工具需要 {{computer}} 上沒有的程式：{{list}}。",
+        "title": "要將 {{name}} 移動到 {{computer}} 嗎？",
+        "confirm": "移動",
+        "hostTools": "{{computer}} 上這個 bot 使用的工具會留在那裡。",
+        "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。"
+      }
     },
     "wish": {
       "you": "你",

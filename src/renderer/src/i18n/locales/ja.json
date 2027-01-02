@@ -36819,6 +36819,10 @@
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     },
     "move": {
+      "cancel": "移動をキャンセル",
+      "menu": "コンピュータに移動",
+      "offline": "オフライン",
+      "thisComputer": "このコンピュータ",
       "row": {
         "stopped": "移動できませんでした",
         "moving": "{{computer}} に移動しています…",
@@ -36862,7 +36866,19 @@
       "resume": "再開",
       "keepHere": "ここに残す",
       "details": "詳細",
-      "tryAgain": "再試行"
+      "tryAgain": "再試行",
+      "ask": {
+        "tools": "{{count}} 個のツール",
+        "comesAlong": "{{name}} のチャット、メモリー、オートメーションも一緒に移動します。",
+        "signIn": "{{apps}} にもう一度サインインする必要があります。",
+        "agentMissing": "{{computer}} に {{agent}} をインストールするまで、ボットはそこで作業できません。",
+        "agentSignedOut": "{{computer}} で {{agent}} にサインインするまで、ボットはそこで作業できません。",
+        "programs": "ボットのツールには、{{computer}} にないプログラムが必要です: {{list}}。",
+        "title": "{{name}} を {{computer}} に移動しますか？",
+        "confirm": "移動",
+        "hostTools": "ボットが使っている {{computer}} のツールは、そのコンピュータに残ります。",
+        "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。"
+      }
     },
     "wish": {
       "you": "あなた",
