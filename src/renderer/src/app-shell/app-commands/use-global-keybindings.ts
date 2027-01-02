@@ -18,7 +18,7 @@ import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/ter
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
@@ -116,6 +116,28 @@ export function useGlobalKeybindings(args: {
   useLayoutEffect(() => {
     shortcutStateRef.current = shortcutState
   })
+
+  useLayoutEffect(() => {
+    const setHasActiveWorkspace = window.api?.ui?.setHasActiveWorkspace
+    if (!setHasActiveWorkspace) {
+      return
+    }
+    let active = Boolean(useAppStore.getState().activeWorktreeId)
+    setHasActiveWorkspace(active)
+    const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+      const next = Boolean(useAppStore.getState().activeWorktreeId)
+      if (next !== active) {
+        active = next
+        setHasActiveWorkspace(next)
+      }
+    })
+    return () => {
+      unsubscribe()
+      if (active) {
+        setHasActiveWorkspace(false)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const doubleTapReader = createKeyboardDoubleTapReader()
