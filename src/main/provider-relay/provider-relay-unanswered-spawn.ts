@@ -9,6 +9,7 @@ import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
 import { beginProviderRelaySpawn, retainProviderRelay } from './provider-relay-ownership'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
+import { isStorageAdmissionDenialError } from '../storage-admission'
 
 type Spawned = Awaited<ReturnType<ProviderRelayChannel['spawn']>>
 
@@ -151,6 +152,10 @@ export async function spawnSettlingUnanswered(
     }
     return reply
   } catch (error) {
+    if (isStorageAdmissionDenialError(error)) {
+      finish(false)
+      throw error
+    }
     const unanswered = spawnMayHaveStarted(error)
     finish(unanswered)
     // A daemon's own refusal, or a request never sent, started nothing: the chat starts as before.

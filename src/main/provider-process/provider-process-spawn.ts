@@ -18,16 +18,29 @@ import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reaso
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   HOST_COLD_START_BUDGET_MS,
-  launchProviderOwner,
   type HostedCwdReporter,
   type ProviderHostRoute
 } from './hosted-provider-launch'
 import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
-import { PROVIDER_BOOTSTRAP_DEADLINE_MS } from './provider-bootstrap-status'
-import { OWNERSHIP_PROOF_WINDOW_MS } from './provider-ownership-launch-proof'
 import { spawnWorkerReadyNow } from '../worker-thread-child-process/worker-thread-child-process'
+import {
+  WORKER_START_BUDGET_MS,
+  dispatchSupervisedOwner,
+  makeAdmittedSpawnOwner
+} from './provider-process-owner-dispatch'
+import {
+  StorageAdmissionError,
+  applyStorageAdmissionToSpec,
+  assertStorageAdmissionDecisionValidForSpawn,
+  buildProviderStorageAdmissionPlan,
+  createDeniedDecision,
+  evaluateStorageAdmission,
+  remainingStorageAdmissionBudgetMs,
+  resolvePreAdmittedProviderSpec,
+  type ProviderSpawnStorageAdmissionOptions
+} from '../storage-admission'
 
-const WORKER_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_WINDOW_MS - 1_000
+export type { ProviderSpawnStorageAdmissionOptions }
 
 export type ProviderProcessSpawner = (spec: ProcessSpec) => ChildProcess
 
@@ -83,35 +96,99 @@ export function spawnProviderProcess(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   allowHost = true,
-  relayScope?: boolean
+  relayScope?: boolean,
+  admissionOptions?: ProviderSpawnStorageAdmissionOptions
 ): ProviderChild {
   assertProviderSpawnAllowed()
-  const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
-  const child = spawnChild(spec, spawnImpl, allowHost, bootId, relayScope)
+  const child = spawnProviderProcessInner(spec, spawnImpl, allowHost, relayScope, admissionOptions)
   bindClaudeRefreshWait(child, spec)
   return child
 }
 
-function spawnChild(
+function spawnProviderProcessInner(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner,
   allowHost: boolean,
-  bootId: string | null,
-  relayScope: boolean | undefined
+  relayScope: boolean | undefined,
+  admissionOptions: ProviderSpawnStorageAdmissionOptions | undefined
 ): ProviderChild {
+  const initialRoute = allowHost && hostRoute ? 'provider-hosted' : 'provider-direct'
+  const {
+    spec: effectiveSpec,
+    policyActive,
+    admittedDecision,
+    plan: admittedPlan
+  } = resolvePreAdmittedProviderSpec(spec, initialRoute, admissionOptions)
+  const bootId =
+    effectiveSpec.supervised && !effectiveSpec.scriptOwner ? providerOwnershipBootId() : null
+  if (bootId !== null && policyActive) {
+    const signal = admissionOptions?.signal ?? getHostDaemonLaunchSignal()
+    const plan = buildProviderStorageAdmissionPlan(effectiveSpec, initialRoute, admissionOptions)
+    const owner = new DeferredProviderOwner()
+    const child = new DirectProviderChild(owner, effectiveSpec, bootId)
+    void evaluateStorageAdmission(plan, {
+      deadlineMs: remainingStorageAdmissionBudgetMs(admissionOptions),
+      signal,
+      ...admissionOptions?.evaluateOptions
+    })
+      .then((decision) => {
+        if (decision.status === 'denied') {
+          owner.fail(new StorageAdmissionError(decision))
+          return
+        }
+        if (owner.canceled || isHostShuttingDown()) {
+          owner.fail(new Error('Provider launch canceled'))
+          return
+        }
+        signal.throwIfAborted()
+        assertProviderSpawnAllowed()
+        const admitted =
+          decision.status === 'admitted'
+            ? applyStorageAdmissionToSpec(effectiveSpec, decision)
+            : effectiveSpec
+        const ownerSpec = relayScope === false ? admitted : scopedOwnerSpec(admitted)
+        const guard = decision.status === 'admitted' ? { decision, plan, signal } : undefined
+        const spawnOwner = makeAdmittedSpawnOwner(spawnImpl, ownerSpec, admitted.detached, guard)
+        return dispatchSupervisedOwner(
+          owner,
+          ownerSpec,
+          admitted,
+          hostRoute,
+          allowHost,
+          spawnImpl,
+          spawnOwner,
+          guard
+        )
+      })
+      .catch((error: unknown) =>
+        owner.fail(error instanceof Error ? error : new Error(String(error)))
+      )
+    return child
+  }
+  if (policyActive && bootId === null) {
+    throw new StorageAdmissionError(
+      createDeniedDecision(
+        buildProviderStorageAdmissionPlan(effectiveSpec, 'provider-direct', admissionOptions),
+        'refused',
+        'Unsupervised provider spawn requires a pre-admitted storage decision when policy is active'
+      )
+    )
+  }
+  spec = effectiveSpec
+  const preAdmittedGuard =
+    admittedDecision && admittedPlan
+      ? {
+          decision: admittedDecision,
+          plan: admittedPlan,
+          signal: admissionOptions?.signal ?? getHostDaemonLaunchSignal()
+        }
+      : undefined
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
-      spawnImpl({
-        program: ownerSpec.program,
-        args: ownerSpec.args,
-        cwd: ownerSpec.cwd,
-        env: ownerSpec.env,
-        detached: spec.detached,
-        stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
-      })
+      makeAdmittedSpawnOwner(spawnImpl, ownerSpec, spec.detached, preAdmittedGuard)()
     const scopeReady = prepareOwnerScope?.(spec.env)
     if (scopeReady) {
-      const signal = getHostDaemonLaunchSignal()
+      const signal = admissionOptions?.signal ?? getHostDaemonLaunchSignal()
       const prepared = withTimeout(
         waitForPromiseWithSignal(scopeReady, signal),
         HOST_COLD_START_BUDGET_MS,
@@ -135,7 +212,8 @@ function spawnChild(
             owner,
             scoped,
             () => spawnScoped(scoped),
-            spawnImpl === spawnProcess && spawnWorkerReadyNow() ? WORKER_START_BUDGET_MS : 0
+            spawnImpl === spawnProcess && spawnWorkerReadyNow() ? WORKER_START_BUDGET_MS : 0,
+            preAdmittedGuard
           )
         })
         .catch((error: unknown) =>
@@ -147,41 +225,34 @@ function spawnChild(
     // Only a relay can retry a timed-out scope. Direct launches retain the full startup budget.
     const scoped = relayScope === true && ownerSpec !== spec
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
-    // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
-    // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
     const route =
       allowHost && !(spec.lifetime === 'one-shot' && hostRoute?.needsColdStart?.())
         ? hostRoute
         : null
     const allowWorkerFallback = spawnImpl === spawnProcess && process.platform !== 'win32'
-    if (!route) {
-      if (allowWorkerFallback && spawnWorkerReadyNow()) {
-        const owner = new DeferredProviderOwner()
-        const child = new DirectProviderChild(owner, spec, bootId, scoped)
-        void launchProviderOwnerOnWorker(owner, ownerSpec, spawnOwner, WORKER_START_BUDGET_MS)
-        return child
-      }
+    if (!route && !(allowWorkerFallback && spawnWorkerReadyNow())) {
       return new DirectProviderChild(spawnOwner(), spec, bootId, scoped)
     }
-    const hostColdStartReady =
-      route.needsColdStart?.() && route.prepareHost
-        ? withTimeout(
-            route.prepareHost().catch(() => {}),
-            HOST_COLD_START_BUDGET_MS,
-            undefined
-          )
-        : undefined
-    const owner = new DeferredProviderOwner(hostColdStartReady)
-    const child = new DirectProviderChild(owner, spec, bootId)
-    void launchProviderOwner(
+    const owner = new DeferredProviderOwner()
+    const child = new DirectProviderChild(owner, spec, bootId, scoped)
+    void dispatchSupervisedOwner(
       owner,
       ownerSpec,
-      route,
+      spec,
+      hostRoute,
+      allowHost,
+      spawnImpl,
       spawnOwner,
-      allowWorkerFallback,
-      hostColdStartReady
+      preAdmittedGuard
     )
     return child
+  }
+  if (preAdmittedGuard) {
+    assertStorageAdmissionDecisionValidForSpawn(
+      preAdmittedGuard.decision,
+      preAdmittedGuard.plan,
+      preAdmittedGuard.signal
+    )
   }
   const raw = spawnImpl(
     spec.supervised

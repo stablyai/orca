@@ -10,10 +10,7 @@ import type {
   WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
-import {
-  spawnWorkerThreadProviderOwner,
-  toErrorPayload
-} from './worker-thread-provider-owner-server'
+import { createProviderOwnerHandler, toErrorPayload } from './worker-thread-provider-owner-server'
 import { discoveryQueue } from './worker-thread-child-process-protocol'
 
 // Worker-thread half; must stay electron-free (plain-Node entry guard).
@@ -206,14 +203,13 @@ export function serveWorkerThreadChildProcesses(port: WorkerThreadChildPort): vo
     }
   }
 
+  const handleProviderOwner = createProviderOwnerHandler(port)
   const enqueue = discoveryQueue(port)
   const handle = (request: WorkerThreadChildRequest): void => {
     if (request.type === 'discover' || request.type === 'cancel-discover') {
-      enqueue(request)
-      return
+      return enqueue(request)
     }
-    if (request.type === 'spawn-provider-owner') {
-      void spawnWorkerThreadProviderOwner(port, request.id, request.spec)
+    if (handleProviderOwner(request)) {
       return
     }
     if (request.type === 'spawn') {

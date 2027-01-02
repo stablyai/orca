@@ -18,6 +18,7 @@ import {
   HISTORY_SEED_TRANSFER_PROTOCOL_VERSION,
   supportsPtyStartupIngress
 } from '../../protocol/daemon-protocol-version'
+import { pickDaemonLaunchIntentFields } from '../../protocol/daemon-launch-intent'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
@@ -133,6 +134,7 @@ export class DaemonPtySpawnRequest {
         ...(!context.attachOnly && opts.spawnIntent
           ? { spawnIntent: forwardedSpawnIntent(opts.spawnIntent, opts.agentSessionEnsure) }
           : {}),
+        ...(!context.attachOnly ? pickDaemonLaunchIntentFields(opts) : {}),
         ...(!context.attachOnly && opts.agentSessionEnsure
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})

@@ -78,6 +78,10 @@ export type CreateOrAttachRequest = {
     startupIngress?: PtyStartupIngressIntent
     /** Optional; an old daemon ignores it and an old client omits it (legacy pacing). */
     spawnIntent?: SpawnIntent
+    /** Affirmative trusted runtime launch intent for host-local storage admission; absent defaults to managed. */
+    isManagedWorkspace?: boolean
+    isResumeOrRestore?: boolean
+    trustedRecoveryShell?: boolean
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding

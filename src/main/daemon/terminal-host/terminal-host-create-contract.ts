@@ -36,6 +36,10 @@ export type CreateOrAttachOptions = {
   historySeedChunks?: readonly string[]
   historySeedAfterContent?: true
   startupIngress?: PtyStartupIngressIntent
+  /** Affirmative trusted runtime launch intent for host-local storage admission; absent defaults to managed. */
+  isManagedWorkspace?: boolean
+  isResumeOrRestore?: boolean
+  trustedRecoveryShell?: boolean
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding

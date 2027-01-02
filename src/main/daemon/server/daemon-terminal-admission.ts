@@ -22,6 +22,7 @@ import type {
 import { setXtermFastPath } from '../emulation/xterm-fast-path-switch'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveDaemonLaunchIntent } from '../protocol/daemon-launch-intent'
 import { isSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { parsePtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
@@ -150,6 +151,7 @@ export class DaemonTerminalAdmission {
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
           : {}),
         ...(payload.agentSessionEnsure ? { agentSessionEnsure: payload.agentSessionEnsure } : {}),
+        ...resolveDaemonLaunchIntent(payload),
         spawnAdmission: {
           clientId,
           declaredIntent: isSpawnIntent(payload.spawnIntent) ? payload.spawnIntent : null,

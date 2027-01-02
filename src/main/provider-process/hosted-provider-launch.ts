@@ -14,7 +14,14 @@ import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-pro
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { DirectoryEnumerationOutcome } from '../daemon/permissions/directory-enumeration-probe'
 import { sameDaemonIdentity } from '../daemon/transport/client/daemon-client-hello-handshake'
-import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
+import {
+  launchProviderOwnerOnWorker,
+  type WorkerProviderAdmissionGuard
+} from './worker-provider-owner-launch'
+import {
+  STORAGE_ADMISSION_SPAWN_ERROR_CODE,
+  isStorageAdmissionDenialError
+} from '../storage-admission'
 
 export type HostedCwdReporter = (verdict: {
   cwd: string
@@ -181,7 +188,8 @@ export async function launchProviderOwner(
   route: ProviderHostRoute,
   spawnHere: () => ChildProcess,
   allowWorkerFallback = false,
-  hostColdStartReady?: Promise<void>
+  hostColdStartReady?: Promise<void>,
+  guard?: WorkerProviderAdmissionGuard
 ): Promise<void> {
   if (hostColdStartReady) {
     await new Promise<void>((resolve) => {
@@ -208,7 +216,13 @@ export async function launchProviderOwner(
   const launchFallback = (): void => {
     if (allowWorkerFallback) {
       // Reserve at least 1s for the off-main worker fallback even if the daemon burned its budget.
-      void launchProviderOwnerOnWorker(owner, spec, spawnHere, Math.max(remainingMs(), 1_000))
+      void launchProviderOwnerOnWorker(
+        owner,
+        spec,
+        spawnHere,
+        Math.max(remainingMs(), 1_000),
+        guard
+      )
     } else {
       launchHere(owner, spawnHere)
     }
@@ -260,6 +274,16 @@ export async function launchProviderOwner(
     )
     if ('spawnError' in result) {
       const { code, path: failedPath } = result.spawnError
+      if (code === STORAGE_ADMISSION_SPAWN_ERROR_CODE) {
+        throw Object.assign(
+          new Error(`storage_admission_denied:refused:${failedPath ?? spec.program}`),
+          {
+            code,
+            terminal: true,
+            ...(failedPath ? { path: failedPath } : {})
+          }
+        )
+      }
       throw Object.assign(new Error(`spawn ${failedPath ?? spec.program} ${code}`), {
         code,
         ...(failedPath ? { path: failedPath } : {})
@@ -280,7 +304,7 @@ export async function launchProviderOwner(
       () => {}
     )
     await listener.close()
-    if (attached || owner.canceled) {
+    if (attached || owner.canceled || isStorageAdmissionDenialError(error)) {
       owner.fail(error instanceof Error ? error : new Error('Provider could not start'))
     } else {
       launchFallback()

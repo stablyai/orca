@@ -20,6 +20,14 @@ import { takePtySpawnRetirement } from '../../pty/rust-pty-host/rust-pty-spawn-r
 import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 import { wrapPtySpawnInTerminalScope } from '../process-scopes/terminal-scopes-runtime'
 import { spawnConptyWithInputReader, type ConptyStartupEvents } from './conpty-startup-input-reader'
+import {
+  StorageAdmissionError,
+  assertStorageAdmissionDecisionValidForSpawn,
+  createDeniedDecision,
+  isStorageAdmissionDenialError,
+  type StorageAdmissionDecision,
+  type StorageAdmissionPlan
+} from '../../storage-admission'
 
 export type DisposableNativePty = pty.IPty & {
   destroy?: () => void
@@ -64,7 +72,40 @@ export async function spawnNativeDaemonPty(args: {
   signal?: AbortSignal
   assertCreateAllowed?: () => void
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
+  storageAdmissionDecision?: StorageAdmissionDecision
+  storageAdmissionPlan?: StorageAdmissionPlan
 }): Promise<SpawnedDaemonPty> {
+  const assertStorageAdmission = (actualCwd: string): void => {
+    const decision = args.storageAdmissionDecision
+    if (!decision) {
+      return
+    }
+    if (decision.status === 'denied') {
+      throw new StorageAdmissionError(decision)
+    }
+    if (decision.status !== 'admitted') {
+      return
+    }
+    if (args.storageAdmissionPlan) {
+      assertStorageAdmissionDecisionValidForSpawn(
+        decision,
+        args.storageAdmissionPlan,
+        args.signal,
+        performance.now(),
+        actualCwd
+      )
+      return
+    }
+    if (actualCwd !== decision.canonicalCwd) {
+      throw new StorageAdmissionError(
+        createDeniedDecision(
+          { launchClass: decision.launchClass, route: decision.route, agent: decision.agent },
+          'invalid_root_path',
+          'Spawn cwd does not match admitted canonical cwd'
+        )
+      )
+    }
+  }
   let reportsChildExitStatus = true
   let unpublishedOwner: DaemonPtyPhysicalOwner | undefined
   const spawnOnce = async (
@@ -75,6 +116,7 @@ export async function spawnNativeDaemonPty(args: {
   ): Promise<{ proc: pty.IPty; physicalOwner: DaemonPtyPhysicalOwner }> => {
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
+    assertStorageAdmission(cwd)
     assertWslDistroAllowed(shellPath, shellArgs)
     const tcc = wrapShellSpawnForMacosTccAttribution(shellPath, shellArgs, env)
     // Establish the host job before any host launch so Windows hosts inherit kill-on-close membership.
@@ -86,6 +128,7 @@ export async function spawnNativeDaemonPty(args: {
     const wrapped = wrapPtySpawnInTerminalScope(tcc.file, tcc.args, env)
     args.signal?.throwIfAborted()
     args.assertCreateAllowed?.()
+    assertStorageAdmission(cwd)
     const attempt = Promise.withResolvers<PtyCreationDisposition>()
     args.creationWork?.join(attempt.promise)
     let proc: pty.IPty
@@ -167,15 +210,22 @@ export async function spawnNativeDaemonPty(args: {
     // A returned predecessor stays owned until exit, including failed observer/startup setup.
     await unpublishedOwner?.recover()
     args.signal?.throwIfAborted()
+    if (isStorageAdmissionDenialError(primaryErr)) {
+      throw primaryErr
+    }
     if (process.platform !== 'win32') {
       throw primaryErr
     }
     for (const attempt of args.windowsFallbackAttempts.slice(1)) {
+      const attemptCwd =
+        args.storageAdmissionDecision?.status === 'admitted'
+          ? args.storageAdmissionDecision.canonicalCwd
+          : attempt.effectiveCwd
       try {
         const spawned = await spawnAt(
           attempt.shellPath,
           attempt.shellArgs,
-          attempt.effectiveCwd,
+          attemptCwd,
           windowsAttemptEnv(args.env, attempt),
           args.primaryArgsRespawnSafe === true && !attempt.startupCommandDeliveredInShellArgs
         )
@@ -187,14 +237,17 @@ export async function spawnNativeDaemonPty(args: {
           process: spawned.proc,
           physicalOwner: spawned.physicalOwner,
           shellPath: attempt.shellPath,
-          spawnCwd: attempt.effectiveCwd,
+          spawnCwd: attemptCwd,
           startupCommandDeliveredInShellArgs: attempt.startupCommandDeliveredInShellArgs,
           reportsChildExitStatus,
           ...(spawned.claimStartupEvents ? { claimStartupEvents: spawned.claimStartupEvents } : {})
         }
-      } catch {
+      } catch (fallbackErr) {
         await unpublishedOwner?.recover()
         args.signal?.throwIfAborted()
+        if (isStorageAdmissionDenialError(fallbackErr)) {
+          throw fallbackErr
+        }
       }
     }
     throw primaryErr

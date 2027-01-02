@@ -1,4 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import {
+  classifyStorageAdmissionLaunch,
+  collectKnownOutputDestinations,
+  currentExecutionIdentity,
+  isHostStorageAdmissionConfiguredSync,
+  resolvePlanAgentId,
+  type StorageAdmissionPlan
+} from '../../storage-admission'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
@@ -44,6 +53,13 @@ export type PtySubprocessOptions = {
   /** Aborts in-progress cwd validation; `isCanceled` is only polled between steps. */
   cancelSignal?: AbortSignal
   onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
+  /** Internal host-local attempt binding for retry reuse when storage admission is enabled. */
+  storageAdmissionAttemptId?: string
+  storageAdmissionDeadlineMs?: number
+  /** Affirmative trusted runtime intent; never inferred from caller env or shell args. */
+  isManagedWorkspace?: boolean
+  isResumeOrRestore?: boolean
+  trustedRecoveryShell?: boolean
 }
 
 export async function checkPtySpawnHealth(): Promise<void> {
@@ -76,15 +92,64 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     const env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
     const launch = createPtyShellLaunchPlan(opts, env)
 
-    await preflightPtySpawn({
+    // Never infer recovery from missing fields; absent or ambiguous intent defaults to managed-workspace.
+    const isManagedWorkspace =
+      opts.isManagedWorkspace === true || Boolean(opts.launchAgent || opts.command?.trim())
+    const isResumeOrRestore = opts.isResumeOrRestore === true
+    const trustedRecoveryShell = opts.trustedRecoveryShell === true
+
+    const storagePlan: StorageAdmissionPlan | undefined =
+      opts.storageAdmissionDeadlineMs !== undefined || isHostStorageAdmissionConfiguredSync()
+        ? {
+            attemptId: opts.storageAdmissionAttemptId ?? `${opts.sessionId}:${randomUUID()}`,
+            targetHost: 'local',
+            executionIdentity: currentExecutionIdentity('local'),
+            launchClass: classifyStorageAdmissionLaunch({
+              launchAgent: opts.launchAgent,
+              command: opts.command,
+              shellArgs: opts.terminalShellArgs,
+              isManagedWorkspace,
+              isResumeOrRestore,
+              trustedRecoveryShell
+            }),
+            route: 'pty-preflight',
+            agent: resolvePlanAgentId(
+              opts.launchAgent ?? launch.startupAgentRecognition?.agent,
+              'shell'
+            ),
+            cwd: launch.spawnCwd,
+            outputDestinations: collectKnownOutputDestinations(launch.spawnCwd, env)
+          }
+        : undefined
+
+    const storageAdmissionDecision = await preflightPtySpawn({
       validationCwd: launch.validationCwd,
       cwdWasExplicit: opts.cwd !== undefined,
       sessionId: opts.sessionId,
+      ...(storagePlan ? { storageAdmission: storagePlan } : {}),
+      ...(opts.storageAdmissionDeadlineMs !== undefined
+        ? { storageAdmissionOptions: { deadlineMs: opts.storageAdmissionDeadlineMs } }
+        : {}),
       ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
     })
     if (opts.isCanceled?.()) {
       throw new TerminalAttachCanceledError(opts.sessionId)
     }
+
+    const effectiveSpawnCwd =
+      storageAdmissionDecision?.status === 'admitted'
+        ? storageAdmissionDecision.canonicalCwd
+        : launch.spawnCwd
+    if (storageAdmissionDecision?.status === 'admitted') {
+      Object.assign(env, storageAdmissionDecision.envPatch)
+    }
+    const effectiveFallbackAttempts =
+      storageAdmissionDecision?.status === 'admitted'
+        ? launch.windowsFallbackAttempts.map((attempt) => ({
+            ...attempt,
+            effectiveCwd: effectiveSpawnCwd
+          }))
+        : launch.windowsFallbackAttempts
 
     let spawned: SpawnedDaemonPty
     try {
@@ -93,16 +158,19 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         assertCreateAllowed: opts.assertCreateAllowed,
         shellPath: launch.shellPath,
         shellArgs: launch.shellArgs,
-        spawnCwd: launch.spawnCwd,
+        spawnCwd: effectiveSpawnCwd,
         env,
         cols: size.cols,
         rows: size.rows,
         cell: opts.cell,
-        windowsFallbackAttempts: launch.windowsFallbackAttempts,
+        windowsFallbackAttempts: effectiveFallbackAttempts,
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
           !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
+        ...(storageAdmissionDecision && storagePlan
+          ? { storageAdmissionDecision, storageAdmissionPlan: storagePlan }
+          : {}),
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
     } catch (error) {

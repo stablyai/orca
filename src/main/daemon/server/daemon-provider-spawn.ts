@@ -7,6 +7,21 @@ import {
   type HostedProviderSpawn,
   type HostedProviderSpawnResult
 } from '../protocol/daemon-provider-process-protocol'
+import { randomUUID } from 'node:crypto'
+import {
+  DEFAULT_STORAGE_ADMISSION_DEADLINE_MS,
+  StorageAdmissionError,
+  applyStorageAdmissionToSpec,
+  assertStorageAdmissionDecisionValidForSpawn,
+  classifyStorageAdmissionLaunch,
+  collectKnownOutputDestinations,
+  currentExecutionIdentity,
+  evaluateStorageAdmission,
+  isHostStorageAdmissionConfiguredSync,
+  type EvaluateStorageAdmissionOptions,
+  type StorageAdmissionDecision,
+  type StorageAdmissionPlan
+} from '../../storage-admission'
 
 const CONNECT_TIMEOUT_MS = 5_000
 const PROVIDER_OWNER_EXECUTABLE = 'orca-provider-exec'
@@ -66,7 +81,8 @@ function connectPipe(path: string, nonce: string, fd: number): Promise<Socket> {
 /** Starts the app's native owner under this host for attribution; the app keeps every pipe end. */
 export async function spawnHostedProvider(
   spec: HostedProviderSpawn | undefined,
-  accepting: boolean | (() => boolean)
+  accepting: boolean | (() => boolean),
+  storageAdmissionOptions?: EvaluateStorageAdmissionOptions
 ): Promise<HostedProviderSpawnResult> {
   const isAccepting = typeof accepting === 'function' ? accepting : () => accepting
   if (!isAccepting()) {
@@ -75,8 +91,37 @@ export async function spawnHostedProvider(
   if (!validLaunch(spec)) {
     throw new Error('Invalid provider launch')
   }
+  let spawnSpec = spec
+  let admissionGuard: { decision: StorageAdmissionDecision; plan: StorageAdmissionPlan } | undefined
+  if (storageAdmissionOptions !== undefined || isHostStorageAdmissionConfiguredSync()) {
+    const plan: StorageAdmissionPlan = {
+      attemptId: `hosted:${spec.nonce || randomUUID()}`,
+      targetHost: 'local',
+      executionIdentity: currentExecutionIdentity('local'),
+      launchClass: classifyStorageAdmissionLaunch({
+        command: spec.args.join(' '),
+        isManagedWorkspace: true
+      }),
+      route: 'provider-hosted',
+      agent: 'provider',
+      cwd: spec.cwd,
+      outputDestinations: collectKnownOutputDestinations(spec.cwd, spec.env)
+    }
+    const decision = await evaluateStorageAdmission(plan, {
+      deadlineMs: Math.min(CONNECT_TIMEOUT_MS, DEFAULT_STORAGE_ADMISSION_DEADLINE_MS),
+      ...storageAdmissionOptions
+    })
+    if (decision.status === 'denied') {
+      throw new StorageAdmissionError(decision)
+    }
+    admissionGuard = { decision, plan }
+    if (decision.status === 'admitted') {
+      // Preserve spec.program (`orca-provider-exec`); only cwd and canonical output env change.
+      spawnSpec = applyStorageAdmissionToSpec(spec, decision)
+    }
+  }
   const pipes = await Promise.allSettled(
-    HOSTED_PROVIDER_PIPE_FDS.map((fd) => connectPipe(spec.path, spec.nonce, fd))
+    HOSTED_PROVIDER_PIPE_FDS.map((fd) => connectPipe(spawnSpec.path, spawnSpec.nonce, fd))
   )
   const sockets = pipes.flatMap((pipe) => (pipe.status === 'fulfilled' ? [pipe.value] : []))
   try {
@@ -86,11 +131,20 @@ export async function spawnHostedProvider(
     if (!isAccepting()) {
       throw new Error('Provider host unavailable')
     }
+    if (admissionGuard) {
+      assertStorageAdmissionDecisionValidForSpawn(
+        admissionGuard.decision,
+        admissionGuard.plan,
+        storageAdmissionOptions?.signal,
+        performance.now(),
+        spawnSpec.cwd
+      )
+    }
     const child = spawnProcess({
-      program: spec.program,
-      args: spec.args,
-      cwd: spec.cwd,
-      env: spec.env,
+      program: spawnSpec.program,
+      args: spawnSpec.args,
+      cwd: spawnSpec.cwd,
+      env: spawnSpec.env,
       detached: true,
       stdio: ['ignore', ...sockets]
     })

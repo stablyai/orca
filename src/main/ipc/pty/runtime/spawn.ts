@@ -22,6 +22,8 @@ import {
   markRuntimeSpawnHiddenBeforeSpawn,
   releaseRuntimeSpawnPreSpawnHiddenMark
 } from './spawn-hidden-delivery'
+import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { admitPtyLaunchOptions, hasExecutionShellArgs } from '../../../storage-admission'
 
 /** Runtime projection stays inside the admitted start, so a rejected start withdraws its new pane. */
 export async function spawnPtyFromRuntimeController(
@@ -52,6 +54,47 @@ export async function spawnPtyFromRuntimeController(
       }
       await prepareRuntimePtySpawn(ctx, codexAccountRestart)
       await buildRuntimePtySpawnOptions(ctx)
+      const launchCommand = ctx.spawnOptions.command ?? ctx.launchCommand ?? ctx.args.command
+      const isResumeOrRestore =
+        isRestoreSpawnIntent(ctx.args.spawnIntent) || Boolean(ctx.args.resumeProviderSession)
+      const isManagedWorkspace = Boolean(ctx.args.worktreeId)
+      const shellArgs = ctx.spawnOptions.terminalShellArgs
+      const trustedRecoveryShell =
+        !ctx.args.launchAgent &&
+        !launchCommand?.trim() &&
+        !isResumeOrRestore &&
+        !isManagedWorkspace &&
+        !hasExecutionShellArgs(shellArgs)
+      ctx.spawnOptions = {
+        ...ctx.spawnOptions,
+        isManagedWorkspace,
+        isResumeOrRestore,
+        trustedRecoveryShell
+      }
+      if (!ctx.args.connectionId) {
+        const admitted = await admitPtyLaunchOptions({
+          route: 'pty-runtime',
+          sessionId: ctx.sessionId ?? ctx.args.sessionId,
+          launchAgent: ctx.args.launchAgent,
+          command: launchCommand,
+          ...(shellArgs ? { shellArgs } : {}),
+          isResumeOrRestore,
+          isManagedWorkspace,
+          trustedRecoveryShell,
+          cwd: ctx.spawnOptions.cwd ?? ctx.cwd ?? '',
+          env: ctx.spawnOptions.env ?? {},
+          ...(ctx.args.signal ? { signal: ctx.args.signal } : {})
+        })
+        if (admitted.decision?.status === 'admitted') {
+          ctx.cwd = admitted.cwd
+          ctx.spawnOptions = {
+            ...ctx.spawnOptions,
+            cwd: admitted.cwd,
+            env: admitted.env
+          }
+          ctx.env = ctx.spawnOptions.env
+        }
+      }
     },
     facts: () => ({
       sessionId: ctx.sessionId,

@@ -18,6 +18,15 @@ import { spawnUnifiedPty } from '../../pty/rust-pty-host/pty-backend'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { errorMessage } from '#shared/errors/error-message'
+import {
+  DEFAULT_STORAGE_ADMISSION_DEADLINE_MS,
+  StorageAdmissionError,
+  evaluateStorageAdmission,
+  isHostStorageAdmissionConfiguredSync,
+  type EvaluateStorageAdmissionOptions,
+  type StorageAdmissionDecision,
+  type StorageAdmissionPlan
+} from '../../storage-admission'
 
 export const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
 
@@ -124,7 +133,9 @@ export async function preflightPtySpawn(args: {
   cwdWasExplicit: boolean
   sessionId: string
   signal?: AbortSignal
-}): Promise<void> {
+  storageAdmission?: StorageAdmissionPlan
+  storageAdmissionOptions?: EvaluateStorageAdmissionOptions
+}): Promise<StorageAdmissionDecision | undefined> {
   const usingRustPtyHost = isBunStandaloneRuntime() || (await resolveRustPtyHostBinary()) !== null
   if (!usingRustPtyHost) {
     ensureNodePtySpawnHelperExecutable()
@@ -150,6 +161,21 @@ export async function preflightPtySpawn(args: {
     }
     throw error
   }
+  if (
+    args.storageAdmission &&
+    (args.storageAdmissionOptions !== undefined || isHostStorageAdmissionConfiguredSync())
+  ) {
+    const decision = await evaluateStorageAdmission(args.storageAdmission, {
+      deadlineMs: DEFAULT_STORAGE_ADMISSION_DEADLINE_MS,
+      ...(args.signal ? { signal: args.signal } : {}),
+      ...args.storageAdmissionOptions
+    })
+    if (decision.status === 'denied') {
+      throw new StorageAdmissionError(decision)
+    }
+    return decision
+  }
+  return undefined
 }
 
 export class PtySpawnHealthTimeoutError extends Error {
