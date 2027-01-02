@@ -64,6 +64,8 @@ describe('Windows PowerShell agent prompt quotes', () => {
       `& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\\\'`
     ],
     ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' 'say \\"hi\\"'`],
+    ['opencode', `opencode '--prompt=- say "hi"'`, `opencode '--prompt=- say \\"hi\\"'`],
+    ['opencode', `opencode '--prompt=-"a b"'`, `opencode '--prompt= -\\"a b\\"'`],
     ['droid', `droid 'say "hi"'`, `droid 'say \\"hi\\"'`],
     ['pi', `pi '"hello there"'`, `pi ' \\"hello there\\"'`],
     [
