@@ -2,7 +2,11 @@ import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
-import { parseWslUncPath, toWindowsWslPath } from '../../file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslPath,
+  wslUncDrivePathToWindows
+} from '../../file-access/wsl-paths'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 
 /** Native scans can contain several WSL distros under the same execution host. */
@@ -39,10 +43,8 @@ export function createNormalizedAiVaultScopeCwdMatcher(
     const direct = createNormalizedPathInsideOrEqualMatcher(scopePath)
     const wsl = parseWslUncPath(scopePath)
     const linux = wsl && createNormalizedPathInsideOrEqualMatcher(wsl.linuxPath)
-    const mounted =
-      wsl && /^\/mnt\/[A-Za-z](?:\/|$)/.test(wsl.linuxPath)
-        ? createNormalizedPathInsideOrEqualMatcher(toWindowsWslPath(wsl.linuxPath, wsl.distro))
-        : null
+    const mountedDrive = wsl ? wslUncDrivePathToWindows(scopePath, wsl.distro) : null
+    const mounted = mountedDrive ? createNormalizedPathInsideOrEqualMatcher(mountedDrive) : null
     return { direct, wsl, linux, mounted }
   })
   return (cwd, filePath) => {
@@ -52,7 +54,7 @@ export function createNormalizedAiVaultScopeCwdMatcher(
     const normalized = cwd
     let namespace: string | undefined
     return matchers.some(({ direct, wsl, linux, mounted }) => {
-      if (direct(normalized)) {
+      if (direct(normalized) || mounted?.(normalized)) {
         return true
       }
       if (!wsl || !cwd.startsWith('/') || cwd.startsWith('//')) {

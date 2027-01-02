@@ -8,7 +8,11 @@ import {
 import type { createAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
 import type { AiVaultAgent, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
-import { parseWslUncPath, toWindowsWslUncPathSpellings } from '#shared/file-access/wsl-paths'
+import {
+  parseWslUncPath,
+  toWindowsWslUncPathSpellings,
+  wslUncDrivePathToWindows
+} from '#shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { FileWithMtime } from '../session-scanner-types'
@@ -96,7 +100,9 @@ function scopePathCandidates(scopePath: string): string[] {
   if (!wsl) {
     return [scopePath]
   }
-  return [scopePath, wsl.linuxPath, ...toWindowsWslUncPathSpellings(wsl.linuxPath, wsl.distro)]
+  const drive = wslUncDrivePathToWindows(scopePath, wsl.distro)
+  const unc = toWindowsWslUncPathSpellings(wsl.linuxPath, wsl.distro)
+  return drive ? [scopePath, wsl.linuxPath, drive, ...unc] : [scopePath, wsl.linuxPath, ...unc]
 }
 
 export async function listProjectDirs(
