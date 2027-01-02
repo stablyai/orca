@@ -18,6 +18,13 @@ import { botGitHubOf } from './bot-github-runtime'
 import { BotGitHubSignIns } from './bot-github-sign-in'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 
+const gh: { login: string | null } = vi.hoisted(() => ({ login: null }))
+vi.mock('../connectors/bot-local-sign-ins', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
+  knownGhSignIn: () => (gh.login ? 'signed-in' : 'signed-out'),
+  knownGhLogin: () => gh.login
+}))
+
 const APP = { login: 'orca-bots[bot]', userId: '349' }
 const APP_AUTHOR = 'orca-bots[bot] <349+orca-bots[bot]@users.noreply.github.com>'
 const gitNamesItsSystemSettings = () =>
@@ -275,6 +282,37 @@ it("never starts a team's bot with its person's sign-in before the cloud has ans
   } finally {
     vi.unstubAllEnvs()
     vi.useRealTimers()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+it('never lets a bot that got a new owner push as the old one, and the new one’s own gh counts', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-past-owner-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  const taken = (past: string | null) => ({
+    id: 'scout',
+    pastOwners: [{ accountId: 'maya', name: 'Maya Lind', until: 1, gh: past }]
+  })
+  const isNever = (past: string | null, now: string | null) => {
+    gh.login = now
+    const parts = {
+      records: { shareRoles: { onTeam: () => false }, list: () => [taken(past)] },
+      getConnectorCloud: () => ({
+        cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE]),
+        awaitsFirstAnswer: () => false
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the question reads only these parts of the host.
+    const bots = parts as unknown as Parameters<typeof botGitHubOf>[0]
+    return botGitHubOf(bots).isNeverItsPerson({ id: 'scout' })
+  }
+  try {
+    expect(await isNever('maya-gh', 'maya-gh')).toBe(true)
+    expect(await isNever('maya-gh', 'lea-gh')).toBe(false)
+    expect(await isNever('', 'maya-gh')).toBe(true)
+    expect(await isNever(null, 'lea-gh')).toBe(false)
+  } finally {
+    gh.login = null
     await rm(home, { recursive: true, force: true })
   }
 })
