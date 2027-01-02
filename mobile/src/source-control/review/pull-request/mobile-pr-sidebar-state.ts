@@ -3,7 +3,7 @@ import {
   githubWorkItemTargetKey
 } from '#shared/github/work-items/work-item-target'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
-import type { CheckStatus, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitPushTarget } from '#shared/worktree/types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
@@ -45,7 +45,6 @@ export type PrSidebarData = {
   pushTarget: GitPushTarget | null
   linkedReviewNumber?: number | null
   gitlabProject?: GitLabProjectRef | null
-  gitlabPipelineCheckStatus?: CheckStatus
   gitlabApprovalState?: GitLabMRApprovalState | null
   gitlabReviewers?: GitLabAssignableUser[] | null
 }

@@ -175,19 +175,18 @@ export function useGitLabMrSidebarRead(args: {
   ])
   const gitlabChecksData = useLastShownData(gitlabChecksQuery.data, resourceScope)
   const gitlabDetailsData = useLastShownData(gitlabDetailsQuery.data, resourceScope)
-  const fresherChecksData =
+  const fresherChecks =
     gitlabChecksQuery.data &&
     gitlabDetailsQuery.data &&
     gitlabChecksQuery.dataUpdatedAt > gitlabDetailsQuery.dataUpdatedAt
-      ? gitlabChecksQuery.data
-      : (gitlabDetailsData ?? gitlabChecksData)
+      ? gitlabChecksQuery.data.checks
+      : (gitlabDetailsData?.checks ?? gitlabChecksData?.checks)
   return {
     gitlabDetailsInput,
     gitlabChecksQuery,
     gitlabDetailsQuery,
     gitlabData: gitlabDetailsData,
-    gitlabChecks: fresherChecksData?.checks,
-    gitlabPipelineCheckStatus: fresherChecksData?.pipelineCheckStatus
+    gitlabChecks: fresherChecks
   }
 }
 

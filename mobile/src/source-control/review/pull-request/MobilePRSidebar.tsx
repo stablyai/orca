@@ -235,7 +235,6 @@ function PrTabSections({
           details: data.details,
           checks: data.checks,
           checksError: data.checksError,
-          gitlabPipelineCheckStatus: data.gitlabPipelineCheckStatus,
           gitlabApprovalState: data.gitlabApprovalState,
           gitlabReviewers: data.gitlabReviewers,
           botAuthorOverrides: tab.botAuthorOverrides

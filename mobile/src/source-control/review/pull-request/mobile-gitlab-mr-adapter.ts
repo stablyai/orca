@@ -1,7 +1,6 @@
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
-  CheckStatus,
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRReviewSummary,
@@ -153,11 +152,7 @@ function toAssignableUser(user: GitLabAssignableUser): GitHubAssignableUser {
 export function gitlabDetailsToSidebarDetails(
   details: GitLabWorkItemDetails,
   fallbackHeadSha?: string | null
-): {
-  details: GitHubWorkItemDetails
-  checks: PRCheckDetail[]
-  pipelineCheckStatus?: CheckStatus
-} {
+): { details: GitHubWorkItemDetails; checks: PRCheckDetail[] } {
   const approvedBy = details.approvalState?.approvedBy ?? []
   const approvedUsernames = new Set(approvedBy.map((user) => user.username.toLowerCase()))
   const latestReviews: GitHubPRReviewSummary[] = approvedBy.map((user) => ({
@@ -201,11 +196,5 @@ export function gitlabDetailsToSidebarDetails(
     ...(details.baseSha ? { baseSha: details.baseSha } : {}),
     ...(files ? { files } : {})
   }
-  const pipelineCheckStatus = details.pipeline?.checkStatus
-  return {
-    details: adapted,
-    checks: gitlabDetailsToChecks(details, fallbackHeadSha),
-    // Keep the host's pipeline verdict separate from job rows so required manual jobs stay pending.
-    ...(pipelineCheckStatus ? { pipelineCheckStatus } : {})
-  }
+  return { details: adapted, checks: gitlabDetailsToChecks(details, fallbackHeadSha) }
 }
