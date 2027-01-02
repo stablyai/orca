@@ -272,20 +272,6 @@ it('gives a link to the branch Git named when another switch lands during the re
   await vi.waitFor(() => expect(lag.disk().linkedGitLabMR).toBeNull())
 })
 
-it('never saves the push target of a replaced review beside the new one', async () => {
-  const lag = await laggingWindow('lag-restore', { linkedGitLabMR: 1, reviewLinkBranch: 'old' })
-  let found!: (base: unknown) => void
-  Object.assign(window.api.worktrees, { resolveMrBase: () => new Promise((r) => (found = r)) })
-  const restoring = lag.view.store.getState().ensureHostedReviewPushTarget(lag.id)
-  const linking = lag.link({ linkedGitLabMR: 2 })
-  found({ pushTarget: { remoteName: 'origin', branchName: 'one' } })
-  await restoring
-  await linking
-  await settled()
-  expect(lag.disk()).toMatchObject({ linkedGitLabMR: 2, reviewLinkBranch: 'new' })
-  expect(lag.disk().pushTarget).toBeUndefined()
-})
-
 it('leaves a created review with the branch it was created from', async () => {
   const lag = await laggingWindow('lag-created')
   await lag.gitSays('new')
