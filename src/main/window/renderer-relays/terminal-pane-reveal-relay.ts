@@ -12,8 +12,12 @@ export async function revealTerminalPaneInWindow(
   mainWindow: RendererRelayWindow,
   target: TerminalRevealTarget,
   replySource: RendererReplySource,
-  raiseWindow: () => void
+  raiseWindow: () => void,
+  options?: { signal?: AbortSignal }
 ): Promise<boolean> {
+  if (options?.signal?.aborted) {
+    return false
+  }
   const reply = await requestRendererReply<TerminalPaneRevealReply>(mainWindow, {
     requestChannel: 'ui:revealTerminalPane',
     replyChannel: 'ui:terminalPaneRevealReply',
@@ -22,6 +26,9 @@ export async function revealTerminalPaneInWindow(
     timeoutMs: TERMINAL_PANE_REVEAL_TIMEOUT_MS,
     timeoutError: 'terminal_reveal_timeout'
   })
+  if (options?.signal?.aborted) {
+    return false
+  }
   const revealed = reply.revealed === true
   if (revealed && target.tabId) {
     raiseWindow()

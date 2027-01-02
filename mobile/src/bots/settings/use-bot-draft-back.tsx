@@ -70,7 +70,7 @@ export function useMemoryDrafts(busy: boolean) {
     Boolean(changed || quickAdd),
     busy,
     editing ? t('bots.memory.fact', 'Memory') : t('bots.memory.add', 'Add memory'),
-    () => (editing ? setEditing({ ...editing, draft: editing.fact.text }) : setQuickAdd('')),
+    () => (editing ? setEditing(null) : setQuickAdd('')),
     editing && !changed ? () => setEditing(null) : undefined
   )
   return { editing, setEditing, quickAdd, setQuickAdd, guard }
