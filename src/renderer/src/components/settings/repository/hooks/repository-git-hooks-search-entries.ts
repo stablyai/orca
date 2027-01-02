@@ -169,6 +169,31 @@ export function getRepositoryGitHooksSearchParts(
         ],
         t
       )
+    },
+    reviewCommand: {
+      title: t(
+        'auto.components.settings.RepositoryHooksSection.reviewCommandTitle',
+        'Custom review command'
+      ),
+      description: t(
+        'auto.components.settings.RepositoryHooksSection.reviewCommandOverrideDescription',
+        'Optional per-user override for the linked pull or merge request prompt.'
+      ),
+      keywords: searchKeywords(
+        [
+          repo.displayName,
+          ['auto.components.settings.repository.search.reviewCommand', 'review command'],
+          ['auto.components.settings.repository.search.pullRequestCommand', 'pull request command'],
+          [
+            'auto.components.settings.repository.search.mergeRequestCommand',
+            'merge request command'
+          ],
+          ['auto.components.settings.commit.message.ai.search.3766941527', 'agent'],
+          ['auto.components.settings.repository.search.603c68b68c', 'orca.yaml'],
+          ['auto.components.settings.repository.search.reviewCommandFile', '.orca/review-command']
+        ],
+        t
+      )
     }
   } satisfies Record<string, SettingsSearchEntry>
 }
@@ -185,6 +210,6 @@ export function getRepositoryGitHooksSearchEntries(
     ...(options.showArchive === false ? [] : [parts.archive]),
     parts.advanced,
     parts.whenToRunSetup,
-    ...(isFolderRepo(repo) ? [] : [parts.githubIssueCommand])
+    ...(isFolderRepo(repo) ? [] : [parts.githubIssueCommand, parts.reviewCommand])
   ]
 }

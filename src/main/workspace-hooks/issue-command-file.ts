@@ -1,7 +1,7 @@
-// .orca/issue-command is local; orca.yaml supplies the tracked project default.
+// .orca/issue-command and .orca/review-command are local; orca.yaml supplies the tracked project default.
 import { createHash } from 'node:crypto'
 import { lstat, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { replaceLocalFileBytesIfUnchanged } from '../filesystem/local-file-io/local-disk-bytes-replace'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -19,6 +19,10 @@ import {
 } from '../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../git/source-control/ignores/check-ignored-paths'
 import {
+  REPO_COMMAND_YAML_KEY,
+  type RepoCommandKind
+} from '#shared/workspace-setup/repo-command-kind'
+import {
   guardWslUncPathAccess,
   WslDistroStoppedError,
   WslDistroUnverifiableError
@@ -27,11 +31,14 @@ import {
 type IssueCommandGitOptions = GitRuntimeOptions | (() => GitRuntimeOptions)
 
 const ORCA_DIR = '.orca'
-const ISSUE_COMMAND_FILENAME = 'issue-command'
 const pendingWrites = new Map<string, Promise<void>>()
 
-export function getIssueCommandFilePath(repoPath: string): string {
-  return join(repoPath, ORCA_DIR, ISSUE_COMMAND_FILENAME)
+export function getRepoCommandRelativePath(kind: RepoCommandKind): string {
+  return `${ORCA_DIR}/${kind}-command`
+}
+
+export function getIssueCommandFilePath(repoPath: string, kind: RepoCommandKind = 'issue'): string {
+  return join(repoPath, getRepoCommandRelativePath(kind))
 }
 
 type ResolvedIssueCommand = {
@@ -57,11 +64,11 @@ async function isContainedWithinRepo(repoPath: string, targetPath: string): Prom
   }
 }
 
-async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
+async function hasIssueCommandSymlink(repoPath: string, kind: RepoCommandKind): Promise<boolean> {
   try {
     const [dirStat, fileStat] = await Promise.all([
       lstat(join(repoPath, ORCA_DIR)),
-      lstat(getIssueCommandFilePath(repoPath))
+      lstat(getIssueCommandFilePath(repoPath, kind))
     ])
     return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
   } catch {
@@ -79,10 +86,13 @@ async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
   }
 }
 
-async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCommand> {
-  const filePath = getIssueCommandFilePath(repoPath)
+async function readIssueCommandAsync(
+  repoPath: string,
+  kind: RepoCommandKind
+): Promise<ResolvedIssueCommand> {
+  const filePath = getIssueCommandFilePath(repoPath, kind)
   const [localContent, sharedHooks] = await Promise.all([
-    resolveContainedIssueCommandReadPath(repoPath).then((safePath) =>
+    resolveContainedIssueCommandReadPath(repoPath, kind).then((safePath) =>
       safePath
         ? readFile(safePath, 'utf-8').then(
             (content) => content.trim() || null,
@@ -92,7 +102,7 @@ async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCom
     ),
     loadHooksAsync(repoPath)
   ])
-  const sharedContent = sharedHooks?.issueCommand?.trim() || null
+  const sharedContent = sharedHooks?.[REPO_COMMAND_YAML_KEY[kind]]?.trim() || null
   const effectiveContent = localContent ?? sharedContent
 
   return {
@@ -111,18 +121,19 @@ async function readIssueCommandAsync(repoPath: string): Promise<ResolvedIssueCom
  */
 export async function readIssueCommandUnlessWslStopped(
   repoPath: string,
-  options: { wakeWslDistro?: boolean; gitOptions?: IssueCommandGitOptions } = {}
+  options: { wakeWslDistro?: boolean; gitOptions?: IssueCommandGitOptions } = {},
+  kind: RepoCommandKind = 'issue'
 ): Promise<ResolvedIssueCommand & { status?: 'error'; refusedWslDistro?: string }> {
   try {
     return await guardWslUncPathAccess(
       repoPath,
       async () => {
-        const result = await readIssueCommandAsync(repoPath)
+        const result = await readIssueCommandAsync(repoPath, kind)
         // Only launches gate on trust, so Settings renders skip the Git spawn.
         if (
           result.source === 'local' &&
           options.wakeWslDistro &&
-          (await isIssueCommandUntracked(repoPath, options.gitOptions))
+          (await isIssueCommandUntracked(repoPath, options.gitOptions, kind))
         ) {
           return { ...result, localUntracked: true as const }
         }
@@ -137,7 +148,7 @@ export async function readIssueCommandUnlessWslStopped(
         localContent: null,
         sharedContent: null,
         effectiveContent: null,
-        localFilePath: getIssueCommandFilePath(repoPath),
+        localFilePath: getIssueCommandFilePath(repoPath, kind),
         source: 'none',
         // Names the distro so the editor can stay read-only and re-read once it runs.
         refusedWslDistro: error.distro
@@ -155,11 +166,12 @@ export async function writeIssueCommandUnlessWslStopped(
   repoPath: string,
   content: string,
   gitOptions: IssueCommandGitOptions,
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean } = {},
+  kind: RepoCommandKind = 'issue'
 ): Promise<void> {
   // The last save sent must land last; the guard is inside because distro starts can resume out of order.
-  await runKeyedSerializedOperation(pendingWrites, getIssueCommandFilePath(repoPath), () =>
-    guardWslUncPathAccess(repoPath, () => writeIssueCommand(repoPath, content, gitOptions), {
+  await runKeyedSerializedOperation(pendingWrites, getIssueCommandFilePath(repoPath, kind), () =>
+    guardWslUncPathAccess(repoPath, () => writeIssueCommand(repoPath, content, gitOptions, kind), {
       wake: options.wakeWslDistro === true,
       // A host-path repo whose Git runs in WSL starts the distro through the ignore check a save
       // runs; clearing runs no Git, so it leaves the options unresolved.
@@ -181,21 +193,22 @@ function gitWslDistro(gitOptions: IssueCommandGitOptions): string | undefined {
 export async function writeIssueCommand(
   repoPath: string,
   content: string,
-  options: IssueCommandGitOptions = {}
+  options: IssueCommandGitOptions = {},
+  kind: RepoCommandKind = 'issue'
 ): Promise<void> {
   const trimmed = content.trim()
 
   try {
     if (!trimmed) {
-      const clearPath = await resolveContainedIssueCommandClearPath(repoPath)
+      const clearPath = await resolveContainedIssueCommandClearPath(repoPath, kind)
       if (clearPath) {
         await rm(clearPath, { force: true })
       }
       return
     }
 
-    const writePath = await resolveContainedIssueCommandWritePath(repoPath)
-    if (!(await isIssueCommandIgnoredByGit(repoPath, options))) {
+    const writePath = await resolveContainedIssueCommandWritePath(repoPath, kind)
+    if (!(await isIssueCommandIgnoredByGit(repoPath, options, kind))) {
       await ensureOrcaDirIgnored(repoPath)
     }
     // A partial in-place write would leave a truncated override; swap a complete temp file in instead.
@@ -205,22 +218,24 @@ export async function writeIssueCommand(
       {}
     )
     if (!written.ok) {
-      throw new Error('Could not replace the issue command file')
+      throw new Error(`Could not replace the ${kind} command file`)
     }
   } catch (err) {
-    console.error('[hooks] Failed to write issue command:', err)
+    console.error(`[hooks] Failed to write ${kind} command:`, err)
     throw err
   }
 }
 
 async function isIssueCommandUntracked(
   repoPath: string,
-  options: IssueCommandGitOptions = {}
+  options: IssueCommandGitOptions = {},
+  kind: RepoCommandKind
 ): Promise<boolean> {
-  const targetPath = getIssueCommandFilePath(repoPath)
-  // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
+  const relativePath = getRepoCommandRelativePath(kind)
+  const targetPath = getIssueCommandFilePath(repoPath, kind)
+  // Never auto-trust a symlinked .orca dir or command file: a tracked symlink fools git ls-files.
   if (
-    (await hasIssueCommandSymlink(repoPath)) ||
+    (await hasIssueCommandSymlink(repoPath, kind)) ||
     (await isOrcaDirNestedRepo(repoPath)) ||
     !(await isContainedWithinRepo(repoPath, targetPath))
   ) {
@@ -233,11 +248,11 @@ async function isIssueCommandUntracked(
       realpath(targetPath)
     ])
     const actualRel = relative(canonicalRepo, canonicalTarget).split(sep).join('/')
-    if (actualRel !== `${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`) {
+    if (actualRel !== relativePath) {
       return false
     }
     const entries = await readdir(dirname(canonicalTarget))
-    if (!entries.includes(ISSUE_COMMAND_FILENAME)) {
+    if (!entries.includes(basename(relativePath))) {
       return false
     }
   } catch {
@@ -246,7 +261,7 @@ async function isIssueCommandUntracked(
   try {
     // icase: macOS/Windows check a committed `.Orca/issue-command` out as this very file.
     const { stdout } = await gitExecFileAsync(
-      ['ls-files', '-z', '--', `:(icase,literal)${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
+      ['ls-files', '-z', '--', `:(icase,literal)${relativePath}`],
       gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
     )
     return stdout.split('\0').every((trackedPath) => !trackedPath)
@@ -259,10 +274,11 @@ async function isIssueCommandUntracked(
 /** Consult Git before changing shared ignore rules for a private override. */
 async function isIssueCommandIgnoredByGit(
   repoPath: string,
-  options: IssueCommandGitOptions = {}
+  options: IssueCommandGitOptions = {},
+  kind: RepoCommandKind
 ): Promise<boolean> {
   try {
-    const issueCommandPath = `${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`
+    const issueCommandPath = getRepoCommandRelativePath(kind)
     const ignored = await checkIgnoredPaths(
       repoPath,
       [issueCommandPath],

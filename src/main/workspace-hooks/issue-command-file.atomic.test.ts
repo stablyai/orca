@@ -100,9 +100,12 @@ describe('issue-command atomic write', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses escaping symlinks for .orca, issue-command, and dangling targets, and skips escaping .gitignore',
-    async () => {
+  it.skipIf(process.platform === 'win32').each(['issue', 'review'] as const)(
+    'refuses escaping symlinks for .orca, %s-command, and dangling targets, and skips escaping .gitignore',
+    async (kind) => {
+      const commandPath = (): string => getIssueCommandFilePath(repoDir, kind)
+      const read = () => readIssueCommandUnlessWslStopped(repoDir, {}, kind)
+      const write = (content: string) => writeIssueCommand(repoDir, content, {}, kind)
       const outside = mkdtempSync(join(tmpdir(), 'orca-issue-cmd-outside-'))
       try {
         // 1. Escaping file symlink: read ignores it; save refuses without modifying target.
@@ -110,24 +113,24 @@ describe('issue-command atomic write', () => {
         writeFileSync(outsideFile, 'OUTSIDE\n', 'utf8')
         symlinkSync(outsideFile, commandPath())
 
-        expect((await readIssueCommandUnlessWslStopped(repoDir)).localContent).toBeNull()
-        await expect(writeIssueCommand(repoDir, 'echo pwn')).rejects.toThrow(/outside/)
+        expect((await read()).localContent).toBeNull()
+        await expect(write('echo pwn')).rejects.toThrow(/outside/)
         expect(readFileSync(outsideFile, 'utf8')).toBe('OUTSIDE\n')
 
         // 2. Dangling escaping symlink: save refuses without creating target outside repo.
         rmSync(commandPath(), { force: true })
         const missingOutside = join(outside, 'created.txt')
         symlinkSync(missingOutside, commandPath())
-        await expect(writeIssueCommand(repoDir, 'echo pwn')).rejects.toThrow(/outside/)
+        await expect(write('echo pwn')).rejects.toThrow(/outside/)
         expect(readdirSync(outside)).toEqual(['secret.txt'])
 
         // 3. Escaping .orca directory symlink: clear refuses without deleting outside file.
         rmSync(join(repoDir, '.orca'), { recursive: true, force: true })
-        const outsideCommand = join(outside, 'issue-command')
+        const outsideCommand = join(outside, `${kind}-command`)
         writeFileSync(outsideCommand, 'KEEP\n', 'utf8')
         symlinkSync(outside, join(repoDir, '.orca'))
-        expect((await readIssueCommandUnlessWslStopped(repoDir)).localContent).toBeNull()
-        await expect(writeIssueCommand(repoDir, '')).rejects.toThrow(/outside/)
+        expect((await read()).localContent).toBeNull()
+        await expect(write('')).rejects.toThrow(/outside/)
         expect(readFileSync(outsideCommand, 'utf8')).toBe('KEEP\n')
 
         // 4. Escaping .gitignore symlink: save succeeds and leaves outside .gitignore untouched.
@@ -136,7 +139,7 @@ describe('issue-command atomic write', () => {
         const outsideGitignore = join(outside, 'gitignore-target')
         writeFileSync(outsideGitignore, 'KEEP_IGNORE\n', 'utf8')
         symlinkSync(outsideGitignore, join(repoDir, '.gitignore'))
-        await writeIssueCommand(repoDir, 'echo ok')
+        await write('echo ok')
         expect(readFileSync(commandPath(), 'utf8')).toBe('echo ok\n')
         expect(readFileSync(outsideGitignore, 'utf8')).toBe('KEEP_IGNORE\n')
       } finally {

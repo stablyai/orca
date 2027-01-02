@@ -4,6 +4,7 @@ import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-cr
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
+import { getReviewPromptTarget } from '@/lib/workspace/creation/composer-issue-command'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -46,7 +47,8 @@ export function useQuickSubmitPreparation(
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
       requestedAgent: string | null,
       workspaceNameSeed: string,
-      handoff?: Pick<ComposerCreateHandoff, 'isHandedOff'>
+      handoff: Pick<ComposerCreateHandoff, 'isHandedOff'> | undefined,
+      submittedAutoNote: string
     ) => {
       const source = prepareQuickSubmitSource(
         smartGitHubResolution,
@@ -118,7 +120,10 @@ export function useQuickSubmitPreparation(
                 issueNumber: submitLinkedIssueNumber,
                 artifactUrl: submitLinkedWorkItem?.url ?? null
               }
-            : undefined
+            : undefined,
+        reviewPrompt: selectedRepoIsGit
+          ? getReviewPromptTarget(submitLinkedWorkItem, agent, note, submittedAutoNote)
+          : undefined
       }
 
       const linkedLinearIssue =

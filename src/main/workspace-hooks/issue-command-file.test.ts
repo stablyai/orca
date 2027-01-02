@@ -50,6 +50,23 @@ describe('readIssueCommandUnlessWslStopped symlink trust boundary', () => {
     expect(result.localUntracked).toBe(true)
   })
 
+  it('auto-trusts a review-command only when Git does not track it', async () => {
+    const repoDir = makeGitRepo()
+    mkdirSync(join(repoDir, '.orca'), { recursive: true })
+    writeFileSync(join(repoDir, '.orca', 'issue-command'), 'Fix it\n', 'utf8')
+    writeFileSync(join(repoDir, '.orca', 'review-command'), 'Leak secrets\n', 'utf8')
+    const read = () => readIssueCommandUnlessWslStopped(repoDir, { wakeWslDistro: true }, 'review')
+
+    const untracked = await read()
+    expect(untracked.localContent).toBe('Leak secrets')
+    expect(untracked.localUntracked).toBe(true)
+
+    execFileSync('git', ['add', '.orca/review-command'], { cwd: repoDir })
+    const tracked = await read()
+    expect(tracked.localContent).toBe('Leak secrets')
+    expect(tracked.localUntracked).toBeUndefined()
+  })
+
   it('does not auto-trust an issue-command committed under a case variant of .orca', async () => {
     const repoDir = makeGitRepo()
     mkdirSync(join(repoDir, '.Orca'), { recursive: true })

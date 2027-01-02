@@ -9,9 +9,9 @@ import {
 } from '../filesystem/local-file-io/filesystem-path-containment'
 import { followLocalFileSymlinks } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 
 const ORCA_DIR = '.orca'
-const ISSUE_COMMAND_FILENAME = 'issue-command'
 
 function escapeError(relPath: string): Error {
   return new Error(
@@ -190,9 +190,10 @@ function unwrapOrThrow(result: PathResolution, relPath: string): string {
   throw escapeError(relPath)
 }
 
-/** Canonical `.orca/issue-command` path inside `repoPath` for reading, or null if absent/escaping. */
+/** Canonical `.orca/<kind>-command` path inside `repoPath` for reading, or null if absent/escaping. */
 export async function resolveContainedIssueCommandReadPath(
-  repoPath: string
+  repoPath: string,
+  kind: RepoCommandKind
 ): Promise<string | null> {
   const repo = await resolveCanonicalRepo(repoPath)
   if (repo.status !== 'ok') {
@@ -204,15 +205,18 @@ export async function resolveContainedIssueCommandReadPath(
   }
   const target = await resolveContainedFileTarget(
     orcaDir.path,
-    ISSUE_COMMAND_FILENAME,
+    `${kind}-command`,
     repo.canonicalRepo,
     false
   )
   return target.status === 'ok' ? target.path : null
 }
 
-/** Ensures `.orca` and `.orca/issue-command` resolve inside `repoPath` before saving. */
-export async function resolveContainedIssueCommandWritePath(repoPath: string): Promise<string> {
+/** Ensures `.orca` and `.orca/<kind>-command` resolve inside `repoPath` before saving. */
+export async function resolveContainedIssueCommandWritePath(
+  repoPath: string,
+  kind: RepoCommandKind
+): Promise<string> {
   const repo = await resolveCanonicalRepo(repoPath)
   if (repo.status === 'error') {
     throw repo.error
@@ -225,14 +229,15 @@ export async function resolveContainedIssueCommandWritePath(repoPath: string): P
     ORCA_DIR
   )
   return unwrapOrThrow(
-    await resolveContainedFileTarget(orcaDir, ISSUE_COMMAND_FILENAME, repo.canonicalRepo, true),
-    `${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`
+    await resolveContainedFileTarget(orcaDir, `${kind}-command`, repo.canonicalRepo, true),
+    `${ORCA_DIR}/${kind}-command`
   )
 }
 
-/** Verifies `.orca` is inside `repoPath` before clearing `.orca/issue-command` (unlinking a leaf link never touches its target). */
+/** Verifies `.orca` is inside `repoPath` before clearing `.orca/<kind>-command` (unlinking a leaf link never touches its target). */
 export async function resolveContainedIssueCommandClearPath(
-  repoPath: string
+  repoPath: string,
+  kind: RepoCommandKind
 ): Promise<string | null> {
   const repo = await resolveCanonicalRepo(repoPath)
   if (repo.status === 'error') {
@@ -245,7 +250,7 @@ export async function resolveContainedIssueCommandClearPath(
   if (orcaDir.status === 'missing') {
     return null
   }
-  return join(unwrapOrThrow(orcaDir, ORCA_DIR), ISSUE_COMMAND_FILENAME)
+  return join(unwrapOrThrow(orcaDir, ORCA_DIR), `${kind}-command`)
 }
 
 /** Canonical `.gitignore` path inside `repoPath` for appending `.orca`, or null if escaping; throws any other reason. */

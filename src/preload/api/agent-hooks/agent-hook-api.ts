@@ -1,6 +1,7 @@
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SetupScriptImportCandidate } from '../../../shared/workspace-setup/setup-script-imports'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
 
 export type HooksApi = {
@@ -28,6 +29,7 @@ export type HooksApi = {
     repoId: string
     hostId?: ExecutionHostId
     wakeWslDistro?: boolean
+    kind?: RepoCommandKind
   }) => Promise<{
     status?: 'ok' | 'error'
     localContent: string | null
@@ -43,5 +45,6 @@ export type HooksApi = {
     content: string
     hostId?: ExecutionHostId
     wakeWslDistro?: boolean
+    kind?: RepoCommandKind
   }) => Promise<void>
 }
