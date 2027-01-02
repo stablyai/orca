@@ -148,7 +148,11 @@ export type OpenCodeListingExpectation = {
   hasUserPlugins: boolean
 }
 
-const ORCA_MANAGED_PLUGIN_PREFIXES = ['orca-opencode-status', 'orca-opencode-startup-prompt']
+const ORCA_MANAGED_PLUGIN_PREFIXES = [
+  'orca-opencode-status',
+  'orca-opencode2-status',
+  'orca-opencode-startup-prompt'
+]
 
 async function readParsedOpenCodeConfigs(
   input: OpenCodeConfigReadInput

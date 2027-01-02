@@ -305,8 +305,10 @@ it('accepts disabled_providers shrink updates and ignores Orca status plugins wh
     const pluginsDir = join(home, '.config', 'opencode', 'plugins')
     const workspace = join(dir, 'workspace')
     await mkdir(pluginsDir, { recursive: true })
+    await mkdir(join(pluginsDir, 'orca-opencode2-status-tui'), { recursive: true })
     await mkdir(workspace, { recursive: true })
     await writeFile(join(pluginsDir, 'orca-opencode-status.js'), '// managed')
+    await writeFile(join(pluginsDir, 'orca-opencode2-status.js'), '// managed')
     const env = { XDG_CONFIG_HOME: join(home, '.config') }
     const managedOnly = await readOpenCodeListingExpectation({
       env,
@@ -314,6 +316,17 @@ it('accepts disabled_providers shrink updates and ignores Orca status plugins wh
       directory: workspace
     })
     expect(managedOnly.hasUserPlugins).toBe(false)
+
+    const singularPluginDir = join(workspace, '.opencode', 'plugin')
+    await mkdir(singularPluginDir, { recursive: true })
+    await writeFile(join(singularPluginDir, 'local-models.js'), '// user plugin')
+    const withSingularPlugin = await readOpenCodeListingExpectation({
+      env,
+      homePath: home,
+      directory: workspace
+    })
+    expect(withSingularPlugin.hasUserPlugins).toBe(true)
+    await rm(singularPluginDir, { recursive: true, force: true })
 
     await writeFile(join(pluginsDir, 'magpie-models.js'), '// user plugin')
     const withUserPlugin = await readOpenCodeListingExpectation({
