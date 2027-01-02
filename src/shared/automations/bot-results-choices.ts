@@ -14,10 +14,7 @@ import {
 import type { CopyTranslate } from '../i18n/english-translate'
 import { parseLinearIssueInput } from '../linear/links'
 import { foldSearchText } from '../locale-lowercase-index'
-import {
-  includesComposedSearchText,
-  toSearchWords
-} from '../quick-open/quick-open-path-search'
+import { includesComposedSearchText, toSearchWords } from '../quick-open/quick-open-path-search'
 import type { AutomationBotTarget } from './automation-definition'
 import type { ResultPlaces } from './use-bot-result-places'
 
@@ -386,13 +383,10 @@ export function botResultsView({
   const isCut = joined.length < fitting.joined.length || others.length < fitting.others.length
   const typedText = typedRows(typed, issue, { asksIssue, offersIssue, mayType, issueLabel }, t)
   const searchWords = toSearchWords(typed)
-  const first =
-    searchWords.length === 0
-      ? plain
-      : plain.filter(({ title, detail }) => {
-          const folded = foldSearchText(detail ? `${title} ${detail}` : title)
-          return searchWords.every((word) => includesComposedSearchText(folded, word))
-        })
+  const first = plain.filter(({ title, detail }) => {
+    const folded = foldSearchText(`${title}\n${detail ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  })
   const found = joined.length + others.length + (typed ? first.length + typedText.length : 0) > 0
   const note = channelNote(
     isCut ? { ...places, hasMore: true } : places,
