@@ -95,11 +95,14 @@ export function NativeChatVisualFrame({
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
+    const itemClickKey = newNativeChatVisualChannel()
     return {
       channel,
+      itemClickKey,
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
+        itemClickKey,
         theme: themeRef.current,
         allowExternalOrigins
       })
@@ -152,7 +155,11 @@ export function NativeChatVisualFrame({
         }
         return
       }
-      const message = readNativeChatVisualFrameMessage(event.data, built.channel)
+      const message = readNativeChatVisualFrameMessage(
+        event.data,
+        built.channel,
+        built.itemClickKey
+      )
       if (!message) {
         return
       }
@@ -173,7 +180,6 @@ export function NativeChatVisualFrame({
         )
         return
       }
-      // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
       // Isolated visuals may open only anchors in the original HTML, before local images were inlined.
       if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
         return
@@ -203,7 +209,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, built.itemClickKey])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(

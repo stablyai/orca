@@ -4,7 +4,8 @@ import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
   buildNativeChatVisualDocument,
-  nativeChatVisualIsolatedCsp
+  nativeChatVisualIsolatedCsp,
+  readNativeChatVisualFrameMessage
 } from './native-chat-visual-shell'
 
 const THEME = { colorScheme: 'dark' as const, tokens: {} }
@@ -37,6 +38,24 @@ function assertIsolatedDocument(documentHtml: string): string {
   expect(documentHtml).toContain(`<script nonce="${nonce}">`)
   return nonce
 }
+
+it('requires the current document’s private click key to open an item', () => {
+  const link = { type: 'orca-visual-open-link', channel: 'frame', url: 'item:270' }
+  const read = (data: unknown) => readNativeChatVisualFrameMessage(data, 'frame', 'current')
+
+  expect(read(link)).toBeNull()
+  expect(read({ ...link, itemClickKey: 'previous' })).toBeNull()
+  expect(read({ ...link, channel: 'other', itemClickKey: 'current' })).toBeNull()
+  expect(read({ ...link, itemClickKey: 'current' })).toEqual({
+    kind: 'open-item',
+    url: 'item:270',
+    number: 270
+  })
+  expect(read({ ...link, url: 'https://example.com' })).toEqual({
+    kind: 'open-link',
+    url: 'https://example.com/'
+  })
+})
 
 describe('native chat visual CSP isolation (STA-23203)', () => {
   it('fails closed with a fresh per-document script nonce when allowExternalOrigins is omitted or false', () => {
