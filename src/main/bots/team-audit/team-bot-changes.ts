@@ -9,11 +9,16 @@ import {
   type BotTeam
 } from '#shared/bots/sharing/bot-share-role'
 import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-client-limits'
 
+export const MAX_COUNT = 100_000
+const personId = () => z.string().regex(/^usr_[A-Za-z0-9_-]{1,124}$/)
+
+// As strict as the server: one line it can't read makes it refuse all it came with.
 export const TeamBotEventSchema = lazyZodSchema(() =>
   z.object({
-    id: z.string(),
-    at: z.number(),
+    id: z.uuid(),
+    at: z.number().int().positive(),
     action: z.enum([
       'shared_with_team',
       'unshared_with_team',
@@ -26,11 +31,11 @@ export const TeamBotEventSchema = lazyZodSchema(() =>
       'entries_lost'
     ]),
     /** The account that did it; absent where only Orca did. */
-    actor: z.string().optional(),
-    person: z.string().optional(),
+    actor: personId().optional(),
+    person: personId().optional(),
     byEmail: z.literal(true).optional(),
     level: z.enum(BOT_SHARE_LEVELS).optional(),
-    count: z.number().optional()
+    count: z.number().int().nonnegative().max(MAX_COUNT).optional()
   })
 )
 type TeamBotEvent = z.infer<typeof TeamBotEventSchema>
@@ -40,6 +45,15 @@ type Change = Omit<TeamBotEvent, 'id' | 'at'>
 export function teamBotEvent(change: Change, at: number): TeamBotEvent {
   return { id: randomUUID(), at, ...change }
 }
+
+/** A bot's name as the log has it: one that holds a mail address is without it. */
+export const nameForLog = (name: string): string =>
+  name
+    .normalize('NFKC')
+    .replace(/\S+@\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, CONNECTOR_CLIENT_LIMITS.maxDisplayTextLength)
 
 const levelOf = (share: BotShare): BotShareLevel => botShareOwnLevel(share) ?? 'member'
 
@@ -69,6 +83,16 @@ export function shareListChanges(
         const whom =
           share.kind === 'account' ? { person: share.accountId } : { byEmail: true as const }
         changes.push({ action: 'level_changed', ...by, ...whom, level })
+      } else if (
+        actor &&
+        share.kind === had.kind &&
+        !botShareOwnLevel(had) &&
+        botShareOwnLevel(share)
+      ) {
+        // A Member through the team alone, who now is one by hand too: that outlasts the team.
+        const whom =
+          share.kind === 'account' ? { person: share.accountId } : { byEmail: true as const }
+        changes.push({ action: 'access_given', ...by, ...whom, level })
       }
     }
   }
@@ -125,7 +149,9 @@ export function teamSwitchChanges(
             change: {
               action: 'unshared_with_team' as const,
               // It ends by itself once its owner has left the team.
-              ...(before.notOnItSince === undefined ? by : { actor: before.ownerId })
+              ...(actor === undefined && before.notOnItSince !== undefined
+                ? { actor: before.ownerId }
+                : by)
             }
           }
         ]

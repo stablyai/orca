@@ -21,7 +21,12 @@ import {
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
 import { getActiveRpcPerson } from '../../runtime/rpc/callers/active-call'
-import { shareListChanges, teamBotEvent, teamSwitchChanges } from '../team-audit/team-bot-changes'
+import {
+  shareListChanges,
+  nameForLog,
+  teamBotEvent,
+  teamSwitchChanges
+} from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -255,6 +260,8 @@ export class BotShareRoles {
     arriving?: string,
     deleted?: Pick<Bot, 'id' | 'name'>
   ): Promise<void> {
+    // Now, as another account may be signed in once it is on the disk.
+    const actor = this.actor()
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -282,7 +289,7 @@ export class BotShareRoles {
           this.count(switched)
           // One that only moved here is shared as it was.
           if (arriving === undefined) {
-            this.reportSwitched(before, switched, deleted)
+            this.reportSwitched(before, switched, actor, deleted)
           }
         }
       })
@@ -343,11 +350,12 @@ export class BotShareRoles {
   private reportSwitched(
     before: ReadonlyMap<string, BotTeam>,
     switched: TeamChanges,
+    actor: string | undefined,
     deleted: Pick<Bot, 'id' | 'name'> | undefined
   ): void {
     for (const [botId, team] of this.deps.reports?.isOn() ? switched : []) {
       const had = before.get(botId)
-      const changes = teamSwitchChanges(had, team, this.sharesOf(botId), this.actor())
+      const changes = teamSwitchChanges(had, team, this.sharesOf(botId), actor)
       this.report(botId, deleted, changes)
     }
   }
@@ -362,7 +370,7 @@ export class BotShareRoles {
       changes.map(({ team, change }) => ({
         account: team.ownerId,
         orgId: team.orgId,
-        bot: { id: botId, name: bot?.name ?? '' },
+        bot: { id: botId, name: nameForLog(bot?.name ?? '') },
         event: teamBotEvent(change, this.now())
       }))
     )

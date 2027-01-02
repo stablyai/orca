@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ import {
 import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import { teamBotEvent } from './team-bot-changes'
 import { TeamBotReports } from './team-bot-reports'
 
 const OWNER = 'usr_maya'
@@ -63,14 +65,24 @@ const TAKEN: ConnectorResult<undefined> = { ok: true, value: undefined }
 
 function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = {}) {
   const sent: z.infer<typeof Sent>[] = []
-  const state = { account: OWNER, answer: options.answer ?? TAKEN }
+  const taken: typeof sent = []
+  const state = {
+    account: OWNER,
+    answer: options.answer ?? TAKEN,
+    refuse: (_events: Record<string, unknown>[]) => false
+  }
   const reports = new TeamBotReports({
     file: () => join(dir, 'team-bot-reports.json'),
     on: () => options.on ?? true,
     cloud: () => ({
       signedInAccount: () => state.account,
       call: async (_path: string, body: unknown) => {
-        sent.push(Sent.parse(body))
+        const request = Sent.parse(body)
+        sent.push(request)
+        if (state.refuse(request.events)) {
+          return { ...UNREADABLE_ANSWER, status: 400, error: 'invalid_request' }
+        }
+        taken.push(request)
         return state.answer
       }
     })
@@ -95,6 +107,7 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
     reports,
     roles,
     sent,
+    taken,
     state,
     save,
     lines,
@@ -196,6 +209,62 @@ describe('what a team’s audit log is told of its bots', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
     expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])
     vi.restoreAllMocks()
+  })
+
+  it('tells that somebody who had it through the team is a Member by hand now', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+    as(undefined, () => host.save([fromTeam], [{ ...fromTeam, level: 'member' }]))
+    expect(await host.lines()).toEqual([
+      { action: 'access_given', actor: OWNER, person: 'usr_cleo', level: 'member' }
+    ])
+  })
+
+  it('gives up a line that can’t be read alone, and counts it', async () => {
+    const line = (event: object) => ({
+      account: OWNER,
+      orgId: 'org_acme',
+      bot: { id: 'bot-1', name: 'Scout' },
+      event: { id: randomUUID(), at: Date.now(), action: 'access_given', actor: OWNER, ...event }
+    })
+    const lines = [line({}), line({ actor: 'maya' }), line({}), line({ level: 'admin' }), 'junk']
+    writeFileSync(join(dir, 'team-bot-reports.json'), JSON.stringify({ v: 1, lines }))
+    const host = serve()
+    // Nor does a server that refuses all for one that it alone can't read.
+    host.state.refuse = (events) => events.some(({ level }) => level === 'admin')
+    await host.reports.send()
+    const taken = host.taken.flatMap(({ events }) => events)
+    expect(taken.map(({ action, count }) => [action, count])).toEqual([
+      ['access_given', undefined],
+      ['entries_lost', 1],
+      ['access_given', undefined],
+      ['entries_lost', 1]
+    ])
+  })
+
+  it('never keeps more than its limit, also in what a quit saves', async () => {
+    const host = serve({ answer: UNREADABLE_ANSWER })
+    const add = (from: number) =>
+      host.reports.add(
+        Array.from({ length: 900 }, (_, at) => ({
+          account: OWNER,
+          orgId: 'org_acme',
+          bot: { id: `bot-${(from + at) % 7}`, name: `Scout ${from + at}` },
+          event: teamBotEvent({ action: 'access_given' }, Date.now())
+        }))
+      )
+    add(0)
+    add(900)
+    await host.reports.settled()
+    host.reports.stop()
+    const file: unknown = JSON.parse(readFileSync(join(dir, 'team-bot-reports.json'), 'utf8'))
+    const counts = z
+      .object({ lines: z.array(z.object({ event: z.object({ count: z.number().optional() }) })) })
+      .parse(file)
+      .lines.map(({ event }) => event.count ?? 0)
+    expect([counts.length, counts.filter(Boolean).length]).toEqual([1_000, 7])
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1_800 - 993)
   })
 
   it('says nothing of a bot that only moved to this computer', async () => {

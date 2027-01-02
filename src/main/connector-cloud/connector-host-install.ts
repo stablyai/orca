@@ -14,7 +14,7 @@ import { endBotShare } from '../bots/team-share/end-bot-share'
 import { registerTeamBotReportsSettled } from '../shutdown-hooks/core-shutdown-hooks'
 import { askForTeam } from '../bots/team-share/team-list-read'
 import { withTeamOffers } from '../bots/team-share/team-offers'
-import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -255,6 +255,7 @@ export function installConnectorHost({
   stops.push(() => teamEveryone.stop())
   registerTeamBotReportsSettled(() => runtime.parts.bots.teamBotReports.settled())
   void runtime.parts.bots.teamBotReports.send()
+  stops.push(onTeamSharingSwitched(() => void runtime.parts.bots.teamBotReports.send()))
   stops.push(() => runtime.parts.bots.teamBotReports.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({

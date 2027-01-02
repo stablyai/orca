@@ -2,6 +2,7 @@
 // over restarts, until the server has it. The change it tells of never waits for it.
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-client-limits'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { connectorRetryDelayMs } from '../../connector-cloud/connector-outbox'
@@ -11,7 +12,7 @@ import type {
 } from '../../connector-cloud/connector-cloud-request'
 import { CoalescingFileWriter } from '../../filesystem/coalescing-file-writer'
 import { writeOwnerOnlyFileDurable } from '../../filesystem/owner-only-durable-file-write'
-import { teamBotEvent, TeamBotEventSchema } from './team-bot-changes'
+import { MAX_COUNT, teamBotEvent, TeamBotEventSchema } from './team-bot-changes'
 
 const PATH = '/v1/connector/team-events'
 /** The server takes this many at once. */
@@ -25,41 +26,62 @@ const TeamBotLineSchema = lazyZodSchema(() =>
     /** The bot's owner, as whom alone it is sent. */
     account: z.string().min(1),
     orgId: z.string().min(1),
-    bot: z.object({ id: z.string(), name: z.string() }),
+    bot: z.object({
+      id: z
+        .string()
+        .max(128)
+        .regex(/^[A-Za-z0-9_.:-]+$/),
+      name: z.string().max(CONNECTOR_CLIENT_LIMITS.maxDisplayTextLength)
+    }),
     event: TeamBotEventSchema
   })
 )
 type TeamBotLine = z.infer<typeof TeamBotLineSchema>
 
-// Read line by line, so one a newer Orca wrote is dropped, never the whole list.
-const LinesFile = lazyZodSchema(() =>
-  z.object({
-    v: z.literal(1),
-    lines: z
-      .array(z.unknown())
-      .transform((lines) => lines.flatMap((line) => TeamBotLineSchema.safeParse(line).data ?? []))
-  })
-)
+const LinesFile = lazyZodSchema(() => z.object({ v: z.literal(1), lines: z.array(z.unknown()) }))
+
+const saysLost = ({ event }: TeamBotLine): boolean => event.action === 'entries_lost'
+const lostIn = (line: TeamBotLine): number => (saysLost(line) ? (line.event.count ?? 1) : 1)
+
+const lostLine = (line: Omit<TeamBotLine, 'event'>, lost: number, now: number): TeamBotLine => ({
+  ...line,
+  event: teamBotEvent({ action: 'entries_lost', count: Math.min(lost, MAX_COUNT) }, now)
+})
+
+/** The line as the server can read it. Any other, as one a newer Orca wrote, is given up alone. */
+function readableLine(value: unknown, now: number): TeamBotLine[] {
+  const line = TeamBotLineSchema.safeParse(value)
+  if (line.success) {
+    return [line.data]
+  }
+  const whose = TeamBotLineSchema.omit({ event: true }).safeParse(value)
+  return whose.success ? [lostLine(whose.data, 1, now)] : []
+}
 
 const botKey = ({ account, orgId, bot }: TeamBotLine): string =>
-  JSON.stringify([account, orgId, bot.id, bot.name])
+  JSON.stringify([account, orgId, bot.id])
+const batchKey = (line: TeamBotLine): string => JSON.stringify([botKey(line), line.bot.name])
 
-/** The lines still worth sending, and for each bot one that says how many were given up. */
-function withoutGivenUp(lines: readonly TeamBotLine[], now: number): TeamBotLine[] {
-  const fresh = lines.filter(({ event }) => now - event.at <= MAX_AGE_MS)
-  const kept = new Set(fresh.slice(-MAX_LINES))
-  if (kept.size === lines.length) {
-    return [...lines]
+/** The lines still worth sending, and for each bot one that says how many were given up: MAX_LINES in all. */
+function withinLimits(lines: readonly TeamBotLine[], now: number): readonly TeamBotLine[] {
+  const isOld = ({ event }: TeamBotLine) => now - event.at > MAX_AGE_MS
+  if (lines.length <= MAX_LINES && !lines.some(isOld)) {
+    return lines
   }
-  const saysLost = (line: TeamBotLine) => line.event.action === 'entries_lost'
+  const forLost = Math.min(new Set(lines.map(botKey)).size, MAX_LINES / 2)
+  const fresh = lines.filter((line) => !isOld(line) && !saysLost(line))
+  const kept = new Set(fresh.slice(forLost - MAX_LINES))
   const lost = new Map<string, TeamBotLine>()
-  for (const line of lines.filter((entry) => !kept.has(entry) || saysLost(entry))) {
-    const before = lost.get(botKey(line))?.event.count ?? 0
-    const count = before + (saysLost(line) ? (line.event.count ?? 1) : 1)
-    const event = teamBotEvent({ action: 'entries_lost', count }, now)
-    lost.set(botKey(line), { ...line, event })
+  // An old line that says so ends with nothing in its place.
+  for (const line of lines.filter((one) => !kept.has(one) && !(saysLost(one) && isOld(one)))) {
+    const before = lost.get(botKey(line))
+    const only = before === undefined && saysLost(line)
+    lost.set(
+      botKey(line),
+      only ? line : lostLine(line, (before ? lostIn(before) : 0) + lostIn(line), now)
+    )
   }
-  return [...[...kept].filter((line) => !saysLost(line)), ...lost.values()]
+  return [...kept, ...[...lost.values()].slice(-forLost)]
 }
 
 /** A refusal that stays one: the account is not on that team, or the server can't read the lines. */
@@ -83,6 +105,9 @@ export class TeamBotReports {
   private sending: Promise<void> | null = null
   private failures = 0
   private retry: ReturnType<typeof setTimeout> | undefined
+  private stopped = false
+  /** Lines the server refused together: each is sent alone, so only the one it can't read is given up. */
+  private alone: ReadonlySet<string> = new Set()
 
   constructor(
     private readonly deps: {
@@ -107,19 +132,25 @@ export class TeamBotReports {
 
   add(lines: readonly TeamBotLine[]): void {
     if (lines.length > 0 && this.deps.on()) {
-      this.keep([...this.lines, ...lines])
-      void this.send()
+      const now = Date.now()
+      this.keep([...this.lines, ...lines.flatMap((line) => readableLine(line, now))])
+      // A wait the server asked for stays one.
+      if (!this.retry && !this.stopped) {
+        void this.send()
+      }
     }
   }
 
   /** Sends what waits for the account signed in now, until a try fails; also called as one signs in and
    *  Orca starts. */
   send(): Promise<void> {
+    this.stopped = false
     if (!this.sending) {
-      clearTimeout(this.retry)
+      this.endRetry()
       this.sending = this.sendAll()
         .catch((error: unknown) => {
           console.warn('[bots] could not tell the team’s audit log of a change', error)
+          this.sendLater()
         })
         .finally(() => {
           this.sending = null
@@ -129,43 +160,66 @@ export class TeamBotReports {
   }
 
   /** For quit: what waits is on the disk. */
-  settled(): Promise<void> {
-    return this.writer.settled()
+  async settled(): Promise<void> {
+    // What came before the file was read is saved once it is.
+    await this.loading?.catch(() => undefined)
+    await this.writer.settled()
   }
 
   stop(): void {
+    this.stopped = true
+    this.endRetry()
+  }
+
+  private endRetry(): void {
     clearTimeout(this.retry)
+    this.retry = undefined
+  }
+
+  private sendLater(
+    failure: Pick<ConnectorFailure, 'retryAfterMs'> = { retryAfterMs: null }
+  ): void {
+    if (!this.stopped) {
+      const wait = connectorRetryDelayMs(this.failures++, failure, Math.random, RETRY_MAX_MS)
+      this.retry = setTimeout(() => void this.send(), wait)
+      this.retry.unref?.()
+    }
   }
 
   private async sendAll(): Promise<void> {
-    await (this.loading ??= this.load())
-    while (this.deps.on()) {
-      this.keep(withoutGivenUp(this.lines, Date.now()))
+    while (this.deps.on() && !this.stopped) {
+      await (this.loading ??= this.load())
+      this.keep(this.lines)
       const cloud = this.deps.cloud()
       const account = cloud?.signedInAccount()
       const first = this.lines.find((line) => line.account === account)
       if (!cloud || !first) {
         return
       }
-      const batch = this.lines.filter((line) => botKey(line) === botKey(first)).slice(0, BATCH)
+      const batch = this.alone.has(first.event.id)
+        ? [first]
+        : this.lines.filter((line) => batchKey(line) === batchKey(first)).slice(0, BATCH)
       const body = { orgId: first.orgId, bot: first.bot, events: batch.map(({ event }) => event) }
       const sent = await cloud.call(PATH, body, z.undefined())
       if (!sent.ok && !refusedForGood(sent)) {
-        this.retry = setTimeout(
-          () => void this.send(),
-          connectorRetryDelayMs(this.failures++, sent, Math.random, RETRY_MAX_MS)
-        )
-        this.retry.unref?.()
+        this.sendLater(sent)
         return
       }
       this.failures = 0
       const done = new Set(batch.map(({ event }) => event.id))
-      this.keep(this.lines.filter(({ event }) => !done.has(event.id)))
+      const unread = !sent.ok && sent.status === 400
+      if (unread && batch.length > 1) {
+        this.alone = done
+        continue
+      }
+      const rest = this.lines.filter(({ event }) => !done.has(event.id))
+      this.keep(unread && !saysLost(first) ? [...rest, lostLine(first, 1, Date.now())] : rest)
     }
   }
 
-  private keep(lines: readonly TeamBotLine[]): void {
+  private keep(asked: readonly TeamBotLine[]): void {
     const before = this.lines
+    const lines = withinLimits(asked, Date.now())
     this.lines = lines
     // Before the file is read, a save would drop what it holds.
     if (
@@ -177,7 +231,14 @@ export class TeamBotReports {
   }
 
   private async load(): Promise<void> {
-    const saved = await this.read()
+    let saved: TeamBotLine[]
+    try {
+      saved = await this.read()
+    } catch (error) {
+      // Read again later: a save now would drop what it holds.
+      this.loading = null
+      throw error
+    }
     this.loaded = true
     const added = this.lines
     this.lines = saved
@@ -185,12 +246,19 @@ export class TeamBotReports {
   }
 
   private async read(): Promise<TeamBotLine[]> {
-    try {
-      return LinesFile.parse(JSON.parse(await readFile(this.file(), 'utf8'))).lines
-    } catch (error) {
-      if (!isFileMissing(error)) {
-        console.warn('[bots] could not read what the team’s audit log is still to be told', error)
+    const text = await readFile(this.file(), 'utf8').catch((error: unknown) => {
+      if (isFileMissing(error)) {
+        return null
       }
+      throw error
+    })
+    try {
+      const now = Date.now()
+      return text === null
+        ? []
+        : LinesFile.parse(JSON.parse(text)).lines.flatMap((line) => readableLine(line, now))
+    } catch (error) {
+      console.warn('[bots] could not read what the team’s audit log is still to be told', error)
       return []
     }
   }
