@@ -24,7 +24,7 @@ export const BOT_TEMPLATES_OPS: readonly BotTemplate[] = [
           'Someone posted in the incident channel. Add what matters to the timeline with the incident-timeline skill, and read the thread it starts too. Post only when the timeline changes.'
       }
     ],
-    skills: ['incident-timeline'],
+    skills: ['incident-timeline', 'run-discipline'],
     example: [
       '14:02 alert fired; 14:09 rollback started; 14:21 errors back to normal.',
       'Write-up draft ready.'
@@ -53,7 +53,7 @@ export const BOT_TEMPLATES_OPS: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: ['incident-timeline'],
+    skills: ['incident-timeline', 'run-discipline'],
     needsSetup: 'No paging-tool connector: it reads alerts only where they’re posted in Slack.',
     example: [
       '12 alerts, 2 incidents. Disk alert on cell-3 fired 5 times.',
@@ -86,7 +86,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: [],
+    skills: ['run-discipline'],
     example: [
       'You told a teammate “I’ll check tomorrow” in #design, 2 days ago.',
       'ORC-881 has a question for you from yesterday.'
@@ -115,7 +115,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: ['status-brief'],
+    skills: ['status-brief', 'run-discipline'],
     example: [
       'Yesterday: merged #4121, relay retry. Agents finished 2 workspaces.',
       'Today: ORC-702, review #4130.'
@@ -152,7 +152,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: [],
+    skills: ['run-discipline'],
     example: [
       '2 need a reply: the security review date, and an invoice question.',
       '14 newsletters skipped.'
@@ -180,7 +180,7 @@ export const BOT_TEMPLATES_PERSONAL: readonly BotTemplate[] = [
           'A meeting starts in 15 minutes. Write a short prep note: who is in it, and the issues, pull requests and docs it is about, with links.'
       }
     ],
-    skills: [],
+    skills: ['run-discipline'],
     example: [
       'Mobile sync at 11: ORC-902 needs a decision; #4130 is waiting on you.',
       'Doc: “Push permission copy”.'

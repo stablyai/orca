@@ -24,7 +24,7 @@ export const BOT_TEMPLATES_RELEASES: readonly BotTemplate[] = [
       }
     ],
     events: [],
-    skills: ['release-readiness'],
+    skills: ['release-readiness', 'run-discipline'],
     example: [
       '1.5 is blocked by one failing check: typecheck on #4121.',
       'Two pull requests still need a review: #4108, #4130.'
@@ -44,7 +44,7 @@ export const BOT_TEMPLATES_RELEASES: readonly BotTemplate[] = [
     connectors: ['github'],
     schedules: [],
     events: [],
-    skills: ['release-notes-style'],
+    skills: ['release-notes-style', 'run-discipline'],
     example: ['Draft for 1.5: 4 new, 9 fixed, 2 changed.', 'Biggest change: bots can share skills.']
   },
   {
@@ -79,7 +79,7 @@ export const BOT_TEMPLATES_RELEASES: readonly BotTemplate[] = [
           'A check failed. If it isn’t on a branch my owner cares about, stop without posting. Otherwise sort it with the ci-failure-triage skill and post whether it is real, flaky or infrastructure, with the cause.'
       }
     ],
-    skills: ['ci-failure-triage'],
+    skills: ['ci-failure-triage', 'run-discipline'],
     needsSetup:
       'GitHub can’t filter failures by branch yet, so the bot looks at every failure in the repo and skips the ones that don’t matter. Each one costs a turn.',
     example: [
@@ -110,7 +110,7 @@ export const BOT_TEMPLATES_RELEASES: readonly BotTemplate[] = [
           'The deploy tool called. Read what it sent, find the pull requests this deploy shipped, and post a short summary here. Lead with a failure if it failed.'
       }
     ],
-    skills: [],
+    skills: ['run-discipline'],
     needsSetup:
       'No deploy-tool connector: you add the automation’s address to your deploy tool by hand.',
     example: [
