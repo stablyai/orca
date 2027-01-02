@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
-import { BrowserError } from '../../../browser/browser-error'
+import { BrowserError, rethrowElementRefusal } from '../../../browser/browser-error'
 import {
+  CHECKED_STATE_FUNCTION,
   FILL_ELEMENT_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION,
@@ -61,7 +62,7 @@ function captureScript(key: string): string {
 
 // Unwraps first, so the page is restored even when the element function throws.
 function callScript(key: string, functionDeclaration: string, args: unknown[]): string {
-  return `(() => {
+  return `(async () => {
   const state = window[${JSON.stringify(key)}];
   if (!state) return { reached: false };
   delete window[${JSON.stringify(key)}];
@@ -71,7 +72,7 @@ function callScript(key: string, functionDeclaration: string, args: unknown[]): 
   // An element made in a frame is not an instance of this page's HTMLElement.
   const { element, HTMLElement } = state;
   if (!element) return { reached: false };
-  return { reached: true, outcome: (${functionDeclaration}).apply(element, ${JSON.stringify(args)}) };
+  return { reached: true, outcome: await (${functionDeclaration}).apply(element, ${JSON.stringify(args)}) };
 })()`
 }
 
@@ -351,9 +352,20 @@ export async function runExternalChromiumPageInput(
     case 'browserSelect': {
       const value = String(params.value ?? '')
       // The helper reports success for any element; only a <select> has options to choose.
-      await actOnElement(session, element, 'select an option in', SELECT_OPTION_TARGET_FUNCTION)
+      await actOnElement(session, element, 'select an option in', SELECT_OPTION_TARGET_FUNCTION, [
+        value
+      ])
       await session.run(['select', element, value])
       return { selected: value }
+    }
+    case 'browserCheck': {
+      const checked = params.checked !== false
+      const command = checked ? 'check' : 'uncheck'
+      await session.run([command, element])
+      await actOnElement(session, element, command, CHECKED_STATE_FUNCTION, [checked]).catch(
+        rethrowElementRefusal
+      )
+      return { checked }
     }
     case 'browserSelectAll':
       await selectAll(session, element)

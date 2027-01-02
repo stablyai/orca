@@ -8,3 +8,10 @@ export class BrowserError extends Error {
     super(message)
   }
 }
+
+/** For a look at an element after a change: a change that opens another page leaves nothing to read. */
+export function rethrowElementRefusal(error: unknown): void {
+  if (error instanceof BrowserError && error.code === 'browser_element_not_interactable') {
+    throw error
+  }
+}

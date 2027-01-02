@@ -11,7 +11,7 @@ import type {
   BrowserSelectAllResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
-import { BrowserError } from '../../browser-error'
+import { rethrowElementRefusal } from '../../browser-error'
 import {
   CHECKED_STATE_FUNCTION,
   FILL_ELEMENT_FUNCTION,
@@ -248,15 +248,7 @@ export class AgentBrowserElementCommands {
             args: [checked],
             awaitPromise: true
           })
-          .catch((error: unknown) => {
-            // A change that opens another page leaves nothing to read.
-            if (
-              error instanceof BrowserError &&
-              error.code === 'browser_element_not_interactable'
-            ) {
-              throw error
-            }
-          })
+          .catch(rethrowElementRefusal)
         return { checked }
       },
       { elements: [element] }
