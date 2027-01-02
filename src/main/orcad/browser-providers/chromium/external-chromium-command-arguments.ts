@@ -6,7 +6,7 @@ import {
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { toInterceptList } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
-import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
+import type { AgentBrowserWaitOptions } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
 import {
   assertAgentBrowserPassthroughStaysOnPage,
   splitAgentBrowserCommandLine
@@ -18,12 +18,12 @@ import {
   type AgentBrowserNetworkOutput
 } from '#shared/browser/automation/agent-browser-output'
 
-export function externalChromiumWaitCommand(
+export function externalChromiumWaitOptions(
   params: Record<string, unknown>
-): ReturnType<typeof agentBrowserWaitArguments> {
+): AgentBrowserWaitOptions {
   const optional = (key: string): string | undefined =>
     params[key] ? String(params[key]) : undefined
-  return agentBrowserWaitArguments({
+  return {
     selector: optional('selector'),
     timeout: typeof params.timeout === 'number' ? params.timeout : undefined,
     text: optional('text'),
@@ -31,7 +31,7 @@ export function externalChromiumWaitCommand(
     load: optional('load'),
     fn: optional('fn'),
     state: optional('state')
-  })
+  }
 }
 
 export function externalChromiumCommandArguments(

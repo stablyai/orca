@@ -12,7 +12,12 @@ import {
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
-import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
+import { externalChromiumWaitOptions } from './external-chromium-command-arguments'
+import {
+  agentBrowserWaitArguments,
+  splitAgentBrowserWait
+} from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
@@ -250,8 +255,16 @@ export class ExternalChromiumBrowserProcess {
       return this.intercepts.enable(session, params, targetId)
     }
     if (method === 'browserWait') {
-      const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
-      await this.session.run(args, { timeoutMs: processTimeoutMs })
+      const options = externalChromiumWaitOptions(params)
+      const waits = splitAgentBrowserWait(options)
+      const deadline = performance.now() + (options.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
+      for (const wait of waits) {
+        const timeout = Math.max(1, Math.ceil(deadline - performance.now()))
+        const { args, processTimeoutMs } = agentBrowserWaitArguments(
+          waits.length > 1 ? { ...wait, timeout } : wait
+        )
+        await this.session.run(args, { timeoutMs: processTimeoutMs })
+      }
       return { waited: true }
     }
     const { what, element, selector, from, to } = params

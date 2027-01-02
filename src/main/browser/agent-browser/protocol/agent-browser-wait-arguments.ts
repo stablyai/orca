@@ -43,6 +43,18 @@ export type AgentBrowserWaitOptions = {
   state?: string
 }
 
+/** agent-browser checks one condition per wait and ignores the rest, so each needs its own wait. */
+export function splitAgentBrowserWait(options: AgentBrowserWaitOptions): AgentBrowserWaitOptions[] {
+  const { url, load, selector, state, text, fn } = options
+  const conditions: AgentBrowserWaitOptions[] = [{ url }, { load }, { selector }, { text }, { fn }]
+  const waits = conditions.filter((condition) => !isBrowserWaitPause(condition))
+  if (waits.length < 2) {
+    return [options]
+  }
+  // Without a selector, agent-browser itself refuses the state.
+  return waits.map((wait) => (wait.selector || !selector ? { ...wait, state } : wait))
+}
+
 export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   args: string[]
   conditionTimeoutMs?: number

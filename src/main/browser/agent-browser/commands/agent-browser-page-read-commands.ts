@@ -17,6 +17,7 @@ import { redactBrowserMetadataGetter } from '#shared/browser/browser-metadata-re
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 import {
   agentBrowserWaitArguments,
+  splitAgentBrowserWait,
   type AgentBrowserWaitOptions
 } from '../protocol/agent-browser-wait-arguments'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
@@ -185,14 +186,15 @@ export class AgentBrowserPageReadCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserWaitResult> {
-    const duration = options?.selector ? options.timeout : undefined
+    const waits = splitAgentBrowserWait(options ?? {})
+    const duration = options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS
     const deadline =
-      duration !== undefined && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
+      waits.length > 1 || (options?.selector && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
         ? performance.now() + duration
         : undefined
     const timeoutError = new BrowserError(
       'browser_timeout',
-      `Timed out waiting for browser condition after ${options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS}ms.`
+      `Timed out waiting for browser condition after ${duration}ms.`
     )
     let pageId = browserPageId
     for (;;) {
@@ -208,8 +210,13 @@ export class AgentBrowserPageReadCommands {
           }
           const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
             remaining === undefined
-              ? (options ?? {})
-              : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
+              ? waits[0]
+              : {
+                  ...waits[0],
+                  timeout: waits[0].selector
+                    ? Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS)
+                    : remaining
+                }
           )
           try {
             return await this.executor.execAgentBrowser<BrowserWaitResult>(sessionName, args, {
@@ -234,7 +241,10 @@ export class AgentBrowserPageReadCommands {
         { elements: [options?.selector] }
       )
       if (result !== null) {
-        return result
+        waits.shift()
+        if (waits.length === 0) {
+          return result
+        }
       }
     }
   }
