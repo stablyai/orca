@@ -20,6 +20,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import type {
+  MultiRepoUpgradeBlocker,
   NestedRepoScanResult,
   ProjectGroup
 } from '../../../shared/project/groups/project-group-types'
@@ -165,6 +166,7 @@ export function registerProjectGroupHandlers(
       rawArgs: unknown
     ): Promise<{
       upgraded: boolean
+      blocker?: MultiRepoUpgradeBlocker
       projectId?: string
       repoId?: string
       migratedWorktreeIds?: readonly (readonly [string, string])[]

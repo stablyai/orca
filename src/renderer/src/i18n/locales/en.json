@@ -3879,6 +3879,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "Upgraded \"{{name}}\" to a Multi-Repo Project",
       "upgradeUnavailable": "This group has no local repositories to upgrade.",
+      "upgradeOtherHostProject": "This group can't be upgraded because it includes a project on another host.",
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project",

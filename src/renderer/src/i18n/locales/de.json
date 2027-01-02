@@ -3891,6 +3891,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "„{{name}}“ zu einem Multi-Repo-Projekt hochgestuft",
       "upgradeUnavailable": "Diese Gruppe enthält keine lokalen Repositorys zum Hochstufen.",
+      "upgradeOtherHostProject": "Diese Gruppe kann nicht hochgestuft werden, weil sie ein Projekt auf einem anderen Host enthält.",
       "upgradeBannerTitle": "Auf Multi-Repo-Projekt hochstufen",
       "upgradeBannerDescription": "Wandle diese Ordnergruppe in ein einzelnes Multi-Repo-Projekt mit koordinierten Worktrees und einheitlicher Quellcodeverwaltung um. Deine benutzerdefinierten Hooks und Arbeitsbereiche bleiben erhalten.",
       "upgradeButton": "Auf Multi-Repo-Projekt hochstufen",

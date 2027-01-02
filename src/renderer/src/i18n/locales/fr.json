@@ -3398,6 +3398,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "« {{name}} » a été converti en projet multi-dépôts",
       "upgradeUnavailable": "Ce groupe ne contient aucun dépôt local pouvant être mis à niveau.",
+      "upgradeOtherHostProject": "Ce groupe ne peut pas être mis à niveau, car il contient un projet sur un autre hôte.",
       "upgradeBannerTitle": "Passer au projet multi-dépôts",
       "upgradeBannerDescription": "Convertissez ce groupe de dossiers en un seul projet multi-dépôts avec des worktrees coordonnés et un contrôle de code source unifié. Vos hooks personnalisés et vos espaces de travail sont conservés.",
       "upgradeButton": "Passer au projet multi-dépôts",

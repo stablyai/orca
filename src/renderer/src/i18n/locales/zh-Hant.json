@@ -3888,6 +3888,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "已將「{{name}}」升級為多存放庫專案",
       "upgradeUnavailable": "此群組沒有可供升級的本機存放庫。",
+      "upgradeOtherHostProject": "此群組包含另一台主機上的專案，因此無法升級。",
       "upgradeBannerTitle": "升級為多存放庫專案",
       "upgradeBannerDescription": "將此資料夾群組轉換為單一多存放庫專案，以協調管理各存放庫的工作樹並統一原始碼控制。你的自訂掛鉤與工作區都會保留。",
       "upgradeButton": "升級為多存放庫專案",

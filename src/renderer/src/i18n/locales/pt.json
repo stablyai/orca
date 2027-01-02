@@ -5030,6 +5030,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "\"{{name}}\" atualizado para Projeto multirrepositório",
       "upgradeUnavailable": "Este grupo não tem repositórios locais para atualizar.",
+      "upgradeOtherHostProject": "Este grupo não pode ser atualizado porque inclui um projeto em outro host.",
       "upgradeBannerTitle": "Atualizar para Projeto multirrepositório",
       "upgradeBannerDescription": "Converta este grupo de pastas em um único Projeto multirrepositório com worktrees coordenadas e Controle de código-fonte unificado. Seus hooks personalizados e espaços de trabalho são preservados.",
       "upgradeButton": "Atualizar para Projeto multirrepositório",

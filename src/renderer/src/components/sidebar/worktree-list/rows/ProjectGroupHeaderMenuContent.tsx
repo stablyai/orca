@@ -3,6 +3,7 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { Layers, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { multiRepoUpgradeBlockerCopy } from '@/lib/workspace/multi-repo-upgrade-blocker-copy'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
@@ -64,6 +65,8 @@ export function ProjectGroupHeaderMenuContent({
               )
             )
           }
+        } else {
+          toast.info(multiRepoUpgradeBlockerCopy(t, result.blocker, projectGroup?.parentPath))
         }
       })
       .catch((error: unknown) => {

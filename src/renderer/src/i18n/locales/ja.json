@@ -2560,6 +2560,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "「{{name}}」をマルチリポジトリプロジェクトにアップグレードしました",
       "upgradeUnavailable": "このグループにはアップグレード可能なローカルリポジトリがありません。",
+      "upgradeOtherHostProject": "このグループには別のホスト上のプロジェクトが含まれているため、アップグレードできません。",
       "upgradeBannerTitle": "マルチリポジトリプロジェクトにアップグレード",
       "upgradeBannerDescription": "このフォルダーグループを、連携したワークツリーと統合されたソース管理を備えた 1 つのマルチリポジトリプロジェクトに変換します。カスタムフックとワークスペースは保持されます。",
       "upgradeButton": "マルチリポジトリプロジェクトにアップグレード",

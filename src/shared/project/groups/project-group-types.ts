@@ -57,6 +57,11 @@ export type NestedRepoScanResult = {
   timeoutMs: number | null
 }
 
+export type MultiRepoUpgradeBlocker =
+  | 'no-local-repos'
+  | 'other-host-project'
+  | 'parent-is-git-project'
+
 export type ProjectGroupImportMode = 'project' | 'group' | 'separate'
 
 export type ProjectGroupImportErrorCode = 'not_in_scan' | 'not_git_repository' | 'import_failed'

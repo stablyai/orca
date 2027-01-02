@@ -2560,6 +2560,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "已将“{{name}}”升级为多仓库项目",
       "upgradeUnavailable": "此分组没有可升级的本地仓库。",
+      "upgradeOtherHostProject": "此分组包含另一台主机上的项目，因此无法升级。",
       "upgradeBannerTitle": "升级为多仓库项目",
       "upgradeBannerDescription": "将此文件夹分组转换为单个多仓库项目，享受协同工作树和统一的源代码控制。你的自定义钩子和工作区都会保留。",
       "upgradeButton": "升级为多仓库项目",

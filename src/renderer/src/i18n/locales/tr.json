@@ -3891,6 +3891,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "\"{{name}}\" Çok Repolu Proje'ye yükseltildi",
       "upgradeUnavailable": "Bu grupta yükseltilebilecek yerel repository yok.",
+      "upgradeOtherHostProject": "Bu grup, başka bir ana makinede bulunan bir proje içerdiği için yükseltilemez.",
       "upgradeBannerTitle": "Çok Repolu Proje'ye Yükselt",
       "upgradeBannerDescription": "Bu klasör grubunu, koordineli worktree'ler ve birleşik Kaynak Denetimi sunan tek bir Çok Repolu Proje'ye dönüştürün. Özel kancalarınız ve çalışma alanlarınız korunur.",
       "upgradeButton": "Çok Repolu Proje'ye Yükselt",

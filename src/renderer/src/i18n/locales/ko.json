@@ -2538,6 +2538,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "\"{{name}}\"을(를) 멀티 저장소 프로젝트로 업그레이드했습니다",
       "upgradeUnavailable": "이 그룹에는 업그레이드할 로컬 저장소가 없습니다.",
+      "upgradeOtherHostProject": "이 그룹에는 다른 호스트의 프로젝트가 포함되어 있어 업그레이드할 수 없습니다.",
       "upgradeBannerTitle": "멀티 저장소 프로젝트로 업그레이드",
       "upgradeBannerDescription": "이 폴더 그룹을 연동된 워크트리와 통합 소스 제어를 갖춘 단일 멀티 저장소 프로젝트로 변환합니다. 사용자 지정 훅과 워크스페이스는 유지됩니다.",
       "upgradeButton": "멀티 저장소 프로젝트로 업그레이드",

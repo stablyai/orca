@@ -2614,6 +2614,7 @@
     "projectGroup": {
       "upgradedToMultiRepo": "Se actualizó \"{{name}}\" a un proyecto multirrepo",
       "upgradeUnavailable": "Este grupo no tiene repositorios locales para actualizar.",
+      "upgradeOtherHostProject": "Este grupo no se puede actualizar porque incluye un proyecto en otro host.",
       "upgradeBannerTitle": "Actualizar a proyecto multirrepo",
       "upgradeBannerDescription": "Convierte este grupo de carpetas en un único proyecto multirrepo con worktrees coordinados y Control de código fuente unificado. Se conservan tus hooks personalizados y espacios de trabajo.",
       "upgradeButton": "Actualizar a proyecto multirrepo",

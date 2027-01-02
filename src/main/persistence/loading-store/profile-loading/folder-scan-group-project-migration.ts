@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type {
+  MultiRepoUpgradeBlocker,
+  ProjectGroup
+} from '#shared/project/groups/project-group-types'
 import type { Project, ProjectHostSetup, ProjectMember } from '#shared/project/project-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
@@ -46,6 +49,7 @@ export type FolderScanGroupMigrationState = Pick<
 
 export type FolderScanGroupUpgradeResult = {
   upgraded: boolean
+  blocker?: MultiRepoUpgradeBlocker
   projectId?: string
   repoId?: string
   migratedWorktreeIds?: readonly (readonly [string, string])[]
@@ -103,7 +107,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
       )
   )
   if (hasNonLocalSubtreeRepo) {
-    return { upgraded: false }
+    return { upgraded: false, blocker: 'other-host-project' }
   }
   if (!options.allowCustomHooks) {
     const subtreeGroups = localGroups.filter((entry) => subtreeIds.has(entry.id))
@@ -120,7 +124,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
       subtreeIds.has(repo.projectGroupId!)
   )
   if (memberRepos.length === 0) {
-    return { upgraded: false }
+    return { upgraded: false, blocker: 'no-local-repos' }
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(group.parentPath)
@@ -130,7 +134,7 @@ export function upgradeFolderScanGroupToMultiRepoProject(
       normalizeRuntimePathForComparison(repo.path) === normalizedParent
   )
   if (existingAtParent && !isFolderRepo(existingAtParent)) {
-    return { upgraded: false }
+    return { upgraded: false, blocker: 'parent-is-git-project' }
   }
   let anchorRepo = existingAtParent
   const now = Date.now()

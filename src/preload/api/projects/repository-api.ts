@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/git/clone/clone-target-check'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type {
+  MultiRepoUpgradeBlocker,
   NestedRepoScanResult,
   ProjectGroup,
   ProjectGroupUpdate,
@@ -197,6 +198,7 @@ export type ProjectGroupsApi = {
   delete: (args: { groupId: string; workspacesDeletedFirst?: boolean }) => Promise<boolean>
   upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
     upgraded: boolean
+    blocker?: MultiRepoUpgradeBlocker
     projectId?: string
     repoId?: string
     migratedWorktreeIds?: readonly (readonly [string, string])[]
