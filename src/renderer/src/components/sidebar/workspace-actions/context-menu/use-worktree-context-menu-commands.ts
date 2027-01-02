@@ -23,7 +23,8 @@ import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/work
 import {
   canCreateChildWorktree,
   planWorkspaceStatusAssignment,
-  preserveDeleteSiblingPosition
+  preserveDeleteSiblingPosition,
+  resolveWorktreeCopyBranchName
 } from './worktree-context-menu-policy'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadDeleteTargets } from '../deletion/thread-workspace-delete'
@@ -77,6 +78,11 @@ export function useWorktreeContextMenuCommands(args: {
   worktree: Worktree
   statusesForWorktree: (worktree: Worktree) => readonly WorkspaceStatusDefinition[]
 }) {
+  const copyableBranchName = resolveWorktreeCopyBranchName({
+    worktree: args.worktree,
+    repo: args.repo,
+    folderWorkspaceId: args.folderWorkspaceId
+  })
   const handleCopyPath = useCallback(() => {
     const owner = getWorktreeRowLocalPathOpenOwner(
       args.getState(),
@@ -91,6 +97,15 @@ export function useWorktreeContextMenuCommands(args: {
       failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
     })
   }, [args])
+  const handleCopyBranchName = useCallback(() => {
+    if (!copyableBranchName) {
+      return
+    }
+    void copyClipboardText({
+      text: copyableBranchName,
+      failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+    })
+  }, [copyableBranchName])
   const handleCopyRenameError = useCallback(() => {
     const stored = args.worktree.firstAgentMessageRenameError
     if (!stored) {
@@ -292,8 +307,10 @@ export function useWorktreeContextMenuCommands(args: {
       ...args,
       repo: resolveChildWorktreeRepository(args.getState().repos, args.worktree)
     }),
+    copyableBranchName,
     handleAssignWorkspaceStatus,
     handleSleep,
+    handleCopyBranchName,
     handleCopyName,
     handleCopyRenameError,
     handleCopyPath,

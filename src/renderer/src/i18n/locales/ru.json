@@ -10633,6 +10633,7 @@
           "copySubmenu": "Копировать",
           "copyPathOption": "Путь",
           "copyNameOption": "Имя рабочего дерева",
+          "copyBranchNameOption": "Имя ветки",
           "lineageSubmenu": "Родитель и дочерние",
           "projectGroupSubmenu": "Группа проектов",
           "muteNotifications": "Отключить уведомления",

@@ -6,7 +6,8 @@ import {
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
-import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { isFolderRepo, isGitRepoKind } from '#shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
 import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
@@ -123,6 +124,22 @@ export function isWorktreeParentPickerDisabled(args: {
   eligibleParentCount: number
 }): boolean {
   return args.isDeleting || args.eligibleParentCount === 0
+}
+
+export function resolveWorktreeCopyBranchName(args: {
+  worktree: Pick<Worktree, 'branch' | 'head' | 'isBare'>
+  repo: Pick<Repo, 'kind'> | null | undefined
+  folderWorkspaceId: string | null
+}): string | null {
+  if (args.folderWorkspaceId || (args.repo && isFolderRepo(args.repo)) || args.worktree.isBare) {
+    return null
+  }
+  const identity = getWorktreeGitIdentityDisplay({
+    branch:
+      typeof args.worktree.branch === 'string' ? args.worktree.branch.trim() : args.worktree.branch,
+    head: args.worktree.head
+  })
+  return identity?.kind === 'branch' ? identity.branchName : null
 }
 
 export function canCreateChildWorktree(args: {

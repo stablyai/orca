@@ -15863,6 +15863,7 @@
           "copySubmenu": "Copiar",
           "copyPathOption": "Caminho",
           "copyNameOption": "Nome da worktree",
+          "copyBranchNameOption": "Nome da branch",
           "lineageSubmenu": "Pai e Filhos",
           "projectGroupSubmenu": "Grupo de Projeto",
           "newChildWorktree": "Nova worktree filha…",

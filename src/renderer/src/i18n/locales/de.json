@@ -10140,6 +10140,7 @@
           "copySubmenu": "Kopieren",
           "copyPathOption": "Pfad",
           "copyNameOption": "Worktree-Name",
+          "copyBranchNameOption": "Branch-Name",
           "lineageSubmenu": "Über- und untergeordnet",
           "projectGroupSubmenu": "Projektgruppe",
           "newChildWorktree": "Neuer untergeordneter Worktree…",
