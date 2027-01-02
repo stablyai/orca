@@ -37,7 +37,9 @@ export function useMobileBotItemNow(
     [feed]
   )
   const read = (): boolean =>
-    !item.chat.gone && isBotItemChatQuiet(feed?.getSnapshot().get(item.chat.id), now)
+    !item.chat.gone &&
+    feed?.isLive() === true &&
+    isBotItemChatQuiet(feed?.getSnapshot().get(item.chat.id), now)
   const chatQuiet = useSyncExternalStore(subscribe, read, read)
   return client
     ? botItemNow(item, botItemOpenPrRows(item.links), chatQuiet && !commentDue, now, t)

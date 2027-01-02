@@ -29,7 +29,11 @@ export function useBotItemNow(
   const { feed, subscribe } = useSessionFeed(sessionId, botTarget(bot))
   const chatQuiet = useSyncExternalStore(
     subscribe,
-    () => !item.chat.gone && isBotItemChatQuiet(feed.getSnapshot().get(sessionId), now)
+    () =>
+      !item.chat.gone &&
+      // The feed keeps its last answer after its stream ends.
+      feed.getSessionObservation(sessionId) === 'live' &&
+      isBotItemChatQuiet(feed.getSnapshot().get(sessionId), now)
   )
   const commentDue = pending?.shown.some((comment) => !comment.failed) ?? false
   return current && !offline ? botItemNow(item, prs, chatQuiet && !commentDue, now, t) : null
