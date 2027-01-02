@@ -61,15 +61,20 @@ export const mobileNativeChatLaunchDraftSeeds = new Map<
 
 export function recordMobileNativeChatSkillPick(
   draftKey: string,
-  skill: { token: string; path?: string },
+  skill: { token: string; path?: string; sources?: readonly { skillFilePath: string }[] },
   atCommandPosition = true
 ): void {
   const current = readMobileNativeChatDraft(draftKey) ?? { text: '', editGeneration: 0 }
   const name = skill.token.slice(1)
+  const path =
+    skill.path ||
+    (readMobileNativeChatBoxQuestion(draftKey) !== null
+      ? skill.sources?.[0]?.skillFilePath
+      : undefined)
   // A pick replaces whatever file its token named before, like re-picking a desktop chip.
   updateMobileNativeChatDraftInputs(draftKey, (inputs) => {
     const kept = inputs.skills.filter((held) => held.name !== name)
-    return { ...inputs, skills: skill.path ? [...kept, { name, path: skill.path }] : kept }
+    return { ...inputs, skills: path ? [...kept, { name, path }] : kept }
   })
   writeMobileNativeChatDraft(
     draftKey,
@@ -149,7 +154,12 @@ export function setMobileNativeChatDraftText(
   }
   // Send clears and restores are not edits, so a rejected draft keeps its picks.
   if (kind === 'edit' && owner === inBox) {
-    pruneMobileNativeChatDraftSkills(draftKey, next)
+    if (inBox !== null) {
+      // Keep inline picks while their sigil+name stays so typing before a pick never drops it.
+      pruneMobileNativeChatDraftSkills(draftKey, next, ['$', '/'], 'substring')
+    } else {
+      pruneMobileNativeChatDraftSkills(draftKey, next, '$')
+    }
   }
   const origin = current?.skillOrigin
   // An adopted prompt can return after an undo or a rejected send.

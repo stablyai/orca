@@ -1,11 +1,13 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
+import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
+  recordMobileNativeChatSkillPick,
   returnMobileNativeChatInFlightSend,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
@@ -282,4 +284,56 @@ it('returns the photos and files of a rejected send once each, after ones attach
   expect(files).toEqual([file])
   expect(readMobileNativeChatDraftText(scope)).toBe('compare [Image #3]')
   act(() => renderer.unmount())
+})
+
+it('keeps a picked scanned slash skill across edits before or after in an inline answer', () => {
+  const scope = 'host\0workspace\0inline-slash-skill'
+  const close = answerInMobileNativeChatBox(scope, 'q1')
+  try {
+    editMobileNativeChatDraft(scope, '/review ')
+    recordMobileNativeChatSkillPick(scope, {
+      token: '/review',
+      sources: [{ skillFilePath: '/skills/review/SKILL.md' }]
+    })
+    editMobileNativeChatDraft(scope, '/review check auth')
+    expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([
+      { name: 'review', path: '/skills/review/SKILL.md' }
+    ])
+    editMobileNativeChatDraft(scope, 'p/review')
+    editMobileNativeChatDraft(scope, 'please/review')
+    const glued = readMobileNativeChatDraftInputs(scope).skills
+    expect(glued).toEqual([{ name: 'review', path: '/skills/review/SKILL.md' }])
+    expect(sentBotItemCommentSkills('please/review', glued, 'claude')).toEqual([])
+    editMobileNativeChatDraft(scope, 'please /review')
+    const picks = readMobileNativeChatDraftInputs(scope).skills
+    expect(sentBotItemCommentSkills('please /review', picks, 'claude')).toEqual([
+      { name: 'review', path: '/skills/review/SKILL.md' }
+    ])
+    editMobileNativeChatDraft(scope, 'please /revie')
+    editMobileNativeChatDraft(scope, 'please /review')
+    expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([])
+  } finally {
+    close()
+  }
+})
+
+it('does not record a scanned slash skill file in a regular chat draft', () => {
+  const scope = 'host\0workspace\0chat-scanned-skill'
+  editMobileNativeChatDraft(scope, '/review ')
+  recordMobileNativeChatSkillPick(scope, {
+    token: '/review',
+    sources: [{ skillFilePath: '/skills/review/SKILL.md' }]
+  })
+  expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([])
+})
+
+it('prunes a picked Codex skill in a regular chat when replaced by a slash token', () => {
+  const scope = 'host\0workspace\0chat-codex-slash-prune'
+  editMobileNativeChatDraft(scope, '$plan ')
+  recordMobileNativeChatSkillPick(scope, { token: '$plan', path: '/skills/plan/SKILL.md' })
+  expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([
+    { name: 'plan', path: '/skills/plan/SKILL.md' }
+  ])
+  editMobileNativeChatDraft(scope, '/plan check auth')
+  expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([])
 })
