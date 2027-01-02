@@ -149,9 +149,10 @@ async function threadRoute(
 
 /**
  * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
- * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
- * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
- * in its own conversation.
+ * posts the final message itself; a Linear issue takes it as the bot's comment. An event that has no
+ * thread (a deployment) is answered in the bot's Chat. Run now replays the last event for its prompt
+ * only, so it, and an event whose thread the cloud didn't bind, keeps the result in its own
+ * conversation.
  */
 function threadResults(
   threads: BotRunThreads | undefined,
@@ -165,6 +166,9 @@ function threadResults(
   }
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
+  }
+  if (event && !event.conversation && !event.subject) {
+    return 'chat'
   }
   const slackPlace = opaqueSlackPlaceFromEvent(event)
   const chat: LinkableChat = {

@@ -157,6 +157,62 @@ describe('deliverBotRunResult status table', () => {
     expect(released).toEqual([reconciles ? { succeeded: false } : undefined])
   })
 
+  it.each([
+    { name: 'a deployment, which has no thread', subject: undefined, status: 'completed' },
+    {
+      name: 'a pull request the cloud bound no thread for',
+      subject: 'acme/web#8',
+      status: 'dispatch_failed'
+    }
+  ])('answers in the thread or in the Chat: $name', async ({ subject, status }) => {
+    const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
+    const h = harness()
+    const dispatch = createBotAutomationDispatcher(
+      {
+        startConversation: async () => send,
+        sendToBotChat: async () => send,
+        sendToSession: async () => send,
+        release: async () => {},
+        sendToChat: async () => send,
+        homeOf: () => 'owner'
+      },
+      {
+        watch: async () => ({
+          next: async () => ({ outcome: 'success', message: 'Deployed fine.' }),
+          dispose: () => {}
+        }),
+        deliver: (result) => deliverBotRunResult(h.deps, result),
+        couldNotStart: () => {}
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
+    const event = {
+      triggerId: 't',
+      source: 'github',
+      event: 'deploy_finished',
+      key: 'k',
+      occurredAt: 1,
+      subject
+    }
+    const launched = await dispatch({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these automation fields.
+      automation: {
+        id: 'auto-1',
+        name: 'Deploys',
+        prompt: 'Check it.',
+        dtstart: 1,
+        bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' }
+      } as Automation,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these run fields.
+      run: { id: 'run-1', trigger: 'event', title: 'Deploys', event } as AutomationRun,
+      target: { ok: true, cwd: '/', bot: BOT, workspaceId: 'w1', runsIn: 'new' },
+      gate: createAutomationLaunchGate(() => true)
+    })
+    expect((await launched.completion)?.status).toBe(status)
+    expect(JSON.stringify(h.notes).includes('Deployed fine.')).toBe(status === 'completed')
+  })
+
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
     const h = harness({

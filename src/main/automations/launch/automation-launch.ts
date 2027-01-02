@@ -19,7 +19,7 @@ import type {
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
-/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
+/** An event run meant for its thread that got none: an older cloud didn't bind it. */
 export function missedItsThread(
   automation: Pick<Automation, 'bot'>,
   run: Pick<AutomationRun, 'trigger'>,
