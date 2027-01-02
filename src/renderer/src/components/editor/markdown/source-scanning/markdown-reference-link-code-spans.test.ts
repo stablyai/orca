@@ -408,14 +408,12 @@ describe('rich markdown reference links', () => {
     }
   })
 
-  it.each([
-    ['[docs](/inline)', false],
-    ['[docs](not a link)', true],
-    ['[a][docs](text)', true]
-  ])('keeps the definition of a raw HTML block holding %s: %s', (content, kept) => {
-    const html = `<details>\n<summary><b>${content}</b></summary>\n\nBody\n\n</details>`
-    const { markdown } = inspectMarkdown(`${html}\n\n[docs]: /guide`)
-    expect(markdown).toBe(kept ? `${html}\n\n[docs]: /guide` : html)
+  it('keeps the definition of a shortcut before an unfinished target in raw HTML', () => {
+    const source =
+      '<details>\n<summary><b>Title</b></summary>\n\n[docs](<missing)\n\n</details>\n\n[docs]: /guide'
+    const { markdown } = inspectMarkdown(source)
+    expect(markdown).toBe(source)
+    expect(inspectMarkdown(markdown).markdown).toBe(source)
   })
 
   it('detects reference definition lines across LF, CRLF, and lone CR while ignoring fenced code', () => {

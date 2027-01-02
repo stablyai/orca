@@ -1,4 +1,3 @@
-import { Lexer } from 'marked'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 
@@ -16,15 +15,10 @@ export function findUsedDefinitions(
 ): UsedReferenceDefinition[] {
   const used = new Map<string, UsedReferenceDefinition>()
   if (definitions.size > 0) {
-    for (const { 0: raw, 1: label, index } of source.matchAll(/\[((?:\\[\s\S]|[^[\]\\])+)\]/g)) {
+    for (const [, label] of source.matchAll(/\[((?:\\[\s\S]|[^[\]\\])+)\]/g)) {
       const key = normalizeReferenceLabel(label)
       const definition = definitions.get(key)
-      // In `[a][b](c)` the label `b` is a reference and `(c)` is text.
-      const isInlineLink = (): boolean =>
-        source[index + raw.length] === '(' &&
-        source[index - 1] !== ']' &&
-        Lexer.rules.inline.gfm.link.test(source.slice(index))
-      if (definition && !used.has(key) && !isInlineLink()) {
+      if (definition && !used.has(key)) {
         const { href, title } = definition
         used.set(key, { label: label.trim().replace(/\s+/g, ' '), href, title })
       }

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { MarkdownManager } from '@tiptap/markdown'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { findUsedDefinitions } from './rich-markdown-reference-definitions'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 
 const repeat = (count: number, line: (index: number) => string): string =>
@@ -45,4 +46,35 @@ it.each([
     assignSpy.mockRestore()
   }
   expect(visited).toBe(0)
+})
+
+// Guards #103792: an inline-link check per label rescanned the rest of a raw HTML block.
+it.each([10, 100])('reads a raw HTML block of %i unfinished links once', (count) => {
+  const label = (index: number): string => `d${String(index).padStart(3, '0')}`
+  const source = repeat(count, (index) => `[${label(index)}](`)
+  const definitions = new Map(
+    Array.from({ length: count }, (_, index) => [label(index), { href: `/target${index}` }])
+  )
+  const { exec } = RegExp.prototype
+  let scanned = 0
+  const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+    this: RegExp,
+    text: string
+  ) {
+    const start = this.lastIndex
+    const match = exec.call(this, text)
+    // Each `[label]` match reads only up to its end; any other search may read all of `text`.
+    if (text.includes('](')) {
+      scanned += (match && this.global ? this.lastIndex : text.length) - start
+    }
+    return match
+  })
+  let found = 0
+  try {
+    found = findUsedDefinitions(source, definitions).length
+  } finally {
+    execSpy.mockRestore()
+  }
+  expect(found).toBe(count)
+  expect(scanned).toBe(source.length)
 })
