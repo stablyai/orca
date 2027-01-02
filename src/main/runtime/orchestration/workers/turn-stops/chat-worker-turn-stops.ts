@@ -9,6 +9,7 @@ import {
   readWorkingTurnStartedAt
 } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
@@ -32,8 +33,28 @@ type ChatStop = {
   stopKey: string
   reason: WorkerRest['reason']
   awaitsReply?: boolean
+  withoutAssistantMessage?: true
   /** A prompt event's journal item id. */
   promptId?: string
+}
+
+/** Reads a chat's full last assistant message; falls back to undefined on failure or non-assistant tail. */
+export async function readChatWorkerLastMessage(
+  sessionId: string,
+  read?: WorkerTurnStopReportDeps['readChatLastMessage']
+): Promise<string | undefined> {
+  try {
+    if (read) {
+      return (await read(sessionId))?.trim() || undefined
+    }
+    const page = await getStructuredAgentSessionHost()?.reads.agentReadPage(sessionId, 1)
+    const last = page?.entries.at(-1)
+    return last?.kind === 'message' && last.role === 'assistant'
+      ? last.text.trim() || undefined
+      : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Failures already escalate as chat errors; a stopped or replaced turn is the user's own doing. */
@@ -45,12 +66,13 @@ function chatStop(event: AgentSessionTurnCompletionEvent): ChatStop | null {
   if (event.type !== 'completion' || event.completion.outcome !== 'success') {
     return null
   }
-  const { sessionId, turnId, awaitingUser } = event.completion
+  const { sessionId, turnId, awaitingUser, withoutAssistantMessage } = event.completion
   return {
     sessionId,
     stopKey: `turn:${turnId}`,
     reason: awaitingUser ? 'needs-input' : 'finished',
-    ...(awaitingUser ? { awaitsReply: true } : {})
+    ...(awaitingUser ? { awaitsReply: true } : {}),
+    ...(withoutAssistantMessage ? { withoutAssistantMessage: true } : {})
   }
 }
 
@@ -172,6 +194,7 @@ export function chatWorkerTurnStopReporter(
       }
       let approval: AgentJournalApprovalItem | null = null
       let coordinator: ApprovalCoordinator | null = null
+      let fullMessage: string | undefined
       const deliver = (): void => {
         try {
           if (lifetime.signal.aborted) {
@@ -215,6 +238,9 @@ export function chatWorkerTurnStopReporter(
                 : undefined
             // A prompt Orca can't answer either way is a plain prompt: only the worker's chat can.
             const payload = candidate?.allowedActions.length ? candidate : undefined
+            const endInferred =
+              stop.reason === 'finished' && deps.chatTurnEndInferred?.(sessionId) === true
+            const chatFinish = stop.reason === 'finished' && !endInferred
             const reported = observeWorker(
               current,
               { kind: 'local', dispatch },
@@ -222,14 +248,21 @@ export function chatWorkerTurnStopReporter(
                 presence: 'at-rest',
                 fence: stop.stopKey,
                 legacyStopKey: stop.stopKey,
-                endInferred: stop.reason === 'finished' && deps.chatTurnEndInferred?.(sessionId),
+                endInferred,
                 rest: {
                   from,
                   reason: stop.reason,
+                  ...(chatFinish ? { chat: true as const } : {}),
                   // Unknown when no prior turn or working edge bounded this turn: a duplicate alert beats hiding a stall.
                   ...seen.get(dispatch.id),
                   // The payload names the prompt; the agent's prose before it adds nothing.
-                  lastOutput: payload ? undefined : status?.lastAssistantMessage,
+                  lastOutput: payload
+                    ? undefined
+                    : chatFinish
+                      ? stop.withoutAssistantMessage
+                        ? undefined
+                        : (fullMessage ?? status?.lastAssistantMessage)
+                      : status?.lastAssistantMessage,
                   ...(stop.awaitsReply ? { awaitsReply: true } : {}),
                   ...(payload ? { approval: payload } : {})
                 }
@@ -261,6 +294,11 @@ export function chatWorkerTurnStopReporter(
         }
       }
       if (stop.reason === 'finished') {
+        if (!stop.withoutAssistantMessage) {
+          void readChatWorkerLastMessage(stop.sessionId, deps.readChatLastMessage).then((text) => {
+            fullMessage = text
+          })
+        }
         schedule(deliver, AGENT_DONE_QUIET_MS)
       } else if (stop.promptId) {
         // A permission prompt is reported with what it asks; anything else as a plain prompt.

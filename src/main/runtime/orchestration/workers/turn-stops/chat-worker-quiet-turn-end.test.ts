@@ -25,6 +25,7 @@ import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journa
 import { ChatWorkerModelWait } from './chat-worker-model-wait'
 import { reportChatWorkerProviderDeath } from './chat-worker-provider-death'
 import { chatWorkerTurnStopReporter, observeChatWorkerWorking } from './chat-worker-turn-stops'
+import { observeWorker } from './worker-presence-report'
 
 const SESSION = testOrcaSessionId('2f6d8b13-4a7c-4e95-b1d0-9c3e5a7f2b48')
 const THREAD = 'ses_1'
@@ -190,6 +191,10 @@ async function startWorker() {
   // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
   await settle()
   return {
+    db,
+    run,
+    dispatch,
+    host: rig.host,
     journal: sessions.get(SESSION)!.journal,
     chatStatus: () => status,
     holdWatchRead: (held: boolean) => {
@@ -243,7 +248,8 @@ async function startWorker() {
     mail: () =>
       db.runDeliveries
         .getUnreadRunMailbox(run.id, 100, ['escalation'])
-        .map(({ subject }) => subject)
+        .map(({ subject }) => subject),
+    escalations: () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
   }
 }
 
@@ -299,9 +305,9 @@ it('still reports a confirmed end right away, also after an inferred one', async
     at: worker.now()
   })
   await worker.advance(2 * SECOND)
-  expect(worker.mail()).toEqual(['Worker stopped without reporting'])
+  expect(worker.mail()).toEqual(['Worker ended its turn'])
   await worker.advance(30 * MINUTE)
-  expect(worker.mail()).toEqual(['Worker stopped without reporting'])
+  expect(worker.mail()).toEqual(['Worker ended its turn'])
 })
 
 it('reports only the exit when the provider dies after an inferred end', async () => {
@@ -437,4 +443,201 @@ it.each([false, true])('reports each approval of a burst once, mail wait %s', as
   )
   expect(mail.map(({ payload }) => JSON.parse(payload ?? '').approval.approvalId)).toEqual(open)
   expect(alerted).toEqual(['one'])
+})
+
+it('reports a chat turn end with its whole last message after a reply, once per coordinator message, and holds for waiting questions or worker_done', async () => {
+  const worker = await startWorker()
+  const fullReply = `Finished checking the repository. ${'Detailed findings across alpha and beta modules. '.repeat(8)}Tail marker END_OF_FULL_MESSAGE.`
+  expect(fullReply.length).toBeGreaterThan(300)
+  const finishTurn = async (turn: string, text: string, duringTurn?: () => void) => {
+    await worker.apply({ type: 'turn.open', turn, at: worker.now() })
+    duringTurn?.()
+    await worker.apply({
+      type: 'item.close',
+      item: `msg_${turn}`,
+      join: { turn },
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+    })
+    await worker.apply({
+      type: 'turn.end',
+      turn,
+      state: 'completed',
+      outcome: 'success',
+      at: worker.now()
+    })
+    // Let the journal read kicked off on turn.end finish before jumping the fake clock 2s.
+    await worker.host.reads.agentReadPage(SESSION, 1)
+    await worker.advance(2 * SECOND)
+  }
+
+  // Turn 1: worker replies to coordinator AND ends cleanly with a >200-char last message.
+  await finishTurn('t1', fullReply, () => worker.report('Replied with status update'))
+
+  const first = worker.escalations()
+  expect(first).toHaveLength(1)
+  expect(first[0]?.subject).toBe('Worker ended its turn')
+  expect(first[0]?.body).toContain(fullReply)
+  expect(first[0]?.body).toContain('It did not send worker_done, so the task is still open.')
+  expect(first[0]?.body).toContain("Don't answer just to acknowledge this.")
+
+  // Turn 2 with no new coordinator mail: no second notice.
+  await finishTurn('t2', 'Still here.')
+  expect(worker.escalations()).toHaveLength(1)
+
+  // Coordinator sends mail -> worker asks a question -> held while waiting for its answer.
+  const mail1 = worker.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${worker.dispatch.id}`,
+    subject: 'Next check',
+    body: 'Check alpha.',
+    type: 'status',
+    runId: worker.run.id
+  })
+  worker.db.inbox.markAsReadAndDelivered([mail1.id], { kind: 'orca' })
+  let questionId = ''
+  await finishTurn('t3', 'Waiting for your answer.', () => {
+    questionId = worker.db.questions.createQuestion({
+      runId: worker.run.id,
+      dispatchId: worker.dispatch.id,
+      askerHandle: formatOrcaSessionAddress(SESSION),
+      question: 'Which module first?'
+    }).question.message_id
+  })
+  expect(worker.escalations()).toHaveLength(1)
+
+  // Newer coordinator mail passes over the open question -> turn end reports and names the question.
+  const mail2 = worker.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${worker.dispatch.id}`,
+    subject: 'Status update',
+    body: 'Report modules.',
+    type: 'status',
+    runId: worker.run.id
+  })
+  worker.db.inbox.markAsReadAndDelivered([mail2.id], { kind: 'orca' })
+  await finishTurn('t4', 'Modules are alpha and beta.')
+  const afterQuestion = worker.escalations()
+  expect(afterQuestion).toHaveLength(2)
+  expect(afterQuestion[1]?.subject).toBe('Worker ended its turn')
+  expect(afterQuestion[1]?.body).toContain(
+    `It is still waiting for your answer to ${questionId}: \`orchestration reply --id ${questionId} --body '<answer>'\`.`
+  )
+
+  // Turn that sent worker_done (closing the dispatch) produces no notice.
+  const mail3 = worker.db.messages.insertMessage({
+    from: 'term_coordinator',
+    to: `dispatch:${worker.dispatch.id}`,
+    subject: 'Wrap up',
+    body: 'Finish.',
+    type: 'status',
+    runId: worker.run.id
+  })
+  worker.db.inbox.markAsReadAndDelivered([mail3.id], { kind: 'orca' })
+  await finishTurn('t5', 'All done.', () => {
+    worker.db.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+      .run(worker.dispatch.id)
+  })
+  expect(worker.escalations()).toHaveLength(2)
+})
+
+it('still sends the chat notice with the preview when reading the last message fails, and keeps terminal workers as on main', async () => {
+  const { db, run, deps } = openDispatch()
+  const clock = createClock()
+  const reporter = chatWorkerTurnStopReporter(
+    {
+      ...deps,
+      readChatLastMessage: async () => {
+        throw new Error('journal read failed')
+      }
+    },
+    clock.schedule
+  )
+  disposals.push(() => reporter.stop())
+  void reporter.onTurnAttention(
+    {
+      type: 'completion',
+      completion: {
+        scope: {
+          executionHostId: 'local',
+          workspaceId: 'workspace',
+          workspaceKind: 'git-worktree',
+          wslDistro: null
+        },
+        sessionId: SESSION,
+        turnId: 'turn-fallback',
+        outcome: 'success',
+        completedAt: clock.now()
+      }
+    },
+    () => ({ status: 'idle', lastAssistantMessage: 'Preview fallback text' })
+  )
+  await Promise.resolve()
+  clock.advanceTo(clock.now() + 2 * SECOND)?.()
+
+  const chatMail = db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+  expect(chatMail).toHaveLength(1)
+  expect(chatMail[0]?.subject).toBe('Worker ended its turn')
+  expect(chatMail[0]?.body).toContain('Preview fallback text')
+
+  // Terminal worker: a reply in the same turn still silences the stop report, and without a reply it keeps main's subject.
+  const termReplied = createRootDispatch(
+    db,
+    db.tasks.createTask({ spec: 'term replied', runId: run.id }).id,
+    'term_worker_1',
+    'tab_w1:11111111-1111-4111-8111-111111111111'
+  )
+  db.messages.insertMessage({
+    from: `dispatch:${termReplied.id}`,
+    to: `run:${run.id}`,
+    subject: 'Status',
+    type: 'status',
+    runId: run.id
+  })
+  expect(
+    observeWorker(
+      db,
+      { kind: 'local', dispatch: termReplied },
+      {
+        presence: 'at-rest',
+        fence: 'term:1',
+        legacyStopKey: 'term:1',
+        rest: {
+          from: 'term_worker_1',
+          reason: 'finished',
+          turnStartedAt: Date.now() - 5_000,
+          lastOutput: 'done'
+        }
+      },
+      deps
+    )
+  ).toBe(false)
+
+  const termSilent = createRootDispatch(
+    db,
+    db.tasks.createTask({ spec: 'term silent', runId: run.id }).id,
+    'term_worker_2',
+    'tab_w2:22222222-2222-4222-8222-222222222222'
+  )
+  expect(
+    observeWorker(
+      db,
+      { kind: 'local', dispatch: termSilent },
+      {
+        presence: 'at-rest',
+        fence: 'term:2',
+        legacyStopKey: 'term:2',
+        rest: { from: 'term_worker_2', reason: 'finished', lastOutput: 'silent end' }
+      },
+      deps
+    )
+  ).toBe(true)
+  expect(
+    db.runDeliveries
+      .getUnreadRunMailbox(run.id, 100, ['escalation'])
+      .map(({ from_handle, subject }) => [from_handle, subject])
+  ).toEqual([
+    [formatOrcaSessionAddress(SESSION), 'Worker ended its turn'],
+    ['term_worker_2', 'Worker stopped without reporting']
+  ])
 })

@@ -75,6 +75,8 @@ export type WorkerTurnStop = {
   settled?: 'failed' | 'circuit_broken'
   /** A chat request that failed, reported in the chat's own error words. */
   requestError?: WorkerRequestError
+  /** A chat worker's clean turn end: reported with its last message even after a reply in that turn. */
+  chat?: true
   /** For `background-wait`: when the turn ended, what its background tasks run, and the pane whose
    *  row showed it (absent on a paired server's relayed copy). */
   backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
@@ -83,6 +85,7 @@ export type WorkerTurnStop = {
 /** What the report of a rest, as opposed to a worker gone, carries. */
 export type WorkerRestFact =
   | 'from'
+  | 'chat'
   | 'lastOutput'
   | 'awaitsReply'
   | 'approval'
@@ -154,6 +157,8 @@ export type WorkerTurnStopReportDeps = {
   onBackgroundStopRequested?: (listener: (sessionId: string) => void) => () => void
   /** Binds the runtime's pending-fallback check into `chatWaitsOnBackground`. */
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
+  /** Reads a chat's full last assistant message; absent or failing falls back to the status preview. */
+  readChatLastMessage?: (sessionId: string) => Promise<string | undefined>
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
 }
@@ -170,6 +175,7 @@ export function isDeliberateRest(
   stop: Pick<
     WorkerTurnStop,
     | 'reason'
+    | 'chat'
     | 'turnStartedAt'
     | 'turnStartedAfterSequence'
     | 'mailTaken'
@@ -198,7 +204,7 @@ export function isDeliberateRest(
   ) {
     return runWait ?? true
   }
-  if (hasOutboundCoordinatorReport(db, target, stop)) {
+  if (!stop.chat && hasOutboundCoordinatorReport(db, target, stop)) {
     return 'reported'
   }
   return runWait ?? rejectedReportInTurn(db, dispatchId, stop.turnStartedAt)
@@ -296,7 +302,11 @@ function mailWorkerReport(
           dispatchId: dispatch.id,
           chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
           taskReady: db.tasks.getTask(dispatch.task_id)?.status === 'ready',
-          coordinatorApprovals: deps.coordinatorApprovals?.() === true
+          coordinatorApprovals: deps.coordinatorApprovals?.() === true,
+          pendingQuestionId:
+            stop.chat && stop.reason === 'finished'
+              ? db.questions.listPendingQuestionIdsForDispatch(dispatch.id).at(-1)
+              : undefined
         })
       }),
       payload: { taskId: dispatch.task_id, ...payload },

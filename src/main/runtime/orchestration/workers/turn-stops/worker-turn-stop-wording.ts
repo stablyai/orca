@@ -1,5 +1,8 @@
 import { redactString } from '#shared/observability/redactor'
-import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import {
+  sliceAtGraphemeCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
@@ -9,6 +12,7 @@ import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
+const CHAT_MESSAGE_MAX_CHARS = 12_000
 
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
@@ -42,7 +46,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
               ? "Worker's continue prompt may not have been submitted"
               : stop.closedBy
                 ? 'Worker closed by the user'
-                : WORKER_STOP_SUBJECTS[stop.reason]
+                : stop.chat && stop.reason === 'finished'
+                  ? 'Worker ended its turn'
+                  : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -77,6 +83,8 @@ export type StopContext = {
   taskReady?: boolean
   /** The user lets the coordinator allow this machine's workers' prompts. */
   coordinatorApprovals?: boolean
+  /** Latest pending question from this dispatch, still unanswered after newer mail arrived. */
+  pendingQuestionId?: string
 }
 
 /** Failure text (a remote selector, a URL, a provider's echo) can carry a capability or credential. */
@@ -166,6 +174,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   if (stop.reason === 'background-wait') {
     return describeBackgroundWait(stop, context)
   }
+  if (stop.chat && stop.reason === 'finished') {
+    return describeChatTurnEnd(stop, context)
+  }
   // Agent prose and failure text can echo its injected capability; mail must never carry it.
   const redact = (text: string | undefined) =>
     text && replaceWrappedDispatchCapabilities(text).value
@@ -229,6 +240,33 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ...(stop.neverStarted
       ? []
       : [`Full output: orchestration worker-read --dispatch ${dispatchId}`])
+  ].join('\n')
+}
+
+/** A chat worker's clean turn end carries its full last message instead of a short alarm. */
+function describeChatTurnEnd(
+  stop: WorkerTurnStop,
+  { task, dispatchId, pendingQuestionId }: StopContext
+): string {
+  const output = stop.lastOutput && replaceWrappedDispatchCapabilities(stop.lastOutput).value.trim()
+  const shown = output
+    ? output.length > CHAT_MESSAGE_MAX_CHARS
+      ? `${sliceAtGraphemeCodeUnitLimit(output, CHAT_MESSAGE_MAX_CHARS)}…`
+      : output
+    : undefined
+  return [
+    ...(shown
+      ? [`Worker ${stop.from} ended its turn on task ${task}. Its last message:`, '', shown]
+      : [`Worker ${stop.from} ended its turn on task ${task}. It left no final message.`]),
+    '',
+    'It did not send worker_done, so the task is still open.',
+    ...(pendingQuestionId
+      ? [
+          `It is still waiting for your answer to ${pendingQuestionId}: \`orchestration reply --id ${pendingQuestionId} --body '<answer>'\`.`
+        ]
+      : []),
+    `If it is waiting on CI or a review, make a wait that wakes you. To give it more to do, use your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject '<topic>' --body '<guidance>'\`. If it needs nothing more, leave it or stop it with \`orchestration worker-stop --dispatch ${dispatchId}\`. Don't answer just to acknowledge this.`,
+    `Full output: orchestration worker-read --dispatch ${dispatchId}`
   ].join('\n')
 }
 

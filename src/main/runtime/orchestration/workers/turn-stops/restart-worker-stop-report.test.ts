@@ -3,7 +3,11 @@ import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-se
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
-import { writeWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  readWorkerPresence,
+  writeWorkerPresence
+} from '../../db/worker-presence/worker-presence-store'
+import { observeWorker } from './worker-presence-report'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -194,4 +198,78 @@ it('still reports local workers when reading ready paired workers throws', async
     expect(mail()).toHaveLength(2)
     expect(panes).toEqual([pane])
   })
+})
+
+it('sends an undecided chat turn-end stop once across a restart, including rests from the previous format', async () => {
+  const { db, task, deps, mail } = interruptedWorkers(0)
+  const newChatId = testOrcaSessionId('9c1d4f77-3a2b-4c5d-8e6f-000000000001')
+  const newChatAddr = formatOrcaSessionAddress(newChatId)
+  const newChatDispatch = createRootDispatch(db, task(), newChatAddr)
+  const fullText = `Full restart message. ${'Details preserved across restart. '.repeat(10)}TAIL_OK`
+  // Worker replied before stopping, and a mail wait held the rest undecided across the restart.
+  db.messages.insertMessage({
+    from: `dispatch:${newChatDispatch.id}`,
+    to: `run:${newChatDispatch.run_id}`,
+    subject: 'Replied',
+    type: 'status',
+    runId: newChatDispatch.run_id
+  })
+  expect(
+    observeWorker(
+      db,
+      { kind: 'local', dispatch: newChatDispatch },
+      {
+        presence: 'at-rest',
+        fence: 'turn:restart-new',
+        legacyStopKey: 'turn:restart-new',
+        rest: {
+          from: newChatAddr,
+          reason: 'finished',
+          chat: true,
+          mailTaken: 0,
+          turnStartedAt: Date.now() - 5_000,
+          lastOutput: fullText
+        }
+      },
+      { ...deps.reportDeps, isWaitingForMail: () => true }
+    )
+  ).toBe(false)
+  const savedByThisVersion = JSON.parse(readWorkerPresence(db, newChatDispatch.id)?.report ?? '{}')
+  expect(savedByThisVersion).toMatchObject({
+    from: newChatAddr,
+    reason: 'finished',
+    chat: true,
+    lastOutput: fullText,
+    legacyStopKey: 'turn:restart-new'
+  })
+
+  // Saved rest written by the last stable version (no `chat` property).
+  const legacyChatId = testOrcaSessionId('9c1d4f77-3a2b-4c5d-8e6f-000000000002')
+  const legacyChatAddr = formatOrcaSessionAddress(legacyChatId)
+  const legacyDispatch = createRootDispatch(db, task(), legacyChatAddr)
+  writeWorkerPresence(db, legacyDispatch.id, {
+    presence: 'resting',
+    generation: 1,
+    fence: 'turn:restart-legacy',
+    report: JSON.stringify({
+      from: legacyChatAddr,
+      reason: 'finished',
+      mailTaken: 0,
+      lastOutput: 'Legacy preview text',
+      legacyStopKey: 'turn:restart-legacy'
+    }),
+    reportedGeneration: null,
+    reportedMailCount: null
+  })
+
+  await reportWorkerStopsAcrossRestart(deps)
+  await reportWorkerStopsAcrossRestart(deps)
+
+  const sent = mail()
+  expect(sent).toHaveLength(2)
+  const newSent = sent.find((m) => m.from_handle === newChatAddr)
+  const legacySent = sent.find((m) => m.from_handle === legacyChatAddr)
+  expect(newSent?.subject).toBe('Worker ended its turn')
+  expect(newSent?.body).toContain(fullText)
+  expect(legacySent?.body).toContain('Legacy preview text')
 })
