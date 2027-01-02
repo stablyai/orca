@@ -308,6 +308,7 @@ export function NativeChatMessageList({
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
     pausesFill: historyRetention.selecting,
+    selectionRootRef: contentRef,
     catchUp: historyRetention.autoLoadCatchUp,
     fillsWhileWaiting: !scope.inSheet && latestWait,
     onManualLoad: readerLeavesEnd,

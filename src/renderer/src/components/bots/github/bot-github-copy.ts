@@ -70,25 +70,20 @@ export function gitHubInstallationLabel(installation: ConnectorGitHubInstallatio
 }
 
 /** Whose git login the bot pushes with, and from where. */
-export function gitHubPushesAs(
-  bot: Pick<Bot, 'name'>,
-  hostName: string | null,
-  options: Partial<typeof HOW_TO_ASK_ESCAPED> = {}
-): string {
+export function gitHubPushesAs(bot: Pick<Bot, 'name'>, hostName: string | null): string {
   return hostName
     ? translate(
         'bots.github.setup.pushesOnHost',
         '{{name}} pushes code from {{host}} with its git login.',
         {
           name: bot.name,
-          host: hostName,
-          ...options
+          host: hostName
         }
       )
     : translate(
         'bots.github.setup.pushesAsYou',
         '{{name}} pushes code from this computer with your own git login.',
-        { name: bot.name, ...options }
+        { name: bot.name }
       )
 }
 

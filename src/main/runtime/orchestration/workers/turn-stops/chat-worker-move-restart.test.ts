@@ -15,6 +15,7 @@ import {
   HOST_TEST_NOW,
   HOST_TEST_THREAD
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -403,4 +404,62 @@ it('relays a second interrupted turn once even if the paired worker still looks 
   expect(w.relay()).toHaveLength(2)
   await restart(w)
   expect(w.relay()).toHaveLength(2)
+})
+
+it('counts a chat as cut by the run that failed to continue it, and only by that run', async () => {
+  let clock = HOST_TEST_NOW
+  const chat = await createQueuedMessageTestRig({
+    restartable: true,
+    recoveryCapsule: true,
+    now: () => clock,
+    probeOwner: async () => ({ outcome: 'pid-absent' })
+  })
+  const launch = async (previousRunStartedAt: number, kept: string[] = []) => {
+    nextRuntime()
+    await chat.crashRestartHostFromDisk()
+    const { cutByLastRun } = await continueStructuredAgentSessionsAtLaunch({
+      restartResume: chat.host.restartResume,
+      store: chat.store,
+      startedAt: clock,
+      previousRunStartedAt: async () => previousRunStartedAt,
+      resumeWorkOnRestart: () => true,
+      keptRunning: async () => new Set(kept)
+    })
+    return [...cutByLastRun]
+  }
+  try {
+    const work = await chat.workingSend()
+    await chat.settleAccepted(work, 'work')
+    await chat.journal().appendItem(
+      { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'work', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'work',
+        startedAt: clock,
+        userItemId: agentJournalSubmissionKey(work),
+        state: 'running'
+      },
+      {
+        fence: chat.store.requireWritableRecord(id).lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+    clock += 1_000
+    await chat.host.flushAllStreamedEvents({ trigger: 'quit' })
+
+    const secondRun = (clock += 1_000)
+    chat.failNextStart(new Error('closed while starting'))
+    await launch(HOST_TEST_NOW)
+    expect(await chat.host.restartResume.listFailures()).toMatchObject([
+      { recordedAt: HOST_TEST_NOW + 1_000, failedAt: secondRun }
+    ])
+
+    const thirdRun = (clock += 1_000)
+    expect(await launch(secondRun, [id])).toEqual([])
+    expect(await launch(secondRun)).toEqual([id])
+    clock += 1_000
+    expect(await launch(thirdRun)).toEqual([])
+  } finally {
+    await chat.dispose()
+  }
 })

@@ -20569,7 +20569,7 @@
           "1c3bfd38fe": "外部オートメーションを再開",
           "0def1693bb": "外部オートメーションを一時停止",
           "cc77ba88ff": "外部オートメーションを実行",
-          "5820648765": "前回:",
+          "5820648765": "前回",
           "20fd7a3a15": "次回:",
           "c6695e6fbd": "外部オートメーション",
           "5524365227": "OpenClaw",
@@ -32717,6 +32717,7 @@
       "worksAs": {
         "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
         "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appHere": "orca-bots として作業します。あなたとして作業させるには、<code>gh auth login</code> を実行してください。",
         "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
         "copy": "「{{text}}」をコピー",
         "thisComputer": "このコンピュータ",
@@ -34667,7 +34668,8 @@
       "reachOwnName": "{{service}} で {{name}} として作業する",
       "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
       "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
-      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAsBots": "orca-bots として GitHub で作業する"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
