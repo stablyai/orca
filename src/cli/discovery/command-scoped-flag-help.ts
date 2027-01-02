@@ -141,6 +141,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
   },
+  'plugin test': {
+    file: '--file <path>          Exact test file relative to the plugin folder (repeatable)',
+    name: '--name <pattern>       Regular expression to match test names'
+  },
   'host name': {
     name: '--name <name>          Name reported to clients by the selected runtime'
   },

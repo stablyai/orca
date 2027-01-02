@@ -11,7 +11,7 @@ ORCA plugin types <dir> --json
 ORCA plugin validate <dir|orca-plugin.json|orca-catalog.json> --json
 ORCA plugin inspect <dir> --json
 ORCA plugin release-entry <dir> --json
-ORCA plugin test [dir] --json
+ORCA plugin test [dir] [--file <path>]... [--name <pattern>] --json
 ORCA plugin check [dir] --json
 ORCA plugin dev watch <dir> [--check] [--shot <out-dir> [--shot-panel <id>]] [--approve <fingerprint>] --json
 ORCA plugin dev load <dir> [--approve <fingerprint>] --json

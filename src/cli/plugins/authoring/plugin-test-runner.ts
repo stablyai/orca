@@ -7,6 +7,12 @@ import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable
 import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
 import { createPluginChildEnv } from './plugin-child-env'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
+import { RuntimeClientError } from '../../runtime/connection/types'
+import {
+  nodeTestFilterArgs,
+  readPluginTestSummary,
+  selectPluginTestFiles
+} from './plugin-test-filter'
 
 /** Plugin test files `orca plugin test` runs. */
 export const PLUGIN_TEST_FILE = /\.test\.(?:tsx?|mts|jsx?|mjs)$/i
@@ -87,7 +93,10 @@ export default {
     ]
   },
   test: {
-    include: ['**/*.test.{ts,tsx,mts,js,jsx,mjs}'],
+    include: process.env.ORCA_PLUGIN_TEST_FILES
+      ? JSON.parse(process.env.ORCA_PLUGIN_TEST_FILES)
+      : ['**/*.test.{ts,tsx,mts,js,jsx,mjs}'],
+    testNamePattern: process.env.ORCA_PLUGIN_TEST_NAME && new RegExp(process.env.ORCA_PLUGIN_TEST_NAME),
     exclude: ['**/node_modules/**', '**/.orca/**'],
     // One runtime instance for the panel and the kit: never let vite-node externalize them.
     server: { deps: { inline: [/resources[\\\\/]plugins[\\\\/]declarative/] } }
@@ -103,10 +112,20 @@ export default {
 export async function runPluginTests(options: {
   dir: string
   files: readonly string[]
+  fileFilter?: readonly string[]
+  namePattern?: string
   appRoot?: string
   quietStdout?: boolean
   node?: PluginTestNode
-}): Promise<{ runner: PluginTestRunner; code: number; node: PluginTestNode['source'] }> {
+}) {
+  const { fileFilter, namePattern } = options
+  if (namePattern !== undefined && !namePattern.trim()) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --name')
+  }
+  const files = fileFilter?.length
+    ? selectPluginTestFiles(options.dir, options.files, fileFilter)
+    : options.files
+  const filtered = Boolean(fileFilter?.length || namePattern)
   const testing = pluginTestingFiles(options.appRoot)
   const selected = pluginTestRunner(options.dir)
   const node = options.node ?? (await selectPluginTestNode())
@@ -120,18 +139,28 @@ export async function runPluginTests(options: {
     }
     const config = join(configDir, 'vitest.config.mjs')
     await writeFile(config, pluginVitestConfig(testing))
-    args = [selected.entry, 'run', '--config', config, '--root', options.dir, ...options.files]
+    args = [selected.entry, 'run', '--config', config, '--root', options.dir]
   } else {
-    args = [
-      '--enable-source-maps',
-      '--import',
-      pathToFileURL(testing.register).href,
-      '--test',
-      ...options.files
-    ]
+    args = ['--enable-source-maps', '--import', pathToFileURL(testing.register).href]
   }
   const child = await createPluginChildEnv({ ...process.env, ...node.env })
   try {
+    const report = filtered ? join(child.env.TMPDIR!, 'plugin-tests.json') : undefined
+    if (!report) {
+      if (selected.runner === 'node') {
+        args.push('--test')
+      }
+      args.push(...files)
+    } else if (selected.runner === 'vitest') {
+      // Positional Vitest filters match substrings. Use exact include globs, scoped to this run.
+      child.env.ORCA_PLUGIN_TEST_FILES = JSON.stringify(
+        files.map((file) => file.replace(/[\\*?{}[\]()!+@|]/g, '\\$&'))
+      )
+      child.env.ORCA_PLUGIN_TEST_NAME = namePattern
+      args.push('--reporter=default', '--reporter=json', `--outputFile=${report}`)
+    } else {
+      args.push(...(await nodeTestFilterArgs(report, namePattern)), ...files)
+    }
     const result = await runProcess({
       program: node.program,
       args,
@@ -140,7 +169,9 @@ export async function runPluginTests(options: {
       timeoutMs: null,
       stdio: ['ignore', options.quietStdout ? 2 : 'inherit', 'inherit']
     })
-    return { runner: selected.runner, code: result.code ?? 1, node: node.source }
+    const summary = report && result.code === 0 ? await readPluginTestSummary(report) : undefined
+    const code = summary?.selected === 0 ? 1 : (result.code ?? 1)
+    return { runner: selected.runner, code, node: node.source, files, summary }
   } finally {
     await child.cleanup()
   }
