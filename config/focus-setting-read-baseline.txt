@@ -246,7 +246,7 @@
 1 src/renderer/src/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets.ts
 3 src/renderer/src/store/slices/jira/jira-async-actions.ts
 5 src/renderer/src/store/slices/jira/jira-collection-read-actions.ts
-26 src/renderer/src/store/slices/jira/jira-connection-actions.ts
+25 src/renderer/src/store/slices/jira/jira-connection-actions.ts
 7 src/renderer/src/store/slices/jira/jira-issue-read-actions.ts
 5 src/renderer/src/store/slices/jira/jira-read-coordination.ts
 2 src/renderer/src/store/slices/jira/jira.ts # connect, test, select and disconnect read the default host at the click, moved here from jira-connection-actions.ts
