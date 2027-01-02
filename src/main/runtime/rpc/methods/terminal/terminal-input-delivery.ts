@@ -1,4 +1,8 @@
 import {
+  commitMobileInputFloorClaim,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError,
   type TerminalInputSource
@@ -9,7 +13,6 @@ import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/qu
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   TERMINAL_INPUT_MAX_BYTES,
@@ -199,27 +202,6 @@ function streamInputOutcome(result: RuntimeTerminalSend): TerminalStreamInputOut
     return result.writeSettlement.bytesHandedToTransport ? 'failed' : 'rejected'
   }
   return result.accepted ? 'delivered' : 'rejected'
-}
-
-export type MobileInputFloorClaimHolder = {
-  current: ReturnType<TerminalViewsPart['beginMobileInputFloor']>
-}
-
-export async function commitMobileInputFloorClaim(
-  claim: MobileInputFloorClaimHolder
-): Promise<void> {
-  const current = claim.current
-  if (!current) {
-    return
-  }
-  try {
-    await current.commit()
-  } finally {
-    // After runtime yields, reserve again if desktop reclaimed the floor before the next write.
-    if (claim.current === current) {
-      claim.current = null
-    }
-  }
 }
 
 export function getTerminalSendGuardRefusedReason(

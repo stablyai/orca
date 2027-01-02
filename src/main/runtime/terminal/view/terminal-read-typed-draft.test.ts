@@ -18,18 +18,18 @@ async function projectVisible(data: string) {
   }
 }
 
-it('omits a dim prompt suggestion that the user has not typed', async () => {
+it('reports a verified empty draft while omitting an untyped dim suggestion', async () => {
   const projection = await projectVisible(
     `${FRAME}\r\n❯ \x1b[2mproceed with the release\r\n  and close the pull request\x1b[22m\x1b[1A\x1b[3G`
   )
-  expect(projection.draft).toBeUndefined()
+  expect(projection.draft).toBe('')
   expect(projection.lines.join('\n')).not.toContain('proceed with the release')
 })
 
 it('keeps Claude side art and status text out of an empty or multiline draft', async () => {
   const footer = `${'─'.repeat(64)}     -+-\r\n  当前会话上下文${' '.repeat(51)}(o o)`
   const empty = await projectVisible(`${FRAME}\r\n❯ \x1b7\r\n${footer}\x1b8`)
-  expect(empty.draft).toBeUndefined()
+  expect(empty.draft).toBe('')
   const draft = await projectVisible(`${FRAME}\r\n❯ first\x1b7\r\n  second\r\n${footer}\x1b8`)
   expect(draft.draft).toBe('first\nsecond')
 })

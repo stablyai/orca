@@ -9,7 +9,6 @@ import type { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { PushDispatcher, type PushCoverageRequest } from './push-dispatcher'
-import type { ExecutionHostPushCoverage } from './push-burst-slots'
 import { mobilePushTokenDigest } from './push-token-digest'
 import {
   storeDevicePushRegistration,
@@ -17,6 +16,9 @@ import {
   unregisterLinkedPushAnchor
 } from './linked-push-anchor'
 import { sendMobilePushTestNotification } from './push-test-result'
+import { notificationReplyTarget } from './notification-reply-target'
+import { PushReplyCategoryGate } from './push-reply-category-gate'
+import type { DesktopPushServiceOptions } from './desktop-push-service-options'
 import { PushGatewayClient } from './push-gateway-client'
 import { PushRegisterThrottle } from './push-register-throttle'
 import {
@@ -27,20 +29,6 @@ import type { PushUnregisterOutbox } from './push-unregister-outbox'
 
 const OUTBOX_RETRY_BASE_MS = 30_000
 const OUTBOX_RETRY_MAX_MS = 10 * 60_000
-
-type DesktopPushServiceOptions = {
-  runtime: OrcaRuntimeService
-  runtimeRpc: OrcaRuntimeRpcServer
-  gatewayUrl: string
-  /** Inject a gateway client for tests. */
-  client?: PushGatewayClient
-  /** Inject outbox backoff scheduling for tests. */
-  scheduleRetry?: (run: () => void, delayMs: number) => void
-  /** Inject the per-device registration bucket for tests. */
-  registerThrottle?: PushRegisterThrottle
-  /** Asks a mirrored session's execution host which of this host's phones it pushes itself. */
-  coverage?: ExecutionHostPushCoverage
-}
 
 export class DesktopPushService {
   private readonly runtime: OrcaRuntimeService
@@ -75,6 +63,12 @@ export class DesktopPushService {
       client,
       registry,
       deliveryMode: this.deliveryMode,
+      replyFor: (event) => notificationReplyTarget(this.runtime, event),
+      replyCategory: new PushReplyCategoryGate(() =>
+        typeof client.readReplyCategory === 'function'
+          ? client.readReplyCategory()
+          : Promise.resolve(false)
+      ),
       coverage: options.coverage
     })
     this.registerThrottle = options.registerThrottle ?? new PushRegisterThrottle()

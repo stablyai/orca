@@ -11,6 +11,7 @@ import { runtimeInputs } from './parts/runtime-inputs'
 import type { RuntimeParts } from './parts/runtime-part-list'
 import { createRuntimeParts } from './parts/runtime-parts'
 import { startRuntimeSubscriptions } from './parts/runtime-subscriptions'
+import { registerTerminalInputScreenReader } from './terminal/output/terminal-input-screen-observation'
 
 /**
  * The front door of the runtime: RPC handlers, IPC and the CLI call it. Each of its `parts` owns one job
@@ -27,6 +28,10 @@ export class OrcaRuntimeService {
     dependencies?: RuntimeConstructionDependencies
   ) {
     this.parts = createRuntimeParts(this, runtimeInputs(store, stats, dependencies))
+    registerTerminalInputScreenReader(
+      this.parts.records.terminalRunFacts,
+      this.parts.screens.headlessTerminals
+    )
     installCommandSurfaces(this, this.parts)
     startRuntimeSubscriptions(this.parts)
   }

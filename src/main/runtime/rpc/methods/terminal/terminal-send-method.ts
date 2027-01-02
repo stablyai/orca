@@ -1,4 +1,8 @@
 import {
+  reserveTerminalSendInput,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
@@ -16,8 +20,7 @@ import {
   isTerminalSendGuardNotWritable,
   terminalSendAfterWrite,
   resolveMobileFloorClientId,
-  validateMobileQueryReplyClientId,
-  type MobileInputFloorClaimHolder
+  validateMobileQueryReplyClientId
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
 import { isGuardedCombinedTerminalSend } from './terminal-send-pre-wake-refusal'
@@ -26,6 +29,7 @@ import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
+import { reserveEmptyTerminalDraft } from './terminal-empty-draft-reservation'
 import {
   answeredPromptAssertion,
   forgetUnlandedTerminalAnswer,
@@ -172,6 +176,18 @@ export const TERMINAL_SEND_METHODS = [
           }
         }
         const promptGuard = answeredPromptAssertion(params, runtime)
+        const reserveReply = params.requireEmptyDraft
+          ? await reserveEmptyTerminalDraft(
+              {
+                getTerminalPromptRequestBinding: (handle) =>
+                  runtime.parts.input.getTerminalPromptRequestBinding(handle),
+                readTerminal: (handle, options) =>
+                  runtime.parts.queries.readTerminal(handle, options),
+                terminalRunFacts: runtime.parts.records.terminalRunFacts
+              },
+              params.terminal
+            )
+          : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
@@ -190,6 +206,7 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const useSettledAgentPrompt =
+          !reserveReply &&
           params.agentPrompt === true &&
           typeof params.text === 'string' &&
           params.text.length > 0 &&
@@ -197,18 +214,13 @@ export const TERMINAL_SEND_METHODS = [
           params.interrupt !== true &&
           params.client?.type === 'desktop' &&
           (await runtime.parts.mail.isTerminalRunningSettledPromptAgent(params.terminal))
-        const reserveWrite =
-          params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
-            ? (ptyId: string): void => {
-                const claim = runtime.parts.views.beginMobileInputFloor(ptyId, mobileFloorClientId)
-                // A send that names no client only borrowed the floor, and one asked for whole
-                // outlives its page, so both finish after that phone leaves.
-                if (!claim && canonicalClient && !params.clearInput && !params.precedingWrites) {
-                  throw new Error('mobile_input_floor_unavailable')
-                }
-                mobileFloorClaim.current = claim
-              }
-            : undefined
+        const reserveWrite = reserveTerminalSendInput(
+          runtime.parts.views,
+          mobileFloorClaim,
+          params.inputKind !== 'query-reply' && leaf?.ptyId ? mobileFloorClientId : null,
+          reserveReply,
+          Boolean(canonicalClient) && !params.clearInput && !params.precedingWrites
+        )
         const answered = observeQuestionAnswerSend(params, runtime)
         const afterWrite = withAnsweredPromptAfterWrite(
           promptGuard,
