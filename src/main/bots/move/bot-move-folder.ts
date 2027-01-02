@@ -7,6 +7,7 @@ import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { link, mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -46,8 +47,8 @@ type Index = z.infer<typeof Index>
 /** Why a home can't come along: known before anything is sent. */
 export class BotFolderRefused extends Error {
   constructor(
-    /** changed: it can be tried again. */
-    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update',
+    /** changed: it can be tried again. absent: without this file the bot would be another one. */
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -118,6 +119,7 @@ export type UnpackedHome = { copy: number; home: string }
 
 // A file changed this shortly before it was listed can change again and keep the same times.
 const UNSURE_MS = 2_000
+const SAVED_MS = 1_000
 
 async function listHome(home: string, leave: (path: string) => void) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
@@ -158,7 +160,10 @@ async function listHome(home: string, leave: (path: string) => void) {
   const paths = new Set([...index.files, ...index.links].map(({ path }) => path))
   const missing = ['SOUL.md', 'MEMORY.md', 'bot.json'].find((path) => !paths.has(path))
   if (missing) {
-    throw new BotFolderRefused('changed', missing)
+    // Some programs take a file away for a moment while they save it.
+    await delay(SAVED_MS)
+    const isBack = await lstat(join(home, missing)).catch(unreadable)
+    throw new BotFolderRefused(isBack ? 'changed' : 'absent', missing)
   }
   return { index, listed }
 }
