@@ -16,6 +16,7 @@ import {
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useTranslate } from '@/i18n/use-translate'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHeaderDropSurface'
@@ -286,7 +287,7 @@ export default function TerminalPaneHeaderOverlay({
                 focusPanePreservingOverlays(pane)
               }
             }}
-            onBlur={onRenameBlur}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, onRenameBlur)}
           />
         ) : (
           <>

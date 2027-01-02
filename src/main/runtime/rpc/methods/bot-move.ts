@@ -13,6 +13,13 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
+import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import { botMoveTools } from '../../../bots/move/bot-move-tools'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { botMoveFault } from '../../../bots/move/bot-move-fault'
+import { findCommandsOnLocalPath } from '../../../command-path/command-path-resolver'
+import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
+import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
@@ -22,7 +29,12 @@ const refusedWith = (error: unknown): BotMoveStepReply => {
   }
   // Only what this move's own code says no with: anything else is a fault, and is told as one.
   if (/^bot_\w+$/.test(code)) {
-    return code === 'bot_move_unreachable' ? { reason: 'offline' } : { refused: code }
+    return { refused: code }
+  }
+  // What is wrong with its files is told by the next copy of them.
+  const fault = error instanceof BotFolderRefused ? 'changed' : botMoveFault(error)
+  if (fault) {
+    return { reason: fault }
   }
   throw error
 }
@@ -42,7 +54,8 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
         : [sessionId]
     ),
     works: works.some(({ working }) => working),
-    asks: works.some(({ asks }) => asks)
+    asks: works.some(({ asks }) => asks),
+    paused: bot.paused
   }
 }
 
@@ -66,7 +79,13 @@ async function runBotStep(
   if (step.action === 'account') {
     return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
   }
-  const botId = step.action === 'look' ? step.botId : step.move.botId
+  if (step.action === 'programs') {
+    // As the agent itself would find them.
+    const settings = ctx.runtime.parts.host.requireStore().getSettings()
+    const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
+    return { programs: [...(await findCommandsOnLocalPath(step.programs, { env }))] }
+  }
+  const botId = 'botId' in step ? step.botId : step.move.botId
   const findBot = () => {
     const bot = records.list().find(({ id }) => id === botId)
     if (!bot || bot.deleting) {
@@ -75,6 +94,8 @@ async function runBotStep(
     return bot
   }
   switch (step.action) {
+    case 'tools':
+      return botMoveTools(botHomeFolder(findBot()), signal)
     case 'look':
       return look(ctx, findBot(), signal)
     case 'lock': {
@@ -99,7 +120,7 @@ async function runBotStep(
     case 'hear': {
       const answer = await departures[step.action](step.move)
       return answer === null
-        ? { reason: 'offline' }
+        ? { refused: 'bot_move_unreachable' }
         : typeof answer === 'string'
           ? { state: answer, left: departures.leftBehind(botId) }
           : answer
@@ -153,15 +174,24 @@ export const BOT_MOVE_METHODS = [
         })
       )
   }),
+  defineStreamingMethod({
+    name: 'botMove.watch',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: null,
+    handler: (_params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => watchBotMoves((runs) => emit(runs), signal))
+  }),
   defineMethod({
     name: 'botMove.cancel',
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveCancel,
-    handler: ({ botId }, ctx) =>
+    handler: ({ run }, ctx) =>
       forPerson(ctx, async () => {
-        cancelBotMove(ctx, botId)
+        cancelBotMove(ctx, run)
         return {}
       })
   })

@@ -233,10 +233,18 @@ describe("a bot's folder on its way to another computer", () => {
   it.each(['SOUL.md', 'MEMORY.md', 'bot.json'])(
     'can be tried again when %s is missing for a moment',
     async (path) => {
+      const words = readFileSync(join(home, path))
       rmSync(join(home, path))
+      const back = setTimeout(() => writeFileSync(join(home, path), words), 100)
       await expect(pack()).rejects.toMatchObject({ reason: 'changed', path })
+      clearTimeout(back)
     }
   )
+
+  it('says so when a file without which it is another bot stays away', async () => {
+    rmSync(join(home, 'SOUL.md'))
+    await expect(pack()).rejects.toMatchObject({ reason: 'absent', path: 'SOUL.md' })
+  })
 
   it.each([
     ['cut short', () => truncateSync(join(home, 'z.md'), 3)],
