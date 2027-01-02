@@ -58,6 +58,12 @@ export function parseTomlKeyPath(source: string, offset = 0): ParsedTomlKeyPath 
   return null
 }
 
+/** The key path a line assigns to; empty when it assigns nothing. */
+export function readAssignedTomlKeyPath(line: string): readonly string[] {
+  const parsed = parseTomlKeyPath(line)
+  return parsed && line[parsed.end] === '=' ? parsed.segments : []
+}
+
 function skipTomlKeyWhitespace(source: string, offset: number): number {
   let index = offset
   while (source[index] === ' ' || source[index] === '\t') {

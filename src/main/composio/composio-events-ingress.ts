@@ -47,6 +47,12 @@ export class ComposioIngressStore {
     return Object.values(projects).find((entry) => entry.hookId === hookId) ?? null
   }
 
+  /** The automations whose hook takes the events of every bot here. */
+  async automationIds(): Promise<ReadonlySet<string>> {
+    const { projects } = await this.saved.read()
+    return new Set(Object.values(projects).map(({ automationId }) => automationId))
+  }
+
   /** The project whose saved hook this is. */
   async projectOfHook(hookId: string): Promise<string | null> {
     const { projects } = await this.saved.read()

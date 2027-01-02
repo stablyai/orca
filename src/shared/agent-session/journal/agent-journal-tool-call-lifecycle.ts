@@ -1,6 +1,7 @@
 // Persist interrupted calls as failed plus endedAs; older readers would misread a new state as success.
 
 import type {
+  AgentJournalItemBody,
   AgentJournalToolCallEnding,
   AgentJournalToolCallItem,
   AgentJournalToolCallState,
@@ -42,6 +43,20 @@ export function endedRunningAgentJournalToolCall(
   return end === 'unverifiable'
     ? { ...call, state: 'failed', endedAs: 'unverifiable' }
     : { ...call, state: 'failed' }
+}
+
+/** Only the host saw the call end, so a provider's own copy never names it. `completedAt` stays last, as saved. */
+export function withSavedToolCallEnd(
+  saved: AgentJournalItemBody | undefined,
+  next: AgentJournalItemBody
+): AgentJournalItemBody {
+  return saved?.kind === 'tool-call' &&
+    saved.completedAt !== undefined &&
+    next.kind === 'tool-call' &&
+    next.state !== 'running' &&
+    next.completedAt === undefined
+    ? { ...next, completedAt: saved.completedAt }
+    : next
 }
 
 /** A call an unverified end closed: still waiting on a proof that its owner died. */

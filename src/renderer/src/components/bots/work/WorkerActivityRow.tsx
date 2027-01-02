@@ -11,15 +11,23 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import {
+  selectOrchestrationWorkerWorkspaceBranch,
+  selectOrchestrationWorkerWorkspaceLabel
+} from '@/components/bots/work/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
+import {
+  UNRESOLVED_OWNER_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
   sessionWorkerRestingLabel,
   type SessionWorkerLook
-} from '@/lib/orchestration-session-worker-status'
-import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+} from '@/components/bots/work/orchestration-session-worker-status'
 import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
@@ -54,6 +62,8 @@ type WorkerActivityRowProps = {
   /** Who answers its `ask`: the bot, or the chat that started it. */
   coordinator: string
   workspaceId: string | null
+  /** The host whose catalog owns `workspaceId`; null fails closed rather than reading another host. */
+  workspaceExecutionHostId: ExecutionHostId | null
   /** The host's own record, which carries time, agent and result; absent for an older host. */
   worker: OrchestrationSessionWorker | null
   onOpen?: () => void
@@ -76,7 +86,7 @@ function Elapsed({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const open = sessionWorkerIsRunning(worker)
-  const counting = open && look.group === 'working'
+  const counting = open && look.group === 'working' && !look.phase
   const now = useNow(1_000, counting)
   if (open && !counting) {
     return <>{sessionWorkerRestingLabel(look, coordinator)}</>
@@ -116,7 +126,13 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     props.onStopped
   )
   const workspace = useAppStore((state) =>
-    props.workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, props.workspaceId) : null
+    props.workspaceId
+      ? selectOrchestrationWorkerWorkspaceLabel(
+          state,
+          props.workspaceId,
+          props.workspaceExecutionHostId
+        )
+      : null
   )
   const look = worker ? sessionWorkerLook(worker) : null
   const badge = worker && !props.icon ? sessionWorkerActivityBadge(worker) : null
@@ -128,12 +144,14 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   const progressNote = worker?.progressNote && showsNote ? worker.progressNote : undefined
   const progressAge = useProgressNoteAge(worker?.progressUpdatedAt)
   const where = workspace ?? props.origin
+  const agentExecutionHostId = props.workspaceExecutionHostId ?? UNRESOLVED_OWNER_HOST_ID
   const placement = useBotRowCardPlacement()
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
         className={cn(
-          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
+          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm',
+          props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
         )}
       >
@@ -148,11 +166,20 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               ) : badge ? (
                 <NativeChatEventIcon
                   badge={badge}
-                  badgeClassName="bg-background group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent"
+                  badgeClassName={cn(
+                    'bg-background',
+                    props.onOpen &&
+                      'group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent'
+                  )}
                 >
-                  <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
+                  <AgentTypeIcon
+                    agentType={worker?.agent ?? null}
+                    executionHostId={agentExecutionHostId}
+                    size={14}
+                  />
                 </NativeChatEventIcon>
-              ) : look && !(worker?.state === 'working' && look.group === 'working') ? (
+              ) : look &&
+                !(worker?.state === 'working' && look.group === 'working' && !look.phase) ? (
                 <StatusIndicator status={look.status} />
               ) : props.dot ? (
                 <AgentStateDot state={props.dot} />
@@ -167,7 +194,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             meta={
               props.meta !== undefined ? (
                 props.meta
-              ) : worker && look && (look.group !== 'working' || badge) ? (
+              ) : worker && look && (look.group !== 'working' || badge || look.phase) ? (
                 <Elapsed worker={worker} look={look} coordinator={props.coordinator} />
               ) : null
             }
@@ -224,6 +251,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           summary={worker?.summary ?? props.summary}
           chat={props.chat}
           workspaceId={props.workspaceId}
+          workspaceExecutionHostId={props.workspaceExecutionHostId}
           origin={props.origin}
         />
       </HoverCardContent>
@@ -259,6 +287,7 @@ export function WorkerActivityDetails({
   summary,
   chat,
   workspaceId,
+  workspaceExecutionHostId,
   origin
 }: {
   title?: string
@@ -267,16 +296,25 @@ export function WorkerActivityDetails({
   summary?: string
   chat?: string
   workspaceId: string | null
+  workspaceExecutionHostId: ExecutionHostId | null
   origin?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const executionHostId = workspaceExecutionHostId ?? UNRESOLVED_OWNER_HOST_ID
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const workspace = useAppStore((state) =>
-    workspaceId ? selectOrchestrationWorkerWorkspaceLabel(state, workspaceId) : null
+    workspaceId
+      ? selectOrchestrationWorkerWorkspaceLabel(state, workspaceId, workspaceExecutionHostId)
+      : null
   )
   const branch = useAppStore((state) =>
-    workspaceId ? (findWorktreeById(state, workspaceId)?.branch ?? null) : null
+    workspaceId
+      ? selectOrchestrationWorkerWorkspaceBranch(state, workspaceId, workspaceExecutionHostId)
+      : null
   )
-  const agent = agentId ? getAgentLabel(agentId) : null
+  const agent = recomputeOn([revision, statuses], () =>
+    agentId ? getAgentLabel(agentId, executionHostId, statuses) : null
+  )
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
       {title ? <dd className="col-span-2 break-words font-medium">{title}</dd> : null}

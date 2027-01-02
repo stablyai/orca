@@ -1,6 +1,6 @@
 import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostConnector } from './wsl-host-connector-contract'
-import { toWslHostStatus } from './wsl-host-connection-record'
+import type { WslHostConnector } from './connecting/wsl-host-connector-contract'
+import { toWslHostStatus } from './connecting/wsl-host-connection-record'
 import type { WslHostStatusBoard } from './wsl-host-status-board'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 

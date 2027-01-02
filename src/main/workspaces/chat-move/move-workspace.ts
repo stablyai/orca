@@ -205,6 +205,7 @@ async function fillPlace(
         taskFolder: null,
         baseRef,
         branchName: branch,
+        createdBranch: created.branch,
         checkoutExistingBranch: false,
         pushTarget: undefined,
         sparseDirectories: [],

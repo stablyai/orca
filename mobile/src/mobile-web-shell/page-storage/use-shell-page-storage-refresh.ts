@@ -4,6 +4,12 @@ import { useFocusEffect } from 'expo-router'
 import { subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
 import { TERMINAL_SETTINGS_STORAGE_KEYS } from './page-storage-keys'
 
+/** What a page changes itself and every open page shows at once. */
+const PAGE_CHANGES_OTHERS_FOLLOW: ReadonlySet<string> = new Set([
+  'orca:terminalTextScale',
+  'orca:sharedBotsNoticeSeen'
+])
+
 export function useShellPageStorageRefresh(refresh: () => Promise<unknown>, publish: () => void) {
   useFocusEffect(
     useCallback(() => {
@@ -20,7 +26,7 @@ export function useShellPageStorageRefresh(refresh: () => Promise<unknown>, publ
       }
       const stopWatching = TERMINAL_SETTINGS_STORAGE_KEYS.map((key) =>
         subscribeMirroredKey(key, (_value, source) => {
-          if (focused && (source === 'persisted' || key === 'orca:terminalTextScale')) {
+          if (focused && (source === 'persisted' || PAGE_CHANGES_OTHERS_FOLLOW.has(key))) {
             publish()
           }
         })

@@ -10,6 +10,7 @@ import { hiddenKeybindingActionIds } from '#shared/keybindings/hidden-actions'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ensureAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
 import { whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
@@ -41,6 +42,8 @@ export async function initializeMainProcessAccountServices(
     () => core.codexRuntimeHome,
     isQuitting
   )
+  // Start the new-profile check before the account services can write Agent View settings.
+  void ensureAgentHookBirthProof(store)
   const services = createProviderAccountServices(store, {
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
     ...desktopAccountOptions(core.codexSessionMigration),

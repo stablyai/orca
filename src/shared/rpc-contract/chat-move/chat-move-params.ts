@@ -8,7 +8,11 @@ import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 export const CHAT_MOVE_LIMIT = 200 * 1024 * 1024
 export const CHAT_MOVE_CHUNK = 384 * 1024
 export const ChatMovePackParams = lazyZodSchema(() =>
-  z.strictObject({ sessionId: z.string().refine(isAgentSessionId) })
+  z.strictObject({
+    sessionId: z.string().refine(isAgentSessionId),
+    /** The bot move this chat goes along with. Without it a bot's chat stays. */
+    botMove: z.uuid().optional()
+  })
 )
 export const ChatMoveFile = lazyZodSchema(() =>
   z.strictObject({
@@ -38,10 +42,20 @@ export const ChatMoveIdentity = lazyZodSchema(() =>
   ChatMovePackParams.extend({
     installationId: z.uuid(),
     targetInstallationId: z.uuid(),
-    targetSessionId: z.uuid()
+    targetSessionId: z.uuid(),
+    /** Which copy of a bot's chat this is. The old computer counts them over the whole move. */
+    copy: z.number().int().positive().optional()
   })
 )
 export type ChatMoveIdentity = z.infer<typeof ChatMoveIdentity>
+/** The same chat, computers, move and copy. */
+export const isSameChatMove = (a: ChatMoveIdentity, b: ChatMoveIdentity): boolean =>
+  a.sessionId === b.sessionId &&
+  a.botMove === b.botMove &&
+  a.copy === b.copy &&
+  a.installationId === b.installationId &&
+  a.targetInstallationId === b.targetInstallationId &&
+  a.targetSessionId === b.targetSessionId
 export const ChatMoveLockParams = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().trim().min(1).max(512),

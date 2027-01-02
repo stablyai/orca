@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -43,13 +42,14 @@ import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
-import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
+import { LoadingMarker } from '../../SidebarLoadingStatus'
+import { useThreadsStartupPending } from '../use-threads-startup-pending'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
 import { ThreadListMotion } from './ThreadListMotion'
 import { ThreadListProjectDrag, ThreadListProjectDropIndicator } from './ThreadListProjectDrag'
-import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
@@ -57,7 +57,11 @@ import type { ThreadWslMark } from './ThreadWslMarks'
 import { useStoppedWslRepos } from './use-stopped-wsl-repos'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
-import { ThreadListMoreLine, ThreadListWorkspaceRow } from './UnifiedThreadListLines'
+import {
+  ThreadListEmptyLine,
+  ThreadListMoreLine,
+  ThreadListWorkspaceRow
+} from './UnifiedThreadListLines'
 import {
   isUnderAnotherCopy,
   splitSectionRows,
@@ -71,6 +75,7 @@ import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
 import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortcuts'
+import { useReportThreadsWorthGrouping } from '../status-tip/threads-worth-grouping'
 import { useThreadsViewTelemetry } from './use-threads-view-telemetry'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
@@ -113,20 +118,25 @@ export default function UnifiedThreadList({
   const actions = useUnifiedThreadActions()
   const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
   const drawn = visible || revealing
-  return actions && view ? (
-    // Folded, the list still answers "Reveal current" and the number keys, so only its rows pause.
-    <AppStateViewContext.Provider value={drawn || listOpen ? null : paused}>
-      <Threads
-        actions={actions}
-        visible={visible}
-        rowsView={drawn ? null : paused}
-        view={view}
-        collapseTarget={collapseTarget}
-        onRevealReady={onRevealReady}
-      />
-    </AppStateViewContext.Provider>
-  ) : (
-    <SidebarLoadingStatus section="workspaces" />
+  const startupPending = useThreadsStartupPending()
+  const ready = actions && view
+  return (
+    <>
+      <LoadingMarker active={visible && (startupPending || !ready)} />
+      {ready ? (
+        // Folded, the list still answers "Reveal current" and the number keys, so only its rows pause.
+        <AppStateViewContext.Provider value={drawn || listOpen ? null : paused}>
+          <Threads
+            actions={actions}
+            visible={visible}
+            rowsView={drawn ? null : paused}
+            view={view}
+            collapseTarget={collapseTarget}
+            onRevealReady={onRevealReady}
+          />
+        </AppStateViewContext.Provider>
+      ) : null}
+    </>
   )
 }
 
@@ -168,7 +178,6 @@ function Threads({
   actions: UnifiedThreadActions
   view: UnifiedSidebarView
 }): React.JSX.Element {
-  const t = useTranslate()
   const profile = useAppStoreKey('activeOrcaProfileId')
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
@@ -178,6 +187,7 @@ function Threads({
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
+  useReportThreadsWorthGrouping(visible === true && !view.workspaces, list.openThreadCount)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
     list
   const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
@@ -488,14 +498,7 @@ function Threads({
               groupBy={view.threadGroupBy}
               frontKey={frontKey}
             >
-              {rows.length === 0 ? (
-                <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
-                  {t(
-                    'threads.none',
-                    'No threads yet. Start an agent in a workspace to see it here.'
-                  )}
-                </p>
-              ) : null}
+              {rows.length === 0 ? <ThreadListEmptyLine /> : null}
               {renderRows(listed, scroller)}
             </ThreadListMotion>
           </div>

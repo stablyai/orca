@@ -1,14 +1,14 @@
 import type React from 'react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import { toast } from 'sonner'
 import {
-  typedEmailMatchesAccount,
-  type AccountDeletionPreview
-} from '#shared/orca-profiles/account-deletion'
-import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
-import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
+  DELETE_ACCOUNT_FORM_ID,
+  DeleteAccountConfirmForm
+} from '@/components/settings/advanced/account-deletion/DeleteAccountConfirmForm'
+import {
+  useAccountDeletion,
+  type AccountDeletionPhase
+} from '@/components/settings/advanced/account-deletion/use-account-deletion'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -19,8 +19,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import { Input } from '@/components/ui/input'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -29,21 +27,9 @@ import {
   AccountDeletionBlockersBox,
   AccountDeletionCheckingBox
 } from './DeleteAccountDialogContent'
-import {
-  AccountDeletionPreviewErrorNotice,
-  AccountDeletionSubmitFailureNotice,
-  type AccountDeletionPreviewErrorReason,
-  type AccountDeletionSubmitFailure
-} from './DeleteAccountErrorNotices'
-import { appStoreActions } from '@/store/actions'
+import { AccountDeletionPreviewErrorNotice } from './DeleteAccountErrorNotices'
 
-type PreviewPhase =
-  | { kind: 'loading' }
-  | { kind: 'blocked'; preview: AccountDeletionPreview }
-  | { kind: 'ready'; preview: AccountDeletionPreview }
-  | { kind: 'preview-error'; reason: AccountDeletionPreviewErrorReason }
-
-function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
+function previewAnnouncementText(phase: AccountDeletionPhase, t: Translate): string {
   if (phase.kind === 'loading') {
     return t('settings.deleteAccount.checking', 'Checking your account…')
   }
@@ -67,206 +53,63 @@ function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
   return ''
 }
 
-function signOutOutcomeText(
-  auth: OrcaProfileAuthStatus | undefined,
-  deletedUserId: string,
-  t: Translate
-): string | undefined {
-  if (auth && auth.state !== 'connected') {
-    return t('settings.deleteAccount.toast.description', 'You’re signed out.')
+function DeleteAccountDescription({
+  phase,
+  fallbackEmail
+}: {
+  phase: AccountDeletionPhase
+  fallbackEmail: string
+}): React.ReactNode {
+  const t = useTranslate()
+  if (phase.kind === 'blocked') {
+    return phase.preview.teams.length > 0
+      ? t(
+          'settings.deleteAccount.teamBlockedDescription',
+          'Self-serve deletion is for accounts that aren’t in a team.'
+        )
+      : t(
+          'settings.deleteAccount.catchAllBlockedDescription',
+          'We can’t delete this account automatically.'
+        )
   }
-  // Another account has taken its place and stays signed in.
-  if (auth?.cloud && auth.cloud.userId !== deletedUserId) {
-    return undefined
-  }
-  return t(
-    'settings.deleteAccount.toast.descriptionSignOutFailed',
-    'Sign out manually to clear this device.'
+  const email = (phase.kind === 'ready' && phase.preview.email) || fallbackEmail
+  return email ? (
+    <Trans
+      i18n={i18n}
+      i18nKey="settings.deleteAccount.dialogDescription"
+      defaults="This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
+      values={{ email }}
+      components={{ email: <span className="font-medium text-foreground" /> }}
+    />
+  ) : (
+    t(
+      'settings.deleteAccount.dialogDescriptionNoEmail',
+      'This permanently deletes your Orca account and its cloud data. You can’t undo it.'
+    )
   )
 }
 
 function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const mountedRef = useMountedRef()
-  const emailInputId = useId()
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
-  const signOutCurrentOrcaProfile = appStoreActions.signOutCurrentOrcaProfile
-  const fallbackEmail = authStatus?.cloud?.email ?? ''
-  const consoleOrigin = authStatus?.capabilities?.consoleOrigin
-
-  const [phase, setPhase] = useState<PreviewPhase>({ kind: 'loading' })
-  const [typedEmail, setTypedEmail] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [submitFailure, setSubmitFailure] = useState<AccountDeletionSubmitFailure | null>(null)
-  const [openingTeam, setOpeningTeam] = useState(false)
-  const previewRequestIdRef = useRef(0)
-  // After a post-freeze failure, keep the dialog open to read, then sign out on dismiss/unmount.
-  const signOutOnDismissRef = useRef<string | null>(null)
-
-  const finishPendingSignOut = useCallback((): void => {
-    const expectedUserId = signOutOnDismissRef.current
-    if (!expectedUserId) {
-      return
-    }
-    signOutOnDismissRef.current = null
-    void signOutCurrentOrcaProfile({ suppressSuccessToast: true, expectedUserId })
-  }, [signOutCurrentOrcaProfile])
-
-  useEffect(() => () => finishPendingSignOut(), [finishPendingSignOut])
-
-  const loadPreview = useCallback(async (): Promise<void> => {
-    const requestId = ++previewRequestIdRef.current
-    setPhase({ kind: 'loading' })
-    setSubmitFailure(null)
-    try {
-      const result = await window.api.orcaProfiles.accountDeletionPreview()
-      if (!mountedRef.current || requestId !== previewRequestIdRef.current) {
-        return
-      }
-      if (result.status === 'ok') {
-        setPhase(
-          result.preview.blocked
-            ? { kind: 'blocked', preview: result.preview }
-            : { kind: 'ready', preview: result.preview }
-        )
-        return
-      }
-      if (result.status === 'rate-limited' || result.status === 'reconnect-required') {
-        setPhase({ kind: 'preview-error', reason: result.status })
-        return
-      }
-      setPhase({ kind: 'preview-error', reason: 'failed' })
-    } catch {
-      if (mountedRef.current && requestId === previewRequestIdRef.current) {
-        setPhase({ kind: 'preview-error', reason: 'failed' })
-      }
-    }
-  }, [mountedRef])
-
-  useEffect(() => {
-    void loadPreview()
-    return () => {
-      previewRequestIdRef.current += 1
-    }
-  }, [loadPreview])
-
-  const requestClose = (): void => {
-    if (submitting) {
-      return
-    }
-    finishPendingSignOut()
-    onClose()
-  }
-
-  const handleOpenTeam = (): void => {
-    if (openingTeam) {
-      return
-    }
-    setOpeningTeam(true)
-    void openCloudConsoleHome(t, consoleOrigin).finally(() => {
-      if (mountedRef.current) {
-        setOpeningTeam(false)
-      }
-    })
-  }
-
-  const activePreview = phase.kind === 'ready' || phase.kind === 'blocked' ? phase.preview : null
-  const displayEmail = activePreview?.email || fallbackEmail
-  const isPostFreezeFailure = submitFailure === 'after-freeze'
-  const isUnknownOutcome = submitFailure === 'unknown-outcome'
-  const isAlreadyFrozen = submitFailure === 'already-frozen'
-  const deleteLocked = isPostFreezeFailure || isUnknownOutcome || isAlreadyFrozen
-  const canDelete =
-    phase.kind === 'ready' &&
-    !submitting &&
-    !deleteLocked &&
-    typedEmailMatchesAccount(typedEmail, phase.preview.email)
-
-  const handleConfirmDelete = async (): Promise<void> => {
-    if (phase.kind !== 'ready' || submitting || deleteLocked) {
-      return
-    }
-    if (!typedEmailMatchesAccount(typedEmail, phase.preview.email)) {
-      return
-    }
-    setSubmitting(true)
-    setSubmitFailure(null)
-    try {
-      const result = await window.api.orcaProfiles.accountDeletionStart({
-        email: typedEmail.trim()
-      })
-      // Handle terminal outcomes even if the dialog unmounted mid-POST (e.g. session invalidation).
-      if (result.status === 'deleting') {
-        const signOutResult = await signOutCurrentOrcaProfile({
-          suppressSuccessToast: true,
-          expectedUserId: result.userId
-        })
-        if (mountedRef.current) {
-          setSubmitting(false)
-          onClose()
-        }
-        toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Orca account'), {
-          description: signOutOutcomeText(signOutResult?.auth, result.userId, t)
-        })
-        return
-      }
-      if (result.status === 'started_with_problem') {
-        if (mountedRef.current) {
-          setSubmitting(false)
-          setSubmitFailure('after-freeze')
-          signOutOnDismissRef.current = result.userId
-        } else {
-          void signOutCurrentOrcaProfile({
-            suppressSuccessToast: true,
-            expectedUserId: result.userId
-          })
-          toast.error(
-            t(
-              'settings.deleteAccount.error.afterFreezeTitle',
-              'Deletion started, but hit a problem'
-            ),
-            {
-              description: t(
-                'settings.deleteAccount.error.afterFreezeToast',
-                'We’ve been notified. Contact help@stably.ai if you need help.'
-              )
-            }
-          )
-        }
-        return
-      }
-      if (!mountedRef.current) {
-        return
-      }
-      setSubmitting(false)
-      if (result.status === 'blocked') {
-        void loadPreview()
-        return
-      }
-      if (result.errorCode === 'unknown_outcome') {
-        setSubmitFailure('unknown-outcome')
-        return
-      }
-      if (result.errorCode === 'already_frozen') {
-        setSubmitFailure('already-frozen')
-        return
-      }
-      setSubmitFailure(result.errorCode === 'rate_limited' ? 'rate-limited' : 'before-freeze')
-    } catch {
-      if (mountedRef.current) {
-        setSubmitting(false)
-        setSubmitFailure('unknown-outcome')
-      }
-    }
-  }
-
-  const isTeamBlocked = phase.kind === 'blocked' && phase.preview.teams.length > 0
-  const isCatchAllBlocked = phase.kind === 'blocked' && phase.preview.teams.length === 0
-  const statusAnnouncement = previewAnnouncementText(phase, t)
+  const {
+    phase,
+    typedEmail,
+    setTypedEmail,
+    submitting,
+    submitFailure,
+    deleteLocked,
+    canDelete,
+    openingTeam,
+    checkAccount,
+    confirmDelete,
+    openTeam,
+    close
+  } = useAccountDeletion(onClose, authStatus?.capabilities?.consoleOrigin)
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => typedEmail !== '')
 
   return (
-    <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? requestClose() : undefined)}>
+    <Dialog open onOpenChange={(nextOpen) => (!nextOpen ? close() : undefined)}>
       <DialogContent
         size="form"
         surface="security"
@@ -276,37 +119,17 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         onInteractOutside={guardOutsideDismiss}
       >
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-          {statusAnnouncement}
+          {previewAnnouncementText(phase, t)}
         </div>
         <DialogHeader>
           <DialogTitle>
             {t('settings.deleteAccount.dialogTitle', 'Delete your Orca account?')}
           </DialogTitle>
           <DialogDescription>
-            {isTeamBlocked ? (
-              t(
-                'settings.deleteAccount.teamBlockedDescription',
-                'Self-serve deletion is for accounts that aren’t in a team.'
-              )
-            ) : isCatchAllBlocked ? (
-              t(
-                'settings.deleteAccount.catchAllBlockedDescription',
-                'We can’t delete this account automatically.'
-              )
-            ) : displayEmail ? (
-              <Trans
-                i18n={i18n}
-                i18nKey="settings.deleteAccount.dialogDescription"
-                defaults="This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
-                values={{ email: displayEmail }}
-                components={{ email: <span className="font-medium text-foreground" /> }}
-              />
-            ) : (
-              t(
-                'settings.deleteAccount.dialogDescriptionNoEmail',
-                'This permanently deletes your Orca account and its cloud data. You can’t undo it.'
-              )
-            )}
+            <DeleteAccountDescription
+              phase={phase}
+              fallbackEmail={authStatus?.cloud?.email ?? ''}
+            />
           </DialogDescription>
         </DialogHeader>
 
@@ -315,7 +138,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           <AccountDeletionBlockersBox
             teams={phase.preview.teams}
             openingTeam={openingTeam}
-            onOpenTeam={handleOpenTeam}
+            onOpenTeam={openTeam}
           />
         ) : null}
         {phase.kind === 'preview-error' ? (
@@ -323,68 +146,36 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         ) : null}
 
         {phase.kind === 'ready' ? (
-          <form
-            id="orca-delete-account-form"
-            className="space-y-3.5"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void handleConfirmDelete()
-            }}
-          >
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'settings.deleteAccount.localDataStays',
-                'Projects and files on this computer stay.'
-              )}
-            </p>
-            <div className="space-y-2">
-              <label
-                htmlFor={emailInputId}
-                className="block text-[13px] leading-[18px] text-muted-foreground"
-              >
-                <Trans
-                  i18n={i18n}
-                  i18nKey="settings.deleteAccount.confirmEmailLabel"
-                  defaults="Type <email>{{email}}</email> to confirm"
-                  values={{ email: phase.preview.email }}
-                  components={{ email: <span className="font-medium text-foreground" /> }}
-                />
-              </label>
-              <Input
-                id={emailInputId}
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                placeholder={phase.preview.email}
-                value={typedEmail}
-                disabled={submitting || deleteLocked}
-                onChange={(event) => setTypedEmail(event.target.value)}
-              />
-            </div>
-            {submitFailure ? <AccountDeletionSubmitFailureNotice failure={submitFailure} /> : null}
-          </form>
+          <DeleteAccountConfirmForm
+            email={phase.preview.email}
+            typedEmail={typedEmail}
+            onTypedEmailChange={setTypedEmail}
+            disabled={submitting || deleteLocked}
+            submitFailure={submitFailure}
+            onConfirm={() => void confirmDelete()}
+          />
         ) : null}
 
         <DialogFooter>
           <DialogCancel>
-            {isPostFreezeFailure
+            {submitFailure === 'after-freeze'
               ? t('settings.deleteAccount.close', 'Close')
               : t('settings.deleteAccount.cancel', 'Cancel')}
           </DialogCancel>
-          {phase.kind === 'blocked' || isUnknownOutcome ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => void loadPreview()}>
+          {phase.kind === 'blocked' || submitFailure === 'unknown-outcome' ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => void checkAccount()}>
               {t('settings.deleteAccount.checkAgain', 'Check again')}
             </Button>
           ) : null}
           {phase.kind === 'preview-error' ? (
-            <Button type="button" variant="outline" size="sm" onClick={() => void loadPreview()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void checkAccount()}>
               {t('settings.deleteAccount.tryAgain', 'Try again')}
             </Button>
           ) : null}
           {phase.kind === 'ready' ? (
             <Button
               type="submit"
-              form="orca-delete-account-form"
+              form={DELETE_ACCOUNT_FORM_ID}
               variant="destructive"
               size="sm"
               disabled={!canDelete}

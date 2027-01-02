@@ -2,6 +2,7 @@ import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { useNativeChatComposerTextInput } from './use-native-chat-composer-text-input'
 import { useCallback, useId, useMemo, useRef } from 'react'
+import { useChatComposerClearance } from '@/lib/notifications/chat-composer-clearance'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
@@ -138,6 +139,7 @@ export function NativeChatComposerField({
   harnessSwitch,
   goalMode,
   agent,
+  executionHostId,
   launchPrompt,
   workspaceFooter,
   sideChat
@@ -255,6 +257,7 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  useChatComposerClearance(card, docked)
   const removeAttachment = useLatestHandler((id: string) => {
     removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
     // The remove button left with its tile, so Enter must send again.
@@ -262,6 +265,22 @@ export function NativeChatComposerField({
   })
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
+  const composerName = goalMode?.active
+    ? t('components.native-chat.goal.chip', 'Goal')
+    : t('components.native-chat.railEmptyMessage', 'Message')
+  const placeholder = launchPrompt
+    ? launchPrompt.placeholder
+    : editSession
+      ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
+      : goalMode?.active
+        ? t(
+            'components.native-chat.goal.placeholder',
+            'Describe your goal, define measurable outcomes for best results'
+          )
+        : (placeholderHint ??
+          suggestion ??
+          idleHint ??
+          nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
 
   return (
     <div
@@ -371,21 +390,10 @@ export function NativeChatComposerField({
                       ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`
                       : undefined
                   }
-                  placeholder={
-                    launchPrompt
-                      ? launchPrompt.placeholder
-                      : editSession
-                        ? t('components.native-chat.queuedMessages.editMessage', 'Edit message')
-                        : goalMode?.active
-                          ? t(
-                              'components.native-chat.goal.placeholder',
-                              'Describe your goal, define measurable outcomes for best results'
-                            )
-                          : (placeholderHint ??
-                            suggestion ??
-                            idleHint ??
-                            nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
-                  }
+                  // A suggestion can replace the hint while the box has focus, so the hint never names it.
+                  aria-label={docked ? composerName : undefined}
+                  aria-description={docked ? placeholder : undefined}
+                  placeholder={placeholder}
                   // Let layout handle wrapping and touch targets without JS measurement: docked chat caps the composer at 50% of the pane (8–20 lines, subtracting calc(var(--spacing)*25) for ~98px chrome, and yielding under 60cqh minus chrome/attachment height on short panes so NativeChatDock stays at level 0); launch prompt caps at 10 lines; queued edit at 8 lines.
                   // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                   className={cn(
@@ -417,6 +425,7 @@ export function NativeChatComposerField({
                           : // Unified sidebar only: taller at rest, yet a short pane still takes it back down to 3rem.
                             'min-h-12 pointer-coarse:min-h-14 [[data-unified-sidebar]_&]:min-h-[min(4rem,max(3rem,calc(60cqh-var(--spacing)*25)))]'),
                     'overflow-y-auto scrollbar-sleek',
+                    sendPending && 'opacity-50',
                     // Why: the editor is a contenteditable, which `:disabled` never matches.
                     '[&[contenteditable=false]]:cursor-not-allowed [&[contenteditable=false]]:opacity-50'
                   )}
@@ -463,6 +472,7 @@ export function NativeChatComposerField({
                   onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                   launchPrompt={launchPrompt?.toolbar ?? launch}
                   {...(agent ? { agent } : {})}
+                  {...(executionHostId ? { executionHostId } : {})}
                 />
               </div>
             </div>

@@ -9,7 +9,7 @@ import {
   getMarkdownPreviewAnchorScrollTop,
   scrollMarkdownPreviewToTopAnchor
 } from './markdown-preview-anchor-navigation'
-import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
+import { cancelTrackedFrames } from '@/lib/dom/tracked-animation-frames'
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
@@ -128,7 +128,7 @@ export function useMarkdownPreviewViewport({
     clearMarkdownPreviewReviewTimers(attentionReviewCommentTimeoutRef, reviewTimeouts)
     clearReviewNotesCopiedResetTimer()
     clearCopiedReviewNoteResetTimer()
-    cancelMarkdownPreviewEditorRevealFrames({ current: reviewFrames })
+    cancelTrackedFrames({ current: reviewFrames })
   }, [
     attentionReviewCommentTimeoutRef,
     clearCopiedReviewNoteResetTimer,
@@ -210,12 +210,14 @@ export function useMarkdownPreviewViewport({
 
       const target = event.target
       const targetInsidePreview = target instanceof Node && root.contains(target)
+      // The find bar overlays the scroller as its sibling.
+      const targetInsidePreviewSurface =
+        targetInsidePreview ||
+        (target instanceof Node && Boolean(root.parentElement?.contains(target)))
 
       if (
         isMarkdownPreviewFindShortcut(event, getShortcutPlatform(), keybindings) &&
-        // The find bar overlays the scroller as its sibling.
-        target instanceof Node &&
-        root.parentElement?.contains(target)
+        targetInsidePreviewSurface
       ) {
         event.preventDefault()
         event.stopPropagation()
@@ -254,10 +256,13 @@ export function useMarkdownPreviewViewport({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         !isImeOwnedKeyboardEvent(event) &&
-        (targetInsidePreview || target === inputRef.current)
+        !(target instanceof HTMLTextAreaElement) &&
+        (targetInsidePreviewSurface || target === inputRef.current)
       ) {
         event.preventDefault()
         event.stopPropagation()

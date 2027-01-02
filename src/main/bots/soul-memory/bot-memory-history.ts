@@ -51,6 +51,8 @@ export type BotMemoryHistory = {
   /** Reads the bot's history once if `undoneKnown` can't answer yet, then calls `then` (the latest one
    *  asked for, per bot); nothing when it already can. */
   whenUndoneKnown: (botId: string, then: () => void) => void
+  /** The bot moved here with this history. */
+  moved: (botId: string, rows: readonly BotMemoryHistoryRow[]) => Promise<void>
   /** The bot was deleted: its history goes too. */
   removed: (botId: string) => Promise<void>
   /** Everything queued so far has landed; for quit. */
@@ -62,6 +64,7 @@ export const NO_BOT_MEMORY_HISTORY: BotMemoryHistory = {
   list: async () => [],
   undoneKnown: () => false,
   whenUndoneKnown: () => {},
+  moved: async () => {},
   removed: async () => {},
   settled: async () => {}
 }
@@ -287,6 +290,12 @@ export function createBotMemoryHistory(
       startSweep()
       return written
     },
+    moved: (botId, rows) =>
+      queued(botId, async () => {
+        // Read anew: the bot may have been here before.
+        undoneRows.delete(botId)
+        await io.write(botId, rows.length > 0 ? JSON.stringify(rows) : null)
+      }),
     removed: (botId) => {
       // What was queued before the removal keeps its own state; anything after starts afresh behind it.
       undoneRows.delete(botId)

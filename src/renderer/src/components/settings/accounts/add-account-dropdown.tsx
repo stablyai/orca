@@ -9,24 +9,28 @@ export function AddAccountDropdown({
   provider,
   disabledReason,
   pending,
+  onAdd,
   onOpenChange,
   children
 }: {
   provider: string
   disabledReason?: string
   pending?: boolean
+  /** Adds right away, with no menu. */
+  onAdd?: () => void
   onOpenChange?: (open: boolean) => void
-  children: ReactNode
+  children?: ReactNode
 }) {
   const t = useTranslate()
   const label = t('accounts.directory.addProvider', 'Add {{provider}} account', { provider })
+  const opensMenu = !disabledReason && !onAdd
   const button = (
     <Button
       size="icon-sm"
       variant="ghost-muted-inset"
       aria-label={label}
       aria-disabled={disabledReason ? true : undefined}
-      data-add-blocked={disabledReason ? '' : undefined}
+      {...(onAdd && !disabledReason ? { onClick: onAdd } : {})}
     >
       {pending ? <Loader2 className="motion-safe:animate-spin" /> : <Plus />}
     </Button>
@@ -34,14 +38,14 @@ export function AddAccountDropdown({
   const trigger = (
     <Tooltip>
       <TooltipTrigger asChild>
-        {disabledReason ? button : <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>}
+        {opensMenu ? <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger> : button}
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {disabledReason ?? label}
       </TooltipContent>
     </Tooltip>
   )
-  if (disabledReason) {
+  if (!opensMenu) {
     return trigger
   }
   return (

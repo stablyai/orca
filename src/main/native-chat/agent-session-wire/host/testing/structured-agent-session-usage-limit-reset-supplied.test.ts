@@ -1,5 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  usageLimitContinueAtForCut,
+  usageLimitContinueResetForCut
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -168,4 +173,92 @@ it('continues once when only a requested reading reveals room after the original
   const sent = await pass(50 * HOUR + 30 * MINUTE)
   expect(sent).toHaveLength(1)
   expect(await pass(51 * HOUR)).toEqual(sent)
+})
+
+it.each(['claude', 'codex'] as const)(
+  'continues %s after switching to another account and back to a renewed account, while still waiting on the other account',
+  async (provider) => {
+    let clock = NOW
+    let selected = 'a'
+    let floor = 0
+    const home = (): AgentSessionAccountHome => ({
+      variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME',
+      path: `/fixture/${provider}/${selected}`
+    })
+    rig = await createQueuedMessageTestRig({
+      now: () => clock,
+      restartable: true,
+      ...(provider === 'claude' ? { agent: 'claude' as const } : {}),
+      accountKey: () => selected,
+      acquiredAccountHome: home,
+      attach: { accountHome: home() },
+      hostDeps: { launchAccountHome: async () => home() },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        manualSwitchAt: () => floor,
+        automaticSwitchAdapters: new Map([
+          [
+            provider,
+            {
+              provider,
+              label: provider,
+              after: () => floor,
+              idle: () => true,
+              stateKey: () => selected,
+              switch: async () => undefined,
+              isRenewed: (account) => account === 'a'
+            }
+          ]
+        ])
+      }
+    })
+    const cur = rig
+    await eventually(() =>
+      expect(cur.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await cur.store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await cur.host.conversation(SESSION)
+    const fence = cur.store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: NOW + HOUR })
+    const origins = async () =>
+      (await journal.reads.pendingSubmissions()).map(({ origin }) => origin)
+    const tickAt = async (offset: number) => {
+      clock = NOW + offset
+      await cur.host.usageLimitContinue.tick()
+    }
+
+    selected = 'b'
+    floor = NOW + 1_000
+    await tickAt(1_000)
+    await tickAt(30_000)
+    expect(await origins()).toEqual([])
+
+    selected = 'a'
+    floor = NOW + 40_000
+    await tickAt(40_000)
+    await tickAt(60_000)
+    expect(await origins()).toEqual(['host'])
+    expect(cur.store.getRecord(SESSION)?.launchedAccount?.accountId).toBe('a')
+  }
+)
+
+it('publishes the move of a limit that names no reset only while the new account has room', async () => {
+  const { host, pickB, pass } = await manualPickChat({ reset: null, continueOn: false, read: true })
+  const spent = reading(100, NOW + 20_000)
+  const published = () => host.readStatusSummary(SESSION)?.usageLimitContinue
+  await pickB(1_000, false)
+  await pass(20_000, {
+    ...spent,
+    weekly: { ...spent.weekly!, resetsAt: null }
+  })
+  expect(published()).toBeUndefined()
+  await pass(40_000, reading(0, NOW + 40_000))
+  expect(published()).toMatchObject({ state: 'off', resetsAt: NOW + 20_000 })
+  // A phone that knows no reset still learns when the chat can go on: once room was read.
+  const { turnItemId } = published()!
+  const resetsAt = usageLimitContinueResetForCut(published(), { turnItemId })
+  expect(usageLimitContinueAtForCut(published(), { turnItemId, resetsAt })).toBe(NOW + 40_000)
 })

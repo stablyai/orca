@@ -8,7 +8,7 @@ const INTERNAL_RUN_COLUMNS = [
   'coordinator_orca_session_id_generation'
 ] as const
 
-export type RunReceipt = Omit<RunRow, (typeof INTERNAL_RUN_COLUMNS)[number]>
+type RunReceipt = Omit<RunRow, (typeof INTERNAL_RUN_COLUMNS)[number]>
 
 export function exposeRun(run: RunRow): RunReceipt {
   const exposed: Partial<RunRow> = { ...run }

@@ -35,6 +35,8 @@ export const CONNECTOR_CLOUD_FEATURES = [
   'triggers.workflows',
   // github.ci_finished (CI_FINISHED_EVENT_KINDS in automation-github-triggers.ts).
   'triggers.ci_finished',
+  // github.release_published (RELEASE_EVENT_KINDS in automation-github-triggers.ts); its GitHub App may read code.
+  'triggers.releases',
   // A rule's `exceptFrom` (except= on --on): never these people's events.
   'triggers.except',
   // A Linear rule's `project` (project= on --on), and find's `of: 'project'`.
@@ -187,6 +189,8 @@ export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 /** Listed by a host that has `orca teams read --download`, while the cloud lists Teams: a message then
  *  comes with the command that saves its picture. */
 export const CONNECTOR_TEAMS_READ_FEATURE = 'teams.read'
+// This machine keeps a file its bot offers until the person accepts, and sends it then (`file_wanted`).
+export const CONNECTOR_FILES_OFFERED_FEATURE = 'files.offered'
 
 /** Listed by a host that shows and answers a person's Request access from Teams, so its list of requests
  *  has them too. Said from the first hello where a bot is in Teams: a restart leaves none out. */

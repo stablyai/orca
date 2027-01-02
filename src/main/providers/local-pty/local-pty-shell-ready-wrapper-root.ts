@@ -29,9 +29,7 @@ export function getShellReadyWrapperRoot(): string {
   return cachedShellReadyWrapperRoot.root
 }
 
-export function getRequiredShellReadyWrapperPaths(
-  root = getShellReadyWrapperRoot()
-): readonly string[] {
+function getRequiredShellReadyWrapperPaths(root = getShellReadyWrapperRoot()): readonly string[] {
   return getLocalShellReadyWrapperPaths(root)
 }
 

@@ -11,12 +11,13 @@ import {
   type PaletteListEntry
 } from '../worktree-jump-palette-model'
 import { buildPaletteListEntryRenderKeys } from '@/components/cmd-j/palette-list-entry-render-keys'
-import { BROWSER_NAVIGATION_ACTION_ID } from '@/components/cmd-j/browser-navigation-action'
+import { isTypedAddressActionId } from '@/components/cmd-j/browser-navigation-action'
 import {
   buildPaletteExtraSectionEntries,
   type PaletteExtraSlot
 } from './worktree-jump-palette-extra-list-entries'
 import { appendMultiPrimaryPaletteSections } from './worktree-jump-palette-multi-primary-entries'
+import { TYPED_QUERY_LEADING_PREVIEW } from '@/components/cmd-j/palette-section-render-cap'
 import type { WorktreeJumpPaletteSections } from './use-worktree-jump-palette-sections'
 import type { WorktreeJumpPaletteWorktrees } from '../workspaces/use-worktree-jump-palette-worktrees'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
@@ -35,6 +36,7 @@ export function useWorktreeJumpPaletteListEntries({
   hasQuery,
   openTabsLeadSections,
   paletteSections,
+  chatPlacement,
   showCreateAction,
   autoSelectedItemIdRef,
   taskSourceUrl,
@@ -45,7 +47,11 @@ export function useWorktreeJumpPaletteListEntries({
 }: WorktreeJumpPaletteListEntriesInput) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const { listEntries, defaultSelectionStart } = useMemo(() => {
+  const {
+    listEntries,
+    defaultSelectionStart,
+    chatSlotEnd = 0
+  } = useMemo(() => {
     if (botScopeEntries) {
       return { listEntries: botScopeEntries, defaultSelectionStart: 0 }
     }
@@ -64,14 +70,17 @@ export function useWorktreeJumpPaletteListEntries({
       visibleExtraSections
     } = paletteSections
     // Exact entity matches keep priority; issue/PR URLs keep their jump and create rows first.
-    const browserNavigationItem =
+    const typedAddressItems =
       taskSourceUrl || !paletteSections.hasExactEntityDestination
-        ? middleItems.find(
-            (item) =>
-              item.type === 'quick-action' && item.result.id === BROWSER_NAVIGATION_ACTION_ID
+        ? middleItems.filter(
+            (item) => item.type === 'quick-action' && isTypedAddressActionId(item.result.id)
           )
-        : undefined
-    const visibleMiddleItems = middleItems.filter((item) => item !== browserNavigationItem)
+        : []
+    const visibleMiddleItems = middleItems.filter((item) => !typedAddressItems.includes(item))
+    const extraSections = [...visibleExtraSections, chatPlacement.slot, chatPlacement.end]
+    // Where the next past chat would go, whether or not one is listed yet.
+    let chatSlotEnd = 0
+    let chatSlotRows = 0
     const bestMiddleItem = visibleMiddleItems[0]
     // Settings pages found only by their settings' keywords must not take Enter from a task.
     const tasksLeadMiddle =
@@ -82,10 +91,11 @@ export function useWorktreeJumpPaletteListEntries({
       }
     }
     const pushTasksAndCreate = (): void => {
-      // Keep the lone Create row in place when asynchronous task results arrive.
-      const createFirst = entries.length === 0 && !tasksLeadMiddle
-      if (createFirst) {
-        pushCreate()
+      // Keep the lone Create row in place when asynchronous task results or chats arrive.
+      const createFirst = entries.length === chatSlotRows && !tasksLeadMiddle
+      if (createFirst && showCreateAction) {
+        entries.unshift({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
+        chatSlotEnd += 1
       }
       if (taskItems.length) {
         entries.push({
@@ -101,6 +111,7 @@ export function useWorktreeJumpPaletteListEntries({
       if (!createFirst) {
         pushCreate()
       }
+      pushExtras('list-end')
     }
     const pushOverflowHint = (id: string, overflowCount: number, onSeeMore?: () => void): void => {
       if (overflowCount > 0) {
@@ -115,9 +126,14 @@ export function useWorktreeJumpPaletteListEntries({
       }
     }
     const pushExtras = (slot: PaletteExtraSlot): void => {
-      entries.push(
-        ...buildPaletteExtraSectionEntries(visibleExtraSections, slot, t, handleExpandSection)
-      )
+      const start = entries.length
+      entries.push(...buildPaletteExtraSectionEntries(extraSections, slot, t, handleExpandSection))
+      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-tabs')) {
+        chatSlotRows = entries.length - start
+        // New rows go above the slot's own "See more", so a selected one is not above them.
+        const endsInHint = chatSlotRows > 0 && entries.at(-1)?.type === 'hint'
+        chatSlotEnd = entries.length - Number(endsInHint)
+      }
     }
     const showWorktreeHeader = visibleWorktreeItems.length > 0
     const showOpenTabsHeader = visibleOpenTabItems.length > 0
@@ -212,9 +228,7 @@ export function useWorktreeJumpPaletteListEntries({
         pushWorktreeSection()
       }
       pushCreate()
-      if (browserNavigationItem) {
-        entries.push(browserNavigationItem)
-      }
+      entries.push(...typedAddressItems)
       return { listEntries: entries, defaultSelectionStart: 0 }
     }
     if (!hasQuery) {
@@ -226,10 +240,12 @@ export function useWorktreeJumpPaletteListEntries({
       pushExtras({ emptyQuery: 'last' })
       return { listEntries: entries, defaultSelectionStart }
     }
-    if (browserNavigationItem) {
-      entries.push(browserNavigationItem)
-    }
-    if (multiPrimaryFirstScreen && multiPrimaryLayout) {
+    entries.push(...typedAddressItems)
+    if (multiPrimaryLayout) {
+      const middleFirst = middleLeadsSections && !multiPrimaryFirstScreen
+      if (middleFirst) {
+        pushProjectAndMiddleSections()
+      }
       pushExtras('leading')
       appendMultiPrimaryPaletteSections({
         entries,
@@ -242,19 +258,28 @@ export function useWorktreeJumpPaletteListEntries({
         pushExtras
       })
       pushExtras('after-workspaces')
-      pushProjectAndMiddleSections()
+      if (!middleFirst) {
+        pushProjectAndMiddleSections()
+      }
       pushTasksAndCreate()
-      return { listEntries: entries, defaultSelectionStart: 0 }
+      return { listEntries: entries, defaultSelectionStart: 0, chatSlotEnd }
     }
     if (middleLeadsSections) {
       pushProjectAndMiddleSections()
     }
     pushExtras('leading')
+    const liveStart = entries.length
     if (openTabsLeadSections) {
       pushOpenTabSection()
+      pushExtras('after-tabs')
     }
     pushExtras('before-workspaces')
     pushWorktreeSection()
+    if (!openTabsLeadSections) {
+      pushExtras('after-tabs')
+    }
+    // Chats that arrive late make room in a single long list after its first rows.
+    chatSlotEnd = Math.min(chatSlotEnd, liveStart + 1 + TYPED_QUERY_LEADING_PREVIEW)
     pushExtras('after-workspaces')
     if (!middleLeadsSections) {
       pushProjectAndMiddleSections()
@@ -263,10 +288,11 @@ export function useWorktreeJumpPaletteListEntries({
       pushOpenTabSection()
     }
     pushTasksAndCreate()
-    return { listEntries: entries, defaultSelectionStart: 0 }
+    return { listEntries: entries, defaultSelectionStart: 0, chatSlotEnd }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
     botScopeEntries,
+    chatPlacement,
     handleExpandSection,
     hasQuery,
     middleLeadsSections,
@@ -315,7 +341,8 @@ export function useWorktreeJumpPaletteListEntries({
     listEntryRenderKeys,
     selectableItems,
     selectionItemIds,
-    defaultSelectionItemId
+    defaultSelectionItemId,
+    chatSlotEnd
   }
 }
 

@@ -16,6 +16,7 @@ import {
   IDLE_ERROR_EXIT_WAIT_MS,
   requestIdleRetirement
 } from './daemon-idle-retirement'
+import { SilentDaemonAnsweredError } from './silent-daemon'
 import { stopRecordedDaemon } from './daemon-recorded-owner-stop'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
@@ -80,6 +81,9 @@ export async function cleanupDaemonForProtocol(
       throw new adoption.DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
+    }
+    if (options?.onlyIfSilent) {
+      throw new SilentDaemonAnsweredError('Daemon cleanup aborted: the silent daemon answered')
     }
   }
   const client =

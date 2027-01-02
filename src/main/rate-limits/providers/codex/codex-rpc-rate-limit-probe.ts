@@ -8,6 +8,7 @@ import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
+import { armDeadlineAfterSpawn } from '../../../provider-process/provider-child'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
 import {
@@ -40,6 +41,8 @@ type RpcInputStream = {
 type CodexRpcCloseListener = (code: number | null, signal: NodeJS.Signals | null) => void
 
 export type CodexRpcRateLimitChild = {
+  readonly pid?: number
+  readonly ready?: Promise<void>
   stdin: RpcInputStream
   stdout: RpcDataStream
   stderr: RpcDataStream
@@ -79,13 +82,11 @@ function runCodexAppServerRequest(
     let resolved = false
     let rpcId = 0
     let requestId: number | null = null
-    let timeout: ReturnType<typeof setTimeout> | null = null
+    let cancelTimeout = (): void => {}
 
     function cleanupListeners(): void {
-      if (timeout) {
-        clearTimeout(timeout)
-        timeout = null
-      }
+      cancelTimeout()
+      cancelTimeout = () => {}
       signal?.removeEventListener('abort', onAbort)
       child.stdout.off('data', onStdoutData)
       child.stderr.off('data', onStderrData)
@@ -122,12 +123,13 @@ function runCodexAppServerRequest(
     }
 
     function armRpcDeadline(deadlineMs: number): void {
-      if (timeout) {
-        clearTimeout(timeout)
-      }
-      timeout = setTimeout(() => settle({ kind: 'timeout', stderr }, true), deadlineMs)
+      cancelTimeout()
+      const timer = setTimeout(() => settle({ kind: 'timeout', stderr }, true), deadlineMs)
+      cancelTimeout = () => clearTimeout(timer)
     }
-    armRpcDeadline(options.initTimeoutMs)
+    cancelTimeout = armDeadlineAfterSpawn(child, options.initTimeoutMs, () =>
+      settle({ kind: 'timeout', stderr }, true)
+    )
 
     function sendRpc(method: string, params?: unknown): number {
       const id = ++rpcId

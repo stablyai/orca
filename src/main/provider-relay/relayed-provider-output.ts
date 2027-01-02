@@ -22,6 +22,8 @@ export type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 
 type OutputOptions = RelayedProviderAckOptions & {
   stdout: Readable
+  replayPending?: () => boolean
+  onAck?: () => void
   /** Holds output until `release()`, except the lines this lets through (answers to new requests). */
   passWhileHeld?: (line: string) => boolean
   /** Held output past its cap was let go through `through`: what follows may continue cut items. */
@@ -57,6 +59,7 @@ export class RelayedProviderOutput {
   /** The hook the stream's record reader calls (`claim`, then `taken` per record). */
   readonly recordTaking = this.consumption.taking
   private cancelAck: (() => void) | null = null
+  private retryTicks = 0
   private ackEpoch = new AbortController()
   private readonly acks = new RelayedProviderAckQueue((save, signal) => this.ackNow(save, signal))
   private durabilityFailed = false
@@ -206,7 +209,15 @@ export class RelayedProviderOutput {
     this.pauseAcks()
   }
 
+  cancelReplayRetry(): void {
+    if (this.retryTicks) {
+      this.clearAckTimer()
+      this.retryTicks = 0
+    }
+  }
+
   pauseAcks(): void {
+    this.retryTicks = 0
     this.ackEpoch.abort()
     this.clearAckTimer()
   }
@@ -279,18 +290,25 @@ export class RelayedProviderOutput {
     ) {
       return
     }
+    const schedule = () => {
+      this.cancelAck = this.options.scheduleAck?.(run) ?? scheduleOwnAck(run)
+    }
+    let ticks = now ? 1 : this.retryTicks || 1
     const run = () => {
       if (signal.aborted) {
         return
       }
+      if (--ticks > 0) {
+        return schedule()
+      }
       this.cancelAck = null
-      void this.acks.ack(false, signal)
+      void this.acks.ack(this.options.replayPending?.() === true, signal)
     }
     if (now) {
       this.clearAckTimer()
       return run()
     }
-    this.cancelAck = this.options.scheduleAck?.(run) ?? scheduleOwnAck(run)
+    schedule()
   }
 
   private clearAckTimer(): void {
@@ -347,17 +365,25 @@ export class RelayedProviderOutput {
       if (signal.aborted) {
         return
       }
+      this.retryTicks = 0
       this.cursor.applied(ack, reply, durable, ackFloor)
+      this.options.onAck?.()
       if (this.cursor.pendingCut) {
         this.scheduleAck()
       }
     } catch (error) {
+      if (signal.aborted) {
+        return
+      }
       if (
-        !signal.aborted &&
-        error instanceof DaemonProtocolError &&
-        !(error instanceof DaemonRequestTimeoutError) &&
-        !(error instanceof DaemonConnectionLostError)
+        error instanceof DaemonRequestTimeoutError ||
+        error instanceof DaemonConnectionLostError
       ) {
+        if (this.options.replayPending?.()) {
+          this.retryTicks = Math.min(8, this.retryTicks * 2 || 1)
+          this.scheduleAck()
+        }
+      } else if (error instanceof DaemonProtocolError) {
         this.pauseAcks()
       }
     }
