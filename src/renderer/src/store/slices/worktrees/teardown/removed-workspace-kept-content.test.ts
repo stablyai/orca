@@ -182,7 +182,14 @@ it.each(['local', 'wsl', 'paired'])(
         .deleteFolderWorkspace('folder', { executionHostId, allowFailedArchiveHook: true })
     ).toBe(false)
     expect(store.getState().folderWorkspaces).toEqual([workspace])
-    expect(toastError.mock.calls).toEqual([[expect.any(String), { description: kept }]])
+    expect(toastError).toHaveBeenCalledOnce()
+    const [title, notice] = toastError.mock.calls[0]
+    expect(title.props).toEqual({ worktreeName: 'folder' })
+    expect(notice.duration).toBe(Infinity)
+    expect(notice.description.props).toMatchObject({
+      description: kept,
+      canWaiveArchiveHook: false
+    })
   }
 )
 
