@@ -187,7 +187,8 @@ function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrati
 }
 
 function readStoredNames(stored: string[] | undefined): ReadonlySet<string> {
-  return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
+  const names = Array.isArray(stored) ? stored : []
+  return new Set(names.filter((name): name is string => typeof name === 'string'))
 }
 
 function readStoredRegistrations(
@@ -243,9 +244,6 @@ export function writeCodexSettingsBaseline(
   }
   if (baseline.mirroredRefusals.size > 0) {
     file.mirroredRefusals = [...baseline.mirroredRefusals]
-  }
-  if (baseline.mirroredToolApprovals) {
-    file.mirroredToolApprovals = [...baseline.mirroredToolApprovals]
   }
   if (baseline.nativeSource) {
     file.nativeSource = true
