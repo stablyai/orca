@@ -12,6 +12,17 @@ const common = {
     {
       name: 'w',
       setup(b) {
+        // PROTO stands for an update that changes the daemon's protocol.
+        b.onLoad({ filter: /daemon-protocol-version\.ts$/ }, (a) => {
+          const source = fs.readFileSync(a.path, 'utf8'),
+            contents = process.env.PROTO
+              ? source.replace(/(PROTOCOL_VERSION = )77\b/, `$1${process.env.PROTO}`)
+              : source
+          if (process.env.PROTO && contents === source) {
+            throw new Error('protocol version not found')
+          }
+          return { contents, loader: 'ts' }
+        })
         b.onResolve({ filter: /^@W\// }, (a) =>
           b.resolve(W + a.path.slice(2), { resolveDir: W, kind: a.kind })
         )

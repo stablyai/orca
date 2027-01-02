@@ -10,6 +10,8 @@ import {
   getDaemonTokenPath
 } from '@W/src/main/daemon/launch/daemon-spawner'
 import { DaemonClient } from '@W/src/main/daemon/transport/client/daemon-client'
+import { createLegacyDaemonAdapters } from '@W/src/main/daemon/providers/routing/daemon-legacy-adapters'
+import { PROTOCOL_VERSION } from '@W/src/main/daemon/protocol/daemon-protocol-version'
 import { setAppEnvironment } from '@W/src/shared/app-lifecycle/app-environment'
 import { resolveDetachedRustPtyHostEndpoint } from '@W/src/main/pty/rust-pty-host/rust-pty-host-endpoint'
 const [userData, version, mode] = process.argv.slice(2),
@@ -64,8 +66,16 @@ const create = (c: DaemonClient, id: string) =>
     },
     15000
   )
-const connect = async () => {
-  const c = new DaemonClient(ep)
+const connect = async (version = PROTOCOL_VERSION) => {
+  const c = new DaemonClient(
+    version === PROTOCOL_VERSION
+      ? ep
+      : {
+          socketPath: getDaemonSocketPath(dir, version),
+          tokenPath: getDaemonTokenPath(dir, version),
+          protocolVersion: version
+        }
+  )
   await c.ensureConnectedWithin(1500)
   return c
 }
@@ -100,6 +110,13 @@ const list = async (c: DaemonClient) =>
   ).sessions
     .filter((s) => s.isAlive !== false)
     .map((s) => s.sessionId)
+/** The daemon that lists the old terminals; after an update that changed the protocol it may still be the one before. */
+const holder = async (c: DaemonClient) => {
+  if (PROTOCOL_VERSION === 77 || (await list(c)).includes('b')) {
+    return c
+  }
+  return await connect(77).catch(() => c)
+}
 const out: Record<string, unknown> = { mode, version }
 if (mode === 'make') {
   out.launch = await go()
@@ -155,7 +172,7 @@ if (mode === 'make') {
     ] as const) {
       for (let i = 0; ; i++) {
         try {
-          const c = await connect()
+          const c = await connect(77)
           await c.request(what, payload, 3000)
           c.disconnect()
           window[what] = { at: Date.now() - t, tries: i + 1 }
@@ -171,6 +188,18 @@ if (mode === 'make') {
     }
   })()
   out.launch = await go()
+  if (PROTOCOL_VERSION !== 77) {
+    const t = Date.now()
+    const left = await createLegacyDaemonAdapters(dir, join(userData, 'history'), {
+      ...ep,
+      protocolVersion: PROTOCOL_VERSION
+    })
+    out.moved = { ms: Date.now() - t, left: left.length }
+    await connect().then(
+      (c) => c.disconnect(),
+      async () => void (out.respawn = await go())
+    )
+  }
   const opened = Date.now()
   // What the open app meets from now on, until the old terminals and a new one answer.
   const seen: unknown[] = []
@@ -180,14 +209,17 @@ if (mode === 'make') {
     try {
       const c = await connect()
       r.pid = c.getDaemonIdentity()?.pid
-      r.alive = await list(c)
+      const h = await holder(c)
+      r.holder = h.getDaemonIdentity()?.pid
+      r.alive = await list(h)
       for (const id of ['b', 'c']) {
-        r[id] = (r.alive as string[]).includes(id) ? await answers(c, id).catch(why) : 'gone'
+        r[id] = (r.alive as string[]).includes(id) ? await answers(h, id).catch(why) : 'gone'
       }
       r.fresh = await create(c, `new${version}${n++}`).then(
         (x) => (x.pid && x.isNew !== false ? 'yes' : JSON.stringify(x).slice(0, 80)),
         why
       )
+      h.disconnect()
       c.disconnect()
     } catch (e) {
       r.error = why(e)
@@ -205,11 +237,18 @@ if (mode === 'make') {
   out.seen = seen
   try {
     await sleep(400)
-    const c = await connect(),
+    const c = await holder(await connect()),
       f = join(userData, 'size')
     out.alive = await list(c)
     await type(c, 'b', WIN ? `mode con >"${f}"` : `stty size >"${f}"`)
-    await sleep(600)
+    for (
+      let i = 0;
+      i < 100 && !/\d+\D+\d+/.test(existsSync(f) ? readFileSync(f, 'utf8') : '');
+      i++
+    ) {
+      await sleep(50)
+    }
+    await sleep(100)
     out.size = existsSync(f) ? readFileSync(f, 'utf8').match(/\d+/g)?.slice(0, 2).map(Number) : null
     const t = JSON.stringify(await c.request('getSnapshot', { sessionId: 'a' }, 5000)),
       all = [...t.matchAll(/N (\d+) \./g)].map((m) => Number(m[1]))

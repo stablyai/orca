@@ -3,26 +3,31 @@
   "deaths": 20,
   "setups": [
     {
-      "name": "linux-x64",
-      "os": "ubuntu-24.04"
+      "name": "cross-linux-x64",
+      "os": "ubuntu-24.04",
+      "cross": "1"
     },
     {
-      "name": "linux-arm64",
-      "os": "ubuntu-24.04-arm"
+      "name": "cross-linux-arm64",
+      "os": "ubuntu-24.04-arm",
+      "cross": "1"
     },
     {
-      "name": "mac-arm64",
-      "os": "macos-15"
+      "name": "cross-mac-arm64",
+      "os": "macos-15",
+      "cross": "1"
     },
     {
-      "name": "win-off",
+      "name": "cross-win-off",
       "os": "windows-2025",
-      "defender": "off"
+      "defender": "off",
+      "cross": "1"
     },
     {
-      "name": "win-on",
+      "name": "cross-win-on",
       "os": "windows-2025",
-      "defender": "on"
+      "defender": "on",
+      "cross": "1"
     }
   ]
 }

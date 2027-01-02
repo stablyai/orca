@@ -83,7 +83,12 @@ const STEP = {
   'hold-die': '2 claimed|hold-die|3000',
   'hold-go': '2 claimed|hold-go|3000'
 }
-const one = async (name, rep, from, to) => {
+// x- before a name: the update also changes the daemon's protocol.
+const CROSS = process.env.CROSS === '1',
+  X = CROSS ? 'x-' : '',
+  next = (w) => (CROSS ? `${w}p` : `${w}2`)
+const one = async (step, rep, from, to) => {
+  const name = X + step
   const ud = fs.mkdtempSync(join(tmpdir(), 'tk-')),
     d = join(ud, 'daemon'),
     v = { name, rep, from, to },
@@ -122,19 +127,21 @@ const one = async (name, rep, from, to) => {
   const note = (x) => {
     for (const s of x?.seen ?? []) {
       pids.add(s.pid)
+      pids.add(s.holder)
     }
     pids.add(x?.launch?.pid)
+    pids.add(x?.respawn?.pid)
     return x
   }
   const ownerFile = fs.readdirSync(d).find((f) => f.endsWith('.owner')),
     owner = () => (ownerFile ? read(join(d, ownerFile)) : null)
   v.owner = [owner()]
   fs.rmSync(join(d, 'lab-points'), { force: true })
-  if (STEP[name]) {
-    fs.writeFileSync(join(d, 'lab-do'), STEP[name])
+  if (STEP[step]) {
+    fs.writeFileSync(join(d, 'lab-do'), STEP[step])
   }
   let b = note(await app(to, ud, '2.0.0', 'open'))
-  if (name === 'app') {
+  if (step === 'app') {
     v.appDied = !!b.bad
     b = note(await app(to, ud, '2.0.0', 'again'))
   }
@@ -155,9 +162,11 @@ const one = async (name, rep, from, to) => {
     said: b.said,
     old: alive(old),
     shells: living(),
-    server: b.seen?.at(-1)?.pid === old ? 'old' : 'new'
+    moved: b.moved,
+    respawn: b.respawn,
+    server: b.seen?.at(-1)?.holder === old ? 'old' : 'new'
   })
-  if (STEP[name]) {
+  if (STEP[step]) {
     const since = at ? performance.timeOrigin + performance.now() - at : 0,
       wait = async () => {
         const left = 75000 - (performance.timeOrigin + performance.now() - at)
@@ -171,7 +180,7 @@ const one = async (name, rep, from, to) => {
       v.at75 = living()
     }
     // The next start of the app, which takes over from whoever holds the terminals now.
-    const c = note(await app(to === 'main' ? 'main2' : 'fix2', ud, '3.0.0', 'open'))
+    const c = note(await app(CROSS ? to : to === 'main' ? 'main2' : 'fix2', ud, '3.0.0', 'open'))
     v.next = {
       launch: c.launch,
       said: c.said,
@@ -181,7 +190,7 @@ const one = async (name, rep, from, to) => {
       size: c.size,
       bad: c.bad,
       shells: living(),
-      server: c.seen?.at(-1)?.pid === old ? 'old' : 'new',
+      server: c.seen?.at(-1)?.holder === old ? 'old' : 'new',
       tookOver: points(d).filter((p) => p.n === '7 moved in').length
     }
     if (!(rep % 2)) {
@@ -202,7 +211,7 @@ const one = async (name, rep, from, to) => {
 if (!ONLY || ONLY === 'whole') {
   for (let i = 0; i < PAIRS; i++) {
     for (const w of i % 2 ? ['fix', 'main'] : ['main', 'fix']) {
-      await one('whole', i, w, `${w}2`)
+      await one('whole', i, w, next(w))
     }
   }
 }
@@ -211,9 +220,9 @@ if (ONLY !== 'whole') {
   for (let i = 0; i < DEATHS; i++) {
     for (const s of Object.keys(STEP)) {
       if (!ONLY || ONLY.split(',').includes(s)) {
-        jobs.push([s, i, 'fix', 'fix2'])
+        jobs.push([s, i, 'fix', next('fix')])
         if (i < 3 && /claimed|throws|hold-go/.test(s)) {
-          jobs.push([s, i, 'main', 'main2'], [s, i, 'main', 'fix2'])
+          jobs.push([s, i, 'main', next('main')], [s, i, 'main', next('fix')])
         }
       }
     }

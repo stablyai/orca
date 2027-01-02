@@ -26,3 +26,13 @@ Controls on main, 3 each: `claimed`, `throws` (old terminals must not answer, or
 Whole takeovers: 50 on main and 50 on the fix, in turn, alone on the machine. All five shells live, no line missing or repeated. Time from the fence to "output resumed" and to "moved in": the upper end of the 95 % range of the difference (fix minus main) is at most 10 % of main's median, or 5 ms if that is more.
 
 A broken run is a failure, not left out. No limit is loosened afterwards. If a setup fails, all of it is run again after the cause is fixed.
+
+# Added before the first counted run of updates that change the protocol
+
+Here the new daemon (protocol 78) already serves the app when it takes over from the old one (77). Same setups, stops, numbers, controls and limits, in runs of their own. Differences:
+
+- 6: the recorded owner and the serving daemon are judged for the old terminals; new ones open on the new daemon, which the app starts again if it died.
+- 7 is not asked: while the new daemon has terminals of its own, main does not move old ones either.
+- Whole takeovers: "moved in" does not exist; the time to "old one leaves" takes its place.
+
+Reported as rows of their own for both kinds of update, over all stops but `hold-go`: resized, closed, and ended by itself in the window. Each must be all of them.

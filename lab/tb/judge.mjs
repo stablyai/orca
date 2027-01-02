@@ -16,12 +16,16 @@ const PLAN = {
   'hold-go': 20
 }
 for (const f of process.argv.slice(2)) {
-  const rows = JSON.parse(fs.readFileSync(f, 'utf8')),
+  const all = JSON.parse(fs.readFileSync(f, 'utf8')),
+    X = all.some((v) => v.name?.startsWith('x-')) ? 'x-' : '',
+    rows = all.map((v) => (X && v.name?.startsWith(X) ? { ...v, name: v.name.slice(2) } : v)),
     fail = (v, why) => {
       bad++
       console.log(`  FAIL ${v.name} ${v.rep} ${v.from}: ${why}`)
     }
-  console.log(`== ${basename(dirname(f))}: ${rows.length} runs`)
+  console.log(
+    `== ${basename(dirname(f))}: ${rows.length} runs${X && ', updates that change the protocol'}`
+  )
   const broken = rows.filter((v) => v.bad)
   for (const v of broken) {
     fail(v, `run broken: ${String(v.bad).slice(0, 200)}`)
@@ -83,7 +87,7 @@ for (const f of process.argv.slice(2)) {
         v.next?.seen?.b === true && v.next.seen.c === true && v.next.seen.fresh === 'yes',
         'next start: terminals do not answer'
       )
-      if (!go && name !== 'app') {
+      if (!X && !go && name !== 'app') {
         is(v.next?.server === 'new' && v.next.tookOver === 1, 'next start: no takeover')
       }
     }
@@ -96,7 +100,7 @@ for (const f of process.argv.slice(2)) {
     )
   }
   for (const name of ['claimed', 'throws', 'hold-go']) {
-    for (const to of ['main2', 'fix2']) {
+    for (const to of X ? ['mainp', 'fixp'] : ['main2', 'fix2']) {
       const c = rows.filter((v) => v.name === name && v.from === 'main' && v.to === to)
       console.log(
         `  control ${name} main->${to}: ${c.length} runs, old terminals answer in ${c.filter((v) => v.seen?.at(-1)?.b === true).length}, size kept in ${c.filter((v) => String(v.size) === '33,101').length}, closed shell gone in ${c.filter((v) => !v.shells?.includes('e')).length}`
@@ -106,6 +110,21 @@ for (const f of process.argv.slice(2)) {
         console.log('  FAIL the control did not show the fault')
       }
     }
+  }
+  {
+    const c = rows.filter(
+        (v) => v.from === 'fix' && v.did && !v.bad && PLAN[v.name] && v.name !== 'hold-go'
+      ),
+      n = (ok) => `${c.filter(ok).length} of ${c.length}`
+    console.log(
+      `  resized in the window: ${n((v) => String(v.size) === '33,101')} have the new size`
+    )
+    console.log(
+      `  closed in the window: ${n((v) => !v.shells.includes('e') && !v.listed?.includes('e'))} are gone`
+    )
+    console.log(
+      `  ended by itself in the window: ${n((v) => !v.shells.includes('d') && !v.listed?.includes('d'))} are gone`
+    )
   }
   const whole = (w) => rows.filter((v) => v.name === 'whole' && v.from === w && !v.bad)
   for (const w of ['main', 'fix']) {
@@ -129,7 +148,7 @@ for (const f of process.argv.slice(2)) {
   }
   for (const [what, n] of [
     ['output held', '4 resumed'],
-    ['moved in', '7 moved in']
+    X ? ['old one leaves', 'old: retires'] : ['moved in', '7 moved in']
   ]) {
     const m = whole('main').map((v) => at(v, n)),
       x = whole('fix').map((v) => at(v, n)),
