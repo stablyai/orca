@@ -2,6 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { BotHandOver } from '#shared/bots/move/bot-move'
 import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
 import type { BotMoveStep, BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import {
+  initializeActiveTeamProfile,
+  observeActiveTeamSession
+} from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RpcContext } from '../core'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { endHandOver, handOverSignIns } from './bot-move-hand-over'
@@ -133,7 +138,16 @@ let take: () => BotMoveStepReply
 /** What the new computer says to the sign-ins. */
 let keep: () => BotMoveStepReply
 let accounts: { here: string | null; there: string | null }
+const cloudAccount = { userId: 'ada', cloudProfileId: 'c', email: 'ada@example.test', linkedAt: 1 }
+const profile = { ...createDefaultLocalOrcaProfile(1), cloud: cloudAccount }
+const mayMove = (is: boolean) =>
+  observeActiveTeamSession('/here', profile.id, {
+    identity: cloudAccount,
+    capabilities: { flags: is ? { 'bots.moves': true } : {}, refreshedAt: 1 }
+  })
 beforeEach(() => {
+  initializeActiveTeamProfile('/here', profile)
+  mayMove(true)
   cloud = 'open'
   left.clear()
   keep = () => ({ kept: ['tool:notes'], isWhole: true })
@@ -590,6 +604,15 @@ it('begins no step of a try that ended while its chats were being copied', async
   await new Promise((resolve) => setImmediate(resolve))
   expect(asked).toEqual(before)
   expect(asked).not.toContain('lock')
+})
+
+// "Try again" stays on screen: it would copy everything only for the cloud to refuse it.
+it('starts nothing once the account may move no bots, and ends what began before', async () => {
+  mocks.copied.mockImplementationOnce(async () => mayMove(false))
+  expect(await move()).toMatchObject({ result: 'moved' })
+  const before = [...asked]
+  expect(await move()).toEqual({ result: 'stayed', reason: 'unsupported' })
+  expect(asked).toEqual(before)
 })
 
 // Every chat's lock would fail, and the move would begin again for ever.

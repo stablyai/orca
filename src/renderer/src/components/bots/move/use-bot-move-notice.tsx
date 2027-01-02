@@ -8,7 +8,7 @@ import { updateBot } from '@/lib/bot-catalog'
 import { toast } from 'sonner'
 import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import { botErrorMessage } from '../core/bot-presentation'
-import { useMovesBots } from './use-moves-bots'
+import { useMayMoveBots, useMovesBots } from './use-moves-bots'
 import { canCancelBotMove, cancelBotMove, useBotMoveRun } from './bot-move-runs'
 import { botMovedText, botMoveNotes, botMovePhaseText, botMoveStayedText } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
@@ -18,6 +18,7 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
   const t = useTranslate()
   const bot = useBotForChat(home)
   const run = useBotMoveRun(bot, useMovesBots())
+  const mayMove = useMayMoveBots()
   const [openedRun, setOpenedRun] = useState<string>()
   if (!bot || !run) {
     return null
@@ -76,10 +77,12 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
               onClick={() => setOpenedRun(id)}
             />
           ) : null}
-          <NativeChatActionButton
-            label={t('bots.move.tryAgain', 'Try again')}
-            onClick={() => void startBotMove(t, bot.name, params)}
-          />
+          {mayMove ? (
+            <NativeChatActionButton
+              label={t('bots.move.tryAgain', 'Try again')}
+              onClick={() => void startBotMove(t, bot.name, params)}
+            />
+          ) : null}
         </>
       )
     }

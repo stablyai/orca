@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BotMoveStepReply, type BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import type { BotMoveProgress, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import { ORCA_CLOUD_BOT_MOVES_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeEnvironmentRegistryRoot } from '../../environments/catalog/runtime-environment-registry-root'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
@@ -12,6 +13,7 @@ import {
   holdChatMoveInstall,
   releaseChatMoveInstall
 } from '../../../updater/lifecycle/chat-move-install-hold'
+import { isActiveCloudFlagOn } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RpcContext } from '../core'
 import { endHandOver, expectHandOver, type LocalStep } from './bot-move-hand-over'
 import { hideBotMove, showBotMove } from './bot-move-runs'
@@ -449,7 +451,8 @@ export async function startBotMove(
   local: { step: LocalStep; chat: LocalChat }
 ): Promise<Result> {
   const { botId, from, to } = params
-  if (!isOwnWindow(ctx) || !!from === !!to) {
+  // Only here: a move that began goes on when the account may start no more.
+  if (!isOwnWindow(ctx) || !!from === !!to || !isActiveCloudFlagOn(ORCA_CLOUD_BOT_MOVES_FLAG)) {
     return { result: 'stayed', reason: 'unsupported' }
   }
   if (running.has(botId)) {
