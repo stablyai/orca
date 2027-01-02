@@ -39,12 +39,21 @@ export function AppLogo({ slug, size = 20 }: { slug: string; size?: number }) {
     { exec: 'local' },
     { slug },
     {
-      enabled: !own
+      enabled: !own && slug !== 'atomicmail'
     }
   )
   const box = { width: size, height: size, borderRadius: radii.mark }
   if (own) {
     return <MobileConnectorLogo source={slug} size={size} />
+  }
+  if (slug === 'atomicmail') {
+    return (
+      <Image
+        source={require('../../../../src/shared/connector-brands/atomicmail.png')}
+        style={box}
+        accessibilityIgnoresInvertColors
+      />
+    )
   }
   if (logo.data) {
     // Its mark is near-black on nothing too.

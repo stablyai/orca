@@ -1,11 +1,13 @@
 // How an MCP server reads on the phone: its address cut to what a row has room for, and the agents
 // and workspaces it's on for, in the mocks' words.
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { botToolSubtitle, botToolTitle } from '../../../src/shared/bots/tools/bot-tool-labels'
+import { botToolSubtitle } from '../../../src/shared/bots/tools/bot-tool-labels'
 import { botToolLauncher } from '#shared/bots/tools/bot-tool-launch-target'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import {
   MCP_SERVER_CATALOG,
+  catalogEntryForServer,
+  catalogServerTitle,
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -55,20 +57,24 @@ export function mcpServerAddress(
 
 /** The catalog's entry for a server added from it, matched by name or by address. */
 export function mcpCatalogEntryOf(
-  server: Pick<PhoneMcpServer, 'name' | 'detail'>
+  server: Pick<PhoneMcpServer, 'name' | 'detail'> & Partial<Pick<PhoneMcpServer, 'transport'>>
 ): McpServerCatalogEntry | undefined {
   const host = botToolSubtitle({ detail: server.detail, remote: true })
   return (
-    MCP_SERVER_CATALOG.find((entry) => entry.id === server.name) ??
+    catalogEntryForServer(server) ??
     MCP_SERVER_CATALOG.find(
-      (entry) => !entry.variable && botToolSubtitle({ detail: entry.url, remote: true }) === host
+      (entry) =>
+        !entry.matchByEndpoint &&
+        !entry.variable &&
+        botToolSubtitle({ detail: entry.url, remote: true }) === host
     )
   )
 }
 
 /** "Linear" for a catalog app, else the server's own name with its first letter raised. */
-export const mcpServerTitle = (server: Pick<PhoneMcpServer, 'name' | 'detail'>): string =>
-  mcpCatalogEntryOf(server)?.name ?? botToolTitle(server.name)
+export const mcpServerTitle = (
+  server: Pick<PhoneMcpServer, 'name' | 'detail'> & Partial<Pick<PhoneMcpServer, 'transport'>>
+): string => catalogServerTitle(server.name, mcpCatalogEntryOf(server))
 
 /** "All agents" or "6 of 9", over the host's installed agents; null until they're read. */
 export function mcpAgentsValue(

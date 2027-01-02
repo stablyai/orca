@@ -60,6 +60,7 @@ export type BotMcpAppPreset = {
   title: string
   line: string
   url: string
+  matchByEndpoint?: true
   variable?: BotMcpAppUrlVariable
   logo: React.ReactNode
 }
@@ -146,6 +147,12 @@ export function CustomAppStep({
     void readBotOwnTools(bot).then(
       (tools) => {
         const saved = tools.find((tool) => tool.name === name)
+        // A saved name and URL cannot identify an account. Even an acknowledged add can
+        // have been replaced during sign-in. Let the user inspect the current connection.
+        if (saved && preset?.matchByEndpoint) {
+          onManage()
+          return
+        }
         if (saved && preset && webHref(saved.detail) !== webHref(addedUrl.current)) {
           setPhase({
             kind: 'elsewhere',
@@ -260,7 +267,9 @@ export function CustomAppStep({
         title={appTitle(phase.name)}
         onPaste={(paste) => setPhase({ ...phase, paste })}
         onOpenAgain={
-          phase.owned ? (destination) => signIn(phase.name, true, destination) : undefined
+          phase.owned && !preset?.matchByEndpoint
+            ? (destination) => signIn(phase.name, true, destination)
+            : undefined
         }
         onEnded={(outcome) =>
           setPhase(
@@ -280,6 +289,7 @@ export function CustomAppStep({
         phase={phase}
         logo={appLogo}
         app={appTitle(phase.name)}
+        onManage={preset?.matchByEndpoint ? onManage : undefined}
         onRetry={() => retry(phase.name, phase.owned)}
         onError={(error) => setPhase({ ...phase, error })}
         onClose={onClose}

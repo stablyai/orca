@@ -13,6 +13,8 @@ import {
 } from '#shared/quick-open/quick-open-path-search'
 import {
   MCP_SERVER_CATALOG,
+  catalogInstallName,
+  serverMatchesEndpoint,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
@@ -93,10 +95,13 @@ export function MobileMcpAddSheet(props: {
     more: t('mcpServers.category.more', 'More')
   }
   const onHost = (entry: McpServerCatalogEntry) =>
-    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id) ??
-    props.servers.find(
-      (server) => server.transport === 'http' && botMcpAppUrlPlace(entry, server.detail) !== null
-    )
+    entry.matchByEndpoint
+      ? props.servers.find((server) => serverMatchesEndpoint(entry, server))
+      : (props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id) ??
+        props.servers.find(
+          (server) =>
+            server.transport === 'http' && botMcpAppUrlPlace(entry, server.detail) !== null
+        ))
   const words = toSearchWords(query)
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
@@ -153,7 +158,7 @@ export function MobileMcpAddSheet(props: {
     void sendAdd(props.client, mcpServerAdd.operation.method, entry.id, (host, writeId) =>
       mcpServerAdd.request(
         host,
-        { source, name: entry.id, ...writeId },
+        { source, name: catalogInstallName(entry, props.servers), ...writeId },
         { failWhenDisconnected: true }
       )
     )

@@ -1,6 +1,8 @@
 // The vendors' own MCP servers that Add to <bot> lists. Each one passes the weekly app check
 // (config/scripts/bot-apps); its README says how to add one.
 
+import { isBotUrlTool } from '../tools/bot-tool-labels'
+
 export type BotAppCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'mail' | 'sales' | 'design'
 
 /** Add to <bot>'s category order; a category shows only while it lists an app. */
@@ -23,6 +25,8 @@ export type BotMcpApp = {
   /** With `variable`, a template whose `{key}` blank is filled on add. */
   url: string
   variable?: BotMcpAppUrlVariable
+  /** A saved name or host alone cannot identify this service. */
+  matchByEndpoint?: true
   /** browser: the server answers 401 and the bot's CLI signs in in a browser. none: no sign-in. */
   signIn: 'browser' | 'none'
   category: BotAppCategory
@@ -295,6 +299,15 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     category: 'mail'
   },
   {
+    id: 'atomicmail',
+    matchByEndpoint: true,
+    name: 'Atomic Mail',
+    line: 'Search your inbox, send email and reply',
+    url: 'https://mcp.atomicmail.ai/mcp',
+    signIn: 'browser',
+    category: 'mail'
+  },
+  {
     id: 'intercom',
     name: 'Intercom',
     line: 'Search conversations, contacts and articles',
@@ -314,3 +327,25 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     composio: ['intercom']
   }
 ]
+
+/** Keep the complete HTTPS endpoint, including its path. Only a final slash may differ. */
+export function matchesAppEndpoint(app: Pick<BotMcpApp, 'url'>, detail: string): boolean {
+  return detail === app.url || detail === `${app.url}/`
+}
+
+type SavedAppTool = { name: string; detail: string; remote: boolean }
+
+/** A tool can keep its old named row and also satisfy a preset that matches by URL. */
+export function botToolMatchesApp(app: BotMcpApp, tool: SavedAppTool): boolean {
+  return app.matchByEndpoint
+    ? isBotUrlTool(tool) && matchesAppEndpoint(app, tool.detail)
+    : app.id === tool.name
+}
+
+export function botMcpAppForTool(tool: SavedAppTool): BotMcpApp | undefined {
+  return (
+    // Keep Manage on an existing named row, even when its URL also matches a new preset.
+    BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name) ??
+    BOT_MCP_APPS.find((app) => app.matchByEndpoint && botToolMatchesApp(app, tool))
+  )
+}

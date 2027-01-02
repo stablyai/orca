@@ -137,11 +137,11 @@ export function McpRepoServersSection({
           target,
           on
             ? t('settings.mcpServers.toast.repoOn', '{{name}} turned on in {{repo}}', {
-                name: mcpServerTitle(server.name),
+                name: mcpServerTitle(server),
                 repo: repo.displayName
               })
             : t('settings.mcpServers.toast.repoOff', '{{name}} turned off in {{repo}}', {
-                name: mcpServerTitle(server.name),
+                name: mcpServerTitle(server),
                 repo: repo.displayName
               })
         )
@@ -217,7 +217,7 @@ export function McpRepoServersSection({
         ) : null}
         <SettingsGroupScrollRows preserveRowState rowCount={servers.length} label={onTitle}>
           {servers.map((server) => {
-            const title = mcpServerTitle(server.name)
+            const title = mcpServerTitle(server)
             const status = mcpServerStatus(server, undefined, hostName, t)
             const needsSignIn = mcpServerNeedsSignIn(server)
             const keyMissing = mcpServerKeyMissing(server)

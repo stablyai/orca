@@ -62,7 +62,7 @@ function HostServerNames({
       ? null
       : agentAllowed
           .filter((server) => isMcpServerOnInWorkspace(server.workspaces, workspaceKey))
-          .map((server) => mcpServerTitle(server.name))
+          .map((server) => mcpServerTitle(server))
 
   let text: string
   if (list.servers.length === 0) {

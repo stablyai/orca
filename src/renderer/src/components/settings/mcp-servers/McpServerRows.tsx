@@ -61,6 +61,7 @@ export function McpStatusLine({
 export function McpServerListRow({
   name,
   detail,
+  transport,
   line,
   status,
   summary,
@@ -70,6 +71,7 @@ export function McpServerListRow({
 }: {
   name: string
   detail: string
+  transport?: 'http' | 'command'
   line: string
   status: McpRowStatus | null
   summary: string
@@ -78,7 +80,7 @@ export function McpServerListRow({
   onEnterKey?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const title = mcpServerTitle(name)
+  const title = mcpServerTitle({ name, detail, transport })
   const action = onSignIn
     ? { label: t('settings.mcpServers.signIn', 'Sign in'), onClick: onSignIn }
     : onEnterKey
@@ -219,7 +221,7 @@ export function McpDiscoveredRow({
   onOpenFile?: (path: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const title = mcpServerTitle(server.name)
+  const title = mcpServerTitle(server)
   const moves = mcpMoveRemovesFrom(server).length > 0
   // A row lists them ("Claude Code, Codex"); the group's summary says them as a sentence.
   const agents = server.agents.map(mcpAgentLabel).join(', ')

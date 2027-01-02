@@ -1,4 +1,5 @@
 // Add apps' body: the header, the search, the chips and the list they filter, or the step an Add opened.
+import { catalogInstallName } from '#shared/mcp-servers/mcp-server-catalog'
 import React, { useCallback, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
@@ -50,14 +51,17 @@ import {
   useCustomApps,
   type DirectRow
 } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
+import {
+  botMcpAppUrlTag,
+  botToolMatchesApp
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
   | { kind: 'webhooks' }
-  | { kind: 'mcp'; app: Extract<BotDirectApp, { route: 'mcp' }> }
+  | { kind: 'mcp'; installName: string; app: Extract<BotDirectApp, { route: 'mcp' }> }
   | { kind: 'custom' }
   | { kind: 'composio-account'; app?: ComposioPick; replacing?: ComposioKeyScope }
   | {
@@ -109,7 +113,8 @@ export function BotAppsCatalog({
   const manage = onManage
   const webhooks = state.catalog.find((connector) => connector.id === 'webhooks')
   // Which apps the bot has, from its tools alone: no check starts its servers.
-  const toolApps = botToolApps(useBotTools(bot, 'none').view)
+  const toolsView = useBotTools(bot, 'none').view
+  const toolApps = botToolApps(toolsView)
   // A connector shows once it can be added or when the bot already has it.
   const pluginRows = (plugins.status === 'ready' ? plugins.apps : []).map((plugin): DirectRow => ({
     app: { route: 'plugin', plugin, category: 'chat' },
@@ -121,7 +126,7 @@ export function BotAppsCatalog({
       return []
     }
     if (app.route === 'mcp') {
-      const tool = toolApps.find((entry) => entry.app?.id === app.id)?.tool
+      const tool = toolApps.find((entry) => botToolMatchesApp(app, entry.tool))?.tool
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
       return [{ app, name: app.name, added: tool !== undefined, tag: tag ?? undefined }]
     }
@@ -221,7 +226,8 @@ export function BotAppsCatalog({
       <CustomAppStep
         bot={bot}
         preset={{
-          name: app.id,
+          name: step.installName,
+          matchByEndpoint: app.matchByEndpoint,
           title: app.name,
           line: botMcpAppLine(app, t),
           url: app.url,
@@ -288,12 +294,21 @@ export function BotAppsCatalog({
       onAdd={(picked) => {
         if ('connector' in picked) {
           onAdd(picked.connector.id)
-        } else if (picked.app.route === 'plugin') {
+          return
+        }
+        if (picked.app.route === 'plugin') {
           close()
           pluginSetup.open(bot, { app: picked.app.plugin })
-        } else {
-          setStep({ kind: 'mcp', app: picked.app })
+          return
         }
+        // Adding the tool updates the list before sign-in finishes. Keep the chosen name.
+        const tools =
+          toolsView.status === 'ready' && 'own' in toolsView.tools ? toolsView.tools : null
+        const installName = catalogInstallName(
+          picked.app,
+          tools ? [...tools.own, ...tools.inherited] : []
+        )
+        setStep({ kind: 'mcp', app: picked.app, installName })
       }}
       onAnother={onAdd}
       onManage={manage}

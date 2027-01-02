@@ -109,12 +109,13 @@ export function McpServersPane({
       : `${agentWords} · ${mcpWorkspacesSummaryText(where, t)}`
   }
   const row = (server: McpServerView, line: string): React.JSX.Element => {
-    const title = mcpServerTitle(server.name)
+    const title = mcpServerTitle(server)
     return (
       <McpServerListRow
         key={server.id}
         name={server.name}
         detail={server.detail}
+        transport={server.transport}
         line={line}
         status={mcpServerStatus(server, problems[server.id], hostName, t)}
         summary={summary(server)}
@@ -193,11 +194,11 @@ export function McpServersPane({
       const title =
         mode === 'copy'
           ? t('settings.mcpServers.found.copied', 'Copied {{name}} to Orca', {
-              name: mcpServerTitle(servers[0]?.name ?? '')
+              name: mcpServerTitle(servers[0] ?? '')
             })
           : imported === 1
             ? t('settings.mcpServers.found.moved', 'Moved {{name}} to Orca', {
-                name: mcpServerTitle(servers[0]?.name ?? '')
+                name: mcpServerTitle(servers[0] ?? '')
               })
             : t('settings.mcpServers.found.movedMany', 'Moved {{count}} servers to Orca', {
                 count: imported,
@@ -234,7 +235,7 @@ export function McpServersPane({
     const ok = await confirm({
       title: one
         ? t('settings.mcpServers.move.title', 'Move {{name}} to Orca?', {
-            name: mcpServerTitle(one.name)
+            name: mcpServerTitle(one)
           })
         : t('settings.mcpServers.move.allTitle', 'Move {{count}} servers to Orca?', {
             count: servers.length,
@@ -406,7 +407,7 @@ export function McpServersPane({
         open={adding}
         onOpenChange={setAdding}
         onSignIn={setSigningIn}
-        onManage={(server) => onOpenServer(server.id, mcpServerTitle(server.name))}
+        onManage={(server) => onOpenServer(server.id, mcpServerTitle(server))}
       />
       <McpServerSignInDialog
         target={target}

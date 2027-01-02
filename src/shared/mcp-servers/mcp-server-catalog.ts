@@ -1,6 +1,8 @@
 // The servers "Add an MCP server" lists on desktop and phone: the vendors' MCP apps bots use, plus
 // the two that bots reach through Orca's own connectors instead (GitHub, Linear).
-import { BOT_MCP_APPS, type BotMcpApp } from '../bots/connectors/bot-mcp-apps'
+import { freeBotToolName } from '../bot-tools'
+import { BOT_MCP_APPS, matchesAppEndpoint, type BotMcpApp } from '../bots/connectors/bot-mcp-apps'
+import { botToolTitle } from '../bots/tools/bot-tool-labels'
 
 export type McpServerCatalogCategory = 'coding' | 'chat' | 'monitoring' | 'docs' | 'more'
 
@@ -51,3 +53,36 @@ export const MCP_SERVER_CATALOG: readonly McpServerCatalogEntry[] = [
     entry.id === 'atlassian' ? [LINEAR, entry] : [entry]
   )
 ]
+
+type SavedServer = { name: string; detail: string; transport?: 'http' | 'command' }
+
+export function serverMatchesEndpoint(entry: McpServerCatalogEntry, server: SavedServer): boolean {
+  return server.transport === 'http' && matchesAppEndpoint(entry, server.detail)
+}
+
+/** An endpoint-bound preset may have been added under a free name such as atomicmail-2. */
+export function catalogEntryForServer(server: SavedServer): McpServerCatalogEntry | undefined {
+  return (
+    MCP_SERVER_CATALOG.find((entry) => !entry.matchByEndpoint && entry.id === server.name) ??
+    MCP_SERVER_CATALOG.find(
+      (entry) => entry.matchByEndpoint && serverMatchesEndpoint(entry, server)
+    )
+  )
+}
+
+/** Show the saved name on rows and removal prompts when several accounts share a URL. */
+export function catalogServerTitle(name: string, entry: McpServerCatalogEntry | undefined): string {
+  if (!entry) {
+    return botToolTitle(name)
+  }
+  return entry.matchByEndpoint && name !== entry.id ? `${entry.name} (${name})` : entry.name
+}
+
+export function catalogInstallName(
+  entry: Pick<BotMcpApp, 'id' | 'matchByEndpoint'>,
+  saved: readonly { name: string }[]
+): string {
+  return entry.matchByEndpoint
+    ? freeBotToolName(entry.id, new Set(saved.map((item) => item.name)))
+    : entry.id
+}

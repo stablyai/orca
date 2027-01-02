@@ -114,7 +114,7 @@ function SignInRow({
                       showMcpServerChangeToast(
                         target,
                         t('settings.mcpServers.toast.signedOut', 'Signed out of {{name}}', {
-                          name: mcpServerTitle(server.name)
+                          name: mcpServerTitle(server)
                         })
                       ),
                     (error: unknown) => toast.error(botToolErrorMessage(error))
@@ -220,7 +220,7 @@ export function McpServerPage({
   const mounted = useMountedRef()
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
-  const title = server ? mcpServerTitle(server.name) : null
+  const title = server ? mcpServerTitle(server) : null
   const fallbackTitle = t('settings.mcpServers.serverFallbackTitle', 'MCP server')
   useEffect(() => {
     onTitle(title ?? fallbackTitle)
@@ -268,7 +268,7 @@ export function McpServerPage({
     }
     removingRef.current = true
     setRemoving(true)
-    const name = mcpServerTitle(server.name)
+    const name = mcpServerTitle(server)
     void confirm({
       title: t('settings.mcpServers.remove.title', 'Remove {{name}}?', { name }),
       description: t(
@@ -366,7 +366,7 @@ export function McpServerPage({
         readOnly={plugin}
         promptHeaderCount={headerPromptCount}
         onSaved={(updated) => {
-          onTitle(mcpServerTitle(updated.name))
+          onTitle(mcpServerTitle(updated))
           forgetProblem(updated.id)
           setCheckedServer(null)
         }}

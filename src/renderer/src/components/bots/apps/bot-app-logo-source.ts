@@ -1,5 +1,6 @@
 // Which logo a tool or app is drawn with, wherever tools and apps are listed: a brand Add to <bot> draws,
 // else the app's Composio logo, else none (the caller's generic icon).
+import { BOT_MCP_APPS, matchesAppEndpoint } from '#shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../../shared/composio/composio-curated-apps'
 import { hasBotAppBrand } from './BotAppBrandLogo'
 
@@ -47,6 +48,12 @@ function hostWords(detail: string | undefined): string[] {
 export function botAppLogoSource(name: string, detail?: string): BotAppLogoSource | null {
   for (const word of [name, ...hostWords(detail)]) {
     const source = sourceForWord(word)
+    if (source?.kind === 'brand') {
+      const app = BOT_MCP_APPS.find((entry) => entry.id === source.id)
+      if (app?.matchByEndpoint && !matchesAppEndpoint(app, detail ?? '')) {
+        continue
+      }
+    }
     if (source) {
       return source
     }
