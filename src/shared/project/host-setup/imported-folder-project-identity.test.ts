@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest'
 import { deriveGitRemoteIdentity } from '../../git/remotes/git-remote-identity'
-import { githubAvatarIcon, sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
+import {
+  githubAvatarIcon,
+  isRenderableGitHubAvatarIcon,
+  sanitizeRepoIcon
+} from '../../repository/appearance/repo-icon'
+import {
+  repoMarkKey,
+  resolveRepoMarkAppearances
+} from '../../repository/appearance/repo-mark-appearance'
 import type { Repo } from '../../repository/repo-types'
 import { resolveImportedFolderProjectLink } from './imported-folder-project-identity'
 import { getProjectIdentityKey, getProjectProviderIdentity } from './project-host-setup-projection'
@@ -86,4 +94,68 @@ it('derives the same GitHub project identity for ssh+git:// remotes', () => {
       }
     })
   ).toEqual(provider)
+})
+
+it('allows only github.com and pre-inlined data URLs as renderable GitHub avatars', () => {
+  const image = (src: string, source: 'github' | 'favicon' = 'github') => ({
+    type: 'image',
+    src,
+    source
+  })
+  expect(isRenderableGitHubAvatarIcon(githubAvatarIcon({ owner: 'octocat', repo: 'hello' }))).toBe(
+    true
+  )
+  expect(isRenderableGitHubAvatarIcon(image('https://github.com:443/octocat.png?size=64'))).toBe(
+    true
+  )
+  expect(isRenderableGitHubAvatarIcon(image('data:image/png;base64,abc'))).toBe(true)
+  expect(
+    isRenderableGitHubAvatarIcon(
+      image('https://www.google.com/s2/favicons?domain=example.com&sz=64', 'favicon')
+    )
+  ).toBe(true)
+  expect(
+    isRenderableGitHubAvatarIcon(
+      githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'ghe.corp.example' })
+    )
+  ).toBe(false)
+  expect(
+    isRenderableGitHubAvatarIcon(
+      githubAvatarIcon({ owner: 'acme', repo: 'app', host: 'acme.ghe.com' })
+    )
+  ).toBe(false)
+  expect(isRenderableGitHubAvatarIcon(image('https://github.com:8443/octocat.png'))).toBe(false)
+  expect(isRenderableGitHubAvatarIcon(image('http://github.com/octocat.png'))).toBe(false)
+  expect(isRenderableGitHubAvatarIcon(image('not-a-url'))).toBe(false)
+})
+
+it('uses colored monograms for GHES avatars while keeping github.com avatars', () => {
+  const ghesRepo = {
+    id: 'ghes',
+    displayName: 'billing-service',
+    badgeColor: '#737373',
+    addedAt: 1,
+    repoIcon: githubAvatarIcon({ owner: 'acme', repo: 'billing-service', host: 'ghe.corp.example' })
+  }
+  const publicRepo = {
+    id: 'pub',
+    displayName: 'orca',
+    badgeColor: '#737373',
+    addedAt: 2,
+    repoIcon: githubAvatarIcon({ owner: 'stablyai', repo: 'orca' })
+  }
+  const marks = resolveRepoMarkAppearances([ghesRepo, publicRepo])
+  expect(marks.get(repoMarkKey(ghesRepo))).toEqual({
+    icon: { type: 'letters', text: 'BS' },
+    color: '#8b5cf6'
+  })
+  expect(marks.get(repoMarkKey(publicRepo))).toEqual({
+    icon: {
+      type: 'image',
+      src: 'https://github.com/stablyai.png?size=64',
+      source: 'github',
+      label: 'stablyai/orca'
+    },
+    color: '#737373'
+  })
 })

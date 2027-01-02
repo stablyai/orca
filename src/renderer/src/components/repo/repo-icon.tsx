@@ -23,7 +23,10 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react'
-import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon
+} from '../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { softMarkColors } from '../../../../shared/repository/appearance/repo-badge-color'
 import { monogramFontScale } from '../../../../shared/repository/appearance/repo-monogram'
@@ -148,8 +151,9 @@ export function RepoIconGlyph({
   iconClassName?: string
   color?: string
 }): React.JSX.Element {
-  const imageSrc = repoIcon?.type === 'image' ? repoIcon.src : null
-  // Private GHES avatars may require cookies; track failed URLs without hiding later replacement icons.
+  const imageSrc =
+    repoIcon?.type === 'image' && isRenderableGitHubAvatarIcon(repoIcon) ? repoIcon.src : null
+  // Track failed image URLs without hiding later replacement icons.
   const [failedImageSrc, setFailedImageSrc] = React.useState<string | null>(null)
 
   if (imageSrc !== null && failedImageSrc !== imageSrc) {

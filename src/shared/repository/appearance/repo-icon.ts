@@ -67,6 +67,32 @@ export function isGitHubAvatarOf(
   )
 }
 
+type RepoIconLike = { readonly type: string; readonly src?: unknown; readonly source?: unknown }
+
+/** Only github.com and pre-inlined data URLs can render without GHES cookies or SSRF. */
+export function isRenderableGitHubAvatarIcon(icon: RepoIconLike | null | undefined): boolean {
+  if (!icon || icon.type !== 'image' || icon.source !== 'github') {
+    return true
+  }
+  if (typeof icon.src !== 'string') {
+    return false
+  }
+  if (icon.src.startsWith('data:')) {
+    return true
+  }
+  try {
+    const url = new URL(icon.src)
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      url.host.toLowerCase() === 'github.com'
+    )
+  } catch {
+    return false
+  }
+}
+
 function normalizeGitHubAvatarHost(rawHost?: string): string {
   const candidate = rawHost?.trim().toLowerCase() || 'github.com'
   try {

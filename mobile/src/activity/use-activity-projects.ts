@@ -6,6 +6,7 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { isRenderableGitHubAvatarIcon } from '#shared/repository/appearance/repo-icon'
 import {
   repoMarkKey,
   resolveRepoMarkAppearances
@@ -53,7 +54,14 @@ function catalogProjects(
       executionHostId: getRepoExecutionHostId(repo),
       repoIcon:
         repo.repoIcon?.type === 'image'
-          ? { type: 'image', src: repo.repoIcon.src, source: 'upload', label: repo.repoIcon.label }
+          ? isRenderableGitHubAvatarIcon(repo.repoIcon)
+            ? {
+                type: 'image',
+                src: repo.repoIcon.src,
+                source: 'upload',
+                label: repo.repoIcon.label
+              }
+            : undefined
           : repo.repoIcon
     }))
   )

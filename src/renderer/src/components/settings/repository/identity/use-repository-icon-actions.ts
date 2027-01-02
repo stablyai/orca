@@ -1,6 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon
+} from '../../../../../../shared/repository/appearance/repo-icon'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -14,6 +18,14 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 export type RepoAppearanceUpdate = Partial<Pick<Repo, 'repoIcon' | 'badgeColor' | 'upstream'>>
+
+function githubAvatarHost(repoIcon: RepoIcon): string | null {
+  try {
+    return repoIcon.type === 'image' ? new URL(repoIcon.src).host || null : null
+  } catch {
+    return null
+  }
+}
 
 type RepositoryIconActions = {
   loadingGitHub: boolean
@@ -65,6 +77,22 @@ export function useRepositoryIconActions(
           'auto.components.settings.RepositoryIconPicker.f79972271a',
           'No GitHub remote found for this repo.'
         )
+      )
+      return
+    }
+    if (!isRenderableGitHubAvatarIcon(resolution.repoIcon)) {
+      const updates = buildRepositoryGitHubAvatarUpdate(repo, {
+        repoIcon: null,
+        upstream: resolution.upstream
+      })
+      if (updates) {
+        updateRepo(repo.id, updates)
+      }
+      toast.error(
+        t('auto.components.TaskPage.745ae567d4', '"{{value0}}" is not available for {{value1}}', {
+          value0: t('auto.components.settings.RepositoryIconPicker.githubAvatar', 'GitHub avatar'),
+          value1: githubAvatarHost(resolution.repoIcon) ?? 'GitHub Enterprise'
+        })
       )
       return
     }

@@ -43,4 +43,30 @@ describe('getProjectRemoteDisplay', () => {
       'https://dev.azure.com/contoso/Project/_git/_full'
     )
   })
+
+  it('extracts the GHES host from legacy GitHub avatars instead of assuming github.com', () => {
+    const fromAvatar = (src: string, label: string) =>
+      getProjectRemoteDisplay({ repoIcon: { type: 'image', src, source: 'github', label } })
+
+    expect(fromAvatar('https://ghe.corp.example/acme.png?size=64', 'acme/app')).toEqual({
+      provider: 'github',
+      slug: 'acme/app',
+      owner: 'acme',
+      name: 'app',
+      host: 'ghe.corp.example',
+      webUrl: 'https://ghe.corp.example/acme/app'
+    })
+    expect(fromAvatar('https://acme.ghe.com/acme.png?size=64', 'acme/app')?.host).toBe(
+      'acme.ghe.com'
+    )
+    expect(fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')?.host).toBeNull()
+    expect(fromAvatar('not-a-url', 'octocat/hello')).toEqual({
+      provider: 'github',
+      slug: 'octocat/hello',
+      owner: 'octocat',
+      name: 'hello',
+      host: null,
+      webUrl: 'https://github.com/octocat/hello'
+    })
+  })
 })

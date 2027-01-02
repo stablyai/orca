@@ -25,6 +25,7 @@ import { useState } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../../host-screen/host-screen-reply-schema'
 import { softMarkColors } from '../../../../src/shared/repository/appearance/repo-badge-color'
+import { isRenderableGitHubAvatarIcon } from '#shared/repository/appearance/repo-icon'
 import { monogramFontScale } from '../../../../src/shared/repository/appearance/repo-monogram'
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -54,7 +55,7 @@ export const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
 }
 
 type Props = {
-  // Accept decoded catalog icon fields (type/src/label/emoji/name), not unused source; RepoIcon remains compatible.
+  // Accept decoded catalog icon fields (type/src/source/label/emoji/name); RepoIcon fits too.
   repoIcon?: MobileRenderableRepoIcon | null
   size?: number
   color?: string
@@ -67,7 +68,11 @@ export function MobileRepoIcon({ repoIcon, size = 14, color: colorProp }: Props)
   const color = colorProp ?? colors.textSecondary
   // Keyed by src so a changed icon gets a fresh try; the page shell refuses every https load.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  if (repoIcon?.type === 'image' && repoIcon.src !== failedSrc) {
+  if (
+    repoIcon?.type === 'image' &&
+    isRenderableGitHubAvatarIcon(repoIcon) &&
+    repoIcon.src !== failedSrc
+  ) {
     const { src } = repoIcon
     return (
       <Image

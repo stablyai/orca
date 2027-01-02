@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, Globe, ImageUp } from 'lucide-react'
+import { Check, Github, Globe, ImageUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -8,7 +8,7 @@ import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
-  githubAvatarIcon,
+  isRenderableGitHubAvatarIcon,
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { useRepositoryIconImagePicks } from '../../settings/repository/identity/use-repository-icon-image-picks'
@@ -143,9 +143,11 @@ export function ProjectImageSourceList({
     setStatus('idle')
   }
 
-  const githubPreview =
-    remote?.owner && remote.name
-      ? githubAvatarIcon({ owner: remote.owner, repo: remote.name, host: remote.host ?? undefined })
+  const activeGitHubIcon =
+    repoIcon?.type === 'image' &&
+    repoIcon.source === 'github' &&
+    isRenderableGitHubAvatarIcon(repoIcon)
+      ? repoIcon
       : null
 
   const fetchIcon = async (): Promise<void> => {
@@ -175,18 +177,24 @@ export function ProjectImageSourceList({
 
   return (
     <div className="flex flex-col gap-px">
-      {githubPreview && remote?.owner ? (
+      {remote?.owner && remote.name ? (
         <SourceRow
-          thumb={<SourceThumb repoIcon={githubPreview} />}
+          thumb={
+            activeGitHubIcon ? (
+              <SourceThumb repoIcon={activeGitHubIcon} />
+            ) : (
+              <PlaceholderThumb icon={Github} />
+            )
+          }
           label={t('auto.components.repo.ProjectPeek.githubAvatar', 'GitHub avatar')}
           detail={`@${remote.owner}`}
-          active={source === 'github'}
+          active={activeGitHubIcon !== null}
           busy={loadingGitHub}
           disabled={loadingGitHub}
           onClick={() => {
             setSizeError(false)
             cancelFetch()
-            if (source !== 'github') {
+            if (!activeGitHubIcon) {
               onUseGitHubAvatar()
             }
           }}

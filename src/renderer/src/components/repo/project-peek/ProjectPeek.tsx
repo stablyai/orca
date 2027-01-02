@@ -14,7 +14,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon
+} from '../../../../../shared/repository/appearance/repo-icon'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { RepoAppearanceUpdate } from '../../settings/repository/identity/use-repository-icon-actions'
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
@@ -23,6 +26,10 @@ import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-re
 import { appStoreActions } from '@/store/actions'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
+
+function effectiveRepoIcon(repoIcon: Repo['repoIcon']): RepoIcon | null {
+  return repoIcon && isRenderableGitHubAvatarIcon(repoIcon) ? repoIcon : null
+}
 
 function ExternalLinkLine({
   url,
@@ -141,7 +148,8 @@ function ProjectPeekHeader({
   const t = useTranslate()
   const appearance = useRepoMarkAppearance(repo)
   const optionsLabel = t('auto.components.repo.ProjectPeek.options', 'Options')
-  const isDefault = repo.badgeColor === DEFAULT_REPO_BADGE_COLOR && repo.repoIcon == null
+  const isDefault =
+    repo.badgeColor === DEFAULT_REPO_BADGE_COLOR && effectiveRepoIcon(repo.repoIcon) == null
   return (
     <div className="flex items-center gap-3 px-3 pt-3 pb-2">
       <RepoMarkTile appearance={appearance} />
@@ -220,7 +228,7 @@ export function ProjectPeek({
     [storeUpdateRepo, hostId]
   )
   const intendedIcon = (): RepoIcon | null =>
-    queuedIconRef.current ? queuedIconRef.current.icon : (repo.repoIcon ?? null)
+    queuedIconRef.current ? queuedIconRef.current.icon : effectiveRepoIcon(repo.repoIcon)
   const openRepoSettings = React.useCallback(() => {
     onRequestClose()
     openSettingsTarget({ pane: 'repo', repoId: repo.id })
