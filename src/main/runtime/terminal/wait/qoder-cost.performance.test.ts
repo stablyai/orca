@@ -14,7 +14,7 @@ import { WaitBlockedChecks } from './wait-blocked-checks'
 
 // #102727: prose rebuilt retained history, and separators and incomplete boxes caused quadratic scans.
 it.each([20, 200])('avoids history joins across %i scheduled appends', (n) => {
-  for (const line of ['普通输出', '说明：“不信任并退出”。']) {
+  for (const line of ['普通输出', '说明：“不信任并退出”。', '说明：不信任并退出']) {
     const ring = createTerminalLineRing({ trackSentinels: true })
     const append = (text: string) => appendNormalizedToTailBuffer(ring, '', text)
     const seedRow = `${'x'.repeat(120)}\n`
@@ -46,7 +46,7 @@ it.each([20, 200])('avoids history joins across %i scheduled appends', (n) => {
         append('ok\n')
         checks.schedule('p', 'ok\n', i * 50)
       }
-      expect(joins).toBe(0)
+      expect.soft(joins).toBe(0)
       const menu = '1. 信任文\n件夹\n2. 不信任并退出\n'
       append(menu)
       checks.schedule('p', menu, (n + 1) * 50)

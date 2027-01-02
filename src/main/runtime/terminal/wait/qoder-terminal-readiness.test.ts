@@ -129,6 +129,21 @@ describe('isQoderComposerReady', () => {
     expect(readBlockedReasonOfTail(wholeWaitText(() => trimmedText))).toBeNull()
   })
 
+  it.each(['* Model', '> Model'])(
+    'ignores a footer outside the suggestion frame: %s',
+    async (footer) => {
+      const rows = [...CHINESE_TRUST_MENU.split('\n'), ...qoderScreen(SUGGESTION).slice(2), footer]
+      expect.soft(await readiness(rows, [8, 4])).toBe(true)
+      const painted = projectTerminalVisibleLines(emulator!).lines
+      expect.soft(detectTerminalWaitBlockedReason(painted.join('\n'))).toBeNull()
+      expect(
+        findTerminalWaitBlockedSignal([...painted, RULE, '> draft', RULE].join('\n'), {
+          wholeText: true
+        })?.reason
+      ).toBe('agent-trust-workspace')
+    }
+  )
+
   it('vetoes a double-wrapped Chinese trust menu even when neither sentinel phrase is intact', () => {
     const rows = [
       CHINESE_PLACEHOLDER,
@@ -139,7 +154,8 @@ describe('isQoderComposerReady', () => {
       '退出'
     ]
     const text = rows.join('\n')
-    expect(findTerminalWaitBlockedSignal(text)).toBeNull()
+    expect(computeTerminalTailWaitState(rows, '', '').signal).toBeNull()
+    expect(findTerminalWaitBlockedSignal(text)?.reason).toBe('agent-trust-workspace')
     expect(isQoderComposerReady(rows)).toBe(false)
     expect(
       isKnownReadyPromptBody(
@@ -295,7 +311,16 @@ it('clears only stale Chinese menu blocks after a caught-up Qoder repaint', asyn
   const ready = readFileSync(join(__dirname, '../../__fixtures__/qoder-ready.txt'), 'utf8')
   const menu = `${CHINESE_TRUST_MENU.replaceAll('\n', '\r\n')}\r\n`
   const english = 'Do you trust this folder?\r\n'
+  const olderBox = `${CHINESE_PLACEHOLDER}\r\n${menu}`
+  const annotated = `${olderBox}\x1b[4;20H(Esc)`
   for (const [bytes, expected] of [
+    [annotated, 'blocked'],
+    [`\x1b[?1049h${annotated}`, 'blocked'],
+    [`${olderBox}\x1b[4;1H\x1b[2K`, 'blocked'],
+    [
+      `${menu}\x1b[H\x1b[2JHelp says "Type your message or @path/to/file".\r\n--------\r\n> unfinished draft\r\n--------`,
+      'blocked'
+    ],
     [menu, 'blocked'],
     [menu.replace('你信任此文件夹', '你信任此\r\n文件夹'), 'blocked'],
     [english + ready, 'blocked'],
@@ -336,12 +361,15 @@ it('clears only stale Chinese menu blocks after a caught-up Qoder repaint', asyn
             getPaneAgent: () => agent,
             getFirstPartyAgentStatus: () => null,
             readScreenLines: () => lines,
-            readCaughtUpRuledScreen: () => ({ lines, alternateScreen: false })
+            readCaughtUpRuledScreen: () => ({
+              lines,
+              alternateScreen: bytes.startsWith('\x1b[?1049h')
+            })
           },
           pty,
           () => tail
         )
-        expect(evaluateTuiIdle(input).kind, agent).toBe(expected)
+        expect.soft(evaluateTuiIdle(input).kind, `${agent} ${JSON.stringify(bytes)}`).toBe(expected)
       }
     } finally {
       term.dispose()

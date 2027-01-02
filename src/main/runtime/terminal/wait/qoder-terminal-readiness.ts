@@ -24,11 +24,14 @@ const TRUST_ROW_PREFIX = String.raw`^[^\S\r\n\u2028\u2029]*(?:[\u2502\u2503\u255
 const TRUST_ROW_SUFFIX = String.raw`[^\S\r\n\u2028\u2029]*(?:[\u2502\u2503\u2551|][^\S\r\n\u2028\u2029]*)?$`
 const trustRow = (chars: string): RegExp =>
   new RegExp(`${TRUST_ROW_PREFIX}${chars}${TRUST_ROW_SUFFIX}`, 'gm')
-export const CHINESE_TRUST_EXIT_RE = trustRow(
-  String.raw`\u4e0d\s*\u4fe1\s*\u4efb\s*\u5e76\s*\u9000\s*\u51fa`
-)
-export const CHINESE_TRUST_CHOICE_RE = trustRow(
-  String.raw`\u4fe1\s*\u4efb\s*\u6587\s*\u4ef6\s*\u5939`
+export const CHINESE_TRUST_QUESTION_RE =
+  /\u4f60\s*\u4fe1\s*\u4efb\s*\u6b64\s*\u6587\s*\u4ef6\s*\u5939/g
+const EXIT = /\u4e0d\s*\u4fe1\s*\u4efb\s*\u5e76\s*\u9000\s*\u51fa/
+const CHOICE = /\u4fe1\s*\u4efb\s*\u6587\s*\u4ef6\s*\u5939/
+export const CHINESE_TRUST_EXIT_RE = trustRow(EXIT.source)
+export const CHINESE_TRUST_CHOICE_RE = trustRow(CHOICE.source)
+export const CHINESE_MENU_TRACE_RE = new RegExp(
+  `(?:${CHINESE_TRUST_QUESTION_RE.source}|${CHOICE.source}|${EXIT.source})[^\\n]*`
 )
 
 // The status row sits on the composer's top frame, or on the rule above the mode banner (up to three rows
@@ -75,10 +78,9 @@ function showsActivePlaceholder(rows: readonly string[]): boolean {
 
 function showsFramedSuggestion(rows: readonly string[]): boolean {
   const bottom = rows.findLastIndex((row) => COMPOSER_FRAME_LINE.test(row))
-  const i = rows.findLastIndex((row) => PROMPT_LINE_RE.test(row))
+  const i = rows.findLastIndex((row, index) => index < bottom && PROMPT_LINE_RE.test(row))
   return (
     i > 0 &&
-    i < bottom &&
     COMPOSER_TOP_FRAME_PREFIX.test(rows[i - 1]) &&
     statusRowShowsEmptyBufferHint(
       rows.slice(Math.max(0, i - COMPOSER_CURSOR_ROWS), i + 1),
@@ -87,15 +89,17 @@ function showsFramedSuggestion(rows: readonly string[]): boolean {
   )
 }
 
+export function showsActiveQoderComposer(text: string): boolean {
+  const rows = text.split('\n')
+  return showsActivePlaceholder(rows.filter((line) => line.trim())) || showsFramedSuggestion(rows)
+}
+
 /** Start offset of the last standalone Chinese trust exit row unless a later composer dismisses it. */
 export function findActiveChineseTrustExit(text: string): number {
   const lastExit = text.includes('\u9000') && [...text.matchAll(CHINESE_TRUST_EXIT_RE)].at(-1)
-  if (!lastExit) {
-    return -1
-  }
-  const rows = text.slice(lastExit.index + lastExit[0].length).split('\n')
-  const nonBlank = rows.filter((line) => line.trim())
-  return showsActivePlaceholder(nonBlank) || showsFramedSuggestion(rows) ? -1 : lastExit.index
+  return lastExit && !showsActiveQoderComposer(text.slice(lastExit.index + lastExit[0].length))
+    ? lastExit.index
+    : -1
 }
 
 // Captured Qoder 1.1.64 paints its idle OSC title even while the trust menu owns input.

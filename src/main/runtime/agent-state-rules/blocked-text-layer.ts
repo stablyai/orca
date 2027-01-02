@@ -2,6 +2,7 @@ import { escapeRegex } from '#shared/text/regex-escaping'
 import {
   CHINESE_TRUST_CHOICE_RE,
   CHINESE_TRUST_EXIT_RE,
+  CHINESE_TRUST_QUESTION_RE,
   findActiveChineseTrustExit
 } from '../terminal/wait/qoder-terminal-readiness'
 import { findStartupDialogBlockedSignals } from '../terminal/wait/startup-dialog-blocked-signals'
@@ -16,21 +17,20 @@ import {
 
 const CODEBUDDY_TRUST_FOOTER_RE =
   /4\. no, exit \(escape\)\s*\u2502[\s\u2502]*enter to confirm \u00b7 esc to exit[\s\u2502\u2570\u2500\u256f]*$/
-const CHINESE_TRUST_QUESTION_RE = /\u4f60\s*\u4fe1\s*\u4efb\s*\u6b64\s*\u6587\s*\u4ef6\s*\u5939/g
 
 // Any pane can contain another agent's dialog; the latest live blocker wins.
 
 const BUILT_IN_SENTINEL_RE =
-  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trust folder only|trusted workspace|\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939|\u4e0d\u4fe1\u4efb\u5e76\u9000\u51fa[^\S\r\n\u2028\u2029]*(?:[\u2502\u2503\u2551|][^\S\r\n\u2028\u2029]*)?$|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
+  /update available|new\s*vibe\s*release|choose working directory to|codex just got an upgrade|available\s*\u00B7|esc\s*skip|enter\s*(?:confirm|continue)\s*\u00B7|enter\/esc\s*(?:continue|confirm)|hooks need review|do you trust|trust this|trust folder only|trusted workspace|\u4f60\u4fe1\u4efb\u6b64\u6587\u4ef6\u5939|press enter to (?:confirm|continue|view|insert)|press t to trust|new\s*mcp\s*servers?\s*found|custom\s*api\s*key|bypass\s*permissions\s*mode|external\s*claude\.md|turn\s*on\s*code\s*mode|permission required|requires permission|allow once|allow always/
 
 /** Cheap negative test; identity remains stable until rules change for caller caches. */
-export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(
-  () =>
-    new RegExp(
-      [BUILT_IN_SENTINEL_RE.source, ...blockedAnchorLiterals().map(escapeRegex)].join('|'),
-      'im'
-    )
-)
+export const terminalWaitBlockedSentinelRe = compiledFromActiveAgentStateRules(() => {
+  const anchors = blockedAnchorLiterals().map(escapeRegex)
+  return new RegExp(
+    [BUILT_IN_SENTINEL_RE.source, CHINESE_TRUST_EXIT_RE.source, ...anchors].join('|'),
+    'im'
+  )
+})
 
 // Restrict to the screen bottom: answered dialogs and quoted prompts remain in scrollback.
 // Twelve lines cover 4–8-line Codex dialogs plus wrapped commands/hooks.
