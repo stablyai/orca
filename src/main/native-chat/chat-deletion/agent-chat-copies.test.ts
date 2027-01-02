@@ -95,7 +95,7 @@ async function setUp(
             .flatMap((chat) => [chat, ...heldAlsoBy.map((sessionId) => ({ ...chat, sessionId }))])
       },
       new Set([SESSION]),
-      agents.map((agent) => ({ agent, id: CONVERSATION, deletedAt: Date.now() }))
+      agents.map((agent) => ({ agent, id: CONVERSATION, deletedAt: Infinity }))
     )
   return { first, run }
 }
@@ -297,7 +297,7 @@ it.each([
     const written = where === 'the chat' ? first : helper
     mkdirSync(dirname(written), { recursive: true })
     writeFileSync(written, 'a newer turn\n', { flag: 'a' })
-    const later = new Date(Date.now() + 1000)
+    const later = new Date('2100-01-01T00:00:00.000Z')
     utimesSync(written, later, later)
     now.inUse = false
     for (let start = 0; start < 3; start++) {
@@ -309,14 +309,14 @@ it.each([
 )
 
 it.each([
-  ['before its chat was written to', () => Date.now() - 60_000],
-  ['by an Orca that saved no time', () => undefined]
+  ['before its chat was written to', Date.parse('2020-01-01T00:00:00.000Z')],
+  ['by an Orca that saved no time', undefined]
 ])('leaves the copy when the delete is finished late, and was confirmed %s', async (_when, at) => {
   const { copyIsThere, runtime, now } = await botWithDeletedChat('claude', {
     phase: 'finishing',
     chats: [SESSION],
     paused: false,
-    at: at()
+    at
   })
   now.saved = []
   await deleteOwedCopies(runtime)
