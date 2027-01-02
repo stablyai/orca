@@ -3,6 +3,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import React, { useState, type RefObject } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -138,7 +139,15 @@ function CommentRow({
   const card = (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
       <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>{comment.author}</span>
+        <span>
+          {comment.author}
+          {comment.createdAt ? (
+            <>
+              {' · '}
+              <RelativeTimeLabel at={comment.createdAt} />
+            </>
+          ) : null}
+        </span>
         <div className="flex gap-2">
           <button
             type="button"
