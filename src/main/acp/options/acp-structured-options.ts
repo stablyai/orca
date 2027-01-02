@@ -1,12 +1,17 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpPermissionSelect,
+  acpSelectByCategory,
+  acpWithCurrentMode
+} from './acp-select-choices'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
-import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 
-import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import {
   unpickedSessionConfiguredChoice,
@@ -24,7 +29,11 @@ import type {
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
 export class AcpStructuredOptions {
-  constructor(readonly dialect: AcpDialect = {}) {}
+  constructor(readonly dialect: AcpDialect = {}) {
+    this.contextReport = dialect.contextReport
+  }
+
+  contextReport: AcpDialect['contextReport']
 
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
@@ -49,8 +58,9 @@ export class AcpStructuredOptions {
   writing = 0
   /** While Orca's hidden model command runs, its reply belongs to it, never to the chat. */
   commandReply: string | null = null
-  // What a launch-line or model-command selection resolved to. The agent never echoes the raw
-  // selector, so a concrete change away from this retires it; ordinary control proof never does.
+  /** The last model OMP reported while answering an applied selection. */
+  answering?: { input: string; original: string; model: string }
+  // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
@@ -99,6 +109,7 @@ export class AcpStructuredOptions {
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
+    this.answering = undefined
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -118,7 +129,9 @@ export class AcpStructuredOptions {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
       this.needsModelPin = false
-      this.selectorProof = null
+      const current =
+        this.dialect.chatModelSplitsVariant && value.includes('#') ? this.currentValues() : null
+      this.selectorProof = current?.model && value.startsWith(`${current.model}#`) ? current : null
     } else if (this.selectorProof) {
       this.selectorProof = { ...this.selectorProof, effort: this.currentValues().effort }
     }
@@ -189,15 +202,45 @@ export class AcpStructuredOptions {
     return true
   }
 
-  adoptCurrentMode(modeId: string): void {
+  adoptCurrentMode(
+    modeId: string,
+    permissionValues?: Readonly<Partial<Record<string, string>>>
+  ): void {
     if (this.modes) {
       this.modes = { ...this.modes, currentModeId: modeId }
     }
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    // A declared permission config is separate from modes, though ids such as `default` can overlap.
+    const permission = this.dialect.permissionConfig
+      ? null
+      : this.permissionSelect(permissionValues)
+    this.configOptions =
+      acpWithCurrentMode(this.configOptions, modeId, permission) ?? this.configOptions
   }
 
   notePick(key: string): void {
     this.picked.add(key)
+  }
+
+  get settledSelection() {
+    return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
+  }
+
+  ompPromptSelection(input: string | undefined) {
+    const model = this.settledSelection?.model
+    const prior = this.answering
+    if (prior && prior.input === input && prior.model === model) {
+      return { input, original: prior.original }
+    }
+    if (!input || !model || model === 'default' || input === 'default') {
+      return
+    }
+    if (
+      model === input ||
+      (this.appliedInput.get('model') === input && this.selectorProof?.model === model)
+    ) {
+      return { input, original: model }
+    }
+    return undefined
   }
 
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
@@ -240,10 +283,24 @@ export class AcpStructuredOptions {
     const now = this.currentValues()
     const drifted = (key: string) =>
       now[key] !== undefined && proof[key] !== undefined && now[key] !== proof[key]
-    if (drifted('model') || drifted('effort')) {
+    const input = this.dialect.chatModelSplitsVariant && this.appliedInput.get('model')
+    const split =
+      input && now.model && now.model === proof.model && input.startsWith(`${now.model}#`)
+        ? input
+        : undefined
+    const reselect =
+      split &&
+      ((proof.effort !== undefined && now.effort === undefined) ||
+        menu.acpChatModel(this.dialect, split, this.select('model')) === split)
+    if (reselect || drifted('model') || drifted('effort')) {
+      this.appliedInput.delete('effort')
+      // The same base can restore effort independently until its menu or the selector changes.
+      if (split && !reselect) {
+        this.selectorProof = now
+        return
+      }
       this.selectorProof = null
       this.appliedInput.delete('model')
-      this.appliedInput.delete('effort')
     }
   }
 
@@ -266,6 +323,9 @@ export class AcpStructuredOptions {
     const hadSteer = this.hasSteerCommand
     this.hasSteerCommand = !!this.dialect.steerCommand && commands.some((c) => c.name === 'steer')
     this.reportedCommands = commands
+    const advertised = this.dialect.advertisedContextReport
+    this.contextReport =
+      this.dialect.contextReport ?? (advertised?.enabled(commands) ? advertised.command : undefined)
     this.commands = commands
       .filter((command) => !isAcpWithheldCommand(this.dialect, command.name))
       .map((row) => acpSessionSlashCommand(row, this.dialect, this.isBuiltin(row, commands)))
@@ -321,7 +381,7 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current = this.permissionSelect(values)?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
@@ -332,12 +392,21 @@ export class AcpStructuredOptions {
 
   private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
 
-  permissionConfigId = (): string =>
-    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+  private permissionSelect = (
+    values?: Readonly<Partial<Record<string, string>>>
+  ): SelectOption | null =>
+    acpPermissionSelect(
+      this.configOptions,
+      this.permissionCategory(),
+      this.dialect.permissionConfig?.defaultId,
+      values
+    )
 
-  hasPermissionConfigOption = (): boolean =>
-    this.select(this.permissionCategory()) !== null ||
-    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+  permissionConfigId = (values?: Readonly<Partial<Record<string, string>>>): string =>
+    this.permissionSelect(values)?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (values?: Readonly<Partial<Record<string, string>>>): boolean =>
+    this.permissionSelect(values) !== null
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()

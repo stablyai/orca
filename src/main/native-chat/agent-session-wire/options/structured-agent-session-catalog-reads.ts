@@ -1,7 +1,10 @@
 import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agent-model-catalog-service-contract'
-import { withinAgentModelCatalogRead } from '../../agent-model-catalog/agent-model-catalog-operation'
+import {
+  withinAgentModelCatalogRead,
+  interruptedAgentModelCatalogRead
+} from '../../agent-model-catalog/agent-model-catalog-operation'
 import { resolveAgentModelCatalogReadRecords } from '../../agent-model-catalog/agent-model-catalog-running-account'
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -56,7 +59,8 @@ export function createStructuredAgentSessionCatalogReads(
       records === null ||
       (params.sessionId !== undefined && records === undefined)
     ) {
-      return { origin: 'unknown' }
+      const interrupted = !params.savedOnly && interruptedAgentModelCatalogRead(operation)
+      return interrupted || { origin: 'unknown' }
     }
     const request = { ...params, records, operation, deadline: operation.deadline }
     return params.savedOnly || params.waitForListing

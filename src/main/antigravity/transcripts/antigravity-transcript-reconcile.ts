@@ -1,8 +1,8 @@
 // Reconciles an at-rest Antigravity chat journal against agy's transcript on disk when the
 // conversation was rewound or continued externally (e.g. via `agy -r`), preserving untouched turns.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { runHistoryCatchUp } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
@@ -16,13 +16,14 @@ import {
   storeReconcileCooldown,
   storeReconcileSuccess
 } from './antigravity-transcript-reconcile-cache'
+import { matchAntigravityImageOnlyTurns } from './antigravity-transcript-image-only-turns'
+import { planDiscardedAntigravitySteps } from './antigravity-transcript-discarded-steps'
 import { planAntigravityReconcileBatches } from './antigravity-transcript-reconcile-plan'
 import {
   findAntigravityTranscriptSource,
   revalidateAntigravitySourceStamp
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
-import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
@@ -205,7 +206,10 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const matched = matchAntigravityTranscript(baseline.journalTurns, read.turns)
+        const { transcriptTurns, matched } = matchAntigravityImageOnlyTurns(
+          baseline.journalTurns,
+          read.turns
+        )
         if (matched.alignmentBudgetExceeded) {
           cacheOutcome = 'cooldown'
           warn('alignment-budget-exceeded')
@@ -219,7 +223,7 @@ async function runReconcile(
             epoch: baseline.physicalCursor.epoch,
             sequence: baseline.physicalCursor.sequence,
             journalTurns,
-            transcriptTurns: read.turns,
+            transcriptTurns,
             matchedPrefix,
             keptStepRevisions: baseline.keptStepRevisions,
             check
@@ -232,32 +236,34 @@ async function runReconcile(
           }
           throw error
         }
-        if (
-          matchedPrefix === journalTurns.length &&
-          matchedPrefix === read.turns.length &&
-          normalizePlans.length === 0
-        ) {
-          cacheOutcome = 'ok'
-          return null
-        }
-        const planned = await planAntigravityReconcileBatches({
+        const planInput = {
           sessionId: record.sessionId,
           providerSessionId,
           isFullTranscript: source.isFullTranscript,
           baseline: { ...baseline, journalTurns },
-          transcriptTurns: read.turns,
+          transcriptTurns,
           matchedPrefix,
           preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
           signal,
           check
-        })
+        }
+        const repairs = [...normalizePlans, ...(await planDiscardedAntigravitySteps(planInput))]
+        if (
+          matchedPrefix === journalTurns.length &&
+          matchedPrefix === transcriptTurns.length &&
+          repairs.length === 0
+        ) {
+          cacheOutcome = 'ok'
+          return null
+        }
+        const planned = await planAntigravityReconcileBatches(planInput)
         if (planned.kind === 'cooldown') {
           cacheOutcome = 'cooldown'
           warn(planned.reason)
           return null
         }
-        const allPlans = [...normalizePlans, ...planned.plans]
+        const allPlans = [...repairs, ...planned.plans]
         if (allPlans.length === 0) {
           cacheOutcome = 'ok'
           return null

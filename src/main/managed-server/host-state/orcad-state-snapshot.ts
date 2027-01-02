@@ -7,7 +7,7 @@ import {
   posixOrcadFenceOwnedTest,
   type OrcadFence
 } from '../activation/orcad-activation-fence-scope'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -57,7 +57,7 @@ function windowsStateCommand(
 export const ORCAD_STATE_MUTATION_DEADLINE_SECONDS = 15 * 60
 
 /** Host serialization and deadline survive SSH channel loss, preventing overlapping restores after client timeout. */
-export function serializedStateMutationCommand(
+function serializedStateMutationCommand(
   baseDir: string,
   script: string,
   heartbeatSeconds = ORCAD_STATE_MUTATION_FENCE_HEARTBEAT_SECONDS,
@@ -94,7 +94,7 @@ export function serializedStateMutationCommand(
         : ':;'
     } };`,
     'beat_fence;',
-    `( while sleep ${heartbeatSeconds} && kill -0 $$ 2>/dev/null; do beat_fence; done ) >/dev/null 2>&1 & beat=$!;`,
+    `( while sleep ${heartbeatSeconds} && kill -0 $$ 2>/dev/null; do beat_fence; done ) >/dev/null 2>&1 7>&- & beat=$!;`,
     // Reap quietly because gateways can merge job notices into verdict stdout.
     `trap 'kill "$beat" 2>/dev/null; wait "$beat" 2>/dev/null; rm -rf "$lock"' EXIT;`,
     script

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { useCallback, useEffect, useRef } from 'react'
 import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import type { SourceControlPanelFoundation } from '../panel/use-panel-foundation'
@@ -239,7 +239,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
   return {
     handleCommit,
     handleCompleteMerge,
-    ...commitMessageGeneration,
+    commitMessageGeneration,
     ...createPrIntentCommitMessage,
     runRemoteAction,
     runCompoundCommitAction,

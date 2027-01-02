@@ -8,6 +8,7 @@ import {
   shellSelectionGeneration
 } from '../worker-thread-child-process/windows-discovery'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveWindowsShellStartupFamily } from '#shared/shell/launch/windows-terminal-shell'
 import {
   PROBE_MARKER_ENV_VAR,
@@ -15,17 +16,29 @@ import {
   resolveProfileLoadingShell,
   withLaunchPath
 } from './hydrate-shell-path'
+import { SHELL_BOOKKEEPING_VARIABLES } from './shell-bookkeeping-variables'
 import { shellProbeDetached } from './shell-path-probe'
 import {
   keepOrcaPathEntries,
   bindShellProbeLifetime,
-  spawnShellProbe
+  spawnShellProbe,
+  type ShellProbeHandOver
 } from './shell-probe-lifetime'
 
 const START_MARKER = '__ORCA_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__ORCA_LOGIN_SHELL_ENV_END__'
 
 const SPAWN_TIMEOUT_MS = 5000
+
+type HandOverShellLeftovers = (
+  ...args: [...Parameters<ShellProbeHandOver>, remainingMs: number]
+) => boolean
+
+type ShellReadOptions = {
+  timeoutMs?: number
+  handOverLeftovers?: HandOverShellLeftovers
+  nonInteractiveArgs?: string[]
+}
 
 export type LoginShellEnvironmentCapture = {
   status: 'captured' | 'fallback'
@@ -41,18 +54,32 @@ type CachedEnvironment = {
   lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
+  unavailable?: boolean
   timeoutUntil?: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
 }
 
 const environmentCache = new Map<string, CachedEnvironment>()
 const MAX_CACHED_ENVIRONMENTS = 8
-/** Moves whenever a cached capture is replaced or dropped. */
+/** Moves whenever a cached environment changes or is dropped. */
 let cacheRevision = 0
 
 /** Lets a reader of the cached capture tell, synchronously, that what it read is still current. */
 export function loginShellEnvironmentRevision(): number {
   return cacheRevision
+}
+
+// fnm creates a folder per shell that can also appear in PATH copies saved by other tools.
+function comparableShellValue(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  const folder = env.FNM_MULTISHELL_PATH
+  return folder ? env[key]?.replaceAll(folder, '\0') : env[key]
+}
+
+function sameShellEnvironment(previous: NodeJS.ProcessEnv, next: NodeJS.ProcessEnv): boolean {
+  const unchanged = (key: string) =>
+    SHELL_BOOKKEEPING_VARIABLES.has(key) ||
+    comparableShellValue(previous, key) === comparableShellValue(next, key)
+  return Object.keys(previous).every(unchanged) && Object.keys(next).every(unchanged)
 }
 
 function cachedEnvironment(key: string): CachedEnvironment {
@@ -74,7 +101,11 @@ function cachedEnvironment(key: string): CachedEnvironment {
 }
 
 function processEnvironment(env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
+  const snapshot = createWindowsAppPathSnapshot(env ?? process.env, env ? {} : process.env)
+  if (!env) {
+    removeOrcaVirtualDisplayEnv(snapshot)
+  }
+  return snapshot
 }
 
 const POWERSHELL_ENVIRONMENT_DUMP =
@@ -145,24 +176,42 @@ function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
   onTimeout: () => void,
-  timeoutMs = SPAWN_TIMEOUT_MS
+  { timeoutMs = SPAWN_TIMEOUT_MS, handOverLeftovers, nonInteractiveArgs }: ShellReadOptions
 ): Promise<NodeJS.ProcessEnv | null> {
-  const args = shellProbe(shell)
+  const args = nonInteractiveArgs ?? shellProbe(shell)
   if (!args) {
     return Promise.resolve(null)
   }
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
+    let output = Buffer.alloc(0)
+    let settled = false
+    const limitAt = performance.now() + timeoutMs
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
-    const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
+    // The marker asks interactive files to skip work; a profile that also obeys it could skip a value.
+    const childEnv =
+      hadProbeMarker || nonInteractiveArgs ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
     const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
     const lifetime = bindShellProbeLifetime(child)
+    const settle = (value: NodeJS.ProcessEnv | null): void => {
+      settled = true
+      if (value && !hadProbeMarker) {
+        delete value[PROBE_MARKER_ENV_VAR]
+      }
+      resolve(value)
+    }
     const finish = (value: NodeJS.ProcessEnv | null): void => {
       clearTimeout(timer)
       lifetime.release()
-      resolve(value)
+      if (!settled) {
+        settle(value)
+      }
     }
     const timer = setTimeout(() => {
+      if (settled) {
+        lifetime.kill()
+        lifetime.release()
+        return
+      }
       if (windowsDiscovery && !child.pid) {
         reject(new Error('Shell launch expired'))
       } else {
@@ -172,7 +221,23 @@ function spawnShellAndReadEnvironment(
       finish(null)
     }, timeoutMs)
     child.stdout?.on('error', () => finish(null))
-    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.stdout?.on('data', (chunk: Buffer) => {
+      // Read on once settled: closing the pipe would end programs that write to it.
+      if (settled) {
+        return
+      }
+      output = Buffer.concat([output, chunk])
+      const parsed = process.platform === 'win32' ? null : parsePosixEnvironment(output)
+      if (parsed) {
+        // Programs the rc started can hold the pipe; the time limit still ends those left by then.
+        settle(parsed)
+        timer.unref()
+        lifetime.unref(
+          handOverLeftovers &&
+            ((shell, group) => handOverLeftovers(shell, group, limitAt - performance.now()))
+        )
+      }
+    })
     child.on('error', (error) => {
       if (windowsDiscovery?.abandoned(error)) {
         reject(error)
@@ -180,17 +245,35 @@ function spawnShellAndReadEnvironment(
       finish(null)
     })
     child.on('close', () => {
-      const output = Buffer.concat(chunks)
-      const parsed =
+      finish(
         process.platform === 'win32'
           ? parsePowerShellEnvironment(output)
           : parsePosixEnvironment(output)
-      if (parsed && !hadProbeMarker) {
-        delete parsed[PROBE_MARKER_ENV_VAR]
-      }
-      finish(parsed)
+      )
     })
   })
+}
+
+/**
+ * Reads variables without the interactive files or waiting for programs the profile left running.
+ * POSIX only; null when the shell never answered.
+ */
+export async function readNonInteractiveShellVariables(
+  shell: string,
+  names: readonly string[],
+  options: { mode: '-c' | '-lc'; timeoutMs: number }
+): Promise<NodeJS.ProcessEnv | null> {
+  const values = names.map((name) => `printf "${name}="; printenv ${name}; printf "\\0"`).join('; ')
+  // One command for /bin/sh: shells such as nu stop their own line when printenv finds nothing.
+  const command = `/bin/sh -c 'printf "\\0${START_MARKER}\\0"; ${values}; printf "\\0${END_MARKER}\\0"'`
+  try {
+    return await spawnShellAndReadEnvironment(shell, process.env, () => {}, {
+      timeoutMs: options.timeoutMs,
+      nonInteractiveArgs: [options.mode, command]
+    })
+  } catch {
+    return null
+  }
 }
 
 /** Conda's Git Bash activation can export a CA file that does not exist, which fails an agent's TLS (#84949). */
@@ -210,7 +293,7 @@ async function dropMissingWindowsCertFile(env: NodeJS.ProcessEnv): Promise<void>
   }
 }
 
-export type ResolveLoginShellEnvironmentOptions = {
+type ResolveLoginShellEnvironmentOptions = {
   /** Reads the last capture or process fallback without starting or awaiting shell work. */
   cachedOnly?: boolean
   /** Only a run that started at or after this time answers, running or finished; one is started if none has. */
@@ -223,6 +306,8 @@ export type ResolveLoginShellEnvironmentOptions = {
   env?: NodeJS.ProcessEnv
   /** Per-shell probe budget; defaults to 5 s. */
   timeoutMs?: number
+  /** For a process that exits right after the answer: takes programs the profile left on the pipes. */
+  handOverLeftovers?: HandOverShellLeftovers
   spawner?: (shell: string, env: NodeJS.ProcessEnv) => Promise<NodeJS.ProcessEnv | null>
 }
 
@@ -268,7 +353,7 @@ export function captureLoginShellEnvironment(
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
-        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options.timeoutMs))
+        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options))
     let fromFallbackShell = false
     let unavailable = false
     const probe = spawner(shell, probeEnv)
@@ -303,6 +388,7 @@ export function captureLoginShellEnvironment(
     void capture.then((result) => {
       if (entry.running?.capture === capture) {
         entry.running = undefined
+        entry.unavailable = unavailable
       }
       if (unavailable || changed() || startedAt < entry.attemptedAt) {
         return
@@ -314,15 +400,21 @@ export function captureLoginShellEnvironment(
           : undefined
       const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
       if (rank >= entry.lastRank) {
+        if (!entry.last || !sameShellEnvironment(entry.last.env, result.env)) {
+          cacheRevision++
+        }
         entry.last = result
         entry.lastRank = rank
-        cacheRevision++
       }
     })
     return capture
   }
   const { running, last } = entry
   if (options.cachedOnly) {
+    // A failed Windows spawn finished the first attempt. Leave the next live read free to retry.
+    if (!running && !last && entry.unavailable) {
+      return Promise.resolve(fellBack)
+    }
     return Promise.resolve(last ?? { ...fellBack, firstRun: running?.capture })
   }
   if (options.startedAfter !== undefined) {

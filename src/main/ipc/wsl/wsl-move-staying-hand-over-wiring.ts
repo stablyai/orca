@@ -1,8 +1,8 @@
-import { app } from 'electron'
+import type { WslMovePorts } from './wsl-move-windows'
 import { z } from 'zod'
-import type { OrcadStayedTabsImport } from '../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import type { OrcadStayedTabsImport } from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import {
   readHostWorktreeListing,
   setWslHostWorktreeListingListener
@@ -43,9 +43,12 @@ const TabsAnswerSchema = lazyZodSchema(() =>
 
 let stopFollowing: (() => void) | null = null
 
-export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntimeService): void {
-  registerWslMoveStayedWorkspacesHandler()
-  const userDataPath = app.getPath('userData')
+export function registerWslMoveStayingHandOver(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  { registrar, windows, userDataPath }: WslMovePorts
+): void {
+  registerWslMoveStayedWorkspacesHandler(registrar, windows)
   const callHost = (environmentId: string, method: string, params: unknown) =>
     callRuntimeEnvironment(
       userDataPath,
@@ -85,7 +88,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
       }
       return TabsAnswerSchema.parse(response.result)
     },
-    noteStayedWorkspace: noteWslMoveStayedWorkspace
+    noteStayedWorkspace: noteWslMoveStayedWorkspace.bind(null, windows)
   }
   stopFollowing?.()
   const following = followStayingWorkspaces({

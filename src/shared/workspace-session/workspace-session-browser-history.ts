@@ -12,8 +12,16 @@ export function normalizeBrowserHistoryUrl(url: string): string {
     const parsed = new URL(redactKagiSessionToken(url))
     parsed.hostname = parsed.hostname.toLowerCase()
     parsed.protocol = parsed.protocol.toLowerCase()
+    // A bare '?' or '#' carries no value either; only a value keeps its marker.
+    if (parsed.search === '') {
+      parsed.search = ''
+    }
+    if (parsed.hash === '') {
+      parsed.hash = ''
+    }
     let normalized = parsed.toString()
-    if (normalized.endsWith('/')) {
+    // Only a path's trailing slash is cosmetic; in a query or hash that slash is part of the value.
+    if (parsed.search === '' && parsed.hash === '' && normalized.endsWith('/')) {
       normalized = normalized.slice(0, -1)
     }
     return normalized

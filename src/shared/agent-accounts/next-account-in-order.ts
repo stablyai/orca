@@ -1,5 +1,6 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageLoginRefusedAt } from '../agent-usage/rate-limits/usage-sign-out'
 import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
 import * as cc from './account-cooldown-codec'
@@ -112,6 +113,27 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
     ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
     : [r.session, r.weekly, r.monthly, fw]
 }
+/** `minutes` is the meter the stop's date points to; a group without a 5-hour meter uses its weekly one. */
+export function antigravityGroupRecovered(
+  raw: ProviderRateLimits,
+  current: ProviderRateLimits,
+  d: Demand,
+  minutes: number,
+  maxUsed: number
+) {
+  const scopes =
+    d.scope === 'gemini' || d.scope === '3p' ? ([d.scope] as const) : (['gemini', '3p'] as const)
+  return scopes.every((scope) => {
+    const has5h = demandWins(raw, { ...d, scope }).some((w) => w?.windowMinutes === 300)
+    const windows = demandWins(current, { ...d, scope })
+    const stopped = windows.filter((w) => w?.windowMinutes === (has5h ? minutes : 10_080))
+    return (
+      stopped.length > 0 &&
+      stopped.every((w) => w && w.usedPercent <= maxUsed) &&
+      windows.every((w) => w && w.usedPercent < 100)
+    )
+  })
+}
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (
   raw: ProviderRateLimits,
@@ -135,20 +157,39 @@ const sOf = demandReadingSpentUntil
 export const demandReadingShowsRoom = (r: Reading, d: Demand | undefined, now: number) => {
   const cur = r && withoutResetWindows(r, now)
   return Boolean(
-    cur?.status === 'ok' && d?.scope !== 'unknown' && sOf(cur, d) === undefined && hasRoom(cur, d)
+    cur?.status === 'ok' &&
+    !cur.usageMetadata?.hydrated &&
+    d?.scope !== 'unknown' &&
+    sOf(cur, d) === undefined &&
+    hasRoom(cur, d)
   )
+}
+function demandReadingForEvaluation(p: P, r: Reading, now: number) {
+  if (r?.status === 'ok' && (p !== 'antigravity' || r.error === null)) {
+    const ok = withoutResetWindows(r, now)
+    return { ok, obs: ok }
+  }
+  if (
+    p === 'claude' &&
+    r?.status === 'error' &&
+    r.usageMetadata?.readingAccount !== undefined &&
+    usageLoginRefusedAt(r, now) === undefined
+  ) {
+    return { ok: null, obs: withoutResetWindows(r, now) }
+  }
+  return { ok: null, obs: null }
 }
 export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts): Verdict {
   const p = d.provider
   const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
-  const ok =
-    r?.status === 'ok' && (p !== 'antigravity' || r.error === null)
-      ? withoutResetWindows(r, now)
-      : null
-  const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
-  const sameGen = !o.auth || !ok || ok.updatedAt >= o.auth.lastAuthenticatedAt
-  const act = fresh ?? (o.retainStale !== false && ok && sameGen ? ok : null)
-  const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
+  const { ok, obs } = demandReadingForEvaluation(p, r, now)
+  const fresh = ok && !ok.usageMetadata?.hydrated && now - ok.updatedAt <= o.staleMs ? ok : null
+  const sameGen = !o.auth || !obs || obs.updatedAt >= o.auth.lastAuthenticatedAt
+  const act = fresh ?? (o.retainStale !== false && obs && sameGen ? obs : null)
+  const ov =
+    o.allowOverage &&
+    act &&
+    (act.usageMetadata?.hydrated || rlW.overageCarriesTurns(act.extraUsage))
   const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]
   for (const w of act && !over ? demandWins(act, d) : []) {

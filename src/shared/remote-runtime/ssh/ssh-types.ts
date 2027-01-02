@@ -8,11 +8,11 @@ export const LEGACY_DEFAULT_SSH_RELAY_GRACE_PERIOD_SECONDS = 3 * 60 * 60
 
 /** pinned-node uses uploaded Node/prebuilt addons; opt-in legacy uses host Node/npm native deps. */
 export const SSH_REMOTE_RUNTIMES = ['legacy', 'pinned-node'] as const
-export type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
+type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
 
 /** Where the Node runtime fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
 export const SSH_REMOTE_RUNTIME_RUNGS = ['A', 'B', 'C', 'D', 'legacy'] as const
-export type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
+type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
 
 /** Main-owned ladder cache; changes to glibc, pinned-runtime hash or Orca major invalidate it. */
 export type SshRemoteRuntimeResolution = {
@@ -37,7 +37,11 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** The user changed Host from the alias's HostName, so it outranks that HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
+  /** Main-owned: an edited port of 22 must not inherit a different Port from ssh_config. */
+  portPinned?: true
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
@@ -108,6 +112,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
@@ -118,7 +123,8 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerUpdateFailure'
   | 'managedServerRemoved'
 >
-export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
+/** Main works out `hostPinned` itself when an update changes Host. */
+export type SshTargetUpdateInput = Partial<Omit<SshTargetCreateInput, 'hostPinned'>>
 
 /** Public target identity and observed host metadata safe to mirror to a paired client. */
 export type SshTargetSummary = Pick<SshTarget, 'id' | 'label' | 'generation'> & {
@@ -275,6 +281,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'
@@ -293,8 +300,25 @@ export type SshManagedServerLinkedProject = {
   automations: number
 }
 
+export const SSH_HOST_WRITE_BLOCKS = ['disk-full', 'no-write'] as const
+export type SshHostWriteBlock = (typeof SSH_HOST_WRITE_BLOCKS)[number]
+
 /** A managed server that did not answer and was not proven serving, with why (and orcad.log's tail). */
-export type SshManagedServerServingNote = { state: 'unverifiable'; detail: string }
+export type SshManagedServerServingNote = {
+  state: 'unverifiable'
+  detail: string
+  /** The host said that the server's program is gone, so only a new connect can bring it back. */
+  programMissing?: true
+  /** The host takes no files, so its server can't be started or installed again. */
+  hostWrites?: SshHostWriteBlock
+  /** The host could not run the server's program, so nothing was started. */
+  notStarted?: true
+}
+
+/** There is known to be no server, which is more than one that did not answer. */
+export function sshManagedServerIsDown(serving: SshManagedServerServingNote | undefined): boolean {
+  return Boolean(serving?.programMissing || serving?.hostWrites || serving?.notStarted)
+}
 
 export const SSH_MANAGED_SERVER_RELAY_REASONS = [
   'orcad_unavailable',
@@ -367,7 +391,7 @@ export type SshMutationExpectation = {
   expectedSshConnectionGeneration?: number
 }
 
-export type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
+type SshRemotePtyLeaseState = 'attached' | 'detached' | 'terminated' | 'expired'
 
 export type SshRemotePtyLease = {
   targetId: string

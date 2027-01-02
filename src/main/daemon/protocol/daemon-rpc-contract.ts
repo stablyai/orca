@@ -1,3 +1,4 @@
+import type { NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
@@ -55,6 +56,8 @@ export type CreateOrAttachRequest = {
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
+    /** Optional; an old daemon ignores it and leaves the shell's history alone. */
+    userWroteCommand?: true
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
@@ -99,6 +102,7 @@ export type WriteRequest = {
     data: string
     /** Empty write: wait for focus recovery before the caller validates and sends its input. */
     claimFocus?: boolean
+    numbered?: NumberedInput
   }
 }
 
@@ -224,6 +228,17 @@ export type GetSnapshotRequest = {
   payload: { sessionId: string } & TerminalSnapshotReadOptions
 }
 
+/** Its own request, so large images never delay the text. An older daemon rejects it, so none come back. */
+export type GetImagesRequest = {
+  id: string
+  type: 'getImages'
+  payload: {
+    sessionId: string
+    /** The snapshot the images go with; cursor images may have moved since. */
+    paintedSeq?: number
+  }
+}
+
 // Read applied dimensions to detect dropped or coerced fire-and-forget resizes.
 export type GetSizeRequest = {
   id: string
@@ -248,8 +263,12 @@ export type TakePendingOutputRequest = {
     includeSnapshot?: boolean
     /** Final pre-teardown checkpoints may release held parser bytes without disturbing live or warm snapshots. */
     teardownSnapshot?: boolean
+    /** Ask for `overflowTail` in the reply. */
+    overflowTail?: boolean
   }
 }
+
+export type PendingOutputTail = { base: TerminalSnapshot; records: PendingOutputRecord[] }
 
 export type TakePendingOutputResult = {
   records: PendingOutputRecord[]
@@ -259,6 +278,10 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
+  overflowTail?: PendingOutputTail
+  /** The last take whose output cleared the scrollback, 0 for none: older saved rows must not come back. Absent on older daemons. */
+  lastClearSeq?: number
   snapshot: TerminalSnapshot | null
 }
 
@@ -295,6 +318,7 @@ export type DaemonRequest =
   | AsyncIoHealthRequest
   | FullDiskAccessStatusRequest
   | GetSnapshotRequest
+  | GetImagesRequest
   | GetSizeRequest
   | TakePendingOutputRequest
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest

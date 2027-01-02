@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../connection/ssh-connection'
 
 export type PortForwardCloseReason =
@@ -31,6 +31,8 @@ export type StartedPortForward<TConnection extends PortForwardConnection = SshCo
   replacing?: () => Promise<void> | undefined
   /** Forwards run by an out-of-process client, whose channel answers reach only its stderr. */
   lastChannelOpenFailure?: () => ForwardChannelOpenFailure | null
+  /** Set when start resolves only once the local listener accepts; connecting to probe it would open a remote stream. */
+  listeningOnStart?: true
 }
 
 export type SshPortForwardProvider<TConnection extends PortForwardConnection = SshConnection> = {

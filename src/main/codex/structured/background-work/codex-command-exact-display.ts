@@ -1,7 +1,7 @@
 // The exact command a Worker Dock dialog may show and copy: Codex's own shell presentation of a
 // live command, accepted whole or not at all. Never sliced, normalized or repaired.
 
-import { posixShellWords } from '../../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
+import { posixShellWords } from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
 import { redactCodexCommand } from '../../history/rollouts/codex-command-presentation'
 
 export const CODEX_EXACT_COMMAND_MAX_BYTES = 8 * 1024
@@ -14,7 +14,7 @@ const WRAPPER_PREFIX = /^(?:\/[^\s'"\\]*\/)?(?:ba|z)?sh -l?c (?=')/
 const WHOLE_SINGLE_QUOTED = /^'[^']*'(?:\\''[^']*')*$/
 
 /** Whole, well formed, nonblank, at most 8 KiB, with no NUL or provider/Orca redaction. */
-export function codexExactCommandEligible(text: string): boolean {
+function codexExactCommandEligible(text: string): boolean {
   return (
     text.trim().length > 0 &&
     Buffer.byteLength(text, 'utf8') <= CODEX_EXACT_COMMAND_MAX_BYTES &&

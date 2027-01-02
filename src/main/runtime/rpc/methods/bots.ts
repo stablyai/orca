@@ -1,3 +1,4 @@
+import { isWorkerSession } from '../../../bots/chats/bot-session-instructions'
 import { botActivityForClient } from '../automation-rules-for-client'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { BotRosterEntry } from '../../../../shared/bot-roster'
@@ -6,8 +7,10 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
+  BotChat,
   BotChatReset,
   BotDelete,
+  BotDeletePlanRead,
   BotRoster,
   BotSessionStart,
   BotSkillProjectsScan,
@@ -19,19 +22,15 @@ import {
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
-import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/chats/bot-chat-session'
-import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
+import { runtimeBotChats, botOnAgent } from '../../../bots/chats/bot-chat-session'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
-import {
-  openEmptyBotChat,
-  runtimeBotChatTreeHost
-} from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots/roster/bots-list'
 import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 import { updateBot } from './bots-update'
+import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
 import { botChatsSummary, readBotChatsNow } from './bots/chats/chat-list'
 import { BOT_CHATS_METHODS } from './bots-chats'
@@ -43,20 +42,29 @@ import { newHomeChatOf } from './bots/chats/caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots/access/caller-bot'
 import { ownerOnly } from './bots/access/caller-gates'
-import { deleteBotHandler } from './bots/roster/delete-cleanup'
+import { deleteBotHandler, readBotDeletePlan } from './bots/roster/delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { skillScanWithoutPaths } from '../../../bots/skills/skill-scan-without-paths'
+import {
+  teammateProjectChoices,
+  teammateSkillRepoIds
+} from '../../../bots/workspaces/bot-project-choices'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
-import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
-import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
-import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
+import {
+  botShareScopedView,
+  changedBotAnswer
+} from '../../../bots/team-share/bot-share-scoped-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { FULL_ACCESS_SCOPED, MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
   const of = newHomeChatOf({
     scope: botShareScopeOf(context),
@@ -77,7 +85,7 @@ export const BOT_METHODS = [
     name: 'bots.roster',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: BotRoster,
     handler: async (params, context) => {
       const { runtime } = context
@@ -87,21 +95,26 @@ export const BOT_METHODS = [
       }
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-      const caller = sid ? botOfSession(runtime.bots, sid) : null
+      const caller = sid ? botOfSession(runtime.parts.bots.records, sid) : null
+      // A worker in the bot's home is not the bot: its owner's choices are not for it.
+      const isChat =
+        sid && !isWorkerSession(sid, () => runtime.parts.orchestration.getOrchestrationDb())
+      const callerChoices =
+        caller && isChat ? { choices: runtime.parts.bots.records.workChoices(caller) } : undefined
       const records = params.withoutChats
         ? null
-        : new Map(runtime.bots.list().map((bot) => [bot.id, bot]))
+        : new Map(runtime.parts.bots.records.list().map((bot) => [bot.id, bot]))
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
-          ? readPairedBotRosters(runtime).then((rosters) => {
-              runtime.pairedBotRosters.remember(rosters, { complete: true })
+          ? readPairedBotRosters(runtime.parts.orchestration).then((rosters) => {
+              runtime.parts.bots.pairedBotRosters.remember(rosters, { complete: true })
               return rosters
             })
           : null
-      const roster = await runtime.bots.roster()
+      const roster = await runtime.parts.bots.records.roster()
       if (records && roster.some((entry) => records.has(entry.id))) {
-        await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
       const own: BotRosterEntry[] = []
       for (const rosterEntry of roster) {
@@ -117,7 +130,9 @@ export const BOT_METHODS = [
           }
         }
         const entry = chats ? { ...rosterEntry, chats } : rosterEntry
-        own.push(entry.id === caller?.id ? { ...entry, self: true as const } : entry)
+        own.push(
+          entry.id === caller?.id ? { ...entry, self: true as const, ...callerChoices } : entry
+        )
       }
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
       // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
@@ -141,52 +156,90 @@ export const BOT_METHODS = [
     params: BotUpdate,
     handler: updateBot
   }),
+  BOT_CONNECTION_SET,
+  defineMethod({
+    // Only a teammate's Orca asks: its owner's lists the projects itself.
+    name: 'bots.projectChoices',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: FULL_ACCESS_SCOPED },
+    params: BotChat,
+    handler: ({ botId }, { runtime }) => {
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+      return teammateProjectChoices(runtime, bot ?? {})
+    }
+  }),
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotSkillProjectsScan,
-    handler: async (params, { runtime }) => {
-      const bot = params.botId
-        ? runtime.bots.list().find((entry) => entry.id === params.botId)
-        : undefined
+    handler: async (params, context) => {
+      const { runtime } = context
+      const botOf = (id: string | undefined) =>
+        runtime.parts.bots.records.list().find((entry) => entry.id === id)
+      const bot = botOf(params.botId)
+      const share = botShareScopeOf(context)
+      // A teammate hears only of the projects they are offered, and those the shared bot has.
+      const shared = botOf(share?.botId)
+      const offered = share
+        ? teammateSkillRepoIds(teammateProjectChoices(runtime, shared ?? {}), shared)
+        : null
+      const repos = runtime.parts.catalog.listRepos()
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.listRepos()),
+        botSkillProjectViews(
+          params.repoIds,
+          offered ? repos.filter(({ id }) => offered.has(id)) : repos
+        ),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
-      ])
-      return own ? { projects, own } : { projects }
+      ]).catch((error: unknown) => {
+        if (!share) {
+          throw error
+        }
+        // The error may name the owner's folders, which stay on this computer.
+        console.warn('[bots] could not read skills for a teammate', { botId: share.botId, error })
+        throw new Error('The skills can’t be read right now.')
+      })
+      const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
+        ? { projects, own }
+        : { projects }
+      return share ? skillScanWithoutPaths(scan) : scan
     }
   }),
   defineMethod({
     name: 'bots.avatar.upload',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotAvatarUpload,
-    handler: async (params, { runtime }) => ({
-      bot: await runtime.bots.setAvatarImage(
-        params.botId,
-        Buffer.from(params.png, 'base64'),
-        params.expectedAvatarRevision,
-        params.expectedAvatarEpoch
+    handler: async (params, context) =>
+      changedBotAnswer(
+        context,
+        await context.runtime.parts.bots.records.setAvatarImage(
+          params.botId,
+          Buffer.from(params.png, 'base64'),
+          params.expectedAvatarRevision,
+          params.expectedAvatarEpoch
+        )
       )
-    })
   }),
   defineMethod({
     name: 'bots.avatar.read',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotAvatarRead,
     handler: async (params, { runtime }) => {
       if (params.catalogRevision !== undefined) {
-        return runtime.bots.generationRevision(
+        return runtime.parts.bots.records.generationRevision(
           params.botId,
           params.catalogRevision,
           params.catalogEpoch
         )
       }
-      const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
-      return { png: png ? png.toString('base64') : null, avatar }
+      const { png, avatar } = await runtime.parts.bots.records.readAvatarUpload(params.botId)
+      return {
+        png: png ? png.toString('base64') : null,
+        avatar
+      } satisfies RpcResultByMethod['bots.avatar.read']
     }
   }),
   defineMethod({
@@ -194,7 +247,8 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconWanted,
-    handler: (params, { runtime }) => runtime.bots.slackIcons.wanted(params.botId, params.look)
+    handler: (params, { runtime }) =>
+      runtime.parts.bots.records.slackIcons.wanted(params.botId, params.look)
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.upload',
@@ -202,7 +256,7 @@ export const BOT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconUpload,
     handler: async (params, { runtime }) => ({
-      stored: await runtime.bots.slackIcons.store(
+      stored: await runtime.parts.bots.records.slackIcons.store(
         params.botId,
         params.look,
         Buffer.from(params.png, 'base64')
@@ -213,7 +267,7 @@ export const BOT_METHODS = [
     name: 'bots.activity',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotActivityRead,
     handler: async (params, context) => ({
       activity: botActivityForClient(
@@ -233,12 +287,22 @@ export const BOT_METHODS = [
       return deleteBotHandler(params, context.runtime)
     }
   }),
+  defineMethod({
+    name: 'bots.deletePlan',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotDeletePlanRead,
+    handler: ({ botId }, context) => {
+      ownerOnly(context, 'Only your owner deletes a bot, in Orca.')
+      return readBotDeletePlan(context.runtime, botId)
+    }
+  }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({
     name: 'bots.chat.reset',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChatReset,
     handler: newHomeChat
   }),
@@ -247,45 +311,32 @@ export const BOT_METHODS = [
     name: 'bots.session.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotSessionStart,
     handler: async (params, context) => {
       const { runtime } = context
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+      runtime.parts.bots.records.assertEnabled()
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
       if (!bot) {
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
-      if (share) {
-        // A teammate picks from the agents the owner's + menu offers, and no other.
-        if (
-          onAgent.agent !== bot.agent &&
-          !(await hostOffersNewChatAgent(runtime, onAgent.agent))
-        ) {
-          throw new Error('agent_not_offered')
-        }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+      // A teammate picks from the agents the owner's + menu offers, and no other.
+      if (
+        share &&
+        onAgent.agent !== bot.agent &&
+        !(await hostOffersNewChatAgent(runtime, onAgent.agent))
+      ) {
+        throw new Error('agent_not_offered')
       }
-      // Like a blank page: an empty chat already open is the new chat, not one more.
-      const empty = await openEmptyBotChat(
-        runtimeBotChatTreeHost(runtime),
-        onAgent,
-        emptyChatReusableBy(runtime, null)
-      ).catch((error: unknown) => {
-        console.error('[bots] failed to look for an empty chat to reuse:', error)
-        return null
+      const tabGroupId = share ? undefined : params.tabGroupId
+      const sessionId = await startBotSessionForCaller(runtime, onAgent, share, {
+        newChatId: params.newChatId,
+        tabGroupId
       })
-      // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
-      const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
-      }
-      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
-        console.error('[bots] reused chat tab was not opened:', error)
-      )
-      return { sessionId: empty }
+      // Echo the group so only a compatible host receives it on a missing-tab reveal.
+      return { sessionId, ...(tabGroupId ? { tabGroupId } : {}) }
     }
   })
 ]

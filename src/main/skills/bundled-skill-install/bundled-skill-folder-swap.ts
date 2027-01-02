@@ -1,15 +1,15 @@
-export const BUNDLED_SKILL_STAGE_MARKER = '.orca-stage-'
+const BUNDLED_SKILL_STAGE_MARKER = '.orca-stage-'
 
-export const BUNDLED_SKILL_OLD_MARKER = '.orca-old-'
+const BUNDLED_SKILL_OLD_MARKER = '.orca-old-'
 
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 
-import type { BundledSkillBackupRefusal } from '../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillBackupRefusal } from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 import { filesystemErrorCode } from './bundled-skill-filesystem-error'
 
-export type BundledSkillFile = { path: string; text: string }
+type BundledSkillFile = { path: string; text: string }
 
 /** Thrown when a path no longer holds what the plan observed; nothing was moved. */
 export class BundledSkillChangedError extends Error {
@@ -103,7 +103,7 @@ async function putBackRefusedCopy(
 }
 
 /** Backups stay outside skill roots (agents would load them) and projects (they would pollute repos). */
-export function bundledSkillBackupDirectory(homeDirectory: string): string {
+function bundledSkillBackupDirectory(homeDirectory: string): string {
   return join(homeDirectory, '.agents', '.orca-skill-backups')
 }
 

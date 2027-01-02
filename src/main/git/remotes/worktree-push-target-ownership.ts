@@ -1,7 +1,7 @@
-import { getGitCurrentBranchNameStrict } from '../../../shared/git/refs/git-current-branch'
-import { getPublishTargetDisplayName } from '../../../shared/git/remotes/git-publish-target-status'
-import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
@@ -118,4 +118,25 @@ export async function resolveDefaultWorktreePushTarget(
   return matchesLegacyPushTargetBranch(currentBranch, pushTarget.branchName)
     ? { pushTarget, currentBranch }
     : { pushTarget: undefined, currentBranch }
+}
+
+/** Run right before commits move: the caller's target can predate a branch switch. */
+export async function assertBranchOwnsPushTarget(
+  worktreePath: string,
+  { remoteName, branchName, localBranchName, formerBranchTip }: GitPushTarget,
+  options: GitRuntimeOptions = {}
+): Promise<void> {
+  // `formerBranchTip` was already checked against the reflog, which outlives a rename.
+  if (!localBranchName || formerBranchTip) {
+    return
+  }
+  const currentBranch = await getGitCurrentBranchNameStrict((args) =>
+    gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+  )
+  const owner = canonicalHostedReviewBranchIdentity(localBranchName)
+  if (currentBranch && canonicalHostedReviewBranchIdentity(currentBranch) !== owner) {
+    throw new Error(
+      `fatal: '${remoteName}/${branchName}' belongs to '${owner}', but '${currentBranch}' is checked out.`
+    )
+  }
 }

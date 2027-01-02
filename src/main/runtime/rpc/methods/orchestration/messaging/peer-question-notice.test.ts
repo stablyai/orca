@@ -1,17 +1,21 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   disposeStrandedWorkerMailMonitor,
   STRANDED_WORKER_MAIL_BOUNCE_MS
 } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { waitForQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { planWorkerFollowUp } from './worker-follow-up'
 
 const harness = createOrchestrationRpcHarness()
+let askAbort: AbortController | undefined
 afterEach(() => {
+  askAbort?.abort()
+  askAbort = undefined
   vi.useRealTimers()
   harness.cleanup()
 })
@@ -32,7 +36,7 @@ function pairedWorker(source: 'ask' | 'send') {
     creator: { kind: 'system' },
     maxDepth: 3,
     startOptions: { agent: 'codex' },
-    runtimeEpoch: runtime.getRuntimeId()
+    runtimeEpoch: runtime.parts.host.getRuntimeId()
   })
   const to = `dispatch:${dispatch.id}`
   const question =
@@ -51,7 +55,22 @@ function pairedWorker(source: 'ask' | 'send') {
           subject: 'Which color?',
           senderDispatchId: dispatch.id
         })
-  function send(requestId = `question-notice:${question.id}`) {
+  function ask(questionId: string, timeoutMs = 5_000) {
+    askAbort = new AbortController()
+    return waitForQuestionAnswer({
+      runtime,
+      questionId,
+      readQuestion: () => db.questions.getQuestion(questionId),
+      closedMessage: 'closed',
+      timeoutMs,
+      signal: askAbort.signal
+    })
+  }
+  function sendFor(
+    questionId: string,
+    requestId = `question-notice:${questionId}`,
+    body = 'Decide it yourself.'
+  ) {
     return dispatcher.dispatch(
       {
         id: 'call',
@@ -64,8 +83,8 @@ function pairedWorker(source: 'ask' | 'send') {
           to,
           type: 'status',
           subject: 'Re: Question',
-          body: 'Decide it yourself.',
-          threadId: question.id
+          body,
+          threadId: questionId
         }
       },
       {
@@ -74,6 +93,9 @@ function pairedWorker(source: 'ask' | 'send') {
         authenticatedCallerFingerprint: 'home'
       }
     )
+  }
+  function send(requestId = `question-notice:${question.id}`) {
+    return sendFor(question.id, requestId)
   }
   function finish() {
     expect(
@@ -85,7 +107,7 @@ function pairedWorker(source: 'ask' | 'send') {
       })
     ).toMatchObject({ action: 'settled' })
   }
-  return { runtime, db, dispatch, run, to, send, finish, wake }
+  return { runtime, db, dispatch, run, to, question, ask, send, sendFor, finish, wake }
 }
 
 it.each(['ask', 'send'] as const)(
@@ -219,3 +241,111 @@ it.each(['ask', 'send'] as const)(
     expect(db.inbox.getUnreadMessages(mailbox).map((message) => message.id)).toEqual([ordinary.id])
   }
 )
+
+it.each(['active', 'settled'] as const)(
+  'wakes a waiting ask with the notice once only (%s worker)',
+  async (state) => {
+    const { db, dispatch, run, to, question, ask, sendFor, finish } = pairedWorker('ask')
+    let questionId = question.id
+    if (state === 'settled') {
+      finish()
+      questionId = db.questions.createQuestion({
+        runId: run.run_id,
+        dispatchId: dispatch.id,
+        askerHandle: 'term_worker',
+        question: 'Slot A or B?'
+      }).message.id
+    }
+    const waiting = ask(questionId)
+    await Promise.resolve()
+    const first = await sendFor(questionId)
+    expect(first).toMatchObject({ ok: true, result: { message: { body: 'Decide it yourself.' } } })
+    expect(await waiting).toMatchObject({
+      messageId: questionId,
+      told: 'unanswered',
+      notice: 'Decide it yourself.',
+      timedOut: false
+    })
+    expect(db.questions.getQuestion(questionId)?.told).toBe('unanswered')
+    expect(db.inbox.getUnreadMessages(to)).toHaveLength(0)
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeNull()
+    expect(db.tasks.listTasks({ runId: run.run_id })).toHaveLength(1)
+    expect(await sendFor(questionId)).toMatchObject({
+      ok: true,
+      result: { mutation: { replayed: true } }
+    })
+    expect(
+      db.inbox.getAllMessagesForHandle(to).filter((m) => m.body === 'Decide it yourself.')
+    ).toHaveLength(1)
+  }
+)
+
+it('replays a failed wake for a finished worker’s waiting ask and expires when no ask waits', async () => {
+  const { runtime, db, dispatch, run, to, ask, sendFor, finish } = pairedWorker('ask')
+  finish()
+  const postReport = db.questions.createQuestion({
+    runId: run.run_id,
+    dispatchId: dispatch.id,
+    askerHandle: 'term_worker',
+    question: 'Slot A or B?'
+  }).message
+  const wakeAsk = vi.spyOn(runtime, 'notifyMessageWaiters').mockImplementationOnce(() => {
+    throw new Error('Interrupted after the notice was saved')
+  })
+  const waiting = ask(postReport.id)
+  await Promise.resolve()
+  expect(await sendFor(postReport.id)).toMatchObject({ ok: false })
+  wakeAsk.mockRestore()
+  expect(await sendFor(postReport.id)).toMatchObject({
+    ok: true,
+    result: { mutation: { replayed: true } }
+  })
+  expect(await waiting).toMatchObject({
+    messageId: postReport.id,
+    told: 'unanswered',
+    notice: 'Decide it yourself.',
+    timedOut: false
+  })
+
+  // When no ask is waiting on a settled Dispatch, expire without leaving unread mail; a late answer still works.
+  const timedOut = db.questions.createQuestion({
+    runId: run.run_id,
+    dispatchId: dispatch.id,
+    askerHandle: 'term_worker',
+    question: 'Slot C or D?'
+  }).message
+  expect(await sendFor(timedOut.id)).toMatchObject({ ok: true, result: { expired: true } })
+  expect(db.inbox.getUnreadMessages(to)).toHaveLength(0)
+  const answered = db.questions.answerQuestion({
+    messageId: timedOut.id,
+    runId: run.run_id,
+    consumerGeneration: db.runs.getRun(run.run_id)!.consumer_generation,
+    body: 'Slot D'
+  })
+  expect(answered.continuesWorker).toBe(true)
+  expect(db.inbox.getUnreadMessages(to).map((m) => m.body)).toEqual(['Slot D'])
+})
+
+it('does not let a resumed ask consume ordinary threaded status mail as another notice', async () => {
+  const { db, to, question, ask, sendFor } = pairedWorker('ask')
+  const firstWait = ask(question.id)
+  await Promise.resolve()
+  expect(await sendFor(question.id)).toMatchObject({ ok: true })
+  expect(await firstWait).toMatchObject({
+    messageId: question.id,
+    told: 'unanswered',
+    notice: 'Decide it yourself.',
+    timedOut: false
+  })
+
+  const resumed = ask(question.id, 80)
+  await Promise.resolve()
+  expect(await sendFor(question.id, 'fwd:coordinator-update', 'Still checking.')).toMatchObject({
+    ok: true
+  })
+  expect(await resumed).toMatchObject({
+    messageId: question.id,
+    timedOut: true
+  })
+  expect(db.inbox.getUnreadMessages(to).map((m) => m.body)).toEqual(['Still checking.'])
+})

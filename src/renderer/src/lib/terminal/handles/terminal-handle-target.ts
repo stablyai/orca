@@ -1,5 +1,5 @@
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type TerminalHandleTarget = {
   worktreeId: string

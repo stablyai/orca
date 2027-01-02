@@ -1,6 +1,11 @@
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { TERMINAL_CONTROL_CHARACTER_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
+import { readAgentSubmitInput } from './agent-submit-input'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import { createTerminalWriteGuards } from './terminal-input-admission'
@@ -13,20 +18,33 @@ import { readHandlePtyId, resolveTerminalSendTarget } from './terminal-send-targ
 
 type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean }
 
+// What a macOS terminal holds while the shell is between two typed lines; it drops the rest.
+const MACOS_TYPE_AHEAD_BYTES = 1024
+
 /** Writes text and keys into a terminal, once plugin hooks let them through. */
 export class TerminalTextSends {
   private readonly terminalWriter: LazyRuntimeTerminalWriter
+  private previewWriter?: LazyRuntimeTerminalWriter
 
   constructor(private readonly deps: TerminalInputDeps) {
-    const { records, ptyHost, agents } = deps
-    this.terminalWriter = new LazyRuntimeTerminalWriter([
+    this.terminalWriter = this.createWriter()
+  }
+
+  private createWriter(policy?: 'typing'): LazyRuntimeTerminalWriter {
+    const { records, ptyHost, agents } = this.deps
+    return new LazyRuntimeTerminalWriter([
       (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false,
       (ptyId) => resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)),
       (ptyId) => agents.getPtyAgent(ptyId),
       (ptyId, data, inputKind) =>
-        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
+        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
-      (ptyId) => agents.claimIdleShellPromptForPty(ptyId)
+      (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
+      (ptyId) => readAgentSubmitInput(this.deps, ptyId),
+      {
+        generationOf: (ptyId) => records.ptyGenerations.of(ptyId),
+        provesNoAgent: (ptyId) => agents.ptyForegroundAgent.provesNoAgentInFront(ptyId)
+      }
     ])
   }
 
@@ -51,7 +69,8 @@ export class TerminalTextSends {
     // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
     await ptyHost.endpointReattachWait.wait(readHandlePtyId(records, handle), options)
     const { ptyId, paneOnly } = resolveTerminalSendTarget(records, handle)
-    const payload = buildTerminalSendPayload(action)
+    const input = await this.pasteLongBlockIntoShell(ptyId, action)
+    const payload = buildTerminalSendPayload(input)
     if (payload === null) {
       throw new Error('invalid_terminal_send')
     }
@@ -63,12 +82,26 @@ export class TerminalTextSends {
     if (!(await this.launchComposerAdmitsSubmit(ptyId, action, options))) {
       return { handle, accepted: false, bytesWritten: 0 }
     }
+    let bytesWritten = Buffer.byteLength(payload, 'utf8')
     const writeSettlement = await this.terminalWriter.writeAction(
       ptyId,
-      action,
+      input,
       payload,
       this.withInputGuards(
-        options.finishOnceTyping ? { ...options, signal: undefined } : options,
+        {
+          ...options,
+          signalBeforeTyping: options.signal,
+          ...(options.finishOnceTyping ? { signal: undefined } : {}),
+          onEnterInput: (input) => {
+            bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          },
+          prepareTextAfterInterrupt: async () => {
+            const { text } = await this.pasteLongBlockIntoShell(ptyId, input)
+            bytesWritten +=
+              Buffer.byteLength(text ?? '', 'utf8') - Buffer.byteLength(input.text ?? '', 'utf8')
+            return text
+          }
+        },
         payload
       )
     )
@@ -77,7 +110,7 @@ export class TerminalTextSends {
       handle,
       accepted,
       ...(writeSettlement ? { writeSettlement } : {}),
-      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : 0
+      bytesWritten: accepted ? bytesWritten : 0
     }
   }
 
@@ -88,12 +121,38 @@ export class TerminalTextSends {
     }
     try {
       await assertTerminalInputWithinLimitWithYield(data)
-      const options: RuntimeTerminalWriteOptions = { inputKind: 'driving', inputSource: 'desktop' }
-      await this.terminalWriter.writeChunks(ptyId, data, this.withInputGuards(options, data))
-      return true
+      const options: RuntimeTerminalWriteOptions = {
+        inputKind: 'driving',
+        inputSource: 'desktop',
+        requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
+      }
+      const writer = options.requireWriteSettlement
+        ? (this.previewWriter ??= this.createWriter('typing'))
+        : this.terminalWriter
+      const result = await writer.writeChunks(ptyId, data, this.withInputGuards(options, data))
+      return !options.requireWriteSettlement || result?.outcome === 'accepted'
     } catch {
       return false
     }
+  }
+
+  /** A shell reads a paste as one piece, so the lines behind the first command are not lost. */
+  private async pasteLongBlockIntoShell(
+    ptyId: string,
+    action: TerminalSendAction
+  ): Promise<TerminalSendAction> {
+    const { records, agents } = this.deps
+    const text = action.text ?? ''
+    const losesLines =
+      action.enter &&
+      /[\r\n]/.test(text) &&
+      Buffer.byteLength(text, 'utf8') > MACOS_TYPE_AHEAD_BYTES &&
+      resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)) === 'darwin' &&
+      // Control characters are keys, which a paste would turn into text.
+      text.search(TERMINAL_CONTROL_CHARACTER_PATTERN) === -1
+    return losesLines && (await agents.shellTakesPaste(ptyId))
+      ? { ...action, text: wrapTerminalBracketedPasteText(text) }
+      : action
   }
 
   private async launchComposerAdmitsSubmit(

@@ -5,8 +5,8 @@ import {
   trackBrowserExtensionDocument,
   type FrameContext
 } from './browser-extension-frame-lifetime'
-import type { BrowserExtensionEventPayload } from '../../../../shared/browser/extensions/browser-extension-channels'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import type { BrowserExtensionEventPayload } from '#shared/browser/extensions/browser-extension-channels'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import {
   deliverActiveBrowserExtensionTabIds,
   dispatchBrowserExtensionEvent as dispatchEvent,
@@ -25,7 +25,7 @@ import {
 } from './browser-extension-worker-event-stream'
 
 /** Event key → every listener's filter; absent when some listener takes everything. */
-export type ListenerFilters = Map<string, unknown[]>
+type ListenerFilters = Map<string, unknown[]>
 
 /** Listener registrations outlive the worker: a stopped worker is restarted when one fires. */
 export type WorkerContext = {
@@ -55,7 +55,7 @@ export function setBrowserExtensionActiveTabsReader(reader: ActiveTabsReader | n
   activeTabsReader = reader
 }
 
-export function readBrowserExtensionActiveTabIds(sess: Electron.Session): number[] {
+function readBrowserExtensionActiveTabIds(sess: Electron.Session): number[] {
   return activeTabsReader ? activeTabsReader(sess) : []
 }
 

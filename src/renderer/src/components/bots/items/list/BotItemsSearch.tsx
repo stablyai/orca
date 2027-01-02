@@ -13,12 +13,9 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
-import {
-  BOT_ITEM_GROUP_IDS,
-  type BotItemGroups
-} from '../../../../../../shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { createBotItemsSearchIndex } from '../../../../../../shared/bots/items/bot-items-search'
+import { BOT_ITEM_GROUP_IDS, type BotItemGroups } from '#shared/bots/bot-item-groups'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { createBotItemsSearchIndex } from '#shared/bots/items/bot-items-search'
 import { isPlainSearchKey } from './bot-item-search-keys'
 import { stepAcrossSearchGroups } from './bot-item-row-tab-stops'
 
@@ -52,11 +49,15 @@ export function useBotItemsSearch({
   )
 
   const openSearch = (): void => {
-    if (inputRef.current) {
+    setOpen(true)
+    if (inputRef.current && !inputRef.current.closest('[inert]')) {
       inputRef.current.focus({ preventScroll: true })
       inputRef.current.select()
     } else {
-      setOpen(true)
+      requestAnimationFrame(() => {
+        // Auto-focus can already have accepted typing before this frame.
+        inputRef.current?.focus({ preventScroll: true })
+      })
     }
   }
 

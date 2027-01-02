@@ -1,7 +1,7 @@
 import {
   isAntigravityOrcaContextPrefix as isOrcaContext,
   stripAntigravityOrcaContextPrefix as stripOrcaContext
-} from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+} from '#shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import { OrderedAvailability } from './acp-history-ordered-availability'
 import { acpWordsDigest, type AcpNativeTurn, type AcpPromptWords } from './acp-history-turn-content'
 

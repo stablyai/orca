@@ -5,7 +5,7 @@ import type {
   PluginEditorCheckIssue,
   PluginEditorStaticCheck
 } from '../../../main/plugins/testing/plugin-editor-static-check'
-import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { pluginTestingFiles } from './plugin-test-runner'
 
 export type PluginEditorCheck = {

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
-import { readMiniMaxCodeComposerDraft } from '../../../../shared/terminal/input/minimax-code-composer'
+import { readMiniMaxCodeComposerDraft } from '#shared/terminal/input/minimax-code-composer'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
-import { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
 import { evaluatePtyDeliveryHold } from '../wait/terminal-delivery-hold'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
@@ -88,7 +88,7 @@ describe.each([false, true])('MiniMax Code delivery hold, hidden cursor %s (#629
     facts.recordInput('pty-1', 'driving', 'x', 5000)
     const state = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: KittyPlaceholderImages.of(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       ownership: new PtyShellOwnershipMirror(async () => false)

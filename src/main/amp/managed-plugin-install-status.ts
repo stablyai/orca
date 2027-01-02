@@ -2,12 +2,12 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
-import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../shared/errors/error-message'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { AMP_PLUGIN_FILE, AMP_PLUGIN_MARKER } from './agent-status-plugin-source'
 
-export type PluginFileState =
+type PluginFileState =
   | { kind: 'absent' }
   | { kind: 'managed'; complete: boolean }
   | { kind: 'unmanaged' }

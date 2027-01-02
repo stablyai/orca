@@ -1,6 +1,6 @@
 import type { PtyProcessInfo } from '../../providers/pty/process-info'
-import type { TmuxManagedPty } from '../../../shared/agent-hook-listener/presence/tmux-agent-hook-contract'
-import type { HookPaneProcessIo } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
+import type { TmuxManagedPty } from '#shared/agent-hook-listener/presence/tmux-agent-hook-contract'
+import type { HookPaneProcessIo } from '#shared/agent-hook-listener/presence/hook-process-root-evidence'
 
 type InventoryOptions = {
   getPtyId: (paneKey: string) => string | undefined | null
@@ -106,7 +106,7 @@ export function createLocalHookPaneRootResolver(
 }
 
 /** Binds a returned root to the relay link that asked; undefined once that link was replaced. */
-export type RelayPaneRootIssuer = (
+type RelayPaneRootIssuer = (
   paneKey: string,
   incarnation: string,
   isCurrent: () => boolean

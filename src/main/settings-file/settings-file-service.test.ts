@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -14,7 +15,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
-import { PORTABLE_SETTING_KEYS } from '../../shared/settings/settings-file/portable-settings'
+import { PORTABLE_SETTING_KEYS } from '#shared/settings/settings-file/portable-settings'
 import { parseSettingsFile } from './settings-file-document'
 import { SettingsFileService } from './settings-file-service'
 import { closeSettingsFile, startSettingsFile } from './settings-file-startup'
@@ -53,11 +54,14 @@ async function quit(): Promise<void> {
   await saveProfile()
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-settings-file-'))
   testState.dir = join(root, 'profile')
   path = join(root, 'home', 'settings.json')
   mkdirSync(join(root, 'home'))
+  // A new profile writes its Chat start into the file, which these files leave out.
+  openProfile().updateSettings({ agentDefaultSurface: 'terminal' })
+  await saveProfile()
 })
 
 afterEach(async () => {
@@ -311,8 +315,10 @@ describe.skipIf(process.platform === 'win32')('settings.json in a dotfiles repo'
 
   beforeEach(() => {
     mkdirSync(dotfiles())
-    writeFileSync(join(dotfiles(), 'orca.json'), '{"terminal.fontSize": 18}', { mode: 0o640 })
-    symlinkSync(join(dotfiles(), 'orca.json'), path)
+    const target = join(dotfiles(), 'orca.json')
+    writeFileSync(target, '{"terminal.fontSize": 18}')
+    chmodSync(target, 0o640)
+    symlinkSync(target, path)
   })
 
   it('writes through the link and keeps it and the file mode', async () => {

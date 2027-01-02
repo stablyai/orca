@@ -1,8 +1,8 @@
 import { ClaudeTaskInvocations } from './claude-task-invocations'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   record,
   taskAliasId,
@@ -38,6 +38,10 @@ import { ClaudeOverflowTerminalRows } from './claude-overflow-terminal-rows'
 
 const MAX_TASK_ROWS = 64
 
+/** An unverifiable row settled without its ending, which may still arrive. */
+const awaitsClaudeTaskEnding = ({ block }: ClaudeBackgroundTaskRow): boolean =>
+  block.state === 'unverifiable' || !isSettledBackgroundTaskState(block.state)
+
 export type ClaudeBackgroundTaskRowsDeps = {
   sink: StructuredAgentSessionEventSink
   /** Require a forwarded top-level invocation on first admission to exclude nested children. */
@@ -57,8 +61,7 @@ export type ClaudeBackgroundTaskRowsDeps = {
 }
 
 export class ClaudeBackgroundTaskRows {
-  /** Read and seeded only by a kept agent's reattach (its saved rows), besides this class. */
-  readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
+  private readonly rows = new Map<string, ClaudeBackgroundTaskRow>()
   private readonly writer: ClaudeBackgroundTaskRowWriter
   private readonly openTurn: ReturnType<typeof createClaudeBackgroundTaskTurnOpener>
   private readonly overflowTerminalRows: ClaudeOverflowTerminalRows
@@ -146,6 +149,7 @@ export class ClaudeBackgroundTaskRows {
           }
         }
       })
+      this.loseContact(this.taskInvocations.unlistedBy(message))
       return true
     }
     if (
@@ -212,6 +216,28 @@ export class ClaudeBackgroundTaskRows {
     })
   }
 
+  /** Saved rows of a kept agent. `openIds` is every task still open or just ended, when known. */
+  adoptKept(saved: readonly ClaudeBackgroundTaskRow[], openIds?: ReadonlySet<string>): void {
+    for (const row of saved) {
+      if (!this.rows.has(row.block.taskId)) {
+        this.rows.set(row.block.taskId, row)
+      }
+    }
+    if (openIds) {
+      this.loseContact([...this.rows.keys()].filter((id) => !openIds.has(id)))
+    }
+  }
+
+  /** Commands that ended without saying how; a late terminal frame still supplies the outcome. */
+  private loseContact(ids: readonly string[]): void {
+    for (const id of ids) {
+      const block = this.rows.get(id)?.block
+      if (block?.kind === 'command' && !isSettledBackgroundTaskState(block.state)) {
+        this.revise(id, { state: 'unverifiable' })
+      }
+    }
+  }
+
   settleSession(): void {
     for (const [id, row] of this.deps.handedOff?.() ? [] : this.rows) {
       if (!isSettledBackgroundTaskState(row.block.state)) {
@@ -255,8 +281,15 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return this.openTerminalRow(id, message)
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     finalizeClaudeBackgroundTaskRow(row, message, this.now())
+    if (row.block.usageLimitedAgents) {
+      // wakeClaudeTaskNotification has already opened the reply when Claude was idle.
+      const scope = this.deps.turnScope()
+      if (scope.kind === 'turn') {
+        row.block.usageLimitTurnItemId = scope.turnItemId
+      }
+    }
     this.write(id, wasLive)
     return true
   }
@@ -287,7 +320,7 @@ export class ClaudeBackgroundTaskRows {
       return false
     }
     const row = this.rows.get(id)
-    if (row && isSettledBackgroundTaskState(row.block.state)) {
+    if (row && !awaitsClaudeTaskEnding(row)) {
       return true
     }
     const patch = record(message.patch)
@@ -312,7 +345,7 @@ export class ClaudeBackgroundTaskRows {
     if (!row) {
       return
     }
-    const wasLive = !isSettledBackgroundTaskState(row.block.state)
+    const wasLive = awaitsClaudeTaskEnding(row)
     reviseClaudeBackgroundTaskRow(row, change, this.now())
     this.write(id, wasLive, lifecycle)
   }

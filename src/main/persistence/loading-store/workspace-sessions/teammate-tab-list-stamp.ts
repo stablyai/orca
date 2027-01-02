@@ -1,10 +1,10 @@
 import {
   TEAMMATE_HOMES_SESSION_PARTITION,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 
 function tabIdsOf(session: WorkspaceSessionState | undefined, worktreeId: string): string {
   if (!session) {
@@ -36,7 +36,7 @@ function listedWorkspaces(session: WorkspaceSessionState): Set<string> {
 
 /** Stamps when each teammate's tab list last gained or lost a tab, so the owner's People panel can
  *  show it. Only their partition carries it; a write that leaves a list alone keeps its time. */
-export function withTeammateTabListStamps(
+function withTeammateTabListStamps(
   prior: WorkspaceSessionState | undefined,
   next: WorkspaceSessionState,
   now = Date.now()

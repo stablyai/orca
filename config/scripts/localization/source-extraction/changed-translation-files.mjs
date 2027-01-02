@@ -10,9 +10,9 @@ function git(root, args, input = undefined) {
     maxBuffer: 256 * 1024 * 1024,
     windowsHide: true
   })
-  // `git grep` exits 1 when nothing matches.
-  if (result.error || result.status > 1) {
-    throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr}`)
+  // `git grep` exits 1 when nothing matches; a killed git has no status.
+  if (result.error || ![0, 1].includes(result.status)) {
+    throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr || result.signal}`)
   }
   return result.stdout
 }
@@ -20,11 +20,13 @@ function git(root, args, input = undefined) {
 const fields = (text) => text.split('\0').filter(Boolean)
 
 /** Source files containing any of `texts`, untracked ones included. */
-export function findFilesNaming(root, texts) {
+export function findFilesNaming(root, texts, paths = ['src']) {
   if (texts.length === 0) {
     return []
   }
-  const args = ['grep', '-l', '-z', '-F', '--untracked', '-f', '-', '--', 'src']
+  // git refuses --untracked when a user's config sets submodule.recurse.
+  const scope = ['--untracked', '--no-recurse-submodules']
+  const args = ['grep', '--no-color', '-l', '-z', '-F', ...scope, '-f', '-', '--', ...paths]
   return fields(git(root, args, `${texts.join('\n')}\n`))
 }
 

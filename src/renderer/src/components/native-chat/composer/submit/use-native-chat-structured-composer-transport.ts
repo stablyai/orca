@@ -1,3 +1,4 @@
+import { clearEndedChatSharesOnceSent } from '@/components/bots/chat-tree/ended-chat-shares'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -7,7 +8,13 @@ import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../..
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
-import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import {
+  useHostAgentCatalogRevision,
+  useHostStructuredAgent
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { recomputeOn } from '@/lib/recompute-on'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatOptionPickerRequest } from '@/components/native-chat/session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from '@/components/native-chat/session/options/structured/use-native-chat-harness-switch'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
@@ -25,21 +32,23 @@ import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
-function nativeChatSessionAttachmentNotReadyNotice(
+export function nativeChatSessionAttachmentNotReadyNotice(
   agent: AgentType,
   starting: boolean,
-  t: Translate = translate
+  t: Translate = translate,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
 ): string {
-  const label = structuredAgentLabel(agent)
+  const label = structuredAgentLabel(agent, executionHostId, statuses)
   return starting
     ? t(
         'components.native-chat.composer.sessionAttachmentsStarting',
-        '{{agent}} chat is still opening. Wait for it to open, then attach the files again.',
+        '{{agent}} chat is still opening. Send again once it opens.',
         { agent: label }
       )
     : t(
         'components.native-chat.composer.sessionAttachmentsFailed',
-        '{{agent}} chat could not open. Use Retry in the chat, then attach the files again.',
+        '{{agent}} chat could not open. Use Retry in the chat, then send again.',
         { agent: label }
       )
 }
@@ -47,7 +56,9 @@ function nativeChatSessionAttachmentNotReadyNotice(
 export function nativeChatForkCommand(
   { fork, sideChat }: NativeChatPaneForks,
   isWorking: boolean,
-  agent: AgentType
+  agent: AgentType,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
 ): NativeChatStructuredComposerTransport['fork'] {
   // Offered once the host and agent confirm they can fork, as the response action is enabled.
   if (fork?.support.kind !== 'known') {
@@ -69,7 +80,7 @@ export function nativeChatForkCommand(
         return translate(
           'components.native-chat.fork.commandWorking',
           'Can’t fork while {{agent}} is replying. Run /fork again when it finishes.',
-          { agent: structuredAgentLabel(agent) }
+          { agent: structuredAgentLabel(agent, executionHostId, statuses) }
         )
       }
       const outcome = fork.forkLatest()
@@ -116,6 +127,8 @@ export function useNativeChatStructuredComposerTransport(args: {
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
   const { transportEnabled } = args
   const t = useTranslate()
+  const executionHostId = getRuntimeTargetHostId(props.target)
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const sendBlockedReason =
     args.sendBlockedReason ??
     (controller.sendsHeld
@@ -145,7 +158,13 @@ export function useNativeChatStructuredComposerTransport(args: {
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
-      ? { ...mcpTray, agent: props.agent, agentLabel: structuredAgentLabel(props.agent) }
+      ? {
+          ...mcpTray,
+          agent: props.agent,
+          agentLabel: recomputeOn([revision, statuses], () =>
+            structuredAgentLabel(props.agent, executionHostId, statuses)
+          )
+        }
       : undefined
     // A held host takes no turn; pausing or clearing a goal starts none.
     const changeThreadGoal = threadGoal?.hostChanges
@@ -169,7 +188,13 @@ export function useNativeChatStructuredComposerTransport(args: {
             }
           : undefined,
       mcpPanel,
-      fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
+      fork: nativeChatForkCommand(
+        { fork, sideChat },
+        controller.isWorking,
+        props.agent,
+        executionHostId,
+        statuses
+      ),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
       send: (text, attachments, ...request) => {
@@ -180,10 +205,11 @@ export function useNativeChatStructuredComposerTransport(args: {
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
-        return sendThroughLaunch(text, requiresSession, () => {
+        let abandoned = false
+        const admission = sendThroughLaunch(text, requiresSession, () => {
           if (
-            starting &&
-            useAppStore.getState().getTab(props.tabId)?.entityId !== props.sessionId
+            abandoned ||
+            (starting && useAppStore.getState().getTab(props.tabId)?.entityId !== props.sessionId)
           ) {
             return false
           }
@@ -197,6 +223,18 @@ export function useNativeChatStructuredComposerTransport(args: {
             ...request
           )
         })
+        clearEndedChatSharesOnceSent(props.sessionId, admission)
+        // Until launch hands the message to the sender, no send slot can recover it on reload.
+        const handBack = request[0]?.onLaunchAbandoned
+        if (!(admission instanceof Promise) || !handBack) {
+          return admission
+        }
+        const abandon = () => {
+          abandoned = true
+          handBack()
+        }
+        window.addEventListener('pagehide', abandon, { once: true })
+        return admission.finally(() => window.removeEventListener('pagehide', abandon))
       },
       dispatchCommand: (
         text: string,
@@ -263,19 +301,28 @@ export function useNativeChatStructuredComposerTransport(args: {
       sessionId: props.sessionId,
       runtimeEnvironmentId:
         props.target.kind === 'local' ? null : (props.target.environmentId ?? null),
-      ...(starting && props.target.kind === 'environment'
+      ...((starting || !transportEnabled) && props.target.kind === 'environment'
         ? { attachmentStagingScope: structuredAgentSessionDraftScopeKey(props.sessionId) }
         : {}),
       ...(!transportEnabled
         ? {
             sessionPending: true,
-            sessionPendingNotice: nativeChatSessionAttachmentNotReadyNotice(props.agent, starting)
+            sessionPendingNotice: recomputeOn([revision, statuses], () =>
+              nativeChatSessionAttachmentNotReadyNotice(
+                props.agent,
+                starting,
+                t,
+                executionHostId,
+                statuses
+              )
+            )
           }
         : {})
     }
   }, [
     acceptsImages,
     controller,
+    executionHostId,
     managesMcp,
     mcpTray,
     fork,
@@ -290,11 +337,14 @@ export function useNativeChatStructuredComposerTransport(args: {
     props.sessionId,
     props.tabId,
     props.target,
+    revision,
     sendBlockedReason,
     sendThroughLaunch,
     setOptionPickerRequest,
     showsPromptSuggestions,
     starting,
+    statuses,
+    t,
     transportEnabled
   ])
 }

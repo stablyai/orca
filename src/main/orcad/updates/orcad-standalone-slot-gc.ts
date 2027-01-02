@@ -1,25 +1,25 @@
 /** Collects a standalone server's unused slots and runtimes. */
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { errorMessage } from '#shared/errors/error-message'
+import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   ORCAD_REMOTE_DIRNAME,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
-import { gcOldOrcadVersions } from '../../managed-server/install/orcad-remote-gc'
+import { gcOldOrcadVersions } from '../../managed-server/install/cleanup/orcad-remote-gc'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
-import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/remote-node-runtime-store-gc'
+import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/cleanup/remote-node-runtime-store-gc'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -28,7 +28,7 @@ import {
   ORCAD_RUNTIME_FALLBACK_FILENAME,
   orcadRuntimePairOf,
   parseOrcadRuntimeFallbackState
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 
 /** Every work command must observe the cancel, including on a transport the caller built without it. */
 export function cancellableTransport(
@@ -76,7 +76,7 @@ async function readSlotRuntimePins(
   return [...pins]
 }
 
-export type StandaloneOrcadGcResult =
+type StandaloneOrcadGcResult =
   | { state: 'collected' }
   /** Nothing was removed because something live could not be tied to a slot. */
   | { state: 'blocked'; reason: string }

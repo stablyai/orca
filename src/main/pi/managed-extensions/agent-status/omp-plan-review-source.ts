@@ -1,7 +1,7 @@
 import {
   OMP_PLAN_REVIEW_ANSWER_PREFIX,
   OMP_PLAN_REVIEW_DISMISS
-} from '../../../../shared/native-chat/input/questions/omp-plan-review-prompt'
+} from '#shared/native-chat/input/questions/omp-plan-review-prompt'
 
 /** OMP 18.12+ reports its plan review overlay; older builds never fire these events. */
 export function getOmpPlanReviewHandlerSourceLines(): string[] {
@@ -41,10 +41,12 @@ export function getOmpPlanReviewHandlerSourceLines(): string[] {
     '    if (!ompPlanReview || ompPlanReview.reviewId !== event.reviewId) return',
     '    ompPlanReview.stopInput()',
     '    ompPlanReview = null',
-    '    let isIdle = true',
+    '    let isIdle = !isTurnInFlight()',
     '    try {',
     "      if (typeof ctx?.isIdle === 'function') isIdle = ctx.isIdle() === true",
     '    } catch {}',
+    '    // OMP can be idle while its subagents still own the run.',
+    '    isIdle &&= !isHeldByChildren()',
     "    post('plan_review_resolved', { is_idle: isIdle })",
     '  })',
     ''

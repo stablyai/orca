@@ -1,11 +1,13 @@
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isFileMissing } from '#shared/errors/errno-code'
 import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'
 import { isValidTerminalHistorySize } from '../restoration/terminal-history-dimensions'
 import {
+  isTerminalHistoryContentError,
   readTerminalHistoryJson,
   readTerminalHistoryJsonAsync
 } from './terminal-history-file-reader'
@@ -35,7 +37,7 @@ export type SessionMeta = {
 export type SessionMetaRead =
   | { status: 'missing' }
   | { status: 'readable'; meta: SessionMeta }
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; couldNotRead?: true }
 
 export function readTerminalHistoryMeta(basePath: string, sessionId: string): SessionMetaRead {
   const metaPath = join(basePath, getHistorySessionDirName(sessionId), 'meta.json')
@@ -54,10 +56,17 @@ export function readTerminalHistoryMeta(basePath: string, sessionId: string): Se
   }
 }
 
-export function readTerminalHistoryMetaFromDir(dir: string): SessionMeta | null {
+/** `onLocked` hears of a file that is there and could not be read just now. */
+export function readTerminalHistoryMetaFromDir(
+  dir: string,
+  onLocked?: () => void
+): SessionMeta | null {
   try {
     return JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf-8'))
-  } catch {
+  } catch (error) {
+    if (!isFileMissing(error) && !isTerminalHistoryContentError(error)) {
+      onLocked?.()
+    }
     return null
   }
 }
@@ -77,7 +86,10 @@ export async function readTerminalHistoryMetaAsync(
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
       return { status: 'missing' }
     }
-    return { status: 'unreadable' }
+    return {
+      status: 'unreadable',
+      ...(isTerminalHistoryContentError(err) ? {} : { couldNotRead: true })
+    }
   }
 }
 
@@ -123,8 +135,12 @@ export function writeTerminalHistoryMeta(dir: string, meta: SessionMeta): void {
   }
 }
 
-export function updateTerminalHistoryMeta(dir: string, updates: Partial<SessionMeta>): void {
-  const meta = readTerminalHistoryMetaFromDir(dir)
+export function updateTerminalHistoryMeta(
+  dir: string,
+  updates: Partial<SessionMeta>,
+  onLocked?: () => void
+): void {
+  const meta = readTerminalHistoryMetaFromDir(dir, onLocked)
   if (!meta) {
     return
   }
@@ -147,6 +163,17 @@ export function updateTerminalHistoryProbedCwd(dir: string, cwd: string | null):
       }
       return { ...meta, lastProbedCwd: cwd }
     })
+  )
+}
+
+/** One try without waiting, so a lock holds up no save. */
+export function clearTerminalHistoryEnd(dir: string): Promise<void> {
+  return runSerializedMetaOp(dir, () =>
+    applySerializedMetaMutation(
+      dir,
+      (meta) => (meta.endedAt === null ? null : { ...meta, endedAt: null, exitCode: null }),
+      1
+    )
   )
 }
 
@@ -178,9 +205,17 @@ export function stampTerminalHistoryResizeModelAsync(
   )
 }
 
+/** Works beside damaged metadata too, which the updates above leave alone. */
+export function replaceTerminalHistoryMetaAsync(dir: string, meta: SessionMeta): Promise<void> {
+  return runSerializedMetaOp(dir, async () => {
+    await writeTerminalHistoryMetaAtomicallyAsync(join(dir, 'meta.json'), meta, () => true)
+  })
+}
+
 async function applySerializedMetaMutation(
   dir: string,
-  transform: (meta: SessionMeta) => SessionMeta | null
+  transform: (meta: SessionMeta) => SessionMeta | null,
+  renameAttempts?: number
 ): Promise<void> {
   const metaPath = join(dir, 'meta.json')
   let overwroteSinceSync = false
@@ -203,7 +238,8 @@ async function applySerializedMetaMutation(
     const published = await writeTerminalHistoryMetaAtomicallyAsync(
       metaPath,
       nextMeta,
-      () => (syncMetaWriteVersionByDir.get(dir) ?? 0) === versionBeforeRead
+      () => (syncMetaWriteVersionByDir.get(dir) ?? 0) === versionBeforeRead,
+      renameAttempts
     )
     if ((syncMetaWriteVersionByDir.get(dir) ?? 0) !== versionBeforeRead) {
       if (published) {
@@ -218,7 +254,8 @@ async function applySerializedMetaMutation(
 async function writeTerminalHistoryMetaAtomicallyAsync(
   metaPath: string,
   meta: SessionMeta,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  attempts?: number
 ): Promise<boolean> {
   // Serialized per directory by runSerializedMetaOp, so a fixed temp path bounds crash leftovers to one file.
   const tmpPath = `${metaPath}.tmp`
@@ -228,7 +265,7 @@ async function writeTerminalHistoryMetaAtomicallyAsync(
       mode: PRIVATE_FILE_MODE
     })
     await tightenPathModeAsync(tmpPath, PRIVATE_FILE_MODE)
-    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent)
+    renamed = await renameFileWithWindowsRetryAsync(tmpPath, metaPath, isCurrent, { attempts })
     return renamed
   } finally {
     if (!renamed) {

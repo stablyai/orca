@@ -1,17 +1,17 @@
 import { readyTerminalPty } from './mobile-terminal-ready-pty'
 import { frameAgentStatus } from './frame-agent-status'
-import { normalizeCompatibleAgentTitleForOwner } from '../../../../shared/agent-status/title/agent-title-owner'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/title/agent-title-owner'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionClientTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   hasValidMobileTerminalTabIdentity,
   mobileTerminalTabPaneKey,
@@ -65,7 +65,9 @@ export function projectRuntimeMobileSessionTabs(
     } else if (tab.type === 'markdown' || tab.type === 'file') {
       tabs.push(tab)
     } else if (tab.type === 'agent-session') {
-      tabs.push(withStructuredChatStatus(tab, snapshot.worktree, pass.getHookRowsForPane))
+      const chat = withStructuredChatStatus(tab, snapshot.worktree, pass.getHookRowsForPane)
+      // An absent pin tells a client to keep its own, so an unpin must be spelled out.
+      tabs.push(typeof chat.isPinned === 'boolean' ? chat : { ...chat, isPinned: false })
     } else if (!hasValidMobileTerminalTabIdentity(tab)) {
       warnInvalidMobileTerminalTab('session-tabs', snapshot.worktree, tab)
     } else {
@@ -133,8 +135,9 @@ function projectTerminalTab(
       evidence.retained,
       getHookRowsForPane
     )
+  const shown = host.withShownQuestion?.(paneKey, agentStatus) ?? agentStatus
   const { projectedTurnCompletedAt, ...framedStatus } = frameAgentStatus(
-    agentStatus,
+    shown && host.withLimitSwitch ? host.withLimitSwitch(shown) : shown,
     snapshot.worktree,
     terminalPty,
     () => host.paneResumeRetired?.(paneKey) === true
@@ -170,6 +173,7 @@ function projectTerminalTab(
     ...(terminalPty?.incarnationId ? { incarnationId: terminalPty.incarnationId } : {}),
     ...(terminalTheme ? { terminalTheme } : {}),
     ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {}),
+    ...(terminalPty?.customCliLaunch ? { customCliAgentId: terminalPty.customCliLaunch.id } : {}),
     ...framedStatus,
     ...(Number.isFinite(turnCompletedAt) ? { turnCompletedAt } : {}),
     ...savedTerminalTabFields(tab),

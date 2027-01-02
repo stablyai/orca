@@ -1,12 +1,12 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
 import {
   removeEnvironment,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type RuntimeEnvironmentRemoval
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { removeThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
 import { retireRemovedRuntimeEnvironment } from '../../../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { runBeforeRuntimeEnvironmentRemoval } from '../../../runtime/environments/catalog/runtime-environment-removal-hooks'
@@ -29,12 +29,11 @@ export function closeLegacySelectorTransport(selector: string, environmentId: st
 }
 
 /** Removing a server pairing: through the service that owns it, or from the store. */
-export function registerRuntimeEnvironmentRemoveHandler({
-  store,
-  getUserDataPath,
-  invalidateTransport
-}: ConnectivityHandlerOptions): void {
-  ipcMain.handle(
+export function registerRuntimeEnvironmentRemoveHandler(
+  { store, getUserDataPath, invalidateTransport }: ConnectivityHandlerOptions,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'runtimeEnvironments:remove',
     async (
       _event,

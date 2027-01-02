@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
+import { FeatureEnabledNotice } from '@/components/shared/FeatureEnabledNotice'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { appStoreActions } from '@/store/actions'
 import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -62,57 +62,33 @@ export function CliHooksOnCard({
   }, [claimShown, notice])
 
   return (
-    <div
-      data-toast-card
-      className="ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice"
-    >
-      <div role="status">
-        <p className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">
-          {t('agentHooks.noticeTitle', 'Live agent status is on')}
-        </p>
-        <p className="mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]">
-          {t(
-            'agentHooks.noticeBody',
-            'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
-          )}
-        </p>
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <Button
-            type="button"
-            variant="link-underlined"
-            size="inlineInherit"
-            onClick={() => {
-              trackNotice(notice, 'settings')
-              openAgentStatusHooksSetting()
-            }}
-          >
-            {t('agentHooks.noticeSettingsLink', 'Settings › Agents')}
-          </Button>
-          <div className="ml-auto flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                trackNotice(notice, 'turn_off')
-                onTurnOff()
-              }}
-            >
-              {t('agentHooks.turnOff', 'Turn off')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                trackNotice(notice, 'got_it')
-                onDismiss()
-              }}
-            >
-              {t('agentHooks.gotIt', 'Got it')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <FeatureEnabledNotice
+      title={t('agentHooks.noticeTitle', 'Live agent status is on')}
+      description={t(
+        'agentHooks.noticeBody',
+        'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
+      )}
+      settings={{
+        label: t('agentHooks.noticeSettingsLink', 'Settings › Agents'),
+        onClick: () => {
+          trackNotice(notice, 'settings')
+          openAgentStatusHooksSetting()
+        }
+      }}
+      turnOff={{
+        label: t('agentHooks.turnOff', 'Turn off'),
+        onClick: () => {
+          trackNotice(notice, 'turn_off')
+          onTurnOff()
+        }
+      }}
+      gotIt={{
+        label: t('agentHooks.gotIt', 'Got it'),
+        onClick: () => {
+          trackNotice(notice, 'got_it')
+          onDismiss()
+        }
+      }}
+    />
   )
 }

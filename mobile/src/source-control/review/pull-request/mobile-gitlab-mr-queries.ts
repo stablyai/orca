@@ -1,11 +1,12 @@
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type {
   GitLabAssignableUser,
   GitLabMRApprovalState,
   GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { defineHostQuery } from '../../../query/host-query'
 import type { HostQueryParams } from '../../../query/host-query-key'
 import { takeUserOpen, userOpenKey } from '../../../query/user-open-intent'
@@ -25,6 +26,7 @@ export type GitLabMrDetailsInput = {
 export type GitLabMrSidebarDetails = {
   details: GitHubWorkItemDetails
   checks: PRCheckDetail[]
+  pipelineCheckStatus?: CheckStatus
   approvalState: GitLabMRApprovalState | null
   reviewers: GitLabAssignableUser[]
   projectRef: GitLabProjectRef | null
@@ -81,6 +83,7 @@ async function fetchAdaptedGitLabMr(
   return {
     details,
     checks,
+    pipelineCheckStatus: outcome.result.pipeline?.checkStatus,
     approvalState: outcome.result.approvalState ?? null,
     reviewers: outcome.result.reviewers ?? [],
     projectRef: outcome.result.item.projectRef ?? projectRef

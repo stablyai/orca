@@ -1,11 +1,11 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { isResolvablePRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isResolvablePRCommentGroup } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 
-export type PRCommentAiLaunchAckCounts = {
+type PRCommentAiLaunchAckCounts = {
   resolved: number
   skipped: number
   failed: number
@@ -19,14 +19,14 @@ export function canPostPRReviewThreadReply(
     return false
   }
   // Review-summary anchors name review IDs, not comment IDs; nested replies would 404.
-  if (typeof comment.url === 'string' && comment.url.includes('pullrequestreview')) {
+  if (typeof comment.url === 'string' && comment.url.includes('#pullrequestreview-')) {
     return false
   }
   // threadId/path identify review comments even without complete metadata; discussion_r is their REST anchor.
   if (Boolean(comment.threadId) || Boolean(comment.path)) {
     return true
   }
-  return typeof comment.url === 'string' && comment.url.includes('discussion_r')
+  return typeof comment.url === 'string' && comment.url.includes('#discussion_r')
 }
 
 /** Restore parent metadata omitted by REST so the sidebar immediately groups replies under their thread. */
@@ -47,6 +47,17 @@ export function attachPRReviewReplyParent(
     isResolved: reply.isResolved ?? parent.isResolved,
     isOutdated: reply.isOutdated ?? parent.isOutdated
   }
+}
+
+export function resolvePRReviewReplyTarget(
+  comments: readonly PRComment[],
+  comment: PRComment
+): PRComment {
+  if (!comment.threadId || !canPostPRReviewThreadReply(comment)) {
+    return comment
+  }
+  // GitHub REST requires the thread root, which the audience filter may have hidden.
+  return comments.find((candidate) => candidate.threadId === comment.threadId) ?? comment
 }
 
 /** Recover missing thread IDs for path-only reply targets from the live comment list. */
@@ -89,7 +100,7 @@ export function checksPanelReviewStableKey(asyncResultKey: string): string {
 }
 
 /** Match the shared host client's four-request cap; bulk gh calls are slow over SSH. */
-export const PR_COMMENT_ACK_MAX_CONCURRENCY = 4
+const PR_COMMENT_ACK_MAX_CONCURRENCY = 4
 
 async function mapWithBoundedConcurrency<T, R>(
   items: readonly T[],

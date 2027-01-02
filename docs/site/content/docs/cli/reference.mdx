@@ -9,7 +9,7 @@ The `orca` CLI talks to a running Orca runtime. Use it when a shell script or ag
 
 ## Verify the runtime
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings), then check that it can reach Orca.
+Register the CLI under [Settings → General → Command line](/docs/settings), then check that it can reach Orca.
 
 <Callout title="On Linux the command is orca-ide">
   GNOME Orca — the screen reader that ships with most GNOME desktops — already owns `/usr/bin/orca`,
@@ -143,8 +143,10 @@ orca worktree create --repo id:<repoId> --name fix-login --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 orca worktree set --worktree active --workspace-status in-review --unread --json
-orca worktree rm --worktree id:<worktreeId> --force --json
+orca worktree rm --worktree "id:<worktreeId>" --json
 ```
+
+`worktree ps` uses `idle` for an open agent at its prompt. A suffix describes the last turn, such as `idle (failed)`. If the lead fails while children are active, the row keeps its current state and shows `(lead failed)`. An unmarked row can mean the outcome is unknown. `bot work list` includes these marks in text only. Use `agent show --json` to check a turn programmatically.
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
 
@@ -186,13 +188,19 @@ Folder-based repositories can store numeric links through these commands, but a 
 
 ### Workspace cleanup
 
+Inspect cleanup without deleting anything. Add `--environment <selector>` to target a paired server.
+
 ```bash
+orca workspace cleanup rules --json
 orca workspace cleanup preview --json
-orca workspace cleanup run --json
 orca workspace cleanup report --json
 ```
 
-`preview` shows what your cleanup rules would remove now and why every other workspace stays. `run` applies the rules now: each workspace is checked again right before removal and nothing is forced. `report` lists recent runs and when the next one is due. With no rule on, nothing is removed. With **Delete Orca chats when a workspace is deleted** (Settings > Agents, on by default for new installs) on, `run` also deletes Orca chats from workspaces that no longer exist; **Delete Claude Code and Codex history when a workspace is deleted** does the same for those agents' transcripts. Rules are opt-in and set in Orca settings — these commands never change them; see [Automatic workspace cleanup](/docs/model/worktrees#automatic-workspace-cleanup) before enabling them. Add `--environment <id>` to run them on a paired server.
+`rules` shows the host-wide rules. Project overrides still apply. `preview` shows what the rules would remove or keep and why. `report` lists recent runs and when the next one is due.
+
+If a workspace is missing from the text preview, use `orca workspace cleanup preview --json` to see every row the host returned. The text view skips workspaces that no rule watches, including main workspaces and projects with cleanup turned off.
+
+**Running cleanup can delete workspaces and chat history.** `orca workspace cleanup run` applies enabled rules immediately. Adding `--json` changes only the output. Orca rechecks each workspace before removing it and never forces removal. Even with every workspace rule off, cleanup can permanently delete chats from previously deleted workspaces. Check your [chat history settings](/docs/model/worktrees#automatic-workspace-cleanup).
 
 ## Ports
 
@@ -202,7 +210,7 @@ orca ports --worktree branch:feature/login --json
 orca ports --all
 ```
 
-`ports` lists the listening ports Orca tied to a workspace, from the host the workspace runs on. It defaults to the workspace that contains the current directory. Each row has `port`, `pid`, `processName`, `connectHost`, `protocol`, how Orca matched it (`owner.confidence`: `cwd` or `command`), and `advertisedUrl` when the dev server printed one in an Orca terminal. `--all` lists every listener on that host. Native folder workspaces need `--all`, because Orca does not tie ports to them. If `unavailableReason` is set, the scan could not run on that host; SSH workspaces opened directly from the desktop report this for now, while a workspace on a managed Orca server is scanned on that server.
+`ports` lists the listening ports Orca tied to a workspace, from the host the workspace runs on. It defaults to the workspace that contains the current directory. Each workspace row has `port`, `pid` and `processName` when known, `connectHost`, `protocol`, how Orca matched it (`owner.confidence`: `cwd` or `command`), and `advertisedUrl` when the dev server printed one in an Orca terminal. `--all` lists every listener on that host, including `kind: container` and `kind: external` rows that have no `owner` or `advertisedUrl`. Native folder workspaces need `--all`, because Orca does not tie ports to them. If `unavailableReason` is set, the scan could not run on that host; SSH workspaces opened directly from the desktop report this for now, while a workspace on a managed Orca server is scanned on that server.
 
 ## References
 
@@ -217,7 +225,7 @@ orca worktree create --name fix --reference https://github.com/acme/api/pull/512
 orca reference find STA-1234 --json
 ```
 
-- **Writes:** full URLs only; no custom shorthand. `remove --key` supports older entries without URLs. Source-unknown legacy links cannot match an exact URL; native issue keys remain searchable when stored. Duplicate adds and absent removals are no-ops. Unrelated links and current selection are preserved. Older hosts without safe delta merging refuse writes.
+- **Writes:** full URLs; no custom shorthand. `add` and `--reference` also take a bare Jira issue key, resolved on the selected execution-host Jira site (`--reference-site` chooses one). `remove --key` supports older entries without URLs. Source-unknown legacy links cannot match an exact URL; native issue keys remain searchable when stored. Duplicate adds and absent removals are no-ops. Unrelated links and current selection are preserved. Older hosts without safe delta merging refuse writes.
 - **Create:** repeat `--reference`; incompatible with `--pr`, `--issue`, `--linear-issue`, `--gitlab-issue`, and `--gitlab-mr`. References persist before setup or agent startup.
 - **Find:** a full URL or native issue key; bare numbers are rejected. Keys search all matching sources. Reads stored metadata, without provider requests or conversation searches. Use `orca search` for conversation text.
 - **Scope:** `--worktree` selects a worktree or folder workspace. Find also accepts `--repo` instead, plus `--include-archived` and `--limit` (default 50 workspaces). `truncated: true` means more matched. Remote selectors refer to the execution host; `current` is local only.
@@ -258,7 +266,6 @@ terminal, or `--worktree <selector> --all` to durably close every terminal in ex
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those
 terminals should resume later. If the execution host cannot confirm that every PTY stopped, bulk
 close returns a failing `unverifiable` result rather than claiming the processes exited.
-`terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
@@ -280,7 +287,7 @@ orca agent installed --json
 orca agent installed --worktree active
 ```
 
-Lists the agent CLIs Orca detects on the host that can start: agents turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Each `id` is what `--agent` takes in `orca agent launch` and `orca worktree create`, and `default` marks the default agent. For running agents, use `agent list`. `--worktree` checks where that workspace runs agents, such as its SSH host or WSL distro; a stopped WSL distro is not started to check.
+Lists the agent CLIs Orca detects on the host that can start: agents turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Custom CLI and custom ACP agents from Settings → Agents are listed too. Each `id` is what `--agent` takes in `orca agent launch`; `orca worktree create` takes the built-in ones. `default` marks the default agent. For running agents, use `agent list`. `--worktree` checks where that workspace runs agents, such as its SSH host or WSL distro; a stopped WSL distro is not started to check.
 
 ## Launch an agent in an existing workspace
 
@@ -290,7 +297,7 @@ orca agent launch --agent codex --model <model-id> --effort high --prompt "Write
 orca agent launch --agent claude --worktree path:/projects/myapp --focus --json
 ```
 
-`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface, and the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
+`agent launch` starts an agent the same way a new agent tab does: as a structured chat when your [Chat UI](/docs/agents/native-chat) setting is on and the agent and host support it, otherwise as a terminal. The result says which surface opened (`outcome.kind`) and why. `--worktree` defaults to the worktree or folder workspace containing the current directory; for a brand-new checkout use `orca worktree create --agent`. `--model` and `--effort` (which requires `--model`) apply to either surface for most supported agents, but DeepSeek Harness and OpenCode 2 accept them in Chat mode only (`--surface chat`), and custom CLI agents refuse them; the tab opens without stealing focus unless you pass `--focus`. If the launch reply is lost, re-issue the same command from the same directory on the same host with `--retry-launch <operationId>` rather than starting a second agent.
 
 ## Agents by ID
 
@@ -303,15 +310,19 @@ orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the te
 orca agent wait 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --timeout 300 --json
 ```
 
-Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), what Copy Orca Session ID copies. `agent list` lists agents in this host's workspaces with their IDs; a terminal agent shows none until it first reports to Orca. A chat keeps its ID across `/clear`; a terminal agent gets a new one. IDs belong to the host that runs the agent: agents on other hosts are not listed, and the output names those hosts with the `--environment` that lists them. A finished terminal agent stays listed as `done` while asleep, even after Orca restarts, unless it was reopened and slept again before doing anything new. An agent put to sleep mid-turn is not listed. After reopening, a terminal agent reappears only once it reports to Orca (for Codex, on its next turn). `agent read` still reads it in all these cases. `agent show` shows a listed sleeping agent's last state and where it wakes when its workspace is reopened.
+Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), what **Copy ID** → **Orca Session ID** copies. `agent list` lists agents in this host's workspaces with their IDs; a terminal agent shows none until it first reports to Orca. A chat keeps its ID across `/clear`; a terminal agent gets a new one. IDs belong to the host that runs the agent: agents on other hosts are not listed, and the output names those hosts with the `--environment` that lists them. A finished terminal agent stays listed as `done` while asleep, even after Orca restarts, unless it was reopened and slept again before doing anything new. An agent put to sleep mid-turn is not listed. After reopening, a terminal agent reappears only once it reports to Orca (for Codex, on its next turn). `agent read` still reads it in all these cases. `agent show` shows a listed sleeping agent's last state and where it wakes when its workspace is reopened.
 
-In `agent list --json` and `agent show --json`, `state` describes the whole session. For example, `state: "working"`, `workingMode: "monitoring"`, and `mainAgentState: "done"` distinguish a finished lead turn with background work from a lead turn that's still running. The host leaves out either detail it doesn't know; missing fields don't imply the lead is done.
+In `agent list --json` and `agent show --json`, `state` describes the whole session. For example, `state: "working"`, `workingMode: "monitoring"`, and `mainAgentState: "done"` distinguish a finished lead turn with background work from a lead turn that's still running. The host omits details it doesn't know. A legacy record can report a cancellation even when `mainAgentState` is absent.
+
+`--state done` includes unsuccessful turns. Only `mainAgentOutcome: "success"` confirms the lead turn succeeded. Other outcomes are `failure`, `cancellation`, `interruption`, `superseded`, and `unconfirmed`. A missing outcome is unknown, including on older hosts.
+
+In text output, `failure` and `interruption` appear as `failed`. A stopped or replaced turn (`cancellation` or `superseded`) appears as `interrupted` once the session is done. A completed session shows `(unconfirmed)` if the host could not verify how the turn ended. If the lead fails while children remain active, the session keeps its current state and shows `(lead failed)`.
 
 `agent read` reads the conversation, not a screen: a chat's history, or a terminal agent's own transcript. The agent need not be running and reading never starts it. A terminal agent can be read while Orca knows where its transcript is (it is open, or asleep in a workspace; on Windows, a sleeping WSL agent only once its tab is reopened). The read can start with a state (`state` in `--json`) for the latest turn its own history records: `working` means that history shows an unfinished turn, so its reply may not be there yet, and `done` means the turn ended with its reply in the read. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `agent list` and `agent show` report the last state known to Orca, which may differ. To send an agent Orca mail, use `orca orchestration send` with its terminal handle (a terminal agent) or `orca_session_id:<id>` (a chat), not `orca terminal send`; a sleeping terminal agent can't be messaged, so reopen its workspace first.
 
-`agent send` sends a message to a chat agent on the host it runs on (add `--environment <host>` for a paired host). A busy chat queues it behind its current turn; `--now` steers the running turn instead. It reports the message as accepted, which means the chat took it, not that the agent read or answered it, and prints a request ID. Terminal agents are refused. If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays that send, never sends twice, and is refused once the host no longer keeps its receipt (normally up to about 30 days, on the same host and from the same caller).
+`agent send` sends a message to a chat agent on the host it runs on (add `--environment <host>` for a paired host). A busy chat queues the message. After a failed turn, the message waits behind any held messages. Older paired hosts can send it ahead of the queue. Update Orca on the host to keep that order. When available, choose Resume in Orca to continue in order. Use `--now` to send a separate recovery message or steer a running turn. It reports the message as accepted, which means the chat took it, not that the agent read or answered it, and prints a request ID. Terminal agents are refused. If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays that send, never sends twice, and is refused once the host no longer keeps its receipt (normally up to about 30 days, on the same host and from the same caller).
 
-`agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
+`agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. Waiting does not restart a paused queue. Open the chat in Orca and choose Resume when available, then wait again with the same request ID. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
 ## Bots
 
@@ -539,7 +550,7 @@ orca skills update --all
 
 ## Account (host-local runtime)
 
-On a headless host running Orca (`orca serve` or the desktop app), add managed Claude/Codex accounts when the remote client cannot use **Add account** (remote runtime scope disables that button):
+On a headless host running Orca (`orca serve` or the desktop app), you can add managed Claude/Codex accounts from its shell:
 
 ```bash
 orca account list
@@ -549,7 +560,7 @@ orca account add --agent codex
 
 `account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
 
-Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
+Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Muse, Antigravity):
 
 ```bash
 orca account list                                               # ids, emails/labels, and the active one
@@ -563,7 +574,7 @@ A selection applies to every agent of that provider launched on the host after i
 
 ## Artifacts
 
-Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
+Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Sharing → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
 
 ```bash
 orca artifacts share ./report.html --json
@@ -576,7 +587,7 @@ orca artifacts delete <id> --json
 ```
 
 - Accepted files: `.html`, `.htm`, `.md`, `.markdown`.
-- Shared artifact content is limited to **10 MiB** per file.
+- Shared artifact content is limited to **10 MiB** per file, but `orca artifacts share` and `update` send at most **800 KiB** per request, including JSON escaping; for larger files, use the desktop app or browser upload page.
 - `share` stores the edit token in the active Orca profile and does not print it. `update` / `unshare` resolve by the same local path and profile that originally shared the file.
 - `list` is paged (`nextCursor` → `--cursor`). `delete` takes the artifact id from `list` and does not need the original file.
 - Relative HTML assets are not uploaded — share self-contained HTML or absolute asset URLs.
@@ -608,7 +619,7 @@ orca environment stop --environment <selector> --yes --json
 orca environment forget --environment <selector> --yes --json
 ```
 
-`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Managed servers**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Remote hosts**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 
 Remote runtime environments:
 

@@ -1,7 +1,7 @@
-import type { Bot } from '../../../../shared/bot-types'
-import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { Bot } from '#shared/bot-types'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { sharedHomeAgent } from '../../../bots/team-share/chat-tab-person'
 import type { TabListRef, TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -14,7 +14,7 @@ import {
   type RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
 
-export type StatusTabListLookupHost = {
+type StatusTabListLookupHost = {
   getBots(): Bot[]
   getChatPerson(sessionId: string): TabPerson
   getPtyIdForHandle(handle: string): string | null
@@ -83,7 +83,7 @@ export class StatusTabListLookup {
 
   /** The workspace whose host session list holds a terminal tab by this pane key (a sleeping or
    *  restored one with no PTY or window pane, or a legacy numeric pane). Held terminals are never in
-   *  it (`withoutPersonSurfaces`). */
+   *  it (`withOwnSurfacesOnly`). */
   private hostSnapshotHoldingPane(paneKey: string, worktreeId?: string): string | null {
     const candidates = worktreeId ? [worktreeId] : [...this.host.getSnapshots().keys()]
     return (

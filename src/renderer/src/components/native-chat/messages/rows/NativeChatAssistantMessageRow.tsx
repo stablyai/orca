@@ -1,11 +1,18 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { useContext } from 'react'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
 import { useNativeChatBotAnswers } from './native-chat-bot-answer-context'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
-import { nativeChatAgentRowWords } from './native-chat-message-row-words'
-import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import {
+  nativeChatAgentRowWords,
+  nativeChatNothingToReportLabel
+} from './native-chat-message-row-words'
+import {
+  isNativeChatAgentProse,
+  isNativeChatNarration
+} from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { MessageRowProps } from './NativeChatMessageRow'
@@ -53,7 +60,7 @@ export function NativeChatAssistantMessageRow({
   const {
     message,
     activeTurnIsWorking,
-    trailingRun,
+    trailingProse,
     continuesTurn = false,
     endsResponse,
     latestResponse = true,
@@ -64,18 +71,27 @@ export function NativeChatAssistantMessageRow({
   const toolRun = toolRunProps(props, content, run)
   const isSystem = message.role === 'system'
   const isNarration = isNativeChatNarration(message)
+  const isAgentProse = isNativeChatAgentProse(message)
   // The same words slot construction chooses the turn's action holder by; Copy needs them.
   const words = nativeChatAgentRowWords(message, t)
-  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingRun)
+  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingProse)
   const inBotChat = useNativeChatBotAnswers()
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
-  const quiet = quietBotAnswer(words, {
-    botAnswer: inBotChat && message.role === 'assistant' && !unfoldedForFind,
-    streaming,
-    inAutomationTurn: props.inAutomationTurn === true,
-    inActingTurn: props.inActingTurn === true
-  })
-  const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
+  const quiet =
+    message.role === 'assistant' && !props.quietTurnFound
+      ? quietBotAnswer(words, {
+          botAnswer: inBotChat && !unfoldedForFind,
+          streaming,
+          inAutomationTurn: props.inAutomationTurn === true,
+          inActingTurn: props.inActingTurn === true
+        })
+      : { quiet: false, words, nothingToReport: false }
+  const viewed =
+    hasImages &&
+    prose[0]?.type === 'text' &&
+    prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
+    prose.slice(1).every((block) => block.type === 'image-ref')
+  const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -93,9 +109,7 @@ export function NativeChatAssistantMessageRow({
       ref={rowRef}
       // The context menu offers Copy message only where the row's controls offer Copy.
       data-native-chat-message-id={showControls && words.length > 0 ? message.id : undefined}
-      data-native-chat-message-author={
-        message.role === 'assistant' || isNarration ? 'agent' : undefined
-      }
+      data-native-chat-message-author={isAgentProse ? 'agent' : undefined}
       data-native-chat-message-tone={isSystem ? 'faint' : undefined}
       className={cn(
         'group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground',
@@ -105,6 +119,7 @@ export function NativeChatAssistantMessageRow({
     >
       <NativeChatImageAttachments
         blocks={prose}
+        viewed={viewed}
         runtimeContext={runtimeContext}
         enablePreview={runtimeContext !== undefined}
       />
@@ -119,14 +134,14 @@ export function NativeChatAssistantMessageRow({
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
+          visualMessageId={isAgentProse ? message.id : undefined}
           // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
           streaming={streaming}
         />
       ) : null}
       {quiet.nothingToReport ? (
-        <p className="text-xs text-chat-foreground-faint">
-          {t('bots.chat.nothingToReport', 'Nothing to report')}
+        <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
+          {nativeChatNothingToReportLabel(t)}
         </p>
       ) : null}
       {/* Tool runs rebuild and reorder their images as reads finish. */}
@@ -137,7 +152,7 @@ export function NativeChatAssistantMessageRow({
       ) : null}
       {showControls ? (
         <NativeChatAgentControls
-          markdown={words}
+          markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
           onScrollToTop={() => {

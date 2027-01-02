@@ -17,8 +17,8 @@ import {
 } from '../../../../src/shared/file-preview/mp4/mp4-fmp4-muxer'
 import { createCachedRangeReader, type ProgressiveChunkRead } from './mobile-media-range-cache'
 
-export type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
-export type MediaSourceConstructor = {
+type ManagedMediaSourceLike = MediaSource & { streaming?: boolean }
+type MediaSourceConstructor = {
   new (): ManagedMediaSourceLike
   isTypeSupported(mimeType: string): boolean
 }
@@ -164,7 +164,7 @@ export async function fetchSegmentBytes(
   }
 }
 
-export type ProbedMp4Stream = {
+type ProbedMp4Stream = {
   movie: Mp4Movie
   segments: Mp4Segment[]
   initSegment: Uint8Array<ArrayBuffer>

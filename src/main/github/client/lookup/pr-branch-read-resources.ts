@@ -2,7 +2,7 @@ import type { CoalescedProbes } from '../../../git/remotes/coalesced-probe'
 import type {
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { readTimedPROutcome } from './pr-last-outcome'
 import type { prBranchReadKeys } from './pr-read-identity'
 
@@ -12,7 +12,7 @@ import type { prBranchReadKeys } from './pr-read-identity'
  * start of the newest one, and failures a retry still owes, each with what a newer start retires.
  * It lives until none of those remain.
  */
-export type PRBranchReadResource = {
+type PRBranchReadResource = {
   probes: CoalescedProbes<PRBranchReadResult>
   running: number
   latestStart: number
@@ -90,7 +90,7 @@ export type PRBranchReadRequest = Pick<
 > &
   Partial<Pick<GitHubPRRefreshCandidate, 'connectionId' | 'linkedPRNumber' | 'linkedPRUrl'>>
 
-export type PRBranchReadCompletion = (
+type PRBranchReadCompletion = (
   outcome: PRRefreshOutcome,
   producer: PRBranchReadProducer,
   prepared: PreparedPRBranchRead,

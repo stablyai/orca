@@ -1,6 +1,6 @@
 import React from 'react'
 import { CalendarClock, PlayCircle } from 'lucide-react'
-import type { AutomationWorkspaceProvenance } from '../../../../../../shared/worktree/types'
+import type { AutomationWorkspaceProvenance } from '#shared/worktree/types'
 import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent

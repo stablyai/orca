@@ -1,16 +1,20 @@
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WorktreeOperationRouteState } from './worktree-operation-route'
 import type { AppState } from '@/store/types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getSshTargetIdForExecutionHost,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getKnownExecutionHostIdForWorktree } from './worktree-runtime-owner'
 import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
+import { workspaceOwnerKeys } from './worktree-runtime-owner-state'
 import { worktreeGitRows } from './worktree-git-rows'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import { worktreeOwnerHostIds, worktreeOwnerMatchesHost } from './workspace-catalog-owner-index'
+import { resolveUnstampedRecordHost } from './worktree-operation-catalog-route'
+import type { GitPushTarget, Worktree } from '#shared/worktree/types'
 import { resolveOwner, runtimeTargetForWorkspaceOwner } from './resolve-owner'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -82,9 +86,41 @@ export function resolveWorktreeGitCopyNow(
   return resolveWorktreeGitCopy(useAppStore.getState(), worktreeId, hostId)
 }
 
-/** The selected copy's host, for a callback that must keep answering for it after a switch. */
-export function useWorktreeGitCopyHostId(worktreeId: string | null): ExecutionHostId | null {
-  return useAppStore((state) => (worktreeId ? worktreeGitCopyHostId(state, worktreeId) : null))
+/** The host of the copy `row` describes, which a selected same-id twin must not replace. */
+function worktreeRowGitCopyHostId(
+  state: Pick<AppState, (typeof workspaceOwnerKeys)[number]>,
+  row: Worktree
+): ExecutionHostId | null {
+  const selected = worktreeGitCopyHostId(state, row.id)
+  if (!worktreeGitRows(state, row.id, null).isTwin) {
+    return selected
+  }
+  const stamped = row.hostId || row.runtimeOwnerEnvironmentId
+  const hostId = stamped ? row.hostId : resolveUnstampedRecordHost(state, row)
+  if (!stamped && !hostId) {
+    return selected
+  }
+  const owner = { ...row, hostId: hostId ?? undefined }
+  return selected && worktreeOwnerMatchesHost(owner, selected)
+    ? selected
+    : (parseRoutableExecutionHostId(worktreeOwnerHostIds(owner)[0])?.id ?? null)
+}
+
+/**
+ * The host of `row`'s copy, or of the selected one when no row is given, for a callback that must
+ * keep answering for it after a switch.
+ */
+export function useWorktreeGitCopyHostId(
+  worktreeId: string | null,
+  row?: Worktree | null
+): ExecutionHostId | null {
+  return useAppStoreFields(workspaceOwnerKeys, (state) =>
+    row
+      ? worktreeRowGitCopyHostId(state, row)
+      : worktreeId
+        ? worktreeGitCopyHostId(state, worktreeId)
+        : null
+  )
 }
 
 /**

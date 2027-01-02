@@ -1,6 +1,6 @@
 import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import { skillDirectoryMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
-import type { SkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
+import { skillDirectoryMaxDepth } from '#shared/skills/discovery/skill-discovery-depth'
+import type { SkillPathSemantics } from '#shared/skills/paths/skill-path-containment'
 import type { SkillScanRoot } from '../discovery/skill-discovery-sources'
 import type {
   SkillInstallFilesystem,
@@ -20,7 +20,7 @@ export type SkillPlacementCandidate = {
   skillFileRealpath: string | null
 }
 
-export class SkillDeleteEnumerationUnsupportedError extends Error {
+class SkillDeleteEnumerationUnsupportedError extends Error {
   constructor() {
     super('skill-delete-filesystem-cannot-enumerate')
     this.name = 'SkillDeleteEnumerationUnsupportedError'

@@ -1,4 +1,4 @@
-import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
+import { RelayFrameBuffer } from '#shared/remote-runtime/relay/relay-frame-buffer'
 import { decodeSetClipboardText } from './scrcpy-control-protocol'
 
 // scrcpy server device messages v2.4 (DeviceMessageWriter.java): a type byte, then a body.
@@ -10,7 +10,7 @@ const MAX_MESSAGE_BYTES = 1 << 18
 
 // On Android 15 the server reports Orca's own clipboard writes back within about 60 ms, and one
 // copy up to twice. The window is long enough for a slow device and too short to copy the same text by hand.
-export const SCRCPY_CLIPBOARD_ECHO_WINDOW_MS = 2000
+const SCRCPY_CLIPBOARD_ECHO_WINDOW_MS = 2000
 
 function nextMessageBytes(buffer: RelayFrameBuffer): number | null {
   const type = buffer.peek(1)[0]
@@ -33,7 +33,7 @@ function nextMessageBytes(buffer: RelayFrameBuffer): number | null {
 }
 
 /** Takes whole messages off `buffer` and returns their clipboard texts; a partial message stays queued. */
-export function takeScrcpyClipboardTexts(buffer: RelayFrameBuffer): string[] {
+function takeScrcpyClipboardTexts(buffer: RelayFrameBuffer): string[] {
   const texts: string[] = []
   while (buffer.length > 0) {
     const bytes = nextMessageBytes(buffer)

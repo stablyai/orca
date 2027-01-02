@@ -1,17 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { chmod, lstat, mkdir, open, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   DEFAULT_HARDENING_CACHE_BOUNDS,
   SecurePathHardeningCache
-} from '../../shared/secure-storage/secure-path-hardening-cache'
+} from '#shared/secure-storage/secure-path-hardening-cache'
 import { fileStatSignature } from '../filesystem/file-stat-signature'
-import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import {
   createWindowsCredentialStage,
   hardenWindowsCredentialPath
-} from '../../shared/secure-storage/windows-credential-file-io'
+} from '#shared/secure-storage/windows-credential-file-io'
 
 const operations = new Map<string, Promise<unknown>>()
 
@@ -40,6 +41,15 @@ export async function credentialFileExists(path: string): Promise<boolean> {
     return true
   } catch {
     return false
+  }
+}
+
+export async function credentialFileIsAbsent(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return false
+  } catch (error) {
+    return isDefinitiveAbsence(error)
   }
 }
 

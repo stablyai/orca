@@ -1,6 +1,8 @@
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { Repo as SharedRepo } from '../../../../../src/shared/repository/repo-types'
+import type { StartedThread } from '../../launcher/start-launcher-thread'
+import type { Worktree } from '../../../worktree/workspace-list/workspace-list-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { resolveRepoBadgeColor } from '../../../../../src/shared/repository/appearance/repo-badge-color'
 
@@ -50,12 +52,17 @@ export type NewWorktreeModalProps = {
   client: RpcClient | null
   /** The desktop's servers this phone can reach now; their repos are offered and created there. */
   serverClients?: ReadonlyMap<ExecutionHostId, RpcClient>
+  /** Which Orca each server is, so one the phone also pairs with isn't listed twice. */
+  installationByServer?: ReadonlyMap<ExecutionHostId, string>
   hostId?: string
   /** The paired computer's capabilities: whether it takes new projects from the phone, and relays them. */
   hostCapabilities?: readonly string[]
   /** The host list's badge labels, so a run target reads as its row does. */
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  existingWorktrees?: readonly { repoId: string; branch: string; path: string }[]
+  /** The computer's workspaces: paths and branches in use, and places a thread can start. */
+  existingWorktrees?: readonly Worktree[]
+  /** Not all of them are in yet. */
+  existingWorktreesLoading?: boolean
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (
@@ -64,7 +71,11 @@ export type NewWorktreeModalProps = {
     warning?: CreatedWorkspaceWarning,
     executionHost?: ExecutionHostId
   ) => void
-  onClose: () => void
+  /** Set where a thread can also start in a workspace that is there, or with a bot. */
+  onThreadStarted?: (thread: StartedThread, executionHost?: ExecutionHostId) => void
+  /** The form closes once a create is sent. Unset where closing would end the page the create runs in. */
+  closesOnSend?: boolean
+  onClose: (reason: 'cancel' | 'started') => void
   folderLaunch?: NewWorktreeFolderLaunch
 }
 

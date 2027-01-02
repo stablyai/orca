@@ -12,6 +12,8 @@ export type LinearWorkspace = LinearViewer & {
   organizationId: string
   isLegacy?: true
   credentialRevision?: number
+  /** In a status answer only: why this workspace's saved credential cannot be used. */
+  credentialError?: string
 }
 
 export type LinearWorkspaceSelection = (string & {}) | 'all'
@@ -36,7 +38,7 @@ export type LinearConnectionStatus = {
   workspaces?: LinearWorkspace[]
   activeWorkspaceId?: string | null
   selectedWorkspaceId?: LinearWorkspaceSelection | null
-  // Explain token decrypt failures while retaining saved connection metadata.
+  // Why the saved credential cannot be used: undecryptable, or refused by Linear.
   credentialError?: string
   // Plaintext means some tokens are unsealed; absent from older hosts means unknown, never sealed.
   credentialProtection?: SecretAtRestProtection | null
@@ -78,6 +80,8 @@ export type LinearWorkflowState = {
   type: string
   color: string
   position: number
+  /** The status Linear gives a team's new issues; an older paired host does not say. */
+  isDefault?: boolean
 }
 
 export type LinearLabel = {

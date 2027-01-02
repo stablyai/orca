@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
 import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
@@ -10,23 +11,33 @@ import {
   PANE_KEY
 } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { usageLimitFromBlockers } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
-} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { makeReading, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
-import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as telemetryClient from '../../telemetry/client'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import * as resume from '../../codex/history/resume/codex-resume-account-eligibility'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+import { acceptOnB, createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+
+vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
+  fetchCodexRateLimits: vi.fn(async () => null)
+}))
+vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
+  fetchInactiveClaudeAccountUsage: async () => {
+    throw new Error('offline')
+  }
+}))
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../telemetry/client', async (original) => ({
@@ -51,6 +62,22 @@ afterEach(async () => {
   installClaudeProfileRouter(undefined)
   tracked.length = 0
   vi.restoreAllMocks()
+})
+
+it('continues after a full reading taken after the refusal goes stale', async () => {
+  const key = 'v1:m:b:all'
+  const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
+  t.updateSettings({ accountFallbackCooldowns: { codex: { [key]: NOW + 5 * HOUR } } })
+  t.readInactive('b', 100, NOW + 5 * DAY, NOW + 1)
+  t.setClock(NOW + 2 * DAY)
+  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(
+    makeReading('codex', 'b', { weekly: [10, NOW + 5 * DAY], updatedAt: t.now() })
+  )
+  await t.stop(SESSION, t.now() + HOUR, t.now() - 1)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+  await eventually(() => expect(t.sends()).toBe(1))
 })
 
 const markOnB = (provider: Provider, weekly = provider === 'claude') =>
@@ -151,7 +178,13 @@ it.each([
     const attempts = tracked.filter((e) => e.event === 'automatic_account_switch_attempt')
     const origin = { provider, surface: 'chat', runtime: 'local', onward: false, hop: 0 }
     const reason = 'all-cooling-down'
-    const skip = { outcome: 'skipped', reason, skip_reason: reason, cooldown_room: room }
+    const skip = {
+      outcome: 'skipped',
+      reason,
+      skip_reason: reason,
+      cooldown_room: room,
+      reread: 'no_help'
+    }
     expect(attempts.map((e) => e.props)).toEqual([{ ...origin, ...skip }])
   }
 )
@@ -344,7 +377,7 @@ it('picks the first account in saved order that an early reset freed', async () 
   })
   const spent = { a: [100, aEnds], b: [100, bEnds] } as const
   const freed = usage({ ...spent, c: [8, NOW + 6.5 * DAY], d: [35, NOW + 6.7 * DAY] })
-  expect(await pick({ ...freed, active: 'a' })).toEqual({
+  expect(await pick({ ...freed, active: 'a' })).toMatchObject({
     renewed: [week('c')],
     candidate: { id: 'c', label: 'c@example.test' }
   })
@@ -458,6 +491,27 @@ describe('provider-dated marks after an early reset', () => {
   })
 })
 
+// a is the limited account, where the usage comes back; c is one more that works.
+it.each(['c', 'a'])('goes on to %s when a Claude account has no plan', async (last) => {
+  const t = await start('claude', last === 'c' ? ['a', 'b', 'c'] : ['a', 'b'], 'a', {})
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await acceptOnB(t)
+  t.setOpenWork(() => t.active() === 'c')
+  await t.stop(SESSION, 'no-plan', NOW + 4000, false, 'second', true)
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const wait = await t.onwardWait(last)
+  expect(wait).toEqual([root, root, last === 'c' ? 'held' : NOW + 3 * HOUR])
+  expect(t.sends()).toBe(1)
+  t.setOpenWork(() => false)
+  if (last === 'a') {
+    t.setClock(NOW + 3 * HOUR + 150_000)
+  }
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(2))
+  expect(t.settings().claudeManagedAccounts[1]).not.toHaveProperty('signedOutAt')
+  expect(t.marks()).toMatchObject({ 'v1:m:b:all': NOW + 4000 + DAY })
+})
+
 it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
   const batch = scenario === 'fresh chat joins'
   const hand = scenario === 'person picked'
@@ -473,11 +527,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   }
   const resetAt = unnamed ? unnamed.hours && NOW + unnamed.hours * HOUR : end
   await t.stop(SESSION, resetAt, NOW, !unnamed)
-  t.enable()
-  await t.sweep()
-  await eventually(() => expect(t.sends()).toBe(1))
-  await t.acceptLast(SESSION)
-  t.setClock(NOW + 5000)
+  await acceptOnB(t)
   if (batch) {
     await t.attachOn('session-b', 'b')
   }
@@ -527,6 +577,10 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   await t.sweep()
   expect(t.active()).toBe('a')
   expect(t.sends()).toBe(2)
+  if (scenario === 'b signs out') {
+    const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'second' })
+    expect(await t.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+  }
   if (scenario === 'host moved') {
     await t.acceptLast(SESSION)
     t.setClock(NOW + 10_000)
@@ -534,6 +588,38 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await t.sweep()
     expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
   }
+})
+
+it.each([
+  ['resumes on a saved account with room', {}, 22, 1],
+  ['waits while that account is paused', { pausedAccounts: { codex: ['b'] } }, 22, 0],
+  ['waits while its usage is unknown', {}, undefined, 0],
+  ['waits with automatic switching off', { automaticAccountSwitching: false }, 22, 0]
+])('after a restart lost a manual pick, a stopped chat %s', async (_, patch, used, sends) => {
+  const t = await start('codex', ['a', 'b'], 'a', {})
+  t.enable()
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.updateSettings({
+    activeCodexManagedAccountId: 'b',
+    activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
+    automaticAccountSwitchFloors: { codex: NOW + 500 },
+    ...patch
+  })
+  await t.sweep()
+  t.setClock(NOW + 150_000)
+  if (used !== undefined) {
+    t.readLive(used, UNTIL)
+  }
+  // A chat still busy after its turn is skipped, which would hide the check under test.
+  await eventually(() => expect(t.host.usageLimitContinue['deps'].agentBusy?.(SESSION)).toBe(false))
+  await eventually(async () => {
+    await t.sweep()
+    expect(t.sends()).toBe(sends)
+  })
+  await t.sweep()
+  expect(t.sends()).toBe(sends)
+  expect(t.record().launchedAccount?.accountId).toBe(sends ? 'b' : 'a')
+  expect(t.active()).toBe('b')
 })
 
 it.each(['codex', 'claude'] as const)(

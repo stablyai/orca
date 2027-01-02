@@ -18,7 +18,7 @@ import {
   persistAdmittedStablePaneBinding
 } from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
 import {
   assertSpawnReplyWasLive,
@@ -30,11 +30,12 @@ import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/ws
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
-import { ptySizes } from '../delivery/visibility-state'
+import { matchEarlyAttachOutput } from '../spawn/early-attach-output'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
-} from '../delivery/attached-pty-size'
+} from '../../../pty/delivery/attached-pty-size'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
@@ -54,7 +55,7 @@ export async function completePaneAdoption(
   const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const adoptTarget = spawnWorktreeTarget(args.worktreeId, args.connectionId)
   if (adoptTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       owner.ptyId,
       workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
       owner.tabId
@@ -68,7 +69,7 @@ export async function completePaneAdoption(
   runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
-  const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const beforeAttach = runtime?.parts.output.getPtyOutputSequence(owner.ptyId) ?? 0
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
@@ -95,7 +96,7 @@ export async function completePaneAdoption(
     assertClaim()
     assertSpawnReplyWasLive(result)
     runtime?.parts.registry.assertPtyRegistrationAllowed(result.id, result.incarnationId)
-    const beforeReconcile = runtime?.getPtyOutputSequence?.(result.id) ?? 0
+    const beforeReconcile = runtime?.parts.output.getPtyOutputSequence(result.id) ?? 0
     const continuedSnapshotSeq = result.providerSequence
       ? runtime?.parts.screens.resolveProviderSnapshotSequence(
           result.id,
@@ -110,6 +111,11 @@ export async function completePaneAdoption(
           beforeAttach
         )
       : undefined
+    const earlyOutput = matchEarlyAttachOutput(result, {
+      beforeSpawn: beforeAttach,
+      beforeMatch: beforeReconcile,
+      matched: snapshotSeq
+    })
     ensureWslHookRelayForReattach(result, args.connectionId)
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
@@ -185,7 +191,7 @@ export async function completePaneAdoption(
         ? snapshotSeq + providerSnapshotLead(result.providerSequence)
         : undefined)
     const response = {
-      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...provenSpawnResponse(result, provedSnapshotSeq, earlyOutput),
       ...(effectiveShellOverride ? { effectiveShellOverride } : {})
     }
     if (rejected) {
@@ -207,9 +213,9 @@ export async function completePaneAdoption(
         }
       }
     }
-    runtime?.noteTerminalSpawnCommit?.(result)
+    runtime?.parts.records.noteTerminalSpawnCommit(result)
     if (!owner.handle && terminalHandle) {
-      runtime?.registerPreAllocatedHandleForPty?.(result.id, terminalHandle)
+      runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, terminalHandle)
     }
     const committedSize = resolveCommittedPtySize({
       result,
@@ -225,7 +231,7 @@ export async function completePaneAdoption(
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
     rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
-      runtime?.windowOwnership?.bindPty(
+      runtime?.parts.window.windowOwnership?.bindPty(
         result.id,
         workspaceIdentityOf(adoptTarget.hostId, adoptTarget.id),
         owner.tabId
@@ -262,6 +268,7 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
+    runtime?.parts.screens.headlessRetention.attachScreens.delete(owner.ptyId)
     runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

@@ -1,6 +1,6 @@
-import { buildPaletteTabDocument } from '../../../../../../shared/palette-match/tab-document'
-import type { PaletteTabDocumentInput } from '../../../../../../shared/palette-match/tab-document'
-import type { PaletteDocument } from '../../../../../../shared/palette-match/palette-document'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
+import type { PaletteTabDocumentInput } from '#shared/palette-match/tab-document'
+import type { PaletteDocument } from '#shared/palette-match/palette-document'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { findAmbiguousWorktreeIds } from '../../ownership/unified-tab-host-ownership'
 import {

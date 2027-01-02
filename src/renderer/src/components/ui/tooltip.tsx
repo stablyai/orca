@@ -26,6 +26,8 @@ function TooltipProvider({
   )
 }
 
+export const TooltipSuppressionContext = React.createContext(false)
+
 type TooltipInstanceState = {
   open: boolean
   trigger: Element | null
@@ -122,6 +124,9 @@ const tooltipContentVariants = cva(TOOLTIP_CONTENT_BASE_CLASSES, {
     variant: {
       default:
         'pointer-events-none w-fit origin-(--radix-tooltip-content-transform-origin) animate-in bg-foreground px-3 py-1.5 text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+      // A quiet label in the menus' own surface, for a control inside a dense list. Pair with `showArrow={false}`.
+      surface:
+        'pointer-events-none w-fit origin-(--radix-tooltip-content-transform-origin) motion-safe:animate-in border border-border bg-popover px-2 py-1 font-medium text-popover-foreground shadow-floating fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
       'tab-preview': ['pointer-events-none', TAB_PREVIEW_CLASSES],
       // Why: a preview with its own controls takes the pointer; pair it with hoverable content.
       'tab-preview-interactive': TAB_PREVIEW_CLASSES,
@@ -146,6 +151,7 @@ const tooltipArrowVariants = cva('size-2.5 rotate-45', {
   variants: {
     variant: {
       default: FILLED_ARROW_CLASSES,
+      surface: FILLED_ARROW_CLASSES,
       'tab-preview': FILLED_ARROW_CLASSES,
       'tab-preview-interactive': FILLED_ARROW_CLASSES,
       'notice-card':
@@ -184,6 +190,10 @@ function TooltipContent({
   )
   const composedRef = useComposedRefs(ref, trackContent)
   const isInvertedSurface = (variant ?? 'default') === 'default'
+
+  if (React.use(TooltipSuppressionContext)) {
+    return null
+  }
 
   return (
     <PortalContainerContext value={container}>

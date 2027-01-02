@@ -1,7 +1,7 @@
 import type {
   AiVaultSession,
   AiVaultSessionPreviewMessage
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
@@ -22,11 +22,14 @@ import {
   canReadOpenCodeMessageParts,
   openCodeVisiblePartFilter
 } from './session-scanner-opencode-sqlite-schema'
-import { normalizeTitleText } from '../../../parsing/session-scanner-text-normalization'
+import {
+  normalizeTitleText,
+  withoutOtherChats
+} from '../../../parsing/session-scanner-text-normalization'
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 import { sessionTokenTotal } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 const OPENCODE_SQLITE_PREVIEW_LIMIT = 5
@@ -244,7 +247,7 @@ function readOpeningUserPromptFromOpenCodeDb(
          LIMIT 1`
       )
       .get(sessionId) as { part_text_json?: string | null } | undefined
-    return previewTextFromJson(row?.part_text_json ?? null)
+    return withoutOtherChats(previewTextFromJson(row?.part_text_json ?? null) ?? '') || null
   } catch {
     return null
   }
@@ -350,7 +353,8 @@ export function readOpenCodeSqliteSession(args: {
       if (!previewRow) {
         continue
       }
-      const text = previewTextFromJson(previewRow.part_text_json)
+      const part = previewTextFromJson(previewRow.part_text_json)
+      const text = part && previewRow.role === 'user' ? withoutOtherChats(part) : part
       if (!text) {
         continue
       }

@@ -19,6 +19,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startWslDriveUncConversion } from '../../wsl/filesystem/wsl-drive-unc-conversion-run'
 import { wslHostsGateOpen, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { createWslMoveDriverDeps } from './wsl-move-driver-wiring'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { mainWindowWebContents } from '../../window/app-window-registry'
 import {
   listPendingWslDriveUncRendererRewrites,
@@ -34,6 +35,7 @@ import type { WslMoveRecordStoreRewrittenResult } from '../../../shared/wsl-move
 import { readWslDistroDriveMounts } from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { restartToFinishMove } from './restart-to-finish-move'
 import { parseWslDriveUncConversionRequest } from './wsl-drive-unc-conversion-request'
+import { noteDriveConversionResult } from './wsl-drive-conversion-refused-hold'
 
 export function registerWslDriveUncConversionHandlers(
   store: Store,
@@ -55,9 +57,15 @@ export function registerWslDriveUncConversionHandlers(
       const request = parseWslDriveUncConversionRequest(args)
       const userDataPath = app.getPath('userData')
       const { activeProfileId } = getOrcaProfileListState()
-      const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
+      const pauseDeps = createWslMoveDriverDeps(
+        store,
+        runtime,
+        'user',
+        'pause-only',
+        wslMoveMainPorts()
+      )
       let restarting = false
-      return startWslDriveUncConversion(
+      const result = await startWslDriveUncConversion(
         {
           userDataPath,
           profileId: activeProfileId,
@@ -83,6 +91,8 @@ export function registerWslDriveUncConversionHandlers(
           pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(request.distro))
         }
       })
+      noteDriveConversionResult(request, result, store)
+      return result
     }
   )
   // The rest follow the journal, whatever the gate or platform: those paths have already changed.

@@ -3,10 +3,10 @@ import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
 } from '@/lib/browser/guest/browser-guest-metadata-cache'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import { publishNativeChatVisualGuestTheme } from '@/components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
-import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import { parkBrowserPageViewport } from '@/lib/browser/guest/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
@@ -25,6 +25,7 @@ import {
 } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { createBrowserPageWebviewLoadingHandlers } from './browser-page-webview-loading-handlers'
 import { createBrowserPageWebviewNavigationHandlers } from './browser-page-webview-navigation-handlers'
+import { createPendingHistoryVisit } from './browser-page-pending-history-visit'
 
 export function bindBrowserPageWebviewListeners({
   container,
@@ -183,8 +184,10 @@ export function bindBrowserPageWebviewListeners({
     useAppStore
       .getState()
       .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
+  const pendingVisit = createPendingHistoryVisit()
   const unsubscribeMetadata = subscribeBrowserGuestMetadata(browserTabId, webview, (metadata) => {
     if (!metadata || metadata.kind === 'retired') {
+      pendingVisit.forgetGuest()
       return
     }
     const page = currentPage()
@@ -201,19 +204,29 @@ export function bindBrowserPageWebviewListeners({
       !metadata.loadError &&
       !metadata.hasCertificateFailure &&
       !browserGuestPreservesRequestedDocument(webview, url, page.url)
+    pendingVisit.observe(metadata)
+    if (kind === 'failure' || !presentDocument) {
+      pendingVisit.clear()
+    }
+    let inPageVisit = false
     if (kind === 'navigation') {
       handleFullDidNavigate({ url })
     } else if (
       kind === 'in-page' ||
       (kind === 'snapshot' && loading && presentDocument && !activeLoadFailureRef.current)
     ) {
-      handleDidNavigateInPage({ url })
+      const urlChanged = handleDidNavigateInPage({ url })
+      inPageVisit = kind === 'in-page' && urlChanged && !metadata.replacedEntry
     }
-    if (kind === 'title' && presentDocument && !activeLoadFailureRef.current) {
-      handleTitleUpdate({ title })
+    // An in-page route change can keep the same title and never send a title event.
+    if ((kind === 'title' || inPageVisit) && presentDocument && !activeLoadFailureRef.current) {
+      handleTitleUpdate({ title }, pendingVisit.take())
     }
     const settlement =
       kind === 'stop' || (kind === 'snapshot' && !loading) ? handleDidStopLoading() : null
+    if (!loading && settlement?.loadError === null && pendingVisit.take()) {
+      handleTitleUpdate({ title }, true)
+    }
     onUpdatePageStateRef.current(browserTabId, {
       ...settlement,
       ...(presentDocument && !activeLoadFailureRef.current
@@ -221,6 +234,7 @@ export function bindBrowserPageWebviewListeners({
         : {}),
       canGoBack,
       canGoForward,
+      replacedEntry: kind === 'in-page' ? metadata.replacedEntry : undefined,
       ...(metadata.loadError
         ? { loadError: metadata.loadError }
         : kind === 'navigation'

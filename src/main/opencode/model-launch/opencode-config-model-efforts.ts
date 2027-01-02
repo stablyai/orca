@@ -4,12 +4,13 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { MAX_HASHED_CONFIG_BYTES } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
-import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from './opencode-model-config-files'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isNonBlankString } from '#shared/validation/non-empty-string'
 
 const CONFIG_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 32 } as const
 const MAX_EFFORTS_PER_MODEL = 32
@@ -20,9 +21,8 @@ type ModelEffortState = {
   reasoning?: string[]
 }
 
-const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 const isValidEffort = (v: unknown): v is string =>
-  nonEmpty(v) && v.trim().length <= MAX_EFFORT_VALUE_LENGTH
+  isNonBlankString(v) && v.trim().length <= MAX_EFFORT_VALUE_LENGTH
 
 function formatEfforts(levels: readonly string[]): AgentSessionOptionChoice[] {
   const unique = [...new Set(levels)].slice(0, MAX_EFFORTS_PER_MODEL)
@@ -59,7 +59,7 @@ function collectProviderEfforts(
     if (!providerId || !isPlainRecord(provider)) {
       continue
     }
-    if (nonEmpty(provider.npm) || nonEmpty(provider.package)) {
+    if (isNonBlankString(provider.npm) || isNonBlankString(provider.package)) {
       customProviders.add(providerId)
     }
     if (!isPlainRecord(provider.models)) {

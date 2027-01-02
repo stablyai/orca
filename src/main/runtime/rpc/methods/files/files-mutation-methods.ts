@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { FILE_REPLACE_WITH_UPLOAD_METHOD } from '../../../../../shared/file-write/file-bytes-write'
+import { FILE_REPLACE_WITH_UPLOAD_METHOD } from '#shared/file-write/file-bytes-write'
 import {
   FileCommitUpload,
   FileReplaceWithUpload,
@@ -12,7 +12,7 @@ import {
   FileWriteIfUnchanged,
   FileWriteBase64,
   FileWriteBase64Chunk
-} from '../../../../../shared/rpc-contract/filesystem/files-mutation-params'
+} from '#shared/rpc-contract/filesystem/files-mutation-params'
 
 type SshMutationParams = {
   expectedExecutionHostId?: string
@@ -58,7 +58,7 @@ export const FILE_MUTATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: FileWrite,
-    handler: async (params, { runtime, callerScope }) => {
+    handler: async (params, { runtime }) => {
       const [generation, targetId, hostId] = sshMutationArguments(params)
       return runtime.writeFileExplorerFile(
         params.worktree,
@@ -66,9 +66,7 @@ export const FILE_MUTATION_METHODS = [
         params.content,
         generation,
         targetId,
-        hostId,
-        undefined,
-        callerScope?.kind === 'bot-share'
+        hostId
       )
     }
   }),
@@ -83,7 +81,7 @@ export const FILE_MUTATION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FileWriteIfUnchanged,
-    handler: async (params, { runtime, callerScope }) =>
+    handler: async (params, { runtime }) =>
       runtime.writeFileExplorerFile(
         params.worktree,
         params.relativePath,
@@ -91,8 +89,7 @@ export const FILE_MUTATION_METHODS = [
         params.expectedSshConnectionGeneration,
         params.expectedSshTargetId,
         params.expectedExecutionHostId,
-        params.diskPrecondition,
-        callerScope?.kind === 'bot-share'
+        params.diskPrecondition
       )
   }),
   defineMethod({

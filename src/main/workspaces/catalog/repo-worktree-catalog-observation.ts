@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '#shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '#shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Resolved canonical path for `repo.path` when rows lack a direct match (symlink or casing alias). */
+  readonly selectedCheckoutCanonicalPath?: string
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */
@@ -32,6 +34,8 @@ export type WorktreeCatalogObservation = {
   readonly revision: number
   /** Settled before the scan started; without one the rows cannot be verified. */
   readonly adminFingerprint: string | null
+  /** Native git-common watch coverage token captured at scan start; null if unwatched or joined. */
+  readonly watchCoverageToken?: number | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
   /** Scan end (start if fingerprinted), or a matching verifier probe. */
@@ -159,6 +163,12 @@ const headsPatchedListeners = new Set<(repoId: string) => void>()
 export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
   headsPatchedListeners.add(listener)
   return () => headsPatchedListeners.delete(listener)
+}
+
+export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
+  for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
 }
 
 export function patchMatchingCatalogEntries<

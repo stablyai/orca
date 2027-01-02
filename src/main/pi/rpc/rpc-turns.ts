@@ -7,7 +7,7 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcUsageReadBack } from './rpc-usage-read-back'
-import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
+import { PiRpcMessages, piRpcExtensionErrorNotice, piRpcSkippedEventNotice } from './rpc-messages'
 import { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
 import { PiRpcTurnFailure } from './prompts/rpc-assistant-failure'
 import { PiRpcIdleCheck } from './rpc-idle-check'
@@ -44,6 +44,7 @@ export class PiRpcTurns {
       request: async () =>
         (await Promise.all([deps.request('get_state'), this.failure.pending]))[0],
       prepareObservation: deps.prepareStateObservation,
+      rootExited: deps.rootExited,
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
       settled: (state) => {
@@ -77,6 +78,9 @@ export class PiRpcTurns {
           this.settling = true
           this.turnSettling = false
           this.idleCheck.schedule(this.revision)
+        } else {
+          // The refused prompt's rows carry this turn's name, so the next prompt needs a new one.
+          this.turn++
         }
       }
     })
@@ -168,6 +172,14 @@ export class PiRpcTurns {
       case 'tool_execution_end':
         this.touch()
         this.deps.lane.apply(this.messages.tool(frame))
+        return
+      case 'extension_error':
+        // Startup errors would add a row to every reopened chat, so show only those of a send.
+        if (this.active || this.delivery.hasPendingAcknowledgement) {
+          this.showRows([
+            piRpcExtensionErrorNotice(this.active ?? this.turnId(this.turn + 1), frame)
+          ])
+        }
         return
       case 'turn_end':
         this.usage.refresh()
@@ -282,11 +294,15 @@ export class PiRpcTurns {
   }
 
   private awaitingRunTrigger = false
+  private turnId(turn: number): string {
+    return `run:${this.deps.generation}:${turn}`
+  }
+
   private open(at: number): void {
     if (this.active) {
       return
     }
-    this.active = `run:${this.deps.generation}:${++this.turn}`
+    this.active = this.turnId(++this.turn)
     this.failure.clear()
     this.stopped = false
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])

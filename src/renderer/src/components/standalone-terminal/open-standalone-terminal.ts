@@ -1,9 +1,9 @@
 /** Reuse pane Unicode/link/IME/shortcut and kitty policy outside panes; callers own transport and parse-completion backpressure. */
 import { Terminal, type ITerminalInitOnlyOptions, type ITerminalOptions } from '@xterm/xterm'
 import '@/components/terminal-pane/terminal-styles'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { DashboardCardTerminalInput } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { DashboardCardTerminalInput } from '#shared/agent-status/presentation/dashboard-snapshot'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { subscribeTranslationScope, translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
@@ -21,7 +21,7 @@ import { installPreviewTerminalKeyHandler } from './input/preview-terminal-key-h
 import { installPreviewTerminalAppMenuClipboard } from './input/preview-terminal-app-menu-clipboard'
 import { installPreviewTerminalRightClickPaste } from './input/preview-terminal-right-click-paste'
 
-export type StandaloneTerminalArgs = {
+type StandaloneTerminalArgs = {
   container: HTMLElement
   options: ITerminalOptions & ITerminalInitOnlyOptions
   /** Owned by the caller so it can outlive a terminal the caller recreates. */
@@ -41,8 +41,8 @@ export type StandaloneTerminalArgs = {
 
 export type StandaloneTerminal = {
   terminal: Terminal
-  /** Scan live kitty pushes or apply replay idempotently; onDone signals parse completion for backpressure acknowledgment. */
-  write: (chunk: string, options: { live: boolean; onDone?: () => void }) => void
+  /** Scan live kitty pushes or apply replay idempotently; onDone releases backpressure on parse or discard. */
+  write: (chunk: string, options: { live: boolean; onDone?: (discarded?: true) => void }) => void
   dispose: () => void
 }
 
@@ -149,14 +149,25 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
         kittyKeyboardModes.scanReplay(chunk)
       }
       replayDepth++
-      const handleParsed = (): void => {
-        replayDepth--
-        onDone?.()
+      let settled = false
+      const finish = (discarded?: true): void => {
+        if (!settled) {
+          settled = true
+          replayDepth--
+          onDone?.(discarded)
+        }
       }
-      if (chunk.length === 0) {
-        writeXtermParseBarrier(terminal, handleParsed)
-      } else {
-        terminal.write(chunk, handleParsed)
+      const parsed = (): void => finish()
+      parsed.onWriteFailure = () => finish(true)
+      try {
+        if (chunk.length === 0) {
+          writeXtermParseBarrier(terminal, parsed)
+        } else {
+          terminal.write(chunk, parsed)
+        }
+      } catch (error) {
+        finish(true)
+        throw error
       }
     },
     dispose: () => {

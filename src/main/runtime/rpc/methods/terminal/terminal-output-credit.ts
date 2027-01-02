@@ -5,13 +5,10 @@ import {
 import {
   TERMINAL_MULTIPLEX_ACK_BATCH_BYTES,
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import {
-  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-  scanTerminalReplyQuerySequences
-} from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
+import { DroppedTerminalQueries, type HeldOutput } from './dropped-terminal-queries'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 import type { TerminalRecoveryPoint } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
@@ -20,8 +17,7 @@ export const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
 // Fixed, in code units: the client counts decoded text. The multiplex's 2 MiB max queued ~2 s on an 8 Mbit/s relay.
 const OUTPUT_CREDIT_WINDOW_UNITS = 512 * 1024
 
-type PendingEscape = { seq: number; data: string }
-type HeldOutput = TerminalOutputChunk & { replayedQueries?: true }
+type PendingEscape = { seq: number; data: string; tail: string }
 
 export type TerminalOutputCredit = {
   deliver: (data: string, meta?: TerminalOutputMeta) => void
@@ -38,30 +34,42 @@ export type TerminalOutputCredit = {
 }
 
 // A recovery cut can cross multiple held writes. Require the original bytes at the snapshot sequence.
-function coveredEscapeTail(covered: TerminalOutputChunk[], seq: number, tail?: string): string {
+function coveredEscapeTail(
+  covered: TerminalOutputChunk[],
+  seq: number,
+  snapshotTail: string,
+  pending: string
+): string {
+  // Snapshots normalize C1 openers to ESC pairs, or omit them when they start in ground.
+  const c1 = pending[0] === '\x90' || pending[0] === '\x9b' || pending[0] === '\x9d'
+  const normalized = c1
+    ? `\x1b${String.fromCharCode(pending.charCodeAt(0) - 0x40)}${pending.slice(1)}`
+    : ''
+  const tail = snapshotTail || normalized
   if (
     !tail ||
     tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ||
     extractPartialEscapeTail(tail) !== tail ||
-    // Embedded controls may have run already, and malformed non-ASCII can return xterm to ground.
-    /[^\x20-\x7e]/.test(tail.slice(1))
+    // oxlint-disable-next-line no-control-regex -- xterm collects BEL as data inside a DCS query.
+    (/[^\x20-\x7e]/.test(tail.slice(1)) && !/^\x1bP[$+]q[\x07\x20-\x7e]*$/.test(tail))
   ) {
     return ''
   }
-  let remaining = tail.length
+  const raw = tail === normalized ? pending : tail
+  let remaining = raw.length
   for (let i = covered.length - 1; i >= 0 && remaining > 0; i--) {
     const { data, meta } = covered[i]!
     if (meta?.seq !== seq || meta.transformed || meta.rawLength !== data.length) {
       return ''
     }
     const offset = Math.max(0, remaining - data.length)
-    if (!data.endsWith(tail.slice(offset, remaining))) {
+    if (!data.endsWith(raw.slice(offset, remaining))) {
       return ''
     }
     remaining = offset
     seq -= data.length
   }
-  return remaining === 0 ? tail : ''
+  return remaining === 0 ? raw : ''
 }
 
 // Keep the prefix and continuation in one span so another snapshot can trim both.
@@ -74,7 +82,7 @@ function restorePendingEscape(chunk: TerminalOutputChunk, pending: PendingEscape
     meta.seq === pending.seq + data.length
   ) {
     chunk.data = pending.data + data
-    chunk.bytes += pending.data.length
+    chunk.bytes += terminalStreamByteLength(pending.data)
     chunk.meta = { ...meta, rawLength: chunk.data.length }
   }
 }
@@ -92,52 +100,15 @@ export function createTerminalOutputCredit(options: {
   let recovering = false
   let draining = false
   let disposed = false
-  // Snapshots omit control sequences; replay dropped queries so a waiting TUI still gets its reply.
-  let droppedQueries = ''
-  let droppedQueriesOverflowed = false
-  let queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  const droppedQueries = new DroppedTerminalQueries(TERMINAL_QUERY_REPLAY_MAX_CHARS)
   let pendingEscape: PendingEscape | undefined
 
-  const collectDroppedQueries = (chunks: HeldOutput[]): void => {
-    for (const chunk of chunks) {
-      if (droppedQueriesOverflowed) {
-        return
-      }
-      if (chunk.replayedQueries) {
-        // An unsent replay is always first. Preserve its order and budget across overlapping snapshots.
-        droppedQueries = chunk.data
-        continue
-      }
-      const seq = chunk.meta?.seq
-      if (typeof seq !== 'number' || chunk.meta?.rawLength !== chunk.data.length) {
-        queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
-        continue
-      }
-      const scan = scanTerminalReplyQuerySequences(
-        chunk.data,
-        seq - chunk.data.length,
-        queryScanState
-      )
-      queryScanState = scan.state
-      for (const query of scan.queries) {
-        if (droppedQueries.length + query.data.length > TERMINAL_QUERY_REPLAY_MAX_CHARS) {
-          droppedQueriesOverflowed = true
-          break
-        }
-        droppedQueries += query.data
-      }
-    }
-  }
-
   const replayDroppedQueries = (): void => {
-    if (droppedQueries) {
-      const bytes = terminalStreamByteLength(droppedQueries)
-      held.unshift({ data: droppedQueries, bytes, replayedQueries: true })
-      heldBytes += bytes
+    const replay = droppedQueries.takeReplay()
+    if (replay) {
+      held.unshift(replay)
+      heldBytes += replay.bytes
     }
-    droppedQueries = ''
-    droppedQueriesOverflowed = false
-    queryScanState = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   }
 
   const fits = (units: number): boolean =>
@@ -150,7 +121,7 @@ export function createTerminalOutputCredit(options: {
       dropCount += 1
     }
     if (dropCount > 0) {
-      collectDroppedQueries(held.splice(0, dropCount))
+      droppedQueries.collect(held.splice(0, dropCount))
       overflowed = true
     }
   }
@@ -174,12 +145,17 @@ export function createTerminalOutputCredit(options: {
         covered.push(chunk)
       }
     }
-    collectDroppedQueries(covered)
+    droppedQueries.collect(covered)
     held = kept
     // A second image at the same cut may arrive before any more live bytes.
-    if (pendingEscape?.seq !== snapshotSeq || pendingEscape.data !== escapeTail) {
-      const tail = coveredEscapeTail(covered, snapshotSeq, escapeTail)
-      pendingEscape = tail ? { seq: snapshotSeq, data: tail } : undefined
+    if (pendingEscape?.seq !== snapshotSeq || pendingEscape.tail !== escapeTail) {
+      pendingEscape = undefined
+      if (escapeTail !== undefined) {
+        const data = coveredEscapeTail(covered, snapshotSeq, escapeTail, droppedQueries.unfinished)
+        if (data) {
+          pendingEscape = { seq: snapshotSeq, data, tail: escapeTail }
+        }
+      }
     }
     if (pendingEscape && held[0]) {
       restorePendingEscape(held[0], pendingEscape)

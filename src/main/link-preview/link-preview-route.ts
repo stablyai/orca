@@ -1,17 +1,17 @@
 import type { Session } from 'electron'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   firstNonEmptyEnv,
   normalizeNoProxyRules,
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
-} from '../../shared/network/network-proxy'
-import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
+} from '#shared/network/network-proxy'
+import { matchesProxyBypassRules } from '#shared/network/proxy-bypass-rules'
 import {
   resolveEnvProxyForUrl,
   unbracketHost
-} from '../../shared/network/websocket/env-proxy-websocket-agent'
+} from '#shared/network/websocket/env-proxy-websocket-agent'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { getMainHttpClient } from '../network/http-client'
 import {
@@ -182,7 +182,7 @@ export function routeForProxyRule(
 }
 
 /** Route for app-configured proxy settings on a headless/backend host without an Electron session. */
-export function configuredProxyRoute(
+function configuredProxyRoute(
   url: URL,
   settings: NetworkProxySettings | null | undefined
 ): LinkPreviewRoute | null {
@@ -204,7 +204,7 @@ export function configuredProxyRoute(
 }
 
 /** Route from proxy environment variables when no Electron session or configured proxy applies. */
-export function envProxyRoute(
+function envProxyRoute(
   url: URL,
   env: Record<string, string | undefined> = process.env
 ): 'direct' | 'proxy' | 'none' {

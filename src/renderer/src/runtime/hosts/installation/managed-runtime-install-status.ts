@@ -1,9 +1,13 @@
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createRevisionedHostStateStore,
   type RevisionedHostSnapshot
 } from '../observations/revisioned-host-state-store'
+import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-environment'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
@@ -30,8 +34,14 @@ const installs = createRevisionedHostStateStore<
 >({
   key: (subject) => `${hostAgentKey(subject)}\u0000${subject.runtimeId ?? ''}`,
   hostKey: hostAgentKey,
-  subscribe: ({ target, agent }, handlers) =>
-    subscribeRuntimeRpc(target, 'managedRuntime.subscribe', { agent }, handlers)
+  subscribe: async ({ target, agent }, handlers) => {
+    // A shared bot's computer keeps its installs to its owner: unread without a call or a retry.
+    if (target.kind === 'environment' && isSharedBotEnvironment(target.environmentId)) {
+      handlers.onLost?.()
+      return { unsubscribe: () => {} }
+    }
+    return subscribeRuntimeRpc(target, 'managedRuntime.subscribe', { agent }, handlers)
+  }
 })
 
 export const readManagedRuntimeInstall = installs.read
@@ -41,12 +51,13 @@ export const observeManagedRuntimeInstall = installs.observe
 export const wakeManagedRuntimeInstall = installs.wake
 export const subscribeManagedRuntimeInstalls = installs.subscribe
 
-function callHost<T>(
+function callHost<Method extends Extract<TypedReplyMethod, `managedRuntime.${string}`>>(
   subject: ManagedRuntimeInstallSubject,
-  method: 'managedRuntime.install' | 'managedRuntime.cancel' | 'managedRuntime.remove',
-  params: Record<string, unknown>
-): Promise<T> {
-  return callRuntimeRpc<T>(
+  method: Method,
+  // The host may name a program this version does not know.
+  params: Omit<RpcSendParamsExcept<Method, 'program'>, 'agent'>
+): Promise<RpcResultByMethod[Method]> {
+  return callRuntimeRpc<RpcResultByMethod[Method]>(
     subject.target,
     method,
     { agent: subject.agent, ...params },
@@ -64,7 +75,7 @@ function shownProgram(subject: ManagedRuntimeInstallSubject): { program?: string
 /** Starts, or joins, the host's install; rejects with the host's refusal. */
 export function installManagedRuntime(subject: ManagedRuntimeInstallSubject): Promise<void> {
   return installs.applyReply(subject, () =>
-    callHost<ManagedRuntimeInstallState>(subject, 'managedRuntime.install', shownProgram(subject))
+    callHost(subject, 'managedRuntime.install', shownProgram(subject))
   )
 }
 
@@ -73,12 +84,12 @@ export async function cancelManagedRuntimeInstall(
   subject: ManagedRuntimeInstallSubject,
   operationId: string
 ): Promise<void> {
-  await callHost<unknown>(subject, 'managedRuntime.cancel', { operationId })
+  await callHost(subject, 'managedRuntime.cancel', { operationId })
 }
 
 /** Starts, or joins, the host's removal; it fails, keeping the files, while anything may run them. */
 export function removeManagedRuntime(subject: ManagedRuntimeInstallSubject): Promise<void> {
   return installs.applyReply(subject, () =>
-    callHost<ManagedRuntimeInstallState>(subject, 'managedRuntime.remove', shownProgram(subject))
+    callHost(subject, 'managedRuntime.remove', shownProgram(subject))
   )
 }

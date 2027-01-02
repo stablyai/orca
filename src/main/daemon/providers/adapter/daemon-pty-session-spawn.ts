@@ -30,16 +30,21 @@ import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { mintPtySessionId } from '../../sessions/pty-session-id'
 import { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
-import { resolveHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import {
+  resolveHistorySeedSegments,
+  sleptScreenSeedSegments
+} from '../../history/seed-transfer/terminal-history-seed-segments'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { resolveColdRestoreStartupCwd } from './cold-restore-startup-cwd'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { canContinueCutLog } from './daemon-cut-log-continuation'
+import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 type SessionSpawnParts = {
@@ -48,6 +53,7 @@ type SessionSpawnParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   retirement: Pick<DaemonPtyIdleRetirement, 'isIdleRetirementAdmissionClosed'>
+  coldRestores: Pick<DaemonPtyColdRestores, 'isAsleep' | 'sleptScreen'>
   shutdowns: Pick<DaemonPtySessionShutdown, 'wasKilled'>
   ensureConnected: () => Promise<void>
   respawn: Pick<DaemonPtyDaemonRespawn, 'withDaemonRetry'>
@@ -63,7 +69,6 @@ type SessionSpawnParts = {
   probes: Pick<DaemonPtySessionProbes, 'canGetSize' | 'getAppliedSize' | 'readAppliedSize'>
   requests: Pick<DaemonPtySpawnRequest, 'createOrAttachSpawn'>
   results: Pick<DaemonPtySpawnResult, 'finishSpawn'>
-  coldRestores: Pick<DaemonPtyColdRestores, 'isAsleep'>
 }
 
 /** Spawns or attaches a session, reading what history can restore before the daemon is asked. */
@@ -84,6 +89,7 @@ export class DaemonPtySessionSpawn {
     const historyRecovery: HistoryRecoveryContext = {
       freeze: null,
       unreadableSessionId: null,
+      damaged: false,
       identityChanged: false
     }
     try {
@@ -168,6 +174,7 @@ export class DaemonPtySessionSpawn {
     }
     const detectColdRestore = async (options?: {
       ignoreCleanEnd?: boolean
+      isRunning?: boolean
     }): Promise<ColdRestoreInfo | null> => {
       if (!this.parts.historyReader) {
         return null
@@ -181,11 +188,16 @@ export class DaemonPtySessionSpawn {
       })
       if (detection.status === 'unreadable') {
         historyRecovery.unreadableSessionId = detection.sessionId
+        historyRecovery.damaged = !detection.couldNotRead
         return null
       }
       const restoreInfo = detection.status === 'restored' ? detection.restoreInfo : null
-      if (detection.status === 'restored' && detection.hasUnreadableRecovery) {
+      const continuesCutLog =
+        options?.isRunning === true &&
+        canContinueCutLog(detection, this.parts.client.protocolVersion)
+      if (detection.status === 'restored' && detection.hasUnreadableRecovery && !continuesCutLog) {
         historyRecovery.unreadableSessionId = detection.sessionId
+        historyRecovery.damaged = !detection.couldNotRead
       }
       if (!restoreInfo) {
         return null
@@ -205,6 +217,7 @@ export class DaemonPtySessionSpawn {
         })
       }
       return restoreInfo.startupCommandSent &&
+        !options?.isRunning &&
         !opts.command &&
         !this.parts.coldRestores.isAsleep(recoverySessionId)
         ? withStartupCommandNotice(restored)
@@ -230,6 +243,7 @@ export class DaemonPtySessionSpawn {
 
     // Recover cwd and geometry before spawning; live snapshots supersede costly disk replay.
     let restoreInfo: ColdRestoreInfo | null = null
+    let runningShellHistory: ColdRestoreInfo | null = null
     let restoreSkippedForLiveSession = false
     const historyProbe = opts.attachOnly
       ? undefined
@@ -245,44 +259,80 @@ export class DaemonPtySessionSpawn {
       if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.parts.historyManager && !this.parts.historyManager.hasWriter(sessionId)) {
-          await detectColdRestore()
-          restoreInfo = null
+          runningShellHistory = await detectColdRestore({ isRunning: true })
         }
       } else {
         restoreInfo = await detectColdRestore()
       }
     }
-    let effectiveCwd = restoreInfo?.cwd ?? opts.cwd
-    let effectiveCols = restoreInfo?.cols ?? opts.cols
-    let effectiveRows = restoreInfo?.rows ?? opts.rows
+    const contextFor = (running: boolean): DaemonPtySpawnContext => {
+      // The files behind it no longer hold the whole screen, so the slept copy is the better seed.
+      const sleptScreen =
+        !running && historyRecovery.unreadableSessionId === sessionId
+          ? this.parts.coldRestores.sleptScreen(sessionId)
+          : undefined
+      const effectiveCwd = restoreInfo?.cwd ?? opts.cwd
+      const effectiveCols = sleptScreen?.cols ?? restoreInfo?.cols ?? opts.cols
+      const effectiveRows = sleptScreen?.rows ?? restoreInfo?.rows ?? opts.rows
 
-    // A running shell keeps the history file it started with; only a new one needs the file checks.
-    const launchOpts = isRunning ? opts : withHistoryIsolation(opts, wslDistro)
-    const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
-    const context: DaemonPtySpawnContext = {
-      opts: barrier.opts,
-      operation,
-      historyRecovery,
-      requestedSessionId,
-      attachOnly,
-      emulateLegacyAttachOnly,
-      sessionId,
-      wslDistro,
-      restoreInfo,
-      restoreSkippedForLiveSession,
-      effectiveCwd,
-      effectiveCols,
-      effectiveRows,
-      shellReadySupported: barrier.shellReadySupported,
-      shellReadyTimeoutMs: undefined,
-      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted),
-      detectColdRestore
+      // A running shell keeps the history file it started with; only a new one needs the file checks.
+      const launchOpts = running ? opts : withHistoryIsolation(opts, wslDistro)
+      const barrier = resolveDaemonPtyStartupBarrier(
+        launchOpts,
+        wslDistro,
+        (shell) => resolveUnixShell(shell, launchOpts.env?.PATH).path
+      )
+      return {
+        opts: barrier.opts,
+        minted,
+        operation,
+        historyRecovery,
+        requestedSessionId,
+        attachOnly,
+        emulateLegacyAttachOnly,
+        sessionId,
+        wslDistro,
+        restoreInfo,
+        runningShellHistory,
+        restoreSkippedForLiveSession,
+        effectiveCwd,
+        effectiveCols,
+        effectiveRows,
+        shellReadySupported: barrier.shellReadySupported,
+        shellReadyTimeoutMs: undefined,
+        historySeedSegments: sleptScreen
+          ? sleptScreenSeedSegments(sleptScreen.scrollback, effectiveRows)
+          : resolveHistorySeedSegments(restoreInfo, opts, minted),
+        detectColdRestore
+      }
     }
+    let context = contextFor(isRunning)
     activeSpawnContext = context
-    const result = await this.parts.requests.createOrAttachSpawn(
-      context,
-      context.historySeedSegments
-    )
+    let result: CreateOrAttachResult | null = null
+    if (
+      restoreSkippedForLiveSession &&
+      this.parts.client.protocolVersion >= STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION &&
+      // A claim needs its own answer, so its attach only checks; worth it after a pause.
+      (!opts.agentSessionEnsure || this.parts.coldRestores.sleptScreen(sessionId))
+    ) {
+      try {
+        // The shell may be ending: creating here would start an empty one, command included.
+        const attached = await this.parts.requests.createOrAttachSpawn(
+          { ...context, attachOnly: true },
+          null
+        )
+        result = opts.agentSessionEnsure ? null : attached
+      } catch (error) {
+        if (!(error instanceof SessionNotFoundError)) {
+          throw error
+        }
+        restoreSkippedForLiveSession = false
+        restoreInfo = await detectColdRestore({ ignoreCleanEnd: true })
+        context = contextFor(false)
+        activeSpawnContext = context
+      }
+    }
+    result ??= await this.parts.requests.createOrAttachSpawn(context, context.historySeedSegments)
     observeDaemonRustPtyHostLaunch(this.parts.client.getDaemonIdentity(), result.rustPtyHostLaunch)
     if (result.isNew && !attachOnly) {
       // Not awaited: the app-side read behind it can sit on an unanswered macOS folder prompt.

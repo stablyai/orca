@@ -13,18 +13,19 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
+import { wslDistroNotInstalled } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
+import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { unsavedFilesLine } from './removal-unsaved-files'
 import { useRemovalLostTextLines } from './use-removal-lost-texts'
-import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import {
@@ -85,6 +86,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         : undefined
     }
   )
+  const registry = useWslBridgeDistroRegistry((s) => s.registry)
   const [busy, setBusy] = useState(false)
   const mountedRef = useMountedRef()
   const unsavedTargets = useMemo(
@@ -106,10 +108,18 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     return null
   }
   const { worktreeId, displayName, resolution } = modalData
+  // A Windows drive seen through the distro keeps its files.
+  const goneDistro =
+    resolution.kind === 'wsl-offline' &&
+    wslDistroNotInstalled(registry, resolution.distro) &&
+    !wslUncPathSubject(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? '')?.drive
+      ? resolution.distro
+      : null
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
-    executionHostId: forgetResolutionHostId(resolution)
+    executionHostId: forgetResolutionHostId(resolution),
+    checkoutId: null
   }
 
   // Why (STA-11912): a replacement at the same host and id must not inherit this confirmation.
@@ -183,30 +193,36 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
             )}
           </DialogTitle>
           <DialogDescription>
-            {resolution.kind === 'wsl-offline'
+            {goneDistro
               ? t(
-                  'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
-                  '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
-                  { name: displayName, distro: resolution.distro }
+                  'wslMove.offline.removeNotInstalled',
+                  'This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.',
+                  { name: displayName, distro: goneDistro }
                 )
-              : resolution.kind !== 'saved'
+              : resolution.kind === 'wsl-offline'
                 ? t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                    '{{host}} is no longer a saved host. Its files stay on it.',
-                    { host: hostLabel }
+                    'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
+                    '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
+                    { name: displayName, distro: resolution.distro }
                   )
-                : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                  connectionStatus === 'disconnected'
+                : resolution.kind !== 'saved'
                   ? t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                      '{{host}} isn’t connected. Its files stay on the host.',
+                      'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                      '{{host}} is no longer a saved host. Its files stay on it.',
                       { host: hostLabel }
                     )
-                  : t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                      'Its files stay on {{host}}.',
-                      { host: hostLabel }
-                    )}
+                  : // Why only disconnected: other states may still recover, so the copy stays neutral.
+                    connectionStatus === 'disconnected'
+                    ? t(
+                        'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                        '{{host}} isn’t connected. Its files stay on the host.',
+                        { host: hostLabel }
+                      )
+                    : t(
+                        'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                        'Its files stay on {{host}}.',
+                        { host: hostLabel }
+                      )}
           </DialogDescription>
         </DialogHeader>
 

@@ -1,39 +1,16 @@
-import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { CodexUsageSnapshot, SessionAccumulator } from '../../session-scanner-types'
+import {
+  isNullableString,
+  readSessionAccumulatorSnapshot,
+  sessionAccumulatorSnapshot
+} from '../../parsing/session-accumulator-snapshot'
+import type { CodexUsageSnapshot } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { CodexSessionParseState } from './session-scanner-codex-parser'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
 const CODEX_SNAPSHOT_VERSION = 2
 
-type AccumulatorSnapshot = Omit<
-  SessionAccumulator,
-  | 'messages'
-  | 'antigravityOpeningPrompt'
-  | 'antigravitySubagent'
-  | 'copilotCumulativeShutdownTokens'
->
-
-const NULLABLE_STRING_FIELDS = [
-  'title',
-  'fallbackTitle',
-  'cwd',
-  'branch',
-  'model',
-  'createdAt',
-  'updatedAt',
-  'firstUserPrompt',
-  'lastUserPrompt'
-] as const
-const NUMBER_FIELDS = [
-  'messageCount',
-  'totalTokens',
-  'queuedMessageCount',
-  'subagentTranscriptCount',
-  'earliestTimestampMs',
-  'latestTimestampMs'
-] as const
 const USAGE_FIELDS = [
   'inputTokens',
   'cachedInputTokens',
@@ -41,27 +18,15 @@ const USAGE_FIELDS = [
   'reasoningOutputTokens',
   'totalTokens'
 ] as const
-const PREVIEW_ROLES: ReadonlySet<string> = new Set<AiVaultSessionPreviewMessage['role']>([
-  'user',
-  'assistant',
-  'system',
-  'tool',
-  'unknown'
-])
 
-/** Plain data only: the message sink is runtime-only and is rebound on restore. */
 export function codexParseStateSnapshot(state: CodexSessionParseState): unknown {
   // Non-user transcripts stop after their first record; resuming them saves nothing.
   if (state.nonUserOrigin !== null) {
     return undefined
   }
-  const { messages: _messages, ...accumulator } = state.accumulator
   return {
     v: CODEX_SNAPSHOT_VERSION,
-    accumulator: {
-      ...accumulator,
-      previewMessages: accumulator.previewMessages.map((message) => ({ ...message }))
-    },
+    accumulator: sessionAccumulatorSnapshot(state.accumulator),
     previousTotals: state.previousTotals,
     sawSessionMeta: state.sawSessionMeta,
     inInitialContext: state.inInitialContext,
@@ -79,7 +44,7 @@ export function readCodexParseStateSnapshot(
   if (!isPlainRecord(value) || value.v !== CODEX_SNAPSHOT_VERSION) {
     return null
   }
-  const accumulator = readAccumulator(value.accumulator, filePath)
+  const accumulator = readSessionAccumulatorSnapshot(value.accumulator, 'codex', filePath, messages)
   const { previousTotals, sawSessionMeta, historyMode, titleSource, inInitialContext } = value
   if (
     !accumulator ||
@@ -105,7 +70,7 @@ export function readCodexParseStateSnapshot(
     }
   }
   return {
-    accumulator: { ...accumulator, messages },
+    accumulator,
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
@@ -115,80 +80,9 @@ export function readCodexParseStateSnapshot(
   }
 }
 
-function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot | null {
-  if (
-    !isPlainRecord(value) ||
-    value.agent !== 'codex' ||
-    value.filePath !== filePath ||
-    typeof value.sessionId !== 'string' ||
-    typeof value.modifiedAt !== 'string' ||
-    typeof value.previewMessagesTruncated !== 'boolean' ||
-    !NULLABLE_STRING_FIELDS.every((field) => isNullableString(value[field])) ||
-    !NUMBER_FIELDS.every((field) => Number.isFinite(value[field])) ||
-    !Array.isArray(value.previewMessages) ||
-    !value.previewMessages.every(isPreviewMessage)
-  ) {
-    return null
-  }
-  const snapshot: AccumulatorSnapshot = {
-    sessionOrigin:
-      value.sessionOrigin === 'main' ||
-      value.sessionOrigin === 'orca' ||
-      value.sessionOrigin === 'codex'
-        ? value.sessionOrigin
-        : undefined,
-    agent: 'codex',
-    sessionId: value.sessionId,
-    filePath,
-    modifiedAt: value.modifiedAt,
-    previewMessages: value.previewMessages.map((message) => ({ ...message })),
-    previewMessagesTruncated: value.previewMessagesTruncated,
-    title: null,
-    fallbackTitle: null,
-    cwd: null,
-    branch: null,
-    model: null,
-    createdAt: null,
-    updatedAt: null,
-    firstUserPrompt: null,
-    lastUserPrompt: null,
-    messageCount: 0,
-    totalTokens: 0,
-    queuedMessageCount: 0,
-    subagentTranscriptCount: 0,
-    earliestTimestampMs: 0,
-    latestTimestampMs: 0
-  }
-  for (const field of NULLABLE_STRING_FIELDS) {
-    snapshot[field] = readNullableString(value[field])
-  }
-  for (const field of NUMBER_FIELDS) {
-    snapshot[field] = Number(value[field])
-  }
-  return snapshot
-}
-
-function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage {
-  return (
-    isPlainRecord(value) &&
-    typeof value.role === 'string' &&
-    PREVIEW_ROLES.has(value.role) &&
-    typeof value.text === 'string' &&
-    isNullableString(value.timestamp)
-  )
-}
-
 function isUsage(value: unknown): value is CodexUsageSnapshot | null {
   return (
     value === null ||
     (isPlainRecord(value) && USAGE_FIELDS.every((field) => Number.isFinite(value[field])))
   )
-}
-
-function isNullableString(value: unknown): value is string | null {
-  return value === null || typeof value === 'string'
-}
-
-function readNullableString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
 }

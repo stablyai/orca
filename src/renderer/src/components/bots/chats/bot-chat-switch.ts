@@ -2,16 +2,18 @@
 // chats switch on their own and mark their divider "This chat only".
 import { createContext, useMemo } from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHarnessSwitch,
   type NativeChatHarnessSwitchControl
 } from '../../native-chat/session/options/structured/use-native-chat-harness-switch'
 import { useConfirmBotHomeAgentSwitch } from '../home-chat/bot-home-agent-switch-confirm'
+import { botHostHas } from '@/lib/bot-host-status'
+import { AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 
 /** Set in a bot's chat other than its Home Chat, where a switch leaves the bot's default alone. */
-export type BotChatSwitchScope = { botName: string; defaultAgent: string }
+type BotChatSwitchScope = { botName: string; defaultAgent: string }
 
 export const BotChatSwitchScopeContext = createContext<BotChatSwitchScope | null>(null)
 
@@ -26,7 +28,8 @@ export function useBotChatHarnessSwitch(
   const control = useNativeChatHarnessSwitch(args)
   const { sessionId } = args
   // The chat's own host: another host's bot can share its home id.
-  const bot = useBotForWorkspace(ownerWorktreeId ?? null, getRuntimeTargetHostId(args.target))
+  const hostId = getRuntimeTargetHostId(args.target)
+  const bot = useBotForWorkspace(ownerWorktreeId ?? null, hostId)
   const confirmHomeSwitch = useConfirmBotHomeAgentSwitch()
   // A teammate's chats never change the bot's default, so they neither ask nor note it.
   // Only the bot's own workspace: a view of a teammate's workspace holds their chats.
@@ -60,11 +63,13 @@ export function useBotChatHarnessSwitch(
         if (agent === activeAgent || agent === selectedAgent) {
           return switchTo(agent, options, modelLabel)
         }
-        return (await confirmHomeSwitch(botName, agent))
-          ? switchTo(agent, options, modelLabel)
-          : false
+        if (!(await confirmHomeSwitch(botName, agent, undefined, hostId))) {
+          return false
+        }
+        const canConfirm = botHostHas(hostId, AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY)
+        return switchTo(agent, options, modelLabel, canConfirm)
       }
     }
-  }, [control, place, botName, confirmHomeSwitch])
+  }, [control, place, botName, confirmHomeSwitch, hostId])
   return { harnessSwitch, switchScope }
 }

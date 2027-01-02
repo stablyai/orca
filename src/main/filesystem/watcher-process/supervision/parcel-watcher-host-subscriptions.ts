@@ -10,7 +10,7 @@ import type {
   WatcherProcessSubscription,
   WatcherProcessSubscriptionRecord
 } from '../parcel-watcher-process-subscription'
-import { RUNTIME_FILE_WATCH_CANCEL_TIMEOUT_MS as WATCHER_PROCESS_UNSUBSCRIBE_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
+import { RUNTIME_FILE_WATCH_CANCEL_TIMEOUT_MS as WATCHER_PROCESS_UNSUBSCRIBE_TIMEOUT_MS } from '#shared/file-watch/runtime-file-watch-limits'
 
 export type PendingWatcherUnsubscribe = (error?: Error) => void
 
@@ -121,7 +121,7 @@ export function resolvePendingWatcherUnsubscribes(
   pendingUnsubscribes.clear()
 }
 
-export type CreateHostWatcherSubscriptionOptions = {
+type CreateHostWatcherSubscriptionOptions = {
   record: WatcherProcessSubscriptionRecord
   records: Map<number, WatcherProcessSubscriptionRecord>
   pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>

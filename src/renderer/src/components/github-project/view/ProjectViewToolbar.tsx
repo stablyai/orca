@@ -3,15 +3,16 @@ import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectPicker from '../picker/ProjectPicker'
-import type { ProjectViewTableState } from './useProjectViewTable'
-import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import { projectViewQueryKey, type ProjectViewTableState } from './useProjectViewTable'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { useAppStore } from '@/store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -68,7 +69,21 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
               }
             : null
         }
-        onSelect={(selection) => void doFetch(selection, true)}
+        onSelect={(selection) =>
+          void doFetch(
+            selection,
+            true,
+            selection.viewId
+              ? appliedQueryByView[
+                  projectViewQueryKey(
+                    sourceScope,
+                    { ...selection, number: selection.projectNumber },
+                    selection.viewId
+                  )
+                ]
+              : undefined
+          )
+        }
         sourceTarget={sourceTarget}
       />
       {currentProjectViewKey ? (
@@ -231,13 +246,15 @@ function ProjectSearchInput({
             event.currentTarget.blur()
           }
         }}
-        onBlur={() => {
-          if (dirty) {
-            apply(value)
-          } else {
-            setDraft(null)
-          }
-        }}
+        onBlur={(event) =>
+          runOnFieldLeave(event.currentTarget, () => {
+            if (dirty) {
+              apply(value)
+            } else {
+              setDraft(null)
+            }
+          })
+        }
         placeholder={viewFilter || searchLabel}
         title={
           viewFilter
@@ -261,7 +278,10 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => apply('')}
+          onClick={() => {
+            apply('')
+            inputRef.current?.focus({ preventScroll: true })
+          }}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />

@@ -1,10 +1,10 @@
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 
 const MAX_RECOVERY_GENERATIONS = 512
 
-export type SshRelayRecoveryHost = {
+type SshRelayRecoveryHost = {
   getRepos(): readonly Repo[]
   listSessionWorktreeIds(): readonly string[]
   hydrateRuntimeOwnedTabs(worktreeId: string): void

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { AtomicSnapshotWriter } from '../../../persistence/atomic-snapshot-writer'
 
 /** Desktop minting facts, shared by every window and retained until an environment is removed. */
-export class DesktopChatCreationHistory {
+class DesktopChatCreationHistory {
   private readonly byEnvironment = new Map<string, Set<string>>()
   private readonly writer: AtomicSnapshotWriter
 

@@ -1,10 +1,10 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import {
   EXISTING_PULL_REQUEST,
@@ -40,7 +40,7 @@ function classifyCreateError(error: unknown): CreatePullRequestFailure {
   }
   const lower = message.toLowerCase()
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
-  if (status === 401 || status === 403 || lower.includes('unauthorized')) {
+  if (status === 401 || status === 403 || (status === null && lower.includes('unauthorized'))) {
     return {
       ok: false,
       code: 'auth_required',

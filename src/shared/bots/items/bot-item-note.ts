@@ -13,7 +13,7 @@ import type { AgentJournalPosition } from '../../agent-session/journal/agent-ses
 
 export type BotItemNoteItem = { uid: string; number: number; title: string; status: BotItemStatus }
 
-export type BotItemNoteChange =
+type BotItemNoteChange =
   | { event: 'made' }
   | { event: 'status'; from: BotItemStatus; to: BotItemStatus; note?: string }
   | { event: 'edited'; fields: string[]; doneMeans?: string | null }
@@ -53,6 +53,15 @@ export type BotItemNoteView = Omit<AgentJournalBotItemNoteItem, 'kind'> & {
   run?: Omit<AgentJournalBotItemNoteItem, 'kind'>[]
   at?: number
   position?: AgentJournalPosition
+}
+
+/** A bot write's note id, which marks one `orca bot item link` made. In the id, since a new key in a
+ *  saved note makes its chat read-only in an older Orca. */
+export const botItemWriteNoteId = (eventId: number, linkCommand: boolean): string =>
+  `${linkCommand ? 'link-' : ''}w${eventId}`
+
+export function isBotItemLinkCommandNote(note: BotItemNoteView): boolean {
+  return /^link-w\d+$/.test(note.noteId)
 }
 
 /** True only for the agent's own item creation or status change (never owner/teammate writes). */

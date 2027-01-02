@@ -1,7 +1,7 @@
 import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
-import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   findFallbackTeammatePane,
   paneEnv,
@@ -15,7 +15,7 @@ import {
 /** Starts a teammate under a handle the team holds before its process runs, so nothing can take
  *  it for a lone agent while the split starts; `adopt` records it before that hold ends. An aborted
  *  split's pane leaves the team only once its terminal is confirmed stopped. */
-export async function splitTeammate(
+async function splitTeammate(
   team: AgentTeam,
   api: AgentTeamsTerminalApi,
   fromHandle: string,

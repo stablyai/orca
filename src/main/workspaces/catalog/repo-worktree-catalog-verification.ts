@@ -8,7 +8,7 @@ import type {
 } from './repo-worktree-catalog-observation'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { hasInFlightWorktreeScanForRepo } from '../../git/worktrees/catalog/worktree-scan-cache'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   computeUnavailableRootBackoffMs,
   isUnavailableWorktreeCatalogRoot,
@@ -32,9 +32,13 @@ export function runCatalogScanFlight(args: {
   probe: Promise<WorktreeAdminProbeResult> | null
   witness: WorktreeCatalogObservation['witness']
   startedAt: number
+  watchCoverageToken: number | null
   generation: number
   revision: number
   normalizeRows: (worktrees: GitWorktreeInfo[]) => GitWorktreeInfo[]
+  resolveSelectedCheckoutCanonicalPath?: (
+    worktrees: GitWorktreeInfo[]
+  ) => Promise<string | undefined>
   onCompleted: (observation: WorktreeCatalogObservation) => void
 }): Promise<WorktreeCatalogObservation> {
   const {
@@ -46,35 +50,41 @@ export function runCatalogScanFlight(args: {
     generation,
     revision,
     normalizeRows,
+    resolveSelectedCheckoutCanonicalPath,
     onCompleted
   } = args
   const run = (fingerprint: string | null): Promise<WorktreeCatalogObservation> => {
-    // A shared listing may predate the probe. Its rows cannot be certified by a newer fingerprint.
-    const adminFingerprint =
-      fingerprint &&
-      !requirement.verifyNow &&
-      hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
-        ? null
-        : fingerprint
+    // A shared listing may predate the probe or watch attach; it cannot be certified by either.
+    const joinedOlderScan =
+      !requirement.verifyNow && hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
+    const adminFingerprint = fingerprint && !joinedOlderScan ? fingerprint : null
+    const watchCoverageToken = joinedOlderScan ? null : args.watchCoverageToken
     return plan
       .scan()
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
-      .then((outcome) => {
+      .then(async (outcome) => {
+        const normalizedOutcome: WorktreeCatalogOutcome =
+          outcome.kind === 'rows'
+            ? // Owners are per repo id, so this registration's locator cannot leak into another.
+              {
+                kind: 'rows',
+                worktrees: normalizeRows(outcome.worktrees)
+              }
+            : outcome
+        const selectedCheckoutCanonicalPath =
+          normalizedOutcome.kind === 'rows' && resolveSelectedCheckoutCanonicalPath
+            ? await resolveSelectedCheckoutCanonicalPath(normalizedOutcome.worktrees)
+            : undefined
         const completedAt = Math.max(startedAt, Date.now())
         const observation: WorktreeCatalogObservation = {
-          outcome:
-            outcome.kind === 'rows'
-              ? // Owners are per repo id, so this registration's locator cannot leak into another.
-                {
-                  kind: 'rows',
-                  worktrees: normalizeRows(outcome.worktrees)
-                }
-              : outcome,
+          outcome: normalizedOutcome,
+          ...(selectedCheckoutCanonicalPath ? { selectedCheckoutCanonicalPath } : {}),
           startedAt,
           completedAt,
           generation,
           revision,
           adminFingerprint,
+          watchCoverageToken,
           startedBy: requirement.kind,
           witness,
           // A pre-scan fingerprint can only vouch from scan start; the first verifier read after it probes once.

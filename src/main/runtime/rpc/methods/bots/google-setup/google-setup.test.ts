@@ -4,15 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../../../google/google-setup-runs'
-import type { GoogleClientView } from '../../../../../../shared/google/google-client-config'
-import type { GoogleAccountView } from '../../../../../../shared/google/google-connect-types'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleClientView } from '#shared/google/google-client-config'
+import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import type { RpcContext } from '../../../core'
 import type * as ChatCards from '../../../../../google/google-setup-chat-cards'
 
 const state = vi.hoisted(
   (): {
     runs: GoogleSetupRuns | null
-    offers: number
+    offers: unknown[]
     shown: boolean
     lines: string[]
     homes: unknown[]
@@ -22,7 +23,7 @@ const state = vi.hoisted(
     duringCheck: (() => void) | null
   } => ({
     runs: null,
-    offers: 0,
+    offers: [],
     shown: true,
     lines: [],
     homes: [],
@@ -32,11 +33,15 @@ const state = vi.hoisted(
     duringCheck: null
   })
 )
-const BOT = {
+const BOT: Pick<Bot, 'id' | 'name' | 'google' | 'googleAccounts' | 'folderWorkspaceId'> & {
+  chatSessionId: string
+  shares: unknown[]
+} = {
   id: 'bot-1',
   name: 'Ada',
   google: true,
   chatSessionId: 'chat-1',
+  shares: [{ kind: 'account', accountId: 'acct-mate', homeSessionId: 'mate-home' }],
   folderWorkspaceId: 'folder-bot-1'
 }
 const OLD_CLIENT: GoogleClientView = {
@@ -69,13 +74,13 @@ vi.mock('../../../../../bots/access/bot-of-caller', () => ({
 }))
 vi.mock('../../../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
-    sessionId === BOT.chatSessionId ? BOT : null
+    [BOT.chatSessionId, 'side-chat'].includes(sessionId) ? BOT : null
 }))
 vi.mock('../../../../../google/google-card-reach', () => ({
   noWindowAnswersGoogleCards: () => false
 }))
 vi.mock('../../../../../google/google-setup-chat-cards', async (importOriginal) => {
-  const waiting = await import('../../../../../../shared/google/google-setup-waiting-card')
+  const waiting = await import('#shared/google/google-setup-waiting-card')
   const real = await importOriginal<typeof ChatCards>()
   return {
     ...real,
@@ -104,7 +109,7 @@ vi.mock('../../../../../bots/chats/bot-chat-session', () => ({
 }))
 vi.mock('../requests/connector-offer', () => ({
   offerConnectorCard: async (...args: [unknown, unknown, unknown, unknown, string]) => {
-    state.offers += 1
+    state.offers.push(args[1])
     return {
       shown: state.shown,
       message: state.shown ? `${args[4]} (with note)` : 'No card was shown.'
@@ -126,9 +131,15 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
-    getRuntimeId: () => 'rt-test',
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
-    lookAround: { botOfLook: () => null }
+    parts: {
+      bots: {
+        lookAround: { botOfLook: () => null },
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] }
+      },
+      host: {
+        getRuntimeId: () => 'rt-test'
+      }
+    }
   }
 } as unknown as RpcContext
 
@@ -138,7 +149,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-google-setup-start-'))
   runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
   state.runs = runs
-  state.offers = 0
+  state.offers = []
   state.shown = true
   state.lines = []
   state.homes = []
@@ -146,6 +157,8 @@ beforeEach(() => {
   state.accounts = []
   state.cards = []
   state.rewritten = []
+  BOT.google = true
+  delete BOT.googleAccounts
 })
 afterEach(async () => {
   await runs.settled()
@@ -181,6 +194,53 @@ describe('Stop setup', () => {
   })
 })
 
+describe('signed in, before the owner lets the bot use the account', () => {
+  const EMAIL = 'owner@example.com'
+  const ADD = { botId: BOT.id, card: 'step' as const, values: ['done', 'connect'] }
+  const signedIn = (): string => {
+    runs.apply(BOT.id, 'owner', { action: 'start', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'services', values: ['calendar'] })
+    state.accounts = [
+      {
+        email: EMAIL,
+        status: 'connected',
+        connectedAt: 5,
+        app: { clientId: OLD_CLIENT.clientId },
+        services: [{ service: 'calendar', state: 'ready' }]
+      }
+    ]
+    return runs.get(BOT.id)?.id ?? ''
+  }
+
+  it.each([
+    ['off', { google: false }],
+    ['kept to another account', { google: true, googleAccounts: ['other@example.com'] }]
+  ])('keeps the setup waiting on Add with Google %s', async (_name, access) => {
+    Object.assign(BOT, access)
+    signedIn()
+    const { run } = await read.handler({ botId: BOT.id }, context)
+    expect(run?.state).toBe('running')
+    expect(run?.steps.connect).toBeUndefined()
+    await expect(
+      write.handler({ botToken: 't', change: { action: 'done' } }, context)
+    ).rejects.toThrow()
+    expect(runs.get(BOT.id)?.state).toBe('running')
+    expect(state.cards).not.toContain('connected')
+    expect(BOT).toMatchObject(access)
+    Object.assign(BOT, { google: true, googleAccounts: [EMAIL] })
+    expect((await read.handler({ botId: BOT.id }, context)).run?.state).toBe('done')
+  })
+
+  it('takes Add on a run that already finished without it, and tells the bot', async () => {
+    const runId = signedIn()
+    await read.handler({ botId: BOT.id }, context)
+    expect(runs.get(BOT.id)?.state).toBe('done')
+    await answer.handler({ ...ADD, runId }, context)
+    expect(state.lines).toEqual(['Card google-setup/step answered: done, connect'])
+  })
+})
+
 describe('a teammate’s Google setup', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these fields.
   const teammate = {
@@ -202,6 +262,40 @@ describe('a teammate’s Google setup', () => {
     }
     expect(runs.get(BOT.id)).toEqual(owners)
     expect(state.homes).toEqual([])
+  })
+
+  const agent: RpcContext = {
+    ...teammate,
+    caller: { kind: 'paired-device', deviceId: 'mate-device', agent: true }
+  }
+
+  it('offers Google in their own Home, and an agent here in the chat it ran from', async () => {
+    const change = { action: 'start' as const }
+    const from = (callerSessionId: string) => ({ botId: BOT.id, change, callerSessionId })
+    await write.handler(from(BOT.chatSessionId), agent)
+    await write.handler(from('side-chat'), { ...context, caller: { kind: 'local-cli' } })
+    expect(state.offers).toEqual(['mate-home', 'side-chat'])
+  })
+
+  it('stays theirs from an agent’s client too: the owner’s running setup is refused', async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['guide-browser'] })
+    const owners = runs.get(BOT.id)
+    for (const params of [
+      { change: { action: 'step' as const, step: 'client' as const, status: 'active' as const } },
+      { change: { action: 'step' as const, step: 'client' as const, status: 'done' as const } },
+      { change: { action: 'done' as const } },
+      {
+        change: { action: 'start' as const, newApp: true as const },
+        callerSessionId: BOT.chatSessionId
+      }
+    ]) {
+      await expect(write.handler({ botId: BOT.id, ...params }, agent)).rejects.toThrow(
+        SETUP_HOME_NOT_YOURS
+      )
+    }
+    expect(runs.get(BOT.id)).toEqual(owners)
+    expect(state.rewritten).toEqual([])
   })
 
   it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {

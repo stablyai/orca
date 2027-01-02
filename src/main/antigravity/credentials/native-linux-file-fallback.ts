@@ -1,6 +1,6 @@
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   parseAntigravityNativeCredential,
   type AntigravityNativeCredential
@@ -96,15 +96,20 @@ export function isKeyringFallbackActiveAt(mtimeMs: number, now = Date.now()): bo
 }
 
 /** agy writes this after a keyring timeout and reads only its file store until it expires. */
-export function antigravityKeyringFallbackMarker(home: string): string {
-  return join(home, '.gemini', 'antigravity-cli', 'cache', 'antigravity-keyring-unavailable')
+export function antigravityKeyringFallbackMarker(home: string, appDataDir?: string): string {
+  return join(
+    appDataDir ?? join(home, '.gemini', 'antigravity-cli'),
+    'cache',
+    'antigravity-keyring-unavailable'
+  )
 }
 
 /** `active` while agy reads only its token file; `expired` once agy would retry the keyring. */
 export async function readAntigravityKeyringFallback(
-  home: string
+  home: string,
+  appDataDir?: string
 ): Promise<'active' | 'expired' | null> {
-  const marker = await lstat(antigravityKeyringFallbackMarker(home)).catch(() => null)
+  const marker = await lstat(antigravityKeyringFallbackMarker(home, appDataDir)).catch(() => null)
   if (!marker?.isFile()) {
     return null
   }

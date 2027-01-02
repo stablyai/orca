@@ -1,8 +1,8 @@
 import { basename, dirname, isAbsolute } from 'node:path'
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { botHomeFolder, botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
@@ -17,7 +17,7 @@ export const resolveChatHistoryBotsRoot = (botsRoot?: string | null): string | n
   botsRoot !== undefined ? botsRoot : hasAppEnvironment() ? botsRootFolder() : null
 
 /** True only when `candidate` is an absolute local path sitting directly inside `parent`. */
-export function isDirectChildOfFolder(candidate: string, parent: string): boolean {
+function isDirectChildOfFolder(candidate: string, parent: string): boolean {
   if (
     !isAbsolute(candidate) ||
     !isAbsolute(parent) ||
@@ -56,14 +56,14 @@ export function isLocalBotHomeDirectory(
   return roots.some((root) => isDirectChildOfFolder(candidate, root))
 }
 
-/** Home folders of every local live or pending bot so they remain protected even before workspace registration. */
+/** Home folders of every local live, pending or moved bot so they remain protected even before workspace registration. */
 export function listedBotHomePaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const root = resolveChatHistoryBotsRoot(botsRoot)
   if (!root || parseWslUncPath(root)) {
     return []
   }
   return store
-    .getBotsIncludingPending()
+    .getBotsWithHome()
     .filter((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && Boolean(bot.folder))
     .map((bot) => botHomeFolder(bot, root))
 }

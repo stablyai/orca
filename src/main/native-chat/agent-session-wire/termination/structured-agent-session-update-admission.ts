@@ -1,11 +1,17 @@
+import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
 import {
   AgentSessionRefusalError,
+  agentSessionRefusalError,
   refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { quitKeepsStructuredAgent } from './structured-agent-session-quit-keeps-agent'
-import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession
+} from '../host/structured-agent-session-host-types'
 
 type SendHost = { sessions: ReadonlyMap<string, StructuredAgentSessionHostSession> }
 
@@ -28,11 +34,36 @@ export function updateAllowsSend(
   )
 }
 
-export function assertUpdateAllowsSend(
-  context: SendHost,
+type PausableHost = { deps: Pick<StructuredAgentSessionHostDeps, 'chatPaused'> }
+
+export function assertChatNotPaused(
+  context: PausableHost,
   sessionId: string,
-  switchesAgent: boolean
+  founding?: AgentSessionConversationView
 ): void {
+  const paused = context.deps.chatPaused?.(sessionId, founding)
+  if (paused === 'leaving') {
+    throw new AgentSessionRefusalError(
+      refuseUnclassified('execution_owner_reconciling', BOT_IS_MOVING)
+    )
+  }
+  if (paused) {
+    throw agentSessionRefusalError(
+      'agent_session_operation_invalid',
+      { reason: 'botPaused' },
+      'This bot is paused.'
+    )
+  }
+}
+
+/** Every way a turn starts asks this: a paused bot's chat takes none, and an update may hold them. */
+export function assertChatTakesSend(
+  context: SendHost & PausableHost,
+  sessionId: string,
+  switchesAgent: boolean,
+  founding?: AgentSessionConversationView
+): void {
+  assertChatNotPaused(context, sessionId, founding)
   if (!updateAllowsSend(context, sessionId, switchesAgent)) {
     throw new AgentSessionRefusalError(
       refuseUnclassified('execution_owner_reconciling', TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE)

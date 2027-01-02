@@ -1,7 +1,7 @@
 // Incremental cache of worktrees holding serve/SSH-owned PTYs in a WorkspaceSessionState.
 
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { patchDeltaWorktreeKeysBetween } from '#shared/workspace-layout/persistence/workspace-layout-session-patch-lineage'
 
 type CandidateCacheSlot = {
   session: WorkspaceSessionState
@@ -161,6 +161,15 @@ const EMPTY_EXPIRED_SSH_LEASES: ReadonlyMap<string, ReadonlySet<string | undefin
 /** Per-partition cache wrapper for RuntimeWorkspaceSessionController.getHydrationTargets. */
 export class PartitionRuntimeOwnedPtyCandidateCache {
   private readonly byHostId = new Map<string, RuntimeOwnedPtyCandidateCache>()
+
+  /** Drops removed hosts, whose slots would otherwise hold their last session forever. */
+  retainHosts(liveHostIds: { has(hostId: string): boolean }): void {
+    for (const hostId of this.byHostId.keys()) {
+      if (!liveHostIds.has(hostId)) {
+        this.byHostId.delete(hostId)
+      }
+    }
+  }
 
   getWorktreeIdsForPartition(
     hostId: string,

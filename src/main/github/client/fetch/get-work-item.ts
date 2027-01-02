@@ -2,19 +2,19 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import {
   GITHUB_PREVIEW_REFUSED,
   type GitHubPreviewRefused
-} from '../../../../shared/github/work-items/work-item-preview-refusal'
+} from '#shared/github/work-items/work-item-preview-refusal'
 import { acquire, release, hasSpareSlot } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
 import { resolveGitHubWorkItemLinkRepository } from '../../repositories/github-work-item-link-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   getIssueDetailsViaGraphQL,
@@ -27,6 +27,17 @@ import {
   type PRWorkItemReadOptions
 } from './work-item-fetch'
 import { fetchWorkItemPreview } from './work-item-preview'
+
+function classifyLookupFailure(stderr: string): string {
+  // A deleted issue. No fallback: a fork's PR with its number is another item.
+  if (/http 410/i.test(stderr)) {
+    return 'gone'
+  }
+  // gh's words for a repo with no remote, or none on a host it is signed in to.
+  return /known GitHub host|no git remotes found/i.test(stderr)
+    ? 'not_github'
+    : classifyGhError(stderr).type
+}
 
 export async function getWorkItem(
   repoPath: string,
@@ -157,7 +168,7 @@ export async function getWorkItemWithRepository(
     } catch (err) {
       if (rejectOnFailure) {
         const stderr = extractExecError(err).stderr || (err instanceof Error ? err.message : '')
-        const failure = classifyGhError(stderr).type
+        const failure = classifyLookupFailure(stderr)
         if (failure !== 'not_found') {
           throw new Error(`GitHub lookup failed: ${failure}`)
         }
