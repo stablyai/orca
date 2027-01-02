@@ -18,9 +18,13 @@ import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   botItemAskCardDraftsClock,
+  nextBotItemListReadSeq,
   retireClosedBotItemAskCardDrafts
 } from './bot-item-ask-card-drafts'
+import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { readBotItems } from './bot-item-operations'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+import { retireClosedPhoneBotItemHeldAnswers } from './use-phone-bot-item-question-steps'
 
 export type PhoneBotItems = {
   /** The last good read, with any Closed pages read past it; null until one lands. It may be an earlier
@@ -45,7 +49,7 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
   family: 'bots.items',
   persist: {
     version: 1,
@@ -86,6 +90,8 @@ function laterMark(next: string, current: string): boolean {
   return (parseBotItemEventId(next) ?? 0) > (parseBotItemEventId(current) ?? 0)
 }
 
+const NO_ITEMS: BotItem[] = []
+
 type Status = {
   key: string
   error: string | null
@@ -107,6 +113,7 @@ export function usePhoneBotItems({
   hostKey,
   botId,
   chatIds,
+  allPeople = false,
   showing,
   reads
 }: {
@@ -117,6 +124,8 @@ export function usePhoneBotItems({
   botId: string
   /** These chats' items (the filter); null for all. */
   chatIds: readonly string[] | null
+  /** True only when the host lists every person's items (owner, not shareViewer). */
+  allPeople?: boolean
   showing: boolean
   /** The route's item read count (`itemReads`): each items or workers notice, reconnect or foreground. */
   reads: number
@@ -147,15 +156,31 @@ export function usePhoneBotItems({
   const generation = useRef(0)
 
   useEffect(() => {
-    if (!showing || !client) {
+    if (!showing || !client || client.getState() !== 'connected') {
       return
     }
     let current = true
     const askedAt = botItemAskCardDraftsClock()
+    const readSeq = nextBotItemListReadSeq()
     void readBotItems(client, botId, { chatIds }).then((answer) => {
       if (answer.kind === 'read') {
-        // Whether shown or not, the host said these items closed.
-        retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+        const counts = chatIds === null && allPeople ? answer.value.counts : undefined
+        retireClosedBotItemAskCardDrafts(
+          hostKey,
+          botId,
+          answer.value.items,
+          askedAt,
+          counts,
+          readSeq
+        )
+        retireClosedPhoneBotItemHeldAnswers(
+          hostKey,
+          botId,
+          answer.value.items,
+          askedAt,
+          counts,
+          readSeq
+        )
       }
       if (!current) {
         return
@@ -174,7 +199,19 @@ export function usePhoneBotItems({
     return () => {
       current = false
     }
-  }, [client, hostKey, botId, chatIds, key, queryClient, queryKey, showing, reads, attempt])
+  }, [
+    client,
+    hostKey,
+    botId,
+    chatIds,
+    allPeople,
+    key,
+    queryClient,
+    queryKey,
+    showing,
+    reads,
+    attempt
+  ])
 
   const read = cached ?? null
   const noteSeen = useCallback(
@@ -233,12 +270,34 @@ export function usePhoneBotItems({
     return { items: next.items, more: next.cursor !== null }
   }, [client, read, cursor, hostKey, botId, chatIds, key])
 
+  const closes = useHeldItemCloses(hostKey)
+  const moves = useHeldBotItemMoves(hostKey)
+  const pageItems = ownPages?.items
+  const { shownRead, closedPages } = useMemo(() => {
+    const pages = pageItems ?? NO_ITEMS
+    if (!read || (closes.size === 0 && !moves.held)) {
+      return { shownRead: read, closedPages: pages }
+    }
+    const counts = { ...read.counts }
+    const draw = (item: BotItem) => {
+      const shown = moves.draw(withHeldClose(item, closes))
+      if (shown.status !== item.status) {
+        counts[item.status] = Math.max(0, (counts[item.status] ?? 0) - 1)
+        counts[shown.status] = (counts[shown.status] ?? 0) + 1
+      }
+      return shown
+    }
+    return {
+      shownRead: { ...read, items: read.items.map(draw), counts },
+      closedPages: pages.map(draw)
+    }
+  }, [read, pageItems, closes, moves])
   return {
-    read,
+    read: shownRead,
     landed: landedKey === key,
     noteSeen,
     // While the depth is read again, the old rows stay up.
-    items: ownPages?.items ?? [],
+    items: closedPages,
     error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:
@@ -267,6 +326,7 @@ async function readClosedPages(
   let next = cursor
   for (let page = 0; page < depth && next; page++) {
     const askedAt = botItemAskCardDraftsClock()
+    const readSeq = nextBotItemListReadSeq()
     const answer = await readBotItems(client, botId, {
       closedCursor: next,
       closedOnly: true,
@@ -275,7 +335,22 @@ async function readClosedPages(
     if (answer.kind !== 'read') {
       return null
     }
-    retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+    retireClosedBotItemAskCardDrafts(
+      hostKey,
+      botId,
+      answer.value.items,
+      askedAt,
+      undefined,
+      readSeq
+    )
+    retireClosedPhoneBotItemHeldAnswers(
+      hostKey,
+      botId,
+      answer.value.items,
+      askedAt,
+      undefined,
+      readSeq
+    )
     items.push(
       ...answer.value.items.filter((item) => item.status === 'done' || item.status === 'canceled')
     )

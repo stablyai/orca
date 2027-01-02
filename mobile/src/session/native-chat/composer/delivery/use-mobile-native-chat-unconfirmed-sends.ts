@@ -1,12 +1,16 @@
 // Lost acknowledgements may hide delivered sends: hold them quietly until the transcript confirms them, or hand them back at the deadline. Structured sends own a separate hold.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   findLandedUnconfirmedSends,
   type UnconfirmedSend
 } from '../drafts/mobile-native-chat-draft-reconcile'
-import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
+import { mobileNativeChatDraftDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import {
+  readMobileNativeChatDraftEditGeneration,
+  returnMobileNativeChatInFlightSend
+} from '../drafts/mobile-native-chat-draft-store'
 import {
   claimMobileNativeChatInFlightSends,
   releaseMobileNativeChatInFlightSends,
@@ -71,6 +75,8 @@ export function useMobileNativeChatUnconfirmedSends(args: {
   connected: boolean
   // Saved sends are checked only against this chat's own settled transcript.
   transcriptReady: boolean
+  showSend: (id: string, origin: MobileNativeChatSendOrigin, text: string) => void
+  withdrawSend: (id: string) => void
   onSendError: (message: string) => void
 }): {
   holdUnconfirmedSend: (
@@ -81,6 +87,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
   ) => void
 } {
   const { draftKey, pendingKey, messages, connected, transcriptReady, onSendError } = args
+  const { showSend, withdrawSend } = args
   const messagesRef = useRef(messages)
   const activeDraftKeyRef = useRef(draftKey)
   const activePendingKeyRef = useRef(pendingKey)
@@ -99,7 +106,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
   }, [connected, deadlines])
 
   const hold = useCallback(
-    (entry: HeldSend) => {
+    (entry: HeldSend): boolean => {
       // The confirming transcript event can arrive before the lost-ack RPC settles.
       const isActiveTranscript =
         activeDraftKeyRef.current === entry.draftKey &&
@@ -115,7 +122,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         ]).has(entry)
       ) {
         settleMobileNativeChatInFlightSend(entry.inFlightId)
-        return
+        return false
       }
       unconfirmedRef.current = [...unconfirmedRef.current, entry]
       deadlines.hold(entry, () => {
@@ -123,6 +130,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         entry.onUnconfirmed()
         settleMobileNativeChatInFlightSend(entry.inFlightId)
       })
+      return true
     },
     [deadlines]
   )
@@ -161,9 +169,10 @@ export function useMobileNativeChatUnconfirmedSends(args: {
     for (const send of claimMobileNativeChatInFlightSends(
       (scope, saved) => scope === draftKey && saved.kind === 'terminal'
     )) {
-      hold({
+      const sentPendingKey = send.sessionId === null ? null : `${draftKey}\0${send.sessionId}`
+      const waits = hold({
         draftKey,
-        pendingKey: send.sessionId === null ? null : `${draftKey}\0${send.sessionId}`,
+        pendingKey: sentPendingKey,
         text: send.text,
         normalizedText: send.normalizedText,
         baselineTailMessageId: send.baselineTailMessageId,
@@ -174,14 +183,29 @@ export function useMobileNativeChatUnconfirmedSends(args: {
         onUnconfirmed: send.queuedDuringWork
           ? () => onSendError(unconfirmedSendMessage())
           : () => {
+              withdrawSend(send.id)
               const inBox = returnMobileNativeChatInFlightSend(send.id)
               onSendError(
                 inBox && !send.command ? unconfirmedSendRestoredMessage() : unconfirmedSendMessage()
               )
             }
       })
+      // Drawn as it was before the chat closed, or its words would be nowhere until they are settled.
+      if (waits && !(send.command && !send.drawn) && send.text.trim()) {
+        const origin: MobileNativeChatSendOrigin = {
+          draftKey,
+          draftDestination: mobileNativeChatDraftDestination(draftKey),
+          draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
+          pendingKey: sentPendingKey,
+          normalizedText: send.normalizedText,
+          boundary: { afterMessageId: send.baselineTailMessageId },
+          sentAt: Date.now(),
+          ...(send.queuedDuringWork ? { queuedDuringWorkingEpoch: null } : {})
+        }
+        showSend(send.id, origin, send.text.trimEnd())
+      }
     }
-  }, [draftKey, hold, onSendError, savedInFlightVersion, transcriptReady])
+  }, [draftKey, hold, onSendError, savedInFlightVersion, showSend, transcriptReady, withdrawSend])
 
   useEffect(() => {
     if (!draftKey || unconfirmedRef.current.length === 0) {
@@ -199,11 +223,14 @@ export function useMobileNativeChatUnconfirmedSends(args: {
     for (const entry of unconfirmedRef.current) {
       if (landedSet.has(entry)) {
         deadlines.cancel(entry)
+        if (entry.restored && entry.inFlightId) {
+          withdrawSend(entry.inFlightId)
+        }
         settleMobileNativeChatInFlightSend(entry.inFlightId)
       }
     }
     unconfirmedRef.current = unconfirmedRef.current.filter((entry) => !landedSet.has(entry))
-  }, [deadlines, messages, draftKey, pendingKey])
+  }, [deadlines, messages, draftKey, pendingKey, withdrawSend])
 
   useEffect(() => {
     mountedRef.current = true

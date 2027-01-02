@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { AgentSurfaceStep } from './AgentSurfaceStep'
 import { AgentStep } from './AgentStep'
 import { ChatModeTerminalTip } from './AgentStepSurfaceSections'

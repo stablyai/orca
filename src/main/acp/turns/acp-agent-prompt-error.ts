@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpPromptRejection } from './acp-prompt-failure'

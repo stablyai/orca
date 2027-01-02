@@ -5,7 +5,7 @@ import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 
 const ORIGINAL_CARDS_WAIT_MS = 3_000
 
-export type OriginalCardsRequest = {
+type OriginalCardsRequest = {
   cardMsgContentType: 'user_card_content'
   maxRateLimitRetries: number
   timeoutMs: number

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -7,7 +8,7 @@ export function readPinnedBunVersion(root) {
 }
 
 /** `bun --version` of `program`, or null when it does not run. */
-export function probeBunVersion(program, root, runProcessSync) {
+export function probeBunVersion(program, root, runProcessSync = runVersionProbe) {
   try {
     const probe = runProcessSync({
       program,
@@ -23,8 +24,25 @@ export function probeBunVersion(program, root, runProcessSync) {
   }
 }
 
+function runVersionProbe({ program, args, cwd, env, timeoutMs, maxOutputBytes }) {
+  const result = spawnSync(program, args, {
+    cwd,
+    env,
+    timeout: timeoutMs,
+    maxBuffer: maxOutputBytes,
+    encoding: 'utf8',
+    windowsHide: true
+  })
+  return {
+    code: result.status,
+    signal: result.signal,
+    timedOut: result.error?.code === 'ETIMEDOUT',
+    stdout: result.stdout ?? ''
+  }
+}
+
 // Accept only installed, runnable devDependency at config/.bun-version; its binary is absent before postinstall.
-export function resolvePinnedBunExecutable(root, runProcessSync) {
+export function resolvePinnedBunExecutable(root, runProcessSync = runVersionProbe) {
   try {
     const manifestPath = createRequire(path.join(root, 'package.json')).resolve('bun/package.json')
     const { bin } = JSON.parse(readFileSync(manifestPath, 'utf8'))

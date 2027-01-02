@@ -154,21 +154,29 @@ it('recovers committed reminders once and only closes on evidence for that poste
         {
           orchestrationCaller: { sessionId: caller, workspaceId: binding.workspaceId },
           runtime: {
-            botItems: { reminders: queue },
-            bots: { enabled: () => true, list: () => [{ id: botId, folderWorkspaceId: 'home' }] },
-            getOrchestrationDb: () => db,
-            getExternalConversationSeam: () => ({
-              replyTarget: () => ({
-                key: { source: 'slack', externalId: binding.externalId },
-                bot: { kind: 'bot', botId },
-                worktreeId: binding.workspaceId,
-                turnId: 2
-              })
-            }),
-            getConnectorCloud: () => ({
-              cloudFeatures: () => new Set(),
-              reply: async () => ({ ok: true, value: { status, messageId } })
-            })
+            parts: {
+              orchestration: { getOrchestrationDb: () => db },
+              bots: {
+                botItems: { reminders: queue },
+                records: {
+                  enabled: () => true,
+                  list: () => [{ id: botId, folderWorkspaceId: 'home' }]
+                },
+
+                getExternalConversationSeam: () => ({
+                  replyTarget: () => ({
+                    key: { source: 'slack', externalId: binding.externalId },
+                    bot: { kind: 'bot', botId },
+                    worktreeId: binding.workspaceId,
+                    turnId: 2
+                  })
+                }),
+                getConnectorCloud: () => ({
+                  cloudFeatures: () => new Set(),
+                  reply: async () => ({ ok: true, value: { status, messageId } })
+                })
+              }
+            }
           }
         }
       )
@@ -200,22 +208,27 @@ it('recovers committed reminders once and only closes on evidence for that poste
       const context = {
         orchestrationCaller: { sessionId: caller },
         runtime: {
-          bots: { enabled: () => true },
-          getOrchestrationDb: () => db,
-          botItems: { reminders: queue },
-          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-          getConnectorCloud: () => ({
-            cloudFeatures: () => new Set(['actions']),
-            status: () => 'ready',
-            call: async () => ({ ok: true, value: { ok: true, result } })
-          }),
-          getExternalConversationSeam: () => ({
-            replyTarget: () => ({
-              key: { source: 'slack', externalId: binding.externalId },
-              bot: { kind: 'bot', botId },
-              turnId: 2
-            })
-          })
+          parts: {
+            orchestration: { getOrchestrationDb: () => db },
+            bots: {
+              records: { enabled: () => true, list: () => [{ id: botId }] },
+
+              botItems: { reminders: queue },
+              lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+              getConnectorCloud: () => ({
+                cloudFeatures: () => new Set(['actions']),
+                status: () => 'ready',
+                call: async () => ({ ok: true, value: { ok: true, result } })
+              }),
+              getExternalConversationSeam: () => ({
+                replyTarget: () => ({
+                  key: { source: 'slack', externalId: binding.externalId },
+                  bot: { kind: 'bot', botId },
+                  turnId: 2
+                })
+              })
+            }
+          }
         }
       } as unknown as Parameters<typeof actAsBot>[1]
       await actAsBot({ sessionId, verb: 'read', ref, args: {} }, context)

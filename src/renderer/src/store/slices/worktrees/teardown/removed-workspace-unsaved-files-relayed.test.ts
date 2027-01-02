@@ -5,7 +5,7 @@ import type { OpenFile } from '../../editor/types/open-file'
 import { createTestStore } from '../../../testing/app-store-test-fixture'
 
 const flushRemovalPendingEdits = vi.hoisted(() => vi.fn())
-vi.mock('@/components/editor/save/flush/removal-unsaved-editor-files', async (importOriginal) => ({
+vi.mock('@/lib/editor/unsaved-files/removal-unsaved-editor-files', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   flushRemovalPendingEdits
 }))

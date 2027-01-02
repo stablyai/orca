@@ -1,4 +1,4 @@
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 
 /** One protected value the next save will write. */
 export type ProtectedSecretPlaintext = { slot: string; plaintext: string }

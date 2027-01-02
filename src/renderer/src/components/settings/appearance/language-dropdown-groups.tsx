@@ -1,6 +1,7 @@
+import { pluginOfficialPacksLabel } from '../../plugins/presentation/plugin-official-label'
 import { Download, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
 import {
   availableCatalogPacks,
   languageNames,
@@ -23,6 +24,7 @@ type CommunityEntry = {
   id: string
   locale: string
   publisher: string
+  official: boolean
   installable: CatalogLanguagePack | null
 }
 
@@ -37,6 +39,7 @@ export function languageDropdownGroups({
   installed: readonly PluginLanguagePackRegistration[]
   /** Catalog packs once loaded; empty while loading, after a failure, or when installs are off. */
   catalog: readonly CatalogLanguagePack[]
+  searching?: boolean
   t: Translate
 }): SettingsSearchableSelectGroup[] {
   const available = availableCatalogPacks(installed, catalog)
@@ -45,27 +48,38 @@ export function languageDropdownGroups({
       id: pack.id,
       locale: pack.locale,
       publisher: packPublisher(pack),
+      official: pack.official === true,
       installable: null
     })),
     ...available.map((pack) => ({
       id: pack.id,
       locale: pack.locale,
       publisher: packPublisher(pack),
+      official: pack.listing.official === true,
       installable: pack
     }))
-  ].sort((a, b) => languageNames(a.locale).native.localeCompare(languageNames(b.locale).native))
+  ].sort(
+    (a, b) =>
+      Number(a.installable !== null) - Number(b.installable !== null) ||
+      languageNames(a.locale).native.localeCompare(languageNames(b.locale).native)
+  )
   const sharedNames = sharedLanguageNames(entries)
-  const community: SettingsSearchableSelectOption[] = entries.map((entry) => {
+  const options = entries.map((entry): SettingsSearchableSelectOption => {
     const names = languageNames(entry.locale)
-    // Why only for duplicates: one publisher per language needs no attribution in a menu.
-    const byPublisher = sharedNames.has(names.native)
-      ? t('languages.byPublisher', 'by {{publisher}}', { publisher: entry.publisher })
-      : null
+    const byPublisher =
+      !entry.official && sharedNames.has(names.native)
+        ? t('languages.byPublisher', 'by {{publisher}}', { publisher: entry.publisher })
+        : null
     return {
       value: entry.installable ? `${INSTALL_LANGUAGE_VALUE_PREFIX}${entry.id}` : entry.id,
       label: names.native,
       lang: entry.locale,
-      keywords: [names.english, entry.locale, entry.publisher],
+      keywords: [
+        names.english,
+        entry.locale,
+        entry.publisher,
+        ...(entry.official ? [t('languages.orcaOfficial', 'Orca official')] : [])
+      ],
       detail:
         byPublisher || entry.installable ? (
           <span className="flex items-center gap-2">
@@ -80,8 +94,20 @@ export function languageDropdownGroups({
         ) : undefined
     }
   })
+  const official = options.filter((_, index) => entries[index].official)
+  const community = options.filter((_, index) => !entries[index].official)
   return [
     { key: 'built-in', options: builtIns },
+    ...(official.length > 0
+      ? [
+          {
+            key: 'official',
+            heading: pluginOfficialPacksLabel(t),
+            separated: true,
+            options: official
+          }
+        ]
+      : []),
     ...(community.length > 0
       ? [
           {

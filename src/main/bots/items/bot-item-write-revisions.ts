@@ -24,12 +24,14 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   activeCleanupHolds: 'none',
   reportFact: 'none',
   itemSlackOrigin: 'none',
+  titleWhen: 'none',
   madeActsFor: 'none',
   slackIntentsDirty: 'none',
   slackIntentsDirtyPage: 'none',
   slackIntentsOpen: 'none',
   slackIntentsForItem: 'none',
   ackSlackIntent: 'none',
+  setSlackIntentCard: 'none',
   retireSlackIntents: 'none',
   reconcileSlackIntents: 'none',
   linkedDispatchRefs: 'none',
@@ -38,6 +40,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   chatsHoldingItems: 'none',
   openInChats: 'none',
   needsYou: 'none',
+  chatsWithWork: 'none',
+  stopped: 'none',
   markFacts: 'none',
   ownerStatusTargets: 'none',
   viewRows: 'none',
@@ -55,6 +59,11 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   owedCommentAttachmentUploads: 'none',
   commentAttachmentUploads: 'none',
   prWatchByPr: 'none',
+  readMovingItems: 'none',
+  movedItemIds: 'none',
+  botCommentUploads: 'none',
+  openMovedCards: 'none',
+  takesMovedItems: 'none',
   // Writes outside the items table: PR watches, and the mail flag on events.
   prWatchArm: 'none',
   prWatchUpdate: 'none',
@@ -78,7 +87,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
   waitingCheckBacks: 'all',
-  forgetBot: 'all'
+  forgetBot: 'all',
+  writeMovedItems: 'all'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
@@ -124,6 +134,21 @@ function reachedUids(reach: BotItemMarkReach, args: readonly unknown[]): readonl
     case 'all':
       return 'all'
   }
+}
+
+/** The items a write names; none for a read, and for a write that finds its items itself. */
+export function itemsWrittenBy(op: BotItemsOp, args: readonly unknown[] = []): readonly string[] {
+  const reach = OP_MARK_REACH[op]
+  const uids = reach === 'add' ? [] : reachedUids(reach, args)
+  return uids === 'all' ? [] : uids
+}
+
+/** The bot an added item is for, or an item is handed to. */
+export function botGivenItem(op: BotItemsOp, args: readonly unknown[] = []): string | undefined {
+  const given = op === 'add' ? args[0] : op === 'reassign' ? args[1] : undefined
+  const name = op === 'add' ? 'ownerBotId' : 'botId'
+  const botId: unknown = typeof given === 'object' && given ? Reflect.get(given, name) : undefined
+  return typeof botId === 'string' ? botId : undefined
 }
 
 /** What an items read was sent against: the shared revision, and each named item's slot. */

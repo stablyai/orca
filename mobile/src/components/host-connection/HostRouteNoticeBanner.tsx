@@ -17,7 +17,9 @@ export function HostRouteNoticeBanner({
   tone = 'notice',
   action,
   onDismiss,
-  leading
+  leading,
+  floats = false,
+  cutName
 }: {
   message: string
   /** A mark before the message, e.g. a status dot. */
@@ -25,20 +27,47 @@ export function HostRouteNoticeBanner({
   tone?: 'notice' | 'failure'
   action?: { label: string; onPress: () => void }
   onDismiss?: () => void
+  /** Drawn over a terminal or a chat, so it hides the text behind its own. */
+  floats?: boolean
+  /** Keeps the banner one line high, where this name in `message` gives way first. */
+  cutName?: string
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const nameAt = cutName ? message.indexOf(cutName) : -1
+  const nameEnd = nameAt + (cutName?.length ?? 0)
+  // One line drops a plain space it starts with.
+  const afterName = message.slice(nameEnd).replace(/^ /, '\u00A0')
+  const beforeName = message.slice(0, nameAt)
   return (
     <View
-      style={[styles.banner, tone === 'failure' && styles.failure]}
+      style={[styles.banner, tone === 'failure' && styles.failure, floats && styles.floating]}
       accessibilityRole={tone === 'failure' ? 'alert' : undefined}
       accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
     >
-      <View style={styles.body}>
+      <View style={[styles.body, cutName !== undefined && styles.oneLine]}>
         <View style={styles.content}>
           {leading}
-          <Text style={styles.text}>{message}</Text>
+          {nameAt === -1 ? (
+            <Text style={styles.text}>{message}</Text>
+          ) : (
+            <View style={styles.sentence} accessible accessibilityLabel={message}>
+              {beforeName ? (
+                <Text numberOfLines={1} style={styles.text}>
+                  {beforeName}
+                </Text>
+              ) : null}
+              <Text numberOfLines={1} style={styles.text}>
+                {cutName}
+              </Text>
+              {afterName ? (
+                <Text numberOfLines={1} style={[styles.text, styles.afterName]}>
+                  {afterName}
+                </Text>
+              ) : null}
+            </View>
+          )}
         </View>
         {action ? (
           <Pressable
@@ -76,6 +105,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle
   },
+  floating: { backgroundColor: colors.sheetGroup },
   failure: { borderBottomColor: colors.statusRed },
   // Wraps the action onto a left-aligned second row on narrow widths or long locales instead of crushing the message.
   body: {
@@ -86,6 +116,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     columnGap: spacing.md
   },
+  oneLine: { flexWrap: 'nowrap' },
+  sentence: { flexDirection: 'row', flex: 1, minWidth: 0 },
+  // Large text leaves the name some room too.
+  afterName: { flexShrink: 0, maxWidth: '75%' },
   content: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -33,25 +33,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     fontSize: 11,
     lineHeight: 16
   },
-  targetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.control,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2
-  },
-  targetButtonOnSheet: {
-    backgroundColor: colors.sheetGroup
-  },
-  targetButtonText: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize
-  },
   issueSourceBox: {
     borderWidth: 1,
     borderColor: colors.borderSubtle,
@@ -98,9 +79,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
   drawerLoadingRow: {
     paddingVertical: spacing.lg,
     alignItems: 'center'
-  },
-  stackedInput: {
-    marginTop: spacing.sm
   },
   inlineSaveButton: {
     alignSelf: 'flex-start',
@@ -164,11 +142,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     color: colors.bgBase,
     fontSize: typography.bodySize,
     fontWeight: '700'
-  },
-  inlineDeleteText: {
-    color: colors.statusRed,
-    fontSize: 12,
-    fontWeight: '600'
   },
   createButton: {
     marginTop: spacing.sm,

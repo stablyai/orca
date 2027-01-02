@@ -2,12 +2,12 @@
 // the Codex tracker's occurrences are admitted the way the producer admits them.
 
 import { vi } from 'vitest'
-import { createAgentStatusStore } from '../../../../shared/agent-status/store/agent-status-store'
-import { createAgentChildWorkAdmission } from '../../../../shared/agent-status/child-work/agent-status-child-work-admission'
-import { reconcileAgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-reconciliation'
-import { makeStructuredAgentStatusSubject } from '../../../../shared/agent-status/contracts/agent-status-subject'
-import { projectAgentChildWorkViews } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import { createAgentStatusStore } from '#shared/agent-status/store/agent-status-store'
+import { createAgentChildWorkAdmission } from '#shared/agent-status/child-work/agent-status-child-work-admission'
+import { reconcileAgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-reconciliation'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
+import { projectAgentChildWorkViews } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { StructuredCommandDetailSlots } from './structured-command-detail-slots'
 import {
   createStructuredCommandOccurrence,

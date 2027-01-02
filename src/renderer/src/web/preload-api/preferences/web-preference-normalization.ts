@@ -30,6 +30,7 @@ import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/termi
 import { normalizeDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeUiLanguage } from '../../../../../shared/i18n/ui-language'
 import { migratePortugueseUiLanguageOnLoad } from '#shared/settings/portuguese-ui-language-migration'
+import { upgradedPaneHeaderPins } from '#shared/workspace-layout/pane-header-buttons'
 import { normalizeNewTabMenuLayout } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 
 /** A browser-saved settings blob with each load-time migration applied. */
@@ -37,6 +38,11 @@ export function migrateStoredWebSettings(
   stored: Partial<GlobalSettings> & RetiredWebSettings
 ): Partial<GlobalSettings> {
   const current = stripRetiredWebChatSettings(stored)
+  if (current.paneHeaderOverflowMigrated !== true) {
+    // The browser never auto-enabled terminal copy, so keep its explicit switch.
+    current.paneHeaderPinnedButtons = upgradedPaneHeaderPins(current)
+    current.paneHeaderOverflowMigrated = true
+  }
   return {
     ...current,
     ...carryChatUiChoices(stored),
@@ -60,34 +66,6 @@ export function stripRetiredWebChatSettings(
     'experimentalNativeChat',
     'experimentalStructuredNativeChat',
     'openAgentTabsInChatByDefault'
-  ]) {
-    Reflect.deleteProperty(current, key)
-  }
-  return current
-}
-
-/** Browser-local keys that unrelated host settings.update replies must not overwrite. */
-export function stripBrowserLocalRuntimeSettings(
-  settings: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
-  const current = stripRetiredWebChatSettings(settings)
-  for (const key of [
-    'nativeChatAutoContinueAfterUsageLimit',
-    'agentDefaultSurface',
-    'nativeChatProviders',
-    'voice',
-    'hostNotifications',
-    'newTabMenuLayout',
-    'floatingTerminalNewTabMenuLayout',
-    'terminalThemeDark',
-    'terminalThemeLight',
-    'terminalUseSeparateLightTheme',
-    'defaultWorktreeHostId',
-    'terminalRemotePredictiveEcho',
-    'terminalRemotePredictiveEchoStyle',
-    'hostSettingOverrides',
-    // What the host accepts from a desktop; a browser never writes those, so it keeps no copy.
-    'hostSettingWrites'
   ]) {
     Reflect.deleteProperty(current, key)
   }
@@ -221,7 +199,7 @@ export function mergeSettings(
 
 /** The host's new-chat permission default (the host seeds from it), kept only when a known mode. */
 export function runtimeChatPermissionSetting(
-  settings: Partial<GlobalSettings>,
+  settings: Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>>,
   _includeAgentOverrides = true
 ): Pick<GlobalSettings, 'nativeChatPermissionMode'> {
   return isAgentChatPermissionMode(settings.nativeChatPermissionMode)
@@ -243,7 +221,7 @@ export function isStoredSettingsObject(raw: string | null): boolean {
 
 /** Workspace root and nesting settings owned by the paired serving host. */
 export function runtimeWorkspaceDirectorySettings(
-  settings: Partial<GlobalSettings>
+  settings: Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>>
 ): Partial<Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces'>> {
   return {
     ...(typeof settings.workspaceDir === 'string' ? { workspaceDir: settings.workspaceDir } : {}),
@@ -273,13 +251,4 @@ export function isSameRuntimeEnvironment(
     (current.pairingRevision ?? current.createdAt) ===
       (requested.pairingRevision ?? requested.createdAt)
   )
-}
-
-export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSettings>): void {
-  delete settings.worktreeCardDetailsRow
-  delete settings.experimentalWorktreeCardV2
-  delete settings.worktreeCardStyleInSettings
-  delete settings.experimentalNewWorktreeCardStyle
-  delete settings.workspaceDir
-  delete settings.nestWorkspaces
 }

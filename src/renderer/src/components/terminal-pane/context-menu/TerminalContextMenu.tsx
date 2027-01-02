@@ -1,3 +1,4 @@
+import { PaneMenuEndItems, type PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import { useMemo, useRef } from 'react'
 import { RestorePaneDraftMenuItem } from './RestorePaneDraftMenuItem'
 import {
@@ -5,17 +6,14 @@ import {
   Copy,
   Eraser,
   GitFork,
-  Maximize2,
   MessageSquare,
-  Minimize2,
   Rows2,
   PanelsTopLeft,
   Quote,
   Columns2,
   RotateCcw,
   SquareTerminal,
-  TextSelect,
-  X
+  TextSelect
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -49,10 +47,7 @@ type TerminalContextMenuProps = {
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
-  canClosePane: boolean
-  closePaneLabel: string
-  canExpandPane: boolean
-  menuPaneIsExpanded: boolean
+  paneActions?: PaneEndActions
   onCopy: () => void
   /** The selection to add and the workspace whose chats can take it; null with no selection. */
   addToChat: { worktreeId: string; quote: string } | null
@@ -63,7 +58,6 @@ type TerminalContextMenuProps = {
   keybindings: KeybindingOverrides
   canEqualizePaneSizes: boolean
   onEqualizePaneSizes: () => void
-  onClosePane: () => void
   onClearScreen: () => void
   onResetTerminal: () => void
   canContinueAgentSessionInNewSession: boolean
@@ -85,7 +79,6 @@ type TerminalContextMenuProps = {
   quickCommandRepoLabel: string | null
   onQuickCommand: (command: TerminalQuickCommand, historyId: string) => void
   onAddQuickCommand: (hostId: ExecutionHostId) => void
-  onToggleExpand: () => void
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
@@ -133,6 +126,12 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           // xterm reclaiming focus after contextmenu is not an outside dismissal.
           e.preventDefault()
         }}
+        onEscapeKeyDown={(e) => {
+          // xterm still has the focus, so the Escape that closes the menu would also reach the program.
+          if (open && Date.now() - menuOpenedAtRef.current >= 100) {
+            e.stopPropagation()
+          }
+        }}
         onPointerDownOutside={(e) => {
           if (
             shouldIgnoreTerminalMenuPointerDownOutside({
@@ -155,10 +154,7 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
 // Build menu rows only when Radix mounts the open content, after terminal activation.
 function TerminalContextMenuItems({
   onOpenChange,
-  canClosePane,
-  closePaneLabel,
-  canExpandPane,
-  menuPaneIsExpanded,
+  paneActions,
   onCopy,
   addToChat,
   onSelectAll,
@@ -168,7 +164,6 @@ function TerminalContextMenuItems({
   keybindings,
   canEqualizePaneSizes,
   onEqualizePaneSizes,
-  onClosePane,
   onClearScreen,
   onResetTerminal,
   canContinueAgentSessionInNewSession,
@@ -187,7 +182,6 @@ function TerminalContextMenuItems({
   quickCommandRepoLabel,
   onQuickCommand,
   onAddQuickCommand,
-  onToggleExpand,
   onCopyTerminalId,
   onCopyPaneId,
   canCopyAgentSessionId,
@@ -203,15 +197,12 @@ function TerminalContextMenuItems({
       paste: formatPrimaryShortcutLabel('terminal.paste', keybindings),
       splitRight: formatPrimaryShortcutLabel('terminal.splitRight', keybindings),
       splitDown: formatPrimaryShortcutLabel('terminal.splitDown', keybindings),
-      equalize: formatPrimaryShortcutLabel('terminal.equalizePaneSizes', keybindings),
-      expand: formatPrimaryShortcutLabel('terminal.expandPane', keybindings),
+      equalize: formatOptionalPrimaryShortcutLabel('terminal.equalizePaneSizes', keybindings),
       copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
-      close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
       nativeChat: formatOptionalPrimaryShortcutLabel('terminal.toggleNativeChat', keybindings)
     }),
     [keybindings]
   )
-  const showEqualizeShortcut = shortcuts.equalize !== 'Unassigned'
   return (
     <>
       <DropdownMenuItem onSelect={onCopy}>
@@ -287,29 +278,10 @@ function TerminalContextMenuItems({
         <DropdownMenuItem onSelect={onEqualizePaneSizes}>
           <PanelsTopLeft />
           {t('auto.components.terminal.pane.TerminalContextMenu.06c2b0f043', 'Equalize Panes')}
-          {showEqualizeShortcut ? (
+          {shortcuts.equalize ? (
             <DropdownMenuShortcut>{shortcuts.equalize}</DropdownMenuShortcut>
           ) : null}
         </DropdownMenuItem>
-      )}
-      {canExpandPane && (
-        <DropdownMenuItem onSelect={onToggleExpand}>
-          {menuPaneIsExpanded ? <Minimize2 /> : <Maximize2 />}
-          {menuPaneIsExpanded
-            ? t('auto.components.terminal.pane.TerminalContextMenu.df766809e0', 'Collapse Pane')
-            : t('auto.components.terminal.pane.TerminalContextMenu.925f49f210', 'Expand Pane')}
-          <DropdownMenuShortcut>{shortcuts.expand}</DropdownMenuShortcut>
-        </DropdownMenuItem>
-      )}
-      {canClosePane && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={onClosePane}>
-            <X />
-            {closePaneLabel}
-            <DropdownMenuShortcut>{shortcuts.close}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        </>
       )}
       <DropdownMenuSeparator />
       <CopyIdSubmenu>
@@ -363,6 +335,7 @@ function TerminalContextMenuItems({
         <RotateCcw />
         {t('auto.components.terminal.pane.TerminalContextMenu.resetTerminal', 'Reset Terminal')}
       </DropdownMenuItem>
+      <PaneMenuEndItems {...paneActions} />
     </>
   )
 }

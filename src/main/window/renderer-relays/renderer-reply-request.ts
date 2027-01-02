@@ -1,50 +1,68 @@
 import { randomUUID } from 'node:crypto'
 
-import { ipcMain, type BrowserWindow } from 'electron'
-
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
+import {
+  isFanoutEventSource,
+  type RendererRelayWindow,
+  type RendererReplyEvent,
+  type RendererReplySource
+} from './renderer-reply-source'
 
-type ReplyHandler = (event: Electron.IpcMainEvent, reply: unknown) => void
-const pendingRepliesByChannel = new Map<string, Map<string, ReplyHandler>>()
-const releaseReplyChannel = new Map<string, () => void>()
+type ReplyHandler = (event: RendererReplyEvent, reply: unknown) => void
+type ChannelRoutes = { routes: Map<string, ReplyHandler>; release: () => void }
+const routesBySource = new WeakMap<RendererReplySource, Map<string, ChannelRoutes>>()
 
-/** One native listener per reply channel, routing each reply to its request by id. */
-function routeReply(channel: string, requestId: string, handler: ReplyHandler): () => void {
-  let pending = pendingRepliesByChannel.get(channel)
-  if (!pending) {
-    const routes = new Map<string, ReplyHandler>()
-    pending = routes
-    pendingRepliesByChannel.set(channel, routes)
-    releaseReplyChannel.set(
-      channel,
-      addFanoutListener(ipcMain, channel, (event: Electron.IpcMainEvent, reply: unknown) => {
-        const id =
-          reply && typeof reply === 'object' && 'requestId' in reply ? reply.requestId : undefined
-        if (typeof id === 'string') {
-          routes.get(id)?.(event, reply)
-        }
-      })
-    )
+/** One listener per (replySource, replyChannel), routing each reply to its request by id. */
+function routeReply(
+  replySource: RendererReplySource,
+  channel: string,
+  requestId: string,
+  handler: ReplyHandler
+): () => void {
+  let byChannel = routesBySource.get(replySource)
+  if (!byChannel) {
+    byChannel = new Map()
+    routesBySource.set(replySource, byChannel)
   }
-  pending.set(requestId, handler)
-  const routes = pending
+  let entry = byChannel.get(channel)
+  if (!entry) {
+    const routes = new Map<string, ReplyHandler>()
+    entry = {
+      routes,
+      release: addFanoutListener(
+        replySource,
+        channel,
+        (event: RendererReplyEvent, reply: unknown) => {
+          const id =
+            reply && typeof reply === 'object' && 'requestId' in reply ? reply.requestId : undefined
+          if (typeof id === 'string') {
+            routes.get(id)?.(event, reply)
+          }
+        }
+      )
+    }
+    byChannel.set(channel, entry)
+  }
+  const active = entry
+  active.routes.set(requestId, handler)
   return () => {
-    routes.delete(requestId)
-    if (routes.size === 0 && pendingRepliesByChannel.get(channel) === routes) {
-      pendingRepliesByChannel.delete(channel)
-      releaseReplyChannel.get(channel)?.()
-      releaseReplyChannel.delete(channel)
+    active.routes.delete(requestId)
+    if (active.routes.size === 0 && byChannel.get(channel) === active) {
+      byChannel.delete(channel)
+      active.release()
     }
   }
 }
 
 /** Sends one request to the window and resolves with the reply its own renderer sends; rejects when it goes away or times out. */
 export function requestRendererReply<TReply extends { requestId: string }>(
-  mainWindow: BrowserWindow,
+  mainWindow: RendererRelayWindow,
   options: {
+    requestId?: string
     requestChannel: string
     replyChannel: string
+    replySource: RendererReplySource
     payload: object
     timeoutMs: number
     timeoutError: string
@@ -60,7 +78,8 @@ export function requestRendererReply<TReply extends { requestId: string }>(
     return Promise.reject(new Error(abortError))
   }
   const webContents = mainWindow.webContents
-  const requestId = randomUUID()
+  const targetWebContentsId = webContents.id
+  const requestId = options.requestId ?? randomUUID()
   return new Promise<TReply>((resolve, reject) => {
     let settled = false
     const releaseListeners: (() => void)[] = []
@@ -84,7 +103,7 @@ export function requestRendererReply<TReply extends { requestId: string }>(
     const timeout = setTimeout(() => finish(new Error(options.timeoutError)), options.timeoutMs)
     const onReply: ReplyHandler = (event, reply) => {
       // Visible request IDs confer no authority; only the targeted window can answer.
-      if (event.sender !== webContents) {
+      if (event.sender.id !== targetWebContentsId) {
         return
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply arrived on this request's own channel with its id, from its own window; callers type the reply they asked for.
@@ -95,9 +114,11 @@ export function requestRendererReply<TReply extends { requestId: string }>(
     releaseListeners.push(
       lifetime.dispose,
       () => lifetime.signal.removeEventListener('abort', onRendererUnavailable),
-      addFanoutListener(mainWindow, 'closed', onRendererUnavailable),
-      routeReply(options.replyChannel, requestId, onReply)
+      routeReply(options.replySource, options.replyChannel, requestId, onReply)
     )
+    if (isFanoutEventSource(mainWindow)) {
+      releaseListeners.push(addFanoutListener(mainWindow, 'closed', onRendererUnavailable))
+    }
     if (options.signal) {
       const signal = options.signal
       signal.addEventListener('abort', onAbort, { once: true })

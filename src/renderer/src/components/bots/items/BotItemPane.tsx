@@ -8,8 +8,10 @@ import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
+import { BotWishPage } from '../wishes/BotWishPage'
 import { BotItemView } from './BotItemView'
 import { BotItemOfflineContext } from './bot-item-offline-context'
 import { BotItemSnoozeScope } from './status/BotItemSnooze'
@@ -44,6 +46,7 @@ export function BotItemPane({
   walk,
   offline,
   onBack,
+  onRead,
   named = false,
   onColdRestoreOutcome
 }: {
@@ -54,10 +57,13 @@ export function BotItemPane({
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
+  /** Called with the item as of its newest activity shown. */
+  onRead?: (item: BotItem) => void
   /** Opened from a group's list: the back row names whose item it is. */
   named?: boolean
   onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
 }): React.JSX.Element {
+  const wishId = botWishIdOf(uid)
   // Suppress auto-focus throughout a cold restore so reopening after restart never steals focus from chat.
   const takeFocus = useLatestHandler(() => !walk.coldPhase && canBotItemPaneTakeFocus())
   return (
@@ -65,18 +71,23 @@ export function BotItemPane({
       {(slots) => (
         <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
           <BotItemSnoozeScope>
-            <BotItemView
-              bot={bot}
-              uid={uid}
-              listed={listed}
-              takeFocus={takeFocus}
-              commentRef={slots.comment}
-              nav={slots.nav}
-              onShown={slots.onShown}
-              onLoading={slots.onLoading}
-              onGone={walk.markGone}
-              onColdRestoreOutcome={onColdRestoreOutcome}
-            />
+            {wishId ? (
+              <BotWishPage bot={bot} id={wishId} onRestored={onColdRestoreOutcome} />
+            ) : (
+              <BotItemView
+                bot={bot}
+                uid={uid}
+                listed={listed}
+                takeFocus={takeFocus}
+                commentRef={slots.comment}
+                nav={slots.nav}
+                onShown={slots.onShown}
+                onRead={onRead}
+                onLoading={slots.onLoading}
+                onGone={walk.markGone}
+                onColdRestoreOutcome={onColdRestoreOutcome}
+              />
+            )}
           </BotItemSnoozeScope>
         </BotItemStatusNoteScope>
       )}

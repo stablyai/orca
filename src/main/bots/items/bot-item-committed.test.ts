@@ -79,15 +79,21 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     orchestrationDb: () => mailbox,
     announcedQuestions: { liveDeliveries: () => [], retireDelivery: vi.fn() },
     workRuntime: {
-      getOrchestrationDb: () => mailbox,
-      callOrchestrationWorkerServer: vi.fn(),
-      ensureStructuredAgentSessionHost: vi.fn(),
-      getAgentStatusSnapshotFn: vi.fn(),
-      getOrchestrationFleetAgentStatusSnapshot: vi.fn(),
-      resolveOrchestrationWorkerServer: vi.fn(),
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => mailbox,
+          callOrchestrationWorkerServer: vi.fn(),
+          getOrchestrationFleetAgentStatusSnapshot: vi.fn(),
+          resolveOrchestrationWorkerServer: vi.fn()
+        },
+        chatHost: { ensureStructuredAgentSessionHost: vi.fn() },
+        host: { getAgentStatusSnapshotFn: vi.fn() },
+        agents: { checkTerminalAgentPresence: vi.fn() }
+      },
       showManagedTerminalWorkspace: vi.fn(),
       linkStore: () => null
     },
+    restingBots: () => [],
     bots: () => [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the publisher only reads the bot identity, folder and Slack installation.
       {
@@ -100,6 +106,7 @@ it('forwards committed bot and owner status records only to the scoped worker', 
     store: () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the event publisher reads only the owning folder record.
       ({
+        parts: { bots: { getGoneBots: () => new Set() } },
         getBots: () => roster,
         getFolderWorkspace: () => ({
           externalConversations: [

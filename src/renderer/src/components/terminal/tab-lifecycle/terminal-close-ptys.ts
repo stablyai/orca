@@ -22,3 +22,15 @@ export function collectTabPtyIds(
   }
   return [...ptyIds]
 }
+
+/** A split pane's PTYs. One no pane claims may be this pane's, so it counts too. */
+export function collectLeafPtyIds(
+  state: Pick<AppState, 'ptyIdsByTabId' | 'terminalLayoutsByTabId'>,
+  terminalTabId: string,
+  leafId: string
+): string[] {
+  const { [leafId]: own, ...siblings } =
+    state.terminalLayoutsByTabId[terminalTabId]?.ptyIdsByLeafId ?? {}
+  const siblingPtyIds = new Set(Object.values(siblings))
+  return collectTabPtyIds(state, terminalTabId).filter((id) => id === own || !siblingPtyIds.has(id))
+}

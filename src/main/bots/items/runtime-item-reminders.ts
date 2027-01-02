@@ -12,20 +12,20 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
   if (!botId || !profile || process.env.ORCA_ITEM_REMINDER_PRODUCER !== 'native-only') {
     return
   }
-  const items = runtime.botItems
+  const items = runtime.parts.bots.botItems
   const queue = new ItemReminders({
     botId,
     store: items.reminderStore(runtime.parts.orchestration.orchestrationDbPath()),
-    enabled: () => profile === getProfileUserDataPath() && runtime.bots.enabled(),
+    enabled: () => profile === getProfileUserDataPath() && runtime.parts.bots.records.enabled(),
     outbox: () => items.existingStore(false),
     db: () => {
       if (profile !== getProfileUserDataPath()) {
         throw new Error('Item reminder profile changed')
       }
-      return runtime.getOrchestrationDb()
+      return runtime.parts.orchestration.getOrchestrationDb()
     },
     resolve: (event) => {
-      if (profile !== getProfileUserDataPath() || !runtime.bots.enabled()) {
+      if (profile !== getProfileUserDataPath() || !runtime.parts.bots.records.enabled()) {
         return null
       }
       return items.threadOf(event)
@@ -44,7 +44,7 @@ export function installItemReminders(runtime: OrcaRuntimeService) {
         await import('../../runtime/rpc/methods/bots/chats/chat-reach')
       await requireStructuredHostUnlessShuttingDown(runtime)
       return () => {
-        const bot = runtime.bots.list().find((b) => b.id === event.botId)
+        const bot = runtime.parts.bots.records.list().find((b) => b.id === event.botId)
         const chat = bot && botChatTakingMailNow(runtime, bot, event.chatId)
         return bot && chat ? { id: bot.id, name: bot.name, sessionId: chat.sessionId } : null
       }

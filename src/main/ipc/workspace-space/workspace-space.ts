@@ -1,12 +1,13 @@
+import type { WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '#shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { analyzeWorkspaceSpace } from '../../workspaces/space-analysis/workspace-space-analysis'
 import { retryHeavyWorkers } from '../../utility-worker-host/heavy-worker-spawn'
 import { WorkspaceSpaceScanCancelledError } from '../../workspaces/space-analysis/workspace-space-scan-control'
@@ -27,6 +28,7 @@ type InFlightWorkspaceSpaceScan = {
   scanId: string
   controller: AbortController
   progress: WorkspaceSpaceScanProgress
+  subscribers: Map<number, WebContents>
   promise: Promise<WorkspaceSpaceAnalyzeResult>
 }
 
@@ -45,7 +47,7 @@ export function registerWorkspaceSpaceHandlers(
       retryHeavyWorkers()
       const controller = new AbortController()
       const scanId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-      let latestProgress: WorkspaceSpaceScanProgress = {
+      const initialProgress: WorkspaceSpaceScanProgress = {
         scanId,
         state: 'running',
         startedAt: Date.now(),
@@ -78,20 +80,30 @@ export function registerWorkspaceSpaceHandlers(
           return
         }
         lastProgressSentAt = now
-        if (!event.sender.isDestroyed()) {
-          const completedMeasurements = pendingMeasurements
-          pendingMeasurements = []
-          event.sender.send('workspaceSpace:progress', {
-            ...progress,
-            ...(completedMeasurements.length > 0 ? { completedMeasurements } : {})
-          })
+        for (const [id, sender] of scan.subscribers) {
+          if (sender.isDestroyed()) {
+            scan.subscribers.delete(id)
+          }
+        }
+        if (scan.subscribers.size === 0) {
+          return
+        }
+        const completedMeasurements = pendingMeasurements
+        pendingMeasurements = []
+        const payload = {
+          ...progress,
+          ...(completedMeasurements.length > 0 ? { completedMeasurements } : {})
+        }
+        for (const sender of scan.subscribers.values()) {
+          sender.send('workspaceSpace:progress', payload)
         }
       }
       // Concurrent fleet requests share expensive disk traversal.
       const scan: InFlightWorkspaceSpaceScan = {
         scanId,
         controller,
-        progress: latestProgress,
+        progress: initialProgress,
+        subscribers: new Map([[event.sender.id, event.sender]]),
         promise: Promise.resolve(null as never)
       }
       inFlightScan = scan
@@ -101,7 +113,6 @@ export function registerWorkspaceSpaceHandlers(
         scanId,
         signal: controller.signal,
         onProgress: (progress) => {
-          latestProgress = progress
           scan.progress = progress
           sendProgress(progress)
         }
@@ -132,6 +143,10 @@ export function registerWorkspaceSpaceHandlers(
             inFlightScan = null
           }
         })
+    } else if (!event.sender.isDestroyed()) {
+      inFlightScan.subscribers.set(event.sender.id, event.sender)
+      const { completedMeasurements: _completedMeasurements, ...snapshot } = inFlightScan.progress
+      event.sender.send('workspaceSpace:progress', snapshot)
     }
     return inFlightScan.promise
   })

@@ -129,11 +129,18 @@ export function useNativeChatClipboardImagePaste({
       besideText: boolean,
       ready?: () => void,
       eventImage?: Blob,
-      png?: Uint8Array,
-      /** The name a drawn image is saved under. */
-      fileName?: string
+      {
+        png,
+        fileName,
+        paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
+      }: {
+        png?: Uint8Array
+        /** The name a drawn image is saved under. */
+        fileName?: string
+        /** Images of one paste share a capture, so all of them follow a pane that moves meanwhile. */
+        paneDestination?: ReturnType<typeof capturePaneAttachmentDestination>
+      } = {}
     ): Promise<boolean> => {
-      const paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
@@ -187,12 +194,10 @@ export function useNativeChatClipboardImagePaste({
               ? composer.resolvePendingImageAttachment
               : resolvePendingImageAttachment
             if (
-              settle(
-                pendingId,
-                saved.tempPath,
-                null,
-                editInPlace ? undefined : { insertReferences: null }
-              )
+              settle(pendingId, saved.tempPath, null, {
+                staged: staged || stageLocally,
+                ...(editInPlace ? {} : { insertReferences: null })
+              })
             ) {
               pendingClipboardImages.delete(pendingId)
               if (staged || stageLocally) {

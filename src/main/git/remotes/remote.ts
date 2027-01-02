@@ -9,11 +9,15 @@ import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-br
 import {
   type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
-  resolveEffectiveGitUpstream
+  resolveEffectiveGitUpstream,
+  upstreamNamesBranch
 } from '../../../shared/git/remotes/git-effective-upstream'
-import { resolveConfiguredGitPushTarget } from '../../../shared/git/remotes/git-push-target-resolution'
+import {
+  extractDestinationBranch,
+  resolveConfiguredGitPushTarget
+} from '../../../shared/git/remotes/git-push-target-resolution'
 import { resolveGitDefaultPushRemote } from '../../../shared/git/remotes/preferred-git-remote'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '../../../shared/worktree/types'
 
 import {
   type GitRuntimeOptions,
@@ -24,6 +28,7 @@ import {
   withRepoRefMaintenancePaused
 } from '../refs/maintenance/local-repo-ref-maintenance'
 import { validateGitPushTarget } from './push-target-validation'
+import { assertBranchOwnsPushTarget } from './worktree-push-target-ownership'
 import {
   readUnmappedPushBranch,
   refreshUnmappedBranch,
@@ -66,11 +71,25 @@ async function explicitPushTarget(runGit: GitCommandRunner, target: GitPushTarge
   return { remote: target.remoteName, refspec: `HEAD:${prefix}${target.branchName}` }
 }
 
+/** Any fetch moves the tracking ref that a bare lease trusts, so name the commit the user saw. */
+async function displayedRemoteTip(
+  runGit: GitCommandRunner,
+  { upstreamName, upstreamOid }: GitPushLease,
+  remoteName: string,
+  refspec: string
+): Promise<string> {
+  const branch = extractDestinationBranch(refspec, (await getGitCurrentBranchName(runGit)) ?? '')
+  // With a separate push remote, the commit on screen says nothing about the branch being pushed.
+  return upstreamNamesBranch(upstreamName, remoteName, branch)
+    ? `=refs/heads/${branch}:${upstreamOid}`
+    : ''
+}
+
 export async function gitPush(
   worktreePath: string,
   _publish = false,
   pushTarget?: GitPushTarget,
-  options: { forceWithLease?: boolean } & GitRuntimeOptions = {}
+  options: { forceWithLease?: boolean; pushLease?: GitPushLease } & GitRuntimeOptions = {}
 ): Promise<void> {
   // Mid-am HEAD holds only part of the patch series; publishing it would push an incomplete branch.
   if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
@@ -90,13 +109,15 @@ export async function gitPush(
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
+    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
+    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
     const expectedRemoteTip = pushTarget?.formerBranchTip
       ? `=refs/heads/${pushTarget.branchName}:${pushTarget.formerBranchTip}`
       : resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
         ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
-        : ''
-    const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
-    const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+        : options.forceWithLease && options.pushLease
+          ? await displayedRemoteTip(runGit, options.pushLease, remoteName, refspec)
+          : ''
     const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
       ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
@@ -107,6 +128,9 @@ export async function gitPush(
       remoteName,
       refspec
     ]
+    if (pushTarget) {
+      await assertBranchOwnsPushTarget(worktreePath, pushTarget, options)
+    }
     await runGit(args)
     if (unmapped) {
       await rememberRecordedBranch(runGit, unmapped)
@@ -234,6 +258,9 @@ async function gitPullWithArgs(
     const ref = pullTarget
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
+    if (target) {
+      await assertBranchOwnsPushTarget(worktreePath, target, options)
+    }
     const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
       runPullWithDivergenceFallback(effectivePullArgs, (args) =>
         runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)

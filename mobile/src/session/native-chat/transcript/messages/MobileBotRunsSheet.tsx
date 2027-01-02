@@ -1,10 +1,20 @@
 // One automation's runs from a gap in the chat, newest first and grouped by day, in a sheet that
 // scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
-import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
+import {
+  automationResultWords,
+  type AutomationResultNote
+} from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -79,7 +89,7 @@ function RunRow({
   const t = useMobileTranslation()
   const unfinished = run.result?.outcome === 'couldNotFinish'
   const said = run.result
-    ? mobileNativeChatFirstLine(run.result.result)
+    ? mobileNativeChatFirstLine(automationResultWords(run.result))
     : nativeChatBotUpdateLine(run.row, t).line
   // Without a result nothing says how it ended, only that it ran.
   const Icon = unfinished ? CircleAlert : run.result ? CircleCheck : Clock
@@ -145,6 +155,8 @@ export function MobileBotRunsSheet({
   const [openedId, setOpenedId] = useState<string | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
+  const list = useRef<ScrollViewInstance>(null)
+  const details = useRef<ScrollViewInstance>(null)
   const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
   const runs: Run[] = group.updates.toReversed().map((row) => {
     const result = mobileBotAutomationResult(row)
@@ -162,7 +174,7 @@ export function MobileBotRunsSheet({
     <MobileNativeChatSheetLinks onClose={close}>
       <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
         {opened ? (
-          <>
+          <Fragment key="run">
             <SheetHeader
               title={name}
               subtitle={openedTime?.short}
@@ -173,6 +185,7 @@ export function MobileBotRunsSheet({
               onClose={close}
             />
             <ScrollView
+              ref={details}
               style={styles.scroll}
               contentContainerStyle={styles.page}
               showsVerticalScrollIndicator={false}
@@ -189,7 +202,7 @@ export function MobileBotRunsSheet({
                 <View style={styles.member}>{renderMember(opened.row)}</View>
               )}
             </ScrollView>
-          </>
+          </Fragment>
         ) : (
           <>
             <SheetHeader
@@ -222,6 +235,7 @@ export function MobileBotRunsSheet({
               />
             ) : null}
             <ScrollView
+              ref={list}
               style={[styles.scroll, { minHeight: listHeight }]}
               contentContainerStyle={styles.list}
               showsVerticalScrollIndicator={false}

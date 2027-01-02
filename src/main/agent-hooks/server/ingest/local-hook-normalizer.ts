@@ -9,6 +9,7 @@ import { droidStopTranscriptPath } from '#shared/agent-hook-listener/providers/d
 import { withStopTranscriptReadsSkipped } from '#shared/agent-hook-listener/transcript-lines'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentStatusObservationSequencer } from '#shared/agent-status/contracts/agent-status-observation'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import { getClaudeObservedConfigDirs } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { PaneStatusGate } from '../panes/pane-status-gate'
 import {
@@ -39,9 +40,15 @@ export class LocalHookNormalizer {
   ) {}
 
   /** Never scans a transcript on the event loop: a skipped Stop-text read comes back as a path. */
-  normalize(source: AgentHookSource, body: unknown, isReplay = false): NormalizedLocalHook {
+  normalize(
+    source: AgentHookSource,
+    body: unknown,
+    isReplay = false,
+    agentTypeOverride?: string,
+    harness?: AgentStatusHarness
+  ): NormalizedLocalHook {
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
-      this.normalizeNow(source, body, isReplay)
+      this.normalizeNow(source, body, isReplay, agentTypeOverride, harness)
     )
     const event = value.event && this.parts.rowFiling.file(value.event)
     if (!value.event) {
@@ -56,13 +63,19 @@ export class LocalHookNormalizer {
   private normalizeNow(
     source: AgentHookSource,
     body: unknown,
-    isReplay: boolean
+    isReplay: boolean,
+    agentTypeOverride?: string,
+    harness?: AgentStatusHarness
   ): NormalizedLocalHook {
     const { state } = this.parts.rows
     const { env } = this.parts.run
+    const customAgent = agentTypeOverride
+      ? { agentTypeOverride, ...(harness ? { harness } : {}) }
+      : {}
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(state, source, body, env, {
         isReplay,
+        ...customAgent,
         admitOpenCodeTui: (identity) => {
           const disposition = this.parts.paneGate.decide(identity.paneKey, {
             ...identity,
@@ -87,11 +100,19 @@ export class LocalHookNormalizer {
     const rawPaneKey = (body as Record<string, unknown>).paneKey
     const paneKey = typeof rawPaneKey === 'string' ? rawPaneKey.trim() : ''
     if (!paneKey) {
-      return { event: normalizeHookPayload(state, source, body, env, { isReplay }) }
+      return {
+        event: normalizeHookPayload(state, source, body, env, {
+          isReplay,
+          ...customAgent
+        })
+      }
     }
     const previousRunningTask = state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const previousActiveCron = state.claudeActiveSessionCronPaneKeys.has(paneKey)
-    const event = normalizeHookPayload(state, source, body, env, { isReplay })
+    const event = normalizeHookPayload(state, source, body, env, {
+      isReplay,
+      ...customAgent
+    })
     const transcriptPath = event?.providerSession?.transcriptPath
     if (transcriptPath) {
       // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).

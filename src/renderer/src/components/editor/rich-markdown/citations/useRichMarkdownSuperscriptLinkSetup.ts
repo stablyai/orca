@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getIndexedWorktreeById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { createConnectionIdForFileSelector } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
@@ -12,7 +12,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export function resolveRichMarkdownWorktreeRoot(
+function resolveRichMarkdownWorktreeRoot(
   state: Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>,
   worktreeId: string
 ): string | null {

@@ -1,21 +1,22 @@
 import { createHash } from 'node:crypto'
 import type { z } from 'zod'
-import { TERMINAL_INPUT_MAX_BYTES } from '../../../../../shared/terminal/input/terminal-input'
+import { TERMINAL_INPUT_MAX_BYTES } from '#shared/terminal/input/terminal-input'
 import {
   TerminalOpenInputSession,
   type TerminalSend
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   terminalOrderedInputControls,
   terminalOrderedInputByteLength,
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
   type TerminalInputSessionBinding
-} from '../../../../../shared/terminal/input/terminal-ordered-input'
+} from '#shared/terminal/input/terminal-ordered-input'
 import { defineMethod, type RpcContext } from '../../core'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
-import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { withPrecedingWrites } from './terminal-send-preceding-writes'
+import { writeUnverifiable } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SendParams = z.infer<typeof TerminalSend>
 type SendHandler = (
@@ -48,7 +49,7 @@ export const TERMINAL_INPUT_SESSION_METHOD = defineMethod({
       owner && !context.signal?.aborted
         ? getTerminalInputSequenceLedger(context.runtime).openStrictSession(
             owner,
-            context.runtime.getTerminalPromptRequestBinding(params.terminal)
+            context.runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
           )
         : null
     return { inputSessionId }
@@ -75,7 +76,9 @@ export function withTerminalInputSequence(
           ? context.caller.deviceId
           : null
       const ptyId =
-        owner || closingOwner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
+        owner || closingOwner
+          ? runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
+          : null
       if (
         ptyId &&
         ((closingOwner && ledger.isClosing(ptyId, closingOwner)) ||
@@ -98,9 +101,9 @@ export function withTerminalInputSequence(
     const { sessionId, seq } = params.inputSequence
     const bytes = terminalOrderedInputByteLength(params)
     params = { ...params, ...terminalOrderedInputControls(params) }
-    const current = runtime.getTerminalPromptRequestBinding(params.terminal)
+    const current = runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
     const assertBinding = (expected: TerminalInputSessionBinding, writePtyId?: string) => {
-      const actual = runtime.getTerminalPromptRequestBinding(params.terminal)
+      const actual = runtime.parts.input.getTerminalPromptRequestBinding(params.terminal)
       if (
         signal?.aborted ||
         (writePtyId !== undefined && writePtyId !== expected.ptyId) ||
@@ -161,8 +164,9 @@ export function withTerminalInputSequence(
           : refused(params.terminal)
       })
   }
+  const sendInOrder = withPrecedingWrites(sendInSequence)
   return (params, context) =>
     rememberClientWrite('terminal.send', params.clientWriteId, context, async () =>
-      sendInSequence(params, context)
+      sendInOrder(params, context)
     )
 }

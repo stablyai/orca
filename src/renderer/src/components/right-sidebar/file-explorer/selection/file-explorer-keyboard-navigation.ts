@@ -1,7 +1,7 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
-export type NavigationKey =
+type NavigationKey =
   | 'ArrowDown'
   | 'ArrowUp'
   | 'ArrowLeft'
@@ -11,7 +11,7 @@ export type NavigationKey =
   | 'PageUp'
   | 'PageDown'
 
-export type ResolvedNavigation =
+type ResolvedNavigation =
   | { type: 'move'; targetIndex: number }
   | { type: 'toggle-expand'; currentIndex: number; dirPath: string }
   | { type: 'toggle-collapse'; currentIndex: number; dirPath: string }
@@ -21,14 +21,15 @@ export type ResolvedNavigation =
 export type SelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
 
 /** Use visible tree order; Left/Right collapse/expand or navigate parent/child, with Home/End/Page keys for larger jumps. */
-export function resolveFileExplorerNavigationTarget(args: {
+function resolveFileExplorerNavigationTarget(args: {
   key: NavigationKey
   currentIndex: number | null
   rowProjection: FileExplorerRowProjection
   total: number
   isExpanded: (path: string) => boolean
+  getPageSize: () => number
 }): ResolvedNavigation {
-  const { key, currentIndex, rowProjection, total, isExpanded } = args
+  const { key, currentIndex, rowProjection, total, isExpanded, getPageSize } = args
   if (total === 0) {
     return { type: 'no-op' }
   }
@@ -52,14 +53,10 @@ export function resolveFileExplorerNavigationTarget(args: {
       return { type: 'move', targetIndex: 0 }
     case 'End':
       return { type: 'move', targetIndex: total - 1 }
-    case 'PageDown': {
-      const pageSize = Math.max(1, Math.floor(total / 10))
-      return { type: 'move', targetIndex: Math.min(total - 1, currentIndex + pageSize) }
-    }
-    case 'PageUp': {
-      const pageSize = Math.max(1, Math.floor(total / 10))
-      return { type: 'move', targetIndex: Math.max(0, currentIndex - pageSize) }
-    }
+    case 'PageDown':
+      return { type: 'move', targetIndex: Math.min(total - 1, currentIndex + getPageSize()) }
+    case 'PageUp':
+      return { type: 'move', targetIndex: Math.max(0, currentIndex - getPageSize()) }
     case 'ArrowRight': {
       const node = rowProjection.getRowAtIndex(currentIndex)
       if (!node || !node.isDirectory) {
@@ -103,20 +100,23 @@ export function isNavigationKey(key: string): key is NavigationKey {
   return key in NAVIGATION_KEY_SET
 }
 
-export type NavigationHandlers = {
+type NavigationHandlers = {
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   focusRowAtIndex: (index: number) => void
 }
 
-export type NavigationContext = {
+type NavigationContext = {
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
   selectedNode: TreeNode | null
+  /** Row index before a move; the moved row is missing until its folder is read again. */
+  findMovedSelectionIndex: () => number | null
   isExpanded: (path: string) => boolean
   canToggleDirectories?: boolean
   findFocusedIndex: () => number | null
+  getPageSize: () => number
   handlers: NavigationHandlers
 }
 
@@ -149,14 +149,19 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
-  const currentIndex = focusedIndex ?? activeIndex
+  // Left/Right act on the row itself, and the old place can now hold another row.
+  const movedIndex =
+    e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? null : ctx.findMovedSelectionIndex()
+  const listedIndex = focusedIndex ?? activeIndex ?? movedIndex
+  const currentIndex = listedIndex === null ? null : Math.min(listedIndex, total - 1)
 
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
     currentIndex,
     rowProjection: ctx.rowProjection,
     total,
-    isExpanded: ctx.isExpanded
+    isExpanded: ctx.isExpanded,
+    getPageSize: ctx.getPageSize
   })
 
   if (resolved.type === 'unhandled' || resolved.type === 'no-op') {

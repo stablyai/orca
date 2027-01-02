@@ -1,3 +1,5 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   botFailure,
   botFailureText,
@@ -5,8 +7,8 @@ import {
   type BotFailure
 } from '../../../../../shared/bots/core/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { translate } from '@/i18n/i18n'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 import { BOT_AVATAR_TOO_BUSY } from '../../../../../shared/bots/avatars/bot-avatar-square'
 import { refusedForOlderHostPurposeLimit } from '../../../../../shared/bots/create/bot-proposal'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../../shared/worktree/removal/removal'
@@ -25,11 +27,20 @@ import { BOT_MEMORY_NO_FACT } from '../../../../../shared/bot-memory-quick-add'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
-export function botAgentLabel(agent: TerminalAgent): string {
+export function botAgentLabel(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): string {
   return agent === 'claude'
     ? translate('bots.new.agentClaude', 'Claude Code')
-    : getAgentLabel(agent)
+    : getAgentLabel(agent, executionHostId, statuses)
 }
+
+export const botAgentNames = (agents: readonly string[], executionHostId?: string): string =>
+  new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(
+    agents.map((agent) => botAgentLabel(agent, executionHostId))
+  )
 
 const IS_WINDOWS = navigator.userAgent.includes('Windows')
 
@@ -110,7 +121,9 @@ export function botCreateErrorMessage(
 
 /** A room rename's refusal; a host too old to rename a thread says to update it. */
 export function botGroupRenameErrorMessage(error: unknown): string {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found' && error.target
+  return error instanceof RuntimeRpcCallError &&
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_280) &&
+    error.target
     ? translate(
         'bots.groups.renameThreadNeedsHostUpdate',
         'Update Orca on {{host}} to rename threads.',
@@ -125,6 +138,9 @@ export function botErrorMessage(error: unknown): string {
     return coded
   }
   if (error instanceof GoogleAccountsNeedHostUpdate) {
+    return error.message
+  }
+  if (error instanceof Error && isMemberRefusalSentence(error.message)) {
     return error.message
   }
   // Runtime errors carry the controller's code as their message.

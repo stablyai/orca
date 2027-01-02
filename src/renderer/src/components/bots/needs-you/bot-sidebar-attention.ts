@@ -10,7 +10,7 @@ import {
   selectWorktreeTitleActivityStatus
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { forEachChangedKey } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-layout-invalidation'
-import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 
 /** Title statuses that positively say an agent works or asks; an idle live shell reads `active`. */
 const TITLE_WORK: ReadonlySet<WorktreeStatus> = new Set(['working', 'monitoring', 'permission'])
@@ -27,7 +27,7 @@ const NO_IDS: readonly string[] = []
 
 /** Any sign a workspace is not idle: its card's status (titles and permission prompts included) or any
  *  agent pane not done, read per pane so a failed pane can't mask a working one. */
-export function workspaceHasAttention(state: AppState, id: string): boolean {
+function workspaceHasAttention(state: AppState, id: string): boolean {
   return (
     !IDLE_STATUSES.has(selectWorktreeActivityStatus(state, id)) ||
     // A working or permission title counts even where the card's dot shows a failed hook.

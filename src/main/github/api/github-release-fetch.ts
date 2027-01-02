@@ -1,4 +1,4 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
@@ -9,9 +9,9 @@ import { rateLimitResetAtMs } from './github-rate-limit-reset'
 
 const NATIVE_GITHUB_SCOPE = ghRateLimitScopeKey('native', 'github.com')
 
-export type GitHubReleaseApiToken = { token: string; rateLimitScope: string }
+type GitHubReleaseApiToken = { token: string; rateLimitScope: string }
 
-export type GitHubReleaseApiAuthHooks = {
+type GitHubReleaseApiAuthHooks = {
   resolveToken: () => Promise<GitHubReleaseApiToken | null>
   rejectToken: () => void
   noteCoreSpend: () => void

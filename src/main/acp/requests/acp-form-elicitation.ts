@@ -38,6 +38,18 @@ const formSchema = lazyZodSchema(() =>
   })
 )
 
+const emptyFormSchema = lazyZodSchema(() =>
+  z.object({
+    mode: z.literal('form'),
+    message: z.string(),
+    requestedSchema: z.looseObject({
+      type: z.literal('object').optional(),
+      properties: z.strictObject({}).optional(),
+      required: z.array(z.never()).nullish()
+    })
+  })
+)
+
 type Field = {
   key: string
   otherKey?: string
@@ -46,21 +58,97 @@ type Field = {
   question: AgentJournalQuestion
 }
 
+// An agent can ask again only if the hidden field accepts the note as text.
+function acceptsNotShownAnswer(property: Property | undefined): boolean {
+  return (
+    property?.type === 'string' &&
+    !property.enum &&
+    !property.oneOf &&
+    property.format === undefined &&
+    property.pattern === undefined &&
+    property.const === undefined &&
+    (property.minLength ?? 0) <= NOT_SHOWN_ANSWER.length &&
+    (typeof property.maxLength !== 'number' || property.maxLength >= NOT_SHOWN_ANSWER.length)
+  )
+}
+
 function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-function fitsNumberField(property: Property, value: number): boolean {
-  return property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value)
+const isoDate = lazyZodSchema(() => z.iso.date())
+const isoDateTime = lazyZodSchema(() => z.iso.datetime({ offset: true }))
+
+function dateFieldSchema({ type, format }: Property): z.ZodType<string> | undefined {
+  if (type !== 'string') {
+    return undefined
+  }
+  return format === 'date' ? isoDate : format === 'date-time' ? isoDateTime : undefined
 }
 
-// A number field sends its text as a number when it reads as one, otherwise as typed.
-function textFieldValue(property: Property, text: string): number | string {
-  if (!isNumberField(property)) {
-    return text
+// Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+
+// Conversion can round a fractional answer to an integer, including underflow to zero.
+function hasFractionalDigits(text: string): boolean {
+  const [coefficient = '', exponent = '0'] = text.split(/e/i)
+  const places = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent)
+  return places > 0 && /[1-9]/.test(coefficient.replace('.', '').slice(-places))
+}
+
+function parseNumberField(property: Property, input: string): number | undefined {
+  const text = input.trim()
+  if (!DECIMAL.test(text)) {
+    return undefined
   }
   const value = Number(text)
-  return fitsNumberField(property, value) ? value : text
+  if (
+    (property.type === 'integer' ? !Number.isSafeInteger(value) : !Number.isFinite(value)) ||
+    ((property.type === 'integer' || value === 0) && hasFractionalDigits(text)) ||
+    (typeof property.minimum === 'number' && value < property.minimum) ||
+    (typeof property.maximum === 'number' && value > property.maximum)
+  ) {
+    return undefined
+  }
+  return value
+}
+
+function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
+  const integer = type === 'integer'
+  const limit = integer ? Number.MAX_SAFE_INTEGER : Number.MAX_VALUE
+  const low = Math.max(typeof minimum === 'number' ? minimum : -limit, -limit)
+  const high = Math.min(typeof maximum === 'number' ? maximum : limit, limit)
+  return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
+}
+
+function outOfBounds(property: Property): AcpRpcError {
+  return new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+}
+
+function withinLimits<T extends string | string[]>(property: Property, answer: T): T {
+  const list = property.type === 'array'
+  const min = (list ? property.minItems : property.minLength) ?? 0
+  const max = (list ? property.maxItems : property.maxLength) ?? Infinity
+  // Form schemas count characters rather than UTF-16 units.
+  const count = Array.from<string>(answer).length
+  if (count < min || count > max) {
+    throw outOfBounds(property)
+  }
+  return answer
+}
+
+function textFieldValue(property: Property, text: string): number | string {
+  if (!isNumberField(property)) {
+    if (dateFieldSchema(property)?.safeParse(text).success === false) {
+      throw outOfBounds(property)
+    }
+    return withinLimits(property, text)
+  }
+  const value = parseNumberField(property, text)
+  if (value === undefined) {
+    throw outOfBounds(property)
+  }
+  return value
 }
 
 // A boolean default names its Yes/No choice and an array default every choice it lists.
@@ -72,12 +160,11 @@ function defaultChoiceValues(property: Property): Set<unknown> {
 
 function defaultText(property: Property): { multiline?: true; initialValue?: string } {
   const value = property.default
-  if (typeof value === 'string') {
-    return { multiline: true, initialValue: value }
+  if (isNumberField(property) && (typeof value === 'number' || typeof value === 'string')) {
+    const initialValue = String(value)
+    return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  return isNumberField(property) && typeof value === 'number' && fitsNumberField(property, value)
-    ? { initialValue: String(value) }
-    : {}
+  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -87,6 +174,9 @@ export function acpFormShowsEveryField(
   params: unknown,
   presentation: AcpRequestPresentation
 ): boolean {
+  if (emptyFormSchema.safeParse(params).success) {
+    return presentation.body.kind === 'approval'
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success || presentation.body.kind !== 'question') {
     return false
@@ -145,6 +235,36 @@ function pairFormFields(
   return { keys, otherKeys, otherChoiceKeys }
 }
 
+/** A form with no fields only asks the person to say yes or no. */
+function confirmPresentation(message: string): AcpRequestPresentation {
+  return {
+    body: {
+      kind: 'approval',
+      title: 'Approve this action?',
+      ...(message.trim() ? { description: message } : {}),
+      personOnly: true,
+      detail: null,
+      options: [
+        { id: 'accept', label: 'Allow', intent: 'allow_once' },
+        { id: 'decline', label: 'Deny', intent: 'reject_once' }
+      ],
+      resolution: pendingAcpResolution
+    },
+    reply: (response) => {
+      if (response === null) {
+        return { action: 'cancel' }
+      }
+      if (response.kind === 'option' && response.optionId === 'accept') {
+        return { action: 'accept', content: {} }
+      }
+      if (response.kind === 'option' && response.optionId === 'decline') {
+        return { action: 'decline' }
+      }
+      throw new AcpRpcError(-32602, 'Permission answer must select an offered option')
+    }
+  }
+}
+
 /** Keeps form field identity while presenting choices and text on the existing question card.
  *  With `writeIns`, a choice field without a text companion also takes typed text as its value
  *  (added to an array's). */
@@ -152,6 +272,10 @@ export function acpFormElicitationPresentation(
   params: unknown,
   { writeIns = false }: { writeIns?: boolean } = {}
 ): AcpRequestPresentation {
+  const empty = emptyFormSchema.safeParse(params)
+  if (empty.success) {
+    return confirmPresentation(empty.data.message)
+  }
   const parsed = formSchema.safeParse(params)
   if (!parsed.success) {
     throw unsupportedForm()
@@ -160,21 +284,28 @@ export function acpFormElicitationPresentation(
   const properties = requestedSchema.properties
   const required = new Set(requestedSchema.required)
   const { keys, otherKeys, otherChoiceKeys } = pairFormFields(properties, required)
-  if (keys.length === 0) {
+  const shown = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)
+  const noteKey = (key: string): string | undefined => {
+    const field = otherKeys.get(key) ?? key
+    return acceptsNotShownAnswer(properties[field]) ? field : undefined
+  }
+  if (
+    shown.length === 0 ||
+    requestedSchema.required?.some((key) => !shown.includes(key) && noteKey(key) === undefined)
+  ) {
     throw unsupportedForm()
   }
-  // A choice the card cuts off can't be picked, or typed without a text box. A hidden optional field is left out.
-  const cutsOffChoices = (key: string, index: number): boolean =>
-    (index < MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS || required.has(key)) &&
-    !otherKeys.has(key) &&
-    listedChoiceCount(properties[key]!) > MAX_JOURNAL_PROMPT_OPTIONS
-  if (!writeIns && keys.some(cutsOffChoices)) {
-    throw unsupportedForm()
-  }
-  const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {
+  const fields: Field[] = shown.map((key, index) => {
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
+    // A choice the card cuts off can't be picked, or typed without a text box.
+    if (!writeIns && !otherKey && listedChoiceCount(property) > MAX_JOURNAL_PROMPT_OPTIONS) {
+      throw unsupportedForm()
+    }
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
+    if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
+      throw unsupportedForm()
+    }
     // A text companion already carries typed text, which the choice field's schema would reject.
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
@@ -245,7 +376,12 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
-          content[key] = textFieldValue(properties[key]!, answer.other ?? '')
+          const text = answer.other ?? ''
+          const property = properties[key]!
+          // A blank optional field is left out when its minimum or date format rules out an empty answer.
+          if (text || !question.skippable || !(property.minLength || dateFieldSchema(property))) {
+            content[key] = textFieldValue(property, text)
+          }
           continue
         }
         const values = answer.optionIds.map(
@@ -258,27 +394,25 @@ export function acpFormElicitationPresentation(
           values.push(answer.other)
         }
         if (question.multiSelect) {
-          content[key] = values
+          // Companion text alone answers an optional list, which is left out when it can't be empty.
+          if (values.length > 0 || !properties[key]!.minItems) {
+            content[key] = withinLimits(properties[key]!, values)
+          }
         } else if (values[0] !== undefined) {
           content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
-          content[otherKey] = answer.other
+          content[otherKey] = textFieldValue(properties[otherKey]!, answer.other)
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {
-        const otherKey = otherKeys.get(key)
-        if (otherKey) {
-          content[otherKey] = NOT_SHOWN_ANSWER
-          if (otherChoiceKeys.has(key)) {
-            content[key] = properties[key]!.type === 'array' ? [OTHER_CHOICE] : OTHER_CHOICE
-          }
-        } else if (
-          properties[key]!.type === 'string' &&
-          !properties[key]!.enum &&
-          !properties[key]!.oneOf
-        ) {
-          content[key] = NOT_SHOWN_ANSWER
+        const field = noteKey(key)
+        if (field === undefined) {
+          continue
+        }
+        content[field] = NOT_SHOWN_ANSWER
+        if (otherChoiceKeys.has(key)) {
+          content[key] = properties[key]!.type === 'array' ? [OTHER_CHOICE] : OTHER_CHOICE
         }
       }
       return { action: 'accept', content }

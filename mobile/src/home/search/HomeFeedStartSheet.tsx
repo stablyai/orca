@@ -1,6 +1,6 @@
 import { feedStartActions } from './feed-start-actions'
-import { useMemo, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useMemo, useRef, useState } from 'react'
+import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
@@ -18,6 +18,8 @@ import {
   matchIndexed,
   parseBotSearchQuery
 } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 // As many as Feed's Bots section shows; All bots has the rest.
 const QUICK_BOTS = 3
@@ -36,6 +38,7 @@ export function HomeFeedStartSheet(props: {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const [allBots, setAllBots] = useState(false)
+  const start = useRef<ScrollViewInstance>(null)
   // Every close resets the page, including Feed closing it when the last bot goes.
   if (!props.visible && allBots) {
     setAllBots(false)
@@ -62,13 +65,18 @@ export function HomeFeedStartSheet(props: {
             <View style={styles.header}>
               <SheetHeader
                 title={sideChatWith}
-                leading={{ label: t('common.back', 'Back'), onPress: () => setAllBots(false) }}
+                leading={{
+                  label: t('common.back', 'Back'),
+                  takesBack: true,
+                  onPress: () => setAllBots(false)
+                }}
               />
             </View>
             <SideChatBotSearch rows={shown} nameComputer={named} onOpen={startByKey} />
           </>
         ) : (
           <ScrollView
+            ref={start}
             style={styles.shrink}
             bounces={false}
             keyboardShouldPersistTaps="handled"
@@ -122,6 +130,7 @@ function SideChatBotSearch(props: {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const searchStyles = useThemedStyles(searchStylesSheet)
   const [query, setQuery] = useState('')
+  const list = useRef<ScrollViewInstance>(null)
   // The list's unfiltered height, held while filtering so the sheet doesn't shrink under the user.
   const [listHeight, setListHeight] = useState<number>()
   const indexed = useMemo(
@@ -142,6 +151,7 @@ function SideChatBotSearch(props: {
   return (
     <>
       <ScrollView
+        ref={list}
         style={searchStyles.list}
         contentContainerStyle={[
           parsed && { minHeight: listHeight },
@@ -154,7 +164,7 @@ function SideChatBotSearch(props: {
         }}
         bounces={false}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         showsVerticalScrollIndicator={false}
       >
         {matches.length > 0 ? (
@@ -170,6 +180,7 @@ function SideChatBotSearch(props: {
           <Text style={searchStyles.none}>{t('home.start.noBots', 'No bots')}</Text>
         )}
       </ScrollView>
+      <SearchScroll query={query} list={list} />
       {/* Under the list, in thumb reach; the sheet lifts it over the keyboard. */}
       <MobileSearchField
         value={query}

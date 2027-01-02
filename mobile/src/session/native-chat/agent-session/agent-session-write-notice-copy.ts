@@ -46,7 +46,7 @@ const baseSentencesByTranslator = new WeakMap<
 >()
 
 /** Every write-notice sentence for this translator, built on first use. */
-export function mobileWriteNoticeSentences(
+function mobileWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   let sentences = baseSentencesByTranslator.get(t)
@@ -220,6 +220,7 @@ function baseWriteNoticeSentences(
         'session.writeNotice.pendingWork',
         'Wait for pending work and messages to finish before using this command.'
       ),
+    botPaused: () => t('session.writeNotice.botPaused', 'This bot is paused.'),
     queueTooLarge: () =>
       t('session.writeNotice.queueTooLarge', 'Too much text is waiting in the queue.'),
     shrinkQueue: () =>
@@ -227,10 +228,8 @@ function baseWriteNoticeSentences(
         'session.writeNotice.shrinkQueue',
         'Delete a queued message, or wait for one to go through, then try again.'
       ),
-    messageTooLarge: () =>
-      t('session.writeNotice.messageTooLarge', 'It is over the 256 KB limit for one message.'),
-    shortenMessage: () =>
-      t('session.writeNotice.shortenMessage', 'Shorten or split it, then send it again.'),
+    messageTooLarge: () => t('session.writeNotice.messageTooLarge', 'Message too long.'),
+    shortenMessage: () => t('session.writeNotice.shortenMessage', 'Shorten or split it.'),
     optionRejected: () =>
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
     pickDropsApprovals: () =>

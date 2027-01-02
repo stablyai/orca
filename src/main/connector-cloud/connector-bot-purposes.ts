@@ -3,12 +3,12 @@
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { join } from 'node:path'
 import { CONNECTOR_LIMITS } from '../../../cloud/packages/connector-contract/src/connector-limits'
-import type { Bot } from '../../shared/bot-types'
-import { soulSpecialty } from '../../shared/bot-roster'
-import { SerialRerun } from '../../shared/concurrency/serial-rerun'
+import type { Bot } from '#shared/bot-types'
+import { soulSpecialty } from '#shared/bot-roster'
+import { SerialRerun } from '#shared/concurrency/serial-rerun'
 import { botHomeFolder, localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 
-export type ConnectorBotPurposesDeps = {
+type ConnectorBotPurposesDeps = {
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'shares'>[]
   /** SOUL.md's text, or null when it can't be read. */
   readSoul?: (bot: Pick<Bot, 'folder'>) => Promise<string | null>
@@ -18,7 +18,7 @@ const readSoul = (bot: Pick<Bot, 'folder'>): Promise<string | null> =>
   localBotHomeFilesystem.readText(join(botHomeFolder(bot), 'SOUL.md'))
 
 /** A purpose as the hello may carry it: absent when empty, cut to the contract's cap. */
-export function helloBotPurpose(soul: string | null): string | undefined {
+function helloBotPurpose(soul: string | null): string | undefined {
   const purpose = soulSpecialty(soul)
   const max = CONNECTOR_LIMITS.maxBotPurposeLength
   if (!purpose || purpose.length <= max) {

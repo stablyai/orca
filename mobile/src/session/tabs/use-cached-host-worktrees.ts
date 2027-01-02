@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   homeWorktreeCountsKey,
   HOST_LIST_TARGET,
@@ -11,6 +11,7 @@ import { hostQueryOptions, useHostQuery } from '../../query/host-query'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import { useRouteShown } from '../../navigation/route-shown'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { WorktreeCatalogSnapshot } from '../../worktree/catalog/worktree-catalog-snapshot-client'
@@ -31,9 +32,11 @@ const { persist: _serverCatalogPersist, ...SERVER_WORKTREE_CATALOG_QUERY } =
  */
 export function useCachedHostWorktrees(hostId: string): readonly Worktree[] | undefined {
   const shown = useRouteShown()
+  // Its client goes with it though it reads nothing: without one, this would take the read from a list kept live beside it.
+  const { client } = useHostClient(hostId)
   const { data } = useHostQuery(
     hostWorktreeCatalogQuery,
-    { hostId, client: null },
+    { hostId, client },
     HOST_LIST_TARGET,
     NO_HOST_LIST_INPUT,
     { enabled: false, subscribed: shown }
@@ -42,14 +45,16 @@ export function useCachedHostWorktrees(hostId: string): readonly Worktree[] | un
 }
 
 /** Observes cached host or Home catalog rows without creating a QueryObserver that overwrites query options. */
-function useCachedCatalogWorktrees(
+function useCachedCatalogWorktrees<Read>(
   queryClient: QueryClient,
   hostId: string,
   target: HostQueryTarget,
   includeHomeFallback: boolean,
   hasScope: boolean,
-  subscribed: boolean
-): readonly Worktree[] | undefined {
+  subscribed: boolean,
+  /** Redraws the reader only when what it returns changes; give it one identity. */
+  read: (worktrees: readonly Worktree[] | undefined) => Read
+): Read {
   const catalogKey = useMemo(
     () => hostQueryKey(hostId, hostWorktreeCatalogQuery.family, target, NO_HOST_LIST_INPUT),
     [hostId, target]
@@ -91,8 +96,11 @@ function useCachedCatalogWorktrees(
         : undefined)
     )
   }, [queryClient, hostId, catalogKey, catalogHash, includeHomeFallback])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const readSnapshot = useCallback(() => read(getSnapshot()), [read, getSnapshot])
+  return useSyncExternalStore(subscribe, readSnapshot, readSnapshot)
 }
+
+const everyWorktree = (worktrees: readonly Worktree[] | undefined) => worktrees
 
 /** Refreshes the shared delta catalog on host change events, stream gaps, or absent/stale cache. */
 function subscribeCatalogRootRefresh(
@@ -211,6 +219,72 @@ function subscribeCatalogRootRefresh(
   }
 }
 
+// Lets the tab load first, and tabs passed on the way to another send nothing.
+const TAB_AGENT_READ_DELAY_MS = 1000
+const TAB_AGENT_LIST_AGE_MS = 30_000
+
+/** The agent of an open tab as its computer lists it. Read again as `asked` turns on, and soon after its tab
+ *  shows if the list is old, doesn't have it, or had it snoozed. */
+export function useListedTabAgent(tab: {
+  hostId: string
+  executionHost?: string
+  client: RpcClient | null
+  connState: ConnectionState
+  worktreeId: string
+  paneKey: string | undefined
+  asked: boolean
+}): {
+  agent: NonNullable<Worktree['agents']>[number] | undefined
+  /** Reads the list as it is now, not a read already out. */
+  readAgain: () => Promise<void>
+} {
+  const { hostId, executionHost, client, connState, worktreeId, paneKey, asked } = tab
+  const exec = executionHost ? parseExecutionHostId(executionHost)?.id : undefined
+  const target = useMemo<HostQueryTarget>(() => (exec ? { exec } : HOST_LIST_TARGET), [exec])
+  const reads = paneKey !== undefined && (!executionHost || exec !== undefined)
+  const queryClient = useQueryClient()
+  const find = useCallback(
+    (worktrees: readonly Worktree[] | undefined) =>
+      worktrees
+        ?.find((row) => row.worktreeId === worktreeId)
+        ?.agents?.find((agent) => agent.paneKey === paneKey),
+    [worktreeId, paneKey]
+  )
+  const agent = useCachedCatalogWorktrees(queryClient, hostId, target, !exec, reads, reads, find)
+  const fetchList = useCallback(
+    async (staleTime: number, restart = false) => {
+      if (client?.getState() !== 'connected') {
+        return
+      }
+      const query = exec ? SERVER_WORKTREE_CATALOG_QUERY : hostWorktreeCatalogQuery
+      const options = hostQueryOptions(query, client, hostId, target, NO_HOST_LIST_INPUT)
+      if (restart) {
+        await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true })
+      }
+      await queryClient.fetchQuery({ ...options, staleTime }).catch(() => {})
+    },
+    [client, exec, hostId, queryClient, target]
+  )
+  // Coming back to the screen counts as showing the tab again.
+  const ready = useRouteShown() && reads && connState === 'connected'
+  useEffect(() => {
+    if (ready && asked) {
+      void fetchList(0)
+    }
+  }, [ready, asked, fetchList])
+  const known = agent !== undefined && agent.thread?.state !== 'snoozed'
+  useEffect(() => {
+    if (!ready) {
+      return
+    }
+    const staleTime = known ? TAB_AGENT_LIST_AGE_MS : 0
+    const timer = setTimeout(() => void fetchList(staleTime), TAB_AGENT_READ_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [ready, known, paneKey, fetchList])
+  const readAgain = useCallback(() => fetchList(0, true), [fetchList])
+  return { agent, readAgain }
+}
+
 /**
  * Normalized root paths cached for the chat's execution host. Never issues worktree.ps for text
  * spans or settled turns; only refreshes the shared delta catalog on workspace/repo changes,
@@ -249,7 +323,8 @@ export function useCachedKnownWorkspaceRoots({
     target,
     includeHomeFallback,
     hasScope,
-    subscribed
+    subscribed,
+    everyWorktree
   )
 
   useEffect(() => {

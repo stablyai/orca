@@ -1,4 +1,4 @@
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { Check, Plus, Search } from 'lucide-react-native'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -7,17 +7,19 @@ import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { TextField } from '../../components/composer-input/TextField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { supportsTerminalAgentQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { supportsTerminalAgentQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
-export const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
+const QUICK_COMMAND_SUPPORTED_AGENTS = MOBILE_AGENT_CATALOG.filter((entry) =>
   supportsTerminalAgentQuickCommand(entry.id)
 )
 
-export const QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH = 2048
+const QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH = 2048
 
 type ListProps = {
   repoCommands: TerminalQuickCommand[]
@@ -27,10 +29,11 @@ type ListProps = {
   loading: boolean
   disabled: boolean
   error: string | null
+  /** Reads the list again after a failed load. */
+  onRetry: (() => void) | null
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   onAdd: () => void
 }
 
@@ -42,10 +45,10 @@ export function QuickCommandsList({
   loading,
   disabled,
   error,
+  onRetry,
   onQueryChange,
   onLaunch,
   onEdit,
-  onDelete,
   onAdd
 }: ListProps) {
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
@@ -74,12 +77,13 @@ export function QuickCommandsList({
       ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      {loading && !hasVisible ? (
-        <ActivityIndicator style={styles.loading} color={colors.textSecondary} />
+      {onRetry ? (
+        <SheetSecondaryButton label={t('common.retry', 'Retry')} onPress={onRetry} />
       ) : null}
 
-      {!loading && totalCount === 0 ? (
+      {loading && !hasVisible ? <WaitSpinner style={styles.loading} /> : null}
+
+      {!loading && !onRetry && totalCount === 0 ? (
         <Text style={styles.empty}>
           {t('session.quickCommandsList.emptyState', 'No quick commands yet.')}
         </Text>
@@ -97,7 +101,6 @@ export function QuickCommandsList({
           commands={repoCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -108,7 +111,6 @@ export function QuickCommandsList({
           commands={globalCommands}
           onLaunch={onLaunch}
           onEdit={onEdit}
-          onDelete={onDelete}
           disabled={disabled}
         />
       ) : null}
@@ -137,14 +139,12 @@ function QuickCommandGroup({
   commands,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: {
   label: string
   commands: TerminalQuickCommand[]
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -159,7 +159,6 @@ function QuickCommandGroup({
             first={index === 0}
             onLaunch={onLaunch}
             onEdit={onEdit}
-            onDelete={onDelete}
             disabled={disabled}
           />
         ))}
@@ -178,7 +177,7 @@ export function QuickCommandAgentPicker({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.group}>
+    <View style={styles.group} accessibilityRole="radiogroup">
       {QUICK_COMMAND_SUPPORTED_AGENTS.map((agent, index) => (
         <Pressable
           key={agent.id}
@@ -188,8 +187,9 @@ export function QuickCommandAgentPicker({
             pressed && styles.pressed
           ]}
           onPress={() => onSelect(agent.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: selected === agent.id }}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected === agent.id }}
+          aria-checked={selected === agent.id}
         >
           <View style={styles.rowIcon}>
             <MobileAgentIcon agentId={agent.id} size={16} />

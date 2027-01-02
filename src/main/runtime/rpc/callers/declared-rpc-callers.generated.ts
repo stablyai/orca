@@ -2,2858 +2,1669 @@
 // run `pnpm run generate:rpc-params-catalog`.
 import type { RpcMethodCallers } from './rpc-method-callers'
 
+const CALLERS_0: RpcMethodCallers = { phone: 'refused', teammate: 'refused' }
+const CALLERS_1: RpcMethodCallers = { phone: 'execution-host', teammate: 'refused' }
+const CALLERS_2: RpcMethodCallers = { phone: 'paired-desktop', teammate: 'refused' }
+const CALLERS_3: RpcMethodCallers = {
+  phone: 'paired-desktop',
+  teammate: 'refused',
+  viewWindow: 'own-fact'
+}
+const CALLERS_4: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+}
+const CALLERS_5: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'filtered', hostWindow: 'none', member: true }
+}
+const CALLERS_6: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'own', hostWindow: 'none', member: true }
+}
+const CALLERS_7: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'own', hostWindow: 'none', member: true }
+}
+const CALLERS_8: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'filtered', hostWindow: 'none', member: true }
+}
+const CALLERS_9: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none' }
+}
+const CALLERS_10: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none', member: true }
+}
+const CALLERS_11: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none' }
+}
+const CALLERS_12: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none', member: true }
+}
+const CALLERS_13: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none', member: false, withLevels: true }
+}
+const CALLERS_14: RpcMethodCallers = { phone: 'execution-host', teammate: 'accountWide' }
+const CALLERS_15: RpcMethodCallers = { phone: 'refused', teammate: 'accountWide' }
+const CALLERS_16: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none', member: false }
+}
+const CALLERS_17: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none', member: false }
+}
+const CALLERS_18: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none', member: false, withLevels: true }
+}
+const CALLERS_19: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+}
+const CALLERS_20: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
+}
+const CALLERS_21: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'own', hostWindow: 'none' }
+}
+const CALLERS_22: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'ownClientPage' }
+}
+const CALLERS_23: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'own', hostWindow: 'none' }
+}
+const CALLERS_24: RpcMethodCallers = {
+  phone: 'execution-host',
+  phoneTaskFiles: true,
+  teammate: { class: 'scoped', hostWindow: 'none' }
+}
+const CALLERS_25: RpcMethodCallers = {
+  phone: 'execution-host',
+  phoneTaskFiles: true,
+  teammate: { class: 'scoped', hostWindow: 'none', member: true }
+}
+const CALLERS_26: RpcMethodCallers = {
+  phone: 'execution-host',
+  phoneTaskFiles: true,
+  teammate: { class: 'own', hostWindow: 'none' }
+}
+const CALLERS_27: RpcMethodCallers = {
+  phone: 'paired-desktop',
+  teammate: { class: 'scoped', hostWindow: 'none' }
+}
+const CALLERS_28: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: 'refused',
+  viewWindow: 'own-fact'
+}
+const CALLERS_29: RpcMethodCallers = { phone: 'default-scope-host', teammate: 'refused' }
+const CALLERS_30: RpcMethodCallers = {
+  phone: 'paired-desktop',
+  teammate: { class: 'own', hostWindow: 'none', member: true }
+}
+const CALLERS_31: RpcMethodCallers = {
+  phone: 'execution-host',
+  teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+}
+const CALLERS_32: RpcMethodCallers = {
+  phone: 'refused',
+  teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
+}
+
 // Why: a call is admitted by name before its lazy method loads, so the declarations are read from here.
 export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
-  'accounts.addClaudeFromConfigDir': { phone: 'refused', teammate: 'refused' },
-  'accounts.addCodexFromHome': { phone: 'refused', teammate: 'refused' },
-  'accounts.addDataFromHome': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityAddCurrent': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatApiKeyClear': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatApiKeySave': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatApiKeyStatus': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatAuthApply': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatAuthDetect': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatAuthGet': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatSignInCancel': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatSignInComplete': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatSignInStart': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityChatSignInSubscribe': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityList': { phone: 'execution-host', teammate: 'refused' },
-  'accounts.antigravityLoginSubscribe': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityLoginUnsubscribe': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityMoveUnheldTerminals': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityReadCurrent': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityRemove': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityRename': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravityReorder': { phone: 'refused', teammate: 'refused' },
-  'accounts.antigravitySelect': { phone: 'execution-host', teammate: 'refused' },
-  'accounts.beginClaudeSignIn': { phone: 'refused', teammate: 'refused' },
-  'accounts.cancelClaudeSignIn': { phone: 'refused', teammate: 'refused' },
-  'accounts.consumeCodexResetCredit': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.continueLimitedAgents': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.deepseekClearApiKey': { phone: 'refused', teammate: 'refused' },
-  'accounts.deepseekCredentialsStatus': { phone: 'refused', teammate: 'refused' },
-  'accounts.deepseekSaveApiKey': { phone: 'refused', teammate: 'refused' },
-  'accounts.finishClaudeSignIn': { phone: 'refused', teammate: 'refused' },
-  'accounts.hostSignInCancel': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.hostSignInStart': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.hostSignInSubmitCode': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.hostSignInWait': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.list': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.listData': { phone: 'refused', teammate: 'refused' },
-  'accounts.minimaxClearApiKey': { phone: 'refused', teammate: 'refused' },
-  'accounts.minimaxClearSessionCookie': { phone: 'refused', teammate: 'refused' },
-  'accounts.minimaxCredentialsStatus': { phone: 'refused', teammate: 'refused' },
-  'accounts.minimaxSaveApiKey': { phone: 'refused', teammate: 'refused' },
-  'accounts.minimaxSaveSessionCookie': { phone: 'refused', teammate: 'refused' },
-  'accounts.removeClaude': { phone: 'refused', teammate: 'refused' },
-  'accounts.removeCodex': { phone: 'refused', teammate: 'refused' },
-  'accounts.removeData': { phone: 'refused', teammate: 'refused' },
-  'accounts.renameClaude': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.renameCodex': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.selectClaude': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.selectCodex': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.selectCodexForTarget': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.selectData': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.setHostLaunchEnv': { phone: 'refused', teammate: 'refused' },
-  'accounts.subscribe': { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
-  'accounts.unsubscribe': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.usageLimitedAgents': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.useClaudeResetGrant': { phone: 'paired-desktop', teammate: 'refused' },
-  'accounts.zcodePlanClearApiKey': { phone: 'refused', teammate: 'refused' },
-  'accounts.zcodePlanCredentialsStatus': { phone: 'refused', teammate: 'refused' },
-  'accounts.zcodePlanSaveApiKey': { phone: 'refused', teammate: 'refused' },
-  'agent.launch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'agent.launchReplay': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'agent.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'agent.read': { phone: 'execution-host', teammate: 'refused' },
-  'agent.send': { phone: 'execution-host', teammate: 'refused' },
-  'agent.show': { phone: 'execution-host', teammate: 'refused' },
-  'agent.wait': { phone: 'execution-host', teammate: 'refused' },
-  'agentActivity.clear': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentActivity.mark': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'agentActivity.marks': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'agentActivity.orchestration': { phone: 'refused', teammate: 'refused' },
-  'agentActivity.setRead': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentCliUpdate.autoPlan': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.autoReceipts': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.autoResult': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.autoRun': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.check': { phone: 'execution-host', teammate: 'refused' },
-  'agentCliUpdate.consentGet': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.consentSet': { phone: 'refused', teammate: 'refused' },
-  'agentCliUpdate.run': { phone: 'execution-host', teammate: 'refused' },
-  'agentCliUpdate.subscribe': { phone: 'refused', teammate: 'refused' },
-  'agentHooks.getClaudeSideloadPolicy': { phone: 'refused', teammate: 'refused' },
-  'agentHooks.prepareCodexForWslPane': { phone: 'refused', teammate: 'refused' },
-  'agentHooks.status': { phone: 'refused', teammate: 'refused' },
-  'agentSession.accountUsage': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.acknowledgeAttention': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.adoptCodexThreadNames': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.agents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.approveAutoReviewDenial': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.backgroundCommand': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.cancel': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.cancelUsageLimitContinue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.close': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.commands': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.continuationContext': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.continueInterrupted': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.conversationCommand': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.conversationOutline': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.create': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.createSupport': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.currentRequests': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.delete': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.earlierOperations': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.ensure': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.find': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'agentSession.handoffStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.history': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.hold': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.item': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.liveTextShown': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.mcp': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.mcpAppCallTool': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.mcpAppDocument': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.mcpAppReadResource': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.mcpAppSetModelContext': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.modelCatalog': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.options': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessageDelete': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessageEditHold': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessageMove': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessageSend': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessageUpdate': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessagesResume': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.queuedMessagesSendAll': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.readVisual': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.readVisualImage': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.regenerateName': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.release': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.rename': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.respondToApproval': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.respondToQuestion': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.restartContinue': { phone: 'execution-host', teammate: 'refused' },
-  'agentSession.restartLaunchSettled': { phone: 'execution-host', teammate: 'refused' },
-  'agentSession.restartResumable': { phone: 'execution-host', teammate: 'refused' },
-  'agentSession.restartResumableDismiss': { phone: 'execution-host', teammate: 'refused' },
-  'agentSession.restartResume': { phone: 'refused', teammate: 'refused' },
-  'agentSession.resumeUsageLimitContinue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'accounts.addClaudeFromConfigDir': CALLERS_0,
+  'accounts.addCodexFromHome': CALLERS_0,
+  'accounts.addDataFromHome': CALLERS_0,
+  'accounts.antigravityAddCurrent': CALLERS_0,
+  'accounts.antigravityChatApiKeyClear': CALLERS_0,
+  'accounts.antigravityChatApiKeySave': CALLERS_0,
+  'accounts.antigravityChatApiKeyStatus': CALLERS_0,
+  'accounts.antigravityChatAuthApply': CALLERS_0,
+  'accounts.antigravityChatAuthDetect': CALLERS_0,
+  'accounts.antigravityChatAuthGet': CALLERS_0,
+  'accounts.antigravityChatSignInCancel': CALLERS_0,
+  'accounts.antigravityChatSignInComplete': CALLERS_0,
+  'accounts.antigravityChatSignInStart': CALLERS_0,
+  'accounts.antigravityChatSignInSubscribe': CALLERS_0,
+  'accounts.antigravityList': CALLERS_1,
+  'accounts.antigravityLoginSubscribe': CALLERS_0,
+  'accounts.antigravityLoginUnsubscribe': CALLERS_0,
+  'accounts.antigravityMoveUnheldTerminals': CALLERS_0,
+  'accounts.antigravityReadCurrent': CALLERS_0,
+  'accounts.antigravityRemove': CALLERS_0,
+  'accounts.antigravityRename': CALLERS_0,
+  'accounts.antigravityReorder': CALLERS_0,
+  'accounts.antigravitySelect': CALLERS_1,
+  'accounts.beginClaudeSignIn': CALLERS_0,
+  'accounts.cancelClaudeSignIn': CALLERS_0,
+  'accounts.consumeCodexResetCredit': CALLERS_2,
+  'accounts.continueLimitedAgents': CALLERS_2,
+  'accounts.deepseekClearApiKey': CALLERS_0,
+  'accounts.deepseekCredentialsStatus': CALLERS_0,
+  'accounts.deepseekSaveApiKey': CALLERS_0,
+  'accounts.finishClaudeSignIn': CALLERS_0,
+  'accounts.hostSignInCancel': CALLERS_2,
+  'accounts.hostSignInStart': CALLERS_2,
+  'accounts.hostSignInSubmitCode': CALLERS_2,
+  'accounts.hostSignInWait': CALLERS_2,
+  'accounts.list': CALLERS_2,
+  'accounts.listData': CALLERS_0,
+  'accounts.minimaxClearApiKey': CALLERS_0,
+  'accounts.minimaxClearSessionCookie': CALLERS_0,
+  'accounts.minimaxCredentialsStatus': CALLERS_0,
+  'accounts.minimaxSaveApiKey': CALLERS_0,
+  'accounts.minimaxSaveSessionCookie': CALLERS_0,
+  'accounts.removeClaude': CALLERS_0,
+  'accounts.removeCodex': CALLERS_0,
+  'accounts.removeData': CALLERS_0,
+  'accounts.renameClaude': CALLERS_2,
+  'accounts.renameCodex': CALLERS_2,
+  'accounts.selectClaude': CALLERS_2,
+  'accounts.selectCodex': CALLERS_2,
+  'accounts.selectCodexForTarget': CALLERS_2,
+  'accounts.selectData': CALLERS_2,
+  'accounts.setHostLaunchEnv': CALLERS_0,
+  'accounts.subscribe': CALLERS_3,
+  'accounts.unsubscribe': CALLERS_2,
+  'accounts.usageLimitedAgents': CALLERS_2,
+  'accounts.useClaudeResetGrant': CALLERS_2,
+  'accounts.zcodePlanClearApiKey': CALLERS_0,
+  'accounts.zcodePlanCredentialsStatus': CALLERS_0,
+  'accounts.zcodePlanSaveApiKey': CALLERS_0,
+  'acpRegistry.install': CALLERS_0,
+  'acpRegistry.list': CALLERS_0,
+  'acpRegistry.probe': CALLERS_0,
+  'acpRegistry.removeRuntime': CALLERS_0,
+  'agent.launch': CALLERS_4,
+  'agent.launchReplay': CALLERS_4,
+  'agent.list': CALLERS_5,
+  'agent.read': CALLERS_1,
+  'agent.send': CALLERS_1,
+  'agent.show': CALLERS_1,
+  'agent.wait': CALLERS_1,
+  'agentActivity.clear': CALLERS_6,
+  'agentActivity.mark': CALLERS_7,
+  'agentActivity.marks': CALLERS_7,
+  'agentActivity.orchestration': CALLERS_8,
+  'agentActivity.setRead': CALLERS_6,
+  'agentCliUpdate.autoPlan': CALLERS_0,
+  'agentCliUpdate.autoReceipts': CALLERS_0,
+  'agentCliUpdate.autoResult': CALLERS_0,
+  'agentCliUpdate.autoRun': CALLERS_0,
+  'agentCliUpdate.check': CALLERS_1,
+  'agentCliUpdate.consentGet': CALLERS_0,
+  'agentCliUpdate.consentSet': CALLERS_0,
+  'agentCliUpdate.run': CALLERS_1,
+  'agentCliUpdate.subscribe': CALLERS_0,
+  'agentHooks.getClaudeSideloadPolicy': CALLERS_0,
+  'agentHooks.prepareCodexForWslPane': CALLERS_0,
+  'agentHooks.status': CALLERS_0,
+  'agentSession.accountUsage': CALLERS_9,
+  'agentSession.acknowledgeAttention': CALLERS_10,
+  'agentSession.adoptCodexThreadNames': CALLERS_11,
+  'agentSession.agents': CALLERS_9,
+  'agentSession.approveAutoReviewDenial': CALLERS_11,
+  'agentSession.backgroundCommand': CALLERS_11,
+  'agentSession.cancel': CALLERS_10,
+  'agentSession.cancelUsageLimitContinue': CALLERS_9,
+  'agentSession.close': CALLERS_9,
+  'agentSession.commands': CALLERS_10,
+  'agentSession.continuationContext': CALLERS_11,
+  'agentSession.continueInterrupted': CALLERS_10,
+  'agentSession.conversationCommand': CALLERS_10,
+  'agentSession.conversationOutline': CALLERS_12,
+  'agentSession.create': CALLERS_9,
+  'agentSession.createSupport': CALLERS_9,
+  'agentSession.currentRequests': CALLERS_10,
+  'agentSession.delete': CALLERS_10,
+  'agentSession.earlierOperations': CALLERS_10,
+  'agentSession.ensure': CALLERS_9,
+  'agentSession.find': CALLERS_12,
+  'agentSession.handoffStatus': CALLERS_10,
+  'agentSession.history': CALLERS_10,
+  'agentSession.hold': CALLERS_10,
+  'agentSession.item': CALLERS_10,
+  'agentSession.liveTextShown': CALLERS_10,
+  'agentSession.mcp': CALLERS_9,
+  'agentSession.mcpAppCallTool': CALLERS_11,
+  'agentSession.mcpAppDocument': CALLERS_11,
+  'agentSession.mcpAppReadResource': CALLERS_11,
+  'agentSession.mcpAppSetModelContext': CALLERS_11,
+  'agentSession.modelCatalog': CALLERS_10,
+  'agentSession.options': CALLERS_10,
+  'agentSession.queuedMessageDelete': CALLERS_10,
+  'agentSession.queuedMessageEditHold': CALLERS_10,
+  'agentSession.queuedMessageMove': CALLERS_10,
+  'agentSession.queuedMessageSend': CALLERS_10,
+  'agentSession.queuedMessageUpdate': CALLERS_10,
+  'agentSession.queuedMessagesResume': CALLERS_10,
+  'agentSession.queuedMessagesSendAll': CALLERS_10,
+  'agentSession.readVisual': CALLERS_10,
+  'agentSession.readVisualImage': CALLERS_10,
+  'agentSession.regenerateName': CALLERS_11,
+  'agentSession.release': CALLERS_10,
+  'agentSession.rename': CALLERS_10,
+  'agentSession.respondToApproval': CALLERS_10,
+  'agentSession.respondToQuestion': CALLERS_10,
+  'agentSession.restartContinue': CALLERS_1,
+  'agentSession.restartLaunchSettled': CALLERS_1,
+  'agentSession.restartResumable': CALLERS_1,
+  'agentSession.restartResumableDismiss': CALLERS_1,
+  'agentSession.restartResume': CALLERS_0,
+  'agentSession.resumeUsageLimitContinue': CALLERS_9,
   'agentSession.reveal': {
     phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+    teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }
   },
-  'agentSession.rewind': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.rewindCheckpoint': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.send': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.sendRecorded': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.setOption': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.setTargetSelection': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.signInEnv': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'agentSession.skipAsyncQuestions': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.sleepWorkspace': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.subscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.subscribeAvailability': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.subscribeStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
+  'agentSession.rewind': CALLERS_10,
+  'agentSession.rewindCheckpoint': CALLERS_9,
+  'agentSession.send': CALLERS_10,
+  'agentSession.sendRecorded': CALLERS_10,
+  'agentSession.setOption': CALLERS_10,
+  'agentSession.setTargetSelection': CALLERS_10,
+  'agentSession.signInEnv': CALLERS_11,
+  'agentSession.skipAsyncQuestions': CALLERS_10,
+  'agentSession.sleepWorkspace': CALLERS_11,
+  'agentSession.subscribe': CALLERS_10,
+  'agentSession.subscribeAvailability': CALLERS_9,
+  'agentSession.subscribeStatus': CALLERS_5,
   'agentSession.subscribeTurnCompletions': {
     phone: 'refused',
-    teammate: { class: 'filtered', hostWindow: 'none' },
+    teammate: { class: 'filtered', hostWindow: 'none', member: true },
     viewWindow: 'quiet-stream'
   },
-  'agentSession.threadGoal': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.toolCaller': { phone: 'refused', teammate: 'refused' },
-  'agentSession.unsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSession.workflowAgentTranscript': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.read': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.readTextChunk': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.uploadAbort': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.uploadAppend': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.uploadCommit': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.uploadStart': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'agentSessionAttachment.uploadStream': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'agentTeams.prepareLaunch': { phone: 'execution-host', teammate: 'refused' },
-  'agentTeams.tmuxCompat': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.deleteSession': { phone: 'refused', teammate: 'refused' },
-  'aiVault.listSessions': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.prepareSessionHandoff': { phone: 'refused', teammate: 'refused' },
-  'aiVault.prepareSessionHandoffPrompt': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.prepareSessionResume': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.resolveSessionTitles': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.searchSessions': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.searchStatus': { phone: 'execution-host', teammate: 'refused' },
-  'aiVault.setSearchEnabled': { phone: 'refused', teammate: 'refused' },
-  'artifacts.delete': { phone: 'refused', teammate: 'refused' },
-  'artifacts.getPublishedLink': { phone: 'refused', teammate: 'refused' },
-  'artifacts.list': { phone: 'refused', teammate: 'refused' },
-  'artifacts.mobileAvailability': { phone: 'paired-desktop', teammate: 'refused' },
-  'artifacts.mobileList': { phone: 'paired-desktop', teammate: 'refused' },
-  'artifacts.publish': { phone: 'refused', teammate: 'refused' },
-  'artifacts.share': { phone: 'refused', teammate: 'refused' },
-  'artifacts.unshare': { phone: 'refused', teammate: 'refused' },
-  'artifacts.update': { phone: 'refused', teammate: 'refused' },
-  'automation.cancelRun': { phone: 'refused', teammate: 'refused' },
-  'automation.create': { phone: 'execution-host', teammate: 'refused' },
-  'automation.delete': { phone: 'execution-host', teammate: 'refused' },
-  'automation.list': { phone: 'execution-host', teammate: 'refused' },
-  'automation.rerun': { phone: 'refused', teammate: 'refused' },
-  'automation.runNow': { phone: 'execution-host', teammate: 'refused' },
-  'automation.runs': { phone: 'execution-host', teammate: 'refused' },
-  'automation.show': { phone: 'execution-host', teammate: 'refused' },
-  'automation.update': { phone: 'execution-host', teammate: 'refused' },
-  'bitbucket.connect': { phone: 'refused', teammate: 'refused' },
-  'bitbucket.disconnect': { phone: 'refused', teammate: 'refused' },
-  'bitbucket.status': { phone: 'refused', teammate: 'refused' },
-  'botShare.provisionPhone': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'botShare.revokePhone': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'bots.access.decide': { phone: 'execution-host', teammate: 'refused' },
-  'bots.access.list': { phone: 'execution-host', teammate: 'refused' },
-  'bots.access.redeem': { phone: 'execution-host', teammate: 'refused' },
-  'bots.activity': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.agentChoices': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'bots.asks': { phone: 'refused', teammate: 'refused' },
-  'bots.avatar.read': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.avatar.slackIcon.upload': { phone: 'refused', teammate: 'refused' },
-  'bots.avatar.slackIcon.wanted': { phone: 'refused', teammate: 'refused' },
-  'bots.avatar.upload': { phone: 'execution-host', teammate: 'refused' },
-  'bots.chat.open': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.chat.reset': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.chatTree': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.chats': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.chats.adoptContinuedHome': { phone: 'refused', teammate: 'refused' },
-  'bots.chats.close': { phone: 'refused', teammate: 'refused' },
-  'bots.chats.open': { phone: 'refused', teammate: 'refused' },
-  'bots.chats.own': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'bots.chats.search': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.chats.seen': { phone: 'execution-host', teammate: 'refused' },
-  'bots.chats.unseen': { phone: 'execution-host', teammate: 'refused' },
-  'bots.composio.add': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.app': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.apps': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.cancelConnect': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.checkLimit': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.connect': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.connections': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.declineKey': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.disconnect': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.events': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.composio.eventsByHand': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.eventsStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.key': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.remove': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.removeKey': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.composio.setKey': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.composio.setUpEvents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.setup': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.composio.startSetup': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.composio.status': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.connect.cancel': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.connect.redeem': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.connect.start': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.connect.wait': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.connector.offer': { phone: 'refused', teammate: 'refused' },
-  'bots.connectors': { phone: 'refused', teammate: 'refused' },
-  'bots.create': { phone: 'execution-host', teammate: 'refused' },
-  'bots.createOffer': { phone: 'refused', teammate: 'refused' },
-  'bots.delete': { phone: 'execution-host', teammate: 'refused' },
-  'bots.discord.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.discord.guilds': { phone: 'refused', teammate: 'accountWide' },
-  'bots.discord.install': { phone: 'refused', teammate: 'accountWide' },
-  'bots.discord.join': { phone: 'refused', teammate: 'accountWide' },
-  'bots.discord.people': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.discord.setDefaultBot': { phone: 'refused', teammate: 'accountWide' },
-  'bots.discord.state': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'bots.discord.unlink': { phone: 'refused', teammate: 'accountWide' },
-  'bots.github.setDefaultBot': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.github.state': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'bots.github.unlink': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.github.users': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.googleSetup.answer': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.googleSetup.importHostKey': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.googleSetup.read': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.googleSetup.start': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.googleSetup.write': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.groups.create': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.delete': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.list': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.newThread': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.read': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.renameThread': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.reorder': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.send': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.stop': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.turnRows': { phone: 'execution-host', teammate: 'refused' },
-  'bots.groups.update': { phone: 'execution-host', teammate: 'refused' },
-  'bots.imessage.setup': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.import.done': { phone: 'refused', teammate: 'refused' },
-  'bots.import.plan': { phone: 'refused', teammate: 'refused' },
-  'bots.import.sources': { phone: 'execution-host', teammate: 'refused' },
-  'bots.items.add': { phone: 'refused', teammate: 'refused' },
-  'bots.items.cancel': { phone: 'refused', teammate: 'refused' },
-  'bots.items.chatOpenTarget': { phone: 'refused', teammate: 'refused' },
-  'bots.items.comment': { phone: 'refused', teammate: 'refused' },
-  'bots.items.done': { phone: 'refused', teammate: 'refused' },
-  'bots.items.link': { phone: 'refused', teammate: 'refused' },
-  'bots.items.list': { phone: 'refused', teammate: 'refused' },
-  'bots.items.owner.comment': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.list': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.mark': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.opened': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.reassign': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.show': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.snooze': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.owner.status': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.items.reassign': { phone: 'refused', teammate: 'refused' },
-  'bots.items.set': { phone: 'refused', teammate: 'refused' },
-  'bots.items.show': { phone: 'refused', teammate: 'refused' },
-  'bots.kickoff.retry': { phone: 'execution-host', teammate: 'refused' },
-  'bots.lark.cancelQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.checkApproval': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.completePairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.connectManual': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.exportDiagnostics': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.hearsApps': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.people': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.lark.pollQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.startQr': { phone: 'refused', teammate: 'accountWide' },
-  'bots.lark.state': { phone: 'refused', teammate: 'accountWide' },
-  'bots.linear.members': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.linear.setDefaultBot': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.linear.state': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'bots.linear.unlink': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.links.list': { phone: 'refused', teammate: 'refused' },
-  'bots.links.unlink': { phone: 'refused', teammate: 'refused' },
-  'bots.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'bots.lookAround.lookNow': { phone: 'execution-host', teammate: 'refused' },
-  'bots.lookAround.set': { phone: 'execution-host', teammate: 'refused' },
-  'bots.memory.edit': { phone: 'execution-host', teammate: 'refused' },
-  'bots.memory.forget': { phone: 'execution-host', teammate: 'refused' },
-  'bots.memory.history': { phone: 'execution-host', teammate: 'refused' },
-  'bots.memory.undo': { phone: 'execution-host', teammate: 'refused' },
-  'bots.offer.abandon': { phone: 'refused', teammate: 'refused' },
-  'bots.offer.answer': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.offer.create': { phone: 'refused', teammate: 'refused' },
-  'bots.offer.lookup': { phone: 'refused', teammate: 'refused' },
-  'bots.offer.reservation': { phone: 'refused', teammate: 'refused' },
-  'bots.offer.reserve': { phone: 'refused', teammate: 'refused' },
-  'bots.offer.settle': { phone: 'refused', teammate: 'refused' },
-  'bots.request.outcome': { phone: 'execution-host', teammate: 'refused' },
-  'bots.roster': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'bots.sendRunAgain': { phone: 'execution-host', teammate: 'refused' },
-  'bots.session.start': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.share.prepare': { phone: 'execution-host', teammate: 'refused' },
-  'bots.share.publish': { phone: 'execution-host', teammate: 'refused' },
-  'bots.share.review': { phone: 'execution-host', teammate: 'refused' },
-  'bots.share.status': { phone: 'execution-host', teammate: 'refused' },
-  'bots.share.stop': { phone: 'execution-host', teammate: 'refused' },
-  'bots.share.view': { phone: 'execution-host', teammate: 'refused' },
-  'bots.skillProjects.scan': { phone: 'execution-host', teammate: 'refused' },
-  'bots.slack.adoptApp': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.forgetGrant': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.slack.handOff': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.members': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.remove': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.saveGrant': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.slack.setPostAs': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.setUpApp': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.setUpAppForAccount': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.slack.state': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.suggest': { phone: 'refused', teammate: 'refused' },
-  'bots.suggestions.dismiss': { phone: 'execution-host', teammate: 'refused' },
-  'bots.suggestions.start': { phone: 'execution-host', teammate: 'refused' },
-  'bots.takeOver': { phone: 'execution-host', teammate: 'refused' },
-  'bots.teamShares.add': { phone: 'refused', teammate: 'refused' },
-  'bots.teamShares.remove': { phone: 'refused', teammate: 'refused' },
-  'bots.teamShares.resend': { phone: 'refused', teammate: 'refused' },
-  'bots.teams.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.teams.setUp': { phone: 'refused', teammate: 'accountWide' },
-  'bots.teams.state': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.cancelPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.checkPrivacy': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.claimState': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.clearWebhookAndConnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.connectToken': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.disconnect': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.exportDiagnostics': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.people': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.telegram.pollPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.retry': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.startPairing': { phone: 'refused', teammate: 'accountWide' },
-  'bots.telegram.state': { phone: 'refused', teammate: 'accountWide' },
-  'bots.templates.suggest': { phone: 'refused', teammate: 'refused' },
-  'bots.tidyUp.get': { phone: 'execution-host', teammate: 'refused' },
-  'bots.tidyUp.now': { phone: 'execution-host', teammate: 'refused' },
-  'bots.tidyUp.undo': { phone: 'execution-host', teammate: 'refused' },
-  'bots.tools.add': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.tools.cancelProblems': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.connect': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.context': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.details': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.finishSignIn': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.list': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.tools.problems': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.remove': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.setHostMcpServers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.signIn.cancel': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.signIn.finish': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.signIn.start': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.signIn.wait': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.signInStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.tools.update': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'bots.upNext.seen': { phone: 'execution-host', teammate: 'refused' },
-  'bots.upNext.unseen': { phone: 'execution-host', teammate: 'refused' },
-  'bots.update': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'bots.work.forget': { phone: 'refused', teammate: 'refused' },
-  'bots.work.list': { phone: 'refused', teammate: 'refused' },
-  'browser.addWordToDictionary': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.back': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.capture.start': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.capture.stop': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.certificate.proceed': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.check': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.clear': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.click': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.clientHost.attach': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'browser.clientHost.commandResult': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.commandResultChunk': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.fileChannel.abort': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.fileChannel.begin': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.fileChannel.read': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.fileChannel.write': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.pageMetadata': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientHost.requestResult': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.clientPage.initializationAction': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownClientPage' }
-  },
-  'browser.clipboardRead': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownClientPage' }
-  },
-  'browser.clipboardWrite': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownClientPage' }
-  },
-  'browser.console': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.cookie.delete': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.cookie.get': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.cookie.set': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.dblclick': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.dialogAccept': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.dialogDismiss': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.download': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.downloadCopyStream': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.drag': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.dropFiles': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.eval': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.exec': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.extensionList': { phone: 'refused', teammate: 'refused' },
-  'browser.extensionReload': { phone: 'refused', teammate: 'refused' },
-  'browser.fileChooserAnswer': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'browser.fill': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.find': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.findInPage': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.focus': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.forward': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.fullScreenshot': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.geolocation': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.get': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.goto': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.await': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.cancel': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.captureSelection': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.extractHover': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.navigate': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.pickedPresent': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.setMode': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.viewportBridge': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.grab.watch': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.highlight': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.hover': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.identity.get': { phone: 'refused', teammate: 'refused' },
-  'browser.identity.set': { phone: 'refused', teammate: 'refused' },
-  'browser.intercept.disable': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.intercept.enable': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.intercept.list': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.is': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.keyboardInsertText': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.keypress': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.mouseClick': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.mouseDown': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.mouseMove': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.mouseUp': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.mouseWheel': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.network': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.openUrl': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'browser.pagePromptAnswer': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.pdf': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.profileClearCookies': { phone: 'refused', teammate: 'refused' },
-  'browser.profileClearDefaultCookies': { phone: 'refused', teammate: 'refused' },
-  'browser.profileClearGoogleCookies': { phone: 'refused', teammate: 'refused' },
-  'browser.profileCookieRefreshSource': { phone: 'refused', teammate: 'refused' },
-  'browser.profileCreate': { phone: 'refused', teammate: 'refused' },
-  'browser.profileDelete': { phone: 'refused', teammate: 'refused' },
-  'browser.profileDetectBrowsers': { phone: 'refused', teammate: 'refused' },
-  'browser.profileImportFromBrowser': { phone: 'refused', teammate: 'refused' },
-  'browser.profileImportSitesFromBrowser': { phone: 'refused', teammate: 'refused' },
-  'browser.profileList': { phone: 'execution-host', teammate: 'refused' },
-  'browser.profileListSourceSites': { phone: 'refused', teammate: 'refused' },
-  'browser.profileRefreshCookies': { phone: 'refused', teammate: 'refused' },
-  'browser.profileSetDefault': { phone: 'refused', teammate: 'refused' },
-  'browser.readImage': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.readPrintPdf': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'browser.releaseDownloadCopy': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.releasePrintPdf': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'browser.reload': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.replaceMisspelling': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.saveImage': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.screencast': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.screencast.ack': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.screencast.reclaimForDesktop': { phone: 'refused', teammate: 'refused' },
-  'browser.screencast.unsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'browser.screenshot': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.scroll': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.scrollIntoView': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.select': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.selectAll': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setAudioMuted': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setCredentials': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setDevice': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setHeaders': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setMedia': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setOffline': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setSiteColorScheme': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.setSiteFitWidth': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.siteDisplay': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.snapshot': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.stop': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.stopFindInPage': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.local.clear': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.local.get': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.local.set': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.session.clear': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.session.get': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.storage.session.set': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.tabAnnotations': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'browser.tabClose': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
+  'agentSession.threadGoal': CALLERS_9,
+  'agentSession.toolCaller': CALLERS_0,
+  'agentSession.unsubscribe': CALLERS_10,
+  'agentSession.workflowAgentTranscript': CALLERS_11,
+  'agentSessionAttachment.read': CALLERS_10,
+  'agentSessionAttachment.readTextChunk': CALLERS_10,
+  'agentSessionAttachment.uploadAbort': CALLERS_6,
+  'agentSessionAttachment.uploadAppend': CALLERS_6,
+  'agentSessionAttachment.uploadCommit': CALLERS_6,
+  'agentSessionAttachment.uploadStart': CALLERS_10,
+  'agentSessionAttachment.uploadStream': CALLERS_7,
+  'agentTeams.prepareLaunch': CALLERS_1,
+  'agentTeams.tmuxCompat': CALLERS_1,
+  'aiVault.deleteSession': CALLERS_0,
+  'aiVault.listSessions': CALLERS_1,
+  'aiVault.prepareSessionHandoff': CALLERS_0,
+  'aiVault.prepareSessionHandoffPrompt': CALLERS_1,
+  'aiVault.prepareSessionResume': CALLERS_1,
+  'aiVault.resolveSessionTitles': CALLERS_1,
+  'aiVault.searchSessions': CALLERS_1,
+  'aiVault.searchStatus': CALLERS_1,
+  'aiVault.setSearchEnabled': CALLERS_0,
+  'artifacts.delete': CALLERS_0,
+  'artifacts.getPublishedLink': CALLERS_0,
+  'artifacts.list': CALLERS_0,
+  'artifacts.mobileAvailability': CALLERS_2,
+  'artifacts.mobileList': CALLERS_2,
+  'artifacts.publish': CALLERS_0,
+  'artifacts.share': CALLERS_0,
+  'artifacts.unshare': CALLERS_0,
+  'artifacts.update': CALLERS_0,
+  'automation.cancelRun': CALLERS_12,
+  'automation.create': CALLERS_1,
+  'automation.delete': CALLERS_10,
+  'automation.list': CALLERS_5,
+  'automation.rerun': CALLERS_12,
+  'automation.runNow': CALLERS_10,
+  'automation.runs': CALLERS_10,
+  'automation.show': CALLERS_10,
+  'automation.update': CALLERS_10,
+  'bitbucket.connect': CALLERS_0,
+  'bitbucket.disconnect': CALLERS_0,
+  'bitbucket.status': CALLERS_0,
+  'botShare.provisionPhone': CALLERS_7,
+  'botShare.revokePhone': CALLERS_7,
+  'bots.access.decide': CALLERS_1,
+  'bots.access.list': CALLERS_1,
+  'bots.access.redeem': CALLERS_1,
+  'bots.activity': CALLERS_10,
+  'bots.agentChoices': CALLERS_5,
+  'bots.asks': CALLERS_0,
+  'bots.avatar.read': CALLERS_10,
+  'bots.avatar.slackIcon.upload': CALLERS_0,
+  'bots.avatar.slackIcon.wanted': CALLERS_0,
+  'bots.avatar.upload': CALLERS_13,
+  'bots.chat.open': CALLERS_10,
+  'bots.chat.reset': CALLERS_10,
+  'bots.chatTree': CALLERS_10,
+  'bots.chats': CALLERS_10,
+  'bots.chats.adoptContinuedHome': CALLERS_0,
+  'bots.chats.close': CALLERS_0,
+  'bots.chats.open': CALLERS_0,
+  'bots.chats.own': CALLERS_5,
+  'bots.chats.search': CALLERS_10,
+  'bots.chats.seen': CALLERS_1,
+  'bots.chats.share': CALLERS_10,
+  'bots.chats.unseen': CALLERS_1,
+  'bots.composio.add': CALLERS_9,
+  'bots.composio.app': CALLERS_9,
+  'bots.composio.apps': CALLERS_9,
+  'bots.composio.cancelConnect': CALLERS_9,
+  'bots.composio.checkLimit': CALLERS_9,
+  'bots.composio.connect': CALLERS_9,
+  'bots.composio.connections': CALLERS_10,
+  'bots.composio.declineKey': CALLERS_9,
+  'bots.composio.disconnect': CALLERS_9,
+  'bots.composio.events': CALLERS_11,
+  'bots.composio.eventsByHand': CALLERS_9,
+  'bots.composio.eventsStatus': CALLERS_10,
+  'bots.composio.key': CALLERS_9,
+  'bots.composio.remove': CALLERS_9,
+  'bots.composio.removeKey': CALLERS_14,
+  'bots.composio.setKey': CALLERS_14,
+  'bots.composio.setUpEvents': CALLERS_9,
+  'bots.composio.setup': CALLERS_11,
+  'bots.composio.startSetup': CALLERS_9,
+  'bots.composio.status': CALLERS_10,
+  'bots.connect.cancel': CALLERS_14,
+  'bots.connect.redeem': CALLERS_14,
+  'bots.connect.start': CALLERS_14,
+  'bots.connect.wait': CALLERS_14,
+  'bots.connection.set': CALLERS_9,
+  'bots.connector.offer': CALLERS_0,
+  'bots.connectors': CALLERS_0,
+  'bots.create': CALLERS_1,
+  'bots.createOffer': CALLERS_0,
+  'bots.delete': CALLERS_1,
+  'bots.deletePlan': CALLERS_1,
+  'bots.discord.disconnect': CALLERS_15,
+  'bots.discord.guilds': CALLERS_15,
+  'bots.discord.install': CALLERS_15,
+  'bots.discord.join': CALLERS_15,
+  'bots.discord.people': CALLERS_14,
+  'bots.discord.setDefaultBot': CALLERS_15,
+  'bots.discord.state': CALLERS_5,
+  'bots.discord.unlink': CALLERS_15,
+  'bots.github.cancelConnect': CALLERS_1,
+  'bots.github.connectAccount': CALLERS_1,
+  'bots.github.connectState': CALLERS_1,
+  'bots.github.disconnectAccount': CALLERS_1,
+  'bots.github.setDefaultBot': CALLERS_14,
+  'bots.github.signIn': CALLERS_0,
+  'bots.github.state': CALLERS_5,
+  'bots.github.unlink': CALLERS_14,
+  'bots.github.useAccount': CALLERS_1,
+  'bots.github.users': CALLERS_14,
+  'bots.googleSetup.answer': CALLERS_9,
+  'bots.googleSetup.importHostKey': CALLERS_11,
+  'bots.googleSetup.read': CALLERS_9,
+  'bots.googleSetup.start': CALLERS_9,
+  'bots.googleSetup.write': CALLERS_11,
+  'bots.groups.create': CALLERS_1,
+  'bots.groups.delete': CALLERS_1,
+  'bots.groups.list': CALLERS_1,
+  'bots.groups.newThread': CALLERS_1,
+  'bots.groups.read': CALLERS_1,
+  'bots.groups.renameThread': CALLERS_1,
+  'bots.groups.reorder': CALLERS_1,
+  'bots.groups.send': CALLERS_1,
+  'bots.groups.stop': CALLERS_1,
+  'bots.groups.turnRows': CALLERS_1,
+  'bots.groups.update': CALLERS_1,
+  'bots.imessage.setup': CALLERS_14,
+  'bots.import.done': CALLERS_0,
+  'bots.import.plan': CALLERS_0,
+  'bots.import.sources': CALLERS_1,
+  'bots.items.add': CALLERS_0,
+  'bots.items.cancel': CALLERS_0,
+  'bots.items.chatOpenTarget': CALLERS_0,
+  'bots.items.comment': CALLERS_0,
+  'bots.items.done': CALLERS_0,
+  'bots.items.link': CALLERS_0,
+  'bots.items.list': CALLERS_0,
+  'bots.items.owner.comment': CALLERS_10,
+  'bots.items.owner.list': CALLERS_10,
+  'bots.items.owner.mark': CALLERS_10,
+  'bots.items.owner.opened': CALLERS_10,
+  'bots.items.owner.reassign': CALLERS_11,
+  'bots.items.owner.show': CALLERS_10,
+  'bots.items.owner.snooze': CALLERS_10,
+  'bots.items.owner.status': CALLERS_10,
+  'bots.items.reassign': CALLERS_0,
+  'bots.items.set': CALLERS_0,
+  'bots.items.show': CALLERS_0,
+  'bots.kickoff.retry': CALLERS_1,
+  'bots.lark.cancelQr': CALLERS_11,
+  'bots.lark.checkApproval': CALLERS_11,
+  'bots.lark.completePairing': CALLERS_11,
+  'bots.lark.connectManual': CALLERS_11,
+  'bots.lark.disconnect': CALLERS_11,
+  'bots.lark.exportDiagnostics': CALLERS_11,
+  'bots.lark.hearsApps': CALLERS_11,
+  'bots.lark.people': CALLERS_14,
+  'bots.lark.pollQr': CALLERS_11,
+  'bots.lark.startQr': CALLERS_11,
+  'bots.lark.state': CALLERS_8,
+  'bots.linear.members': CALLERS_9,
+  'bots.linear.setDefaultBot': CALLERS_14,
+  'bots.linear.state': CALLERS_5,
+  'bots.linear.unlink': CALLERS_14,
+  'bots.links.list': CALLERS_0,
+  'bots.links.unlink': CALLERS_0,
+  'bots.list': CALLERS_5,
+  'bots.lookAround.lookNow': CALLERS_13,
+  'bots.lookAround.set': CALLERS_1,
+  'bots.memory.edit': CALLERS_13,
+  'bots.memory.forget': CALLERS_13,
+  'bots.memory.history': CALLERS_13,
+  'bots.memory.undo': CALLERS_13,
+  'bots.offer.abandon': CALLERS_0,
+  'bots.offer.answer': CALLERS_16,
+  'bots.offer.create': CALLERS_0,
+  'bots.offer.lookup': CALLERS_0,
+  'bots.offer.reservation': CALLERS_0,
+  'bots.offer.reserve': CALLERS_0,
+  'bots.offer.settle': CALLERS_0,
+  'bots.plugin.claimState': CALLERS_17,
+  'bots.plugin.connect': CALLERS_17,
+  'bots.plugin.disconnect': CALLERS_17,
+  'bots.plugin.people': CALLERS_14,
+  'bots.plugin.retry': CALLERS_17,
+  'bots.plugin.signIn': CALLERS_17,
+  'bots.plugin.state': CALLERS_8,
+  'bots.plugin.stopSignIn': CALLERS_17,
+  'bots.projectChoices': CALLERS_18,
+  'bots.request.outcome': CALLERS_1,
+  'bots.resultPlaces': CALLERS_1,
+  'bots.roster': CALLERS_5,
+  'bots.sendRunAgain': CALLERS_1,
+  'bots.session.start': CALLERS_10,
+  'bots.share.prepare': CALLERS_1,
+  'bots.share.publish': CALLERS_1,
+  'bots.share.review': CALLERS_1,
+  'bots.share.status': CALLERS_1,
+  'bots.share.stop': CALLERS_1,
+  'bots.share.view': CALLERS_1,
+  'bots.skillProjects.scan': CALLERS_13,
+  'bots.slack.adoptApp': CALLERS_9,
+  'bots.slack.forgetGrant': CALLERS_14,
+  'bots.slack.handOff': CALLERS_9,
+  'bots.slack.members': CALLERS_9,
+  'bots.slack.remove': CALLERS_9,
+  'bots.slack.saveGrant': CALLERS_14,
+  'bots.slack.setPostAs': CALLERS_9,
+  'bots.slack.setUpApp': CALLERS_9,
+  'bots.slack.setUpAppForAccount': CALLERS_11,
+  'bots.slack.state': CALLERS_10,
+  'bots.suggest': CALLERS_0,
+  'bots.suggestions.dismiss': CALLERS_1,
+  'bots.suggestions.start': CALLERS_1,
+  'bots.takeOver': CALLERS_1,
+  'bots.teamShares.add': CALLERS_18,
+  'bots.teamShares.everyone': CALLERS_0,
+  'bots.teamShares.remove': CALLERS_18,
+  'bots.teamShares.resend': CALLERS_18,
+  'bots.teamShares.setLevel': CALLERS_0,
+  'bots.teams.cancel': CALLERS_17,
+  'bots.teams.disconnect': CALLERS_11,
+  'bots.teams.file': CALLERS_11,
+  'bots.teams.linkMe': CALLERS_15,
+  'bots.teams.name': CALLERS_11,
+  'bots.teams.offered': CALLERS_12,
+  'bots.teams.people': CALLERS_9,
+  'bots.teams.redeem': CALLERS_17,
+  'bots.teams.setUp': CALLERS_17,
+  'bots.teams.state': CALLERS_12,
+  'bots.teams.wait': CALLERS_17,
+  'bots.telegram.cancelPairing': CALLERS_11,
+  'bots.telegram.checkPrivacy': CALLERS_11,
+  'bots.telegram.claimState': CALLERS_11,
+  'bots.telegram.clearWebhookAndConnect': CALLERS_11,
+  'bots.telegram.connectToken': CALLERS_11,
+  'bots.telegram.disconnect': CALLERS_11,
+  'bots.telegram.exportDiagnostics': CALLERS_11,
+  'bots.telegram.people': CALLERS_14,
+  'bots.telegram.pollPairing': CALLERS_11,
+  'bots.telegram.retry': CALLERS_11,
+  'bots.telegram.startPairing': CALLERS_11,
+  'bots.telegram.state': CALLERS_8,
+  'bots.templates.suggest': CALLERS_0,
+  'bots.tidyUp.get': CALLERS_13,
+  'bots.tidyUp.now': CALLERS_13,
+  'bots.tidyUp.undo': CALLERS_13,
+  'bots.tools.add': CALLERS_9,
+  'bots.tools.cancelProblems': CALLERS_10,
+  'bots.tools.connect': CALLERS_9,
+  'bots.tools.context': CALLERS_9,
+  'bots.tools.details': CALLERS_1,
+  'bots.tools.finishSignIn': CALLERS_9,
+  'bots.tools.list': CALLERS_10,
+  'bots.tools.problems': CALLERS_10,
+  'bots.tools.remove': CALLERS_9,
+  'bots.tools.setHostMcpServers': CALLERS_14,
+  'bots.tools.signIn.cancel': CALLERS_9,
+  'bots.tools.signIn.finish': CALLERS_9,
+  'bots.tools.signIn.start': CALLERS_9,
+  'bots.tools.signIn.wait': CALLERS_9,
+  'bots.tools.signInStatus': CALLERS_9,
+  'bots.tools.update': CALLERS_9,
+  'bots.upNext.seen': CALLERS_1,
+  'bots.upNext.unseen': CALLERS_1,
+  'bots.update': CALLERS_9,
+  'bots.wishes.ask': CALLERS_0,
+  'bots.wishes.decide': CALLERS_16,
+  'bots.wishes.list': CALLERS_16,
+  'bots.wishes.say': CALLERS_16,
+  'bots.wishes.show': CALLERS_16,
+  'bots.wishes.soulHistory': CALLERS_16,
+  'bots.work.forget': CALLERS_0,
+  'bots.work.list': CALLERS_0,
+  'browser.addWordToDictionary': CALLERS_19,
+  'browser.back': CALLERS_20,
+  'browser.capture.start': CALLERS_19,
+  'browser.capture.stop': CALLERS_19,
+  'browser.certificate.proceed': CALLERS_20,
+  'browser.check': CALLERS_19,
+  'browser.clear': CALLERS_19,
+  'browser.click': CALLERS_19,
+  'browser.clientHost.attach': CALLERS_21,
+  'browser.clientHost.commandResult': CALLERS_21,
+  'browser.clientHost.commandResultChunk': CALLERS_21,
+  'browser.clientHost.fileChannel.abort': CALLERS_21,
+  'browser.clientHost.fileChannel.begin': CALLERS_21,
+  'browser.clientHost.fileChannel.read': CALLERS_21,
+  'browser.clientHost.fileChannel.write': CALLERS_21,
+  'browser.clientHost.pageMetadata': CALLERS_21,
+  'browser.clientHost.requestResult': CALLERS_21,
+  'browser.clientPage.initializationAction': CALLERS_22,
+  'browser.clipboardRead': CALLERS_22,
+  'browser.clipboardWrite': CALLERS_22,
+  'browser.console': CALLERS_19,
+  'browser.cookie.delete': CALLERS_19,
+  'browser.cookie.get': CALLERS_19,
+  'browser.cookie.set': CALLERS_19,
+  'browser.dblclick': CALLERS_19,
+  'browser.dialogAccept': CALLERS_20,
+  'browser.dialogDismiss': CALLERS_20,
+  'browser.download': CALLERS_19,
+  'browser.downloadCopyStream': CALLERS_21,
+  'browser.drag': CALLERS_19,
+  'browser.dropFiles': CALLERS_19,
+  'browser.eval': CALLERS_19,
+  'browser.exec': CALLERS_19,
+  'browser.extensionList': CALLERS_0,
+  'browser.extensionReload': CALLERS_0,
+  'browser.fileChooserAnswer': CALLERS_21,
+  'browser.fill': CALLERS_19,
+  'browser.find': CALLERS_19,
+  'browser.findInPage': CALLERS_19,
+  'browser.focus': CALLERS_19,
+  'browser.forward': CALLERS_20,
+  'browser.fullScreenshot': CALLERS_19,
+  'browser.geolocation': CALLERS_19,
+  'browser.get': CALLERS_19,
+  'browser.goto': CALLERS_20,
+  'browser.grab.await': CALLERS_19,
+  'browser.grab.cancel': CALLERS_19,
+  'browser.grab.captureSelection': CALLERS_19,
+  'browser.grab.extractHover': CALLERS_19,
+  'browser.grab.navigate': CALLERS_19,
+  'browser.grab.pickedPresent': CALLERS_19,
+  'browser.grab.setMode': CALLERS_19,
+  'browser.grab.viewportBridge': CALLERS_19,
+  'browser.grab.watch': CALLERS_19,
+  'browser.highlight': CALLERS_19,
+  'browser.hover': CALLERS_19,
+  'browser.identity.get': CALLERS_0,
+  'browser.identity.set': CALLERS_0,
+  'browser.intercept.disable': CALLERS_19,
+  'browser.intercept.enable': CALLERS_19,
+  'browser.intercept.list': CALLERS_19,
+  'browser.is': CALLERS_19,
+  'browser.keyboardInsertText': CALLERS_20,
+  'browser.keypress': CALLERS_20,
+  'browser.mouseClick': CALLERS_20,
+  'browser.mouseDown': CALLERS_20,
+  'browser.mouseMove': CALLERS_20,
+  'browser.mouseUp': CALLERS_20,
+  'browser.mouseWheel': CALLERS_20,
+  'browser.network': CALLERS_19,
+  'browser.openUrl': CALLERS_11,
+  'browser.pagePromptAnswer': CALLERS_23,
+  'browser.pdf': CALLERS_19,
+  'browser.profileClearCookies': CALLERS_0,
+  'browser.profileClearDefaultCookies': CALLERS_0,
+  'browser.profileClearGoogleCookies': CALLERS_0,
+  'browser.profileCookieRefreshSource': CALLERS_0,
+  'browser.profileCreate': CALLERS_0,
+  'browser.profileDelete': CALLERS_0,
+  'browser.profileDetectBrowsers': CALLERS_0,
+  'browser.profileImportFromBrowser': CALLERS_0,
+  'browser.profileImportSitesFromBrowser': CALLERS_0,
+  'browser.profileList': CALLERS_1,
+  'browser.profileListSourceSites': CALLERS_0,
+  'browser.profileRefreshCookies': CALLERS_0,
+  'browser.profileSetDefault': CALLERS_0,
+  'browser.readImage': CALLERS_19,
+  'browser.readPrintPdf': CALLERS_21,
+  'browser.releaseDownloadCopy': CALLERS_21,
+  'browser.releasePrintPdf': CALLERS_21,
+  'browser.reload': CALLERS_20,
+  'browser.replaceMisspelling': CALLERS_19,
+  'browser.saveImage': CALLERS_19,
+  'browser.screencast': CALLERS_20,
+  'browser.screencast.ack': CALLERS_23,
+  'browser.screencast.reclaimForDesktop': CALLERS_0,
+  'browser.screencast.unsubscribe': CALLERS_23,
+  'browser.screenshot': CALLERS_19,
+  'browser.scroll': CALLERS_19,
+  'browser.scrollIntoView': CALLERS_19,
+  'browser.select': CALLERS_19,
+  'browser.selectAll': CALLERS_19,
+  'browser.setAudioMuted': CALLERS_19,
+  'browser.setCredentials': CALLERS_19,
+  'browser.setDevice': CALLERS_19,
+  'browser.setHeaders': CALLERS_19,
+  'browser.setMedia': CALLERS_19,
+  'browser.setOffline': CALLERS_19,
+  'browser.setSiteColorScheme': CALLERS_19,
+  'browser.setSiteFitWidth': CALLERS_19,
+  'browser.siteDisplay': CALLERS_19,
+  'browser.snapshot': CALLERS_19,
+  'browser.stop': CALLERS_20,
+  'browser.stopFindInPage': CALLERS_19,
+  'browser.storage.local.clear': CALLERS_19,
+  'browser.storage.local.get': CALLERS_19,
+  'browser.storage.local.set': CALLERS_19,
+  'browser.storage.session.clear': CALLERS_19,
+  'browser.storage.session.get': CALLERS_19,
+  'browser.storage.session.set': CALLERS_19,
+  'browser.tabAnnotations': CALLERS_11,
+  'browser.tabClose': CALLERS_19,
   'browser.tabCreate': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'clientPlacement' }
   },
-  'browser.tabCurrent': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'browser.tabCurrent': CALLERS_11,
   'browser.tabList': { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'browser.tabProfileClone': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.tabProfileShow': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.tabSetProfile': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.tabShow': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
+  'browser.tabProfileClone': CALLERS_19,
+  'browser.tabProfileShow': CALLERS_19,
+  'browser.tabSetProfile': CALLERS_19,
+  'browser.tabShow': CALLERS_19,
   'browser.tabSwitch': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'unfocusedInOwnList' }
   },
-  'browser.type': {
+  'browser.type': CALLERS_19,
+  'browser.upload': CALLERS_19,
+  'browser.viewport': CALLERS_20,
+  'browser.wait': CALLERS_19,
+  'browser.zoom': CALLERS_19,
+  'chatMove.check': CALLERS_0,
+  'chatMove.start': CALLERS_0,
+  'chatMove.step': CALLERS_0,
+  'chatMove.transfer': CALLERS_0,
+  'clientWrite.answer': CALLERS_1,
+  'clipboard.abortImageUpload': CALLERS_23,
+  'clipboard.appendImageUploadChunk': CALLERS_23,
+  'clipboard.commitImageUpload': CALLERS_23,
+  'clipboard.saveImageAsTempFile': CALLERS_23,
+  'clipboard.startImageUpload': CALLERS_23,
+  'computer.capabilities': CALLERS_0,
+  'computer.click': CALLERS_0,
+  'computer.drag': CALLERS_0,
+  'computer.getAppState': CALLERS_0,
+  'computer.hotkey': CALLERS_0,
+  'computer.launchApp': CALLERS_0,
+  'computer.listApps': CALLERS_0,
+  'computer.listWindows': CALLERS_0,
+  'computer.pasteText': CALLERS_0,
+  'computer.performSecondaryAction': CALLERS_0,
+  'computer.permissions': CALLERS_0,
+  'computer.permissionsStatus': CALLERS_0,
+  'computer.pressKey': CALLERS_0,
+  'computer.scroll': CALLERS_0,
+  'computer.setValue': CALLERS_0,
+  'computer.typeText': CALLERS_0,
+  'connector.act': CALLERS_0,
+  'connector.leaveThread': CALLERS_0,
+  'connector.postOwner': CALLERS_0,
+  'connector.react': CALLERS_0,
+  'connector.reply': CALLERS_0,
+  'connector.slackMirror.post': CALLERS_1,
+  'connector.slackMirror.set': CALLERS_1,
+  'connector.slackMirror.status': CALLERS_1,
+  'connector.wakeReplyPlace': CALLERS_0,
+  'customAcpAgent.launch': CALLERS_0,
+  'customAgent.list': CALLERS_0,
+  'customCliAgent.launch': CALLERS_0,
+  'desktop.openMobilePairing': CALLERS_0,
+  'desktop.openWindowInBackground': CALLERS_0,
+  'desktopBrowserBridge.attach': CALLERS_0,
+  'desktopBrowserBridge.downloadAbort': CALLERS_0,
+  'desktopBrowserBridge.downloadWrite': CALLERS_0,
+  'desktopBrowserBridge.fileRead': CALLERS_0,
+  'desktopBrowserBridge.result': CALLERS_0,
+  'desktopBrowserBridge.resultChunk': CALLERS_0,
+  'desktopBrowserBridge.setUnroutedStatus': CALLERS_0,
+  'diagnostics.hostLoad': CALLERS_2,
+  'diagnostics.memory': CALLERS_2,
+  'emulator.addFile': CALLERS_11,
+  'emulator.attach': CALLERS_11,
+  'emulator.availability': CALLERS_11,
+  'emulator.ax': CALLERS_11,
+  'emulator.button': CALLERS_11,
+  'emulator.checkInput': CALLERS_11,
+  'emulator.closeTab': CALLERS_0,
+  'emulator.exec': CALLERS_11,
+  'emulator.gesture': CALLERS_11,
+  'emulator.install': CALLERS_11,
+  'emulator.key': CALLERS_11,
+  'emulator.keyboard': CALLERS_11,
+  'emulator.kill': CALLERS_11,
+  'emulator.launch': CALLERS_11,
+  'emulator.list': CALLERS_11,
+  'emulator.listDevices': CALLERS_11,
+  'emulator.listSimulators': CALLERS_11,
+  'emulator.listTabs': CALLERS_0,
+  'emulator.logcat': CALLERS_11,
+  'emulator.openUrl': CALLERS_11,
+  'emulator.permissions': CALLERS_11,
+  'emulator.readCapture': CALLERS_11,
+  'emulator.repairInput': CALLERS_11,
+  'emulator.rotate': CALLERS_11,
+  'emulator.screenshot': CALLERS_11,
+  'emulator.shutdown': CALLERS_11,
+  'emulator.syncKeyboardLayout': CALLERS_11,
+  'emulator.tap': CALLERS_11,
+  'emulator.type': CALLERS_11,
+  'emulator.unregisterActive': CALLERS_11,
+  'environment.doctor': CALLERS_0,
+  'files.browseServerDir': CALLERS_1,
+  'files.commitUpload': CALLERS_11,
+  'files.copy': CALLERS_24,
+  'files.createDir': CALLERS_24,
+  'files.createDirNoClobber': CALLERS_11,
+  'files.createFile': CALLERS_24,
+  'files.delete': CALLERS_24,
+  'files.formatText': CALLERS_11,
+  'files.hostPathsExist': CALLERS_0,
+  'files.list': CALLERS_25,
+  'files.listAll': CALLERS_12,
+  'files.listMarkdownDocuments': CALLERS_12,
+  'files.open': CALLERS_24,
+  'files.openDiff': CALLERS_9,
+  'files.pathsExist': CALLERS_25,
+  'files.read': CALLERS_25,
+  'files.readChatImage': CALLERS_9,
+  'files.readChunk': CALLERS_25,
+  'files.readDir': CALLERS_25,
+  'files.readDocPreview': CALLERS_24,
+  'files.readDocPreviewChunk': CALLERS_11,
+  'files.readPreview': CALLERS_25,
+  'files.readTerminalArtifact': CALLERS_9,
+  'files.readTerminalArtifactChunk': CALLERS_9,
+  'files.readTerminalArtifactPreview': CALLERS_9,
+  'files.rename': CALLERS_24,
+  'files.replaceWithUpload': CALLERS_11,
+  'files.resolveTerminalPath': CALLERS_24,
+  'files.saveAbort': CALLERS_26,
+  'files.saveBegin': CALLERS_24,
+  'files.saveChunk': CALLERS_26,
+  'files.saveCommit': CALLERS_26,
+  'files.search': CALLERS_25,
+  'files.searchPaths': CALLERS_25,
+  'files.stat': CALLERS_25,
+  'files.statTerminalArtifact': CALLERS_9,
+  'files.unwatch': CALLERS_7,
+  'files.uploadBegin': CALLERS_24,
+  'files.uploadCommit': CALLERS_26,
+  'files.watch': CALLERS_12,
+  'files.write': CALLERS_11,
+  'files.writeBase64': CALLERS_11,
+  'files.writeBase64Chunk': CALLERS_11,
+  'files.writeIfUnchanged': CALLERS_24,
+  'files.writeTerminalArtifact': CALLERS_9,
+  'folderWorkspace.create': CALLERS_1,
+  'folderWorkspace.delete': CALLERS_1,
+  'folderWorkspace.getPathStatus': CALLERS_0,
+  'folderWorkspace.list': CALLERS_5,
+  'folderWorkspace.show': CALLERS_0,
+  'folderWorkspace.update': CALLERS_0,
+  'git.abortMerge': CALLERS_9,
+  'git.abortRebase': CALLERS_9,
+  'git.atRiskLocalFiles': CALLERS_9,
+  'git.blame': CALLERS_11,
+  'git.branchCompare': CALLERS_9,
+  'git.branchDiff': CALLERS_9,
+  'git.bulkDiscard': CALLERS_11,
+  'git.bulkStage': CALLERS_9,
+  'git.bulkUnstage': CALLERS_9,
+  'git.cancelGenerateCommitMessage': CALLERS_9,
+  'git.cancelGeneratePullRequestFields': CALLERS_9,
+  'git.checkIgnored': CALLERS_9,
+  'git.checkout': CALLERS_9,
+  'git.cherryPick': CALLERS_11,
+  'git.commit': CALLERS_9,
+  'git.commitCompare': CALLERS_9,
+  'git.commitDiff': CALLERS_9,
+  'git.completeMerge': CALLERS_9,
+  'git.conflictOperation': CALLERS_11,
+  'git.continueRebase': CALLERS_11,
+  'git.createBranch': CALLERS_11,
+  'git.diff': CALLERS_9,
+  'git.discard': CALLERS_9,
+  'git.discoverCommitMessageModels': CALLERS_9,
+  'git.fastForward': CALLERS_9,
+  'git.fetch': CALLERS_9,
+  'git.forkSync': CALLERS_9,
+  'git.generateCommitMessage': CALLERS_9,
+  'git.generatePullRequestFields': CALLERS_9,
+  'git.history': CALLERS_9,
+  'git.localBaseBranchSyncStatus': CALLERS_11,
+  'git.localBranches': CALLERS_9,
+  'git.mutationInFlight': CALLERS_11,
+  'git.pull': CALLERS_9,
+  'git.push': CALLERS_9,
+  'git.rebaseAutoStash': CALLERS_11,
+  'git.rebaseFromBase': CALLERS_9,
+  'git.refs': CALLERS_11,
+  'git.remoteCommitUrl': CALLERS_9,
+  'git.remoteFileUrl': CALLERS_11,
+  'git.resolveConflict': CALLERS_9,
+  'git.retryStaleBase': CALLERS_11,
+  'git.revert': CALLERS_11,
+  'git.sequencerAbort': CALLERS_11,
+  'git.sequencerContinue': CALLERS_11,
+  'git.stage': CALLERS_9,
+  'git.status': CALLERS_9,
+  'git.submoduleStatus': CALLERS_11,
+  'git.switchBranch': CALLERS_11,
+  'git.syncLocalBaseBranch': CALLERS_11,
+  'git.taskFolderCommitMember': CALLERS_11,
+  'git.taskFolderMemberDiff': CALLERS_9,
+  'git.taskFolderPushMember': CALLERS_11,
+  'git.taskFolderPushReviewedMember': CALLERS_11,
+  'git.taskFolderStatus': CALLERS_9,
+  'git.undoLocalBaseBranchSync': CALLERS_11,
+  'git.unstage': CALLERS_9,
+  'git.upstreamStatus': CALLERS_9,
+  'github.addIssueComment': CALLERS_9,
+  'github.addPRReviewComment': CALLERS_9,
+  'github.addPRReviewCommentReply': CALLERS_9,
+  'github.countWorkItems': CALLERS_9,
+  'github.createIssue': CALLERS_9,
+  'github.issue': CALLERS_11,
+  'github.listAssignableUsers': CALLERS_9,
+  'github.listBindableAccounts': CALLERS_11,
+  'github.listIssues': CALLERS_11,
+  'github.listLabels': CALLERS_9,
+  'github.listWorkItems': CALLERS_9,
+  'github.listWorkItemsBatch': CALLERS_9,
+  'github.markPRDraft': CALLERS_9,
+  'github.markPRReadyForReview': CALLERS_9,
+  'github.mergePR': CALLERS_9,
+  'github.prCheckDetails': CALLERS_9,
+  'github.prChecks': CALLERS_9,
+  'github.prComments': CALLERS_9,
+  'github.prFileContents': CALLERS_9,
+  'github.prForBranch': CALLERS_9,
+  'github.project.addIssueCommentBySlug': CALLERS_27,
+  'github.project.clearItemField': CALLERS_2,
+  'github.project.deleteIssueCommentBySlug': CALLERS_27,
+  'github.project.listAccessible': CALLERS_2,
+  'github.project.listAssignableUsersBySlug': CALLERS_27,
+  'github.project.listIssueTypesBySlug': CALLERS_27,
+  'github.project.listLabelsBySlug': CALLERS_27,
+  'github.project.listViews': CALLERS_2,
+  'github.project.resolveRef': CALLERS_2,
+  'github.project.updateIssueBySlug': CALLERS_27,
+  'github.project.updateIssueCommentBySlug': CALLERS_27,
+  'github.project.updateIssueTypeBySlug': CALLERS_27,
+  'github.project.updateItemField': CALLERS_2,
+  'github.project.updatePullRequestBySlug': CALLERS_27,
+  'github.project.viewTable': CALLERS_2,
+  'github.project.workItemDetailsBySlug': CALLERS_27,
+  'github.rateLimit': CALLERS_0,
+  'github.removePRReviewers': CALLERS_9,
+  'github.repoIssueSource': CALLERS_9,
+  'github.repoSlug': CALLERS_9,
+  'github.repoUpstream': CALLERS_11,
+  'github.requestPRReviewers': CALLERS_9,
+  'github.rerunPRCheck': CALLERS_16,
+  'github.rerunPRChecks': CALLERS_9,
+  'github.resolveReviewThread': CALLERS_9,
+  'github.setPRAutoMerge': CALLERS_9,
+  'github.setPRCommentReaction': CALLERS_11,
+  'github.setPRFileViewed': CALLERS_9,
+  'github.submitPRReview': CALLERS_11,
+  'github.updateIssue': CALLERS_9,
+  'github.updatePR': CALLERS_9,
+  'github.updatePRState': CALLERS_9,
+  'github.updatePRTitle': CALLERS_9,
+  'github.uploadAttachment': CALLERS_1,
+  'github.validateAccountBinding': CALLERS_11,
+  'github.workItem': CALLERS_9,
+  'github.workItemByOwnerRepo': CALLERS_9,
+  'github.workItemDetails': CALLERS_9,
+  'gitlab.addIssueComment': CALLERS_9,
+  'gitlab.addMRComment': CALLERS_9,
+  'gitlab.addMRInlineComment': CALLERS_11,
+  'gitlab.createIssue': CALLERS_9,
+  'gitlab.diagnoseAuth': CALLERS_0,
+  'gitlab.jobTrace': CALLERS_9,
+  'gitlab.listAssignableUsers': CALLERS_9,
+  'gitlab.listIssues': CALLERS_11,
+  'gitlab.listLabels': CALLERS_11,
+  'gitlab.listMRs': CALLERS_11,
+  'gitlab.listWorkItems': CALLERS_9,
+  'gitlab.mergeMR': CALLERS_9,
+  'gitlab.rateLimit': CALLERS_0,
+  'gitlab.resolveMRDiscussion': CALLERS_9,
+  'gitlab.retryJob': CALLERS_9,
+  'gitlab.todos': CALLERS_9,
+  'gitlab.updateIssue': CALLERS_9,
+  'gitlab.updateMR': CALLERS_9,
+  'gitlab.updateMRReviewers': CALLERS_9,
+  'gitlab.updateMRState': CALLERS_9,
+  'gitlab.workItemByPath': CALLERS_9,
+  'gitlab.workItemDetails': CALLERS_9,
+  'google.bot.connected': CALLERS_11,
+  'google.bot.set': CALLERS_9,
+  'google.calendar.calendars': CALLERS_0,
+  'google.calendar.create': CALLERS_0,
+  'google.calendar.delete': CALLERS_0,
+  'google.calendar.get': CALLERS_0,
+  'google.calendar.list': CALLERS_0,
+  'google.calendar.respond': CALLERS_0,
+  'google.calendar.suggestTime': CALLERS_0,
+  'google.calendar.update': CALLERS_0,
+  'google.client.export': CALLERS_14,
+  'google.client.import': CALLERS_14,
+  'google.contacts.find': CALLERS_0,
+  'google.default.set': CALLERS_14,
+  'google.disconnect': CALLERS_14,
+  'google.docs.append': CALLERS_0,
+  'google.docs.comment': CALLERS_0,
+  'google.docs.create': CALLERS_0,
+  'google.docs.read': CALLERS_0,
+  'google.docs.replace': CALLERS_0,
+  'google.drive.download': CALLERS_0,
+  'google.drive.list': CALLERS_0,
+  'google.drive.mkdir': CALLERS_0,
+  'google.drive.move': CALLERS_0,
+  'google.drive.read': CALLERS_0,
+  'google.drive.search': CALLERS_0,
+  'google.drive.share': CALLERS_0,
+  'google.drive.upload': CALLERS_0,
+  'google.finishSignIn': CALLERS_9,
+  'google.gmail.attachment': CALLERS_0,
+  'google.gmail.draft': CALLERS_0,
+  'google.gmail.modify': CALLERS_0,
+  'google.gmail.read': CALLERS_0,
+  'google.gmail.search': CALLERS_0,
+  'google.gmail.send': CALLERS_0,
+  'google.gmail.trashDraft': CALLERS_0,
+  'google.readDownload': CALLERS_0,
+  'google.sheets.append': CALLERS_0,
+  'google.sheets.create': CALLERS_0,
+  'google.sheets.read': CALLERS_0,
+  'google.sheets.upsert': CALLERS_0,
+  'google.sheets.write': CALLERS_0,
+  'google.signIn.cancel': CALLERS_9,
+  'google.signIn.start': CALLERS_9,
+  'google.signIn.wait': CALLERS_9,
+  'google.status': CALLERS_5,
+  'host.declareAccount': CALLERS_7,
+  'host.declareClient': CALLERS_0,
+  'host.gitBash.isAvailable': CALLERS_28,
+  'host.peerDesktops': CALLERS_0,
+  'host.platform': CALLERS_1,
+  'host.pwsh.isAvailable': CALLERS_28,
+  'host.wsl.isAvailable': CALLERS_28,
+  'host.wsl.listDistros': CALLERS_28,
+  'hostedReview.create': CALLERS_9,
+  'hostedReview.createStacked': CALLERS_9,
+  'hostedReview.detectProvider': CALLERS_9,
+  'hostedReview.forBranch': CALLERS_9,
+  'hostedReview.getCreationEligibility': CALLERS_9,
+  'hostedReview.labelCandidates': CALLERS_17,
+  'hostedReview.properties': CALLERS_17,
+  'hostedReview.reviewerCandidates': CALLERS_17,
+  'jira.addIssueComment': CALLERS_0,
+  'jira.attachmentImage': CALLERS_29,
+  'jira.cancelGenerateIssueSummary': CALLERS_0,
+  'jira.connect': CALLERS_29,
+  'jira.createIssue': CALLERS_0,
+  'jira.disconnect': CALLERS_0,
+  'jira.generateIssueSummary': CALLERS_0,
+  'jira.getIssue': CALLERS_29,
+  'jira.getIssueStream': CALLERS_0,
+  'jira.getProjectStatusOrder': CALLERS_0,
+  'jira.issueComments': CALLERS_29,
+  'jira.issueCommentsStream': CALLERS_0,
+  'jira.listAssignableUsers': CALLERS_0,
+  'jira.listCreateFields': CALLERS_0,
+  'jira.listFavouriteFilters': CALLERS_0,
+  'jira.listIssueTypes': CALLERS_0,
+  'jira.listIssues': CALLERS_29,
+  'jira.listPriorities': CALLERS_0,
+  'jira.listProjects': CALLERS_0,
+  'jira.listTransitions': CALLERS_0,
+  'jira.lookupIssueSummary': CALLERS_0,
+  'jira.readStatus': CALLERS_0,
+  'jira.searchIssues': CALLERS_29,
+  'jira.searchUsers': CALLERS_0,
+  'jira.selectSite': CALLERS_0,
+  'jira.status': CALLERS_29,
+  'jira.testConnection': CALLERS_0,
+  'jira.updateIssue': CALLERS_0,
+  'layout.apply': CALLERS_0,
+  'layout.getRemoteSnapshots': CALLERS_0,
+  'layout.reopenHeldPanes': CALLERS_0,
+  'layout.reportView': CALLERS_0,
+  'layout.startWslHeldPanes': CALLERS_0,
+  'layout.subscribe': CALLERS_8,
+  'layout.unsubscribe': CALLERS_7,
+  'linear.addIssueComment': CALLERS_29,
+  'linear.agentIssueList': CALLERS_0,
+  'linear.agentProjectList': CALLERS_0,
+  'linear.agentSearchIssues': CALLERS_29,
+  'linear.agentTeamLabels': CALLERS_0,
+  'linear.agentTeamList': CALLERS_0,
+  'linear.agentTeamMembers': CALLERS_0,
+  'linear.agentTeamStates': CALLERS_0,
+  'linear.commentDelete': CALLERS_0,
+  'linear.commentEdit': CALLERS_0,
+  'linear.connect': CALLERS_29,
+  'linear.createIssue': CALLERS_29,
+  'linear.createProject': CALLERS_29,
+  'linear.disconnect': CALLERS_0,
+  'linear.getCustomView': CALLERS_29,
+  'linear.getIssue': CALLERS_29,
+  'linear.getProject': CALLERS_29,
+  'linear.issueAddComment': CALLERS_0,
+  'linear.issueAttachLink': CALLERS_0,
+  'linear.issueComments': CALLERS_29,
+  'linear.issueContext': CALLERS_29,
+  'linear.issueCreate': CALLERS_0,
+  'linear.issueRelationWrite': CALLERS_0,
+  'linear.issueSetState': CALLERS_0,
+  'linear.issueUpdateTask': CALLERS_0,
+  'linear.listCustomViewIssues': CALLERS_29,
+  'linear.listCustomViewProjects': CALLERS_29,
+  'linear.listCustomViews': CALLERS_29,
+  'linear.listIssues': CALLERS_29,
+  'linear.listProjectIssues': CALLERS_29,
+  'linear.listProjects': CALLERS_29,
+  'linear.listTeams': CALLERS_29,
+  'linear.mcpListIssues': CALLERS_29,
+  'linear.resolveCurrentIssue': CALLERS_1,
+  'linear.saveIssue': CALLERS_0,
+  'linear.searchIssues': CALLERS_29,
+  'linear.selectWorkspace': CALLERS_29,
+  'linear.status': CALLERS_29,
+  'linear.teamLabels': CALLERS_29,
+  'linear.teamMembers': CALLERS_29,
+  'linear.teamStates': CALLERS_29,
+  'linear.testConnection': CALLERS_0,
+  'linear.updateIssue': CALLERS_29,
+  'linkPreview.get': CALLERS_0,
+  'linkPreview.image': CALLERS_2,
+  'managedRuntime.cancel': CALLERS_1,
+  'managedRuntime.install': CALLERS_1,
+  'managedRuntime.remove': CALLERS_0,
+  'managedRuntime.subscribe': CALLERS_1,
+  'managedRuntime.unsubscribe': CALLERS_1,
+  'managedServer.cancelStop': CALLERS_0,
+  'managedServer.forget': CALLERS_0,
+  'managedServer.recover': CALLERS_0,
+  'managedServer.rollback': CALLERS_0,
+  'managedServer.status': CALLERS_2,
+  'managedServer.stop': CALLERS_0,
+  'managedServer.update': CALLERS_2,
+  'markdown.readTab': CALLERS_4,
+  'markdown.saveTab': CALLERS_4,
+  'mcpServers.add': CALLERS_1,
+  'mcpServers.agentFiles.allow': CALLERS_1,
+  'mcpServers.cancelProblems': CALLERS_1,
+  'mcpServers.connect': CALLERS_0,
+  'mcpServers.copy': CALLERS_1,
+  'mcpServers.details': CALLERS_1,
+  'mcpServers.discover': CALLERS_1,
+  'mcpServers.list': CALLERS_1,
+  'mcpServers.move': CALLERS_1,
+  'mcpServers.previewPaste': CALLERS_1,
+  'mcpServers.problems': CALLERS_1,
+  'mcpServers.remove': CALLERS_1,
+  'mcpServers.sessions.restart': CALLERS_1,
+  'mcpServers.sessions.stale': CALLERS_1,
+  'mcpServers.setAgentEnabled': CALLERS_1,
+  'mcpServers.setSharedProcess': CALLERS_1,
+  'mcpServers.setWorkspaces': CALLERS_1,
+  'mcpServers.signIn.cancel': CALLERS_1,
+  'mcpServers.signIn.finish': CALLERS_1,
+  'mcpServers.signIn.start': CALLERS_1,
+  'mcpServers.signIn.wait': CALLERS_1,
+  'mcpServers.signOut': CALLERS_1,
+  'mcpServers.update': CALLERS_1,
+  'mobileAnnouncements.seen': CALLERS_2,
+  'mobileRelay.hosts.list': CALLERS_2,
+  'mobileRelay.hosts.unwatchRows': CALLERS_2,
+  'mobileRelay.hosts.worktrees': CALLERS_2,
+  'mobileRelay.projectSections': CALLERS_2,
+  'mobileWeb.bundle.brotliRange': CALLERS_2,
+  'mobileWeb.bundle.chunk': CALLERS_2,
+  'mobileWeb.bundle.localeCatalog': CALLERS_2,
+  'mobileWeb.bundle.manifest': CALLERS_2,
+  'mobileWeb.bundle.packStream': CALLERS_2,
+  'mobileWeb.bundle.packStream.cancel': CALLERS_2,
+  'mobileWeb.bundle.range': CALLERS_2,
+  'nativeChat.readSession': CALLERS_9,
+  'nativeChat.subscribe': CALLERS_9,
+  'nativeChat.unsubscribe': CALLERS_23,
+  'network.browserTunnel': CALLERS_21,
+  'network.portForward': CALLERS_21,
+  'notifications.getMissedSince': CALLERS_2,
+  'notifications.pushCoverage': CALLERS_0,
+  'notifications.registerPush': CALLERS_2,
+  'notifications.reportDesktopPresence': CALLERS_0,
+  'notifications.setThreadSnooze': CALLERS_0,
+  'notifications.subscribe': CALLERS_2,
+  'notifications.testPush': CALLERS_2,
+  'notifications.unregisterPush': CALLERS_2,
+  'notifications.unsubscribe': CALLERS_2,
+  'orcaAccount.selectOrg': CALLERS_1,
+  'orcaAccount.signIn.cancel': CALLERS_1,
+  'orcaAccount.signIn.complete': CALLERS_1,
+  'orcaAccount.signIn.start': CALLERS_1,
+  'orcaAccount.signIn.wait': CALLERS_1,
+  'orcaAccount.signOut': CALLERS_1,
+  'orcaAccount.status': CALLERS_1,
+  'orcaAccount.subscribe': CALLERS_1,
+  'orcaAccount.unsubscribe': CALLERS_1,
+  'orcad.migration.abortCatalog': CALLERS_0,
+  'orcad.migration.abortCatalogByReference': CALLERS_0,
+  'orcad.migration.catalogState': CALLERS_0,
+  'orcad.migration.commitCatalog': CALLERS_0,
+  'orcad.migration.importStayedTabs': CALLERS_0,
+  'orcad.migration.stageBlobChunk': CALLERS_0,
+  'orcad.migration.stageCatalog': CALLERS_0,
+  'orcad.migration.stageSnapshotChunk': CALLERS_0,
+  'orcad.terminalCensus': CALLERS_0,
+  'orchestration.approvalAnswer': CALLERS_1,
+  'orchestration.ask': CALLERS_0,
+  'orchestration.brief': CALLERS_0,
+  'orchestration.callerShow': CALLERS_0,
+  'orchestration.check': CALLERS_0,
+  'orchestration.dispatch': CALLERS_0,
+  'orchestration.dispatchShow': CALLERS_0,
+  'orchestration.federationAck': CALLERS_0,
+  'orchestration.federationAttachStart': CALLERS_11,
+  'orchestration.federationFleetSnapshot': CALLERS_0,
+  'orchestration.federationImport': CALLERS_0,
+  'orchestration.federationPull': CALLERS_0,
+  'orchestration.federationRead': CALLERS_0,
+  'orchestration.federationReadOutput': CALLERS_0,
+  'orchestration.federationRelease': CALLERS_0,
+  'orchestration.federationRetain': CALLERS_0,
+  'orchestration.federationShow': CALLERS_0,
+  'orchestration.federationStop': CALLERS_0,
+  'orchestration.gateCreate': CALLERS_0,
+  'orchestration.gateList': CALLERS_0,
+  'orchestration.gateResolve': CALLERS_0,
+  'orchestration.inbox': CALLERS_0,
+  'orchestration.partyLocation': CALLERS_9,
+  'orchestration.partyOpen': CALLERS_9,
+  'orchestration.peerMailAck': CALLERS_7,
+  'orchestration.peerMailDeliver': CALLERS_7,
+  'orchestration.peerMailPull': CALLERS_7,
+  'orchestration.peerMailReturn': CALLERS_7,
+  'orchestration.peerRunCancel': CALLERS_0,
+  'orchestration.reply': CALLERS_0,
+  'orchestration.requestShow': CALLERS_0,
+  'orchestration.reset': CALLERS_0,
+  'orchestration.run': CALLERS_11,
+  'orchestration.runCreate': CALLERS_0,
+  'orchestration.runCurrent': CALLERS_0,
+  'orchestration.runList': CALLERS_0,
+  'orchestration.runShow': CALLERS_0,
+  'orchestration.runStop': CALLERS_0,
+  'orchestration.runUse': CALLERS_0,
+  'orchestration.send': CALLERS_0,
+  'orchestration.sessionActiveRuns': CALLERS_0,
+  'orchestration.sessionAddress': CALLERS_11,
+  'orchestration.sessionWorkers': {
     phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.upload': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.viewport': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.wait': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'browser.zoom': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
-  },
-  'clientWrite.answer': { phone: 'execution-host', teammate: 'refused' },
-  'clipboard.abortImageUpload': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'clipboard.appendImageUploadChunk': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'clipboard.commitImageUpload': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'clipboard.saveImageAsTempFile': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'clipboard.startImageUpload': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'computer.capabilities': { phone: 'refused', teammate: 'refused' },
-  'computer.click': { phone: 'refused', teammate: 'refused' },
-  'computer.drag': { phone: 'refused', teammate: 'refused' },
-  'computer.getAppState': { phone: 'refused', teammate: 'refused' },
-  'computer.hotkey': { phone: 'refused', teammate: 'refused' },
-  'computer.launchApp': { phone: 'refused', teammate: 'refused' },
-  'computer.listApps': { phone: 'refused', teammate: 'refused' },
-  'computer.listWindows': { phone: 'refused', teammate: 'refused' },
-  'computer.pasteText': { phone: 'refused', teammate: 'refused' },
-  'computer.performSecondaryAction': { phone: 'refused', teammate: 'refused' },
-  'computer.permissions': { phone: 'refused', teammate: 'refused' },
-  'computer.permissionsStatus': { phone: 'refused', teammate: 'refused' },
-  'computer.pressKey': { phone: 'refused', teammate: 'refused' },
-  'computer.scroll': { phone: 'refused', teammate: 'refused' },
-  'computer.setValue': { phone: 'refused', teammate: 'refused' },
-  'computer.typeText': { phone: 'refused', teammate: 'refused' },
-  'connector.act': { phone: 'refused', teammate: 'refused' },
-  'connector.leaveThread': { phone: 'refused', teammate: 'refused' },
-  'connector.postOwner': { phone: 'refused', teammate: 'refused' },
-  'connector.react': { phone: 'refused', teammate: 'refused' },
-  'connector.reply': { phone: 'refused', teammate: 'refused' },
-  'connector.slackMirror.post': { phone: 'execution-host', teammate: 'refused' },
-  'connector.slackMirror.set': { phone: 'execution-host', teammate: 'refused' },
-  'connector.slackMirror.status': { phone: 'execution-host', teammate: 'refused' },
-  'connector.wakeReplyPlace': { phone: 'refused', teammate: 'refused' },
-  'desktop.openMobilePairing': { phone: 'refused', teammate: 'refused' },
-  'desktop.openWindowInBackground': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.attach': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.downloadAbort': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.downloadWrite': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.fileRead': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.result': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.resultChunk': { phone: 'refused', teammate: 'refused' },
-  'desktopBrowserBridge.setUnroutedStatus': { phone: 'refused', teammate: 'refused' },
-  'diagnostics.memory': { phone: 'paired-desktop', teammate: 'refused' },
-  'emulator.addFile': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.attach': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.availability': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.ax': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.button': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.checkInput': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.closeTab': { phone: 'refused', teammate: 'refused' },
-  'emulator.exec': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.gesture': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.install': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.key': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.keyboard': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.kill': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.launch': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.list': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.listDevices': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.listSimulators': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'emulator.listTabs': { phone: 'refused', teammate: 'refused' },
-  'emulator.logcat': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.openUrl': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.permissions': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.readCapture': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.repairInput': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.rotate': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.screenshot': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.shutdown': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.syncKeyboardLayout': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'emulator.tap': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.type': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'emulator.unregisterActive': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'environment.doctor': { phone: 'refused', teammate: 'refused' },
-  'files.browseServerDir': { phone: 'execution-host', teammate: 'refused' },
-  'files.commitUpload': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.copy': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.createDir': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.createDirNoClobber': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.createFile': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.delete': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.formatText': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.hostPathsExist': { phone: 'refused', teammate: 'refused' },
-  'files.list': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.listAll': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.listMarkdownDocuments': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.open': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.openDiff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.pathsExist': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.read': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readChatImage': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readChunk': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readDir': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readDocPreview': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readDocPreviewChunk': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readPreview': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readTerminalArtifact': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readTerminalArtifactChunk': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.readTerminalArtifactPreview': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.rename': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.replaceWithUpload': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.resolveTerminalPath': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.saveAbort': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'files.saveBegin': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.saveChunk': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'files.saveCommit': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'files.search': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.searchPaths': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.stat': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.statTerminalArtifact': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.unwatch': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'files.uploadBegin': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.uploadCommit': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'files.watch': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.write': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.writeBase64': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.writeBase64Chunk': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'files.writeIfUnchanged': {
-    phone: 'execution-host',
-    phoneTaskFiles: true,
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'files.writeTerminalArtifact': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'folderWorkspace.create': { phone: 'execution-host', teammate: 'refused' },
-  'folderWorkspace.delete': { phone: 'execution-host', teammate: 'refused' },
-  'folderWorkspace.getPathStatus': { phone: 'refused', teammate: 'refused' },
-  'folderWorkspace.list': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'folderWorkspace.show': { phone: 'refused', teammate: 'refused' },
-  'folderWorkspace.update': { phone: 'refused', teammate: 'refused' },
-  'git.abortMerge': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.abortRebase': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.atRiskLocalFiles': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.blame': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.branchCompare': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.branchDiff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.bulkDiscard': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.bulkStage': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.bulkUnstage': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.cancelGenerateCommitMessage': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.cancelGeneratePullRequestFields': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.checkIgnored': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.checkout': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.cherryPick': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.commit': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.commitCompare': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.commitDiff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.completeMerge': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.conflictOperation': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.continueRebase': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.createBranch': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.diff': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.discard': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.discoverCommitMessageModels': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.fastForward': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.fetch': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.forkSync': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.generateCommitMessage': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.generatePullRequestFields': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.history': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.localBaseBranchSyncStatus': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.localBranches': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.mutationInFlight': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.pull': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.push': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.rebaseAutoStash': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.rebaseFromBase': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.refs': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.remoteCommitUrl': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.remoteFileUrl': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.resolveConflict': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.retryStaleBase': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.revert': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.sequencerAbort': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.sequencerContinue': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.stage': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.status': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.submoduleStatus': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.switchBranch': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.syncLocalBaseBranch': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.taskFolderCommitMember': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.taskFolderMemberDiff': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.taskFolderPushMember': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.taskFolderPushReviewedMember': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.taskFolderStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.undoLocalBaseBranchSync': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'git.unstage': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'git.upstreamStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.addIssueComment': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.addPRReviewComment': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.addPRReviewCommentReply': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.countWorkItems': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.createIssue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.issue': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.listAssignableUsers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.listBindableAccounts': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.listIssues': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.listLabels': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.listWorkItems': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.listWorkItemsBatch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.markPRDraft': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.markPRReadyForReview': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.mergePR': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.prCheckDetails': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.prChecks': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.prComments': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.prFileContents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.prForBranch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.addIssueCommentBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.clearItemField': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.deleteIssueCommentBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.listAccessible': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.listAssignableUsersBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.listIssueTypesBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.listLabelsBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.listViews': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.resolveRef': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.updateIssueBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.updateIssueCommentBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.updateIssueTypeBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.updateItemField': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.updatePullRequestBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.project.viewTable': { phone: 'paired-desktop', teammate: 'refused' },
-  'github.project.workItemDetailsBySlug': {
-    phone: 'paired-desktop',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.rateLimit': { phone: 'refused', teammate: 'refused' },
-  'github.removePRReviewers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.repoIssueSource': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.repoSlug': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.repoUpstream': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.requestPRReviewers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.rerunPRChecks': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.resolveReviewThread': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.setPRAutoMerge': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.setPRCommentReaction': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.setPRFileViewed': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.submitPRReview': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.updateIssue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.updatePR': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.updatePRState': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.updatePRTitle': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.uploadAttachment': { phone: 'execution-host', teammate: 'refused' },
-  'github.validateAccountBinding': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.workItem': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'github.workItemByOwnerRepo': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'github.workItemDetails': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.addIssueComment': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.addMRComment': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.addMRInlineComment': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.createIssue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.diagnoseAuth': { phone: 'refused', teammate: 'refused' },
-  'gitlab.jobTrace': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.listAssignableUsers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.listIssues': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.listLabels': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.listMRs': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.listWorkItems': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.mergeMR': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.rateLimit': { phone: 'refused', teammate: 'refused' },
-  'gitlab.resolveMRDiscussion': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.retryJob': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.todos': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.updateIssue': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.updateMR': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'gitlab.updateMRReviewers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.updateMRState': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.workItemByPath': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'gitlab.workItemDetails': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'google.bot.connected': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'google.bot.set': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'google.calendar.calendars': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.create': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.delete': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.get': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.list': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.respond': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.suggestTime': { phone: 'refused', teammate: 'refused' },
-  'google.calendar.update': { phone: 'refused', teammate: 'refused' },
-  'google.client.export': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.client.import': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.contacts.find': { phone: 'refused', teammate: 'refused' },
-  'google.default.set': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.disconnect': { phone: 'execution-host', teammate: 'accountWide' },
-  'google.docs.append': { phone: 'refused', teammate: 'refused' },
-  'google.docs.comment': { phone: 'refused', teammate: 'refused' },
-  'google.docs.create': { phone: 'refused', teammate: 'refused' },
-  'google.docs.read': { phone: 'refused', teammate: 'refused' },
-  'google.docs.replace': { phone: 'refused', teammate: 'refused' },
-  'google.drive.download': { phone: 'refused', teammate: 'refused' },
-  'google.drive.list': { phone: 'refused', teammate: 'refused' },
-  'google.drive.mkdir': { phone: 'refused', teammate: 'refused' },
-  'google.drive.move': { phone: 'refused', teammate: 'refused' },
-  'google.drive.read': { phone: 'refused', teammate: 'refused' },
-  'google.drive.search': { phone: 'refused', teammate: 'refused' },
-  'google.drive.share': { phone: 'refused', teammate: 'refused' },
-  'google.drive.upload': { phone: 'refused', teammate: 'refused' },
-  'google.finishSignIn': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'google.gmail.attachment': { phone: 'refused', teammate: 'refused' },
-  'google.gmail.draft': { phone: 'refused', teammate: 'refused' },
-  'google.gmail.modify': { phone: 'refused', teammate: 'refused' },
-  'google.gmail.read': { phone: 'refused', teammate: 'refused' },
-  'google.gmail.search': { phone: 'refused', teammate: 'refused' },
-  'google.gmail.send': { phone: 'refused', teammate: 'refused' },
-  'google.readDownload': { phone: 'refused', teammate: 'refused' },
-  'google.sheets.append': { phone: 'refused', teammate: 'refused' },
-  'google.sheets.create': { phone: 'refused', teammate: 'refused' },
-  'google.sheets.read': { phone: 'refused', teammate: 'refused' },
-  'google.sheets.upsert': { phone: 'refused', teammate: 'refused' },
-  'google.sheets.write': { phone: 'refused', teammate: 'refused' },
-  'google.signIn.cancel': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'google.signIn.start': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'google.signIn.wait': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'google.status': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'host.declareAccount': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'host.declareClient': { phone: 'refused', teammate: 'refused' },
-  'host.gitBash.isAvailable': {
-    phone: 'execution-host',
-    teammate: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none', member: true },
     viewWindow: 'own-fact'
   },
-  'host.peerDesktops': { phone: 'refused', teammate: 'refused' },
-  'host.platform': { phone: 'execution-host', teammate: 'refused' },
-  'host.pwsh.isAvailable': { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
-  'host.wsl.isAvailable': { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
-  'host.wsl.listDistros': { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
-  'hostedReview.create': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'hostedReview.createStacked': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'hostedReview.detectProvider': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'hostedReview.forBranch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'hostedReview.getCreationEligibility': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'jira.addIssueComment': { phone: 'refused', teammate: 'refused' },
-  'jira.attachmentImage': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.cancelGenerateIssueSummary': { phone: 'refused', teammate: 'refused' },
-  'jira.connect': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.createIssue': { phone: 'refused', teammate: 'refused' },
-  'jira.disconnect': { phone: 'refused', teammate: 'refused' },
-  'jira.generateIssueSummary': { phone: 'refused', teammate: 'refused' },
-  'jira.getIssue': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.getIssueStream': { phone: 'refused', teammate: 'refused' },
-  'jira.getProjectStatusOrder': { phone: 'refused', teammate: 'refused' },
-  'jira.issueComments': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.issueCommentsStream': { phone: 'refused', teammate: 'refused' },
-  'jira.listAssignableUsers': { phone: 'refused', teammate: 'refused' },
-  'jira.listCreateFields': { phone: 'refused', teammate: 'refused' },
-  'jira.listFavouriteFilters': { phone: 'refused', teammate: 'refused' },
-  'jira.listIssueTypes': { phone: 'refused', teammate: 'refused' },
-  'jira.listIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.listPriorities': { phone: 'refused', teammate: 'refused' },
-  'jira.listProjects': { phone: 'refused', teammate: 'refused' },
-  'jira.listTransitions': { phone: 'refused', teammate: 'refused' },
-  'jira.lookupIssueSummary': { phone: 'refused', teammate: 'refused' },
-  'jira.readStatus': { phone: 'refused', teammate: 'refused' },
-  'jira.searchIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.searchUsers': { phone: 'refused', teammate: 'refused' },
-  'jira.selectSite': { phone: 'refused', teammate: 'refused' },
-  'jira.status': { phone: 'default-scope-host', teammate: 'refused' },
-  'jira.testConnection': { phone: 'refused', teammate: 'refused' },
-  'jira.updateIssue': { phone: 'refused', teammate: 'refused' },
-  'layout.apply': { phone: 'refused', teammate: 'refused' },
-  'layout.getRemoteSnapshots': { phone: 'refused', teammate: 'refused' },
-  'layout.reopenHeldPanes': { phone: 'refused', teammate: 'refused' },
-  'layout.reportView': { phone: 'refused', teammate: 'refused' },
-  'layout.startWslHeldPanes': { phone: 'refused', teammate: 'refused' },
-  'layout.subscribe': { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'layout.unsubscribe': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'linear.addIssueComment': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.agentIssueList': { phone: 'refused', teammate: 'refused' },
-  'linear.agentProjectList': { phone: 'refused', teammate: 'refused' },
-  'linear.agentSearchIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.agentTeamLabels': { phone: 'refused', teammate: 'refused' },
-  'linear.agentTeamList': { phone: 'refused', teammate: 'refused' },
-  'linear.agentTeamMembers': { phone: 'refused', teammate: 'refused' },
-  'linear.agentTeamStates': { phone: 'refused', teammate: 'refused' },
-  'linear.commentDelete': { phone: 'refused', teammate: 'refused' },
-  'linear.commentEdit': { phone: 'refused', teammate: 'refused' },
-  'linear.connect': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.createIssue': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.createProject': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.disconnect': { phone: 'refused', teammate: 'refused' },
-  'linear.getCustomView': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.getIssue': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.getProject': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.issueAddComment': { phone: 'refused', teammate: 'refused' },
-  'linear.issueAttachLink': { phone: 'refused', teammate: 'refused' },
-  'linear.issueComments': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.issueContext': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.issueCreate': { phone: 'refused', teammate: 'refused' },
-  'linear.issueRelationWrite': { phone: 'refused', teammate: 'refused' },
-  'linear.issueSetState': { phone: 'refused', teammate: 'refused' },
-  'linear.issueUpdateTask': { phone: 'refused', teammate: 'refused' },
-  'linear.listCustomViewIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listCustomViewProjects': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listCustomViews': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listProjectIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listProjects': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.listTeams': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.mcpListIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.resolveCurrentIssue': { phone: 'execution-host', teammate: 'refused' },
-  'linear.saveIssue': { phone: 'refused', teammate: 'refused' },
-  'linear.searchIssues': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.selectWorkspace': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.status': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.teamLabels': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.teamMembers': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.teamStates': { phone: 'default-scope-host', teammate: 'refused' },
-  'linear.testConnection': { phone: 'refused', teammate: 'refused' },
-  'linear.updateIssue': { phone: 'default-scope-host', teammate: 'refused' },
-  'linkPreview.get': { phone: 'refused', teammate: 'refused' },
-  'linkPreview.image': { phone: 'paired-desktop', teammate: 'refused' },
-  'managedRuntime.cancel': { phone: 'refused', teammate: 'refused' },
-  'managedRuntime.install': { phone: 'refused', teammate: 'refused' },
-  'managedRuntime.remove': { phone: 'refused', teammate: 'refused' },
-  'managedRuntime.subscribe': { phone: 'refused', teammate: 'refused' },
-  'managedServer.cancelStop': { phone: 'refused', teammate: 'refused' },
-  'managedServer.forget': { phone: 'refused', teammate: 'refused' },
-  'managedServer.recover': { phone: 'refused', teammate: 'refused' },
-  'managedServer.rollback': { phone: 'refused', teammate: 'refused' },
-  'managedServer.status': { phone: 'paired-desktop', teammate: 'refused' },
-  'managedServer.stop': { phone: 'refused', teammate: 'refused' },
-  'managedServer.update': { phone: 'paired-desktop', teammate: 'refused' },
-  'markdown.readTab': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'markdown.saveTab': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'mcpServers.add': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.agentFiles.allow': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.cancelProblems': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.connect': { phone: 'refused', teammate: 'refused' },
-  'mcpServers.copy': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.details': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.discover': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.list': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.move': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.previewPaste': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.problems': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.remove': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.sessions.restart': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.sessions.stale': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.setAgentEnabled': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.setSharedProcess': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.setWorkspaces': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.signIn.cancel': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.signIn.finish': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.signIn.start': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.signIn.wait': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.signOut': { phone: 'execution-host', teammate: 'refused' },
-  'mcpServers.update': { phone: 'execution-host', teammate: 'refused' },
-  'mobileRelay.hosts.list': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileRelay.hosts.unwatchRows': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileRelay.hosts.worktrees': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileRelay.projectSections': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileWeb.bundle.brotliRange': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileWeb.bundle.chunk': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileWeb.bundle.localeCatalog': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileWeb.bundle.manifest': { phone: 'paired-desktop', teammate: 'refused' },
-  'mobileWeb.bundle.range': { phone: 'paired-desktop', teammate: 'refused' },
-  'nativeChat.readSession': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'nativeChat.subscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'nativeChat.unsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'network.browserTunnel': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'network.portForward': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'notifications.getMissedSince': { phone: 'paired-desktop', teammate: 'refused' },
-  'notifications.pushCoverage': { phone: 'refused', teammate: 'refused' },
-  'notifications.registerPush': { phone: 'paired-desktop', teammate: 'refused' },
-  'notifications.reportDesktopPresence': { phone: 'refused', teammate: 'refused' },
-  'notifications.subscribe': { phone: 'paired-desktop', teammate: 'refused' },
-  'notifications.testPush': { phone: 'paired-desktop', teammate: 'refused' },
-  'notifications.unregisterPush': { phone: 'paired-desktop', teammate: 'refused' },
-  'notifications.unsubscribe': { phone: 'paired-desktop', teammate: 'refused' },
-  'orcaAccount.selectOrg': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.signIn.cancel': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.signIn.complete': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.signIn.start': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.signIn.wait': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.signOut': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.status': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.subscribe': { phone: 'execution-host', teammate: 'refused' },
-  'orcaAccount.unsubscribe': { phone: 'execution-host', teammate: 'refused' },
-  'orcad.migration.abortCatalog': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.abortCatalogByReference': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.catalogState': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.commitCatalog': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.importStayedTabs': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.stageBlobChunk': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.stageCatalog': { phone: 'refused', teammate: 'refused' },
-  'orcad.migration.stageSnapshotChunk': { phone: 'refused', teammate: 'refused' },
-  'orcad.terminalCensus': { phone: 'refused', teammate: 'refused' },
-  'orchestration.approvalAnswer': { phone: 'execution-host', teammate: 'refused' },
-  'orchestration.ask': { phone: 'refused', teammate: 'refused' },
-  'orchestration.brief': { phone: 'refused', teammate: 'refused' },
-  'orchestration.callerShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.check': { phone: 'refused', teammate: 'refused' },
-  'orchestration.dispatch': { phone: 'refused', teammate: 'refused' },
-  'orchestration.dispatchShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationAck': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationAttachStart': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.federationFleetSnapshot': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationImport': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationPull': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationRead': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationReadOutput': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationRelease': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationRetain': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.federationStop': { phone: 'refused', teammate: 'refused' },
-  'orchestration.gateCreate': { phone: 'refused', teammate: 'refused' },
-  'orchestration.gateList': { phone: 'refused', teammate: 'refused' },
-  'orchestration.gateResolve': { phone: 'refused', teammate: 'refused' },
-  'orchestration.inbox': { phone: 'refused', teammate: 'refused' },
-  'orchestration.partyLocation': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.partyOpen': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.peerMailAck': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'orchestration.peerMailDeliver': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'orchestration.peerMailPull': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'orchestration.peerMailReturn': {
-    phone: 'refused',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'orchestration.peerRunCancel': { phone: 'refused', teammate: 'refused' },
-  'orchestration.reply': { phone: 'refused', teammate: 'refused' },
-  'orchestration.requestShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.reset': { phone: 'refused', teammate: 'refused' },
-  'orchestration.run': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'orchestration.runCreate': { phone: 'refused', teammate: 'refused' },
-  'orchestration.runCurrent': { phone: 'refused', teammate: 'refused' },
-  'orchestration.runList': { phone: 'refused', teammate: 'refused' },
-  'orchestration.runShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.runStop': { phone: 'refused', teammate: 'refused' },
-  'orchestration.runUse': { phone: 'refused', teammate: 'refused' },
-  'orchestration.send': { phone: 'refused', teammate: 'refused' },
-  'orchestration.sessionActiveRuns': { phone: 'refused', teammate: 'refused' },
-  'orchestration.sessionAddress': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.sessionWorkers': { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
-  'orchestration.taskCreate': { phone: 'refused', teammate: 'refused' },
-  'orchestration.taskList': { phone: 'refused', teammate: 'refused' },
-  'orchestration.taskUpdate': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerAbandon': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerApprovalsSubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerApprovalsUnsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'orchestration.workerAutoClose': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerChatTouch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerDockAcknowledge': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerDockRead': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerDockResult': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerDockStop': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerDockSubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerKeepOpen': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerList': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerRead': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerRelease': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerRetain': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerShow': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerStart': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerStop': { phone: 'refused', teammate: 'refused' },
-  'orchestration.workerTerminalUserInput': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'orchestration.workerTranscript': { phone: 'refused', teammate: 'refused' },
-  'pairedServerAsks.decide': { phone: 'execution-host', teammate: 'refused' },
-  'pairedServerAsks.list': { phone: 'execution-host', teammate: 'refused' },
-  'pairedServerAsks.servers': { phone: 'execution-host', teammate: 'refused' },
-  'pairedServerAsks.setServerAccess': { phone: 'refused', teammate: 'refused' },
-  'pairing.createOffer': { phone: 'refused', teammate: 'refused' },
-  'pairing.delegatedMobileDevice.createOffer': { phone: 'execution-host', teammate: 'refused' },
-  'pairing.delegatedMobileDevice.sync': { phone: 'refused', teammate: 'refused' },
+  'orchestration.taskCreate': CALLERS_0,
+  'orchestration.taskList': CALLERS_0,
+  'orchestration.taskUpdate': CALLERS_0,
+  'orchestration.workerAbandon': CALLERS_0,
+  'orchestration.workerApprovalsSubscribe': CALLERS_9,
+  'orchestration.workerApprovalsUnsubscribe': CALLERS_23,
+  'orchestration.workerAutoClose': CALLERS_9,
+  'orchestration.workerChatTouch': CALLERS_9,
+  'orchestration.workerDockAcknowledge': CALLERS_11,
+  'orchestration.workerDockRead': CALLERS_10,
+  'orchestration.workerDockResult': CALLERS_12,
+  'orchestration.workerDockStop': CALLERS_11,
+  'orchestration.workerDockSubscribe': CALLERS_10,
+  'orchestration.workerKeepOpen': CALLERS_9,
+  'orchestration.workerList': CALLERS_0,
+  'orchestration.workerRead': CALLERS_0,
+  'orchestration.workerRelease': CALLERS_0,
+  'orchestration.workerRetain': CALLERS_0,
+  'orchestration.workerShow': CALLERS_0,
+  'orchestration.workerStart': CALLERS_11,
+  'orchestration.workerStop': CALLERS_0,
+  'orchestration.workerTerminalUserInput': CALLERS_9,
+  'orchestration.workerTranscript': CALLERS_0,
+  'pairedServerAsks.decide': CALLERS_1,
+  'pairedServerAsks.list': CALLERS_1,
+  'pairedServerAsks.servers': CALLERS_1,
+  'pairedServerAsks.setServerAccess': CALLERS_0,
+  'pairing.createOffer': CALLERS_0,
+  'pairing.delegatedMobileDevice.createOffer': CALLERS_1,
+  'pairing.delegatedMobileDevice.sync': CALLERS_0,
   'pairing.exchangeTicket': {
     phone: 'paired-desktop',
     teammate: { class: 'own', hostWindow: 'none' }
   },
-  'pairing.getDirectEndpoints': { phone: 'paired-desktop', teammate: 'refused' },
-  'pairing.getEndpoints': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'pairing.listDevices': { phone: 'refused', teammate: 'refused' },
-  'pairing.pairedDesktop.createMobileOffer': { phone: 'refused', teammate: 'refused' },
-  'pairing.pairedDesktop.listMobile': { phone: 'refused', teammate: 'refused' },
-  'pairing.pairedDesktop.revokeMobile': { phone: 'refused', teammate: 'refused' },
-  'pairing.provisionRelay': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'pairing.registerDeviceKey': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'pairing.renewPhonePass': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'pairing.revokeDevice': { phone: 'refused', teammate: 'refused' },
-  'plugins.catalogAdd': { phone: 'refused', teammate: 'refused' },
-  'plugins.catalogList': { phone: 'refused', teammate: 'refused' },
-  'plugins.catalogRemove': { phone: 'refused', teammate: 'refused' },
-  'plugins.consent': { phone: 'refused', teammate: 'refused' },
-  'plugins.devEmit': { phone: 'refused', teammate: 'refused' },
-  'plugins.devHook': { phone: 'refused', teammate: 'refused' },
-  'plugins.devInspect': { phone: 'refused', teammate: 'refused' },
-  'plugins.devLoad': { phone: 'refused', teammate: 'refused' },
-  'plugins.devRequest': { phone: 'refused', teammate: 'refused' },
-  'plugins.devUnload': { phone: 'refused', teammate: 'refused' },
-  'plugins.getLogs': { phone: 'refused', teammate: 'refused' },
-  'plugins.install': { phone: 'refused', teammate: 'refused' },
-  'plugins.invokeCommand': { phone: 'refused', teammate: 'refused' },
-  'plugins.list': { phone: 'refused', teammate: 'refused' },
-  'plugins.open': { phone: 'refused', teammate: 'refused' },
-  'plugins.panelAction': { phone: 'refused', teammate: 'refused' },
-  'plugins.readPanelEntry': { phone: 'refused', teammate: 'refused' },
-  'plugins.refresh': { phone: 'refused', teammate: 'refused' },
-  'plugins.restart': { phone: 'refused', teammate: 'refused' },
-  'plugins.setEnabled': { phone: 'refused', teammate: 'refused' },
-  'plugins.setSystemEnabled': { phone: 'refused', teammate: 'refused' },
-  'plugins.shot': { phone: 'refused', teammate: 'refused' },
-  'plugins.shotChrome': { phone: 'refused', teammate: 'refused' },
-  'plugins.shotEditor': { phone: 'refused', teammate: 'refused' },
-  'plugins.shotReplay': { phone: 'refused', teammate: 'refused' },
-  'plugins.uninstall': { phone: 'refused', teammate: 'refused' },
-  'plugins.update': { phone: 'refused', teammate: 'refused' },
-  'preflight.agentModels': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'preflight.check': { phone: 'execution-host', teammate: 'refused' },
-  'preflight.detectAgents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'preflight.detectRemoteAgents': { phone: 'execution-host', teammate: 'refused' },
-  'preflight.detectRemoteWindowsTerminalCapabilities': { phone: 'refused', teammate: 'refused' },
-  'preflight.installedAgents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'preflight.refreshAgents': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'project.checkSecretsReadiness': { phone: 'refused', teammate: 'refused' },
-  'project.deleteSecretBinding': { phone: 'refused', teammate: 'refused' },
-  'project.list': { phone: 'execution-host', teammate: 'refused' },
-  'project.listSecretBindings': { phone: 'refused', teammate: 'refused' },
-  'project.readInlineIcons': { phone: 'refused', teammate: 'refused' },
-  'project.setSecretBinding': { phone: 'refused', teammate: 'refused' },
-  'project.update': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.checkHooks': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.create': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.delete': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.importNested': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.list': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'projectGroup.moveProject': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'projectGroup.scanNested': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.update': { phone: 'refused', teammate: 'refused' },
-  'projectGroup.updateMany': { phone: 'refused', teammate: 'refused' },
-  'projectHostSetup.clone': { phone: 'refused', teammate: 'refused' },
-  'projectHostSetup.create': { phone: 'refused', teammate: 'refused' },
-  'projectHostSetup.delete': { phone: 'refused', teammate: 'refused' },
-  'projectHostSetup.list': { phone: 'execution-host', teammate: 'refused' },
-  'projectHostSetup.setupExistingFolder': { phone: 'refused', teammate: 'refused' },
-  'projectHostSetup.update': { phone: 'refused', teammate: 'refused' },
-  'reference.find': { phone: 'refused', teammate: 'refused' },
-  'reference.list': { phone: 'refused', teammate: 'refused' },
-  'repo.add': { phone: 'execution-host', teammate: 'refused' },
-  'repo.addRemote': { phone: 'refused', teammate: 'refused' },
-  'repo.baseRefDefault': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.checkCloneTarget': { phone: 'execution-host', teammate: 'refused' },
-  'repo.clone': { phone: 'execution-host', teammate: 'refused' },
-  'repo.cloneCancel': { phone: 'execution-host', teammate: 'refused' },
-  'repo.cloneCancellable': { phone: 'execution-host', teammate: 'refused' },
-  'repo.create': { phone: 'execution-host', teammate: 'refused' },
-  'repo.defaultCreateParent': { phone: 'execution-host', teammate: 'refused' },
-  'repo.enclosingGitRepo': { phone: 'refused', teammate: 'refused' },
-  'repo.gitAvailable': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.hooks': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.hooksCheck': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.issueCommandRead': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.issueCommandWrite': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'repo.removeSparsePreset': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.reorder': { phone: 'refused', teammate: 'refused' },
-  'repo.rm': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.saveSparsePreset': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.searchRefs': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.setBaseRef': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.setHidden': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.setupScriptImports': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.show': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'repo.sparsePresets': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'repo.update': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'runtime.automaticWork.resume': { phone: 'refused', teammate: 'refused' },
-  'runtime.automaticWork.status': { phone: 'refused', teammate: 'refused' },
-  'runtime.clientCapabilities.update': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'runtime.clientEvents.claimLegacyJournalRetirement': { phone: 'refused', teammate: 'refused' },
+  'pairing.getDirectEndpoints': CALLERS_2,
+  'pairing.getEndpoints': CALLERS_30,
+  'pairing.listDevices': CALLERS_0,
+  'pairing.pairedDesktop.createMobileOffer': CALLERS_0,
+  'pairing.pairedDesktop.listMobile': CALLERS_0,
+  'pairing.pairedDesktop.revokeMobile': CALLERS_0,
+  'pairing.provisionRelay': CALLERS_30,
+  'pairing.registerDeviceKey': CALLERS_30,
+  'pairing.renewPhonePass': CALLERS_30,
+  'pairing.revokeDevice': CALLERS_0,
+  'plugins.catalogAdd': CALLERS_0,
+  'plugins.catalogList': CALLERS_0,
+  'plugins.catalogRemove': CALLERS_0,
+  'plugins.consent': CALLERS_0,
+  'plugins.devEmit': CALLERS_0,
+  'plugins.devHook': CALLERS_0,
+  'plugins.devInspect': CALLERS_0,
+  'plugins.devLoad': CALLERS_0,
+  'plugins.devRequest': CALLERS_0,
+  'plugins.devUnload': CALLERS_0,
+  'plugins.getLogs': CALLERS_0,
+  'plugins.install': CALLERS_0,
+  'plugins.invokeCommand': CALLERS_0,
+  'plugins.list': CALLERS_0,
+  'plugins.open': CALLERS_0,
+  'plugins.panelAction': CALLERS_0,
+  'plugins.readPanelEntry': CALLERS_0,
+  'plugins.refresh': CALLERS_0,
+  'plugins.restart': CALLERS_0,
+  'plugins.setEnabled': CALLERS_0,
+  'plugins.setSystemEnabled': CALLERS_0,
+  'plugins.shot': CALLERS_0,
+  'plugins.shotChrome': CALLERS_0,
+  'plugins.shotEditor': CALLERS_0,
+  'plugins.shotReplay': CALLERS_0,
+  'plugins.uninstall': CALLERS_0,
+  'plugins.update': CALLERS_0,
+  'preflight.agentModels': CALLERS_11,
+  'preflight.check': CALLERS_1,
+  'preflight.detectAgents': CALLERS_9,
+  'preflight.detectRemoteAgents': CALLERS_1,
+  'preflight.detectRemoteWindowsTerminalCapabilities': CALLERS_0,
+  'preflight.installedAgents': CALLERS_9,
+  'preflight.refreshAgents': CALLERS_9,
+  'project.checkSecretsReadiness': CALLERS_0,
+  'project.deleteSecretBinding': CALLERS_0,
+  'project.list': CALLERS_1,
+  'project.listSecretBindings': CALLERS_0,
+  'project.readInlineIcons': CALLERS_0,
+  'project.setSecretBinding': CALLERS_0,
+  'project.update': CALLERS_0,
+  'projectGroup.checkHooks': CALLERS_0,
+  'projectGroup.create': CALLERS_0,
+  'projectGroup.delete': CALLERS_0,
+  'projectGroup.importNested': CALLERS_0,
+  'projectGroup.list': CALLERS_5,
+  'projectGroup.moveProject': CALLERS_11,
+  'projectGroup.scanNested': CALLERS_0,
+  'projectGroup.update': CALLERS_0,
+  'projectGroup.updateMany': CALLERS_0,
+  'projectHostSetup.clone': CALLERS_0,
+  'projectHostSetup.create': CALLERS_0,
+  'projectHostSetup.delete': CALLERS_0,
+  'projectHostSetup.list': CALLERS_1,
+  'projectHostSetup.setupExistingFolder': CALLERS_0,
+  'projectHostSetup.update': CALLERS_0,
+  'reference.find': CALLERS_0,
+  'reference.list': CALLERS_0,
+  'repo.add': CALLERS_1,
+  'repo.addRemote': CALLERS_0,
+  'repo.baseRefDefault': CALLERS_9,
+  'repo.checkCloneTarget': CALLERS_1,
+  'repo.clone': CALLERS_1,
+  'repo.cloneCancel': CALLERS_1,
+  'repo.cloneCancellable': CALLERS_1,
+  'repo.create': CALLERS_1,
+  'repo.defaultCreateParent': CALLERS_1,
+  'repo.enclosingGitRepo': CALLERS_0,
+  'repo.gitAvailable': CALLERS_9,
+  'repo.hooks': CALLERS_9,
+  'repo.hooksCheck': CALLERS_11,
+  'repo.issueCommandRead': CALLERS_11,
+  'repo.issueCommandWrite': CALLERS_11,
+  'repo.list': CALLERS_5,
+  'repo.removeSparsePreset': CALLERS_11,
+  'repo.reorder': CALLERS_0,
+  'repo.rm': CALLERS_11,
+  'repo.saveSparsePreset': CALLERS_9,
+  'repo.searchRefs': CALLERS_9,
+  'repo.setBaseRef': CALLERS_11,
+  'repo.setHidden': CALLERS_11,
+  'repo.setupScriptImports': CALLERS_11,
+  'repo.show': CALLERS_11,
+  'repo.sparsePresets': CALLERS_9,
+  'repo.update': CALLERS_9,
+  'runtime.automaticWork.resume': CALLERS_0,
+  'runtime.automaticWork.status': CALLERS_0,
+  'runtime.clientCapabilities.update': CALLERS_30,
+  'runtime.clientEvents.claimLegacyJournalRetirement': CALLERS_0,
   'runtime.clientEvents.subscribe': {
     phone: 'paired-desktop',
-    teammate: { class: 'filtered', hostWindow: 'none' }
+    teammate: { class: 'filtered', hostWindow: 'none', member: true }
   },
-  'runtime.clientEvents.unsubscribe': {
-    phone: 'paired-desktop',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'runtimeEnvironment.reconnectWslHost': { phone: 'refused', teammate: 'refused' },
-  'runtimeEnvironment.unsavedFiles': { phone: 'refused', teammate: 'refused' },
-  'runtimeEnvironment.wakeRecipeVm': { phone: 'refused', teammate: 'refused' },
-  'session.readTerminalScrollback': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.activate': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.close': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.closeLifecycle': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
-  },
-  'session.tabs.createTerminal': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.list': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.listAll': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
+  'runtime.clientEvents.unsubscribe': CALLERS_30,
+  'runtimeEnvironment.reconnectWslHost': CALLERS_0,
+  'runtimeEnvironment.unsavedFiles': CALLERS_0,
+  'runtimeEnvironment.wakeRecipeVm': CALLERS_0,
+  'session.readTerminalScrollback': CALLERS_9,
+  'session.tabs.activate': CALLERS_10,
+  'session.tabs.close': CALLERS_10,
+  'session.tabs.closeLifecycle': CALLERS_31,
+  'session.tabs.createTerminal': CALLERS_9,
+  'session.tabs.list': CALLERS_10,
+  'session.tabs.listAll': CALLERS_5,
   'session.tabs.move': {
     phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace', member: true }
   },
   'session.tabs.movePaneToNewTab': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
   },
-  'session.tabs.openFile': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.reopenClosed': { phone: 'execution-host', teammate: 'refused' },
-  'session.tabs.setTabProps': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'session.tabs.subscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.subscribeAll': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'session.tabs.terminalShellChoices': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.unsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'session.tabs.unsubscribeAll': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'session.tabs.updatePaneLayout': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'settings.get': { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
-  'settings.getAgentLaunch': {
-    phone: 'execution-host',
-    teammate: 'refused',
-    viewWindow: 'own-fact'
-  },
-  'settings.getTerminalQuickCommands': {
-    phone: 'paired-desktop',
-    teammate: 'refused',
-    viewWindow: 'own-fact'
-  },
-  'settings.mutateAgentLaunch': { phone: 'refused', teammate: 'refused' },
-  'settings.mutateNativeChatSessionOptions': { phone: 'paired-desktop', teammate: 'refused' },
-  'settings.update': { phone: 'paired-desktop', teammate: 'refused' },
-  'settings.updatePRBotAuthorOverride': { phone: 'refused', teammate: 'refused' },
-  'settings.updateTerminalQuickCommands': { phone: 'paired-desktop', teammate: 'refused' },
-  'sharedBots.phone.accept': { phone: 'paired-desktop', teammate: 'refused' },
-  'sharedBots.phone.decline': { phone: 'paired-desktop', teammate: 'refused' },
-  'sharedBots.phone.list': { phone: 'paired-desktop', teammate: 'refused' },
-  'sharedBots.phone.provision': { phone: 'paired-desktop', teammate: 'refused' },
-  'sidebarInputs.activityFacts': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.desktopFacts': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.pairedServerRows': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.read': { phone: 'paired-desktop', teammate: 'refused' },
-  'sidebarInputs.repoIcons': { phone: 'paired-desktop', teammate: 'refused' },
-  'sidebarInputs.reportView': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.reviewFacts': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.temporal': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.workspaceCreations': { phone: 'refused', teammate: 'refused' },
-  'sidebarInputs.workspaceRows': { phone: 'refused', teammate: 'refused' },
-  'sidebarSession.begin': { phone: 'refused', teammate: 'refused' },
-  'skills.autoUpdateBundledOrca': { phone: 'refused', teammate: 'refused' },
-  'skills.beginUpload': { phone: 'refused', teammate: 'refused' },
-  'skills.cancelInstall': { phone: 'refused', teammate: 'refused' },
-  'skills.cancelUpload': { phone: 'refused', teammate: 'refused' },
-  'skills.commitUpload': { phone: 'refused', teammate: 'refused' },
-  'skills.delete': { phone: 'refused', teammate: 'refused' },
-  'skills.discover': { phone: 'execution-host', teammate: 'refused' },
-  'skills.executeBundledOrca': { phone: 'refused', teammate: 'refused' },
-  'skills.getInstallProgress': { phone: 'refused', teammate: 'refused' },
-  'skills.install': { phone: 'refused', teammate: 'refused' },
-  'skills.installBundle': { phone: 'refused', teammate: 'refused' },
-  'skills.listManagedInstalls': { phone: 'refused', teammate: 'refused' },
-  'skills.planBundledOrca': { phone: 'refused', teammate: 'refused' },
-  'skills.previewDelete': { phone: 'refused', teammate: 'refused' },
-  'skills.previewInstall': { phone: 'refused', teammate: 'refused' },
-  'skills.removeInstall': { phone: 'refused', teammate: 'refused' },
-  'skills.share': { phone: 'refused', teammate: 'refused' },
-  'skills.uploadChunk': { phone: 'refused', teammate: 'refused' },
-  'speech.dictation.cancel': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.dictation.chunk': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.dictation.finish': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.dictation.setup': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.dictation.start': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.models.delete': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.models.download': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.models.list': { phone: 'paired-desktop', teammate: 'refused' },
-  'speech.openAiKey.clear': { phone: 'refused', teammate: 'refused' },
-  'speech.openAiKey.set': { phone: 'refused', teammate: 'refused' },
-  'speech.openAiKey.status': { phone: 'refused', teammate: 'refused' },
-  'ssh.addTarget': { phone: 'refused', teammate: 'refused' },
-  'ssh.browseDir': { phone: 'refused', teammate: 'refused' },
-  'ssh.connect': { phone: 'execution-host', teammate: 'refused' },
-  'ssh.getState': { phone: 'execution-host', teammate: 'refused' },
-  'ssh.listEditableTargets': { phone: 'refused', teammate: 'refused' },
-  'ssh.listRemovedTargetLabels': { phone: 'execution-host', teammate: 'refused' },
-  'ssh.listTargetSummaries': { phone: 'execution-host', teammate: 'refused' },
-  'ssh.listTargets': { phone: 'execution-host', teammate: 'refused' },
-  'ssh.removeTarget': { phone: 'refused', teammate: 'refused' },
-  'ssh.updateTarget': { phone: 'refused', teammate: 'refused' },
-  'stats.summary': { phone: 'paired-desktop', teammate: 'refused' },
-  'status.get': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'terminal.ackOutput': { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
-  'terminal.adoptOrphans': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
-  },
-  'terminal.agentId': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.agentStatus': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.clearBuffer': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.close': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.closeAll': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.closeTab': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.create': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'terminal.createAgentSession': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'terminal.ensureAgentSession': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
-  },
-  'terminal.focus': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.getAutoRestoreFit': { phone: 'paired-desktop', teammate: 'refused' },
-  'terminal.getDisplayMode': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.inferCodexQuestionSkip': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.inspectProcess': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.isRunningAgent': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'session.tabs.openFile': CALLERS_9,
+  'session.tabs.reopenClosed': CALLERS_1,
+  'session.tabs.setTabProps': CALLERS_32,
+  'session.tabs.subscribe': CALLERS_10,
+  'session.tabs.subscribeAll': CALLERS_5,
+  'session.tabs.terminalShellChoices': CALLERS_9,
+  'session.tabs.unsubscribe': CALLERS_10,
+  'session.tabs.unsubscribeAll': CALLERS_6,
+  'session.tabs.updatePaneLayout': CALLERS_32,
+  'settings.get': CALLERS_3,
+  'settings.getAgentLaunch': CALLERS_28,
+  'settings.getTerminalQuickCommands': CALLERS_3,
+  'settings.mutateAgentLaunch': CALLERS_0,
+  'settings.mutateNativeChatSessionOptions': CALLERS_2,
+  'settings.update': CALLERS_2,
+  'settings.updatePRBotAuthorOverride': CALLERS_0,
+  'settings.updateTerminalQuickCommands': CALLERS_2,
+  'sharedBots.phone.accept': CALLERS_2,
+  'sharedBots.phone.decline': CALLERS_2,
+  'sharedBots.phone.list': CALLERS_2,
+  'sharedBots.phone.provision': CALLERS_2,
+  'sidebarInputs.activityFacts': CALLERS_0,
+  'sidebarInputs.desktopFacts': CALLERS_0,
+  'sidebarInputs.pairedServerRows': CALLERS_0,
+  'sidebarInputs.read': CALLERS_2,
+  'sidebarInputs.repoIcons': CALLERS_2,
+  'sidebarInputs.reportView': CALLERS_0,
+  'sidebarInputs.reviewFacts': CALLERS_0,
+  'sidebarInputs.temporal': CALLERS_0,
+  'sidebarInputs.workspaceCreations': CALLERS_0,
+  'sidebarInputs.workspaceRows': CALLERS_0,
+  'sidebarSession.begin': CALLERS_0,
+  'skills.autoUpdateBundledOrca': CALLERS_0,
+  'skills.beginUpload': CALLERS_0,
+  'skills.cancelInstall': CALLERS_0,
+  'skills.cancelUpload': CALLERS_0,
+  'skills.commitUpload': CALLERS_0,
+  'skills.delete': CALLERS_0,
+  'skills.discover': CALLERS_1,
+  'skills.executeBundledOrca': CALLERS_0,
+  'skills.getInstallProgress': CALLERS_0,
+  'skills.install': CALLERS_0,
+  'skills.installBundle': CALLERS_0,
+  'skills.listManagedInstalls': CALLERS_0,
+  'skills.planBundledOrca': CALLERS_0,
+  'skills.previewDelete': CALLERS_0,
+  'skills.previewInstall': CALLERS_0,
+  'skills.removeInstall': CALLERS_0,
+  'skills.share': CALLERS_0,
+  'skills.uploadChunk': CALLERS_0,
+  'speech.dictation.cancel': CALLERS_2,
+  'speech.dictation.chunk': CALLERS_2,
+  'speech.dictation.finish': CALLERS_2,
+  'speech.dictation.setup': CALLERS_2,
+  'speech.dictation.start': CALLERS_2,
+  'speech.models.delete': CALLERS_2,
+  'speech.models.download': CALLERS_2,
+  'speech.models.list': CALLERS_2,
+  'speech.openAiKey.clear': CALLERS_0,
+  'speech.openAiKey.set': CALLERS_0,
+  'speech.openAiKey.status': CALLERS_0,
+  'ssh.addTarget': CALLERS_0,
+  'ssh.browseDir': CALLERS_0,
+  'ssh.connect': CALLERS_1,
+  'ssh.getState': CALLERS_1,
+  'ssh.listEditableTargets': CALLERS_0,
+  'ssh.listRemovedTargetLabels': CALLERS_1,
+  'ssh.listTargetSummaries': CALLERS_1,
+  'ssh.listTargets': CALLERS_1,
+  'ssh.removeTarget': CALLERS_0,
+  'ssh.updateTarget': CALLERS_0,
+  'stats.summary': CALLERS_2,
+  'status.get': CALLERS_5,
+  'terminal.ackOutput': CALLERS_23,
+  'terminal.adoptOrphans': CALLERS_31,
+  'terminal.agentId': CALLERS_11,
+  'terminal.agentStatus': CALLERS_9,
+  'terminal.clearBuffer': CALLERS_9,
+  'terminal.close': CALLERS_9,
+  'terminal.closeAll': CALLERS_9,
+  'terminal.closeTab': CALLERS_9,
+  'terminal.create': CALLERS_4,
+  'terminal.createAgentSession': CALLERS_4,
+  'terminal.ensureAgentSession': CALLERS_4,
+  'terminal.focus': CALLERS_9,
+  'terminal.getAutoRestoreFit': CALLERS_2,
+  'terminal.getDisplayMode': CALLERS_11,
+  'terminal.inferCodexQuestionSkip': CALLERS_11,
+  'terminal.inspectProcess': CALLERS_9,
+  'terminal.isRunningAgent': CALLERS_9,
   'terminal.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'terminal.multiplex': { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
-  'terminal.openInputSession': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.read': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.readKittyFile': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.recoverPane': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.rename': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.resetInputModes': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.resizeForClient': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.resolveActive': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.resolveIdentity': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.resolvePane': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.restoreFit': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'terminal.multiplex': CALLERS_23,
+  'terminal.openInputSession': CALLERS_9,
+  'terminal.read': CALLERS_9,
+  'terminal.readKittyFile': CALLERS_11,
+  'terminal.recoverPane': CALLERS_11,
+  'terminal.rename': CALLERS_9,
+  'terminal.resetInputModes': CALLERS_11,
+  'terminal.resizeForClient': CALLERS_11,
+  'terminal.resolveActive': CALLERS_11,
+  'terminal.resolveIdentity': CALLERS_11,
+  'terminal.resolvePane': CALLERS_11,
+  'terminal.restoreFit': CALLERS_11,
   'terminal.reveal': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'always' } },
-  'terminal.send': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.setAutoRestoreFit': { phone: 'paired-desktop', teammate: 'refused' },
-  'terminal.setDisplayMode': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.setPaneTitle': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.setViewerColors': { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
-  'terminal.show': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.sleep': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'terminal.send': CALLERS_9,
+  'terminal.setAutoRestoreFit': CALLERS_2,
+  'terminal.setDisplayMode': CALLERS_9,
+  'terminal.setPaneTitle': CALLERS_11,
+  'terminal.setViewerColors': CALLERS_21,
+  'terminal.show': CALLERS_11,
+  'terminal.sleep': CALLERS_11,
   'terminal.split': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'namedTerminal' }
   },
-  'terminal.stop': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.stopExact': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminal.subscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.subscribeClaudeAgentViews': { phone: 'refused', teammate: 'refused' },
-  'terminal.unsubscribe': {
-    phone: 'execution-host',
-    teammate: { class: 'own', hostWindow: 'none' }
-  },
-  'terminal.updateViewport': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.viewClaudeAgent': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'terminal.wait': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'terminalDaemon.limit': { phone: 'refused', teammate: 'refused' },
-  'terminalDaemon.restartSevered': { phone: 'refused', teammate: 'refused' },
-  'terminalDaemon.setLimit': { phone: 'refused', teammate: 'refused' },
-  'terminalDaemon.severedStatus': { phone: 'refused', teammate: 'refused' },
-  'ui.get': { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
-  'ui.getJiraQuickFilters': { phone: 'execution-host', teammate: 'refused' },
-  'ui.getJiraSavedFilters': { phone: 'execution-host', teammate: 'refused' },
-  'ui.mutateJiraSavedFilters': { phone: 'execution-host', teammate: 'refused' },
-  'ui.mutateOrcaHookTrust': { phone: 'paired-desktop', teammate: 'refused' },
-  'ui.recordFeatureInteraction': { phone: 'paired-desktop', teammate: 'refused' },
-  'ui.set': { phone: 'paired-desktop', teammate: 'refused' },
-  'ui.setCollapsed': { phone: 'paired-desktop', teammate: 'refused' },
-  'ui.setJiraQuickFilters': { phone: 'execution-host', teammate: 'refused' },
-  'ui.setWorkspaceNotificationMuted': { phone: 'paired-desktop', teammate: 'refused' },
-  'updater.check': { phone: 'execution-host', teammate: 'refused' },
-  'updater.download': { phone: 'execution-host', teammate: 'refused' },
-  'updater.getStatus': { phone: 'execution-host', teammate: 'refused' },
-  'updater.install': { phone: 'execution-host', teammate: 'refused' },
-  'updater.restartImpact': { phone: 'execution-host', teammate: 'refused' },
-  'usage.call': { phone: 'refused', teammate: 'refused' },
-  'webhooks.call': { phone: 'refused', teammate: 'refused' },
-  'webhooks.calls': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.card': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.check': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.delete': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.list': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.pause': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.reveal': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.rotate': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.sample': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'webhooks.secret': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'window.claim': { phone: 'refused', teammate: 'refused' },
-  'window.destinations': { phone: 'refused', teammate: 'refused' },
-  'window.focus': { phone: 'refused', teammate: 'refused' },
-  'window.list': { phone: 'refused', teammate: 'refused' },
-  'window.moveTabs': { phone: 'refused', teammate: 'refused' },
-  'window.release': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.applyRules': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.codexHistoryDiskUsage': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.deleteOldOrcaChats': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.getCachedScan': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.oldOrcaChats': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.orcaChatHistoryDiskUsage': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.preview': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.releaseCodexHistoryDiskUsage': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.report': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.reportUnsavedEditors': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.runNow': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.scan': { phone: 'refused', teammate: 'refused' },
-  'workspaceCleanup.scanStream': { phone: 'refused', teammate: 'refused' },
-  'workspacePorts.kill': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'workspacePorts.killHost': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'terminal.stop': CALLERS_11,
+  'terminal.stopExact': CALLERS_11,
+  'terminal.submitInput': CALLERS_11,
+  'terminal.subscribe': CALLERS_9,
+  'terminal.subscribeClaudeAgentViews': CALLERS_0,
+  'terminal.unsubscribe': CALLERS_23,
+  'terminal.updateViewport': CALLERS_9,
+  'terminal.viewClaudeAgent': CALLERS_11,
+  'terminal.wait': CALLERS_9,
+  'terminal.waitForSetup': CALLERS_16,
+  'terminalDaemon.limit': CALLERS_0,
+  'terminalDaemon.restartSevered': CALLERS_0,
+  'terminalDaemon.setLimit': CALLERS_0,
+  'terminalDaemon.severedStatus': CALLERS_0,
+  'threads.change': CALLERS_1,
+  'threads.list': CALLERS_1,
+  'threads.sync': CALLERS_0,
+  'ui.get': CALLERS_3,
+  'ui.getJiraQuickFilters': CALLERS_1,
+  'ui.getJiraSavedFilters': CALLERS_1,
+  'ui.mutateJiraSavedFilters': CALLERS_1,
+  'ui.mutateOrcaHookTrust': CALLERS_2,
+  'ui.recordFeatureInteraction': CALLERS_2,
+  'ui.set': CALLERS_2,
+  'ui.setCollapsed': CALLERS_2,
+  'ui.setJiraQuickFilters': CALLERS_1,
+  'ui.setWorkspaceNotificationMuted': CALLERS_2,
+  'updater.check': CALLERS_1,
+  'updater.download': CALLERS_1,
+  'updater.getStatus': CALLERS_1,
+  'updater.install': CALLERS_1,
+  'updater.restartImpact': CALLERS_1,
+  'usage.call': CALLERS_0,
+  'webhooks.call': CALLERS_0,
+  'webhooks.calls': CALLERS_9,
+  'webhooks.card': CALLERS_9,
+  'webhooks.check': CALLERS_11,
+  'webhooks.delete': CALLERS_9,
+  'webhooks.list': CALLERS_9,
+  'webhooks.pause': CALLERS_9,
+  'webhooks.reveal': CALLERS_9,
+  'webhooks.rotate': CALLERS_9,
+  'webhooks.sample': CALLERS_9,
+  'webhooks.secret': CALLERS_9,
+  'window.claim': CALLERS_0,
+  'window.destinations': CALLERS_0,
+  'window.focus': CALLERS_0,
+  'window.list': CALLERS_0,
+  'window.moveTabs': CALLERS_0,
+  'window.release': CALLERS_0,
+  'workspaceCleanup.applyRules': CALLERS_0,
+  'workspaceCleanup.codexHistoryDiskUsage': CALLERS_0,
+  'workspaceCleanup.deleteOldOrcaChats': CALLERS_0,
+  'workspaceCleanup.getCachedScan': CALLERS_0,
+  'workspaceCleanup.oldOrcaChats': CALLERS_0,
+  'workspaceCleanup.orcaChatHistoryDiskUsage': CALLERS_0,
+  'workspaceCleanup.preview': CALLERS_0,
+  'workspaceCleanup.releaseCodexHistoryDiskUsage': CALLERS_0,
+  'workspaceCleanup.report': CALLERS_0,
+  'workspaceCleanup.reportUnsavedEditors': CALLERS_0,
+  'workspaceCleanup.runNow': CALLERS_0,
+  'workspaceCleanup.scan': CALLERS_0,
+  'workspaceCleanup.scanStream': CALLERS_0,
+  'workspacePorts.kill': CALLERS_11,
+  'workspacePorts.killHost': CALLERS_11,
   'workspacePorts.probePage': { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
-  'workspacePorts.scan': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'workspacePorts.scanHost': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'workspaceSpace.analyze': { phone: 'refused', teammate: 'refused' },
-  'workspaceSpace.analyzeStream': { phone: 'refused', teammate: 'refused' },
-  'workspaceSpace.cancel': { phone: 'refused', teammate: 'refused' },
-  'workspaceSpace.getAnalysisPage': { phone: 'refused', teammate: 'refused' },
-  'workspaceSpace.getCachedAnalysis': { phone: 'refused', teammate: 'refused' },
+  'workspacePorts.scan': CALLERS_11,
+  'workspacePorts.scanHost': CALLERS_11,
+  'workspaceSpace.analyze': CALLERS_0,
+  'workspaceSpace.analyzeStream': CALLERS_0,
+  'workspaceSpace.cancel': CALLERS_0,
+  'workspaceSpace.getAnalysisPage': CALLERS_0,
+  'workspaceSpace.getCachedAnalysis': CALLERS_0,
   'worktree.activate': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
   },
-  'worktree.adoptProvisionedRoot': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.archive': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'worktree.autoName.availability': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.autoName.dismiss': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.autoName.retry': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.autoName.wait': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'worktree.adoptProvisionedRoot': CALLERS_11,
+  'worktree.archive': CALLERS_11,
+  'worktree.autoName.availability': CALLERS_11,
+  'worktree.autoName.dismiss': CALLERS_11,
+  'worktree.autoName.retry': CALLERS_11,
+  'worktree.autoName.wait': CALLERS_11,
   'worktree.create': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
   },
-  'worktree.detectedList': {
-    phone: 'refused',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'worktree.forceDeleteBranch': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.lineageList': {
-    phone: 'execution-host',
-    teammate: { class: 'filtered', hostWindow: 'none' }
-  },
-  'worktree.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'worktree.listRetiredNames': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.persistSortOrder': { phone: 'refused', teammate: 'refused' },
-  'worktree.prefetchCreateBase': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.previewNestedRemoval': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.ps': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'worktree.releaseBotHome': { phone: 'refused', teammate: 'refused' },
-  'worktree.resolveCallerParent': { phone: 'refused', teammate: 'refused' },
-  'worktree.resolveMrBase': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.resolvePrBase': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.restore': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'worktree.rm': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'worktree.runApprovedSetup': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
-  'worktree.set': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'worktree.show': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-  'worktree.sleep': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
-  },
-  'worktree.teardownMissingTerminals': {
-    phone: 'refused',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  }
+  'worktree.detectedList': CALLERS_8,
+  'worktree.forceDeleteBranch': CALLERS_9,
+  'worktree.lineageList': CALLERS_5,
+  'worktree.list': CALLERS_5,
+  'worktree.listRetiredNames': CALLERS_9,
+  'worktree.persistSortOrder': CALLERS_0,
+  'worktree.prefetchCreateBase': CALLERS_9,
+  'worktree.previewNestedRemoval': CALLERS_11,
+  'worktree.ps': CALLERS_5,
+  'worktree.releaseBotHome': CALLERS_0,
+  'worktree.resolveCallerParent': CALLERS_0,
+  'worktree.resolveMrBase': CALLERS_9,
+  'worktree.resolvePrBase': CALLERS_9,
+  'worktree.restore': CALLERS_11,
+  'worktree.rm': CALLERS_9,
+  'worktree.runApprovedSetup': CALLERS_9,
+  'worktree.set': CALLERS_9,
+  'worktree.show': CALLERS_9,
+  'worktree.sleep': CALLERS_31,
+  'worktree.teardownMissingTerminals': CALLERS_11
 }
+
+// Why: the server must know a stream by name before its lazy method loads.
+export const STREAMING_RPC_METHODS: readonly string[] = [
+  'accounts.antigravityChatSignInSubscribe',
+  'accounts.antigravityLoginSubscribe',
+  'accounts.subscribe',
+  'agentCliUpdate.subscribe',
+  'agentSession.subscribe',
+  'agentSession.subscribeAvailability',
+  'agentSession.subscribeStatus',
+  'agentSession.subscribeTurnCompletions',
+  'agentSessionAttachment.uploadStream',
+  'browser.clientHost.attach',
+  'browser.downloadCopyStream',
+  'browser.grab.watch',
+  'browser.screencast',
+  'chatMove.check',
+  'chatMove.start',
+  'chatMove.step',
+  'chatMove.transfer',
+  'desktopBrowserBridge.attach',
+  'files.watch',
+  'jira.attachmentImage',
+  'jira.getIssueStream',
+  'jira.issueCommentsStream',
+  'layout.subscribe',
+  'managedRuntime.subscribe',
+  'mobileWeb.bundle.packStream',
+  'nativeChat.subscribe',
+  'network.browserTunnel',
+  'network.portForward',
+  'notifications.subscribe',
+  'orcaAccount.subscribe',
+  'orchestration.workerApprovalsSubscribe',
+  'orchestration.workerDockSubscribe',
+  'runtime.clientEvents.subscribe',
+  'session.tabs.subscribe',
+  'session.tabs.subscribeAll',
+  'terminal.multiplex',
+  'terminal.subscribe',
+  'terminal.subscribeClaudeAgentViews',
+  'workspaceCleanup.scanStream',
+  'workspaceSpace.analyzeStream'
+]

@@ -33,7 +33,7 @@
 
 ## Contribution points (`contributes`)
 
-- `panels` (PanelContribution[], since 1.4.160): Sidebar panels. At most 64.
+- `panels` (PanelContribution[], since 1.4.160): Sidebar panels and full pages. At most 64.
 - `commands` (CommandContribution[], since 1.4.160): Command palette entries. At most 256.
 - `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 6.
 - `hooks` (HookContribution[], since 1.4.248): Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8.
@@ -55,7 +55,7 @@ Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `c
 
 ## PanelContribution
 
-A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
+A sidebar panel or a full page. Requires the `sandboxed-ui` execution profile or higher.
 
 - `id` (string, required, since 1.4.160): Panel id, unique among this plugin's panels. The reserved names `constructor` and `prototype` are refused.
 - `title` (string, required, since 1.4.160): Title shown on the panel tab and its tooltip.
@@ -63,6 +63,7 @@ A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
 - `entry` (string, required, since 1.4.160): What the panel runs: an HTML page for `ui: "html"`, a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`; an `html` panel then gets a generated page around it). It is trusted code: install panels you trust.
 - `ui` ("html" | "components", since 1.4.246): How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls.
 - `whenHidden` ("close" | "keep", since 1.4.291): What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about.
+- `placement` ("sidebar" | "page", since 1.4.330): Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it.
 
 ## CommandContribution
 

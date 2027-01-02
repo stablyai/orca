@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { DAEMON_JIT_RUNTIME_NAME } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { ORCA_INTERNAL_CHILD_FLAG } from '../../../shared/runtime/orcad-internal-child'
-import { classifyDaemonAppVersionMatch } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { DAEMON_JIT_RUNTIME_NAME } from '#shared/runtime/desktop-bun-aot-runtime'
+import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
+import { classifyDaemonAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   bunAotDaemonKind,
@@ -18,6 +18,7 @@ import { readWindowsProcessTable } from '../../windows/windows-process-table'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import { isNodeXtermFastPathOn } from '../emulation/xterm-fast-path-switch'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import { macDaemonEnd } from './mac-daemon-end'
 
 const MAX_KNOWN_DAEMONS = 16
 const helperByNonce = new Map<string, BunAotHelper>()
@@ -62,9 +63,17 @@ export function trackDaemonDeath(
   exit: HelperExit | null
 ): void {
   const helper = daemon.nonce ? helperByNonce.get(daemon.nonce) : undefined
-  if (helper && daemon.startedAtMs !== null) {
-    trackHelperExit(helper, daemon.startedAtMs, exit)
+  if (!helper || !daemon.nonce || daemon.startedAtMs === null) {
+    return
   }
+  // launchd, not this app, sees its daemon end.
+  if (process.platform === 'darwin' && exit === null) {
+    const { job, code, signal } = macDaemonEnd(daemon.nonce)
+    const seen = { code: code ?? null, signal: signal ?? null }
+    trackHelperExit(helper, daemon.startedAtMs, seen, job)
+    return
+  }
+  trackHelperExit(helper, daemon.startedAtMs, exit)
 }
 
 /** Daemons from before this launch cannot say what runs them; only Bun ones carry the internal-child flag. */

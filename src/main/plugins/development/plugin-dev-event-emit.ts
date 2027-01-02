@@ -1,18 +1,19 @@
+import type { PluginDevEmitResult } from '#shared/plugins/events/plugin-dev-replies'
 import {
   PLUGIN_NOT_FOUND_CODE,
   PLUGIN_INVALID_CODE,
   PLUGIN_SYSTEM_DISABLED_CODE,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/approval/plugin-cli-approval'
 import {
   PLUGIN_EVENT_CAPABILITY,
   PLUGIN_EVENT_NAMES,
   PLUGIN_V1_EVENT_ALIASES,
   pluginEventCapabilityGranted,
   type PluginEventName
-} from '../../../shared/plugins/contributions/plugin-event-contribution'
-import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/contributions/plugin-event-contribution'
+import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '#shared/plugins/events/plugin-events'
+import { errorMessage } from '#shared/errors/error-message'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   discoveredAt,
@@ -27,19 +28,12 @@ import {
   type PluginEventSkipReason
 } from '../events/plugin-event-delivery'
 
-export type PluginDevEmitService = PluginDevFolderLookup & {
+type PluginDevEmitService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   eventDelivery: PluginEventDeliveryContext
   panelBridge: {
     publishEvent(event: PluginEventName, payload: unknown, only: { pluginKey: string }): number
   }
-}
-
-export type PluginDevEmitResult = {
-  pluginKey: string
-  event: PluginEventName
-  /** `panels`: open panels of this plugin that subscribed with `orca.on(event)`. */
-  delivered: { worker: boolean; panels: number }
 }
 
 const LOGS_HINT =

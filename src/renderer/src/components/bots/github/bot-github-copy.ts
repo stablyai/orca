@@ -3,8 +3,8 @@ import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
-} from '../../../../../shared/connector-bot-github-contract'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/connector-bot-github-contract'
+import type { Bot } from '#shared/bot-types'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
@@ -70,20 +70,25 @@ export function gitHubInstallationLabel(installation: ConnectorGitHubInstallatio
 }
 
 /** Whose git login the bot pushes with, and from where. */
-export function gitHubPushesAs(bot: Pick<Bot, 'name'>, hostName: string | null): string {
+export function gitHubPushesAs(
+  bot: Pick<Bot, 'name'>,
+  hostName: string | null,
+  options: Partial<typeof HOW_TO_ASK_ESCAPED> = {}
+): string {
   return hostName
     ? translate(
         'bots.github.setup.pushesOnHost',
         '{{name}} pushes code from {{host}} with its git login.',
         {
           name: bot.name,
-          host: hostName
+          host: hostName,
+          ...options
         }
       )
     : translate(
         'bots.github.setup.pushesAsYou',
         '{{name}} pushes code from this computer with your own git login.',
-        { name: bot.name }
+        { name: bot.name, ...options }
       )
 }
 

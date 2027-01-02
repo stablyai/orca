@@ -1,13 +1,11 @@
-import type {
-  DiscoveredSkill,
-  SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { DiscoveredSkill, SkillSourceKind } from '#shared/skills/discovery/skills'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  composeQuickOpenText,
-  toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
-import { skillMatchesAgent } from './skill-agent-filter'
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { skillMatchesAgent, type SkillAgentOption } from './skill-agent-filter'
 
 export type SkillsFilterState = {
   query: string
@@ -16,29 +14,13 @@ export type SkillsFilterState = {
   agent: string
 }
 
-export const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const SKILLS_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isSkillsFilterQueryTooLarge(
+function isSkillsFilterQueryTooLarge(
   query: string,
   maxBytes = SKILLS_FILTER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-function normalize(value: string): string {
-  return value.trim().toLowerCase()
-}
-
-// Keyed by the catalog's skill objects, so each name is composed once per load, not per keystroke.
-const composedSkillNames = new WeakMap<DiscoveredSkill, string>()
-
-function composedSkillName(skill: DiscoveredSkill): string {
-  let composed = composedSkillNames.get(skill)
-  if (composed === undefined) {
-    composed = composeQuickOpenText(skill.name.toLowerCase())
-    composedSkillNames.set(skill, composed)
-  }
-  return composed
 }
 
 export function filterSkills(
@@ -50,9 +32,9 @@ export function filterSkills(
   if (isSkillsFilterQueryTooLarge(filters.query)) {
     return []
   }
-  const query = normalize(filters.query)
-  // Why: macOS can store a skill folder's name decomposed (NFD) while typed text is composed (NFC).
-  const { composed: composedQuery } = toComposedSearchQuery(query)
+  // Why per word: the searched fields have a fixed order, and a person may type them in any other.
+  // Why: macOS can store names and paths decomposed (NFD) while typed text is composed (NFC).
+  const words = toSearchWords(filters.query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -60,23 +42,20 @@ export function filterSkills(
     if (!skillMatchesAgent(skill, filters.agent, agentByRootPath)) {
       return false
     }
-    if (!query) {
+    if (words.length === 0) {
       return true
     }
-    const haystack = [
-      skill.name,
-      skill.description ?? '',
-      // Search what the row shows: the translated source label.
-      sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
-      skill.directoryPath,
-      skill.providers.join(' ')
-    ]
-      .join(' ')
-      .toLowerCase()
-    return (
-      haystack.includes(query) ||
-      (composedQuery !== null && composedSkillName(skill).includes(composedQuery))
+    const haystack = foldSearchText(
+      [
+        skill.name,
+        skill.description ?? '',
+        // Search what the row shows: the translated source label.
+        sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel,
+        skill.directoryPath,
+        skill.providers.join(' ')
+      ].join(' ')
     )
+    return words.every((word) => includesComposedSearchText(haystack, word))
   })
 }
 
@@ -90,4 +69,14 @@ export function countSkillsBySource(
     },
     { home: 0, repo: 0, bundled: 0, plugin: 0 }
   )
+}
+
+/** An agent whose last skill is gone has no menu option, so it cannot stay the active filter. */
+export function activeSkillsFilters(
+  filters: SkillsFilterState,
+  agentOptions: readonly SkillAgentOption[]
+): SkillsFilterState {
+  return filters.agent === 'all' || agentOptions.some((option) => option.id === filters.agent)
+    ? filters
+    : { ...filters, agent: 'all' }
 }

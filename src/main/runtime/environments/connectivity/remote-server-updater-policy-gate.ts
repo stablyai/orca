@@ -1,11 +1,11 @@
 import { getCompiledSchema } from '../../../schema-validation/zod-schema-compilation'
-import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   UpdaterCheckParams,
   UpdaterInstallParams
-} from '../../../../shared/rpc-contract/updater/updater-params'
-import { updaterCodedMessage } from '../../../../shared/updater/updater-failure-copy'
+} from '#shared/rpc-contract/updater/updater-params'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { isValidVersion } from '../../../updater/releases/updater-fallback'
 import { isPerfPrereleaseTag } from '../../../updater/releases/updater-prerelease-feed'
 import {
@@ -39,10 +39,7 @@ import {
   type RemoteServerUpdaterPolicyDecision
 } from './remote-server-updater-policy-responses'
 
-export type RemoteServerUpdaterPolicyMethod =
-  | 'updater.check'
-  | 'updater.download'
-  | 'updater.install'
+type RemoteServerUpdaterPolicyMethod = 'updater.check' | 'updater.download' | 'updater.install'
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -137,6 +134,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
         expectedVersion,
         hostPlatform: hostStatus.hostPlatform,
         installMode: hostStatus.remoteUpdateSupport?.installMode,
+        distribution: hostStatus.remoteUpdateSupport?.distribution,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -166,7 +164,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const target = {
     currentVersion,
     hostPlatform: hostStatus.hostPlatform,
-    installMode: hostStatus.remoteUpdateSupport?.installMode
+    installMode: hostStatus.remoteUpdateSupport?.installMode,
+    distribution: hostStatus.remoteUpdateSupport?.distribution
   }
   const checkOptions = {
     includePrerelease: parsed.data.includePrerelease,

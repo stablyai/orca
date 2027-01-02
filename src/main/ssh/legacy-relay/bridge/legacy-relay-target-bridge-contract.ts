@@ -1,7 +1,7 @@
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
-import type { LegacyRelayBridgedPane } from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import type { SshPendingPtyKill } from '../../../../shared/remote-runtime/ssh/ssh-pending-pty-kill'
-import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { LegacyRelayBridgedPane } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import type { SshPendingPtyKill } from '#shared/remote-runtime/ssh/ssh-pending-pty-kill'
+import type { SshRemotePtyLease } from '#shared/remote-runtime/ssh/ssh-types'
 import type { PtyRetirementEvidence } from '../../../pty/process-retirement/pty-exit-proof'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { SshConnection } from '../../connection/ssh-connection'
@@ -12,7 +12,7 @@ import type {
 } from '../endpoints/legacy-relay-endpoints'
 import type { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
 
-export type LegacyRelayReportPhase = EventProps<'ssh_host_server_legacy_relay_bridge'>['phase']
+type LegacyRelayReportPhase = EventProps<'ssh_host_server_legacy_relay_bridge'>['phase']
 
 export type LegacyRelayBridgeHost = {
   leases: (targetId: string) => SshRemotePtyLease[]

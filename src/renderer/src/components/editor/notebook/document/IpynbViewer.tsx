@@ -2,14 +2,15 @@
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
-import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
-import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
+import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
+import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getWorkspacePath } from '@/lib/workspace/ownership/workspace-path'
 import { IpynbCellToolbar } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
@@ -23,8 +24,9 @@ import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { IpynbRunConfirmation } from './IpynbRunConfirmation'
 import { useIpynbImageContext } from './useIpynbImageContext'
+import { useIpynbLineReveal } from './use-ipynb-line-reveal'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 
 type IpynbViewerProps = {
@@ -32,7 +34,9 @@ type IpynbViewerProps = {
   fileId: string
   filePath: string
   worktreeId: string
+  viewStateId: string
   scrollCacheKey: string
+  reveal?: PendingEditorReveal | null
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => Promise<boolean>
@@ -43,7 +47,9 @@ export default function IpynbViewer({
   fileId,
   filePath,
   worktreeId,
+  viewStateId,
   scrollCacheKey,
+  reveal = null,
   onContentChange,
   onDirtyStateHint,
   onSave
@@ -51,9 +57,7 @@ export default function IpynbViewer({
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
   const t = useTranslate()
   const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
-  const rootPath = useAppStore(
-    (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
-  )
+  const rootPath = useAppStore((s) => getWorkspacePath(s, worktreeId))
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
   const imageContext = useIpynbImageContext({ fileId, filePath, worktreeId, rootPath })
   const parsed = useMemo(() => {
@@ -73,7 +77,10 @@ export default function IpynbViewer({
   const [editing, setEditing] = useState(() =>
     retainedIpynbEditingCell(parsed.notebook, scrollCacheKey)
   )
-  const deactivateEditor = useCallback((): void => setEditing(null), [])
+  const editCell = useCallback(
+    (key: string | null): void => setEditing(key === null ? null : { key }),
+    []
+  )
   const {
     rootRef,
     setRootRef,
@@ -92,7 +99,7 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     onContentChange,
     onDirtyStateHint,
-    onDeactivateEditor: deactivateEditor
+    onEditCell: editCell
   })
   const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
     editing,
@@ -105,11 +112,17 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     filePath,
     worktreeId,
+    executionHost,
     rootPath,
     flushSourceDrafts,
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
+  useIpynbLineReveal(rootRef, parsed.notebook, reveal, { fileId, worktreeId, viewStateId })
+  useViewerPendingFocus(
+    parsed.notebook ? { file: { id: fileId, worktreeId }, viewStateId } : null,
+    rootRef
+  )
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {
@@ -218,7 +231,7 @@ export default function IpynbViewer({
                   <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
                     {cell.kind === 'code' ? (
                       <IpynbCellRunPrompt
-                        filePath={filePath}
+                        filePath={execution.kernelPath}
                         cellKey={cellKey}
                         executionCount={cell.executionCount}
                         onRun={() => execution.runCell(index)}
@@ -241,7 +254,7 @@ export default function IpynbViewer({
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
                     <IpynbCellRunOutputs
-                      filePath={filePath}
+                      filePath={execution.kernelPath}
                       cellKey={cellKey}
                       cell={cell}
                       outputsHidden={parsed.hiddenOutputs?.has(cell) === true}

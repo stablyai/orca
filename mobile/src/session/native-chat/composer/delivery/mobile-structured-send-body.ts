@@ -1,20 +1,17 @@
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   SkillRefLimitError,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
-} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { translate } from '../../../../i18n/mobile-i18n'
-import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { nativeChatTextWithFileReferences } from '../attachments/mobile-native-chat-file-attachment'
 
 export type StructuredMobileSendAttachment =
   | (StructuredAgentSessionAttachment & { kind?: 'image'; id?: string })
   | { kind: 'file'; id?: string; path: string }
 
-export type PreparedMobileStructuredSendBody =
+type PreparedMobileStructuredSendBody =
   | {
       ok: true
       wireText: string
@@ -23,12 +20,7 @@ export type PreparedMobileStructuredSendBody =
     }
   | {
       ok: false
-      reason: 'skill-limit' | 'empty'
-    }
-  | {
-      ok: false
-      reason: 'too-large'
-      error: string
+      reason: 'skill-limit' | 'empty' | 'too-large'
     }
 
 export function prepareMobileStructuredSendBody(
@@ -59,11 +51,7 @@ export function prepareMobileStructuredSendBody(
     return { ok: false, reason: 'empty' }
   }
   if (structuredAgentSessionBlocksTooLarge(body.blocks)) {
-    return {
-      ok: false,
-      reason: 'too-large',
-      error: mobileAgentSessionWriteNoticeText(AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS, translate)
-    }
+    return { ok: false, reason: 'too-large' }
   }
   return { ok: true, wireText, imageAttachments, body }
 }

@@ -7,6 +7,7 @@ import type {
   RuntimeSessionTabCloseReason
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
+import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { PtyTabCloseSurfaces } from '../../session-tabs/terminal-retirement/pty-tab-close-surfaces'
 import {
   adjudicateAbsentMobileSessionTabClose,
@@ -48,7 +49,10 @@ type ListedAsk = TerminalAsk | DocumentAsk
 /** Reads what a close names, and refuses one that names something else by now or cannot authorize it. */
 export class TabCloseRefusals {
   constructor(
-    private readonly deps: Pick<SessionTabClosingDeps, 'records' | 'tabs' | 'tabEdits'>,
+    private readonly deps: Pick<
+      SessionTabClosingDeps,
+      'records' | 'tabs' | 'tabEdits' | 'mainSurfaces'
+    >,
     private readonly ptySurfaces: PtyTabCloseSurfaces
   ) {}
 
@@ -111,19 +115,75 @@ export class TabCloseRefusals {
     })
   }
 
-  holdsExpectedTerminal({ worktreeId, options, snapshot, tab }: ListedAsk): boolean {
-    const { sessionRowTerminals } = this.deps.tabEdits
+  holdsExpectedTerminal({ worktreeId, tabId, options, snapshot, tab }: ListedAsk): boolean {
     const { expectedTerminalHandle } = options
+    if (expectedTerminalHandle === undefined) {
+      return true
+    }
+    if (tab.type !== 'terminal') {
+      return false
+    }
+    const { mainSurfaces, tabEdits, tabs } = this.deps
+    const user = isUserClose(options.reason)
+    // Main stops the pane's current binding, which can be newer than the listed row.
+    const surfaces = user ? mainSurfaces.started : null
+    if (surfaces?.ownsWorkspace(worktreeId)) {
+      return surfaces
+        .panesOfTab(tab.parentTabId)
+        .some(
+          ({ leafId, ptyId }) =>
+            (tabId === tab.parentTabId || leafId === tab.leafId) &&
+            !!ptyId &&
+            this.publishedHandle(worktreeId, ptyId) === expectedTerminalHandle
+        )
+    }
+    return snapshot.tabs.some((row) => {
+      if (row.type !== 'terminal' || row.parentTabId !== tab.parentTabId) {
+        return false
+      }
+      if (!user) {
+        return tabEdits.sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
+      }
+      if (tabId !== tab.parentTabId && row.id !== tabId) {
+        return false
+      }
+      const ptyId = tabs.findPtyForMobileTerminalTab(worktreeId, row, {
+        allowWorktreeOnlyMatch:
+          tabId !== row.parentTabId &&
+          !isHeadlessBuiltPublication(snapshot.publicationEpoch) &&
+          this.windowBindsTerminal(worktreeId, row)
+      })?.ptyId
+      return !!ptyId && this.publishedHandle(worktreeId, ptyId) === expectedTerminalHandle
+    })
+  }
+
+  // A window-owned pane can be absent from main's index. Require its live binding to agree with the row.
+  private windowBindsTerminal(worktreeId: string, row: RuntimeMobileSessionTerminalTab): boolean {
+    const { records } = this.deps
+    const { parentTabId, leafId, ptyId } = row
+    if (!ptyId || records.windowTabs.get(parentTabId)?.worktreeId !== worktreeId) {
+      return false
+    }
+    const leaf = records.leaves.get(records.getLeafKey(parentTabId, leafId))
     return (
-      expectedTerminalHandle === undefined ||
-      (tab.type === 'terminal' &&
-        snapshot.tabs.some(
-          (row) =>
-            row.type === 'terminal' &&
-            row.parentTabId === tab.parentTabId &&
-            sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
-        ))
+      leaf?.worktreeId === worktreeId &&
+      leaf.ptyId === ptyId &&
+      records.ptysById.get(ptyId)?.connected === true
     )
+  }
+
+  private publishedHandle(worktreeId: string, ptyId: string): string | null {
+    const { records } = this.deps
+    const pty = records.ptysById.get(ptyId)
+    if (pty?.worktreeId !== worktreeId) {
+      return null
+    }
+    // Match issuePtyRecord without issuing a handle or waking mail on a refused close.
+    const retained = records.handleByPtyIncarnation.get(ptyId)
+    if (retained?.incarnationId === pty.incarnationId && records.leafExistsForPty(ptyId)) {
+      return retained.handle
+    }
+    return records.handleByPtyId.get(ptyId) ?? records.terminalHandles.findForPty(ptyId)
   }
 
   refuseStaleTerminal(worktreeId: string): MobileSessionTabCloseOutcome {

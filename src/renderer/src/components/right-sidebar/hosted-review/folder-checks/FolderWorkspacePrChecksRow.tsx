@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
 import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -5,10 +6,7 @@ import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import {
   CHECK_COLOR,
   CHECK_ICON,
@@ -21,16 +19,19 @@ import type { ParentPrChecksRow } from './parent-pr-checks-row-types'
 type FolderWorkspacePrChecksRowProps = {
   row: ParentPrChecksRow
   expanded: boolean
-  onToggle: () => void
+  isReadingChecks: boolean
+  onToggle: (rowId: string) => void
   onLoadCheckDetails: (
+    row: ParentPrChecksRow,
     check: PRCheckDetail,
     options?: CheckDetailsReadOptions
   ) => Promise<PRCheckRunDetails | null>
 }
 
-export function FolderWorkspacePrChecksRow({
+export const FolderWorkspacePrChecksRow = memo(function FolderWorkspacePrChecksRow({
   row,
   expanded,
+  isReadingChecks,
   onToggle,
   onLoadCheckDetails
 }: FolderWorkspacePrChecksRowProps): React.JSX.Element {
@@ -75,14 +76,14 @@ export function FolderWorkspacePrChecksRow({
           role="button"
           tabIndex={0}
           className="col-span-full row-start-1 grid min-w-0 grid-cols-subgrid items-start rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          onClick={onToggle}
+          onClick={() => onToggle(row.id)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') {
               return
             }
             event.preventDefault()
             if (!event.repeat) {
-              onToggle()
+              onToggle(row.id)
             }
           }}
           aria-expanded={expanded}
@@ -138,12 +139,13 @@ export function FolderWorkspacePrChecksRow({
         ) : null}
       </div>
       {expanded ? (
-        <div className="border-t border-border">
+        <div className="border-t border-border empty:hidden">
           <ChecksList
             checks={row.checks}
-            checksLoading={row.isRefreshing}
-            checkDetailsContextKey={row.refreshIdentity}
-            onLoadCheckDetails={onLoadCheckDetails}
+            checksLoading={row.isRefreshing || isReadingChecks}
+            checksRead={row.checksRead}
+            checkDetailsContextKey={row.checkDetailsContextKey}
+            onLoadCheckDetails={(check, options) => onLoadCheckDetails(row, check, options)}
             githubRepository={row.githubRepository ?? null}
             worktreeId={row.worktree.id}
             detailsStickySurface="card"
@@ -152,7 +154,7 @@ export function FolderWorkspacePrChecksRow({
       ) : null}
     </div>
   )
-}
+})
 
 function PrChecksRowHeader({ row }: { row: ParentPrChecksRow }): React.JSX.Element {
   return (

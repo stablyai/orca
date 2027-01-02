@@ -1,11 +1,11 @@
-import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
+import { isSettingsFileActive } from '#shared/settings/settings-file/settings-file-types'
 import { shallow } from '@/store/shallow'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+} from '#shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import {
   useAppStoreWithHostStatuses,
@@ -17,7 +17,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -25,6 +25,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
 import {
   useAppStoreFields,
@@ -42,6 +43,10 @@ import {
   useStructuredAgentSessionHostQueuesMessages
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { useBotsToChange } from '@/lib/bots/use-bot-member-limit'
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
+import { botIdFromSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
@@ -49,15 +54,16 @@ import {
   getOptInOnlyExperimentVisibility,
   type OptInOnlyExperimentVisibility
 } from '../advanced/experimental-search'
-import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
-import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
+import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
-import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
@@ -65,12 +71,14 @@ import { buildSettingsNavigationMetadata } from './build-settings-navigation-met
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
 /** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
- *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide. */
+ *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide.
+ *  `openSectionId`: the page Settings shows. */
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
   enabled = true,
   optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
-  sidebarAppearanceRow?: boolean
+  sidebarAppearanceRow?: boolean,
+  openSectionId?: string
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -78,7 +86,15 @@ export function useSettingsNavigationMetadata(
   const projectGroups = useSupportedGroupHookSettings()
   const repos = useUserManagedRepos()
   const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled)
+  const listedBots = useBots(botsEnabled)
+  const botsToChange = useBotsToChange(listedBots)
+  // A page that is open stays, to say that its bot can't be changed any more.
+  const openBotKey = openSectionId ? botIdFromSettingsSectionId(openSectionId) : null
+  const bots = useMemo(
+    () =>
+      listedBots.filter((bot) => botsToChange.includes(bot) || botSettingsKey(bot) === openBotKey),
+    [botsToChange, listedBots, openBotKey]
+  )
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStoreKey('settings')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
@@ -131,6 +147,10 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showAutomaticAccountSwitching = useAppStoreKey(
+    'runtimeEnvironments',
+    (fieldValue) => !wslHostDistroForTarget(pickedHost ?? runtimeTarget, fieldValue)
+  )
   const browserHost = useAppStoreKey('browserSessionHostIdOverride')
   // A removed host falls back to the default even before Browser settings mounts.
   const checkOverride =
@@ -176,10 +196,11 @@ export function useSettingsNavigationMetadata(
     )
   )
   const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
-  const showRemoteServerUpdates = useAppStoreKey(
-    'remoteServerUpdates',
-    (remoteServerUpdates) => remoteServerUpdates.size > 0
-  )
+  const {
+    includeUpdatesHeading: showUpdatesHeading,
+    includeRemoteServerUpdates: showRemoteServerUpdates,
+    selfUpdatingServerLabel
+  } = useUpdatesGroupSearchOptions(pickedHost ?? runtimeTarget)
   const mcpServersAvailable = useMcpServersAvailable(
     isWebClient ? { kind: 'local' } : runtimeTarget,
     isWebClient ? undefined : pickedHost
@@ -193,56 +214,64 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  const agentsVersion = useHostStructuredAgentsVersion()
+
   return useMemo(
     () =>
       enabled
-        ? buildSettingsNavigationMetadata(
-            {
-              isMac,
-              isWindows,
-              isLocalWindowsHost,
-              isWindowsTerminalHost,
-              isWebClient,
-              botsEnabled,
-              hostQueuesMessages,
-              typedChatPermissions,
-              managedBrowserCreationEnabled,
-              mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
-              showPluginIconTheme,
-              worktreeCardStyleInSettings,
-              sidebarAppearanceInSettings,
-              floatingWorkspaceInSettings,
-              floatingWorkspaceShortcutsActive,
-              workspaceBoardAvailable,
-              skillsPageAvailable,
-              isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              isLinearConnected,
-              accountSelfDeleteAvailable,
-              mcpServersAvailable,
-              defaultWorktreeHostAvailable,
-              promptCacheTimerEnabled,
-              showZcodeCliSetup,
-              showLocalNotifications,
-              showLocalBrowserSettings,
-              showUpdateDelay,
-              showSettingsFile,
-              showRemoteServerUpdates,
-              repos,
-              bots,
-              projectGroups,
-              projectGrouping: {
-                projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups,
-                groupingSettings
-              }
-            },
-            t
+        ? recomputeOn([agentsVersion], () =>
+            buildSettingsNavigationMetadata(
+              {
+                isMac,
+                isWindows,
+                isLocalWindowsHost,
+                isWindowsTerminalHost,
+                isWebClient,
+                botsEnabled,
+                hostQueuesMessages,
+                typedChatPermissions,
+                managedBrowserCreationEnabled,
+                mobileEmulatorCreationEnabled,
+                showWorkspaceCardLayout,
+                showPluginIconTheme,
+                worktreeCardStyleInSettings,
+                sidebarAppearanceInSettings,
+                floatingWorkspaceInSettings,
+                floatingWorkspaceShortcutsActive,
+                workspaceBoardAvailable,
+                skillsPageAvailable,
+                isDev: import.meta.env.DEV,
+                showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+                isLinearConnected,
+                accountSelfDeleteAvailable,
+                mcpServersAvailable,
+                defaultWorktreeHostAvailable,
+                promptCacheTimerEnabled,
+                showZcodeCliSetup,
+                showAutomaticAccountSwitching,
+                showLocalNotifications,
+                showLocalBrowserSettings,
+                showUpdateDelay,
+                showSettingsFile,
+                showRemoteServerUpdates,
+                showUpdatesHeading,
+                selfUpdatingServerLabel,
+                repos,
+                bots,
+                projectGroups,
+                projectGrouping: {
+                  projects: projectHostSetupProjection.projects,
+                  projectHostSetups: projectHostSetupProjection.setups,
+                  groupingSettings
+                }
+              },
+              t
+            )
           )
         : NO_SETTINGS_NAV_SECTIONS,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
     [
+      agentsVersion,
       isMac,
       isWindows,
       isLocalWindowsHost,
@@ -268,11 +297,14 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showAutomaticAccountSwitching,
       showLocalNotifications,
       showLocalBrowserSettings,
       showUpdateDelay,
       showSettingsFile,
       showRemoteServerUpdates,
+      showUpdatesHeading,
+      selfUpdatingServerLabel,
       repos,
       bots,
       projectGroups,

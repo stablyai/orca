@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   FILL_ELEMENT_FUNCTION,
+  FOCUS_ELEMENT_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION
 } from '../../../browser/cdp/input/browser-element-functions'
+import { isAgentBrowserNoEffectWarning } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
 import { PASSWORD_VALUE_MASK } from '../../../browser/cdp/snapshots/password-ax-mask'
 import { typedInputSteps } from '../../../browser/cdp/input/cdp-keyboard-us-layout'
 import {
@@ -20,7 +22,7 @@ import {
   type AgentBrowserStep,
   type ExternalChromiumBrowserSession
 } from './external-chromium-browser-session'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type PageInputSession = Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>
 
@@ -45,7 +47,7 @@ function captureScript(key: string): string {
       const proto = win.Element.prototype;
       const original = proto.getAttribute;
       const hook = function (name) {
-        if (name === ${JSON.stringify(key)}) state.element = this;
+        if (name === ${JSON.stringify(key)}) { state.element = this; state.HTMLElement = win.HTMLElement; }
         return original.apply(this, arguments);
       };
       proto.getAttribute = hook;
@@ -67,8 +69,10 @@ function callScript(key: string, functionDeclaration: string, args: unknown[]): 
   for (const [proto, original, hook] of state.hooks) {
     if (proto.getAttribute === hook) proto.getAttribute = original;
   }
-  if (!state.element) return { reached: false };
-  return { reached: true, outcome: (${functionDeclaration}).apply(state.element, ${JSON.stringify(args)}) };
+  // An element made in a frame is not an instance of this page's HTMLElement.
+  const { element, HTMLElement } = state;
+  if (!element) return { reached: false };
+  return { reached: true, outcome: (${functionDeclaration}).apply(element, ${JSON.stringify(args)}) };
 })()`
 }
 
@@ -77,6 +81,72 @@ function stepResult(step: AgentBrowserStep | undefined): unknown {
     throw agentBrowserError(step?.error)
   }
   return step.result
+}
+
+// The forms agent-browser reads as a snapshot ref; everything else is a selector.
+const SNAPSHOT_REF = /^\p{White_Space}*(?:(?:@|ref=)e\d*|e\d+)\p{White_Space}*$/u
+
+/** Refuses what Chrome cannot parse, unless the page taught its own lookup to read it. */
+function selectorCheckCommand(selector: string): string[] {
+  const text = JSON.stringify(selector.replace(/^xpath=/, ''))
+  const [parse, lookup] = selector.startsWith('xpath=')
+    ? [
+        `XPathEvaluator().createExpression(${text})`,
+        `evaluate(${text}, document, null, 9, null).singleNodeValue`
+      ]
+    : [`DocumentFragment().querySelector(${text})`, `querySelector(${text})`]
+  // As numbers, because agent-browser rewords an error that holds a word such as "timeout".
+  return agentBrowserEvalCommand(`try {
+    void new ${parse}
+  } catch {
+    try {
+      void document.${lookup}
+    } catch (error) {
+      const codes = [...String(error)].map((character) => character.codePointAt(0))
+      throw new DOMException(codes, 'OrcaSelectorError')
+    }
+  }`)
+}
+
+/**
+ * When a selector lookup throws, agent-browser takes the error for the element: `fill` types into
+ * the focused field. So each selector is checked first, in the same helper run as the command.
+ */
+export function createSelectorCheckingSession(
+  session: PageInputSession,
+  selectors: readonly unknown[]
+): PageInputSession {
+  let checks = selectors
+    .filter((value): value is string => typeof value === 'string' && !SNAPSHOT_REF.test(value))
+    .map(selectorCheckCommand)
+  const runSteps: PageInputSession['runSteps'] = async (commands, options) => {
+    const startedAt = Date.now()
+    const steps = await session.runSteps([...checks, ...commands], options)
+    const failed = steps.slice(0, checks.length).find((step) => !step.success)
+    const thrown = /^Evaluation error: OrcaSelectorError: ([\d,]+)$/.exec(failed?.error ?? '')?.[1]
+    if (thrown) {
+      const message = thrown.replace(/(\d+),?/g, (_, code) => String.fromCodePoint(Number(code)))
+      throw new BrowserError('browser_error', `CDP error (Runtime.evaluate): ${message}`)
+    }
+    const results = steps.slice(checks.length)
+    checks = []
+    if (!failed || results.length > 0) {
+      return results
+    }
+    if (failed.code === 'outcome_unknown' && Date.now() - startedAt > 25_000) {
+      // The page left agent-browser waiting for 30 s. Asking again would double that.
+      throw agentBrowserError(failed.error)
+    }
+    // An open dialog or a removed frame: the command has its own answer to that.
+    return session.runSteps(commands, options)
+  }
+  return checks.length === 0
+    ? session
+    : {
+        runSteps,
+        run: async (command, options) =>
+          stepResult((await runSteps([command], { ...options, bail: true }))[0])
+      }
 }
 
 /**
@@ -92,12 +162,16 @@ async function actOnElement(
 ): Promise<{ reached: boolean; outcome?: unknown }> {
   const key = `__orcaElement${randomUUID().replaceAll('-', '')}`
   // No --bail: the last step must run to unwrap getAttribute even when the ref is stale.
-  const [, read, call] = await session.runSteps([
+  const [capture, read, call] = await session.runSteps([
     agentBrowserEvalCommand(captureScript(key)),
     ['get', 'attr', element, key],
     agentBrowserEvalCommand(callScript(key, functionDeclaration, args))
   ])
   stepResult(read)
+  // The page may have removed the chosen frame; the helper can still focus a ref outside it.
+  if (action === 'focus' && !capture?.success && !call?.success) {
+    return { reached: false }
+  }
   const { result } = ElementCallResult.parse(stepResult(call))
   if (!result.reached) {
     return { reached: false }
@@ -257,7 +331,7 @@ async function readElementValueSafely(
   return valueResult
 }
 
-/** Fill, clear, select, select-all, type, and pointer actions; null for other methods. */
+/** Fill, clear, select, select-all, focus, type, and pointer actions; null for other methods. */
 export async function runExternalChromiumPageInput(
   session: PageInputSession,
   method: string,
@@ -278,13 +352,39 @@ export async function runExternalChromiumPageInput(
     case 'browserSelect': {
       const value = String(params.value ?? '')
       // The helper reports success for any element; only a <select> has options to choose.
-      await actOnElement(session, element, 'select an option in', SELECT_OPTION_TARGET_FUNCTION)
+      await actOnElement(session, element, 'select an option in', SELECT_OPTION_TARGET_FUNCTION, [
+        value
+      ])
       await session.run(['select', element, value])
       return { selected: value }
+    }
+    case 'browserCheck': {
+      const checked = params.checked !== false
+      const [step] = await session.runSteps([[checked ? 'check' : 'uncheck', element]], {
+        bail: true
+      })
+      stepResult(step)
+      return { checked: isAgentBrowserNoEffectWarning(step?.warning ?? '') ? !checked : checked }
     }
     case 'browserSelectAll':
       await selectAll(session, element)
       return { selected: element }
+    case 'browserFocus': {
+      // The helper reports success whether or not focus moved, so it gets only what this cannot judge:
+      // an element's own focus(), which may act later or throw, and a page that breaks the check.
+      const check = `function () {
+  try {
+    const own = this instanceof HTMLElement ? this.focus !== HTMLElement.prototype.focus : Object.hasOwn(this, 'focus');
+    if (!own || this.matches(':disabled')) return (${FOCUS_ELEMENT_FUNCTION}).call(this);
+  } catch {}
+  return false;
+}`
+      const { reached, outcome } = await actOnElement(session, element, 'focus', check)
+      if (!reached || outcome === false) {
+        await session.run(['focus', element])
+      }
+      return { focused: element }
+    }
     case 'browserType': {
       const input = String(params.input ?? '')
       await assertClipboardTextWriteWithinLimitWithYield(input)

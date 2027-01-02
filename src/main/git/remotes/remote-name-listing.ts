@@ -1,8 +1,9 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { readEffectiveLocalGitConfigSignature } from './effective-git-config-signature'
+import { isNonGitHostDirectory } from '../../github/repositories/local-git-config-signature'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-git-probe-timeout'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
@@ -131,6 +132,9 @@ export async function listCachedRemoteNames(
   return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, async (ownsKey) => {
     const configContext = listingGitConfigContext(repoPath, effectiveOptions)
     const configSignatureBefore = await readEffectiveLocalGitConfigSignature(configContext)
+    if (configSignatureBefore === undefined && (await isNonGitHostDirectory(configContext))) {
+      return null
+    }
     // Ordered when Git starts, after admission: a read queued behind a newer one runs later and sees more.
     let readOrder = 0
     const remotes = await listUncachedRemoteNames(repoPath, effectiveOptions, () => {
@@ -258,36 +262,36 @@ export async function shouldProbeGitRemote(
 }
 
 /** True only when this repo's fresh, config-signed listing is known empty; reads no Git and spawns nothing. */
-export async function isRemoteListingKnownEmpty(
+export function isRemoteListingKnownEmpty(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions?: RemoteNameListingGitOptions
 ): Promise<boolean> {
-  if (connectionId) {
-    return false
-  }
-  const effectiveOptions = effectiveRemoteListingOptions(repoPath, localGitOptions)
-  const cached = remoteNameListingCache.get(remoteNameListingCacheKey(repoPath, effectiveOptions))
-  if (
-    cached?.configSignature === undefined ||
-    cached.expiresAt <= Date.now() ||
-    cached.remotes.length > 0
-  ) {
-    return false
-  }
-  const current = await readEffectiveLocalGitConfigSignature(
-    listingGitConfigContext(repoPath, effectiveOptions)
-  )
-  return current === cached.configSignature
+  return provenByListing(repoPath, connectionId, localGitOptions, (remotes) => remotes.length === 0)
 }
 
 /** True only when this repo's fresh, config-signed listing lacks the remote; reads no Git and spawns
  *  nothing, so a cold or unsigned listing (WSL, unreadable config) or an SSH repo says false. */
-export async function isRemoteListedAbsent(
+export function isRemoteListedAbsent(
   repoPath: string,
   remoteName: string,
   connectionId?: string | null,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions?: RemoteNameListingGitOptions
+): Promise<boolean> {
+  return provenByListing(
+    repoPath,
+    connectionId,
+    localGitOptions,
+    (remotes) => !remotes.includes(remoteName)
+  )
+}
+
+/** Whether the cached listing says so and the Git config still is the one it was read from. */
+async function provenByListing(
+  repoPath: string,
+  connectionId: string | null | undefined,
+  localGitOptions: RemoteNameListingGitOptions = {},
+  says: (remotes: readonly string[]) => boolean
 ): Promise<boolean> {
   if (connectionId) {
     return false
@@ -297,7 +301,7 @@ export async function isRemoteListedAbsent(
   if (
     cached?.configSignature === undefined ||
     cached.expiresAt <= Date.now() ||
-    cached.remotes.includes(remoteName)
+    !says(cached.remotes)
   ) {
     return false
   }

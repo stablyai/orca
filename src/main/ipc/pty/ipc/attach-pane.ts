@@ -1,18 +1,18 @@
 // A main-owned pane's view attaches to the terminal main started; it never starts one.
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { PANE_NOT_LIVE_ERROR } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   parsePaneAttachRequest,
   type PaneAttachMiss,
   type PaneAttachReply
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+} from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isClosedPaneRefusal } from '#shared/workspace-layout/closed-pane-spawn-refusal'
+import { attachViewAfterHiddenStart } from '../../../pty/delivery/attach-only-view'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   getPtyHostBindings,
   type PtyIpcEvent
@@ -37,7 +37,7 @@ export function mayAttachPty(
   if (!holders.resolveSlotForSender(event.sender)) {
     return false
   }
-  const ownership = deps.runtime?.windowOwnership
+  const ownership = deps.runtime?.parts.window.windowOwnership
   // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
   if (
     ownership &&

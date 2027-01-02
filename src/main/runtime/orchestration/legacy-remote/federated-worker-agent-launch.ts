@@ -1,8 +1,8 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 /** Execute terminalOnly on the receiving host with federation's agent-first worktree/background-terminal factories. The dispatch brief is delivered later. */
 
-import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { executeAgentLaunch } from '../../../agent-launch/agent-launch-executor'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -20,8 +20,8 @@ import {
   appendFederationTerminalEffects,
   type FederationEffect
 } from './federation-effects'
-import type { FederationAttachStartInput } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { FederationAttachStartInput } from '#shared/rpc-contract/orchestration/orchestration-federation-start-params'
+import type { Worktree } from '#shared/worktree/types'
 import { repoWorktreeHostScope } from '../terminal-authority/release/terminal-less-worker-release'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
@@ -93,7 +93,7 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime)
+          readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
         )
         const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
@@ -106,7 +106,7 @@ export async function launchFederatedWorkerAgent(args: {
             })
           },
           repoSelector: repo,
-          ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
+          ...(await resolveWorkerWorktreeName(runtime.parts.catalog, repo, params.name)),
           baseBranch: params.baseBranch,
           displayName: params.displayName,
           displayNameKind: params.displayNameKind,
@@ -185,9 +185,11 @@ export async function launchFederatedWorkerAgent(args: {
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
         }
-        const listed = await runtime.listTerminals(`id:${result.worktree.id}`, undefined, {
-          includeVisualLayouts: false
-        })
+        const listed = await runtime.parts.queries.listTerminals(
+          `id:${result.worktree.id}`,
+          undefined,
+          { includeVisualLayouts: false }
+        )
         appendFederationTerminalEffects(
           effects,
           listed.terminals,

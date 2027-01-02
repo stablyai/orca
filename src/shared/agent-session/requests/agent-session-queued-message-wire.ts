@@ -104,14 +104,20 @@ export type AgentSessionQueuedMessage = {
   itemOwner?: BotItemOwner
   /** The agent this card was sent to, when its sender picked one. The pick's options stay host-only. */
   targetAgent?: StructuredAgentId
+  /** Waiting mail with no agent or model of its own. Older hosts omit this even without a pick. */
+  unpickedAgentMail?: true
 }
 
 /** Removal from the published list is the outcome; no reply body/text or re-ask after a lost answer. */
 export type AgentSessionQueuedMessageDeleteResult =
   | { deleted: true; messageId: string }
   /** `dispatched` means it already became a submission; `missing` covers a
-   *  pruned tombstone. Replays answer from tombstone receipts. */
-  | { deleted: false; messageId: string; disposition: 'dispatched' | 'withdrawn' | 'missing' }
+   *  pruned tombstone; `changed` means another edit superseded expectedBodyFingerprint. */
+  | {
+      deleted: false
+      messageId: string
+      disposition: 'dispatched' | 'withdrawn' | 'missing' | 'changed'
+    }
 
 /** queuedMessageUpdate: unchanged also acknowledges a lost-reply Save retry; changed means a competing edit won without being overwritten. */
 export type AgentSessionQueuedMessageUpdateResult =

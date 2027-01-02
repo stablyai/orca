@@ -82,13 +82,13 @@ export function setup(vars: Record<string, string> = {}) {
   }
 
   // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
-  const open = async (caps = ''): Promise<ObjectSocket> => {
+  const open = async (caps = '', userId = USER): Promise<ObjectSocket> => {
     await relay.fetch(
       new Request('https://edge.internal/', {
         headers: {
           'x-edge-kind': 'control',
           'x-edge-origin': EDGE_URL,
-          'x-edge-claims': JSON.stringify(claims),
+          'x-edge-claims': JSON.stringify({ ...claims, userId }),
           'x-orca-host-capabilities': caps
         }
       })
@@ -119,8 +119,8 @@ export function setup(vars: Record<string, string> = {}) {
       })
     )
   }
-  const activate = async (epoch: number, caps = ''): Promise<ObjectSocket> => {
-    const ws = await open(caps)
+  const activate = async (epoch: number, caps = '', userId = USER): Promise<ObjectSocket> => {
+    const ws = await open(caps, userId)
     await hello(ws, epoch)
     await prove(ws)
     return ws

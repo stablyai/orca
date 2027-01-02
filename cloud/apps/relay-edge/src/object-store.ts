@@ -70,7 +70,10 @@ export type StoredAssignment = {
   assignmentEpoch: number
 }
 export type AssignOutcome = 'applied' | 'unchanged' | 'stale' | 'conflict'
-export type AssignResult = { outcome: AssignOutcome; assignmentEpoch: number }
+export type AssignResult =
+  | { outcome: AssignOutcome; assignmentEpoch: number }
+  // Another account holds the host. Names no epoch: it is not the caller's to know.
+  | { outcome: 'owner_conflict' }
 
 export type RunTransactionSync = <T>(operation: () => T) => T
 
@@ -80,8 +83,8 @@ export type RunTransactionSync = <T>(operation: () => T) => T
 // legacy director's database. A legacy push for the account the row names, onto this cell while
 // the host is already here, then only sets the epoch (it still moves forward, so desktops
 // converge); the device set it carries (empty for a host the edge placed first, or a reclaim) is
-// ignored. A push for another account, a host moving onto this cell from another, and every push
-// to an object never assigned natively install the pushed set as before.
+// ignored. A host moving onto this cell from another, and every push to an object never assigned
+// natively install the pushed set as before. A push for another account never lands (applyAssignment).
 // `exported`: an edge_move row is left (exportedSinceAssign). The legacy director exports a host
 // before every move away, so the host may have left and come back with a set changed elsewhere
 // (phones revoked or paired there) even though its departure push never landed here: that push
@@ -177,6 +180,7 @@ export class ObjectStore implements AssignmentSource {
   // replaces the object's host data (the director exported the edge's set before any move away),
   // unless the object keeps it (keepsHostData; `native`, read by the caller before this call).
   // Stale and conflict answers carry the edge's epoch so the director can mint above it.
+  // Never changes the account: that takes proof of the host key (transferTo).
   async applyAssignment(
     body: AssignBody,
     now = Date.now(),
@@ -191,12 +195,15 @@ export class ObjectStore implements AssignmentSource {
       if (current && current.relayHostId !== body.relayHostId) {
         throw new Error('edge_assignment_host_mismatch')
       }
+      if (current && current.userId !== body.userId) {
+        return { outcome: 'owner_conflict' }
+      }
       if (current && body.assignmentEpoch < current.assignmentEpoch) {
         return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch }
       }
       if (current && body.assignmentEpoch === current.assignmentEpoch) {
         // A retried push. Same epoch must mean the same placement.
-        if (current.cellId !== body.cellId || current.userId !== body.userId) {
+        if (current.cellId !== body.cellId) {
           return { outcome: 'conflict', assignmentEpoch: current.assignmentEpoch }
         }
         // The move's first push may have landed without the director committing; its retry
@@ -207,23 +214,37 @@ export class ObjectStore implements AssignmentSource {
         this.sql.exec('DELETE FROM edge_move')
         return { outcome: 'unchanged', assignmentEpoch: current.assignmentEpoch }
       }
-      this.sql.exec(
-        `INSERT INTO edge_assignment (id, user_id, relay_host_id, cell_id, assignment_epoch, updated_at)
-         VALUES (1, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, relay_host_id = excluded.relay_host_id,
-           cell_id = excluded.cell_id, assignment_epoch = excluded.assignment_epoch, updated_at = excluded.updated_at`,
-        body.userId,
-        body.relayHostId,
-        body.cellId,
-        body.assignmentEpoch,
-        now
-      )
+      this.writeAssignment(body, now)
       if (install && body.devices) {
         this.replaceHostData(body.devices)
       }
       this.sql.exec('DELETE FROM edge_move')
       return { outcome: 'applied', assignmentEpoch: body.assignmentEpoch }
     })
+  }
+
+  // Hands the host to an account whose desktop proved the host key (HostOwnership.settle): the
+  // earlier account's data goes with its row, in one transaction.
+  transferTo(owner: StoredAssignment, devices: DeviceRow[], now = Date.now()): void {
+    this.runTransactionSync(() => {
+      this.writeAssignment(owner, now)
+      this.replaceHostData(devices)
+      this.sql.exec('DELETE FROM edge_move')
+    })
+  }
+
+  private writeAssignment(row: StoredAssignment, now: number): void {
+    this.sql.exec(
+      `INSERT INTO edge_assignment (id, user_id, relay_host_id, cell_id, assignment_epoch, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET user_id = excluded.user_id, relay_host_id = excluded.relay_host_id,
+         cell_id = excluded.cell_id, assignment_epoch = excluded.assignment_epoch, updated_at = excluded.updated_at`,
+      row.userId,
+      row.relayHostId,
+      row.cellId,
+      row.assignmentEpoch,
+      now
+    )
   }
 
   // An export since the host's last assignment: the edge_move row freezeForExport writes, kept

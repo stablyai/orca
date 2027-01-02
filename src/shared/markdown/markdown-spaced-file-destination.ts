@@ -20,31 +20,92 @@ const PAST_ONE_PATH =
   /[\\/]\s|\s(?:~|\.{1,2})?[\\/]|[^\s\\/]\.[a-z]\w{0,15}(?:[:#][\w-]+)*[,;:]?\s/i
 const QUOTED_TITLE = / '[^']*'$/
 
-/**
- * Reads the destination after `](` one character at a time: `more` while it can go on, `end` at its `)`.
- * It stops at the next `](`, so a line of unfinished links is still read once.
- */
-export function spacedDestinationReader(): (code: number) => 'more' | 'end' | 'none' {
+export const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:\\/
+export const WINDOWS_ROUTE_GROUP = /\\\([^()<>/\\\s]+\)(?=[\\/])/
+const UNESCAPED_ROUTE_GROUP = new RegExp(String.raw`(?<!\\)(?:\\\\)*${WINDOWS_ROUTE_GROUP.source}`)
+
+// CommonMark reads the separator before `(auth)` as an escape and ends the link at the group's `)`.
+export function isWindowsRouteDestination(path: string): boolean {
+  return (
+    WINDOWS_DRIVE_PREFIX.test(path) &&
+    UNESCAPED_ROUTE_GROUP.test(path) &&
+    (!path.includes(' ') || isSpacedFileDestination(path))
+  )
+}
+
+// Check the prefix once even for a long path with many escaped parentheses.
+export function windowsFileTailReader(src: string, start: number, max: number) {
+  let route: boolean | undefined
+  return (pos: number) =>
+    hasWindowsFileTail(src, pos + 1, max) &&
+    (route ??= isWindowsRouteDestination(src.slice(start, pos)))
+}
+
+// A letter after a folder's `\)` may start prose. Only a file extension or separator extends the path.
+export function hasWindowsFileTail(src: string, start: number, max: number): boolean {
+  if (src[start] !== '\\' && !/^\.\w/.test(src.slice(start, start + 2))) {
+    return false
+  }
+  let end = start
+  while (end < max && src.charCodeAt(end) !== CLOSE_PAREN) {
+    end++
+  }
+  if (end >= max) {
+    return false
+  }
+  const tail = src.slice(start, end)
+  // An escaped closing parenthesis after a folder link may belong to the surrounding prose.
+  if (tail === '\\' && !/^\.\w/.test(src.slice(end + 1, Math.min(end + 3, max)))) {
+    return false
+  }
+  const title = tail.search(/\s["'(]/)
+  if (title >= 0) {
+    const rest = tail.slice(title).trim()
+    const possibleTitle = rest.startsWith('(')
+      ? end + 1 < max && src.charCodeAt(end + 1) === CLOSE_PAREN
+      : /^(?:"[^"]*"?|'[^']*'?)$/.test(rest)
+    if (!possibleTitle) {
+      return false
+    }
+  }
+  const name = (title < 0 ? tail : tail.slice(0, title)).trimEnd()
+  return (
+    !/[\r\n]|\]\(/.test(tail) &&
+    !URL_SYNTAX.test(name) &&
+    !/[\s("<>\x60]/.test(name) &&
+    FILE_OR_FOLDER_END.test(name)
+  )
+}
+
+/** Stops at the next `](` so a line of unfinished destinations stays linear. */
+export function spacedDestinationReader() {
   let depth = 0
   let previous = 0
   let position = 0
   let hasDrive = false
-  return (code) => {
+  let canHaveTitle = false
+  return (code: number, checkTitle = false): 'more' | 'title' | 'end' | 'escapedEnd' | 'none' => {
     position += 1
     hasDrive ||= position === 2 && code === COLON && /[a-z]/i.test(String.fromCharCode(previous))
-    // After a drive, `\` only separates folders: `C:\My Docs\` ends at its `)`.
-    const isEscaped = previous === BACKSLASH && !hasDrive
+
+    const title = checkTitle && canHaveTitle && depth === 0 && previous !== 32 && code <= 32
+    const afterSlash = previous === BACKSLASH
     const isNextLink = previous === CLOSE_BRACKET && code === OPEN_PAREN
-    previous = isEscaped && code === BACKSLASH ? 0 : code
+    previous = afterSlash && code === BACKSLASH ? 0 : code
+    if (title) {
+      return 'title'
+    }
     if (code < 32 || code === 127 || NEVER_IN_PATH.has(code) || isNextLink) {
       return 'none'
     }
-    if (isEscaped) {
+    if (afterSlash && !hasDrive) {
       return 'more'
     }
     if (code === CLOSE_PAREN && depth === 0) {
-      return 'end'
+      return afterSlash ? 'escapedEnd' : 'end'
     }
+    // A Windows route needs a closed group before its title can start.
+    canHaveTitle ||= hasDrive && !afterSlash && code === CLOSE_PAREN
     depth += code === OPEN_PAREN ? 1 : code === CLOSE_PAREN ? -1 : 0
     return 'more'
   }
