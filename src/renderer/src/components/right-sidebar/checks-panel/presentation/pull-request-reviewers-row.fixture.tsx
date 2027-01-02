@@ -109,6 +109,7 @@ function Panel({ reviewers = loaded(V48), canEdit = true, gitlab }: State): Reac
         canEdit={canEdit}
         allowsMultiple={gitlab !== 'one'}
         boundary={panel?.parentElement ?? null}
+        onChanged={() => {}}
         onReload={() => setShown((current) => (current.status === 'error' ? loaded(V48) : current))}
       />
     </div>

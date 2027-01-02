@@ -13,10 +13,7 @@ import {
   labelRules
 } from '../review-data/pull-request-label-edits'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
-import {
-  announceSavedLabels,
-  updateHostedReviewLabels
-} from '../review-data/update-hosted-review-labels'
+import { updateHostedReviewLabels } from '../review-data/update-hosted-review-labels'
 import { PullRequestPropertyRow } from './pull-request-property-row'
 
 type PullRequestLabelsRowProps = {
@@ -32,6 +29,7 @@ type PullRequestLabelsRowProps = {
   /** Puts a confirmed save into the review's cached properties. */
   setLabels: (labels: HostedReviewLabel[]) => void
   onReload: () => void
+  onChanged: () => void
 }
 
 function LabelChip({ name, color }: HostedReviewLabel): React.JSX.Element {
@@ -51,7 +49,7 @@ export function PullRequestLabelsRow({
   target,
   labels,
   setLabels,
-  onReload,
+  onChanged,
   ...row
 }: PullRequestLabelsRowProps): React.JSX.Element {
   const t = useTranslate()
@@ -80,13 +78,12 @@ export function PullRequestLabelsRow({
       save={(changes) => updateHostedReviewLabels(repo, target, changes)}
       onSaved={(saved) => {
         setLabels(saved)
-        announceSavedLabels(repo, target)
         // Some GitLab plans keep one label per scope, so only GitLab knows which one stayed.
-        if (target.provider === 'gitlab' && hasGitLabScopeConflict(saved)) {
-          onReload()
+        if (target.provider === 'github' || hasGitLabScopeConflict(saved)) {
+          onChanged()
         }
       }}
-      onReload={onReload}
+      onChanged={onChanged}
     />
   )
 }

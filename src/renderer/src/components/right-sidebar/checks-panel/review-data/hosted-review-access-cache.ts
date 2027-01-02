@@ -1,8 +1,10 @@
+import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import {
   HostedReviewUpdateRequiredError,
   readHostedReviewProperties
 } from '@/runtime/source-control/reviews/hosted-review-properties-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { createListenerSet } from '#shared/collections/listener-set'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -31,7 +33,8 @@ type HostedReviewAccessEntry = {
   /** The card `access` was read for, or the running read's while there is one. */
   card: HostedReviewCard
   pending?: Promise<HostedReviewPropertiesResult>
-  failed?: true
+  /** Why the last read failed; empty when there is no reason to show. */
+  failed?: string
   /** A change made after the last read began; the next reader owes one fresh read. */
   rereadOwed?: true
 }
@@ -116,17 +119,19 @@ export async function startHostedReviewAccessRead(
   const base = { repo, target, card, access: previous?.access ?? null }
   writeEntry(key, { ...base, fetchedAt: previous?.fetchedAt ?? 0, pending })
   let access: HostedReviewAccess | null = null
+  let failed = ''
   try {
     access = await pending
   } catch (error) {
     access = error instanceof HostedReviewUpdateRequiredError ? 'legacy' : null
+    failed = readIpcErrorDetail(error) ?? ''
   }
   const current = hostedReviewAccessCache.get(key)
   if (current?.pending !== pending) {
     return
   }
   if (!access || !isStillSameAccount(key, repo, target)) {
-    writeEntry(key, { ...current, pending: undefined, failed: true })
+    writeEntry(key, { ...current, pending: undefined, failed })
   } else if (binding && !githubTaskCache.current(binding)) {
     // The account, folder or computer changed and came back, so the other one may have answered.
     retireHostedReviewAccess(key, current)
@@ -138,6 +143,24 @@ export async function startHostedReviewAccessRead(
 /** Keeps what is known, ignores a read that began before the change, and owes a fresh one. */
 function retireHostedReviewAccess(key: string, entry: HostedReviewAccessEntry): void {
   writeEntry(key, { ...entry, pending: undefined, rereadOwed: true })
+}
+
+/** After a save, landed or refused: every view on screen reads the review once more, hidden ones on return. */
+export function markHostedReviewChanged(
+  key: string,
+  repo: Repo,
+  target: HostedReviewAccessTarget
+): void {
+  if (target.provider === 'github') {
+    // Comes back through the listener below, and reaches the other views of the pull request.
+    const { number } = target
+    notifyWorkItemDetailsMutation({ repoPath: repo.path, repoId: repo.id, type: 'pr', number })
+    return
+  }
+  const entry = hostedReviewAccessCache.get(key)
+  if (entry) {
+    retireHostedReviewAccess(key, entry)
+  }
 }
 
 /** Shows labels the provider confirmed saving, without waiting for the next read. */

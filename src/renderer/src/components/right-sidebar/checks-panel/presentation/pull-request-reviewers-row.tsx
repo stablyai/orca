@@ -34,6 +34,7 @@ type PullRequestReviewersRowProps = {
   /** The panel the reviewer list must stay inside. */
   boundary: Element | null
   onReload: () => void
+  onChanged: () => void
 }
 
 // The host stops reading people here, so a list this long may be cut short.
@@ -129,7 +130,7 @@ export function PullRequestReviewersRow({
   author,
   reviewers,
   allowsMultiple,
-  onReload,
+  onChanged,
   ...row
 }: PullRequestReviewersRowProps): React.JSX.Element {
   const t = useTranslate()
@@ -186,8 +187,8 @@ export function PullRequestReviewersRow({
       loadChoices={loadChoices}
       save={(changes) => updateHostedReviewReviewers(repo, target, changes)}
       // The overall decision is read with the reviewers, so both come from one fresh read.
-      onSaved={onReload}
-      onReload={onReload}
+      onSaved={onChanged}
+      onChanged={onChanged}
     />
   )
 }

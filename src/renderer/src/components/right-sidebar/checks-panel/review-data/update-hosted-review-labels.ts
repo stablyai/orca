@@ -1,4 +1,3 @@
-import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
@@ -38,16 +37,5 @@ export async function updateHostedReviewLabels(
         )
   if (!result.ok) {
     throw new PropertySaveError(result)
-  }
-}
-
-/** Other views of the pull request read it again. */
-export function announceSavedLabels(
-  repo: Repo,
-  target: HostedReviewPropertiesParams['target']
-): void {
-  if (target.provider === 'github') {
-    const { number } = target
-    notifyWorkItemDetailsMutation({ repoPath: repo.path, repoId: repo.id, type: 'pr', number })
   }
 }
