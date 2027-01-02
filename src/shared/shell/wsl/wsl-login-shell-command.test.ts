@@ -1,6 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { buildWslCapturedLoginShellCommand, buildWslExecArgs } from './wsl-login-shell-command'
+import {
+  buildWslCapturedLoginShellCommand,
+  buildWslExecArgs,
+  buildWslInteractiveLoginShellCommand
+} from './wsl-login-shell-command'
 
 const WSL_TEST_COMMAND_TIMEOUT_MS = 10_000
 let wslShAvailable: boolean | null = null
@@ -86,6 +90,31 @@ describe('wsl login shell command helpers', () => {
         }
 
         expect(status).toBe(2)
+      },
+      30_000
+    )
+  })
+
+  describe('interactive login shell', () => {
+    it.skipIf(!canRunWslSh())(
+      'clears ORCA_HISTFILE before launching non-zsh shells so it does not leak to children',
+      () => {
+        const script = [
+          "getent() { printf '%s\\n' 'orca:x:1000:1000::/tmp:/bin/sh'; }",
+          buildWslInteractiveLoginShellCommand()
+        ].join('\n')
+        const output = execFileSync('wsl.exe', buildWslExecArgs(undefined, ['sh', '-c', script]), {
+          input: 'printf "HIST=[%s]|ORCA=[%s]\\n" "$HISTFILE" "${ORCA_HISTFILE-unset}"\nexit\n',
+          encoding: 'utf8',
+          timeout: WSL_TEST_COMMAND_TIMEOUT_MS,
+          env: {
+            ...process.env,
+            HISTFILE: '/tmp/orca-hist-test',
+            ORCA_HISTFILE: '/tmp/orca-hist-test',
+            WSLENV: 'HISTFILE/u:ORCA_HISTFILE/u'
+          }
+        })
+        expect(output).toContain('ORCA=[unset]')
       },
       30_000
     )

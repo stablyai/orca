@@ -2,11 +2,11 @@ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import {
+  forwardWslHistoryEnv,
   injectHistoryEnv,
   injectWslFishHistoryEnv,
   logHistoryInjection
 } from '../../../pty/history/terminal-history'
-import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 
 export function isolatesHistory(
   opts: PtySpawnOptions,
@@ -42,7 +42,7 @@ export function withHistoryIsolation(
   )
   if (wslDistro) {
     injectWslFishHistoryEnv(env, opts.worktreeId, wslDistro)
-    addWslEnvKeys(env, ['HISTFILE', 'fish_history'])
+    forwardWslHistoryEnv(env)
   }
   logHistoryInjection(opts.worktreeId, result)
   return { ...opts, env }

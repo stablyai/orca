@@ -14,12 +14,7 @@ export const WSLENV_EXCLUDED_KEYS: ReadonlySet<string> = new Set([
   'WSL_UTF8'
 ])
 
-/** A Windows launch environment is a plain object after a spread. Only the container key is
- * case-insensitive: the names it sends to the guest keep their spelling and flags. */
-export function addWslEnvKeys(
-  env: Record<string, string | undefined>,
-  keys: readonly string[]
-): void {
+function readWslEnvTokens(env: Record<string, string | undefined>): string[] {
   let existing = env.WSLENV
   for (const key of Object.keys(env)) {
     if (key === 'WSLENV' || key.toUpperCase() !== 'WSLENV') {
@@ -33,7 +28,16 @@ export function addWslEnvKeys(
   }
 
   // An explicit empty list opts out of inheritance. A name may repeat: WSL reads each entry's flags.
-  const tokens = (existing ?? process.env.WSLENV ?? '').split(':').filter(Boolean)
+  return (existing ?? process.env.WSLENV ?? '').split(':').filter(Boolean)
+}
+
+/** A Windows launch environment is a plain object after a spread. Only the container key is
+ * case-insensitive: the names it sends to the guest keep their spelling and flags. */
+export function addWslEnvKeys(
+  env: Record<string, string | undefined>,
+  keys: readonly string[]
+): void {
+  const tokens = readWslEnvTokens(env)
   const names = new Set(tokens.map((token) => token.split('/')[0]))
   for (const key of keys) {
     const name = key.split('/')[0]
@@ -43,6 +47,18 @@ export function addWslEnvKeys(
     }
   }
   env.WSLENV = tokens.join(':')
+}
+
+/** Replaces existing entries for each named variable so required WSLENV translation flags apply. */
+export function upsertWslEnvKeys(
+  env: Record<string, string | undefined>,
+  keys: readonly string[]
+): void {
+  const tokens = readWslEnvTokens(env)
+  const replaced = new Set(keys.map((key) => key.split('/')[0]))
+  const kept = tokens.filter((token) => !replaced.has(token.split('/')[0]))
+  kept.push(...keys)
+  env.WSLENV = kept.join(':')
 }
 
 // The runtime-source stamp travels with the handle so a guest CLI on another runtime is fenced off.

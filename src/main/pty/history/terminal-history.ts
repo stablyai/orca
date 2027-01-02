@@ -10,7 +10,7 @@ import {
 } from './fish-history-session'
 import { dropInheritedOrcaHistFile } from './worktree-history-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '#shared/file-access/wsl-paths'
+import { upsertWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { errorMessage } from '#shared/errors/error-message'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
@@ -198,7 +198,7 @@ export type HistoryInjectionResult = {
   histFile: string | null
   /** Exported as fish_history. */
   fishSession: string | null
-  /** Path as seen by the spawned shell, including WSL translation. */
+  /** Directory holding the injected history file. */
   historyDir: string | null
 }
 
@@ -256,13 +256,35 @@ export function injectHistoryEnv(
 
   const histFilePath = join(histDir, filename)
 
-  spawnEnv.HISTFILE = wslDistro ? toLinuxPath(histFilePath) : histFilePath
+  // Keep the host path on Windows so wsl.exe translates it via WSLENV /p under any automount root.
+  spawnEnv.HISTFILE = histFilePath
   // Preserve the injected path across system zshrc's unconditional HISTFILE assignment.
   spawnEnv.ORCA_HISTFILE = spawnEnv.HISTFILE
 
   result.histFile = spawnEnv.HISTFILE
   result.historyDir = spawnEnv.HISTFILE.replace(/[/\\][^/\\]+$/, '')
   return result
+}
+
+const WINDOWS_HOST_PATH_RE = /^(?:[A-Za-z]:[\\/]|\\\\)/
+
+/** Forward workspace history vars into WSL, letting wsl.exe translate Windows host paths under any automount root. */
+export function forwardWslHistoryEnv(spawnEnv: Record<string, string | undefined>): void {
+  const keys: string[] = []
+  if (spawnEnv.HISTFILE) {
+    keys.push(WINDOWS_HOST_PATH_RE.test(spawnEnv.HISTFILE) ? 'HISTFILE/pu' : 'HISTFILE/u')
+  }
+  if (spawnEnv.ORCA_HISTFILE) {
+    keys.push(
+      WINDOWS_HOST_PATH_RE.test(spawnEnv.ORCA_HISTFILE) ? 'ORCA_HISTFILE/pu' : 'ORCA_HISTFILE/u'
+    )
+  }
+  if (spawnEnv.fish_history) {
+    keys.push('fish_history/u')
+  }
+  if (keys.length > 0) {
+    upsertWslEnvKeys(spawnEnv, keys)
+  }
 }
 
 /** WSL's outer executable hides the login shell, so carry both history knobs. */
