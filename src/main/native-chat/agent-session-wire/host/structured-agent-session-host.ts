@@ -366,6 +366,7 @@ export class StructuredAgentSessionHost {
   )
 
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
+  changesSince = this.checkpoints.changesSince
   deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run

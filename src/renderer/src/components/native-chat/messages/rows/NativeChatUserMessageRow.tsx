@@ -10,6 +10,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
+import { NativeChatChangesSinceAction } from '../actions/NativeChatChangesSinceAction'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
@@ -48,7 +49,8 @@ function UserMessageMeta({
   messageId,
   timestamp,
   replyable,
-  rewind
+  rewind,
+  runtimeContext
 }: {
   markdown: string
   messageId: string
@@ -56,7 +58,9 @@ function UserMessageMeta({
   /** Delivered, so its id is the message's own: a sending or not-sent row's id goes away. */
   replyable: boolean
   rewind?: { itemId: string; surface: NativeChatRewindSurface }
+  runtimeContext?: RuntimeFileOperationArgs | null
 }): React.JSX.Element {
+  const { worktreeId, worktreePath } = runtimeContext ?? {}
   return (
     <div
       // Hover-only, so find skips it.
@@ -68,6 +72,14 @@ function UserMessageMeta({
         <NativeChatReplyAction source={{ messageId, author: 'user', text: markdown }} />
       ) : null}
       <NativeChatMessageTimestamp timestamp={timestamp} focusable />
+      {rewind?.surface.changesSince && runtimeContext && worktreeId && worktreePath ? (
+        <NativeChatChangesSinceAction
+          itemId={rewind.itemId}
+          markdown={markdown}
+          workspace={{ ...runtimeContext, worktreeId, worktreePath }}
+          changesSince={rewind.surface.changesSince}
+        />
+      ) : null}
       {rewind ? <NativeChatRewindAction itemId={rewind.itemId} rewind={rewind.surface} /> : null}
     </div>
   )
@@ -283,6 +295,7 @@ export function NativeChatUserMessageRow({
           messageId={message.id}
           timestamp={message.timestamp}
           replyable={replyable}
+          runtimeContext={runtimeContext}
           {...(rewindAction ? { rewind: rewindAction } : {})}
         />
       ) : null}

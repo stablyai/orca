@@ -219,6 +219,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.backgroundCommand': CALLERS_11,
   'agentSession.cancel': CALLERS_10,
   'agentSession.cancelUsageLimitContinue': CALLERS_9,
+  'agentSession.changesSince': CALLERS_0,
   'agentSession.close': CALLERS_9,
   'agentSession.commands': CALLERS_10,
   'agentSession.continuationContext': CALLERS_11,

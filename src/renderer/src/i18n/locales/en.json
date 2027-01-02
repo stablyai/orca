@@ -26216,6 +26216,11 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "changesSince": {
+        "action": "Changes since this message",
+        "none": "No files changed since this message.",
+        "failed": "Couldn't show the changes since this message. Try again."
       }
     },
     "tab": {
