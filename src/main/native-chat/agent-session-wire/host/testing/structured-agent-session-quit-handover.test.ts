@@ -166,7 +166,7 @@ describe('a message on its way to the agent when Orca quits', () => {
         rig.host.stopDelivery()
         await admitFreshInput?.(() => {
           written()
-          return { kind: 'sent', response: Promise.resolve() }
+          return { kind: 'write', send: () => Promise.resolve() }
         })
         return { state: 'admitted' }
       })
