@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
@@ -16,9 +16,12 @@ import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
 import { RichMarkdownErrorBoundary } from '../rich-markdown/instance/RichMarkdownErrorBoundary'
 import { usePendingMarkdownAnchor } from '../markdown/navigation/usePendingMarkdownAnchor'
+import { useDropHeldMarkdownAnchor } from '../markdown/navigation/useDropHeldMarkdownAnchor'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { isGeneratedUntitledMarkdownPath } from '@/lib/editor/file-operations/create-untitled-markdown'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -37,7 +40,8 @@ export function EditorMarkdownFileSurface({
   getMarkdownSourceLineOffset,
   handleContentChange,
   handleDirtyStateHint,
-  monacoEditor
+  monacoEditor,
+  isContentStale = false
 }: {
   activeFile: OpenFile
   viewStateScopeId: string
@@ -54,21 +58,36 @@ export function EditorMarkdownFileSurface({
   handleContentChange: (content: string) => void
   handleDirtyStateHint: (dirty: boolean) => void
   monacoEditor: React.JSX.Element
+  /** `currentContent` is superseded; a clean file is about to show its replacement. */
+  isContentStale?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const setSizeOverride = appStoreActions.setMarkdownRichModeSizeOverride
-  const pendingAnchor = usePendingMarkdownAnchor(
+  const armedAnchor = usePendingMarkdownAnchor(
     activeFile.id,
     viewStateScopeId,
     activeFile.worktreeId
   )
+  // Why: a heading an agent just wrote is missing from the superseded text; editor links look there right away.
+  const awaitingReload = isContentStale && !activeFile.isDirty && armedAnchor?.fromChat === true
+  const renderedMode = inlineMarkdownRenderState?.renderMode
+  // Why: unlike the rich editor, a preview takes the keyboard with its heading, so behind the pane in use it waits.
+  const isBehindActivePane = useAppStoreFieldsWhen(
+    renderedMode === 'preview' && armedAnchor?.fromChat === true,
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (s) => selectActiveTabForWorktree(s, activeFile.worktreeId)?.id !== viewStateScopeId,
+    false
+  )
+  const isHeld = awaitingReload || isBehindActivePane
+  const pendingAnchor = isHeld ? null : armedAnchor
+  const surfaceRef = useRef<HTMLDivElement | null>(null)
+  const dropHeldAnchor = useDropHeldMarkdownAnchor(isHeld ? armedAnchor : null, surfaceRef)
   const consumePendingMarkdownAnchor = appStoreActions.consumePendingMarkdownAnchor
   const settlePendingAnchor = useCallback(() => {
     if (pendingAnchor) {
       consumePendingMarkdownAnchor(pendingAnchor)
     }
   }, [consumePendingMarkdownAnchor, pendingAnchor])
-  const renderedMode = inlineMarkdownRenderState?.renderMode
   const revealsAnchor = renderedMode === 'rich-editor' || renderedMode === 'preview'
   useEffect(() => {
     // Why: Monaco cannot reveal a heading; drop the anchor so it cannot jump a later rich render.
@@ -138,7 +157,7 @@ export function EditorMarkdownFileSurface({
       isGeneratedUntitledMarkdownPath(activeFile.filePath)
 
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div ref={surfaceRef} className="flex h-full min-h-0 flex-col">
         <div className="min-h-0 flex-1">
           {/* Remount per pane and contain TipTap render failures to this editor. */}
           <RichMarkdownErrorBoundary key={viewStateScopeId} fileId={activeFile.id}>
@@ -156,7 +175,11 @@ export function EditorMarkdownFileSurface({
               isEmptyUntitledPageCandidate={isEmptyUntitledPageCandidate}
               onContentChange={onContentChange}
               onApplyRawMarkdownDocument={handleContentChange}
-              onDirtyStateHint={handleDirtyStateHint}
+              onDirtyStateHint={(dirty) => {
+                // Before the edit marks the file dirty, which would release the held heading.
+                dropHeldAnchor()
+                handleDirtyStateHint(dirty)
+              }}
               onSave={onSave}
               onOpenDocLink={markdownDocuments.onOpenDocLink}
               markdownDocuments={markdownDocuments.markdownDocuments}
@@ -190,7 +213,7 @@ export function EditorMarkdownFileSurface({
   if (renderMode === 'preview') {
     const shouldExplainRichFallback = mdViewMode === 'rich' && richModeUnsupportedMessage
     return (
-      <div className="flex h-full min-h-0 flex-col">
+      <div ref={surfaceRef} className="flex h-full min-h-0 flex-col">
         {shouldExplainRichFallback ? (
           <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             {richModeUnsupportedMessage}

@@ -22,7 +22,14 @@ export type PendingEditorReveal = {
 }
 
 /** A heading a `file.md#heading` link asked the opened markdown view to reveal. */
-export type PendingMarkdownAnchor = { fileId: string; anchor: string }
+export type PendingMarkdownAnchor = {
+  fileId: string
+  anchor: string
+  /** Input on a load error drops a chat link's heading; a link inside the editor keeps it through Retry. */
+  fromChat?: true
+  /** The view a chat link opened; a slow one can appear behind the pane the user types in. */
+  viewStateId?: string
+}
 
 export type PendingEditorFocusRequest = {
   fileId: string

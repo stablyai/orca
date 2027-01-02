@@ -262,7 +262,6 @@ export default function RichMarkdownEditor({
 
   const autoFocusTarget = { editor, rootRef, cancelAutoFocusRef }
   useRichMarkdownPendingFocus({ ...autoFocusTarget, fileId, viewStateId, worktreeId })
-  useRichMarkdownPendingAnchor({ ...autoFocusTarget, pendingAnchor, onPendingAnchorSettled })
 
   // useEditor does not rerender per transaction; subscribe to citation selection so aria status follows NodeSelections.
   const selectedCitationStatus = useEditorState({
@@ -310,6 +309,13 @@ export default function RichMarkdownEditor({
     slashMenuSetter: menu.setSlashMenu,
     worktreeId,
     worktreeRoot
+  })
+  // After the sync above, so a heading that arrived with this content is already in the document.
+  useRichMarkdownPendingAnchor({
+    ...autoFocusTarget,
+    autoFocusOwnerRef,
+    pendingAnchor,
+    onPendingAnchorSettled
   })
 
   const handleLocalImagePick = useLocalImagePick(editor, filePath, worktreeId, runtimeEnvironmentId)

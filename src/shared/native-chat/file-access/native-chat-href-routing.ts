@@ -138,7 +138,9 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   return routeHref(href, false)
 }
 
-export function routeNativeChatHrefWithAnchor(href: string): NativeChatHrefRoute {
+export function routeNativeChatHrefWithAnchor(
+  href: string | null | undefined
+): NativeChatHrefRoute {
   return routeHref(href, true)
 }
 
@@ -177,7 +179,7 @@ function routeHref(href: string | null | undefined, includeAnchor: boolean): Nat
       pathText: trimmed,
       line: null,
       column: null,
-      ...(anchor && isHtmlFilePath(trimmed) ? { anchor } : {})
+      ...(anchor && (includeAnchor || isHtmlFilePath(trimmed)) ? { anchor } : {})
     }
   }
   if (trimmed.startsWith('#')) {

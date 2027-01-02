@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { act, renderHook } from '@testing-library/react'
+import { useLayoutEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LocalFileContent } from '#shared/file-content/local-file-content'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
@@ -184,15 +185,18 @@ describe('a local log with an unfinished line', () => {
     vi.spyOn(csv, 'readEditorCsvFileContent')
       .mockResolvedValueOnce(await readLocalLogSnapshot(filePath))
       .mockReturnValue(full.promise)
-    const panel = renderHook(() =>
-      useEditorPanelContentState({
+    const drawn: unknown[] = []
+    const panel = renderHook(() => {
+      const shown = useEditorPanelContentState({
         openFiles: state().openFiles,
         activeFile: state().openFiles[0],
         isChangesMode: false,
         editorViewMode: {},
         gitStatusEntries: undefined
       })
-    )
+      useLayoutEffect(() => void drawn.push(shown.fileContents.log))
+      return shown
+    })
     try {
       await act(async () => {})
       expect(panel.result.current.fileContents.log.content).toBe('ok\n')
@@ -205,6 +209,12 @@ describe('a local log with an unfinished line', () => {
       expect(panel.result.current.fileContents.log).toBeUndefined()
       await act(async () => full.resolve(await readLocalFileContent(filePath)))
       expect(panel.result.current.fileContents.log.content).toBe('ok\npartial')
+      // A link opening the file again must not look for its heading in the text about to be replaced.
+      drawn.length = 0
+      useAppStore.setState({ openFiles: [{ ...state().openFiles[0], fileContentReloadNonce: 1 }] })
+      await act(async () => panel.rerender())
+      expect(drawn[0]).toMatchObject({ content: 'ok\npartial', isStale: true })
+      expect(panel.result.current.fileContents.log.isStale).toBeFalsy()
     } finally {
       panel.unmount()
     }

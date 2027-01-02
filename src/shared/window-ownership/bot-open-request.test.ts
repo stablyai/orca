@@ -50,6 +50,16 @@ it('rejects invalid file paths and options', () => {
     expect(parseBotOpenTarget({ ...file, ...invalid })).toBeNull()
   }
 })
+it('carries a bounded heading for Markdown files and opens the file without any other', () => {
+  const withHeading = { ...file, markdownAnchor: '%EC%98%88%EC%82%B0' }
+  expect(parseBotOpenTarget(withHeading)).toEqual(withHeading)
+  expect(parseBotOpenTarget(file)).toEqual(file)
+  for (const markdownAnchor of ['', 7, { id: 'budget' }, 'a\nb', 'x'.repeat(4097)]) {
+    expect(parseBotOpenTarget({ ...file, markdownAnchor })).toEqual(file)
+  }
+  const code = { ...file, path: '/notes.ts' }
+  expect(parseBotOpenTarget({ ...code, markdownAnchor: 'budget' })).toEqual(code)
+})
 it('takes a group with no room named, but no malformed room', () => {
   const named = { kind: 'groupRoom', roomId: 'thread-1' }
   expect(parseBotOpenTarget(named)).toEqual(named)

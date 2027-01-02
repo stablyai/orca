@@ -86,6 +86,45 @@ describe('resolveNativeChatFileLink', () => {
     ).toMatchObject({ absolutePath, line })
   })
 
+  it('keeps a Markdown heading through the chat rewrite and tells it from a line location', () => {
+    const links = [
+      './한글%20%23draft.md#%EC%98%88%EC%82%B0',
+      'file:///repo/plan.md#budget',
+      'plan%23budget.md',
+      'plan.md#l2-cache',
+      'plan.md#L10C5-L20C3',
+      'page.html#%EC%98%88%EC%82%B0',
+      'page.html:10#budget'
+    ].map((url) => {
+      const link = { type: 'link', url, children: [{ type: 'text', value: 'a' }] }
+      linkNativeChatFilePaths(
+        { type: 'paragraph', children: [link] },
+        () => true,
+        false,
+        undefined,
+        undefined,
+        true
+      )
+      return resolveNativeChatFileLink(link.url, {
+        worktreeId: 'w',
+        worktreePath: '/repo',
+        runtimeEnvironmentId: null
+      })
+    })
+    const top = { line: null, column: null }
+    expect(links).toEqual([
+      // An encoded `#` stays in the filename; the heading stays percent-encoded for the editor.
+      { ...top, absolutePath: '/repo/한글 #draft.md', anchor: '%EC%98%88%EC%82%B0' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'budget' },
+      { ...top, absolutePath: '/repo/plan#budget.md' },
+      { ...top, absolutePath: '/repo/plan.md', anchor: 'l2-cache' },
+      { absolutePath: '/repo/plan.md', line: 10, column: 5 },
+      // A page's fragment is for the browser, never a heading.
+      { ...top, absolutePath: '/repo/page.html', htmlHash: '#%EC%98%88%EC%82%B0' },
+      { absolutePath: '/repo/page.html', line: 10, column: null }
+    ])
+  })
+
   it.each([
     ['File "/src/app.py", line 12, in main', 12, null],
     ['"/src/app.ts":12:5 fails', 12, 5],

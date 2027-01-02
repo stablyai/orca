@@ -128,7 +128,13 @@ export function EditorEditFileSurface({
     return <ConflictPlaceholderView file={activeFile} />
   }
   if (!fileContent) {
-    return <UnreadFileSurface unsavedText={editBuffer} />
+    return (
+      <UnreadFileSurface
+        unsavedText={editBuffer}
+        worktreeId={activeFile.worktreeId}
+        viewStateOwner={viewStateOwner}
+      />
+    )
   }
   if (fileContent.csvPreview) {
     return (
@@ -145,7 +151,11 @@ export function EditorEditFileSurface({
   }
   if (fileContent.loadError) {
     return (
-      <UnreadFileSurface unsavedText={editBuffer}>
+      <UnreadFileSurface
+        unsavedText={editBuffer}
+        worktreeId={activeFile.worktreeId}
+        viewStateOwner={viewStateOwner}
+      >
         <EditorFileLoadErrorView
           message={fileContent.loadError}
           code={fileContent.loadErrorCode}
@@ -356,6 +366,7 @@ export function EditorEditFileSurface({
       handleContentChange={handleContentChange}
       handleDirtyStateHint={handleDirtyStateHint}
       monacoEditor={monacoEditor}
+      isContentStale={fileContent.isStale === true}
     />
   ) : isSvg && mdViewMode === 'rich' ? (
     <ImageViewer

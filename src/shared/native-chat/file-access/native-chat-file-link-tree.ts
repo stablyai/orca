@@ -1,4 +1,8 @@
-import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
+import {
+  nativeChatLocationHref,
+  routeNativeChatHref,
+  routeNativeChatHrefWithAnchor
+} from './native-chat-href-routing'
 import { isHtmlFilePath } from '../../file-links/html-file-url'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
 import { parseFileLinkLocation, parseLineColumn } from '../../file-links/file-link-location'
@@ -356,13 +360,16 @@ function transformFileLinks(
   find: FindFileLink,
   windowsHost: boolean,
   groupProse?: GroupProse,
+  keepHeadings = false,
   insideAnchor = false
 ): boolean {
   if (node.type === 'link') {
     if (isDetectedNativeChatPathLink(node) || authoredNativeChatLinkUrl(node) !== undefined) {
       return false
     }
-    const route = routeNativeChatHref(node.url)
+    const route = keepHeadings
+      ? routeNativeChatHrefWithAnchor(node.url)
+      : routeNativeChatHref(node.url)
     if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.
       node.data = {
@@ -405,7 +412,7 @@ function transformFileLinks(
       insideAnchor =
         child.type === 'html' && child.value && INLINE_CONTAINERS.has(node.type)
           ? endsInsideRawAnchor(child.value, insideAnchor)
-          : transformFileLinks(child, find, windowsHost, groupProse, insideAnchor)
+          : transformFileLinks(child, find, windowsHost, groupProse, keepHeadings, insideAnchor)
       children.push(child)
     }
     runStart = children.length
@@ -420,7 +427,9 @@ export function linkNativeChatFilePaths(
   exists: FileLinkExists,
   windowsHost = false,
   rootName?: string,
-  groupProse?: GroupProse
+  groupProse?: GroupProse,
+  /** Off where the opener cannot go to a heading, as in mobile chat. */
+  keepHeadings = false
 ): void {
   const find: FindFileLink = (link) => {
     if (exists(link)) {
@@ -430,5 +439,5 @@ export function linkNativeChatFilePaths(
     const stripped = pathText === null ? null : { ...link, pathText }
     return stripped && exists(stripped) ? stripped : null
   }
-  transformFileLinks(tree, find, windowsHost, groupProse)
+  transformFileLinks(tree, find, windowsHost, groupProse, keepHeadings)
 }
