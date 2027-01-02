@@ -110,8 +110,51 @@ describe('deliverDictationToExternalWindow', () => {
       onFallbackNotify
     })
 
-    expect(result).toEqual({ status: 'clipboard-fallback' })
+    expect(result).toEqual({ status: 'blocked-non-text' })
     expect(clipboard.writeText).not.toHaveBeenCalled()
     expect(onFallbackNotify).toHaveBeenCalledWith('dictated text')
+  })
+
+  it('allows ordinary rich-text clipboard copies containing text/html', async () => {
+    const clipboard = {
+      ...createMemoryClipboard('previous'),
+      availableFormats: vi.fn(() => ['text/plain', 'text/html'])
+    }
+
+    const result = await deliverDictationToExternalWindow('dictated text', {
+      clipboard,
+      pasteToActiveWindow: async () => true
+    })
+
+    expect(result).toEqual({ status: 'pasted', restoredClipboard: false })
+    expect(clipboard.writeText).toHaveBeenCalledWith('dictated text')
+  })
+
+  it('keeps the original clipboard snapshot across overlapping deliveries', async () => {
+    const clipboard = createMemoryClipboard('original')
+    const scheduled: (() => void)[] = []
+
+    await deliverDictationToExternalWindow('first', {
+      clipboard,
+      pasteToActiveWindow: async () => true,
+      restoreClipboard: true,
+      schedule: (fn) => {
+        scheduled.push(fn)
+      }
+    })
+    await deliverDictationToExternalWindow('second', {
+      clipboard,
+      pasteToActiveWindow: async () => true,
+      restoreClipboard: true,
+      schedule: (fn) => {
+        scheduled.push(fn)
+      }
+    })
+
+    expect(scheduled).toHaveLength(2)
+    scheduled[0]?.()
+    expect(clipboard.get()).toBe('second')
+    scheduled[1]?.()
+    expect(clipboard.get()).toBe('original')
   })
 })

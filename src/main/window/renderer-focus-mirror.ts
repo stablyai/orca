@@ -35,10 +35,34 @@ const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
 const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
 
 const stateBySender = new Map<WebContents, RendererFocusState>()
+const shortcutRecorderListeners = new Set<(focused: boolean) => void>()
 let sharedListenersInstalled = false
 
 export function isRendererShortcutRecorderFocused(webContents: WebContents): boolean {
   return stateBySender.get(webContents)?.shortcutRecorderFocused === true
+}
+
+export function isAnyShortcutRecorderFocused(): boolean {
+  for (const state of stateBySender.values()) {
+    if (state.shortcutRecorderFocused) {
+      return true
+    }
+  }
+  return false
+}
+
+export function onAnyShortcutRecorderFocusChange(listener: (focused: boolean) => void): () => void {
+  shortcutRecorderListeners.add(listener)
+  return () => {
+    shortcutRecorderListeners.delete(listener)
+  }
+}
+
+function notifyShortcutRecorderListeners(): void {
+  const focused = isAnyShortcutRecorderFocused()
+  for (const listener of shortcutRecorderListeners) {
+    listener(focused)
+  }
 }
 
 function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
@@ -122,9 +146,15 @@ export function rendererKeybindings(
 
 function onShortcutRecorderFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
-  if (state) {
-    state.shortcutRecorderFocused = focused === true
+  if (!state) {
+    return
   }
+  const next = focused === true
+  if (state.shortcutRecorderFocused === next) {
+    return
+  }
+  state.shortcutRecorderFocused = next
+  notifyShortcutRecorderListeners()
 }
 
 function updateSandboxedFrameFocused(state: RendererFocusState, focused: boolean): void {
@@ -194,7 +224,11 @@ export function installRendererFocusMirror(
     state.floatingTerminalInputFocused = false
     state.floatingPanelFocused = false
     shortcutsBySender.delete(contents)
+    const wasRecorderFocused = state.shortcutRecorderFocused
     state.shortcutRecorderFocused = false
+    if (wasRecorderFocused) {
+      notifyShortcutRecorderListeners()
+    }
     updateSandboxedFrameFocused(state, false)
   }
 

@@ -4,17 +4,29 @@ export type ClipboardTextApi = {
   availableFormats?: () => string[]
 }
 
-const PLAIN_TEXT_FORMATS = new Set([
+const ALLOWED_TEXT_FORMATS = new Set([
   'text/plain',
+  'text/html',
+  'text/rtf',
   'public.utf8-plain-text',
+  'public.html',
+  'public.rtf',
   'utf8_string',
   'string',
   'text',
   'cf_text',
-  'cf_unicodetext'
+  'cf_unicodetext',
+  'html format'
 ])
 
+type PendingClipboardRestore = {
+  deliveryId: number
+  text: string
+  previousClipboard: string | null
+}
+
 const latestDeliveryIds = new WeakMap<ClipboardTextApi, number>()
+const pendingRestores = new WeakMap<ClipboardTextApi, PendingClipboardRestore>()
 
 function hasNonTextFormat(clipboard: ClipboardTextApi): boolean {
   if (!clipboard.availableFormats) {
@@ -22,7 +34,7 @@ function hasNonTextFormat(clipboard: ClipboardTextApi): boolean {
   }
   try {
     const formats = clipboard.availableFormats()
-    return formats.some((format) => !PLAIN_TEXT_FORMATS.has(format.toLowerCase()))
+    return formats.some((format) => !ALLOWED_TEXT_FORMATS.has(format.toLowerCase()))
   } catch {
     return false
   }
@@ -32,6 +44,7 @@ export type ExternalDictationDeliveryResult =
   | { status: 'empty' }
   | { status: 'pasted'; restoredClipboard: boolean }
   | { status: 'clipboard-fallback' }
+  | { status: 'blocked-non-text' }
 
 export type ExternalDictationDeliveryDeps = {
   clipboard: ClipboardTextApi
@@ -62,13 +75,17 @@ export async function deliverDictationToExternalWindow(
 
   // Avoid clobbering images or other non-text clipboard content.
   if (hasNonTextFormat(deps.clipboard)) {
+    pendingRestores.delete(deps.clipboard)
     deps.onFallbackNotify?.(text)
-    return { status: 'clipboard-fallback' }
+    return { status: 'blocked-non-text' }
   }
 
   let previousClipboard: string | null = null
+  const pending = pendingRestores.get(deps.clipboard)
   try {
-    previousClipboard = deps.clipboard.readText()
+    const currentText = deps.clipboard.readText()
+    previousClipboard =
+      pending && currentText === pending.text ? pending.previousClipboard : currentText
   } catch {
     previousClipboard = null
   }
@@ -85,21 +102,23 @@ export async function deliverDictationToExternalWindow(
   }
 
   if (!pasted) {
+    pendingRestores.delete(deps.clipboard)
     deps.onFallbackNotify?.(text)
     return { status: 'clipboard-fallback' }
   }
 
   const shouldRestore = deps.restoreClipboard === true && previousClipboard !== null
   if (shouldRestore) {
+    pendingRestores.set(deps.clipboard, { deliveryId, text, previousClipboard })
     const restore = (): void => {
       try {
         // Only restore if this delivery still owns the clipboard and the user
         // has not copied something else in the meantime.
-        if (
-          latestDeliveryIds.get(deps.clipboard) === deliveryId &&
-          deps.clipboard.readText() === text
-        ) {
-          deps.clipboard.writeText(previousClipboard)
+        if (latestDeliveryIds.get(deps.clipboard) === deliveryId) {
+          pendingRestores.delete(deps.clipboard)
+          if (deps.clipboard.readText() === text) {
+            deps.clipboard.writeText(previousClipboard)
+          }
         }
       } catch {
         // Ignore clipboard errors during restore.
@@ -111,6 +130,8 @@ export async function deliverDictationToExternalWindow(
     } else {
       setTimeout(restore, delayMs)
     }
+  } else {
+    pendingRestores.delete(deps.clipboard)
   }
 
   return { status: 'pasted', restoredClipboard: shouldRestore }

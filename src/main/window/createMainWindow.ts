@@ -14,7 +14,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
+import { focusedWindow, hasFullTrustWindow, registerAppWindow } from './app-window-registry'
 import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -28,6 +28,10 @@ import type {
 } from './main-window/main-window-contracts'
 import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
+import {
+  isAnyShortcutRecorderFocused,
+  onAnyShortcutRecorderFocusChange
+} from './renderer-focus-mirror'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
 import {
   createGlobalDictationShortcutController,
@@ -256,6 +260,13 @@ export function createMainWindow(
   const globalDictationShortcut = createGlobalDictationShortcutController({
     globalShortcut,
     onTrigger: () => {
+      const target = focusedWindow()
+      if (target?.trust === 'full') {
+        if (!target.window.isDestroyed() && target.window.webContents.isDestroyed?.() !== true) {
+          target.window.webContents.send('ui:dictationKeyDown')
+        }
+        return
+      }
       if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed?.() === true) {
         return
       }
@@ -265,7 +276,10 @@ export function createMainWindow(
   const syncGlobalDictationShortcut = (): void => {
     const voice = nativeSettings?.getSettings().voice
     globalDictationShortcut.sync({
-      enabled: voice?.enabled === true && dictationShortcutMode(voice) === 'toggle',
+      enabled:
+        voice?.enabled === true &&
+        dictationShortcutMode(voice) === 'toggle' &&
+        !isAnyShortcutRecorderFocused(),
       accelerator: resolveGlobalDictationAccelerator(
         opts?.getKeybindings?.()?.['voice.dictation'],
         process.platform
@@ -277,6 +291,9 @@ export function createMainWindow(
     if ('voice' in updates) {
       syncGlobalDictationShortcut()
     }
+  })
+  const unsubscribeGlobalDictationRecorder = onAnyShortcutRecorderFocusChange(() => {
+    syncGlobalDictationShortcut()
   })
   const closeLifecycle = installMainWindowCloseLifecycle({
     focus,
@@ -298,6 +315,7 @@ export function createMainWindow(
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     unsubscribeGlobalDictationSettings?.()
+    unsubscribeGlobalDictationRecorder()
     globalDictationShortcut.dispose()
     closeLifecycle.dispose()
     activity.dispose()
