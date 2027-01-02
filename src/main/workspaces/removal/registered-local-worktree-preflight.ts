@@ -29,6 +29,7 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
+  WorktreePreflightRefusal,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
 } from '#shared/worktree/removal/removal'
@@ -155,14 +156,20 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
-export function removalPreflightError(error: unknown, path: string, force: boolean): Error {
+export function removalPreflightError(
+  error: unknown,
+  path: string,
+  options: { force: boolean; beforeArchiveHook?: boolean }
+): Error {
   if (error instanceof CheckoutIdentityRefusal) {
     return error
   }
-  if (error instanceof WorktreeStatusRefusal) {
-    return new Error([error.message, path, error.stdout?.trim()].filter(Boolean).join('\n'))
-  }
-  return new Error(formatWorktreeRemovalError(error, path, force))
+  const message =
+    error instanceof WorktreeStatusRefusal
+      ? [error.message, path, error.stdout?.trim()].filter(Boolean).join('\n')
+      : formatWorktreeRemovalError(error, path, options.force)
+  // A refusal after an archive hook cannot prove the checkout was untouched.
+  return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
 }
 
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
@@ -254,7 +261,10 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
   } catch (error) {
-    throw removalPreflightError(error, canonicalWorktreePath, force)
+    throw removalPreflightError(error, canonicalWorktreePath, {
+      force,
+      beforeArchiveHook: args.canSkipLocked
+    })
   }
   return {
     refreshed,
