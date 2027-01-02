@@ -83,6 +83,7 @@ async function savedNextRun(
   vi.spyOn(console, 'log').mockImplementation((text) => void (printed += `${text}\n`))
   await AUTOMATION_HANDLERS[`automations ${command}`]!({
     flags: new Map(flags),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: create and edit use only client.call and client.isRemote.
     client: client as never,
     cwd: '/',
     json: false
