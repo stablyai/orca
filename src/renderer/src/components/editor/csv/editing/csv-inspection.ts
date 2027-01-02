@@ -399,6 +399,29 @@ function rowOfSameCsvRecord(
   return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
+/** Where an open cell's row is now; -1 when more than one row or column could be meant. */
+export function csvRowOfOpenCell(
+  before: CsvTextDocument,
+  after: CsvTextDocument,
+  row: number,
+  column: number
+): number {
+  if (before.delimiter !== after.delimiter) {
+    return -1
+  }
+  if (before.source === after.source) {
+    return row
+  }
+  const header = before.rows[0] ?? []
+  if (header.filter((label) => label === header[column]).length !== 1) {
+    return -1
+  }
+  const now = rowOfSameCsvRecord(before, after, row)
+  const isOnly = ({ rows }: CsvTextDocument): boolean =>
+    rows.filter((cells, at) => at > 0 && sameCells(cells, before.rows[row])).length === 1
+  return now <= 0 || (isOnly(before) && isOnly(after)) ? now : -1
+}
+
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
 function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: number): boolean {
   const cells = before.rows[index]
@@ -466,14 +489,19 @@ export function remapCsvInspectionSelection(
   return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
 }
 
+/** The view row that shows a source row; -1 when it is not in view. */
+export function csvViewRow(source: number, inspectionRows: readonly number[] | null): number {
+  // The header is the first row of every view.
+  return source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+}
+
 /** The same cells in the view row that shows a source row; null when it is not in view. */
 function selectCsvSourceRow(
   selection: CsvCellSelection,
   source: number,
   inspectionRows: readonly number[] | null
 ): CsvCellSelection | null {
-  // The header is the first row of every view.
-  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+  const row = csvViewRow(source, inspectionRows)
   return row < 0
     ? null
     : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }

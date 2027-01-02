@@ -1,11 +1,13 @@
 import type { ClipboardEvent, KeyboardEvent } from 'react'
+import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import type { CsvCellPosition, CsvCellSelection } from './csv-cell-selection'
 
 export type CsvCellEditSession = {
   position: CsvCellPosition
   value: string
   sourceRow: number
-  source: string
+  /** The file as it was when the cell was opened. */
+  opened: CsvTextDocument
   wasDirty: boolean
 }
 

@@ -5,12 +5,15 @@ import {
   csvSelectionBounds,
   moveCsvSelection,
   remapCsvSelectionAfterColumnMove,
+  type CsvCellPosition,
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
 import {
   csvRowChange,
+  csvRowOfOpenCell,
   csvSourceRow,
+  csvViewRow,
   remapCsvInspectionSelection,
   type CsvInspectionView,
   type CsvRowChange
@@ -21,7 +24,7 @@ import {
   type CsvTextDocument,
   type CsvTableMutation
 } from '@/lib/editor/csv/csv-text-document'
-import { pendingCsvCellEdit, useCsvPendingCell } from './useCsvPendingCell'
+import { csvFileHasDraft, pendingCsvCellEdit, useCsvPendingCell } from './useCsvPendingCell'
 import { useCsvEditHistory, type CsvColumnWidthChange } from './useCsvEditHistory'
 import { useCsvTableSave } from './useCsvTableSave'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
@@ -82,6 +85,24 @@ export function useCsvTableEditor({
     editingRef.current = next
     setEditing(next)
   }
+  /** The open cell's place in the view: its row moves when the file changes. */
+  const cellPosition = ({ opened, sourceRow, position }: CsvCellEditSession): CsvCellPosition => {
+    const row =
+      document && opened.source !== document.source
+        ? csvRowOfOpenCell(opened, document, sourceRow, position.column)
+        : -1
+    return row < 0 ? position : { ...position, row: csvViewRow(row, inspectionRows) }
+  }
+  /** Closes the cell without its text; the tab stays unsaved only for other edits. */
+  const closeCell = (): void => {
+    const draft = editingRef.current
+    setCellEditing(null)
+    if (draft) {
+      onDirtyStateHint?.(wasDirtyWithoutCell(draft))
+    }
+  }
+  const wasDirtyWithoutCell = ({ opened, wasDirty }: CsvCellEditSession): boolean =>
+    opened.source === document?.source ? wasDirty : csvFileHasDraft(fileId)
   const [error, setError] = useState<unknown>(null)
   const mounted = useRef(true)
   const current = useRef(document)
@@ -130,12 +151,12 @@ export function useCsvTableEditor({
       return null
     }
     const draft = editingRef.current
-    if (draft && draft.source !== document.source) {
+    const edit = pendingCsvCellEdit(document, draft)
+    if (edit && edit.row < 0) {
       fail(new CsvPreviewError('edit-conflict'))
       return null
     }
     try {
-      const edit = pendingCsvCellEdit(document, draft)
       const cellMutation: CsvTableMutation = { kind: 'cells', edits: edit ? [edit] : [] }
       const typed = edit ? mutateCsvTextDocument(document, cellMutation) : document.source
       let source = typed
@@ -162,10 +183,10 @@ export function useCsvTableEditor({
         } else if (mutation && mutation.kind !== 'cells') {
           setSelected(null)
         }
-      } else if (draft) {
-        onDirtyStateHint?.(draft.wasDirty)
+        setCellEditing(null)
+      } else {
+        closeCell()
       }
-      setCellEditing(null)
       setError(null)
       return source
     } catch (reason) {
@@ -181,9 +202,9 @@ export function useCsvTableEditor({
     document,
     onContentChange:
       onContentChange &&
-      ((source) => {
+      ((source, previous) => {
         if (isUtf8ByteLengthWithinLimit(source, CSV_PAGED_PREVIEW_BYTES - 1)) {
-          history.record(document?.source ?? '', source)
+          history.record(previous, source)
         }
         onContentChange(source)
       }),
@@ -199,7 +220,7 @@ export function useCsvTableEditor({
     return true
   }
   const edit = (row: number, column: number): void => {
-    const position = editingRef.current?.position
+    const position = editingRef.current && cellPosition(editingRef.current)
     if (position?.row === row && position.column === column) {
       return
     }
@@ -215,7 +236,7 @@ export function useCsvTableEditor({
     setCellEditing({
       position: { row, column },
       sourceRow,
-      source: document.source,
+      opened: document,
       wasDirty: Boolean(isDirty),
       value: document.rows[sourceRow]?.[column] ?? ''
     })
@@ -240,7 +261,7 @@ export function useCsvTableEditor({
   const interaction: CsvGridInteraction | undefined = onContentChange
     ? {
         selection,
-        editing,
+        editing: editing && { value: editing.value, position: cellPosition(editing) },
         focusVersion,
         ownerId,
         select,
@@ -252,11 +273,9 @@ export function useCsvTableEditor({
           }
           const next = { ...previous, value }
           setCellEditing(next)
-          const pending = pendingCsvCellEdit(document, next) !== null
-          // Text typed after a reload still needs a save prompt, but must not mark newer edits clean.
-          if (pending || previous.source === document?.source) {
-            onDirtyStateHint?.(previous.wasDirty || pending)
-          }
+          onDirtyStateHint?.(
+            pendingCsvCellEdit(document, next) !== null || wasDirtyWithoutCell(next)
+          )
         },
         commit,
         save: () => {
@@ -264,11 +283,7 @@ export function useCsvTableEditor({
           return editingRef.current === null
         },
         cancel: () => {
-          const previous = editingRef.current
-          setCellEditing(null)
-          if (previous?.source === document?.source) {
-            onDirtyStateHint?.(previous?.wasDirty ?? false)
-          }
+          closeCell()
           setError(null)
         },
         keyDown: (event, scrollToTop) =>
@@ -285,7 +300,7 @@ export function useCsvTableEditor({
             scrollToTop,
             cancel: () => {
               setSelected(null)
-              setCellEditing(null)
+              closeCell()
             },
             selectAll: setSelected
           }),

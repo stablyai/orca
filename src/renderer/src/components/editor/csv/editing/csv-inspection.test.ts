@@ -10,6 +10,7 @@ import {
   type CsvKeptRows,
   type CsvRowChange
 } from './csv-inspection'
+import { pendingCsvCellEdit } from './useCsvPendingCell'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -228,4 +229,25 @@ it('keeps a record selected after another program changed the file, or nothing',
   expect(rowIn('guest,paid\nNoah,no\nMia,no\nNoah,no\n')).toBeUndefined()
   // The same cells under other headings are other fields.
   expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
+})
+
+it('puts text typed in a cell only into the same cell after another program changed the file', () => {
+  const parse = (source: string) => parseCsvTextDocument(source, ',')
+  const rowIn = (after: string, before = 'guest,paid\nMia,no\nNoah,no\n') => {
+    const position = { row: 2, column: 1 }
+    const cell = { position, sourceRow: 2, opened: parse(before), wasDirty: false, value: 'yes' }
+    return pendingCsvCellEdit(parse(after), cell)?.row
+  }
+
+  expect(rowIn('guest,paid\nMia,no\nNoah,no\nIda,no\n')).toBe(2)
+  expect(rowIn('guest,paid\nIda,no\nMia,no\nNoah,no\n')).toBe(3)
+  // The cell itself, its row or its column changed.
+  expect(rowIn('guest,paid\nMia,no\nNoah,maybe\n')).toBe(-1)
+  expect(rowIn('guest,paid\nMia,no\n')).toBe(-1)
+  expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBe(-1)
+  // Equal rows or headings: the same place can now be another one.
+  expect(rowIn('guest,paid\nNoah,no\nNoah,no\nNoah,no\n', 'guest,paid\nNoah,no\nNoah,no\n')).toBe(
+    -1
+  )
+  expect(rowIn('day,day\nno,no\nyes,no\n', 'day,day\nno,no\nyes,no')).toBe(-1)
 })
