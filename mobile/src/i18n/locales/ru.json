@@ -5833,8 +5833,12 @@
     },
     "nativeChatText": {
       "heading": "Текст",
-      "footer": "Меняйте размер текста щипком в чате.",
+      "footer": "«Размер текста» есть и в меню каждого чата.",
       "size": "Размер текста",
+      "smaller": "Мельче",
+      "larger": "Крупнее",
+      "sizeReset": "Сбросить",
+      "sizeEverywhere": "Применяется ко всем чатам.",
       "sizeDefault": "По умолчанию",
       "sizePoints": "{{size}} пт",
       "sizeSpoken": "Размер текста: {{size}}",
@@ -9995,7 +9999,8 @@
         "issueClosed": "Когда задача закрыта",
         "deployFinished": "Когда завершён деплой",
         "securityAlert": "При оповещении безопасности",
-        "workflowFinished": "Когда завершён запуск workflow"
+        "workflowFinished": "Когда завершён запуск workflow",
+        "releasePublished": "Когда опубликован релиз"
       },
       "linear": {
         "assigned": "Когда назначен в Linear",

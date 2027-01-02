@@ -5470,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中用雙指縮放文字。",
+      "footer": "每個聊天的選單中也有「文字大小」。",
       "size": "文字大小",
+      "smaller": "縮小文字",
+      "larger": "放大文字",
+      "sizeReset": "重設",
+      "sizeEverywhere": "套用至所有聊天。",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} 點",
@@ -9567,7 +9571,8 @@
         "issueClosed": "當議題關閉時",
         "deployFinished": "當部署完成時",
         "securityAlert": "收到安全性警示時",
-        "workflowFinished": "當工作流程執行完成時"
+        "workflowFinished": "當工作流程執行完成時",
+        "releasePublished": "發布新版本時"
       },
       "linear": {
         "assigned": "當在 Linear 被指派時",

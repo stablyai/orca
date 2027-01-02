@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 
-import { parseAgentHookJson } from './request-body'
-import { scanFileRegionsBackward } from './reverse-file-region-scan'
-import { extractAssistantContentText } from './transcript-entry-text'
+import { parseAgentHookJson } from '../../request-body'
+import { scanFileRegionsBackward } from '../../reverse-file-region-scan'
+import { extractAssistantContentText } from '../../transcript-entry-text'
 import {
   readLastTextFromTranscriptOnce,
   TRANSCRIPT_CHUNK_BYTES,
   TRANSCRIPT_MAX_SCAN_BYTES
-} from './transcript-reader'
+} from '../../transcript-reader'
 
 function extractCommandCodeUserPromptFromLine(line: string): string | undefined {
   let entry: unknown
