@@ -2,7 +2,11 @@ import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
 import { diffViewStateCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
-import { leaveLastUsedNoteBox, trackLastUsedNoteBox } from '../../../diff-comments/note-edit-focus'
+import {
+  leaveFocusToNoteBox,
+  leaveLastUsedNoteBox,
+  trackLastUsedNoteBox
+} from '../../../diff-comments/note-edit-focus'
 
 const SETTLE_WINDOW_MS = 1000
 // Files whose diff left while a note was being typed: the next one gives the focus to that note.
@@ -196,11 +200,7 @@ export function restoreAndFocusMountedDiffEditor(params: {
     ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
     if (leftInNoteBox) {
       diffsLeftInNoteBox.add(fileKey)
-      // The box takes its caret back once it shows. An open dialog has kept the focus.
-      const active = document.activeElement
-      if (active instanceof HTMLElement && diffNode.contains(active)) {
-        active.blur()
-      }
+      leaveFocusToNoteBox(diffNode)
     }
   }
   const savedViewState = diffViewStateCache.get(modelKey)

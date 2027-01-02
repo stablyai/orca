@@ -37,14 +37,8 @@ export function autoFocusRichEditor(
     if (!canTakeFocus) {
       return
     }
-    // Null keeps the restored selection.
-    if (position !== null) {
-      nextEditor.commands.setTextSelection(position)
-    }
-    // Not commands.focus(): it focuses a frame later, over a note that took its focus back in between.
-    if (!nextEditor.view.hasFocus()) {
-      nextEditor.view.focus()
-    }
+    // Null keeps the restored selection; disable scrolling to preserve tab-switch restoration.
+    nextEditor.commands.focus(position, { scrollIntoView: false })
   })
   return () => {
     if (frameId !== null) {

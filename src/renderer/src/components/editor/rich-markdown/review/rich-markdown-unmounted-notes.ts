@@ -42,7 +42,7 @@ export function useUnmountedRichMarkdownNote(args: {
   const bodyRef = useRef('')
   // A note being saved is on its way; a view that leaves meanwhile does not keep it.
   const savingRef = useRef(false)
-  const inUseRef = useNoteBoxInUseRef(rootRef)
+  const inUseRef = useNoteBoxInUseRef(rootRef, viewKey)
   const unmountedRef = useRef(false)
   useEffect(() => {
     unmountedRef.current = false

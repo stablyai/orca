@@ -13,13 +13,9 @@ import {
 } from './rich-markdown-review-annotations'
 import type { RichMarkdownReviewNotePosition } from './rich-markdown-review-note-layout'
 import { measureRichMarkdownReviewNotePositions } from './rich-markdown-review-note-positioning'
+import { wasViewLeftInSavedNote } from '@/components/diff-comments/use-note-box-in-use'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
-import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import {
-  diffCommentEditKey,
-  type DiffCommentOwner
-} from '@/store/slices/diff-comments/diff-comment-owner'
 
 type UseRichMarkdownReviewRailControllerOptions = {
   canAnnotateRichMarkdown: boolean
@@ -28,8 +24,8 @@ type UseRichMarkdownReviewRailControllerOptions = {
   markdownComments: DiffComment[]
   markdownSourceLineOffset: number
   markdownSourceLineOffsetRef: MutableRefObject<number>
-  noteOwner: DiffCommentOwner | null
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>
+  viewKey: string
 }
 
 export function useRichMarkdownReviewRailController({
@@ -39,13 +35,10 @@ export function useRichMarkdownReviewRailController({
   markdownComments,
   markdownSourceLineOffset,
   markdownSourceLineOffsetRef,
-  noteOwner,
-  scrollContainerRef
+  scrollContainerRef,
+  viewKey
 }: UseRichMarkdownReviewRailControllerOptions) {
-  // A view that comes back while a note is being changed shows it again.
-  const [reviewRailOpen, setReviewRailOpen] = useState(() =>
-    markdownComments.some(({ id }) => hasUnsentReviewText(diffCommentEditKey(noteOwner, id)))
-  )
+  const [reviewRailOpen, setReviewRailOpen] = useState(() => wasViewLeftInSavedNote(viewKey))
   const [activeReviewCommentId, setActiveReviewCommentId] = useState<string | null>(null)
   const [attentionReviewCommentId, setAttentionReviewCommentId] = useState<string | null>(null)
   const [notePositions, setNotePositions] = useState<RichMarkdownReviewNotePosition[]>([])

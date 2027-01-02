@@ -1,6 +1,5 @@
 import type React from 'react'
 import type { editor } from 'monaco-editor'
-import { markDocumentTouched } from '@/components/diff-comments/note-edit-focus'
 import { computeMonacoRevealRange } from './monaco-reveal-range'
 
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
@@ -32,10 +31,6 @@ export function performReveal(
     lineMaxColumn: model.getLineMaxColumn(Math.min(Math.max(1, line), model.getLineCount()))
   })
   const shouldHighlight = matchLength > 0
-  const takesFocus = canFocus?.() !== false
-  if (takesFocus) {
-    markDocumentTouched(ed.getContainerDomNode())
-  }
 
   ed.setPosition({ lineNumber: range.startLineNumber, column: range.startColumn })
   if (shouldHighlight) {
@@ -69,7 +64,7 @@ export function performReveal(
     }, 1200)
   }
 
-  if (takesFocus) {
+  if (canFocus?.() !== false) {
     ed.focus()
   }
 }

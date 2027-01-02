@@ -14,11 +14,7 @@ import {
   hasUnsentReviewText,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import {
-  mayCardTakeFocusBack,
-  takeInterruptedNoteEditCaret,
-  trackNoteEditFocus
-} from './note-edit-focus'
+import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
 import { fitNoteField, refitNoteField } from './note-field-height'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -100,7 +96,7 @@ export function DiffCommentCard({
     restoringEditRef.current = false
     fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
-    if (caret && mayCardTakeFocusBack(el)) {
+    if (caret && document.activeElement === document.body) {
       el.focus({ preventScroll: true })
       el.setSelectionRange(...caret)
     }
@@ -345,8 +341,7 @@ export function DiffCommentCard({
                 }
                 if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
                   e.preventDefault()
-                  // Why: an Enter still held from opening the tab must not save the note that got the focus back.
-                  if (!canSubmit || e.repeat) {
+                  if (!canSubmit) {
                     return
                   }
                   void handleSubmit()

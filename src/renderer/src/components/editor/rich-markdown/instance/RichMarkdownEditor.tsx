@@ -123,6 +123,10 @@ export default function RichMarkdownEditor({
   const [rootElement, setRootElementState] = useState<HTMLDivElement | null>(null)
   const isEditingLinkRef = useRef(false)
   const typedEmptyOrderedListMarkerRef = useRef(false)
+  // A scroll key can be a bare path, which copies on two hosts share.
+  const noteViewKey = commentOwner
+    ? `${diffCommentOwnerKey(commentOwner)}\0${scrollCacheKey}`
+    : scrollCacheKey
   const review = useRichMarkdownReviewController({
     addDiffComment,
     allDiffComments,
@@ -136,12 +140,8 @@ export default function RichMarkdownEditor({
     markdownSourceLineOffset,
     rootRef,
     scrollContainerRef,
-    noteOwner: commentOwner,
     noteSource,
-    // A scroll key can be a bare path, which copies on two hosts share.
-    viewKey: commentOwner
-      ? `${diffCommentOwnerKey(commentOwner)}\0${scrollCacheKey}`
-      : scrollCacheKey,
+    viewKey: noteViewKey,
     worktreeId,
     worktreeRoot
   })
@@ -186,6 +186,7 @@ export default function RichMarkdownEditor({
     content,
     filePath,
     scrollCacheKey,
+    noteViewKey,
     viewStateId,
     worktreeId,
     worktreeRoot,
@@ -262,14 +263,8 @@ export default function RichMarkdownEditor({
   )
 
   const autoFocusTarget = { editor, rootRef, cancelAutoFocusRef }
-  useRichMarkdownPendingFocus({ ...autoFocusTarget, fileId, viewStateId, worktreeId })
-  useRichMarkdownPendingAnchor({
-    ...autoFocusTarget,
-    pendingAnchor,
-    onPendingAnchorSettled,
-    noteOwner: commentOwner,
-    markdownComments: review.markdownComments
-  })
+  useRichMarkdownPendingFocus({ ...autoFocusTarget, fileId, noteViewKey, viewStateId, worktreeId })
+  useRichMarkdownPendingAnchor({ ...autoFocusTarget, pendingAnchor, onPendingAnchorSettled })
 
   // useEditor does not rerender per transaction; subscribe to citation selection so aria status follows NodeSelections.
   const selectedCitationStatus = useEditorState({

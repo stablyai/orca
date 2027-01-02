@@ -11,6 +11,8 @@ import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/mo
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
+import { leaveFocusToNoteBox } from '@/components/diff-comments/note-edit-focus'
+import { wasViewLeftInSavedNote } from '@/components/diff-comments/use-note-box-in-use'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
@@ -271,7 +273,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           canFocus
         )
       } else {
+        const leftInNote = wasViewLeftInSavedNote(viewStateKey)
         restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
+        if (leftInNote) {
+          leaveFocusToNoteBox(editorInstance.getContainerDomNode())
+        }
       }
     },
     [

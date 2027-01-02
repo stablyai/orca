@@ -4,13 +4,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { CornerDownLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { typingFocusTarget } from '@/components/languages/focus-return'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 import { resolveDiffCommentPopoverTop } from './diff-comment-popover-position'
-import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
-import { mayTakeFocusBack } from './note-edit-focus'
+import { EDITOR_PARK_SCOPE_ATTR, useActiveEditorTransientDraft } from './active-diff-comment-drafts'
 import { DiffCommentQuote } from './DiffCommentQuote'
 
 // Why: a DOM sibling overlay rather than a Monaco content widget, so it can own a React auto-resizing textarea.
@@ -130,6 +130,8 @@ export function DiffCommentPopover({
     return () => observer.disconnect()
   }, [measureResolvedTop])
 
+  // Why: a box that comes back with text must not pull the focus from where the user is typing now. Its own
+  // document doesn't count: that took the focus because the box was not there yet.
   const focusTextareaRef = useCallback(
     (textarea: HTMLTextAreaElement | null): void => {
       if (!textarea?.value) {
@@ -137,7 +139,9 @@ export function DiffCommentPopover({
         return
       }
       autoResize(textarea)
-      if (takesFocusBack && mayTakeFocusBack(textarea)) {
+      const typingIn = typingFocusTarget()
+      const editor = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+      if (takesFocusBack && (!typingIn || editor?.contains(typingIn))) {
         focusAtEnd(textarea, { preventScroll: true })
       }
     },

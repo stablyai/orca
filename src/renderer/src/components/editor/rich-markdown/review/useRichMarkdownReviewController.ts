@@ -21,7 +21,6 @@ import { useRichMarkdownReviewCopyFeedback } from './useRichMarkdownReviewCopyFe
 import { useRichMarkdownReviewRailController } from './useRichMarkdownReviewRailController'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
-import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 
 type UseRichMarkdownReviewControllerOptions = {
   addDiffComment: AppState['addDiffComment']
@@ -35,7 +34,6 @@ type UseRichMarkdownReviewControllerOptions = {
   markdownSourceLineOffset: number
   rootRef: MutableRefObject<HTMLDivElement | null>
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>
-  noteOwner: DiffCommentOwner | null
   noteSource: WorkspaceResource
   /** The view's key and the copy its notes belong to, so a kept note waits for that view of that copy. */
   viewKey: string
@@ -55,7 +53,6 @@ export function useRichMarkdownReviewController({
   markdownSourceLineOffset,
   rootRef,
   scrollContainerRef,
-  noteOwner,
   noteSource,
   viewKey,
   worktreeId,
@@ -105,8 +102,8 @@ export function useRichMarkdownReviewController({
     markdownComments,
     markdownSourceLineOffset,
     markdownSourceLineOffsetRef,
-    noteOwner,
-    scrollContainerRef
+    scrollContainerRef,
+    viewKey
   })
   const { cancelNotePositionFrame, clearAttentionTimers, setReviewRailOpen } = rail
   const reviewRailExpanded = shouldExpandRichMarkdownReviewRail({

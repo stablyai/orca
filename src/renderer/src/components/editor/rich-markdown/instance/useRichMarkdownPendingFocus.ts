@@ -4,11 +4,14 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { matchesPendingEditorFocusRequest } from '../../commands/pending-editor-focus-request'
 import { appStoreActions } from '@/store/actions'
+import { leaveFocusToNoteBox } from '@/components/diff-comments/note-edit-focus'
+import { wasViewLeftInSavedNote } from '@/components/diff-comments/use-note-box-in-use'
 import { typingFocusTarget } from '@/components/languages/focus-return'
 
 type PendingFocusOptions = {
   editor: Editor | null
   fileId: string
+  noteViewKey: string
   viewStateId: string
   worktreeId: string
   rootRef: RefObject<HTMLDivElement | null>
@@ -19,6 +22,7 @@ type PendingFocusOptions = {
 export function useRichMarkdownPendingFocus({
   editor,
   fileId,
+  noteViewKey,
   viewStateId,
   worktreeId,
   rootRef,
@@ -59,6 +63,11 @@ export function useRichMarkdownPendingFocus({
       consumeEditorFocusRequest(pendingEditorFocusRequest.token)
       return
     }
+    if (wasViewLeftInSavedNote(noteViewKey)) {
+      leaveFocusToNoteBox(document.body)
+      consumeEditorFocusRequest(pendingEditorFocusRequest.token)
+      return
+    }
     let consumed = false
     const consumeIfFocused = (): void => {
       if (
@@ -86,5 +95,12 @@ export function useRichMarkdownPendingFocus({
       window.clearTimeout(expiryTimer)
       editor.off('focus', consumeIfFocused)
     }
-  }, [cancelAutoFocusRef, consumeEditorFocusRequest, editor, pendingEditorFocusRequest, rootRef])
+  }, [
+    cancelAutoFocusRef,
+    consumeEditorFocusRequest,
+    editor,
+    noteViewKey,
+    pendingEditorFocusRequest,
+    rootRef
+  ])
 }

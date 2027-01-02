@@ -37,6 +37,8 @@ import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, RefObject, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
+import { leaveFocusToNoteBox } from '@/components/diff-comments/note-edit-focus'
+import { wasViewLeftInSavedNote } from '@/components/diff-comments/use-note-box-in-use'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
@@ -48,6 +50,7 @@ export type EditorConfigParams = {
   content: string
   filePath: string
   scrollCacheKey: string
+  noteViewKey: string
   viewStateId: string
   worktreeId: string
   worktreeRoot: string | null
@@ -278,13 +281,21 @@ export function createRichMarkdownEditorConfig(
       const current = readParams()
       current.cancelAutoFocusRef.current?.()
       const active = document.activeElement
+      const leftInNote = wasViewLeftInSavedNote(current.noteViewKey)
       if (
         active?.getAttribute('data-tab-id') === current.viewStateId &&
         active.getAttribute('data-active') === 'true'
       ) {
         // The tab still has focus. Apply the restored selection before the next keystroke.
         heldTabKeys.add('Enter').add(' ')
-        nextEditor.view.focus()
+        if (leftInNote) {
+          leaveFocusToNoteBox(document.body)
+        } else {
+          nextEditor.view.focus()
+        }
+        return
+      }
+      if (leftInNote) {
         return
       }
       current.cancelAutoFocusRef.current = autoFocusRichEditor(

@@ -71,7 +71,7 @@ function useMarkdownCommentTarget(
   const [popover, show, ownerRef] = target
   const bodyRef = useRef('')
   const savingRef = useRef(0)
-  const inUseRef = useNoteBoxInUseRef(editorContainerRef)
+  const inUseRef = useNoteBoxInUseRef(editorContainerRef, viewStateKey)
   const initialBody = useEffectEvent(() => popover?.body ?? '')
   const startLine = popover?.startLine ?? popover?.lineNumber
   useEffect(() => {
