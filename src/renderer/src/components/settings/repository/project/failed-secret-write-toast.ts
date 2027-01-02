@@ -3,7 +3,7 @@ import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import type { Translate } from '@/i18n/use-translate'
 import { isProjectSecretsMethodUnsupportedError } from '@/lib/project-secrets/project-secret-host-client'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isReplyLost } from '@/runtime/rpc/calls/remembered-runtime-write'
+import { isReplyLost, isWriteKnownFailed } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 
@@ -14,7 +14,6 @@ type FailedSecretWrite = {
   host: string | null
   /** Whether the secret's own call left, not just a settings or version call before it. */
   sent: boolean
-  missingProvider?: 'aws' | 'onepassword' | null
   secretValue?: string
 }
 
@@ -23,12 +22,11 @@ export function toastFailedSecretWrite(
   error: unknown,
   write: FailedSecretWrite
 ): void {
-  const replyLost = isReplyLost(error)
-  const unconfirmed = isBackendOutcomeUnknown(error) || (write.sent && replyLost)
+  const unconfirmed = isBackendOutcomeUnknown(error) || (write.sent && !isWriteKnownFailed(error))
   const title = unconfirmed ? unconfirmedTitle(t, write) : failedTitle(t, write)
   const description = unconfirmed
     ? unconfirmedAdvice(t, write)
-    : replyLost || isRuntimeRequestUnsent(error)
+    : isReplyLost(error) || isRuntimeRequestUnsent(error)
       ? t('settings.project.secrets.reconnectToRetry', 'Reconnect the computer, then try again.')
       : refusedReason(t, error, write)
   toast.error(title, { description })
@@ -82,22 +80,9 @@ function unconfirmedAdvice(t: Translate, { action }: FailedSecretWrite): string 
       )
 }
 
-function refusedReason(
-  t: Translate,
-  error: unknown,
-  { missingProvider, secretValue }: FailedSecretWrite
-): string {
+function refusedReason(t: Translate, error: unknown, { secretValue }: FailedSecretWrite): string {
   if (isProjectSecretsMethodUnsupportedError(error) || isServerTooOldError(error)) {
     return t('settings.project.secrets.updateToRetry', 'Update Orca there, then try again.')
-  }
-  if (missingProvider === 'aws') {
-    return t(
-      'settings.project.secrets.awsNotSetup',
-      "AWS Secrets Manager isn't set up for this project."
-    )
-  }
-  if (missingProvider === 'onepassword') {
-    return t('settings.project.secrets.opNotSetup', "1Password isn't set up for this project.")
   }
   const reason = readIpcErrorDetail(error)
   return reason && !(secretValue && reason.includes(secretValue))

@@ -249,47 +249,32 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         : undefined) ??
       project?.config
     const progress = { sent: false }
-    const toastIfLeft = (error: unknown): void => {
-      if (currentOwner.current === owner) {
-        return
-      }
-      const connectors = useAppStore.getState().projects.find((entry) => entry.id === projectId)
-        ?.config?.secretConnectors
-      const missingProvider =
-        input.kind === 'aws-secrets-manager' && !connectors?.awsSecretsManager?.enabled
-          ? 'aws'
-          : input.kind === 'onepassword' && !connectors?.onepassword?.enabled
-            ? 'onepassword'
-            : null
-      toastFailedSecretWrite(t, error, {
-        action: 'save',
-        name: input.name,
-        host: activeTarget?.isRemote ? activeHostLabel : null,
-        sent: progress.sent,
-        missingProvider,
-        secretValue: input.kind === 'host-vault' ? input.literalValue : undefined
-      })
-    }
-    // Push the latest config only to the target host so external-provider binding sees connectors without clobbering sibling hosts.
-    if (
-      project &&
-      latestConfig &&
-      activeTarget?.isRemote &&
-      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
-    ) {
-      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId).catch((error) => {
-        toastIfLeft(error)
-        throw error
-      })
-    }
     try {
+      // Push the latest config only to the target host so external-provider binding sees connectors without clobbering sibling hosts.
+      if (
+        project &&
+        latestConfig &&
+        activeTarget?.isRemote &&
+        (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+      ) {
+        await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
+      }
       await setProjectSecretBinding(input, activeHostId, () => {
         progress.sent = true
       })
     } catch (error) {
-      toastIfLeft(error)
+      const left = currentOwner.current !== owner
+      if (left) {
+        toastFailedSecretWrite(t, error, {
+          action: 'save',
+          name: input.name,
+          host: activeTarget?.isRemote ? activeHostLabel : null,
+          sent: progress.sent,
+          secretValue: input.kind === 'host-vault' ? input.literalValue : undefined
+        })
+      }
       if (isProjectSecretsMethodUnsupportedError(error)) {
-        if (currentOwner.current === owner) {
+        if (!left) {
           setUnsupportedHostId(activeHostId)
         }
         throw new Error(

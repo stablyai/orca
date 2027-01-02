@@ -18,7 +18,13 @@ afterEach(() => vi.unstubAllGlobals())
 
 async function failedSave(statusReply: unknown, saveReply: unknown): Promise<unknown[]> {
   const shown = vi.spyOn(toast, 'error').mockReturnValue('')
-  call.mockImplementation(async ({ method }) => (method === 'status.get' ? statusReply : saveReply))
+  call.mockImplementation(async ({ method }) => {
+    const reply = method === 'status.get' ? statusReply : saveReply
+    if (reply instanceof Error) {
+      throw reply
+    }
+    return reply
+  })
   let sent = false
   await setProjectSecretBinding(
     { projectId: 'p', name: 'API_KEY', kind: 'host-vault', literalValue: SECRET },
@@ -56,10 +62,18 @@ it('tells a secret that never left from one whose answer was lost, and never sho
       fails('remote_runtime_unavailable', 'Could not connect.', { requestSent: false })
     )
   ).toEqual(notSaved)
-  expect(await failedSave(connected, lost)).toEqual([
-    'API_KEY may not be saved on devbox.',
-    { description: 'Orca got no answer. Save the secret again to be sure.' }
-  ])
+  const bridgeLost = new Error(
+    "Error invoking remote method 'runtimeEnvironments:call': Error: Orca disconnected. Try again after it reconnects."
+  )
+  for (const unanswered of [lost, bridgeLost]) {
+    expect(await failedSave(connected, unanswered)).toEqual([
+      'API_KEY may not be saved on devbox.',
+      { description: 'Orca got no answer. Save the secret again to be sure.' }
+    ])
+  }
+  expect(await failedSave(connected, fails('runtime_error', "1Password isn't connected."))).toEqual(
+    ["Couldn't save API_KEY on devbox.", { description: "1Password isn't connected." }]
+  )
   clearRuntimeCompatibilityCache()
   expect(await failedSave(lost, undefined)).toEqual(notSaved)
   clearRuntimeCompatibilityCache()
