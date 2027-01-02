@@ -1,4 +1,6 @@
 export const FLAG_HELP_TEXT: Record<string, string> = {
+  'dismiss-all':
+    '--dismiss-all          Abandon all pending restart offers and clear failure notices',
   org: '--org <id|name>        Organization to use when your Orca account has more than one',
   switch: '--switch               Replace the Orca account this host is already signed in to',
   'external-worktree-visibility':

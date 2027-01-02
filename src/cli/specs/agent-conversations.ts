@@ -59,6 +59,21 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['agent', 'restart-offers'],
+    summary: 'Inspect work offered for resumption after a restart or dismiss the whole list',
+    rootHelp: { section: 'Agents' },
+    usage: 'orca agent restart-offers [--dismiss-all] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dismiss-all'],
+    booleanFlags: ['dismiss-all'],
+    singleUseFlags: ['dismiss-all'],
+    notes: [
+      'Without flags, list pending offers and failed attempts on this host. Add --environment <host> to target a paired server.',
+      'Chats with a finished automation turn can still have later work. Check them before dismissing.',
+      '--dismiss-all abandons pending offers and clears failure notices on the selected host. Offered terminal workers are marked lost. Already running agents keep working.'
+    ],
+    examples: ['orca agent restart-offers --json', 'orca agent restart-offers --dismiss-all']
+  },
+  {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     rootHelp: { section: 'Agents' },

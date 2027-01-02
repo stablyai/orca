@@ -324,6 +324,19 @@ In text output, `failure` and `interruption` appear as `failed`. A stopped or re
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. Waiting does not restart a paused queue. Open the chat in Orca and choose Resume when available, then wait again with the same request ID. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
+### Inspect or dismiss restart offers
+
+```bash
+orca agent restart-offers --json
+orca agent restart-offers --dismiss-all
+```
+
+Run the first command on the server to see what Orca is offering to resume. For a paired server, add the same `--environment <host>` to both commands. Listing starts no agents.
+
+`pending` and `withFinishedAutomation` are both pending offers. The second group contains chats with a finished automation turn and no active run in the host's retained history. Someone may have continued working in the same chat. Check both groups and `failed` before dismissing. Older hosts without grouping report `automationHistoryAvailable: false` and keep all offers in `pending`.
+
+`--dismiss-all` abandons the offers on that host at the time of the command, including terminal workers, which are marked lost. It clears failure notices too. The `dismissed` count covers pending offers only. This leaves running agents and the setting for future restarts alone.
+
 ## Bots
 
 Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.

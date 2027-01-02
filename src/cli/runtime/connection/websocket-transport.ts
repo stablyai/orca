@@ -91,7 +91,9 @@ function clientCapabilitiesFor(method: string) {
     method === 'agent.send' ||
     method === 'agent.wait' ||
     method === 'agent.launch' ||
-    method === 'agent.launchReplay'
+    method === 'agent.launchReplay' ||
+    method === 'agentSession.restartResumable' ||
+    method === 'agentSession.restartResumableDismiss'
     ? AGENT_READ_CLIENT_CAPABILITIES
     : CLI_CLIENT_CAPABILITIES
 }

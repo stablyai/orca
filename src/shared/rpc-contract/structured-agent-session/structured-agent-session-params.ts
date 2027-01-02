@@ -164,6 +164,11 @@ export const RestartResumableParams = lazyZodSchema(() =>
   z.object({ sessionIds: z.array(SessionId).max(MAX_RESTART_RESUME_SESSIONS).optional() }).strict()
 )
 
+/** Grouping for a headless preview only. Dismissal still accepts just sessionIds. */
+export const RestartOfferListParams = lazyZodSchema(() =>
+  RestartResumableParams.extend({ includeAutomationHistory: z.literal(true).optional() })
+)
+
 /** Absent selects the whole offered set; IDs narrow it. Host rechecks eligibility, excluding invented IDs. */
 export const RestartResumeParams = lazyZodSchema(() =>
   z.object({ sessionIds: z.array(SessionId).max(MAX_RESTART_RESUME_SESSIONS).optional() }).strict()

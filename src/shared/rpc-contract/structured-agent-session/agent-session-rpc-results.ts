@@ -145,7 +145,10 @@ export type AgentSessionRpcResults = {
     continued?: AgentSessionRestartContinued[]
     skipped?: string[]
   }
-  'agentSession.restartResumable': AgentSessionRestartOffersReply
+  'agentSession.restartResumable': AgentSessionRestartOffersReply & {
+    /** A finished automation turn in this chat is history, not proof that the interrupted work ended. */
+    finishedAutomationSessionIds?: string[]
+  }
   /** Hosts before v1.4.210 answer `dismissed` alone. */
   'agentSession.restartResumableDismiss': Partial<AgentSessionRestartOffersReply> & {
     dismissed: number
