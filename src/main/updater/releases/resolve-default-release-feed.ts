@@ -49,6 +49,10 @@ export type ResolvedDefaultReleaseFeed =
       daemonProtocolHeldTag?: string
     }
 
+export function usesLatestStableFastPath(p: ReturnType<typeof releaseSelectionPolicy>): boolean {
+  return !p.includePrerelease && p.delayDays === 0 && !p.minimumVersion && !p.isPerfCheck
+}
+
 async function probeLatestStableFastPath(
   params: ResolveDefaultReleaseFeedParams,
   policy: ReleaseSelection,
@@ -59,12 +63,7 @@ async function probeLatestStableFastPath(
   | { resolved?: undefined; notReadyTag?: string; daemonProtocolHeldTag?: string }
   | null
 > {
-  if (
-    policy.includePrerelease ||
-    policy.delayDays !== 0 ||
-    policy.minimumVersion ||
-    policy.isPerfCheck
-  ) {
+  if (!usesLatestStableFastPath(policy)) {
     return null
   }
   const latest = await fetchLatestStableReleaseTag(params.currentVersion, undefined, {
