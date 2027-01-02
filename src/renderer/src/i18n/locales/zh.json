@@ -17165,8 +17165,7 @@
                   "titleContinueRebase": "继续已暂停的变基",
                   "rebaseFromNamedBase": "从 {{baseRef}} 变基",
                   "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
-                  "statusStashFirst": "请先存入 stash",
-                  "statusPullFirst": "请先拉取"
+                  "statusStashFirst": "请先存入 stash"
                 }
               },
               "primary": {
@@ -28130,14 +28129,6 @@
     "commentsUnavailable": "无法加载评论",
     "linkedReviewUnavailable": "无法加载关联的 PR",
     "loadingReviewDetails": "正在加载评审详情…",
-    "diverged": {
-      "title": "分支已分叉",
-      "body": "{{upstream}} 上有你的提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
-      "afterRebase": "变基后请强制推送以更新 {{upstream}}。"
-    },
-    "pull": {
-      "pending": "正在拉取…"
-    },
     "summaryOnly": {
       "viewOnProvider": "可在 {{provider}} 上查看详细的检查结果和评论。"
     }
@@ -28436,9 +28427,7 @@
         "fastForward": "快进被阻止 — 请先移动、移除或添加未跟踪文件",
         "pull": "拉取被阻止 — 请先移动、移除或添加未跟踪文件"
       },
-      "authenticationFailed": "身份验证失败。请检查远程凭据",
-      "divergedTwinsPull": "{{upstream}} 上有你这次提交的另一个版本。拉取以合并两者，或强制推送以保留你的版本。",
-      "divergedTwinsForcePush": "变基后请强制推送以更新 {{upstream}}。"
+      "authenticationFailed": "身份验证失败。请检查远程凭据"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模块内暂存",

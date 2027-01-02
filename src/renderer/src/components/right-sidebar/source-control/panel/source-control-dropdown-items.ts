@@ -20,7 +20,6 @@ import {
 import { buildRemoteDropdownItems } from '#shared/source-control/dropdown/source-control-dropdown-remote-items'
 import { localizedRemoteCopy } from './source-control-dropdown-remote-localized-copy'
 import { buildHostedReviewDropdownItems } from '../review/source-control-dropdown-review-items'
-import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 
 function localizedCommitDisabledReason(reason: CommitDisabledReason): string {
   switch (reason) {
@@ -222,22 +221,6 @@ export function resolveDropdownItems(
     inputs.primaryActionKind,
     inputs.primaryRequiresForceWithLease === true
   )
-  // Whitespace twins: Sync would stop, so it (and Commit & Sync with changes) stays visible but disabled.
-  const pullFirst = inputs.divergedTwinsNextStep === 'pull' && !globalBusy
-  const pullFirstRow = (item: DropdownItem): DropdownItem => ({
-    ...item,
-    disabled: true,
-    status: t(
-      'auto.components.right.sidebar.source.control.dropdown.items.statusPullFirst',
-      'Pull first'
-    ),
-    title: localizedDivergedTwinsNextStep('pull', ctx.upstreamStatus?.upstreamName),
-    statusTone: undefined,
-    idle: undefined
-  })
-  const pullFirstRows = new Set<DropdownActionKind>(
-    pullFirst ? ['sync', ...(ctx.hasDirtyLocalChanges ? (['commit_sync'] as const) : [])] : []
-  )
   const lockedFetch: DropdownItem = isPullRequestOperationActive
     ? {
         ...fetch,
@@ -279,12 +262,7 @@ export function resolveDropdownItems(
     !isPullRequestOperationActive &&
     !item.disabled &&
     item.kind !== hiddenPrimaryKind &&
-    !(
-      inputs.suppressPullAfterRebase &&
-      HIDDEN_AFTER_ORCA_REBASE.has(item.kind) &&
-      // After Orca's rebase over twins, Pull stays as the alternative to Force Push.
-      !(item.kind === 'pull' && inputs.divergedTwinsNextStep === 'force_push')
-    ) &&
+    !(inputs.suppressPullAfterRebase && HIDDEN_AFTER_ORCA_REBASE.has(item.kind)) &&
     // Idle rows (nothing to push, pull or rebase) would run nothing, so they are not listed.
     (!item.idle || ALWAYS_LISTED_WHEN_ENABLED.has(item.kind))
   // Counts and warnings stay; plain notes like "Up to date" only explained a row's state.
@@ -303,13 +281,7 @@ export function resolveDropdownItems(
     publish,
     createPR,
     pushCreatePR
-  ].flatMap((item) =>
-    !isPullRequestOperationActive && pullFirstRows.has(item.kind)
-      ? [pullFirstRow(item)]
-      : isRunnable(item)
-        ? [withoutReasonHint(item)]
-        : []
-  )
+  ].flatMap((item) => (isRunnable(item) ? [withoutReasonHint(item)] : []))
   const trailingRows: DropdownItem[] = [
     ...[forcePush].filter(isRunnable).map(withoutReasonHint),
     lockedFetch

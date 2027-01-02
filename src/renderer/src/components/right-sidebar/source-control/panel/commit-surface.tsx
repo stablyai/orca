@@ -2,7 +2,6 @@ import { useStore } from 'zustand'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
-import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
@@ -23,7 +22,6 @@ export function SourceControlCommitSurface({
   const {
     createPrIntentNotice,
     directCreatePrAction,
-    divergedTwinsNextStep,
     handleCreatePullRequest,
     hostedReviewCreateProvider,
     primaryAction,
@@ -32,21 +30,9 @@ export function SourceControlCommitSurface({
   } = model
   const commitMessage = useStore(model.operationView, (s) => s.draft)
   const commitMayBeDone = useStore(model.operationView, (s) => s.commitMayBeDone)
-  const divergedTwinsNotice = divergedTwinsNextStep
-    ? localizedDivergedTwinsNextStep(
-        divergedTwinsNextStep,
-        model.remoteStatusForActions?.upstreamName
-      )
-    : null
   const hasListedStageableChange = model.displaySections.some((section) =>
     section.items.some(isStageableStatusEntry)
   )
-  // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
-  // warning line already names its next step; matching on text would break on a language switch.
-  const hideTwinsSyncStop =
-    divergedTwinsNotice !== null &&
-    remoteActionError?.kind === 'sync' &&
-    remoteActionError.message === remoteActionError.rawError
 
   if (directCreatePrAction) {
     return (
@@ -108,7 +94,6 @@ export function SourceControlCommitSurface({
       onPrimaryAction={model.handlePrimaryClick}
       dropdownItems={model.dropdownItems}
       onDropdownAction={model.handleActionInvoke}
-      divergedTwinsNotice={divergedTwinsNotice}
       notices={{
         commitError: model.commitError,
         commitMayBeDone,
@@ -117,8 +102,7 @@ export function SourceControlCommitSurface({
         pushFailureFix: model.pushFailureFix,
         recoveryAgent: model.recoveryAgent,
         openAiSettings: model.openSourceControlAiSettings,
-        remoteActionError:
-          pushRecovery || hideTwinsSyncStop ? null : (remoteActionError?.message ?? null),
+        remoteActionError: pushRecovery ? null : (remoteActionError?.message ?? null),
         createPrIntentNotice,
         generateError: model.commitMessageGeneration.generateError
       }}

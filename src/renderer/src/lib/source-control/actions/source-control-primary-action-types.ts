@@ -2,7 +2,6 @@ import type { HostedReviewCreationEligibility } from '#shared/source-control/hos
 import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 import type {
-  DivergedTwinsNextStep,
   SourceControlPrimaryActionKind,
   SourceControlRemoteOpKind
 } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
@@ -51,5 +50,4 @@ export type PrimaryActionInputs = {
   isHostedReviewCreationLoading?: boolean
   // Orca rebased this branch: no Pull/Sync face; never promotes a force path.
   suppressPullAfterRebase?: boolean
-  divergedTwinsNextStep?: DivergedTwinsNextStep
 }

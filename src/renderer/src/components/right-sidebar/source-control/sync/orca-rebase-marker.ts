@@ -17,8 +17,7 @@ export function orcaRebaseMarkerFromResult(
     ? {
         branch,
         upstreamOid: result.integratedUpstreamOid,
-        state: 'done',
-        ...(result.headOid ? { headOid: result.headOid } : {})
+        state: 'done'
       }
     : null
 }
@@ -61,20 +60,6 @@ export function orcaRebaseMarkerMatches(
     remoteStatus.ahead > 0 &&
     remoteStatus.behind > 0 &&
     (marker.behind === undefined || remoteStatus.behind === marker.behind)
-  )
-}
-
-/** Collision Force Push promotion requires the exact local tip Orca's own rebase produced. */
-export function orcaRebaseMarkerMatchesCollisionHead(
-  marker: OrcaRebaseMarker | null,
-  branchName: string,
-  remoteStatus: GitUpstreamStatus | undefined
-): boolean {
-  return (
-    marker !== null &&
-    marker.headOid !== undefined &&
-    orcaRebaseMarkerMatches(marker, branchName, remoteStatus) &&
-    remoteStatus?.headOid === marker.headOid
   )
 }
 

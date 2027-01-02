@@ -17163,8 +17163,7 @@
                   "titleContinueRebase": "一時停止中のリベースを続行",
                   "rebaseFromNamedBase": "{{baseRef}} からリベース",
                   "rebaseDirtyHint": "リベースを試行します。git が先にローカルの変更のコミットまたは stash を要求する場合があります",
-                  "statusStashFirst": "先に stash",
-                  "statusPullFirst": "先にプル"
+                  "statusStashFirst": "先に stash"
                 }
               },
               "primary": {
@@ -28111,14 +28110,6 @@
     "commentsUnavailable": "コメントを読み込めませんでした。",
     "linkedReviewUnavailable": "リンクされた PR を読み込めませんでした。",
     "loadingReviewDetails": "レビューの詳細を読み込み中…",
-    "diverged": {
-      "title": "ブランチが分岐しています",
-      "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
-      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
-    },
-    "pull": {
-      "pending": "プル中…"
-    },
     "summaryOnly": {
       "viewOnProvider": "詳細なチェック結果とコメントは {{provider}} で確認できます。"
     }
@@ -28417,9 +28408,7 @@
         "fastForward": "Fast-forward がブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。",
         "pull": "プルがブロックされました — 先に未追跡ファイルを移動、削除、または追加してください。"
       },
-      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
-      "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
-      "divergedTwinsForcePush": "リベース後に {{upstream}} を更新するには、フォースプッシュしてください。"
+      "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。"
     },
     "submodule": {
       "worktreeOnlyLabel": "サブモジュール内でステージ",

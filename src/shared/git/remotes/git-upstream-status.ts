@@ -63,16 +63,6 @@ export function displayedPushLease(
     : undefined
 }
 
-export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefined): boolean {
-  return (
-    status?.hasUpstream === true &&
-    status.ahead > 0 &&
-    status.behind > 0 &&
-    status.hasPatchIdCollision === true &&
-    status.behindCommitsArePatchEquivalent !== true
-  )
-}
-
 /** Read live, and only once twins are found, so polls of other branches spawn nothing extra. */
 export async function readPullFastForwardOnly(
   runGit: (args: string[]) => Promise<{ stdout: string }>

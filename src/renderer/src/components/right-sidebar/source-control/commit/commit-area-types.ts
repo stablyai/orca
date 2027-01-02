@@ -88,7 +88,5 @@ export type CommitAreaProps = {
   onPrimaryAction: () => void
   dropdownItems: DropdownEntry[]
   onDropdownAction: (kind: DropdownActionKind) => void
-  // Next step for whitespace-twin divergence, shown under the action.
-  divergedTwinsNotice: string | null
   notices: CommitNoticesProps
 }

@@ -18514,8 +18514,7 @@
                   "titleContinueRebase": "繼續已暫停的重定基底",
                   "rebaseFromNamedBase": "以 {{baseRef}} 為基準重定基底",
                   "rebaseDirtyHint": "嘗試重定基底；git 可能要求先提交或貯存本機變更",
-                  "statusStashFirst": "請先貯存",
-                  "statusPullFirst": "請先拉取"
+                  "statusStashFirst": "請先貯存"
                 }
               },
               "primary": {
@@ -28154,14 +28153,6 @@
       "description": "此工作區已隱藏 PR #{{number}}。重新連結以恢復檢查與審查詳細資訊。",
       "relink": "連結 PR #{{number}}"
     },
-    "diverged": {
-      "title": "分支已分歧",
-      "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
-      "afterRebase": "重定基底後請強制推送以更新 {{upstream}}。"
-    },
-    "pull": {
-      "pending": "正在拉取…"
-    },
     "summaryOnly": {
       "viewOnProvider": "詳細的檢查結果和留言請到 {{provider}} 查看。"
     }
@@ -28460,9 +28451,7 @@
         "fastForward": "快轉遭阻擋 — 請先移動或移除未追蹤的檔案，或將其加入 Git。",
         "pull": "拉取遭阻擋 — 請先移動或移除未追蹤的檔案，或將其加入 Git。"
       },
-      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
-      "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
-      "divergedTwinsForcePush": "重定基底後請強制推送以更新 {{upstream}}。"
+      "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。"
     },
     "submodule": {
       "worktreeOnlyLabel": "在子模組內暫存",

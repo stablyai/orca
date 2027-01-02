@@ -4,7 +4,6 @@ import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-gi
 import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { useStore } from 'zustand'
 import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -215,13 +214,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   )
   // Route Git by workspace ownership rather than focused server.
   const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, ownerCopyHostId ?? undefined)
-  // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
+  // Source Control's record for this copy, which also keeps the review draft.
   const operationStore = getWorktreeOperationStore(
     activeWorktreeId,
     ownerCopyHostId,
     activeWorktree?.instanceId
   )
-  const orcaRebase = useStore(operationStore, (s) => s.orcaRebase)
   const repoConnectionId = repo?.connectionId?.trim() || null
   // Separate local host/WSL distros; remote IDs already scope SSH/runtime contexts.
   const localExecutionScope = useMemo<string | null>(() => {
@@ -352,7 +350,6 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       isRemoteOperationActive,
       isPublishingBranch,
       setIsPublishingBranch,
-      orcaRebase,
       gitStatusSnapshot,
       setGitStatusSnapshot,
       gitStatusProbeErrorContextKey,

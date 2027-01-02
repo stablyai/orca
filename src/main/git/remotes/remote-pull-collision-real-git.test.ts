@@ -8,7 +8,6 @@ import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
-import { hasUpstreamPatchIdCollision } from '#shared/git/remotes/git-upstream-status'
 import { gitPull } from './remote'
 
 let root = ''
@@ -170,7 +169,7 @@ describe('gitPull patch-id collision safety against real git', () => {
     const localHead = git(work, ['rev-parse', 'HEAD'])
     git(work, ['fetch', '-q'])
     const exact = { divergedProbeMode: 'exact' as const }
-    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(true)
+    expect((await getUpstreamStatus(work, undefined, exact)).hasPatchIdCollision).toBe(true)
     git(work, ['config', 'pull.ff', 'only'])
     expect((await getUpstreamStatus(work, undefined, exact)).pullFastForwardOnly).toBe(true)
 
