@@ -57,8 +57,8 @@ export type DeleteWorktreeFailureToastOptions = {
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
   onNestedDeleted?: () => void
-  /** Delete all stopped partway: shows the host's words and offers it again. */
-  nestedRemovalFailed?: boolean
+  /** Delete all stopped partway: its notice shows the host's words and offers it again. */
+  nestedRemovalFailed?: { toastId: string }
   /** The workspace is inside an offline distro: Orca can only forget it. */
   onRemoveFromOrca?: () => void
   /** Dismiss once the store no longer lists the workspace. */
@@ -312,10 +312,13 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
     lockReason ?? null
   )
   const showToast = toastCopy.isDestructive || nestedRemovalFailed ? toast.error : toast.info
-  const id = replaceDeleteWorktreeFailureToast({
-    id: worktreeId,
-    executionHostId: executionHostId ?? null
-  })
+  // Updating the notice in place keeps its Delete all busy until the list has refreshed.
+  const id =
+    nestedRemovalFailed?.toastId ??
+    replaceDeleteWorktreeFailureToast({
+      id: worktreeId,
+      executionHostId: executionHostId ?? null
+    })
   // A proven session refusal is the whole diagnosis; nested or lock text in its path must not add to it.
   const sessionRefusal = isStructuredSessionForceDeleteReason(forceDeleteReason)
   const nestedTarget =
@@ -341,10 +344,12 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
         canForceDelete={canForceDelete}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={
+          nestedRemovalFailed !== undefined ||
           !(
             (!sessionRefusal && isLockedWorktreeRemovalError(error)) ||
             (forceDeleteReason === 'submodules' && !error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL))
-          ) || hasKnownChanges === true
+          ) ||
+          hasKnownChanges === true
         }
         onViewChanges={onViewChanges}
         onForceDelete={onForceDelete}
@@ -355,7 +360,11 @@ export function showDeleteWorktreeFailureToast(options: DeleteWorktreeFailureToa
         worktreeName={worktreeName}
         onNestedDeleted={onNestedDeleted}
         onNestedFailed={(failure) =>
-          showDeleteWorktreeFailureToast({ ...options, error: failure, nestedRemovalFailed: true })
+          showDeleteWorktreeFailureToast({
+            ...options,
+            error: failure,
+            nestedRemovalFailed: { toastId: id }
+          })
         }
         onRemoveFromOrca={onRemoveFromOrca}
       />

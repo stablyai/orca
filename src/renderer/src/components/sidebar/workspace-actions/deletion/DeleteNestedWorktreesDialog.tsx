@@ -57,7 +57,7 @@ export function DeleteNestedWorktreesDialog({
   target: WorktreeRemovalTarget
   worktreeName: string
   onDeleted?: () => void
-  /** Replaces the notice this dialog lives in, which still names what may be gone. */
+  /** Updates the notice this dialog lives in, which still names what may be gone. */
   onFailed: (error: string) => void
   dismissToast: () => void
 }): React.JSX.Element {

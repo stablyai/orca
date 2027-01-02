@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // A failure toast must not outlive its workspace: removed another way, its buttons act on nothing.
-import type React from 'react'
+import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
+import { NESTED_WORKTREE_REMOVAL_PREFIX } from '#shared/worktree/removal/nested-removal'
 import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import {
@@ -80,4 +81,38 @@ it('closes a folder refusal when another window, the phone or the CLI removes th
 
   act(() => useAppStore.setState({ folderWorkspaces: [other] }))
   expect(sonner.dismiss).toHaveBeenCalledWith(sonner.shown.id)
+})
+
+// A second Delete all during the first one's refresh would lose its rows' deleting marks.
+it('keeps Delete all busy until the list has refreshed after it stops partway', async () => {
+  const nested = { path: `${row.path}/nested`, head: 'a', branch: 'refs/heads/nested' }
+  const parent = { path: row.path, head: 'b', branch: 'refs/heads/w3' }
+  const refreshed = Promise.withResolvers<[]>()
+  vi.stubGlobal('api', { worktrees: { previewNestedRemoval: async () => [nested, parent] } })
+  useAppStore.setState({
+    removeWorktree: async (_target, _force, options) => ({
+      ok: false,
+      error: options?.approvedNestedWorktrees
+        ? 'It is busy. Already deleted: nested.'
+        : `${NESTED_WORKTREE_REMOVAL_PREFIX} ${nested.path}`
+    }),
+    fetchAllWorktrees: () => refreshed.promise,
+    worktreesByRepo: { 'repo-a': [row] },
+    deleteStateByWorktreeId: {}
+  })
+  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'w3')
+  // Like the toaster, a new ID is a new notice.
+  const notice = (): React.JSX.Element => (
+    <React.Fragment key={sonner.shown.id}>{sonner.shown.description}</React.Fragment>
+  )
+  const view = render(notice())
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete all' }))
+  await screen.findByText(nested.path)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete' })))
+  view.rerender(notice())
+
+  await screen.findByText('It is busy. Already deleted: nested.')
+  expect(screen.getByRole('button', { name: 'Deleting…' }).hasAttribute('disabled')).toBe(true)
+  await act(async () => refreshed.resolve([]))
+  expect(screen.getByRole('button', { name: 'Delete all' }).hasAttribute('disabled')).toBe(false)
 })
