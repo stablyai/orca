@@ -39,6 +39,39 @@ type RemoteFileBrowserFilterKeyCommandsArgs = {
   onCancel: () => void
 }
 
+function folderArrowAction(
+  e: KeyboardEvent<HTMLInputElement>,
+  modified: boolean,
+  loading: boolean,
+  filter: string,
+  preview: PreviewState | null,
+  highlighted: DirEntry | undefined
+): 'up' | 'open' | undefined {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') {
+    return
+  }
+  if (modified || e.repeat || isImeOwnedKeyboardEvent(e) || loading) {
+    return
+  }
+  const input = e.currentTarget
+  if (input.value !== filter) {
+    return
+  }
+  if (e.key === 'ArrowLeft') {
+    return 'up'
+  }
+  if (
+    highlighted?.isDirectory &&
+    !preview?.loading &&
+    !preview?.error &&
+    input.selectionStart === input.value.length &&
+    input.selectionEnd === input.value.length
+  ) {
+    return 'open'
+  }
+  return undefined
+}
+
 export function useRemoteFileBrowserFilterKeyCommands({
   loading,
   filter,
@@ -119,12 +152,17 @@ export function useRemoteFileBrowserFilterKeyCommands({
         }
         return
       }
-      if (e.key === 'Enter') {
+      const highlighted = displayEntries[activeIndex]
+      const arrow = folderArrowAction(e, modified, loading, filter, preview, highlighted)
+      if (e.key === 'Enter' || arrow === 'open') {
         // Why: until the debounce resolves typed path input, the rows on screen belong to another directory.
         const pathPending =
           parsePathInput(filter, pathFlavor).mode === 'path' &&
           (!preview || !previewMatchesInput(filter))
         if (preview?.loading || pathPending) {
+          if (arrow === 'open') {
+            return
+          }
           e.preventDefault()
           if (!e.repeat && !isImeOwnedKeyboardEvent(e)) {
             void openTypedPath(e.currentTarget)
@@ -135,7 +173,6 @@ export function useRemoteFileBrowserFilterKeyCommands({
           e.preventDefault()
           return
         }
-        const highlighted = displayEntries[activeIndex]
         if (highlighted) {
           e.preventDefault()
           if (highlighted.isDirectory) {
@@ -194,7 +231,12 @@ export function useRemoteFileBrowserFilterKeyCommands({
           onCancel()
         }
       }
-      if (e.key === 'Backspace' && filter === '' && !preview && resolvedPath !== '/') {
+      if (
+        (e.key === 'Backspace' || arrow === 'up') &&
+        filter === '' &&
+        !preview &&
+        resolvedPath !== '/'
+      ) {
         e.preventDefault()
         navigateUp()
       }
