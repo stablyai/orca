@@ -1,5 +1,6 @@
-// When the share list is read next: the timed read (none while the invite wake is up and nothing is
-// pairing or held), and the reads a wake asks for, spread so many desktops never read at once.
+// When the share list is read next: the timed read (none while the invite wake is up, the last read
+// was answered and nothing is pairing or held), and the reads a wake asks for, spread so many
+// desktops never read at once.
 import type { InviteWake, InviteWakeEvent } from '../../connector-cloud/connector-invite-wake'
 
 // A share-change wake reads within this, spread so one change to many accounts isn't one burst.
@@ -8,12 +9,17 @@ const SHARES_CHANGED_SPREAD_MS = 2_000
 // the list was read within the skip.
 const REOPEN_READ_SPREAD_MS = 60_000
 const REOPEN_READ_SKIP_MS = 10 * 60_000
+// Without the invite wake, new shares and invites resolve within this.
+const IDLE_READ_MS = 10 * 60_000
+// A failed read is retried after the idle wait (or the cloud's longer one) plus up to this, so
+// desktops that failed together don't all come back at once.
+const RETRY_SPREAD_MS = 60_000
 
 export type SharedBotReadPaceDeps = {
   /** The share list's wake; while it is up the idle read waits for it instead of a timer. */
   invites?: Pick<InviteWake, 'up' | 'listen'> | null
-  /** The timed read's delay, or null for none, given whether the wake is up. */
-  nextReadMs: (woken: boolean) => number | null
+  /** The timed read's delay, or null for none, given the one for when nothing is pairing or held. */
+  nextReadMs: (idleMs: number | null) => number | null
   read: () => void
   now: () => number
   random?: () => number
@@ -30,6 +36,8 @@ export class SharedBotReadPace {
   // When the last read began (it covers any wake before it), and when one last got an answer.
   private lastReadAt = Number.NEGATIVE_INFINITY
   private lastAnsweredAt = Number.NEGATIVE_INFINITY
+  // A wake says the list changed, not that a read failed: a failed one's retry ignores the wake.
+  private lastReadAnswered = true
   private stopped = false
 
   constructor(private readonly deps: SharedBotReadPaceDeps) {
@@ -42,6 +50,9 @@ export class SharedBotReadPace {
 
   stop(): void {
     this.stopped = true
+    this.lastReadAt = Number.NEGATIVE_INFINITY
+    this.lastAnsweredAt = Number.NEGATIVE_INFINITY
+    this.lastReadAnswered = true
     this.clearTimer()
     if (this.wakeRead) {
       clearTimeout(this.wakeRead.timer)
@@ -56,24 +67,32 @@ export class SharedBotReadPace {
   }
 
   /** A read settled; only one the cloud answered makes a catch-up read needless. */
-  settled(answered: boolean): void {
-    if (answered) {
+  settled(answer: { ok: true } | { ok: false; retryAfterMs: number | null } | null): void {
+    this.lastReadAnswered = answer?.ok === true
+    if (answer?.ok) {
       this.lastAnsweredAt = this.lastReadAt
+      this.schedule()
+      return
     }
-    this.schedule()
+    const floorMs = Math.max(IDLE_READ_MS, answer?.retryAfterMs ?? 0)
+    this.schedule(floorMs + this.random() * RETRY_SPREAD_MS)
   }
 
   /** Sets the next timed read, if any. */
-  schedule(): void {
+  private schedule(idleMs = this.deps.invites?.up ? null : IDLE_READ_MS): void {
     this.clearTimer()
     if (this.stopped) {
       return
     }
-    const waitMs = this.deps.nextReadMs(this.deps.invites?.up ?? false)
+    const waitMs = this.deps.nextReadMs(idleMs)
     if (waitMs !== null) {
       this.timer = setTimeout(() => this.deps.read(), waitMs)
       this.timer.unref?.()
     }
+  }
+
+  private random(): number {
+    return (this.deps.random ?? Math.random)()
   }
 
   private clearTimer(): void {
@@ -87,8 +106,8 @@ export class SharedBotReadPace {
     if (this.stopped) {
       return
     }
-    if (event !== 'shares-changed') {
-      // Up, the idle read stops; down, it resumes.
+    if (event !== 'shares-changed' && this.lastReadAnswered) {
+      // Up, the idle read stops; down, it resumes. A failed read's retry stays when it was due.
       this.schedule()
     }
     if (event === 'closed') {
@@ -96,11 +115,15 @@ export class SharedBotReadPace {
     }
     const now = this.deps.now()
     // Wakes sent while it was down are lost: one read catches up, unless one just did.
-    if (event === 'opened' && now - this.lastAnsweredAt < REOPEN_READ_SKIP_MS) {
+    if (
+      event === 'opened' &&
+      this.lastReadAnswered &&
+      now - this.lastAnsweredAt < REOPEN_READ_SKIP_MS
+    ) {
       return
     }
     const spread = event === 'opened' ? REOPEN_READ_SPREAD_MS : SHARES_CHANGED_SPREAD_MS
-    const dueAt = now + (this.deps.random ?? Math.random)() * spread
+    const dueAt = now + this.random() * spread
     const asked = this.wakeRead
     // The newest wake is the one a read must begin after.
     if (asked && asked.dueAt <= dueAt) {

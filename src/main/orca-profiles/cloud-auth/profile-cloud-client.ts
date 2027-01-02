@@ -11,6 +11,7 @@ import type {
   OrcaProfileCloudSummary
 } from '../../../shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_TEAM_SETTINGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_SHARING_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { orcaCloudTeamPolicySchema } from '../../../shared/orca-profiles/orca-cloud-team-policy-schema'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
@@ -61,7 +62,8 @@ function assertNumber(value: unknown, field: string): number {
 
 function normalizeCapabilities(
   value: unknown,
-  previous?: OrcaCloudCapabilities
+  previous?: OrcaCloudCapabilities,
+  saved = previous
 ): OrcaCloudCapabilities {
   if (previous && value === undefined) {
     return previous
@@ -82,6 +84,10 @@ function normalizeCapabilities(
         validFlags = false
       }
     }
+  }
+  // Only an answer that lists rights may take sharing away.
+  if (!isPlainRecord(rawFlags) && saved?.flags[ORCA_CLOUD_TEAM_SHARING_FLAG] === true) {
+    flags[ORCA_CLOUD_TEAM_SHARING_FLAG] = true
   }
   const consoleOrigin =
     typeof record.consoleOrigin === 'string'
@@ -280,7 +286,7 @@ export async function refreshOrcaCloudCapabilities(
   return {
     cloud: response.cloud === undefined ? undefined : normalizeCloudSummary(response.cloud),
     organizations: normalizeOrganizations(response.organizations),
-    capabilities: normalizeCapabilities(response.capabilities)
+    capabilities: normalizeCapabilities(response.capabilities, undefined, session.capabilities)
   }
 }
 
@@ -339,7 +345,7 @@ export async function selectOrcaCloudOrg(
   return {
     cloud: normalizeCloudSummary(response.cloud),
     organizations: normalizeOrganizations(response.organizations),
-    capabilities: normalizeCapabilities(response.capabilities)
+    capabilities: normalizeCapabilities(response.capabilities, undefined, session.capabilities)
   }
 }
 

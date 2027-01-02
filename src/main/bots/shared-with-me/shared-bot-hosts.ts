@@ -105,7 +105,11 @@ export class SharedBotHosts {
       ...deps,
       now: this.now,
       read: () => void this.refresh(),
-      nextReadMs: (woken) => this.offerWaits.nextReadMs(this.listed(), this.readState, woken)
+      // Signed out there is nothing to read; signing in reads at once.
+      nextReadMs: (idleMs) =>
+        this.deps.account() === null
+          ? null
+          : this.offerWaits.nextReadMs(this.listed(), this.readState, idleMs)
     })
   }
 
@@ -256,7 +260,7 @@ export class SharedBotHosts {
     }
     this.offerWaits.settled(wait)
     this.publish()
-    this.pace.settled(answer?.ok === true)
+    this.pace.settled(answer)
   }
 
   /**
