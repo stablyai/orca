@@ -9485,6 +9485,8 @@
       "readFailedTitle": "Chats konnten nicht geladen werden",
       "runningCount": "{{count}} laufend",
       "needsYouCount": "Braucht dich: {{count}}",
+      "needsYouCount_one": "{{count}} braucht dich",
+      "needsYouCount_other": "{{count}} brauchen dich",
       "open": "Öffnen",
       "delete": "Chat löschen",
       "noMessages": "Noch keine Nachrichten",

@@ -24120,6 +24120,7 @@
         "workerCount_other": "ワーカー {{count}} 件",
         "failedCount": "失敗 {{count}} 件",
         "needsYouCount": "要対応 {{count}} 件",
+        "needsYouCount_other": "要対応 {{count}} 件",
         "newQuestions_other": "ワーカーからの新規質問 {{count}} 件が回答待ちです",
         "waitingOnYouName": "{{name}} · 対応待ち",
         "moreQuestions": "ほかに対応待ち {{count}} 件",
@@ -27679,6 +27680,7 @@
       "inAnotherWindow": "別のウィンドウで開いています",
       "inOtherWindows": "他のウィンドウで開いています",
       "aggregateNeedsYou": "{{count}} 件の要対応",
+      "aggregateNeedsYou_other": "要対応 {{count}} 件",
       "aggregateFailed": "{{count}} 件失敗",
       "aggregateWorking": "{{count}} 件作業中",
       "aggregateDone": "{{count}} 件完了"
@@ -34135,6 +34137,7 @@
       "open": "オープン",
       "actions": "チャットの操作",
       "needsYouCount": "対応待ち {{count}} 件",
+      "needsYouCount_other": "要対応 {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
       "moreRuns_one": "他 {{count}} 件の実行",

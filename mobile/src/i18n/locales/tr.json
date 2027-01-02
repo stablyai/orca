@@ -9799,6 +9799,8 @@
       "moreRuns_other": "{{count}} çalıştırma daha",
       "runningCount": "{{count}} çalışıyor",
       "needsYouCount": "{{count}} sizi bekliyor",
+      "needsYouCount_one": "{{count}} sizi bekliyor",
+      "needsYouCount_other": "{{count}} sizi bekliyor",
       "open": "Aç",
       "delete": "Sohbeti sil",
       "noMessages": "Henüz mesaj yok",

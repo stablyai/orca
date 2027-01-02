@@ -10289,6 +10289,7 @@
       "readFailedTitle": "无法加载聊天",
       "runningCount": "{{count}} 个运行中",
       "needsYouCount": "{{count}} 项需要你",
+      "needsYouCount_other": "{{count}} 个需要你",
       "open": "打开",
       "delete": "删除聊天",
       "noMessages": "暂无消息",

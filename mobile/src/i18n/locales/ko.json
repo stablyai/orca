@@ -10060,6 +10060,7 @@
       "readFailedTitle": "채팅을 불러오지 못함",
       "runningCount": "{{count}}개 실행 중",
       "needsYouCount": "확인 필요 {{count}}개",
+      "needsYouCount_other": "확인 필요 {{count}}개",
       "open": "열기",
       "delete": "채팅 삭제",
       "noMessages": "아직 메시지가 없습니다",

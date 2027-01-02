@@ -9625,6 +9625,7 @@
       "readFailedTitle": "無法載入聊天",
       "runningCount": "{{count}} 個執行中",
       "needsYouCount": "{{count}} 個需要你",
+      "needsYouCount_other": "{{count}} 個需要你",
       "open": "開啟",
       "delete": "刪除聊天",
       "noMessages": "尚無訊息",

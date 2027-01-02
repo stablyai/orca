@@ -9473,6 +9473,7 @@
       "readFailedTitle": "チャットを読み込めませんでした",
       "runningCount": "実行中 {{count}} 件",
       "needsYouCount": "{{count}} 件が対応待ち",
+      "needsYouCount_other": "{{count}} 件が対応待ち",
       "open": "開く",
       "delete": "チャットを削除",
       "noMessages": "まだメッセージはありません",

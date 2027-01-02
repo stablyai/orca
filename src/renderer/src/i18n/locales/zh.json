@@ -23927,6 +23927,7 @@
         "workerCount_other": "{{count}} 个工作者",
         "failedCount": "{{count}} 个失败",
         "needsYouCount": "{{count}} 个需要你",
+        "needsYouCount_other": "{{count}} 个需要你",
         "newQuestions_other": "{{count}} 个新的工作者问题等待你回答",
         "waitingOnYouName": "{{name}} · 等待你处理",
         "moreQuestions": "另有 {{count}} 个等待你处理",
@@ -27697,6 +27698,7 @@
       "inAnotherWindow": "在另一窗口中",
       "inOtherWindows": "在其他窗口中",
       "aggregateNeedsYou": "{{count}} 项需要你",
+      "aggregateNeedsYou_other": "{{count}} 项需要你",
       "aggregateFailed": "{{count}} 项失败",
       "aggregateWorking": "{{count}} 项工作中",
       "aggregateDone": "{{count}} 项已完成"
@@ -33307,6 +33309,7 @@
       "actions": "聊天操作",
       "hideOlder": "隐藏更早的",
       "needsYouCount": "{{count}} 项需要你",
+      "needsYouCount_other": "{{count}} 个需要你",
       "personHome": "{{name}} 的 Home",
       "noMessages": "暂无消息",
       "searchPerson": "搜索 {{name}} 的聊天",
