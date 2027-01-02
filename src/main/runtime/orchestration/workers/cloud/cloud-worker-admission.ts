@@ -1,4 +1,5 @@
 import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type { CloudWorkerErrorCode } from '#shared/orchestration/workers/cloud-worker-error-codes'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
@@ -40,6 +41,13 @@ export function cloudWorkersBlock(
       code: 'cloud_workers_off',
       message:
         'Cloud workers are off for this chat. Only the person can turn them on, in Orca. Run the task here without --cloud.'
+    }
+  }
+  if (isAgentFullAccessBlocked()) {
+    return {
+      code: 'cloud_worker_unsupported',
+      message:
+        "The person's team doesn't let agents run without asking, and a cloud worker never asks. Run the task here without --cloud."
     }
   }
   if (chat.options?.interactionMode === 'plan') {

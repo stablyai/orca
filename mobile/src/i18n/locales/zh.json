@@ -4529,6 +4529,7 @@
       "couldNotStopTheAgent": "无法停止智能体",
       "editSavedArguments": "请在设置 > 智能体 > 参数中编辑",
       "emptyMessage": "此消息为空，因此未发送",
+      "cloudChatBlocked": "云端聊天运行时不会请求批准，而你的团队已关闭此功能。要继续此聊天，请在电脑上的 Orca 中选择“本地”。",
       "fullAccessAsRoot": "{{agent}} 以 root 身份运行时不会使用完全访问。请在运行此聊天的计算机的“设置”→“智能体”中为 {{agent}} 选择其他权限，然后开始新的聊天",
       "botToolsNeedStatusHooks": "{{agent}} bots 需要智能体状态钩子：bot 的工具正是通过它们以 bot 身份运行。请在“设置 → 智能体”中为 {{agent}} 开启，然后开始新聊天。",
       "botToolsGatewayOutdated": "{{agent}} 的网关仍在运行旧版 Orca 插件，因此此机器人的工具无法以机器人身份运行。请运行 `hermes gateway stop`，然后开始新的聊天",

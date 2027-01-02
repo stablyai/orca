@@ -2795,6 +2795,7 @@
         "forkOriginalMissingNamed": "{{agent}} could not find this response in \"{{detail}}\". Open that chat and fork from there.",
         "forkOriginalUnavailable": "{{agent}} cannot fork this response in the original chat. Open it and fork from there.",
         "forkOriginalUnavailableNamed": "{{agent}} cannot fork this response in \"{{detail}}\". Open that chat and fork from there.",
+        "cloudChatBlocked": "Cloud chats run without asking for approval, and your team turned that off. Choose Local to continue this chat.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "historyTooLarge": "This conversation's history is too large to restore here.",

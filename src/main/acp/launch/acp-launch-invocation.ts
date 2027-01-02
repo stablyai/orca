@@ -13,6 +13,7 @@ import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -221,8 +222,20 @@ export async function resolveAcpLaunchUserOverrides(
 }
 
 /** The team's rule can arrive while a launch waits, after its arguments already grant full access. */
-export function assertAcpFullAccessAllowed(launch: { fullAccess: boolean }): void {
-  if (launch.fullAccess && isAgentFullAccessBlocked()) {
+export function assertAcpFullAccessAllowed(launch: {
+  fullAccess: boolean
+  spec: Pick<AcpLaunchSpec, 'blockedWithFullAccess'>
+}): void {
+  if (!isAgentFullAccessBlocked()) {
+    return
+  }
+  if (launch.spec.blockedWithFullAccess) {
+    throw new AgentSessionAcquisitionRefusal(
+      'The team blocks Full access, and this agent never asks for approval.',
+      launch.spec.blockedWithFullAccess
+    )
+  }
+  if (launch.fullAccess) {
     throw new Error('Your team turned off Full access. Send your message again to continue.')
   }
 }

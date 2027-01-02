@@ -4731,6 +4731,7 @@
       "couldNotStopTheAgent": "Impossible d'arrêter l'agent.",
       "editSavedArguments": "Modifiez-les dans Paramètres > Agents > Arguments.",
       "emptyMessage": "Ce message est vide, il n'a donc pas été envoyé.",
+      "cloudChatBlocked": "Les chats cloud s'exécutent sans demander d'approbation, et votre équipe a désactivé cette possibilité. Pour continuer ce chat, choisissez Local dans Orca sur votre ordinateur.",
       "fullAccessAsRoot": "{{agent}} n'utilisera pas l'Accès complet tant qu'il s'exécute en tant que root. Choisissez une autre autorisation pour {{agent}} dans Paramètres → Agents pour l'ordinateur qui exécute ce chat, puis démarrez un nouveau chat.",
       "botToolsNeedStatusHooks": "Les bots {{agent}} ont besoin des Hooks de statut des agents : c'est grâce à eux que les outils d'un bot agissent en tant que ce bot. Activez-les pour {{agent}} dans Paramètres → Agents, puis démarrez une nouvelle discussion.",
       "botToolsGatewayOutdated": "La passerelle de {{agent}} exécute encore une ancienne version du plugin Orca, donc les outils de ce bot ne peuvent pas agir en tant que ce bot. Exécutez `hermes gateway stop`, puis démarrez une nouvelle discussion.",
