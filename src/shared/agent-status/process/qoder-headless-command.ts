@@ -8,7 +8,13 @@ function isPromptBoundary(token: string): boolean {
 export function isQoderHeadlessCommand(tokens: readonly string[]): boolean {
   const boundary = tokens.findIndex((token, index) => index > 0 && isPromptBoundary(token))
   const optionTokens = boundary === -1 ? tokens : tokens.slice(0, boundary)
-  if (isPrintModeHeadlessOneShotCommand(optionTokens) || isQoderQuery(optionTokens)) {
+  // Queries print and exit; "status" followed by another word is a prompt.
+  const query = tokens[2] === undefined || tokens[2].startsWith('-') ? tokens[1] : undefined
+  if (
+    query === 'status' ||
+    query === '--list-models' ||
+    isPrintModeHeadlessOneShotCommand(optionTokens)
+  ) {
     return true
   }
   for (let index = 1; index < optionTokens.length; index += 1) {
@@ -31,30 +37,6 @@ export function isQoderHeadlessCommand(tokens: readonly string[]): boolean {
       name === '--acp'
     ) {
       return true
-    }
-  }
-  return false
-}
-
-// Only skip known launch options. A later "status" or "--list-models" can be part of a flattened prompt.
-function isQoderQuery(tokens: readonly string[]): boolean {
-  for (let index = 1; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token === '--list-models') {
-      return true
-    }
-    if (token === 'status') {
-      const next = tokens[index + 1]
-      return next === undefined || ['-o', '--output'].includes(optionName(next))
-    }
-    if (token === '-d' || token === '--debug') {
-      continue
-    }
-    if (!['-w', '--cwd', '--config-dir', '-m', '--model'].includes(optionName(token))) {
-      return false
-    }
-    if (!token.includes('=')) {
-      index += 1
     }
   }
   return false
