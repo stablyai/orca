@@ -17,7 +17,7 @@ export type UpdaterApi = {
   quitAndInstall: (options?: { afterDownload: true }) => Promise<QuitAndInstallAdmission>
   /** Desktop-only. Read-only preview of a manual restart for `expectedVersion`. */
   getInstallReadiness: (expectedVersion?: string) => Promise<InstallReadiness>
-  dismissNudge: () => Promise<void>
+  dismissNudge: (expectedNudgeId?: string) => Promise<void>
   dismissAvailableUpdate: () => Promise<void>
   snoozeRequiredUpdate: () => Promise<void>
   /** Desktop-only. Rejects unless the current status carries `linux-package-install` recovery. */

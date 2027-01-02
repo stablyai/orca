@@ -119,8 +119,8 @@ export async function listAvailableReleaseBuilds(
   return updater.listAvailableReleaseBuilds(channel, options)
 }
 
-export function dismissNudge(): void {
-  updater.dismissNudge()
+export function dismissNudge(expectedNudgeId?: string): void {
+  updater.dismissNudge(expectedNudgeId)
 }
 
 export function dismissAvailableUpdate(): void {

@@ -56,9 +56,11 @@ export function registerUpdaterHandlers(): void {
       typeof expectedVersion === 'string' ? expectedVersion : undefined
     )
   )
-  ipcMain.handle('updater:dismissNudge', async (event) => {
+  ipcMain.handle('updater:dismissNudge', async (event, expectedNudgeId?: unknown) => {
     assertTrustedUpdaterSender(event)
-    return (await loadUpdaterService()).dismissNudge()
+    return (await loadUpdaterService()).dismissNudge(
+      typeof expectedNudgeId === 'string' ? expectedNudgeId : undefined
+    )
   })
   ipcMain.handle('updater:dismissAvailableUpdate', async (event) => {
     assertTrustedUpdaterSender(event)

@@ -247,7 +247,10 @@ export function UpdateCard(): React.JSX.Element | null {
     dismissAnimationTimerRef.current = window.setTimeout(() => {
       dismissAnimationTimerRef.current = null
       handleClose()
-      setExiting(false)
+      // A replacement error keeps the same phase, so nothing else brings the card back.
+      if (isDismissibleUpdateError(status)) {
+        setExiting(false)
+      }
     }, 150)
   }
   const handleCollapseWithAnimation = (): void => {

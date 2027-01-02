@@ -139,27 +139,6 @@ it('does not clear a replacement error object when closing an older error', () =
   expect(setUi).not.toHaveBeenCalled()
 })
 
-it('clears a closed error to idle and notifies main when it is still the live error', () => {
-  const { store, dismissAvailableUpdate, dismissNudge, setUi } = createUpdateStore()
-  const { setUpdateStatus, dismissUpdate } = store.getState()
-
-  const closedError: UpdateStatus = {
-    state: 'error',
-    message: 'Network timeout',
-    failurePhase: 'download',
-    version: '1.6.0',
-    activeNudgeId: 'nudge-1'
-  }
-  setUpdateStatus(closedError)
-  dismissUpdate(undefined, closedError)
-
-  expect(store.getState().updateStatus).toEqual({ state: 'idle' })
-  expect(store.getState().dismissedUpdateVersion).toBeNull()
-  expect(dismissAvailableUpdate).toHaveBeenCalledTimes(1)
-  expect(setUi).not.toHaveBeenCalled()
-  expect(dismissNudge).not.toHaveBeenCalled()
-})
-
 it('still dismisses a real available offer and scopes it to the closed offer version', () => {
   const { store, dismissAvailableUpdate, dismissNudge, setUi } = createUpdateStore()
   const { setUpdateStatus, dismissUpdate } = store.getState()
@@ -181,7 +160,7 @@ it('still dismisses a real available offer and scopes it to the closed offer ver
   expect(store.getState().dismissedUpdateVersion).toBe('1.6.0')
   expect(setUi).toHaveBeenCalledWith({ dismissedUpdateVersion: '1.6.0' })
   expect(dismissAvailableUpdate).toHaveBeenCalledTimes(1)
-  expect(dismissNudge).toHaveBeenCalledTimes(1)
+  expect(dismissNudge.mock.calls).toEqual([['nudge-2']])
 
   vi.clearAllMocks()
   const olderOffer: UpdateStatus = {

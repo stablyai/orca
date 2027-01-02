@@ -123,7 +123,7 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
         void window.api.updater.dismissAvailableUpdate().catch(console.error)
         // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
         if (activeNudgeId) {
-          void window.api.updater.dismissNudge().catch(console.error)
+          void window.api.updater.dismissNudge(activeNudgeId).catch(console.error)
         }
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
       })
