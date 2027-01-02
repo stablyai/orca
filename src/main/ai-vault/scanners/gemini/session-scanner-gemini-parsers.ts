@@ -65,7 +65,7 @@ function consumeGeminiJsonlRecordLine(
   line: string,
   latest: { current: GeminiLatestMessage }
 ): void {
-  const record = parseJsonObject(line)
+  const record = parseJsonObject(line, accumulator.messages.invalidRecord)
   if (!record) {
     return
   }

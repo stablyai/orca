@@ -94,7 +94,9 @@ export function addDecodedSessionMessage(
   if (userPrompt && !accumulator.firstUserPrompt && shouldCaptureFullFirstUserPrompt()) {
     accumulator.firstUserPrompt = extractFullFirstUserPromptText(textParts, accumulator.agent)
   }
-  if (accumulator.messages.active) {
+  if (accumulator.messages.pushDisplayMessage) {
+    accumulator.messages.pushDisplayMessage(display)
+  } else if (accumulator.messages.active) {
     const sent = accumulator.messages.keepOrcaContext ? stored : message
     for (const transcript of transcriptMessagesFromDecodedMessage(sent)) {
       accumulator.messages.push(transcript)

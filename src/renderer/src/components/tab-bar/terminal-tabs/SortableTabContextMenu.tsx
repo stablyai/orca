@@ -16,6 +16,12 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import {
+  ConversationMarkdownMenuItem,
+  readStructuredConversationMarkdown
+} from '@/components/native-chat/messages/actions/ConversationMarkdownMenuItem'
+import { useAppStore } from '@/store/index'
+import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { useRegenerateTabTitle } from './use-regenerate-tab-title'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
@@ -163,6 +169,20 @@ export function SortableTabContextMenu({
           <Timer className="size-3.5 shrink-0" />
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
         </ContextMenuItem>
+      ) : null}
+      {nativeChat ? (
+        <ConversationMarkdownMenuItem
+          menuKind="context"
+          read={() =>
+            readStructuredConversationMarkdown(
+              structuredAgentSessionTargetForTab(useAppStore.getState(), {
+                ...tab,
+                executionHostId: nativeChat.executionHostId
+              }),
+              nativeChat.sessionId
+            )
+          }
+        />
       ) : null}
       <CopyTabIdMenuItem
         menuKind="context"

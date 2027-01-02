@@ -12,10 +12,25 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ConversationMarkdownMenuItem,
+  readStructuredConversationMarkdown
+} from '@/components/native-chat/messages/actions/ConversationMarkdownMenuItem'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
+  isAiVaultSessionResumableContent,
+  type AiVaultSession
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
+  session,
   menuKind = 'dropdown',
   resumeDisabled,
   resumeLabel,
@@ -39,6 +54,7 @@ export function SessionActionMenuItems({
   onDelete
 }: {
   menuKind?: 'dropdown' | 'context'
+  session?: AiVaultSession
   resumeDisabled: boolean
   resumeLabel: string
   resumeHidden?: boolean
@@ -172,6 +188,38 @@ export function SessionActionMenuItems({
       <Item onSelect={onCopyId}>
         {t('auto.components.right.sidebar.AiVaultSessionRow.copySessionId', 'Copy Session ID')}
       </Item>
+      {session &&
+      isAiVaultSessionResumableContent(session) &&
+      (session.structuredSession || !isCursorAcpSessionStorePath(session.filePath)) ? (
+        <ConversationMarkdownMenuItem
+          menuKind={menuKind}
+          read={async () => {
+            const target = structuredAgentSessionTargetForHost(session.executionHostId)
+            if (session.structuredSession) {
+              return readStructuredConversationMarkdown(target, session.structuredSession.sessionId)
+            }
+            if (
+              !target ||
+              (isWebClientLocation() &&
+                (target.kind !== 'environment' ||
+                  target.environmentId !== getActiveWebEnvironmentOrNull()?.id))
+            ) {
+              throw new Error('Session History is unavailable for this host.')
+            }
+            const { agent, sessionId, filePath } = session
+            const text = await callRuntimeRpc(
+              target,
+              'aiVault.exportConversationMarkdown',
+              { agent, sessionId, filePath },
+              { timeoutMs: AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS, wake: true }
+            )
+            if (typeof text !== 'string') {
+              throw new Error('The host could not export the conversation.')
+            }
+            return text
+          }}
+        />
+      ) : null}
       {onCopyPath ? (
         <Item onSelect={onCopyPath}>
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}

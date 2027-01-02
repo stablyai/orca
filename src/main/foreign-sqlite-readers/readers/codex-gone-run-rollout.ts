@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
+import { parseCodexRolloutThreadId } from '../../codex/history/rollouts/codex-rollout-thread-id'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   NodeFileNotRegularError,
@@ -64,7 +65,7 @@ export async function readCodexGoneRunRollout(
     if (!statSync(dbPath).isFile()) {
       return { status: 'unsupported' }
     }
-    return readIndexedRollout(dbPath, threadId)
+    return readIndexedRollout(dbPath, threadId, input.includeArchived ? localHome : undefined)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return { status: 'absent' }
@@ -80,7 +81,29 @@ export async function readCodexGoneRunRollout(
   }
 }
 
-function readIndexedRollout(dbPath: string, threadId: string): CodexGoneRunRolloutRead {
+// Only history export can select an archive. Never follow a path supplied by the index.
+function archivedRolloutSuffix(raw: unknown, threadId: string, home: string) {
+  const path = localCodexGoneRunPath(raw)
+  if (
+    !path ||
+    path.length > 4096 ||
+    path.split(/[\\/]/).includes('..') ||
+    relative(join(home, 'archived_sessions'), dirname(path)) !== ''
+  ) {
+    return
+  }
+  const name = basename(path)
+  if (Buffer.byteLength(name) <= 255 && parseCodexRolloutThreadId(name)?.threadId === threadId) {
+    return `archived_sessions/${name}`
+  }
+  return undefined
+}
+
+function readIndexedRollout(
+  dbPath: string,
+  threadId: string,
+  archiveHome?: string
+): CodexGoneRunRolloutRead {
   const db = new SyncDatabase(dbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
   try {
     const columns = db.prepare('PRAGMA table_info(threads)').all()
@@ -102,7 +125,9 @@ function readIndexedRollout(dbPath: string, threadId: string): CodexGoneRunRollo
     if (!row) {
       return { status: 'absent' }
     }
-    const suffix = extractCodexDatedPlainRolloutSuffix(row.rollout_path, threadId)
+    const suffix =
+      extractCodexDatedPlainRolloutSuffix(row.rollout_path, threadId) ??
+      (archiveHome && archivedRolloutSuffix(row.rollout_path, threadId, archiveHome))
     return suffix ? { status: 'found', suffix } : { status: 'unsupported' }
   } finally {
     db.close()

@@ -97,6 +97,7 @@ export type AgentSessionRpcResults = {
     reason?: string
   }
   'agentSession.conversationCommand': AgentSessionMutationResult<AgentSessionConversationCommandResult>
+  'agentSession.conversationMarkdown': string
   'agentSession.conversationOutline': AgentSessionConversationOutline
   'agentSession.create': AgentSessionMutationResult<AgentSessionAttachResult>
   'agentSession.createSupport': {

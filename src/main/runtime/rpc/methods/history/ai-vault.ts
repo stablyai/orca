@@ -46,6 +46,7 @@ import {
 } from '../structured-sessions/structured-agent-session-policy'
 import {
   AiVaultDeleteSessionParams,
+  AiVaultConversationMarkdownParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionHandoffParams,
   AiVaultPrepareSessionHandoffPromptParams,
@@ -56,6 +57,18 @@ import { chatFolderNow } from '../../../../ai-vault/scope/moved-chat-folders'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const AI_VAULT_METHODS = [
+  defineMethod({
+    name: 'aiVault.exportConversationMarkdown',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AiVaultConversationMarkdownParams,
+    handler: async (params, { signal }) => {
+      const { exportHistoryConversationMarkdown } =
+        await import('../../../../ai-vault/transcripts/export-history-conversation-markdown')
+      return exportHistoryConversationMarkdown(params, signal)
+    }
+  }),
   defineMethod({
     name: 'aiVault.searchSessions',
     requires: ['sessionSearch'],

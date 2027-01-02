@@ -10,6 +10,7 @@ import {
 } from './ai-vault-wsl-session-carryover'
 import {
   isAiVaultScanCancelledError,
+  type AiVaultConversationMarkdownArgs,
   type AiVaultListArgs,
   type AiVaultListResult
 } from '#shared/ai-vault/contracts/ai-vault-types'
@@ -27,6 +28,7 @@ import {
   readArchivedWorkerThreadIds
 } from '../../codex/history/archive/codex-archived-worker-threads'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { resolveCodexConversationPage } from './codex-paginated-session-rows'
 import {
   attachAiVaultScopeCwdAliases,
   resolveAiVaultScopeRealPaths
@@ -161,7 +163,8 @@ export async function listAiVaultSessions(
         key,
         { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
         wslConfirmed,
-        wslScan
+        wslScan,
+        roots.wslHomeDirs ?? []
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
@@ -258,6 +261,37 @@ function rememberCachedList(entry: CachedAiVaultList): void {
 
 export function aiVaultSessionListCacheGeneration(): number {
   return cacheGeneration
+}
+
+/** Resolve a row on its owning host before reading any client-supplied transcript path. */
+export async function findLocalHistorySession(
+  source: AiVaultConversationMarkdownArgs,
+  fresh = false
+) {
+  const match = (result: AiVaultListResult) => {
+    const matches = (row: AiVaultListResult['sessions'][number]) =>
+      row.agent === source.agent &&
+      row.filePath === source.filePath &&
+      row.sessionId === source.sessionId
+    const row = result.sessions.find(matches)
+    return row?.agent === 'codex' ? resolveCodexConversationPage(result.sessions, row) : row
+  }
+  for (const entry of cachedLists.values()) {
+    if (fresh || source.agent === 'codex') {
+      break
+    } // A limited scan may omit a reverted or archived page.
+    const row = match(entry.result)
+    if (row) {
+      return row
+    }
+  }
+  return match(
+    await listAiVaultSessions({
+      unlimited: true,
+      force: fresh || source.agent === 'codex',
+      includeAntigravityIdeSessions: source.agent === 'antigravity'
+    })
+  )
 }
 
 // Invalidate cached results and disarm in-flight cache writes after deletion.

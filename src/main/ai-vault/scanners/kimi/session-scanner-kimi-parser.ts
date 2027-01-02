@@ -130,6 +130,7 @@ async function consumeKimiWireTranscript(
   } catch (error) {
     throwIfAiVaultScanCancelled(signal)
     // Metadata-only sessions may list, but WSL refusal must propagate so missing wire content remains retryable.
+    accumulator.messages.markIncomplete?.()
     if (
       error instanceof WslTranscriptFsError ||
       (error instanceof Error && error.name === 'AbortError')

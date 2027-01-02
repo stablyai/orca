@@ -41,7 +41,7 @@ export async function parseCursorSessionFile(
 }
 
 function consumeCursorRecordLine(accumulator: SessionAccumulator, line: string): void {
-  const record = parseJsonObject(line)
+  const record = parseJsonObject(line, accumulator.messages.invalidRecord)
   if (!record) {
     return
   }

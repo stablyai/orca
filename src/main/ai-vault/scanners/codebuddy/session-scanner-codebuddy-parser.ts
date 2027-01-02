@@ -72,16 +72,16 @@ function codebuddyContentText(content: unknown): string | null {
       const record = asRecord(block)
       const type = extractString(record?.type)
       return type === 'input_text' || type === 'output_text' || type === 'text'
-        ? extractString(record?.text)
+        ? record?.text
         : null
     })
-    .filter((text): text is string => typeof text === 'string' && text.length > 0)
+    .filter((text): text is string => typeof text === 'string' && text.trim().length > 0)
   return parts.length > 0 ? parts.join('\n\n') : null
 }
 
 export function consumeCodebuddySessionLine(state: CodebuddySessionParseState, line: string): void {
   const { accumulator } = state
-  const record = parseJsonObject(line)
+  const record = parseJsonObject(line, accumulator.messages.invalidRecord)
   if (!record) {
     return
   }

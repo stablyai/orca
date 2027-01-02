@@ -120,6 +120,7 @@ export function parseCodexGoneRunRolloutRead(value: unknown): CodexGoneRunRollou
 }
 
 export type CodexGoneRunRolloutQuery = {
+  includeArchived?: boolean
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadId: string

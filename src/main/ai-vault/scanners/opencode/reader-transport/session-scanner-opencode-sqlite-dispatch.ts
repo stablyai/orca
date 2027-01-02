@@ -38,6 +38,7 @@ import {
   parseHermesSqliteSession
 } from '../../hermes/session-scanner-hermes-sqlite'
 import type {
+  CodexMarkdownReadArgs,
   OpenCodeSqliteWorkerRequest,
   OpenCodeSqliteWorkerResponse
 } from './session-scanner-opencode-sqlite-worker-protocol'
@@ -46,6 +47,7 @@ import {
   readStoredOpenCodeSessionIdsCached
 } from './session-scanner-opencode-sqlite-discovery-cache'
 
+import { readSqliteConversationMarkdown } from '../../../transcripts/sqlite-conversation-markdown'
 import { withFullFirstUserPromptCapture } from '../../../prompts/session-scanner-first-user-prompt-capture'
 
 const historyReaders = {
@@ -72,9 +74,22 @@ const historyReaders = {
 }
 
 export async function handleOpenCodeSqliteRequest(
-  request: OpenCodeSqliteWorkerRequest
+  request: OpenCodeSqliteWorkerRequest,
+  readGuestCodex?: (args: CodexMarkdownReadArgs) => Promise<string>
 ): Promise<OpenCodeSqliteWorkerResponse> {
   try {
+    if (request.kind === 'codex-conversation-markdown') {
+      if (!readGuestCodex) {
+        throw new Error('Codex file exports require the guest process.')
+      }
+      return { id: request.id, ok: true, value: await readGuestCodex(request) }
+    }
+    if (
+      request.kind === 'conversation-markdown' ||
+      request.kind === 'imported-conversation-markdown'
+    ) {
+      return { id: request.id, ok: true, value: readSqliteConversationMarkdown(request) }
+    }
     if (request.kind === 'fork-coverage') {
       const value = readOpenCodeDatabase({
         dbPath: request.dbPath,
