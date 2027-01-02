@@ -10,12 +10,14 @@ import {
 } from '../../../ui/dialog'
 import { RuntimeHostAccessForm } from '../../../runtime-access/RuntimeHostAccessForm'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
+import type { PairingVerificationStage } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 
 type RuntimeAddServerDialogProps = {
   open: boolean
   name: string
   accessLink: string
   busy: boolean
+  stage?: PairingVerificationStage | null
   failure: RuntimeHostAccessFailure | null
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
@@ -29,6 +31,7 @@ export function RuntimeAddServerDialog({
   name,
   accessLink,
   busy,
+  stage = null,
   failure,
   onNameChange,
   onAccessLinkChange,
@@ -70,6 +73,7 @@ export function RuntimeAddServerDialog({
           takenNames={takenNames}
           accessLink={accessLink}
           busy={busy}
+          stage={stage}
           failure={failure}
           onNameChange={onNameChange}
           onAccessLinkChange={onAccessLinkChange}

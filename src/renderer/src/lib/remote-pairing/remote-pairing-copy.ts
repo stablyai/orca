@@ -132,5 +132,10 @@ export function translateRemotePairingFailureDescription(
         'Make sure Orca is running on the other host and that the network or SSH tunnel can reach {{endpoint}}.',
         { endpoint: endpoint ?? 'Orca' }
       )
+    case 'cancelled':
+      return t(
+        'auto.components.settings.RuntimeHostAccessForm.cancelledHelp',
+        'The server was not added.'
+      )
   }
 }

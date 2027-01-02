@@ -42,8 +42,7 @@ import { connectRuntimeEnvironmentStatus } from '../../../runtime/environments/c
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../../../runtime/environments/catalog/runtime-environment-preference'
-import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../../../runtime/environments/pairing/runtime-environment-pairing-verification'
-import { publishVerifiedPairing } from '../../../runtime/environments/pairing/runtime-environment-verified-pairing-publish'
+import { registerRuntimeEnvironmentPairingVerificationHandlers } from '../pairing/runtime-environment-pairing-verification-handlers'
 import { getRuntimeEnvironmentStatusSnapshots } from '../../../runtime/environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentManualDisconnect,
@@ -139,22 +138,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers(
       return { environment: redactRuntimeEnvironment(environment) }
     }
   )
-  ipc.handle(
-    'runtimeEnvironments:verifyAndAddFromPairingCode',
-    async (event, args: { name: string; pairingCode: string; allowLoopback?: boolean }) => {
-      if (!isFullTrustDocument(event)) {
-        throw new Error('Adding a paired server requires a full Orca window.')
-      }
-      const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(getUserDataPath(), args)
-      if (result.ok) {
-        await publishVerifiedPairing(
-          getUserDataPath(),
-          result,
-          result.updatedExisting ? { invalidateTransport } : null
-        )
-      }
-      return result
-    }
+  registerRuntimeEnvironmentPairingVerificationHandlers(
+    { getUserDataPath, invalidateTransport, isFullTrustDocument },
+    ipc
   )
   ipc.handle(
     'runtimeEnvironments:bindTeammateView',
