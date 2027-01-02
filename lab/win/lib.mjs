@@ -304,6 +304,7 @@ export class Orca {
   }
   records() {
     const d = join(this.ud, 'daemon')
+    if (!fs.existsSync(d) || !fs.statSync(d).isDirectory()) return []
     return fs
       .readdirSync(d)
       .filter((f) => /^daemon-v\d+\.pid$/.test(f))
@@ -397,7 +398,7 @@ export class Orca {
   /** Ends every daemon of this profile the way the product does it: over its own pipe, never by force. */
   async stopDaemons(everything = true) {
     const all = procs()
-    const dirs = [join(this.ud, 'daemon'), join(this.ud, 'daemon', 'relay')].filter((d) => fs.existsSync(d))
+    const dirs = [join(this.ud, 'daemon'), join(this.ud, 'daemon', 'relay')].filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory())
     const live = dirs.flatMap((d) =>
       fs
         .readdirSync(d)
@@ -608,3 +609,16 @@ export const idle = async (exe) => {
   need(alive(c.pid), `it ended: ${fs.readFileSync(join(d, 'err.txt'), 'utf8').slice(-600)}`)
   return c.pid
 }
+
+/** Shells of this profile's app that no daemon owns: below the app itself or below a terminal host it started. */
+export const shellChains = (all, main, key) => {
+  const up = (p) => all.find((q) => q.pid === p.ppid && q.born <= p.born)
+  const chain = (p) => { const c = []; for (let q = p; q && c.length < 12; q = up(q)) c.push(q); return c }
+  const shells = all.filter((p) => /^(cmd|powershell|pwsh)\.exe$/i.test(p.name)).map(chain).filter((c) => c.slice(1).some((p) => p.pid === main || (p.cmd ?? '').toLowerCase().includes(key)))
+  return { chains: shells.map((c) => c.map((p) => `${p.name}:${p.pid}`).join(' < ')), inApp: shells.filter((c) => !c.some((p) => /daemon-entry/.test(p.cmd ?? ''))).length }
+}
+/** The monitor's events carry no process number: the daemon is known by its own file path and its start time. */
+export const ownExits = (events, folder, born) => events.split(/\n(?=\d\d:\d\d:\d\d)/).filter((e) => {
+  const t = /creation time for the exiting process was 0x([0-9a-f]+)/i.exec(e)?.[1], code = /(?:exit|termination) code (\d+)/.exec(e)?.[1]
+  return /ProcessExitMonitor/.test(e) && e.includes(folder) && t && Math.abs(Number(BigInt(`0x${t}`) / 10000n) - 11644473600000 - born) < 50 && code !== '0'
+}).map((e) => e.replace(/\s+/g, ' ').slice(0, 420))

@@ -324,7 +324,7 @@ const hunt = async () => {
       while ((await u.tabs().count()) < 2) { const n = await u.tabs().count(); await u.p.keyboard.press('Control+t'); await until('tab', async () => (await u.tabs().count()) > n); await sleep(1500) }
       await u.pick(0); await u.see(/>\s*$/m); r.prompt = at(); r.step = 'daemon'
       const look = () => { const all = procs(); try { return o.daemon(all) } catch (e) { return { missing: e.message, records: o.records().map((x) => [x.file, x.pid]), procs: all.filter((p) => /orca|^(cmd|conhost|openconsole)\.exe$/i.test(p.name)).map((p) => [p.pid, p.ppid, p.name, (p.cmd ?? '').slice(0, 120)]) } } }
-      if (bad?.after) { r.ended = o.daemon().pid; bad.after(o, { pid: r.ended }); await sleep(1500) }
+      if (bad?.after) { r.ended = o.daemon().pid; r.endedBorn = procs().find((p) => p.pid === r.ended).born; bad.after(o, { pid: r.ended }); await sleep(1500) }
       let d = look(); r.daemon = d.missing ? null : { pid: d.pid, kind: d.kind, readyMs: d.readyMs, live: d.live }
       if (d.missing) {
         r.looks = [[at(), d]]; await u.p.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {})
@@ -332,8 +332,11 @@ const hunt = async () => {
       } else { await sleep(3000); const e = look(); if (e.pid !== d.pid) r.changed = e }
       r.step = 'end'
     } catch (e) { r.error = String(e.stack ?? e).slice(0, 1500); await o.page?.screenshot({ path: join(OUT, `hunt-${s}-${arm}.png`), timeout: 8000 }).catch(() => {}) }
-    try { const all = procs(); r.inApp = all.filter((p) => p.name === 'cmd.exe' && p.ppid === o.main).length } catch {}
-    const good = !r.inApp && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
+    try {
+      Object.assign(r, L.shellChains(procs(), o.main, o.ud.toLowerCase()))
+      r.warned = await o.page.getByText('New terminals end when Orca quits').first().isVisible().catch(() => null)
+    } catch (e) { r.inAppError = e.message }
+    const good = !r.warned && r.step === 'end' && r.daemon?.kind === arm && r.daemon.live === 1 && !r.changed && !markers(o).length
     r.failedLines = o.log.split('\n').filter((l) => /STARTUP FAILED|Bun AOT launch failed|crashed|exited|respawning|not answering/i.test(l)).slice(0, 12)
     r.good = good && !r.failedLines.length
     if (!r.good) {
@@ -343,8 +346,8 @@ const hunt = async () => {
     }
     if (bad) {
       const save = join(OUT, `hunt-${ROUND}-${s}-${arm}`), has = (f) => fs.existsSync(join(save, f))
-      r.proof = { caught: !r.good, cause: has('app.log') && bad.want.test(fs.readFileSync(join(save, 'app.log'), 'utf8')), appLog: has('app.log'), daemonLog: has('logs/daemon.log'), runFiles: has('daemon') && fs.statSync(join(save, 'daemon')).isDirectory() ? fs.readdirSync(join(save, 'daemon')) : [], timeline: r.line?.length, inApp: r.inApp, crashEvent: (r.events ?? '').split(/\n(?=\d\d:\d\d:)/).filter((e) => /Application Error|ProcessExitMonitor/.test(e) && /orca/i.test(e)).map((e) => e.replace(/\s+/g, ' ').slice(0, 420)), dumps: fs.readdirSync(DUMPS) }
-      r.good = r.proof.caught && r.proof.cause && (!bad.inApp || r.inApp > 0) && (!bad.events || r.proof.crashEvent.some((e) => e.includes(String(r.ended)) || e.toLowerCase().includes(`0x${r.ended.toString(16)}`)))
+      r.proof = { caught: !r.good, cause: has('app.log') && bad.want.test(fs.readFileSync(join(save, 'app.log'), 'utf8')), appLog: has('app.log'), daemonLog: has('logs/daemon.log'), runFiles: has('daemon') && fs.statSync(join(save, 'daemon')).isDirectory() ? fs.readdirSync(join(save, 'daemon')) : [], timeline: r.line?.length, inApp: r.inApp, warned: r.warned, chains: r.chains, crashEvent: bad.after ? L.ownExits(r.events ?? '', profileDir(o).split('\\').at(-1), r.endedBorn) : [], dumps: fs.readdirSync(DUMPS) }
+      r.good = r.proof.caught && r.proof.cause && (!bad.inApp || (r.warned && r.inApp > 0)) && (!bad.events || r.proof.crashEvent.length > 0)
       say('PROOF', bad.name, arm, r.good ? 'caught and explained' : 'NOT PROVEN', j(r.proof))
     }
     clearInterval(watch); keep('hunt', r)
