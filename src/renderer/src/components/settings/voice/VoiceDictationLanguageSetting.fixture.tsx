@@ -64,6 +64,14 @@ export const tinyAsrAuto = defineFixture({
   })
 })
 
+export const tinyAsrUnsupported = defineFixture({
+  width: 640,
+  render: render('ko', {
+    ...model('TinyASR', 'tinyasr', ['fr', 'de']),
+    languageSpecific: true
+  })
+})
+
 export const parakeetIgnores = defineFixture({
   width: 640,
   render: render('ko', model('Parakeet TDT v3', 'transducer'))
