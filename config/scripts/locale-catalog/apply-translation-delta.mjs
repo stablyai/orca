@@ -3,9 +3,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
 
-import { resolveLocaleSourceKey } from './locale-plural-forms.mjs'
+import { interpolationVariablesMatch, resolveLocaleSourceKey } from './locale-plural-forms.mjs'
 import { repairTranslatedValue } from './locale-translation-policy.mjs'
-import { interpolationVariablesMatch } from './locale-plural-forms.mjs'
 import { readLocalizationSurface } from '../localization/catalog-validation/localization-surfaces.mjs'
 
 const SUPPORTED_LOCALES = new Set(['de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh', 'zh-Hant'])
