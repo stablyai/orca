@@ -115,7 +115,8 @@ export async function materializeWorktreePushTargetRemote(
     await trackReusedForkBranch(execGit, repoPath, remoteName, branchName)
     return true
   })
-  const key = `${configKey}::${remoteName}::${branchName}`
+  // Two forks can share a preferred remote name.
+  const key = `${configKey}::${remoteUrl}::${remoteName}::${branchName}`
   const existing = worktreePushTargetMaterializeInflight.get(key)
   if (existing) {
     // Join even when the remote already exists: a failed mint rolls it back, so its error must reach this caller.
