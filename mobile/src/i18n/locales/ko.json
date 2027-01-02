@@ -1962,6 +1962,7 @@
       "downloadShort": "{{size}}MB 다운로드"
     },
     "stateCard": {
+      "paused": "재개할 때까지 {{bot}}은(는) 메시지를 받지 않습니다.",
       "unpaired": "{{host}}이(가) 이 휴대폰을 더 이상 받지 않습니다.",
       "savedAt": "{{time}} 기준 채팅입니다",
       "sentence": "{{text}}. "
@@ -4741,7 +4742,8 @@
       "quickCommands": "빠른 명령",
       "items": "항목",
       "tabsAndFiles": "탭 및 파일",
-      "notPaired": "페어링 안 됨"
+      "notPaired": "페어링 안 됨",
+      "limitReached": "한도 도달"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -7466,7 +7468,7 @@
             "42fdd4da1d": "Claude 로그인을 새로고침 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로고침할 수 없습니다.",
             "cabdc2a9e0": "Claude 로그인 자격 증명을 읽을 수 없습니다.",
-            "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
+            "a7517cccb6": "현재 Claude 사용량을 확인할 수 없습니다.",
             "8418ec448d": "{{value0}} 사용량을 새로고침할 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "deepseek": {
               "expired": {
@@ -7614,7 +7616,7 @@
           "antigravityAgyReportedExit": "Antigravity 사용량을 확인할 수 없습니다. agy 보고(종료 코드 {{code}}): {{detail}}",
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
-          "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 보고하려면 `agy`로 로그인하세요.",
+          "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
           "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
@@ -8242,7 +8244,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "connected": "@{{name}} 계정으로 작업합니다.",
         "stopped": "@{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) GitHub에서 작업하지 않습니다.",
         "appTeam": "orca-bots 계정으로 작업합니다.",
@@ -9630,7 +9632,7 @@
       "hostOffline": "{{bot}}의 컴퓨터가 오프라인입니다",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
-        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 나와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다."
       },
       "calls": {

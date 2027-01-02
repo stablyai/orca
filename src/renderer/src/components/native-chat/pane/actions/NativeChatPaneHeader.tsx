@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import { SquareTerminal } from 'lucide-react'
 import { paneSplitAction } from '@/components/pane-header/PaneActionButton'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
@@ -33,8 +33,6 @@ const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string>
   '--orca-pane-title-bg': 'var(--chat-canvas)'
 }
 
-type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }
-
 function useChatPaneSplitSide() {
   const headerRef = useRef<HTMLDivElement>(null)
   const [side, setSide] = useState<ReturnType<typeof smartPaneSplitSide>>('right')
@@ -50,24 +48,31 @@ function useChatPaneSplitSide() {
   return { headerRef, side }
 }
 
-export function NativeChatPaneHeader({
+/** Takes plain values, so a pane redraw that changes none of them leaves its buttons alone. */
+export const NativeChatPaneHeader = memo(function NativeChatPaneHeader({
   tabId,
   worktreeId,
   groupId,
-  nativeChat,
+  sessionId,
+  agent,
   focused,
   colorScheme,
-  handOff
+  onHandOff,
+  handOffDisabled = false
 }: {
   tabId: string
   worktreeId: string
   groupId: string
-  nativeChat: NativeChatTabSession
+  sessionId: NativeChatTabSession['sessionId']
+  agent: NativeChatTabSession['agent']
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
-  handOff?: NativeChatHeaderHandOff
+  /** Absent where this chat can't be handed off. */
+  onHandOff?: () => void
+  handOffDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const nativeChat = { sessionId, agent }
   const { headerRef, side } = useChatPaneSplitSide()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
   const tabHostId = useAppStoreEntry(
@@ -92,8 +97,8 @@ export function NativeChatPaneHeader({
     !onBotPage && Boolean(nativeChat.agent && agentForksConversations(nativeChat.agent))
   const moves = useChatPaneMoves({ tabId, worktreeId, groupId, lockedHome: actions.lockedHome })
   const buttons: PaneHeaderAction[] = []
-  if (handOff && focused) {
-    buttons.push(paneHandOffAction(t, 'chat', handOff.open, handOff.disabled))
+  if (onHandOff && focused) {
+    buttons.push(paneHandOffAction(t, 'chat', onHandOff, handOffDisabled))
   }
   buttons.push(...moves)
   if (canContinueInTerminal) {
@@ -167,7 +172,7 @@ export function NativeChatPaneHeader({
       </PaneHeaderButtons>
     </div>
   )
-}
+})
 
 export function nativeChatPaneHeader(
   view: Pick<
@@ -189,14 +194,12 @@ export function nativeChatPaneHeader(
       tabId={view.tabId}
       worktreeId={worktreeId}
       groupId={view.groupId}
-      nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
+      sessionId={view.sessionId}
+      agent={view.agent}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
-      handOff={
-        handOff?.available
-          ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
-          : undefined
-      }
+      onHandOff={handOff?.available ? handOff.open : undefined}
+      handOffDisabled={handOff !== undefined && (handOff.preparing || handOff.dialog !== null)}
     />
   ) : null
 }
