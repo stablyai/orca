@@ -35292,6 +35292,8 @@
       "openFileFailed": "Couldn’t open {{name}}’s folder.",
       "accountChecking": "Checking…",
       "noHome": "Can’t open {{name}}’s soul and memory here. They stay in its folder at {{path}}.",
+      "noHomeShared": "Can’t open {{name}}’s soul and memory here.",
+      "notYours": "You can’t change {{name}}’s settings.",
       "unreadOffline": "{{file}} opens once {{host}} is back.",
       "itemsStale": {
         "days": "{{days}} days",
