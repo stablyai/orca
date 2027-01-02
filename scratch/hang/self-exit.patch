@@ -1,7 +1,7 @@
-diff --git i/src/main/backend/core-runtime-activation.ts w/src/main/backend/core-runtime-activation.ts
-index 21a937e23ee4..1f30208199ce 100644
---- i/src/main/backend/core-runtime-activation.ts
-+++ w/src/main/backend/core-runtime-activation.ts
+diff --git a/src/main/backend/core-runtime-activation.ts b/src/main/backend/core-runtime-activation.ts
+index 8c923bc192ba..61bd711f8c13 100644
+--- a/src/main/backend/core-runtime-activation.ts
++++ b/src/main/backend/core-runtime-activation.ts
 @@ -16,6 +16,7 @@ import {
  } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
  import {
@@ -18,7 +18,17 @@ index 21a937e23ee4..1f30208199ce 100644
  
  export async function activateBackendRuntime(
    host: BackendCoreHost,
-@@ -495,14 +497,12 @@ export async function activateBackendRuntime(
+@@ -342,7 +344,8 @@ export async function activateBackendRuntime(
+     store: profileStore,
+     userDataPath: runtimeUserDataPath,
+     registerCleanup,
+-    attachAccounts: () => accountLaunch?.attachToRuntime(runtime)
++    attachAccounts: () => accountLaunch?.attachToRuntime(runtime),
++    serving: chatJournal.maintenanceAfter
+   })
+   // Restore prior desktop-pushed account selection before automations or CLI launches.
+   const { restoreOrcadHostAccountLaunchEnv } =
+@@ -491,14 +494,12 @@ export async function activateBackendRuntime(
      console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
    }
  
@@ -39,10 +49,10 @@ index 21a937e23ee4..1f30208199ce 100644
    if (host.startedByOrcaServe) {
      await markProfileServedByOrcaServe(runtimeUserDataPath)
    }
-diff --git i/src/main/orcad/host-lifecycle/orcad-lifecycle.ts w/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+diff --git a/src/main/orcad/host-lifecycle/orcad-lifecycle.ts b/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 index 5a742283cfb6..0d40390c4cbc 100644
---- i/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
-+++ w/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+--- a/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
++++ b/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 @@ -22,7 +22,7 @@ import {
  import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
  import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
@@ -64,11 +74,33 @@ index 5a742283cfb6..0d40390c4cbc 100644
  /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
  export function installOrcadShutdownSignals(
    stop: () => Promise<void>,
-diff --git 1/src/main/orcad/serve-startup/orcad-publish-deadline.ts 2/src/main/orcad/serve-startup/orcad-publish-deadline.ts
+diff --git a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+index 86bf285d7096..017400b3a178 100644
+--- a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
++++ b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+@@ -33,6 +33,8 @@ export async function attachOrcadRuntimeServices(args: {
+   registerCleanup: (cleanup: BackendServiceCleanup) => void
+   openBrowser?: OpenAccountBrowser
+   attachAccounts: () => void
++  /** Settles once the server published its port. */
++  serving: Promise<void>
+ }): ReturnType<typeof installOrcadRelayAndAccount> {
+   const { runtime, store, userDataPath, registerCleanup } = args
+   // Open existing assignments before attaching the status store can restart a limited worker.
+@@ -89,7 +91,7 @@ export async function attachOrcadRuntimeServices(args: {
+   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
+   const { watchRemovedRuntimeEnvironmentTransports } =
+     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
+-  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
++  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath, args.serving))
+   return services
+ }
+ 
+diff --git a/src/main/orcad/serve-startup/orcad-publish-deadline.ts b/src/main/orcad/serve-startup/orcad-publish-deadline.ts
 new file mode 100644
 index 000000000000..0686ece87d13
 --- /dev/null
-+++ 2/src/main/orcad/serve-startup/orcad-publish-deadline.ts
++++ b/src/main/orcad/serve-startup/orcad-publish-deadline.ts
 @@ -0,0 +1,41 @@
 +import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 +
@@ -111,3 +143,56 @@ index 000000000000..0686ece87d13
 +    clearInterval(timer)
 +  }
 +}
+diff --git a/src/main/runtime/environments/catalog/runtime-environment-preference.ts b/src/main/runtime/environments/catalog/runtime-environment-preference.ts
+index 9d313e00effb..cf2ab7767aa9 100644
+--- a/src/main/runtime/environments/catalog/runtime-environment-preference.ts
++++ b/src/main/runtime/environments/catalog/runtime-environment-preference.ts
+@@ -84,7 +84,8 @@ export function watchRuntimeEnvironmentRegistry(
+   userDataPath: string,
+   onChanged: () => void,
+   owner: string,
+-  options?: { deferInitialBind?: boolean }
++  /** `sweepAfter`: a starting server must look idle when it hangs, so its sweep waits until it serves. */
++  options?: { deferInitialBind?: boolean; sweepAfter?: Promise<void> }
+ ): () => void {
+   const storePath = getEnvironmentStorePath(userDataPath)
+   const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
+@@ -120,7 +121,11 @@ export function watchRuntimeEnvironmentRegistry(
+       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+       options
+     )
+-    scheduleSweep()
++    if (options?.sweepAfter) {
++      void options.sweepAfter.then(() => listeners.size > 0 && scheduleSweep())
++    } else {
++      scheduleSweep()
++    }
+     shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
+     sharedRegistryWatches.set(key, shared)
+   }
+diff --git a/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts b/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
+index 45b6d80024da..d8784b8ff3e7 100644
+--- a/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
++++ b/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
+@@ -133,7 +133,10 @@ export function createRemovedRuntimeEnvironmentReconciler(
+ }
+ 
+ /** Headless hosts register no Settings handlers, so this watch is how they hear a removal. */
+-export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string): () => void {
++export function watchRemovedRuntimeEnvironmentTransports(
++  userDataPath: string,
++  sweepAfter: Promise<void>
++): () => void {
+   let connections: typeof TransportRetirement | undefined
+   const reconciler = createRemovedRuntimeEnvironmentReconciler({
+     // Loaded only once the registry changes or a transport publishes, never at startup.
+@@ -147,7 +150,8 @@ export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string):
+   const stopWatch = watchRuntimeEnvironmentRegistry(
+     userDataPath,
+     reconciler.request,
+-    'Removed server'
++    'Removed server',
++    { sweepAfter }
+   )
+   return () => {
+     reconciler.stop()

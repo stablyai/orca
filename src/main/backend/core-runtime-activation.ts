@@ -348,7 +348,8 @@ export async function activateBackendRuntime(
     store: profileStore,
     userDataPath: runtimeUserDataPath,
     registerCleanup,
-    attachAccounts: () => accountLaunch?.attachToRuntime(runtime)
+    attachAccounts: () => accountLaunch?.attachToRuntime(runtime),
+    serving: chatJournal.maintenanceAfter
   })
   // Restore prior desktop-pushed account selection before automations or CLI launches.
   const { restoreOrcadHostAccountLaunchEnv } =

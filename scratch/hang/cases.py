@@ -67,7 +67,7 @@ def hang(case, kind, checks=2, after=None):
 
 def group_hang(round_):
     together([lambda k=k: hang(Case(f'hang-{k}-{round_}', kind=k, expect='FOUND'), k)
-              for k in [*FILES, 'publish', 'publish-main']])
+              for k in [*FILES, *([] if SERVER == 'patched' else ['publish']), 'publish-main']])
 
 # ---- 3. the lock refresh on other file systems ----------------------------
 def places(round_):
@@ -353,7 +353,9 @@ def give_up(case):
                 try: pid = int(read(pid_file))
                 except (OSError, ValueError): pid = None
                 up = pid and os.path.exists(f'/proc/{pid}') and read(f'/proc/{pid}/stat').rpartition(') ')[2][0] != 'Z'
-                now = (pid, bool(up), os.path.exists(f'{case.data}/orcad.lock'), tuple(daemons()))
+                try: lock = json.loads(read(f'{case.data}/orcad.lock')).get('pid')
+                except (OSError, ValueError): lock = None
+                now = (pid, bool(up), lock, tuple(daemons()))
                 if now != last:
                     seen.append([round(time.time(), 1), *now]); last = now
                 time.sleep(0.5)
@@ -364,6 +366,119 @@ def give_up(case):
         case.note('gave-up', seen=seen, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
                   longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
     guarded(case, body)
+
+# ---- 6. a publish that is slow for a good reason must never end in an exit -----------
+HOLD = 90
+
+def answers(case):
+    """Any HTTP reply at the port the server published."""
+    for line in read(f'{case.slot}/.orcad-readiness').splitlines():
+        if 'orca_server_ready' in line:
+            port = json.loads(line)['boundEndpoint'].rsplit(':', 1)[1]
+            return sh(f'curl -s -m 20 -o /dev/null -w "%{{http_code}}" http://127.0.0.1:{port}/', check=False)
+    return None
+
+def group_of(case):
+    at = f'/sys/fs/cgroup/probe-{case.user}'
+    sh(f'echo +cpu > /sys/fs/cgroup/cgroup.subtree_control || true; mkdir -p {at}')
+    for pid, _ in case.family():
+        open(f'{at}/cgroup.procs', 'w').write(str(pid))
+    return at
+
+def paused(case, how):
+    """Takes the whole time away for HOLD seconds, as a debugger, a suspended machine or a starved host does."""
+    if how == 'stop':
+        os.kill(case.pid, signal.SIGSTOP)
+        return lambda: os.kill(case.pid, signal.SIGCONT)
+    at = group_of(case)
+    if how == 'freeze':
+        open(f'{at}/cgroup.freeze', 'w').write('1')
+        return lambda: open(f'{at}/cgroup.freeze', 'w').write('0')
+    open(f'{at}/cpu.max', 'w').write('1000 1000000')
+    return lambda: open(f'{at}/cpu.max', 'w').write('max 1000000')
+
+def keep(case, how):
+    """Freezes the terminal daemon as the server starts to publish: its self-test then takes its full 3 s. The trouble starts inside them."""
+    def body():
+        case.install()
+        stall = None
+        if how == 'nfs':
+            backing = f'/srv/{case.user}'
+            sh(f'mv {case.home}/.orca-remote {backing}')
+            port, stall = media.relay(2049)
+            case.mount = media.nfs(case.user, backing, port, ',sync')
+            sh(f'ln -s {case.mount} {case.home}/.orca-remote && chown -h {case.user}: {case.home}/.orca-remote && chown {case.user}: {case.mount} && chmod 700 {case.mount}')
+        hogs = [subprocess.Popen(['sh', '-c', 'while :; do :; done']) for _ in range(8 * os.cpu_count())] if how == 'busy' else []
+        caught, over = {}, threading.Event()
+        def catch():
+            daemon, until = None, time.time() + 120
+            while time.time() < until and not over.is_set():
+                if daemon is None:
+                    for path in glob.glob(f'{case.data}/daemon/daemon-v*.pid'):
+                        try: daemon = json.loads(read(path)).get('pid')
+                        except (OSError, ValueError): pass
+                elif os.path.exists(f'{case.data}/orca-runtime.json'):
+                    os.kill(daemon, signal.SIGSTOP)
+                    caught.update(at=time.time(), daemon=daemon)
+                    return
+                time.sleep(0.001)
+        watcher = threading.Thread(target=catch); watcher.start()
+        try:
+            case.launch()
+            watcher.join()
+            if not caught:
+                raise RuntimeError('the publish step was not caught')
+            time.sleep(max(0, caught['at'] + 1 - time.time()))
+            begun = case.published()
+            at, before = time.time(), case.main_thread()
+            if how == 'nfs':
+                open(stall, 'w').close()
+                lift = lambda: os.unlink(stall)
+            elif how == 'busy':
+                lift = lambda: None
+            else:
+                lift = paused(case, how)
+            if how in ('starve', 'busy'):
+                # Until it published or 300 s: the load itself must not end it.
+                wait(lambda: case.published() or not case.alive(), 300)
+            else:
+                time.sleep(4)
+                during = case.main_thread() if how == 'nfs' else None
+                case.note('during', main=during)
+                time.sleep(HOLD - 4)
+            held = time.time() - at
+            lift()
+            done = wait(lambda: case.published() or not case.alive(), 120, 0.1)
+            shown = time.time() - at
+            os.kill(caught['daemon'], signal.SIGCONT)
+            time.sleep(75)
+            case.note('kept', how=how, published_before=begun, held=round(held, 1), published=case.published(), published_after=round(shown, 1), settled=done,
+                      alive=case.alive(), answers=answers(case) if case.published() else None, main_before=before, log=[l for l in case.log_tail(60) if 'did not publish' in l])
+        finally:
+            over.set()
+            for hog in hogs:
+                hog.kill()
+    guarded(case, body)
+
+def abused(case):
+    """A published server through the same three troubles, one after the other."""
+    def body():
+        case.install()
+        case.launch()
+        if not wait(case.published, 60):
+            raise RuntimeError('healthy server did not publish')
+        for how in ('stop', 'freeze', 'starve'):
+            lift = paused(case, how)
+            time.sleep(HOLD)
+            lift()
+            time.sleep(10)
+            case.note('kept', how=how, published_before=False, held=HOLD, published=case.published(), alive=case.alive(), answers=answers(case))
+    guarded(case, body)
+
+def group_keep(round_):
+    together([*[lambda h=h: keep(Case(f'keep-{h}-{round_}', kind=h, expect='KEPT'), h) for h in ('stop', 'freeze', 'starve', 'nfs')],
+              lambda: abused(Case(f'keep-healthy-{round_}', kind='healthy', expect='KEPT'))])
+    keep(Case(f'keep-busy-{round_}', kind='busy', expect='KEPT'), 'busy')
 
 def hardened(case):
     """Not judged: does the check still answer when the host hides kernel addresses and other people's processes?"""
@@ -390,6 +505,8 @@ elif group == 'healthy':
 for round_ in range(1, rounds + 1):
     if group == 'hang':
         group_hang(round_)
+    elif group == 'keep':
+        group_keep(round_)
     elif group == 'exit':
         together([lambda i=i: give_up(Case(f'giveup-{round_}{i}', kind='giveup', expect='MOVED')) for i in 'ab'])
     elif group == 'fs':

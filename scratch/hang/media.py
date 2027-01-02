@@ -27,10 +27,10 @@ def relay(target, delay_ms=0, rate=0):
     time.sleep(0.7)
     return port, stall
 
-def nfs(name, backing, port=2049):
+def nfs(name, backing, port=2049, options=''):
     at = f'/media-probe/{name}'
     sh(f'mkdir -p {at} {backing} && exportfs -o rw,insecure,no_root_squash,no_subtree_check,fsid={abs(hash(name)) % 100000 + 10} 127.0.0.1:{backing}')
-    sh(f'mount -t nfs4 -o hard,port={port},nosharecache 127.0.0.1:{backing} {at} && chmod 755 {at}')
+    sh(f'mount -t nfs4 -o hard,port={port},nosharecache{options} 127.0.0.1:{backing} {at} && chmod 755 {at}')
     return at
 
 def sshfs(case, at, backing, port):

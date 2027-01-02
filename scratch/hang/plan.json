@@ -8,8 +8,8 @@
     "names": ""
   },
   {
-    "group": "exit",
-    "arch": "arm64",
+    "group": "keep",
+    "arch": "x64",
     "server": "patched",
     "part": "pilot3",
     "rounds": 1,
@@ -18,15 +18,7 @@
   {
     "group": "hang",
     "arch": "x64",
-    "server": "published",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "arm64",
-    "server": "published",
+    "server": "patched",
     "part": "pilot3",
     "rounds": 1,
     "names": ""
@@ -40,9 +32,25 @@
     "names": ""
   },
   {
-    "group": "hard",
+    "group": "exit",
     "arch": "arm64",
-    "server": "published",
+    "server": "patched",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "keep",
+    "arch": "arm64",
+    "server": "patched",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "hang",
+    "arch": "arm64",
+    "server": "patched",
     "part": "pilot3",
     "rounds": 1,
     "names": ""
