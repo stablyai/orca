@@ -3961,7 +3961,8 @@
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
           "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
-          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
+          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました",
+          "zcodeUnsupportedRules": "ZCode のカスタムルールにより、Orca がプランを読み取れません。下の欄にプランの API キーを保存してください。"
         }
       },
       "workspacePortBrowserOpen": {
@@ -28800,7 +28801,8 @@
       "changed": "ネイティブアカウントが変更されました。agy を起動する前に、保存したアカウントを再度選択してください。",
       "refresh": "アカウントを更新する",
       "saved": "保存された Google アカウント",
-      "remove": "削除",
+      "removeTitle": "Antigravity アカウントを削除しますか？",
+      "removeDescription": "Orca は、{{host}} に保存したこのアカウントのサインイン情報を削除します。Antigravity CLI のログインはそのまま残ります。このアカウントが選択中の場合、次回 Google アカウントで起動する Antigravity は Antigravity CLI のログインを使用します。",
       "searchDescription": "実行ホストにネイティブの agy Google アカウントを保存して選択します。",
       "title": "Antigravity",
       "keyword": {
@@ -31085,11 +31087,10 @@
     "effortDefault": "既定",
     "chatChoicesNote": "CLI フラグがない {{agent}} のモデルまたは推論レベルの選択はチャットに適用されます。",
     "composedChoicesNote": "{{agent}} の推論レベルと速度の選択はモデルの引数に含まれます。",
-    "catalogLoadFailed": "{{agent}} のモデルを読み込めませんでした。",
+    "catalogLoadFailed": "モデルを読み込めませんでした",
     "catalogLoading": "モデルを読み込み中…",
     "catalogSignInToLoad": "モデルを読み込むには {{agent}} にサインインしてください。",
     "catalogInstallToLoad": "モデルを読み込むには、このホストに {{agent}} をインストールしてください。",
-    "catalogNotLoaded": "{{agent}} のモデルが読み込まれていません。",
     "retryModels": "再試行",
     "agentNotInstalled": "{{agent}} はこのマシンにインストールされていません。",
     "agentNotInstalledOnHost": "{{agent}} はこのホストにインストールされていません。",
@@ -33762,6 +33763,8 @@
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
       "noLongerShared": "共有は解除されました",
+      "belongsTo": "{{name}} さんのボット",
+      "notReady": "まだ準備ができていません",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -38320,6 +38323,8 @@
     "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
     "couldNotLoadDescription": "説明を読み込めませんでした",
+    "couldNotLoadLabels": "ラベルを読み込めませんでした",
+    "couldNotUpdateLabels": "ラベルを更新できませんでした",
     "hiddenLines_other": "非表示の行 {{lines}} 行",
     "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
@@ -38351,7 +38356,19 @@
     "linkCopied": "リンクをコピーしました",
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
-    "refreshing": "更新中…"
+    "refreshing": "更新中…",
+    "searchLabels": "ラベルを検索",
+    "couldNotLoadReviewers": "レビュアーを読み込めませんでした",
+    "couldNotUpdateReviewers": "レビュアーを更新できませんでした",
+    "editReviewers": "レビュアーを編集",
+    "noReviewers": "レビュアーはいません",
+    "reviewRequested": "{{login}} にレビューを依頼済み",
+    "reviewerApproved": "{{login}} が承認しました",
+    "reviewerAskedChanges": "{{login}} が変更を依頼しました",
+    "reviewerCommented": "{{login}} がコメントしました",
+    "reviewerDismissed": "{{login}} のレビューは取り消されました",
+    "searchReviewers": "レビュアーを検索",
+    "someReviewersNotListed": "一部のレビュアーは表示されていません"
   },
   "announcements": {
     "dismiss": "閉じる",
@@ -38426,6 +38443,7 @@
     "unpinned": "{{name}} のピン留めを解除しました",
     "undo": "元に戻す",
     "openedInTab": "{{host}} をブラウザタブで開きました",
+    "openInOrcaNeedsLocalWorkspace": "ブラウザタブで開くには、ローカルワークスペースを選択してください。",
     "rename": "名前を変更"
   }
 }

@@ -4786,7 +4786,8 @@
           "antigravityCliTooOld": "L’utilisation d’Antigravity nécessite agy {{minVersion}} ou une version ultérieure (version détectée : {{detectedVersion}}). Mettez à jour agy CLI pour afficher le quota dans la barre d’état.",
           "antigravityCliVersionUnreadable": "L’utilisation d’Antigravity n’est pas disponible, car la version d’agy CLI n’a pas pu être lue. Mettez à jour agy vers la version {{minVersion}} ou ultérieure.",
           "antigravityUnifiedSessionCliTooOld": "L’utilisation d’Antigravity nécessite agy {{minVersion}} ou une version ultérieure pour la session unifiée active (version détectée : {{detectedVersion}}). Exécutez `agy update` pour afficher le quota exact.",
-          "zcodeAccountChanged": "Le compte ZCode Coding Plan a changé pendant l'actualisation"
+          "zcodeAccountChanged": "Le compte ZCode Coding Plan a changé pendant l'actualisation",
+          "zcodeUnsupportedRules": "Des règles personnalisées dans ZCode empêchent Orca de lire votre forfait. Enregistrez la clé API du forfait ci-dessous."
         }
       },
       "executionHostFacts": {
@@ -29352,7 +29353,8 @@
       "changed": "Le compte natif a changé. Sélectionnez à nouveau un compte enregistré avant de lancer agy.",
       "refresh": "Actualiser les comptes",
       "saved": "Compte Google enregistré",
-      "remove": "Retirer",
+      "removeTitle": "Supprimer le compte Antigravity ?",
+      "removeDescription": "Orca supprime la connexion enregistrée pour ce compte sur {{host}}. Votre connexion Antigravity CLI est conservée. Si ce compte est sélectionné, la prochaine fois que vous lancerez Antigravity avec un compte Google, Antigravity utilisera la connexion Antigravity CLI.",
       "searchDescription": "Enregistrez et sélectionnez les comptes Google agy natifs sur l’hôte d’exécution.",
       "title": "Antigravity",
       "keyword": {
@@ -31668,11 +31670,10 @@
   "agentPicker": {
     "refreshModels": "Actualiser les modèles",
     "catalogUnsupportedLaunch": "Les modèles de {{agent}} sont indisponibles sur cet hôte. Vos choix actuels s'appliquent toujours.",
-    "catalogLoadFailed": "Impossible de charger les modèles de {{agent}}.",
+    "catalogLoadFailed": "Impossible de charger les modèles",
     "catalogLoading": "Chargement des modèles…",
     "catalogSignInToLoad": "Connectez-vous à {{agent}} pour charger ses modèles.",
     "catalogInstallToLoad": "Installez {{agent}} sur cet hôte pour charger ses modèles.",
-    "catalogNotLoaded": "Les modèles de {{agent}} n'ont pas été chargés.",
     "retryModels": "Réessayer",
     "catalogEmpty": "{{agent}} n’a aucun modèle disponible.",
     "search": "Rechercher, p. ex. Opus 5.5…",
@@ -34080,6 +34081,8 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "noLongerShared": "N’est plus partagé",
+      "belongsTo": "Appartient à {{name}}",
+      "notReady": "Pas encore prêt",
       "disconnected": "Déconnecté",
       "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
@@ -39062,6 +39065,8 @@
     "couldNotLoadChanges": "Impossible de charger les fichiers modifiés",
     "couldNotLoadChecks": "Impossible de charger les vérifications",
     "couldNotLoadDescription": "Impossible de charger la description",
+    "couldNotLoadLabels": "Impossible de charger les étiquettes",
+    "couldNotUpdateLabels": "Impossible de mettre à jour les étiquettes",
     "hiddenLines_one": "{{lines}} ligne masquée",
     "hiddenLines_other": "{{lines}} lignes masquées",
     "hiddenLines_many": "{{lines}} lignes masquées",
@@ -39095,7 +39100,19 @@
     "linkCopied": "Lien copié",
     "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
     "openedAt": "Ouverte le {{date}}",
-    "refreshing": "Actualisation…"
+    "refreshing": "Actualisation…",
+    "searchLabels": "Rechercher des étiquettes",
+    "couldNotLoadReviewers": "Impossible de charger les reviewers",
+    "couldNotUpdateReviewers": "Impossible de mettre à jour les reviewers",
+    "editReviewers": "Modifier les reviewers",
+    "noReviewers": "Aucun reviewer",
+    "reviewRequested": "Review demandée à {{login}}",
+    "reviewerApproved": "{{login}} a approuvé",
+    "reviewerAskedChanges": "{{login}} a demandé des modifications",
+    "reviewerCommented": "{{login}} a commenté",
+    "reviewerDismissed": "Review de {{login}} révoquée",
+    "searchReviewers": "Rechercher des reviewers",
+    "someReviewersNotListed": "Certains reviewers ne sont pas listés"
   },
   "announcements": {
     "dismiss": "Ignorer",
@@ -39170,6 +39187,7 @@
     "unpinned": "{{name}} désépinglé",
     "undo": "Annuler",
     "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "openInOrcaNeedsLocalWorkspace": "Sélectionnez un espace de travail local pour ouvrir ceci dans un onglet du navigateur.",
     "rename": "Renommer"
   }
 }

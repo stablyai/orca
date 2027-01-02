@@ -50,7 +50,8 @@ import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-
 import {
   chatgptAuth,
   createCodexTestHomeTracker,
-  createFakeAppServerChild
+  createFakeAppServerChild,
+  failingUsageRpcChild
 } from './codex-app-server-usage.test-fixture'
 
 const { homeWithAuth, cleanup } = createCodexTestHomeTracker('codex-appserver-')
@@ -202,3 +203,34 @@ it.each([
     expect(httpFetch).not.toHaveBeenCalled()
   }
 )
+
+it('marks an app-server 429 usage reply as rate-limited with short copy when direct HTTP gives nothing', async () => {
+  httpFetch.mockResolvedValue(new Response('{}', { status: 500 }))
+  const readRpcError = async (message: string) => {
+    spawn.mockImplementationOnce(() => failingUsageRpcChild(message))
+    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+    return fetchCodexRateLimits({ codexHomePath: home })
+  }
+
+  const upstream429 = await readRpcError(
+    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 429 Too Many Requests; content-type=application/json; body={"detail":"slow down"}'
+  )
+  expect(upstream429).toMatchObject({
+    status: 'error',
+    error: 'Codex usage is temporarily rate limited.',
+    usageMetadata: { failureKind: 'rate-limited' }
+  })
+
+  const gateway429 = await readRpcError('Gateway usage request failed (HTTP 429)')
+  expect(gateway429).toMatchObject({
+    status: 'error',
+    error: 'Codex usage is temporarily rate limited.',
+    usageMetadata: { failureKind: 'rate-limited' }
+  })
+
+  const bodyMentions429 = await readRpcError(
+    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 500 Internal Server Error; content-type=text/plain; body=upstream 429'
+  )
+  expect(bodyMentions429.usageMetadata?.failureKind).toBeUndefined()
+  expect(bodyMentions429.error).toContain('500 Internal Server Error')
+})

@@ -31,7 +31,11 @@ function arrivedSlot({ rrule, dtstart }: Automation, saved: number): number {
     new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + days).getTime()
   const first = nextAutomationOccurrenceAfter(rrule, dtstart, dayFrom(0) - 1)
   const isOnly = nextAutomationOccurrenceAfter(rrule, dtstart, first) >= dayFrom(1)
-  return isOnly ? first : nextAutomationOccurrenceAfter(rrule, dtstart, sameHourHere(saved) - 1)
+  // At or before: where the clock there skipped the run's hour, it was saved for an hour later.
+  const same = isOnly
+    ? null
+    : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, sameHourHere(saved))
+  return same !== null && same >= dayFrom(0) ? same : first
 }
 
 /**

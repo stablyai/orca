@@ -45,10 +45,17 @@ async function asItWas(
   await poller.stopBot(telegramBotId)
   const putStateBack = await stateStore.holdBot(telegramBotId)
   return async () => {
-    await (before ? credentialStore.saveBot(before) : credentialStore.deleteBot(telegramBotId))
-    await putStateBack()
-    if (listened) {
-      host.retryPoller(telegramBotId)
+    // Each on its own: a disk that fails one of them must not end the listening too.
+    try {
+      await (before ? credentialStore.saveBot(before) : credentialStore.deleteBot(telegramBotId))
+    } finally {
+      try {
+        await putStateBack()
+      } finally {
+        if (listened) {
+          host.retryPoller(telegramBotId)
+        }
+      }
     }
   }
 }

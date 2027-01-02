@@ -29,21 +29,20 @@ function localWorkspaceForLinks(): string | null {
     : null
 }
 
-/** A pinned website has no tabs of its own, so a link that asks for one opens where the site's setting says. */
-export function openLinkFromPinnedWebsite(
-  page: BrowserPage,
-  link: { url: string; activate: boolean; referrerToken?: string; openedPageId?: string }
+type WebsiteLink = { url: string; activate: boolean; referrerToken?: string; openedPageId?: string }
+
+/** A website browses from this computer, so its localhost is never the open remote workspace's. */
+function openInDefaultBrowser(url: string): null {
+  openAppHttpLink(url, { destination: 'system', localSource: true })
+  return null
+}
+
+function openInWorkspaceTab(
+  sourcePageId: string,
+  worktreeId: string,
+  link: WebsiteLink
 ): string | null {
-  const site: PinnedWebsite | undefined = readPinnedWebsites().find(
-    ({ id }) => id === websiteIdOfBrowser({ id: page.workspaceId })
-  )
-  const worktreeId = site?.links === 'system' ? null : localWorkspaceForLinks()
-  if (!worktreeId) {
-    // A website browses from this computer, so its localhost is never the open remote workspace's.
-    openAppHttpLink(link.url, { destination: 'system', localSource: true })
-    return null
-  }
-  const opened = openUrlInTabBesideBrowserPage({ ...link, sourcePageId: page.id, worktreeId })
+  const opened = openUrlInTabBesideBrowserPage({ ...link, sourcePageId, worktreeId })
   if (link.activate) {
     showWorkspaceTabs(useAppStore.getState(), worktreeId)
   } else {
@@ -54,4 +53,35 @@ export function openLinkFromPinnedWebsite(
     )
   }
   return opened
+}
+
+/** A pinned website has no tabs of its own: explicit in-Orca opens stay in Orca and never fall back to the OS browser. */
+export function openPinnedWebsiteLinkInOrca(
+  sourcePageId: string,
+  link: WebsiteLink
+): string | null {
+  const worktreeId = localWorkspaceForLinks()
+  if (!worktreeId) {
+    toast.info(
+      translate(
+        'websites.openInOrcaNeedsLocalWorkspace',
+        'Select a local workspace to open this in a browser tab.'
+      ),
+      { id: 'pinned-website-open-in-orca-unavailable' }
+    )
+    return null
+  }
+  return openInWorkspaceTab(sourcePageId, worktreeId, link)
+}
+
+/** A link that asks for a tab by itself opens where the site's setting says. */
+export function openLinkFromPinnedWebsite(page: BrowserPage, link: WebsiteLink): string | null {
+  const site: PinnedWebsite | undefined = readPinnedWebsites().find(
+    ({ id }) => id === websiteIdOfBrowser({ id: page.workspaceId })
+  )
+  if (site?.links === 'system') {
+    return openInDefaultBrowser(link.url)
+  }
+  const worktreeId = localWorkspaceForLinks()
+  return worktreeId ? openInWorkspaceTab(page.id, worktreeId, link) : openInDefaultBrowser(link.url)
 }

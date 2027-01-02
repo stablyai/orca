@@ -5285,7 +5285,8 @@
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",
           "antigravityUnifiedSessionCliTooOld": "目前作用中的統一工作階段需要 agy {{minVersion}} 或更新版本才能查詢 Antigravity 用量（目前為 {{detectedVersion}}）。請執行 `agy update` 以顯示準確配額。",
-          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更",
+          "zcodeUnsupportedRules": "ZCode 中的自訂規則讓 Orca 無法讀取你的方案。請在下方儲存方案 API 金鑰。"
         }
       },
       "workspacePortBrowserOpen": {
@@ -29072,7 +29073,8 @@
       "changed": "原生帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
       "refresh": "重新整理帳戶",
       "saved": "已儲存的 Google 帳戶",
-      "remove": "移除",
+      "removeTitle": "要移除 Antigravity 帳戶嗎？",
+      "removeDescription": "Orca 會刪除在 {{host}} 上為此帳戶儲存的登入資訊。你的 Antigravity CLI 登入狀態會保留。如果目前選擇的是此帳戶，下次你以 Google 帳戶啟動 Antigravity 時，將使用 Antigravity CLI 的登入資訊。",
       "searchDescription": "在執行主機上儲存並選擇 agy 的原生 Google 帳戶。",
       "title": "Antigravity",
       "keyword": {
@@ -33507,6 +33509,8 @@
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
       "noLongerShared": "已停止分享",
+      "belongsTo": "屬於 {{name}}",
+      "notReady": "尚未就緒",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -36750,10 +36754,10 @@
       "ended": "「{{title}}」已不再與你分享。"
     },
     "sharedBotsCard": {
-      "memberLine": "現在你只能看到自己的聊天。機器人的擁有者可以給你更多權限。",
+      "memberLine": "現在你只能看到自己的聊天。bot 的擁有者可以給你更多權限。",
       "dismiss": "關閉",
-      "title": "共享機器人現在有權限設定了",
-      "line": "選擇誰可以查看所有聊天並變更機器人。",
+      "title": "共享 bot 現在有權限設定了",
+      "line": "選擇誰可以查看所有聊天並變更 bot。",
       "choose": "選擇"
     }
   },
@@ -36820,11 +36824,10 @@
   "agentPicker": {
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
-    "catalogLoadFailed": "無法載入 {{agent}} 模型。",
+    "catalogLoadFailed": "無法載入模型",
     "catalogLoading": "正在載入模型…",
     "catalogSignInToLoad": "請登入 {{agent}} 以載入其模型。",
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
-    "catalogNotLoaded": "{{agent}} 模型尚未載入。",
     "retryModels": "重試",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",
@@ -38348,6 +38351,8 @@
     "couldNotLoadChanges": "無法載入已變更的檔案",
     "couldNotLoadChecks": "無法載入檢查",
     "couldNotLoadDescription": "無法載入描述",
+    "couldNotLoadLabels": "無法載入標籤",
+    "couldNotUpdateLabels": "無法更新標籤",
     "hiddenLines_other": "已隱藏 {{lines}} 行",
     "loadingChangedFiles": "正在載入已變更的檔案",
     "loadingChecks": "正在載入檢查",
@@ -38379,7 +38384,19 @@
     "linkCopied": "已複製連結",
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
-    "refreshing": "重新整理中…"
+    "refreshing": "重新整理中…",
+    "searchLabels": "搜尋標籤",
+    "couldNotLoadReviewers": "無法載入審查人",
+    "couldNotUpdateReviewers": "無法更新審查人",
+    "editReviewers": "編輯審查人",
+    "noReviewers": "沒有審查人",
+    "reviewRequested": "已請求 {{login}} 審查",
+    "reviewerApproved": "{{login}} 已核准",
+    "reviewerAskedChanges": "{{login}} 已要求變更",
+    "reviewerCommented": "{{login}} 已留言",
+    "reviewerDismissed": "{{login}} 的審查已撤銷",
+    "searchReviewers": "搜尋審查人",
+    "someReviewersNotListed": "部分審查人未列出"
   },
   "announcements": {
     "dismiss": "關閉",
@@ -38454,6 +38471,7 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "復原",
     "openedInTab": "已在瀏覽器分頁中開啟 {{host}}",
+    "openInOrcaNeedsLocalWorkspace": "選擇一個本機工作區，以在瀏覽器分頁中開啟此內容。",
     "rename": "重新命名"
   }
 }

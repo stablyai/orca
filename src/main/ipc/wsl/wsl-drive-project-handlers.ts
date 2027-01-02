@@ -1,7 +1,6 @@
 // WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
-import { app, ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { WslMovePorts } from './wsl-move-windows'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversion-handlers'
@@ -42,20 +41,17 @@ import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-
 export function registerWslDriveProjectHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  ports: WslMovePorts
 ): void {
-  if (ipc === ipcMain) {
-    for (const channel of WSL_DRIVE_PROJECT_HANDLER_CHANNELS) {
-      ipcMain.removeHandler(channel)
-    }
-  }
-  registerWslDriveUncConversionHandlers(store, runtime, ipc)
-  registerWindowsTargetHandlers(store, runtime, ipc)
-  registerDistroWorktreeMoveHandler(store, runtime, ipc, () => moveDeps(store))
+  const { userDataPath } = ports
+  registerWslDriveUncConversionHandlers(store, runtime, ipc, ports)
+  registerWindowsTargetHandlers(store, runtime, ipc, userDataPath)
+  registerDistroWorktreeMoveHandler(store, runtime, ipc, ports, () => moveDeps(store, userDataPath))
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(
-      gatedDeps(store, parsedTarget),
+      gatedDeps(store, userDataPath, parsedTarget),
       requireId(projectId),
       parsedTarget
     )
@@ -65,7 +61,7 @@ export function registerWslDriveProjectHandlers(
     const alignLineEndings = 'alignLineEndings' in request && request.alignLineEndings === true
     const target = readTarget('target' in request ? request.target : undefined)
     return convertWslDriveProjectToWindowsGit(
-      gatedDeps(store, target),
+      gatedDeps(store, userDataPath, target),
       requireId('projectId' in request ? request.projectId : undefined),
       { alignLineEndings, target }
     )
@@ -74,7 +70,7 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    const gated = gatedDeps(store, target)
+    const gated = gatedDeps(store, userDataPath, target)
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
     const repoId = requireId('repoId' in request ? request.repoId : undefined)
     const deps = { ...gated, isOnWindows: isProjectOnWindows(gated, projectId) }
@@ -89,12 +85,13 @@ export function registerWslDriveProjectHandlers(
 function registerWindowsTargetHandlers(
   store: Store,
   runtime: OrcaRuntimeService,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar,
+  userDataPath: string
 ): void {
   ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const projectId = requireId('projectId' in request ? request.projectId : undefined)
-    const deps = moveDeps(store)
+    const deps = moveDeps(store, userDataPath)
     if ('startDistro' in request && request.startDistro === true) {
       await startProjectDistro(deps, projectId)
     }
@@ -125,7 +122,7 @@ function registerWindowsTargetHandlers(
     return paths.length > 0 || blocked.length > 0 ? { ...plan, onDrive: { paths, blocked } } : plan
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
-    alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
+    alignWslDriveProjectLineEndings(gatedDeps(store, userDataPath, 'windows'), requireId(projectId))
   )
   // Removes only the shown ids, so a repo main queued after the window read the list survives.
   ipc.handle('wslDriveProject:ackRetiredNotices', (_event, repoIds: unknown) => {
@@ -187,17 +184,25 @@ function readTarget(value: unknown): WslDriveProjectTarget {
   return value === 'windows' ? 'windows' : 'windows-git'
 }
 
-function gatedDeps(store: Store, target: WslDriveProjectTarget): WslDriveProjectDeps {
+function gatedDeps(
+  store: Store,
+  userDataPath: string,
+  target: WslDriveProjectTarget
+): WslDriveProjectDeps {
   // Windows Git under WSL agents is a WSL-hosts feature; leaving WSL for Windows needs no host.
-  return projectDeps(store, target === 'windows' || wslHostsOptedIn(store.getSettings()))
+  return projectDeps(
+    store,
+    userDataPath,
+    target === 'windows' || wslHostsOptedIn(store.getSettings())
+  )
 }
 
 /** Moving workspaces to Windows needs no host either, but a remote stop still holds it. */
-function moveDeps(store: Store): WslDriveProjectDeps {
-  return projectDeps(store, wslHostsAcceptNewWork())
+function moveDeps(store: Store, userDataPath: string): WslDriveProjectDeps {
+  return projectDeps(store, userDataPath, wslHostsAcceptNewWork())
 }
 
-function projectDeps(store: Store, isAllowed: boolean): WslDriveProjectDeps {
+function projectDeps(store: Store, userDataPath: string, isAllowed: boolean): WslDriveProjectDeps {
   if (process.platform !== 'win32' || !isAllowed) {
     throw new Error('wsl_drive_project_unavailable')
   }
@@ -214,9 +219,8 @@ function projectDeps(store: Store, isAllowed: boolean): WslDriveProjectDeps {
     // Host Git on purpose: this checks whether Git for Windows can take the project over.
     runWindowsGit: async (args, cwd) =>
       (await gitExecFileAsync(args, { cwd, hostGit: true })).stdout,
-    readWorktreeLinks: (commonDir) => readWorktreeLinks(app.getPath('userData'), commonDir),
-    readWorktreeRecords: (commonDir) =>
-      readWorktreeRecordsInUse(app.getPath('userData'), commonDir),
+    readWorktreeLinks: (commonDir) => readWorktreeLinks(userDataPath, commonDir),
+    readWorktreeRecords: (commonDir) => readWorktreeRecordsInUse(userDataPath, commonDir),
     driveMapsIntoWsl: (path) => isWslMappedDriveLastKnownInWsl(path.slice(0, 1))
   }
 }

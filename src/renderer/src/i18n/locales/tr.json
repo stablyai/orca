@@ -5316,7 +5316,8 @@
           "antigravityCliTooOld": "Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Kotayı durum çubuğunda görmek için agy CLI'ı güncelleyin.",
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "zcodeUnsupportedRules": "ZCode’daki özel kurallar Orca’nın planınızı okumasını engelliyor. Plan API anahtarını aşağıda kaydedin."
         }
       },
       "clientCreationActionPolicy": {
@@ -29077,7 +29078,8 @@
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
       "saved": "Kaydedilmiş Google hesabı",
-      "remove": "Kaldır",
+      "removeTitle": "Antigravity Hesabı Kaldırılsın mı?",
+      "removeDescription": "Orca, bu hesap için {{host}} üzerinde kaydettiği oturum açma bilgilerini siler. Antigravity CLI oturumunuz korunur. Bu hesap seçiliyse Antigravity'yi bir sonraki kez Google hesabıyla başlattığınızda Antigravity CLI oturumu kullanılır.",
       "searchDescription": "Çalıştırma ana makinesinde agy'nin kullandığı Google hesaplarını kaydedin ve seçin.",
       "title": "Antigravity",
       "keyword": {
@@ -32914,6 +32916,8 @@
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
       "noLongerShared": "Artık paylaşılmıyor",
+      "belongsTo": "Sahibi: {{name}}",
+      "notReady": "Henüz hazır değil",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -36754,11 +36758,10 @@
     "effortDefault": "Varsayılan",
     "chatChoicesNote": "CLI bayrağı olmayan {{agent}} modeli veya çaba seçimleri sohbetlere uygulanır.",
     "composedChoicesNote": "{{agent}} için çaba ve hız seçimleri model argümanına dahil edilir.",
-    "catalogLoadFailed": "{{agent}} modelleri yüklenemedi.",
+    "catalogLoadFailed": "Modeller yüklenemedi",
     "catalogLoading": "Modeller yükleniyor…",
     "catalogSignInToLoad": "Modelleri yüklemek için {{agent}} oturumunuzu açın.",
     "catalogInstallToLoad": "Modelleri yüklemek için bu ana makineye {{agent}} kurun.",
-    "catalogNotLoaded": "{{agent}} modelleri henüz yüklenmedi.",
     "retryModels": "Yeniden dene",
     "searchAgents": "Ajan ara…",
     "agentNotInstalled": "Bu makinede {{agent}} kurulu değil.",
@@ -38362,6 +38365,8 @@
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
     "couldNotLoadDescription": "Açıklama yüklenemedi",
+    "couldNotLoadLabels": "Etiketler yüklenemedi",
+    "couldNotUpdateLabels": "Etiketler güncellenemedi",
     "hiddenLines_one": "{{lines}} gizli satır",
     "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
@@ -38394,7 +38399,19 @@
     "linkCopied": "Bağlantı kopyalandı",
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
-    "refreshing": "Yenileniyor…"
+    "refreshing": "Yenileniyor…",
+    "searchLabels": "Etiketleri ara",
+    "couldNotLoadReviewers": "İnceleyenler yüklenemedi",
+    "couldNotUpdateReviewers": "İnceleyenler güncellenemedi",
+    "editReviewers": "İnceleyenleri düzenle",
+    "noReviewers": "İnceleyen yok",
+    "reviewRequested": "İnceleme istendi: {{login}}",
+    "reviewerApproved": "{{login}} onayladı",
+    "reviewerAskedChanges": "{{login}} değişiklik istedi",
+    "reviewerCommented": "{{login}} yorum yaptı",
+    "reviewerDismissed": "{{login}} tarafından yapılan inceleme geçersiz kılındı",
+    "searchReviewers": "İnceleyenleri ara",
+    "someReviewersNotListed": "Bazı inceleyenler listelenmedi"
   },
   "announcements": {
     "dismiss": "Kapat",
@@ -38469,6 +38486,7 @@
     "unpinned": "{{name}} sabitlemesi kaldırıldı",
     "undo": "Geri al",
     "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
+    "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
     "rename": "Yeniden adlandır"
   }
 }

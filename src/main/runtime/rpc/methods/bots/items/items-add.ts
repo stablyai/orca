@@ -50,7 +50,7 @@ export async function addItem(
   await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const store = runtime.parts.bots.botItems.store()
   const target = params.forBot
-    ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
+    ? botNamed(params.forBot, writer.bot, runtime.parts.bots)
     : writer.bot
   const typed = await Promise.all(
     (params.links ?? []).map((ref) =>
