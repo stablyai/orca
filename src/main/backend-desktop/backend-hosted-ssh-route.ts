@@ -1,0 +1,197 @@
+import type { HostedSshRouteReply } from '#shared/backend/backend-hosted-browser'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { HostedSshBrowserRoute } from '../browser/routing/local-host-partitions/local-ssh-browser-route'
+import {
+  assertBrowserRouteProxyEndpoint,
+  type BrowserRouteProxyEndpoint
+} from '../browser/routing/sessions/browser-route-session-policy'
+import { openHostedHandle, type HostedBrowserBackend } from './backend-hosted-browser'
+
+export function hostedSshRoute(
+  backend: HostedBrowserBackend,
+  targetId: string,
+  callbacks: { onEndpoint(endpoint: BrowserRouteProxyEndpoint): Promise<void>; onGone(): void }
+): HostedSshBrowserRoute {
+  let endpoint: BrowserRouteProxyEndpoint | undefined
+  let opening: Promise<BrowserRouteProxyEndpoint> | undefined
+  let handle: ReturnType<typeof openHostedHandle> | undefined
+  let closed = false
+  let gone = false
+  let established = false
+  let generation = 0
+  const closing = new AbortController()
+  const failError = () =>
+    new Error(
+      gone
+        ? 'browser_local_route_target_invalid'
+        : closed
+          ? 'browser_local_route_closed'
+          : 'browser_local_route_ssh_unavailable'
+    )
+
+  const dropHandle = (closeStale: boolean) => {
+    generation += 1
+    const stale = handle
+    handle = endpoint = opening = undefined
+    if (closeStale && stale?.live()) {
+      void stale.close().catch(() => {})
+    }
+  }
+
+  const offConnection = backend.onConnectionStateChanged(({ connected }) => {
+    if (!closed && !connected) {
+      dropHandle(true)
+    } else if (!closed && established && !opening && !endpoint) {
+      void start().catch(() => {})
+    }
+  })
+
+  const waitConnected = (signal: AbortSignal): Promise<void> => {
+    const { connected, unavailable } = backend.getConnectionState()
+    if (connected) {
+      return Promise.resolve()
+    }
+    if (unavailable || signal.aborted) {
+      return Promise.reject(failError())
+    }
+    return new Promise((resolve, reject) => {
+      const done = (error?: Error) => (
+        off(),
+        signal.removeEventListener('abort', onAbort),
+        error ? reject(error) : resolve()
+      )
+      const onAbort = () => done(failError())
+      const off = backend.onConnectionStateChanged((next) => {
+        if (next.connected || next.unavailable) {
+          done(next.connected ? undefined : failError())
+        }
+      })
+      signal.addEventListener('abort', onAbort, { once: true })
+    })
+  }
+
+  async function connect(): Promise<BrowserRouteProxyEndpoint> {
+    if (closed) {
+      throw failError()
+    }
+    const attempt = generation
+    const owner = (handle ??= openHostedHandle(
+      backend,
+      () => {},
+      () => handle === owner && dropHandle(false)
+    ))
+    const check = () => {
+      if (closed || generation !== attempt || handle !== owner || !owner.live()) {
+        if (owner.live()) {
+          void owner.close().catch(() => {})
+        }
+        throw new Error('Browser route superseded')
+      }
+    }
+    const reply = await owner.call<HostedSshRouteReply>(
+      { op: 'sshRoute', targetId },
+      closing.signal
+    )
+    check()
+    if ('gone' in reply) {
+      gone = closed = true
+      offConnection()
+      closing.abort()
+      void owner.close().catch(() => {})
+      callbacks.onGone()
+      throw failError()
+    }
+    assertBrowserRouteProxyEndpoint(reply)
+    if (!reply.certificate) {
+      throw new Error('Browser route has no certificate')
+    }
+    await callbacks.onEndpoint(reply)
+    check()
+    endpoint = reply
+    established = true
+    return reply
+  }
+
+  const start = () => {
+    if (endpoint && handle?.live() && backend.getConnectionState().connected) {
+      return Promise.resolve(endpoint)
+    }
+    if (!opening) {
+      const attempt = connect().finally(() => opening === attempt && (opening = undefined))
+      opening = attempt
+    }
+    return opening
+  }
+
+  async function runWithRetry<T>(
+    signal: AbortSignal | undefined,
+    fn: (combined: AbortSignal) => Promise<T>
+  ): Promise<T> {
+    const combined = signal ? AbortSignal.any([closing.signal, signal]) : closing.signal
+    for (let sameGen = 0; ;) {
+      if (closed || combined.aborted) {
+        throw failError()
+      }
+      if (!backend.getConnectionState().connected) {
+        await waitConnected(combined)
+      }
+      const before = generation
+      try {
+        return await fn(combined)
+      } catch (error) {
+        if (closed || combined.aborted) {
+          throw failError()
+        }
+        const state = backend.getConnectionState()
+        const retryable =
+          !state.connected ||
+          (error instanceof Error &&
+            (error.message === 'Browser route superseded' ||
+              (error instanceof RemoteRuntimeClientError &&
+                error.code === 'remote_runtime_unavailable')))
+        const moved = !state.connected || generation !== before
+        if (retryable && !state.unavailable && (moved || ++sameGen <= 2)) {
+          sameGen = moved ? 0 : sameGen
+          continue
+        }
+        throw error
+      }
+    }
+  }
+
+  return {
+    listen: (signal?: AbortSignal) =>
+      runWithRetry(signal, (combined) => waitForPromiseWithSignal(start(), combined)),
+    async probeForwarding(signal?: AbortSignal) {
+      try {
+        return await runWithRetry(signal, async (combined) => {
+          await waitForPromiseWithSignal(start(), combined)
+          if (!handle?.live()) {
+            throw new Error('Browser route superseded')
+          }
+          const result = await handle.call<unknown>({ op: 'probe' }, combined)
+          return result === 'ok' || result === 'forwarding-blocked' || result === 'ssh-unavailable'
+            ? result
+            : 'ssh-unavailable'
+        })
+      } catch (error) {
+        if (error instanceof Error && error.message === 'browser_local_route_target_invalid') {
+          throw error
+        }
+        return 'ssh-unavailable'
+      }
+    },
+    async close() {
+      if (closed) {
+        return
+      }
+      closed = true
+      offConnection()
+      closing.abort()
+      const current = handle
+      handle = endpoint = opening = undefined
+      await current?.close().catch((e) => console.warn('[browser] Failed to close SSH route', e))
+    }
+  }
+}

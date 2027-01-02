@@ -75,6 +75,7 @@ vi.mock('../browser/hub/browser-hub-loader', () => ({
   loadBrowserHub: () => mocks.loadHub()
 }))
 vi.mock('../browser/routing/partitions/browser-route-partition-files', () => ({
+  BINDING_FILE_NAME: 'browser-route-partition-bindings.json',
   hasBrowserRoutePartitionMaintenance: async () => false
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
@@ -355,5 +356,52 @@ describe('backend browser startup safety', () => {
       { sessionProfileId: 'live' }
     ])
     handle.dispose()
+  })
+
+  it('lists all persisted SSH targets including recipe hosts so profile deletion clears only that profile', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-ssh-profile-delete-'))
+    const { configureBrowserRoutePartitionBindingsForOrcaProfile } =
+      await import('../browser/routing/partitions/browser-route-partition-binding-runtime')
+    const { bindLocalSshBrowserPartitionFor, boundLocalSshBrowserPartitionsForProfile } =
+      await import('../browser/routing/local-host-partitions/local-ssh-browser-partition-bindings')
+    const { browserSshTargetIds } =
+      await import('../browser/routing/local-host-partitions/local-ssh-browser-targets')
+    try {
+      mocks.getPath.mockReturnValue(dir)
+      configureBrowserRoutePartitionBindingsForOrcaProfile({
+        orcaProfileId: 'default',
+        profileDirectory: dir
+      })
+      const callControl = vi
+        .fn()
+        .mockImplementation(async (_m, p: { args?: { call?: string }[] }) =>
+          p?.args?.[0]?.call === 'listLocalSshTargetIds'
+            ? ['ssh-manual-1', 'ssh-runtime-recipe-1']
+            : null
+        )
+      const { handle, startHub } = setupMain(callControl)
+      await startHub()
+      const aManual = bindLocalSshBrowserPartitionFor('default', 'ssh-manual-1', 'profile-a')
+      const aRecipe = bindLocalSshBrowserPartitionFor(
+        'default',
+        'ssh-runtime-recipe-1',
+        'profile-a'
+      )
+      const bManual = bindLocalSshBrowserPartitionFor('default', 'ssh-manual-1', 'profile-b')
+      const bRecipe = bindLocalSshBrowserPartitionFor(
+        'default',
+        'ssh-runtime-recipe-1',
+        'profile-b'
+      )
+      const targetIds = await browserSshTargetIds()
+      expect(targetIds).toEqual(['ssh-manual-1', 'ssh-runtime-recipe-1'])
+      const deleted = boundLocalSshBrowserPartitionsForProfile(targetIds, 'profile-a')
+      expect(deleted.sort()).toEqual([aManual.partition, aRecipe.partition].sort())
+      expect(deleted).not.toContain(bManual.partition)
+      expect(deleted).not.toContain(bRecipe.partition)
+      handle.dispose()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

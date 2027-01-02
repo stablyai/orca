@@ -2,7 +2,7 @@
 import type { SshTerminalStream } from '#shared/backend/backend-ssh-ipc-channels'
 import { homedir } from 'node:os'
 import type { WebContents } from 'electron'
-import { awaitSshStartupReady } from './ssh-startup-ready'
+import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
 import type { AgentHookIpcRegistrar } from '../agent-hooks/agent-hooks'
 import {
   PLAIN_SSH_TERMINAL_CHANNELS,

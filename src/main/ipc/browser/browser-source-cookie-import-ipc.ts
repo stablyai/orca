@@ -1,3 +1,4 @@
+import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
@@ -43,11 +44,6 @@ function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
     ...(browserPageId ? { browserPageId } : {}),
     ...(raw.profile ? { profile: raw.profile } : {})
   }
-}
-
-async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
-  const { getSshConnectionStore } = await import('../ssh/ssh')
-  return getSshConnectionStore()?.getTarget(targetId) !== undefined
 }
 
 /** A page routed through an SSH host names its host, so the import lands in that host's jar. */
