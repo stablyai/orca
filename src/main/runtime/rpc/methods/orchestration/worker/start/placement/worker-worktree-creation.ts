@@ -185,6 +185,7 @@ export async function createWorkerWorktree(args: {
   let terminalCreation: RuntimeTerminalCreate | undefined
   db.workerStages.recordWorkerStage({ ...creating, effects })
   const created = await runtime.parts.workspaceCreation.createManagedWorktree({
+    warnIfLocalBaseBehind: true,
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.

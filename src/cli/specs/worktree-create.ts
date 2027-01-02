@@ -56,6 +56,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'Use --no-parent when the new worktree should be independent of the current context.',
     'Pass --branch to name the Git branch without the configured prefix (a taken name gets a numeric suffix); --base-branch selects the starting ref instead.',
     '--no-parent only affects Orca lineage; omit --base-branch to use the repo default base, or pass the default base ref explicitly for independent top-level work.',
+    'A local base stays local. Orca warns if it is behind its last fetched upstream. Fetch first and pass --base-branch origin/main to start from that remote branch.',
     'By default this creates the worktree and its first terminal without switching the active Orca view.',
     'Pass --agent to start an agent with the worktree, as a chat or a terminal per your Chat | CLI choice for that agent, exactly as a new agent tab does; --prompt sends initial work to it. --model and --effort pick its model and reasoning effort, and --surface chat|terminal picks chat or terminal for this launch instead of your setting.',
     'After a lost agent launch reply, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.',

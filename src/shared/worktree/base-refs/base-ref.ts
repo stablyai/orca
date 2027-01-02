@@ -22,18 +22,24 @@ export function exactForEachRefPattern(qualifiedRef: string): string {
   return `${prefix}[${escapedLast}]`
 }
 
-export function buildExactCommitRefForEachArgs(qualifiedRef: string): string[] {
+export function buildExactCommitRefForEachArgs(
+  qualifiedRef: string,
+  includeUpstream = false
+): string[] {
+  const tracking = includeUpstream ? '%09%(upstream)%09%(upstream:track)' : ''
   return [
     'for-each-ref',
     '--count=1',
-    `--format=${EXACT_COMMIT_REF_FOR_EACH_FORMAT}`,
+    `--format=${EXACT_COMMIT_REF_FOR_EACH_FORMAT}${tracking}`,
     '--',
     exactForEachRefPattern(qualifiedRef)
   ]
 }
 
+export type BaseBehindUpstream = { oid: string; ref: string; ahead: number; behind: number }
+
 export type ParsedExactRefLine =
-  | { kind: 'commit'; oid: string }
+  | { kind: 'commit'; oid: string; behindUpstream?: BaseBehindUpstream }
   | { kind: 'nested_tag'; oid: string }
 
 /** Parse one `git for-each-ref --count=1` line on exact refname match, surfacing nested tags for older Git peeling. */
@@ -42,12 +48,26 @@ export function parseExactRefLine(stdout: string, qualifiedRef: string): ParsedE
   if (!line) {
     return null
   }
-  const [refname = '', objectType = '', objectName = '', peeledType = '', peeledName = ''] =
+  const [refname, objectType, objectName, peeledType, peeledName, upstream, track] =
     line.split('\t')
   if (refname !== qualifiedRef) {
     return null
   }
   if (objectType === 'commit' && objectName) {
+    // The Git runner pins English output. Ignore missing, gone and local upstreams.
+    const counts = track && /^\[(?:ahead (\d+), )?behind (\d+)\]$/.exec(track)
+    if (upstream?.startsWith('refs/remotes/') && counts) {
+      return {
+        kind: 'commit',
+        oid: objectName,
+        behindUpstream: {
+          oid: objectName,
+          ref: upstream,
+          ahead: Number(counts[1] ?? 0),
+          behind: Number(counts[2])
+        }
+      }
+    }
     return { kind: 'commit', oid: objectName }
   }
   if (objectType === 'tag' && peeledType === 'commit' && peeledName) {

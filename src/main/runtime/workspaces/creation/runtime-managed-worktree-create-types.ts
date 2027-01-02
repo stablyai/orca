@@ -114,6 +114,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   automationProvenance?: AutomationWorkspaceProvenance
   /** Host-only opt-in for user-initiated offline creates to use the remote base's named local branch; never sent over wire. */
   allowLocalBaseFallback?: boolean
+  /** Worker receipts can report local base drift even when there is no CLI provenance. */
+  warnIfLocalBaseBehind?: true
   cliProvenance?: CliWorkspaceProvenance
   orchestrationProvenance?: OrchestrationWorkspaceProvenance
   creatorProvenance?: Worktree['creatorProvenance']

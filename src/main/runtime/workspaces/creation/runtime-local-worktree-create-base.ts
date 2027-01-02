@@ -1,9 +1,10 @@
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import type { WorktreeCreateBaseFallback } from '../../../../shared/worktree/create-types'
+import type { BaseBehindUpstream } from '#shared/worktree/base-refs/base-ref'
 import {
   probeLocalExactCommitRef,
   probeLocalWorktreeBaseRef,
-  resolveExactLocalBranchRef
+  verifyExactLocalBranch
 } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-operation-options'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
@@ -22,6 +23,8 @@ export type RuntimeLocalWorktreeCreateBase = {
   deferredRefresh: 'tracking_ref' | 'remote' | null
   baseFallback?: WorktreeCreateBaseFallback
   verifiedBase?: VerifiedWorktreeBase
+  /** Advisory only. Never pin a fallback checkout to the commit observed by this probe. */
+  behindUpstream?: BaseBehindUpstream
 }
 
 type PreprobedTrackingBase = {
@@ -31,6 +34,7 @@ type PreprobedTrackingBase = {
 /** Resolve base/fallback before naming so branch reuse and conflict checks see the actual add base. */
 export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   repoPath: string
+  includeUpstream?: boolean
   baseBranch: string
   localWorktreeGitOptions: LocalGitExecOptions
   allowLocalBaseFallback: boolean
@@ -62,8 +66,13 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     }
   }
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
+  const localOptions = { ...options, includeUpstream: args.includeUpstream }
   if (!remoteTrackingBase) {
-    const { usable, verified } = await probeLocalWorktreeBaseRef(repoPath, baseBranch, options)
+    const { usable, verified, behindUpstream } = await probeLocalWorktreeBaseRef(
+      repoPath,
+      baseBranch,
+      localOptions
+    )
     let fetchedRemote = false
     const remoteOnly = usable
       ? null
@@ -88,6 +97,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
       baseBranch,
       remoteTrackingBase: null,
       deferredRefresh: usable || fetchedRemote ? null : 'remote',
+      ...(behindUpstream ? { behindUpstream } : {}),
       ...(verified ? { verifiedBase: verified } : {})
     }
   }
@@ -105,10 +115,14 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
       `Could not verify base ref "${baseBranch}". Check your repository and try again.`
     )
   }
-  const namedLocalRef = await resolveExactLocalBranchRef(repoPath, baseBranch, options)
-  if (namedLocalRef) {
+  const namedLocal = await verifyExactLocalBranch(repoPath, baseBranch, localOptions)
+  if (namedLocal) {
     // Existing exact local branch is the requested base; no fetch or fallback needed.
-    return { baseBranch: namedLocalRef, remoteTrackingBase: null, deferredRefresh: null }
+    return {
+      ...namedLocal,
+      remoteTrackingBase: null,
+      deferredRefresh: null
+    }
   }
   const refresh = await args.timing.time('refresh_base_ref', () =>
     args.refreshRemoteTrackingBase(repoPath, remoteTrackingBase, options)
@@ -127,12 +141,12 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   }
   if (!refresh.ok || (refresh.cached && !trackingRefPresentAfterRefresh)) {
     // Try fresh remote first; offline or after a stale cached hit, allow its exact named local branch only with an explicit fallback result.
-    const fallbackLocalRef = args.allowLocalBaseFallback
-      ? await resolveExactLocalBranchRef(repoPath, remoteTrackingBase.branch, options)
+    const fallbackLocal = args.allowLocalBaseFallback
+      ? await verifyExactLocalBranch(repoPath, remoteTrackingBase.branch, localOptions)
       : null
-    if (fallbackLocalRef) {
+    if (fallbackLocal) {
       return {
-        baseBranch: fallbackLocalRef,
+        ...fallbackLocal,
         remoteTrackingBase: null,
         deferredRefresh: null,
         baseFallback: { requestedRef: remoteTrackingBase.base, localRef: remoteTrackingBase.branch }
@@ -149,6 +163,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
 /** Revalidate a deferred tracking base after failed/cached refresh; switch to exact local branch only on proven absence. */
 export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   repoPath: string
+  includeUpstream?: boolean
   base: RuntimeLocalWorktreeCreateBase
   remoteTrackingBase: RemoteTrackingBase
   refresh: RemoteFetchResult
@@ -171,25 +186,20 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   if (exactProbe.status !== 'absent') {
     return false
   }
-  const namedLocalRef = await resolveExactLocalBranchRef(
-    repoPath,
-    base.baseBranch,
-    localWorktreeGitOptions
-  )
-  if (namedLocalRef) {
-    base.baseBranch = namedLocalRef
-    base.remoteTrackingBase = null
+  const localOptions = { ...localWorktreeGitOptions, includeUpstream: args.includeUpstream }
+  const namedLocal = await verifyExactLocalBranch(repoPath, base.baseBranch, localOptions)
+  if (namedLocal) {
+    Object.assign(base, namedLocal, { remoteTrackingBase: null })
     return true
   }
   if (allowLocalBaseFallback) {
-    const fallbackLocalRef = await resolveExactLocalBranchRef(
+    const fallbackLocal = await verifyExactLocalBranch(
       repoPath,
       remoteTrackingBase.branch,
-      localWorktreeGitOptions
+      localOptions
     )
-    if (fallbackLocalRef) {
-      base.baseBranch = fallbackLocalRef
-      base.remoteTrackingBase = null
+    if (fallbackLocal) {
+      Object.assign(base, fallbackLocal, { remoteTrackingBase: null })
       base.baseFallback = {
         requestedRef: remoteTrackingBase.base,
         localRef: remoteTrackingBase.branch

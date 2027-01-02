@@ -32,6 +32,7 @@ type RuntimeLocalBaseRefRefresh = {
 // Refresh cannot change base/name; overlap it with naming's PR lookup, then await before add as desktop does.
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
+  includeUpstream?: boolean
   base: RuntimeLocalWorktreeCreateBase
   /** The refresh choosing the base already ran. */
   refreshResult?: RemoteFetchResult
@@ -78,6 +79,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
         // Confirm true absence before switching bases so a transient object read error never picks a different branch.
         return applyDeferredTrackingBaseFallbackIfAbsent({
           repoPath: args.repoPath,
+          includeUpstream: args.includeUpstream,
           base: args.base,
           remoteTrackingBase,
           refresh: result,
