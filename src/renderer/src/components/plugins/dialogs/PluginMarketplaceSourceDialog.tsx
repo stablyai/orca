@@ -72,6 +72,7 @@ export function PluginMarketplaceSourceDialog({
         url: url.trim(),
         ref: gitRef.trim()
       })
+      setAttempted(false)
       setUrl('')
       setGitRef('main')
       await onChanged()
