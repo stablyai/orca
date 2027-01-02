@@ -23,6 +23,7 @@ import {
   chatStartBeforeBrief,
   settleRestartCutWorkerStart
 } from '../../db/worker-dispatch/restart-cut-worker-start'
+import { isFencedByStop } from '../../db/worker-dispatch/worker-stop-turn-proof'
 import { isWorkerAwaitingAgent } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportFailedWorkerStart } from './failed-worker-start-report'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -223,12 +224,9 @@ function showCutReopenedChat(
       }
       await host.reads.revealSession(running.sessionId)
       // A stop during that read closes the chat for good, so its tab must stay closed.
-      const state = db.workerDispatches.getWorkerDispatch(worker.dispatch_id)?.state
+      const stopped = isFencedByStop(db.workerDispatches.getWorkerDispatch(worker.dispatch_id))
       const place = sessionTabPlaceCheck(conversationRecordReader(host.deps.store))
-      if (
-        (state === 'start_unknown' || state === 'ready') &&
-        place(running.sessionId) === 'closed'
-      ) {
+      if (!stopped && place(running.sessionId) === 'closed') {
         await publishChatTabInBackground(runtime.parts.chats, host, running.sessionId)
       }
     })
