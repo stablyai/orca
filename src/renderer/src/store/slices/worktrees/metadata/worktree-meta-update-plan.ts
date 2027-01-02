@@ -3,6 +3,8 @@ import { normalizeGitHubPRSuppressionUpdate } from '#shared/worktree/hosted-revi
 import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
+import { linksNewHostedReview } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitPushTarget, Worktree } from '#shared/worktree/types'
@@ -54,6 +56,10 @@ export function planWorktreeMetaUpdate({
       ...requested,
       ...renameFields(requested),
       ...pushTargetFields(worktree, requested, linkedPullRequest),
+      // For a switch made while Orca is closed, before the push target is known.
+      ...(worktree && linksNewHostedReview(requested, worktree)
+        ? { reviewLinkBranch: branchNameOf(worktree) || undefined }
+        : {}),
       // Why: bump on comment edits so the time-decay sort doesn't drop a just-touched worktree, but only
       // until the host owns the stamps: then a comment edit is not a Recent event.
       ...('comment' in requested && !ORCA_SIDEBAR_INPUTS_IS_MAIN ? { lastActivityAt: now } : {})
@@ -98,6 +104,13 @@ function pushTargetFields(
     return branch && !requested.pushTarget.localBranchName
       ? { pushTarget: { ...requested.pushTarget, localBranchName: branch } }
       : {}
+  }
+  // Beside the previous branch's target, the new link would be cleared as that branch's.
+  if (
+    linksNewHostedReview(requested, worktree) &&
+    belongsToAnotherBranch(worktree, worktree.branch)
+  ) {
+    return { pushTarget: undefined }
   }
   const currentReview = getHostedReviewPushTargetLookup(worktree)
   const nextReview = getHostedReviewPushTargetLookup({ ...worktree, ...requested })

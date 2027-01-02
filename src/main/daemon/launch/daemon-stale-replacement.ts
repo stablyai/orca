@@ -182,8 +182,9 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
 }): Promise<DaemonProcessHandle | null> {
   const { incumbent, attributedReason, mayReplace, ownershipError } = params
   const callerGuard = params.callerGuardOwner ?? null
-  const callerDiffers =
-    callerGuard !== null && (!incumbent || !sameEndpointIdentity(callerGuard, incumbent))
+  // The caller's daemon, when it is another one than the incumbent.
+  const otherGuard =
+    callerGuard && incumbent && sameEndpointIdentity(callerGuard, incumbent) ? null : callerGuard
   const prevBootReclaimed =
     !mayReplace() && incumbent ? await params.reclaimPreviousBoot(incumbent) : false
   if (
@@ -192,55 +193,49 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     !prevBootReclaimed &&
     inspectProcessLiveness(incumbent.pid).status !== 'exited'
   ) {
-    if (callerDiffers && isTargetDaemonProcessExited(callerGuard.pid, callerGuard)) {
-      params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
+    if (otherGuard && isTargetDaemonProcessExited(otherGuard.pid, otherGuard)) {
+      params.onIncumbentReplaced?.(otherGuard, { confirmedAbsentOnly: true })
     }
     params.onIncumbentReplaced?.(incumbent, { unprovenLiveOwner: true })
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
-  let killTargetAbsent = false
+  // A reclaimed incumbent died with the previous boot, so only another guard can be left to stop.
+  const incumbentToStop = prevBootReclaimed ? null : incumbent
   // Carry a known owner as a launch guard when pidPath vanished/tore or held a different dead record, never as signal authorization.
-  const killExpected = prevBootReclaimed
-    ? callerDiffers
-      ? callerGuard
-      : null
-    : (incumbent ?? callerGuard)
-  const maySignal = incumbent && !prevBootReclaimed ? mayReplace : () => false
-  const killOutcome = await params.killStale(killExpected, maySignal, () => {
+  const killTarget = incumbentToStop ?? otherGuard
+  const maySignal = incumbentToStop ? mayReplace : () => false
+  let killTargetAbsent = false
+  const killOutcome = await params.killStale(killTarget, maySignal, () => {
     killTargetAbsent = true
   })
-  // Bind absence proof to the exact target: reclaiming previous-boot X never proves live callerGuard A absent.
-  const absentTarget = killExpected ?? (prevBootReclaimed ? incumbent : null)
-  const targetConfirmedAbsent = killExpected
-    ? killTargetAbsent || isTargetDaemonProcessExited(killExpected.pid, killExpected)
-    : prevBootReclaimed
+  // Bind absence proof to the exact target: reclaiming previous-boot X never proves live guard A absent.
+  const killTargetExited =
+    killTarget !== null &&
+    (killTargetAbsent || isTargetDaemonProcessExited(killTarget.pid, killTarget))
+  // With nothing left to stop, the reclaimed incumbent itself is the one proven gone.
+  const absentOwner = killTarget && !killTargetExited ? null : (killTarget ?? incumbent)
   if (killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
     if (incumbent) {
       params.onIncumbentReplaced?.(incumbent)
     }
-  } else if (absentTarget && targetConfirmedAbsent) {
-    params.onIncumbentReplaced?.(absentTarget, { confirmedAbsentOnly: true })
+  } else if (absentOwner) {
+    params.onIncumbentReplaced?.(absentOwner, { confirmedAbsentOnly: true })
   }
   if (
-    callerDiffers &&
-    isTargetDaemonProcessExited(callerGuard.pid, callerGuard) &&
-    (!absentTarget || !sameEndpointIdentity(callerGuard, absentTarget))
+    otherGuard &&
+    isTargetDaemonProcessExited(otherGuard.pid, otherGuard) &&
+    otherGuard !== killTarget
   ) {
-    params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
+    params.onIncumbentReplaced?.(otherGuard, { confirmedAbsentOnly: true })
   }
   // A caller guard that is merely signal-live is settled by identity before the spawn, never vetoed here.
   if (killOutcome.liveOwnerSurvived) {
     try {
       return await params.reprobeOwner()
     } catch {
-      const incumbentStillUnproven =
-        incumbent !== null &&
-        !prevBootReclaimed &&
-        !killOutcome.killed &&
-        !(absentTarget && sameEndpointIdentity(incumbent, absentTarget) && targetConfirmedAbsent)
-      if (incumbentStillUnproven) {
-        params.onIncumbentReplaced?.(incumbent, { unprovenLiveOwner: true })
+      if (incumbentToStop && !killOutcome.killed && !killTargetExited) {
+        params.onIncumbentReplaced?.(incumbentToStop, { unprovenLiveOwner: true })
       }
       if (killOutcome.observedLiveOwner) {
         params.onIncumbentReplaced?.(killOutcome.observedLiveOwner, { unprovenLiveOwner: true })

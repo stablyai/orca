@@ -6,7 +6,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 const DEFAULT_OAUTH_HOST = 'https://auth.kimi.com'
 const DEFAULT_BASE_URL = 'https://api.kimi.com/coding/v1'
 
-export type KimiCodeRuntimeAuth = {
+type KimiCodeRuntimeAuth = {
   /** File stem under `<kimi home>/credentials/`. */
   tokenName: string
   usageUrl: string

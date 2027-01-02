@@ -1,4 +1,8 @@
 import {
+  agentStatusEvidenceObservedAt,
+  isAgentStatusFresh
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import {
   AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY
 } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
@@ -21,6 +25,28 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
 import { owningPaneId, titleKey } from './ai-vault-owning-pane-title'
 import { collectAgentPaneConversations } from '../../identity/pane-agent-conversations'
+
+export const TITLE_REFRESH_QUIET_MS = 2 * 60_000
+
+/** True when no live agent is actively working and none changed status within `quietMs`. */
+export function areAgentsQuietForTitleRefresh(
+  statuses: AppState['agentStatusByPaneKey'],
+  now: number,
+  quietMs = TITLE_REFRESH_QUIET_MS
+): boolean {
+  for (const entry of statuses.values()) {
+    if (
+      entry.restoredUnconfirmed !== true &&
+      ((entry.state === 'working' &&
+        entry.workingMode !== 'monitoring' &&
+        isAgentStatusFresh(entry, now)) ||
+        now - agentStatusEvidenceObservedAt(entry) < quietMs)
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 export function aiVaultTitleRequestKey(request: AiVaultTitleRequest): string {
   return `${request.tabId}\0${request.paneKey}\0${request.executionHostId}\0${request.agent}\0${request.providerSession.id}\0${request.providerSession.transcriptPath ?? ''}`

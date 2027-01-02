@@ -12,7 +12,7 @@ import { installOrcadBundle } from '../../managed-server/install/orcad-remote-in
 import {
   OrcadPreflightUnansweredError,
   preflightInstalledOrcad
-} from '../../managed-server/install/orcad-remote-preflight'
+} from '../../managed-server/install/launch/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'

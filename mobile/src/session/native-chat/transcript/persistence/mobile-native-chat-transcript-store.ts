@@ -11,6 +11,7 @@ import {
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
 import { isRecord } from '#shared/validation/record'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1
@@ -53,6 +54,22 @@ export function structuredChatTranscriptIdentity(
   sessionId: string | null
 ): string {
   return encodeNativeChatTranscriptIdentity([sourceIdentity, sessionId])
+}
+
+function listIn(json: string): readonly unknown[] {
+  const list = parseJsonOrNull(json)
+  return Array.isArray(list) ? list : []
+}
+
+/** The paired computer whose store keeps a chat's copy: its identity starts with the source, which names it. */
+export function chatIdentityHostId(identity: string): string {
+  const [source] = listIn(identity)
+  if (typeof source !== 'string') {
+    return ''
+  }
+  const [hostId] = listIn(source)
+  // A group's source is its `hostBotsKey`.
+  return typeof hostId === 'string' ? hostId : (source.split('\n')[0] ?? '')
 }
 
 /** The identity a stored tab's chat reads under, or null when the tab names no chat. */
@@ -120,13 +137,13 @@ export function rememberStoredChatTranscript(
   setBoundedScopeCacheEntry(settled, identity, stored, MAX_KNOWN_TRANSCRIPTS)
 }
 
-function storeAvailable(): boolean {
-  return readPageDeviceStore()?.available() === true
+function storeAvailable(identity: string): boolean {
+  return readPageDeviceStore(chatIdentityHostId(identity))?.available() === true
 }
 
-/** Reads several chats in one store call, as the first paint does for the active tab. */
+/** Reads several chats of one computer in one store call, as the first paint does for the active tab. */
 export function primeStoredChatTranscripts(identities: readonly string[]): Promise<void> {
-  const store = readPageDeviceStore()
+  const store = identities[0] ? readPageDeviceStore(chatIdentityHostId(identities[0])) : null
   const unread = identities.filter((identity) => !settled.has(identity) && !pending.has(identity))
   if (!store?.available() || unread.length === 0) {
     return Promise.resolve()
@@ -164,7 +181,7 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
 export function peekStoredChatTranscript(
   identity: string
 ): StoredChatTranscript | null | undefined {
-  if (!storeAvailable()) {
+  if (!storeAvailable(identity)) {
     return null
   }
   return settled.has(identity) ? (settled.get(identity) ?? null) : undefined
@@ -172,7 +189,7 @@ export function peekStoredChatTranscript(
 
 /** Readers of one chat share the same pending lookup. */
 export function readStoredChatTranscript(identity: string): Promise<StoredChatTranscript | null> {
-  if (!storeAvailable()) {
+  if (!storeAvailable(identity)) {
     return Promise.resolve(null)
   }
   if (settled.has(identity)) {

@@ -55,8 +55,12 @@ export type AgentFileStagingTarget = {
 }
 
 type AgentFileStagingResult = {
-  staged: { sourcePath: string; hostPath: string }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason }[]
+  staged: { sourcePath: string; hostPath: string; skippedSymlinkCount?: number }[]
+  skipped: {
+    sourcePath: string
+    reason: ImportSkipReason
+    kind?: 'directory'
+  }[]
   failed: { sourcePath: string; reason: string }[]
 }
 
@@ -66,7 +70,10 @@ export async function stageClientFilesForAgent(
   sourcePaths: string[],
   assertCurrent?: () => void,
   // A page's upload keeps the files' own names: each file gets its own folder and no image is renamed.
-  { keepNames = false }: { keepNames?: boolean } = {}
+  {
+    keepNames = false,
+    skipNestedSymlinks = false
+  }: { keepNames?: boolean; skipNestedSymlinks?: boolean } = {}
 ): Promise<AgentFileStagingResult> {
   const { worktreePath } = target
   const windowsHost = isTerminalDropWindowsPathLike(worktreePath)
@@ -84,7 +91,7 @@ export async function stageClientFilesForAgent(
         },
         sources,
         windowsHost ? dir.replace(/\//g, '\\') : dir,
-        { assertCurrent, nameExtensionlessImages: !keepNames }
+        { assertCurrent, nameExtensionlessImages: !keepNames, skipNestedSymlinks }
       )
     ).results
   const results = keepNames ? [] : await importInto(sourcePaths, dropDir)
@@ -97,10 +104,15 @@ export async function stageClientFilesForAgent(
     if (result.status === 'imported') {
       staged.staged.push({
         sourcePath: result.sourcePath,
-        hostPath: windowsHost ? result.destPath.replace(/\//g, '\\') : result.destPath
+        hostPath: windowsHost ? result.destPath.replace(/\//g, '\\') : result.destPath,
+        ...(result.skippedSymlinkCount ? { skippedSymlinkCount: result.skippedSymlinkCount } : {})
       })
     } else if (result.status === 'skipped') {
-      staged.skipped.push({ sourcePath: result.sourcePath, reason: result.reason })
+      staged.skipped.push({
+        sourcePath: result.sourcePath,
+        reason: result.reason,
+        ...(result.kind ? { kind: result.kind } : {})
+      })
     } else {
       staged.failed.push({ sourcePath: result.sourcePath, reason: result.reason })
     }

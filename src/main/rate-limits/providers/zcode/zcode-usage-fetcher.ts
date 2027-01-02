@@ -1,3 +1,4 @@
+import { ZCODE_UNSUPPORTED_RULES } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   readZcodeUsageCredentials,
@@ -83,6 +84,9 @@ export async function fetchZcodeRateLimits(
     return failed('The saved GLM Coding Plan API key is unusable', 'parse', '')
   }
   const cli = saved ? null : readZcodeUsageCredentials(options)
+  if (cli?.status === 'unavailable' && cli.reason === 'unsupported-rules') {
+    return unavailable(ZCODE_UNSUPPORTED_RULES)
+  }
   if (cli?.status === 'error') {
     return failed(
       cli.reason === 'os-keychain'

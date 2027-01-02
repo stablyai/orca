@@ -30,7 +30,7 @@ export function useTerminalPaneTitleState({
   const [renamingPaneId, setRenamingPaneId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
-  const renameSubmittedRef = useRef(false)
+  const renameEndedRef = useRef(false)
   // The derived title a rename started from; submitting it unchanged must not pin it as a user title.
   const renamePrefillRef = useRef('')
   const renameSessionIdRef = useRef(0)
@@ -73,7 +73,7 @@ export function useTerminalPaneTitleState({
       renameSessionIdRef.current += 1
       renameBlurCommitEnabledRef.current = false
       renameUserRequestedBlurCommitRef.current = false
-      renameSubmittedRef.current = false
+      renameEndedRef.current = false
       const existing = paneTitlesRef.current[paneId]
       renamePrefillRef.current = existing ? '' : prefill
       setRenameValue(existing ?? prefill)
@@ -99,7 +99,7 @@ export function useTerminalPaneTitleState({
       renameValue,
       setRenameValue,
       renameInputRef,
-      renameSubmittedRef,
+      renameEndedRef,
       renamePrefillRef,
       renameSessionIdRef,
       renameBlurCommitEnabledRef,

@@ -2,11 +2,23 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rename,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '#shared/repository/repo-types'
@@ -22,7 +34,11 @@ import {
 } from '../worktree-background-removal'
 import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
+import { createWorktreeSharedPaths } from '../../linked-paths/worktree-symlinks'
+import * as transparentFs from '../../../filesystem/asar-transparent-fs'
 import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acceptance-queue'
+
+vi.mock('../../../filesystem/asar-transparent-fs', { spy: true })
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -70,7 +86,7 @@ async function setupFixture(
 }
 
 function makeCtx(
-  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean } = {}
+  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean; others?: Repo[] } = {}
 ): WorktreeRemovalContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only members read by executeWorktreeRemoval.
   return {
@@ -79,7 +95,9 @@ function makeCtx(
       getWorktreeMeta: () => (opts.hasMeta ? { displayName: 'orphan', createdAt: 1 } : undefined),
       removeWorktreeMeta: noop,
       getAllWorktreeMeta: () => ({}),
-      getRepos: () => [repo],
+      getAllWorktreeMetaForHost: () => ({}),
+      getFolderWorkspaces: () => [],
+      getRepos: () => [repo, ...(opts.others ?? [])],
       getRepo: () => repo,
       getProjectHostSetups: () => [],
       getProfileStorageDirectory: () => scratchDir
@@ -134,6 +152,31 @@ afterEach(async () => {
 describe.skipIf(process.platform === 'win32')(
   'executeWorktreeRemoval archive hook reporting',
   () => {
+    it('puts shared links back when Git refuses the delete after they were unlinked', async () => {
+      const [wt] = await setupFixture('worktree:\n  sharedDirectories:\n    - node_modules\n', [
+        'links'
+      ])
+      const shared = join(repo.path, 'node_modules')
+      await mkdir(shared)
+      await createWorktreeSharedPaths(repo.path, wt, ['node_modules'])
+      const ctx = makeCtx()
+      ctx.runtime.parts.stops.stopTerminalsForWorktree = async () => {
+        await writeFile(join(wt, 'late.txt'), 'written while the terminal stopped')
+        return { stopped: 1 }
+      }
+      const removal = removeWt(wt, {}, ctx).then((accepted) =>
+        finishAcceptedWorktreeRemoval(accepted, `repo::${wt}`, 'local')
+      )
+      await expect(removal).rejects.toThrow()
+      expect(existsSync(join(wt, 'late.txt'))).toBe(true)
+      expect(await readlink(join(wt, 'node_modules'))).toBe(shared)
+
+      await unlink(join(wt, 'late.txt'))
+      await finishWt(wt)
+      expect(existsSync(wt)).toBe(false)
+      expect(existsSync(shared)).toBe(true)
+    })
+
     it('refuses on failed archive hook and reports archiveHookOverride when waived', async () => {
       const failYaml = 'scripts:\n  archive: |\n    echo "boom" >&2\n    exit 7\n'
       const [wt] = await setupFixture(failYaml, ['fail'], SHARED_AUTO)
@@ -147,6 +190,58 @@ describe.skipIf(process.platform === 'win32')(
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
     })
+
+    it.skipIf(process.getuid?.() === 0).each([
+      ['readable', 0o755, false],
+      ['unreadable', 0, false],
+      ['spelled past the link its workspace was moved behind', 0o755, true]
+    ])('keeps another project inside the worktree, even forced: %s', async (_, mode, moved) => {
+      const [wt] = await setupFixture('', ['base/outer'])
+      const base = join(scratchDir, 'wt-base')
+      const target = moved ? join(scratchDir, 'moved') : base
+      if (moved) {
+        await rename(base, target)
+        await symlink(target, base)
+      }
+      const parent = join(target, 'outer', 'parent')
+      const inner = join(parent, 'inner')
+      await git(['clone', '-q', repo.path, inner], scratchDir)
+      await chmod(parent, mode)
+      const ctx = makeCtx({ others: [{ ...repo, id: 'inner', path: inner }] })
+      const outcome = await removeWt(wt, { force: true }, ctx)
+        .then((accepted) => finishAcceptedWorktreeRemoval(accepted, `repo::${wt}`, 'local'))
+        .catch((error: unknown) => error)
+      await chmod(parent, 0o755).catch(noop)
+      expect(existsSync(join(inner, 'seed.txt'))).toBe(true)
+      expect(outcome).toMatchObject({
+        message: `Refusing to delete worktree because it contains another registered worktree: ${inner}`
+      })
+    })
+
+    it.runIf(process.platform === 'linux')(
+      'deletes the next workspace while the first holds a drive that never answers',
+      async () => {
+        const [one, two] = await setupFixture('scripts: {}\n', ['one', 'two'])
+        const share = join(one, 'share')
+        await mkdir(share)
+        vi.mocked(transparentFs.readUtf8File).mockImplementation((path) =>
+          path === '/proc/self/mountinfo'
+            ? Promise.resolve(`36 21 0:50 / ${share} rw - fuse.sshfs host rw`)
+            : readFile(path, 'utf8')
+        )
+        vi.mocked(transparentFs.readdirWithFileTypes).mockImplementation((path) =>
+          path === share ? new Promise(() => {}) : readdir(path, { withFileTypes: true })
+        )
+        const queued = (wt: string) =>
+          runSerializedWorktreeRemovalAcceptance(repo.path, () => finishWt(wt, { force: true }))
+
+        const first = queued(one).catch((error: Error) => error.message)
+        await queued(two)
+        expect(existsSync(two)).toBe(false)
+        expect(await first).toContain(`${share} is a mounted drive, so Orca deleted nothing.`)
+        expect(existsSync(share)).toBe(true)
+      }
+    )
 
     it('runs only the approved archive script when it changes between two queued deletes', async () => {
       const log = join(scratchDir, 'ran.log')

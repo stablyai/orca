@@ -18,7 +18,7 @@ import { AcpSharedServerRetirementGuard } from './acp-shared-server-retirement-g
 import { SharedServerSpecResolver } from './acp-shared-server-temp'
 import type * as serverTypes from './acp-shared-server-types'
 
-export type AcpSharedServerOpenInput = serverTypes.AcpSharedServerOpenInput
+type AcpSharedServerOpenInput = serverTypes.AcpSharedServerOpenInput
 export { closeAdapterWithSharedServers }
 
 const DEFAULT_IDLE_STOP_MS = 60_000

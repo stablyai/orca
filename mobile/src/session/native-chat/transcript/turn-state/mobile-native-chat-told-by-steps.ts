@@ -10,6 +10,7 @@ import {
   normalizeBackgroundTaskState,
   withoutBackgroundTaskRows
 } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { finishedBackgroundCommand } from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
 
 /** A failed task (the durable record settles it as blocked) or one whose status was lost keeps its
  *  own row: both have news its step's row doesn't tell. */
@@ -68,11 +69,7 @@ export function mobileNativeChatRowsToldBySteps(
     return live.commands.filter((index) =>
       mobileNativeChatTasksToldBySteps(
         rows[index]!,
-        (id, task) =>
-          task.kind === 'command' &&
-          (task.state === 'done' || task.state === 'idle') &&
-          live.isLatest(id, task) &&
-          stepRows.has(id)
+        (id, task) => finishedBackgroundCommand(task) && live.isLatest(id, task) && stepRows.has(id)
       )
     )
   }

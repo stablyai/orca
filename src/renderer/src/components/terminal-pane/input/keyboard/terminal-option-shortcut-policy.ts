@@ -26,14 +26,14 @@ type TerminalOptionShortcutEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-type TerminalOptionShortcutAction =
-  | {
-      type: 'sendInput'
-      data: string
-      optionKittyRelease?: TerminalOptionKittyRelease
-      consumeOptionKeyUp?: boolean
-    }
-  | { type: 'trackNativeOptionDeadKey' }
+type TerminalOptionInput = {
+  type: 'sendInput'
+  data: string
+  optionKittyRelease?: TerminalOptionKittyRelease
+  consumeOptionKeyUp?: boolean
+}
+
+type TerminalOptionShortcutAction = TerminalOptionInput | { type: 'trackNativeOptionDeadKey' }
 
 type TerminalOptionShortcutContext = {
   isMac: boolean
@@ -77,7 +77,6 @@ function isImeOwnedKey(event: TerminalOptionShortcutEvent): boolean {
   return (
     event.isComposing === true ||
     event.keyCode === 229 ||
-    event.key === 'Dead' ||
     event.key === 'Process' ||
     event.key === 'Unidentified'
   )
@@ -90,6 +89,123 @@ export function kittyEncodesModifiedTextKeys(flags: number): boolean {
   )
 }
 
+/** What the held Option key does under the setting. Neither when a one-sided setting cannot tell which key is held. */
+type OptionRole = { actsAsAlt: boolean; composesText: boolean }
+
+function resolveOptionRole(setting: MacOptionAsAlt, held: OptionKeyLocationState): OptionRole {
+  if (setting === 'true' || setting === 'false') {
+    return { actsAsAlt: setting === 'true', composesText: setting === 'false' }
+  }
+  const isLeftHeld = (held & 1) !== 0
+  const isRightHeld = (held & 2) !== 0
+  const [isAltSideHeld, isTextSideHeld] =
+    setting === 'left' ? [isLeftHeld, isRightHeld] : [isRightHeld, isLeftHeld]
+  return { actsAsAlt: isAltSideHeld, composesText: isTextSideHeld && !isAltSideHeld }
+}
+
+function unshiftedCharacter(
+  { code }: TerminalOptionShortcutEvent,
+  { layoutCharacterForCode }: TerminalOptionShortcutContext
+): string | undefined {
+  return (code ? layoutCharacterForCode?.(code, false) : undefined) ?? pc101CharacterForCode(code)
+}
+
+/** What the key would type with the same Shift state but without Option. */
+function characterWithoutOption(
+  { code, shiftKey }: TerminalOptionShortcutEvent,
+  { layoutCharacterForCode }: TerminalOptionShortcutContext,
+  unshifted: string | undefined
+): string | undefined {
+  if (!code) {
+    return undefined
+  }
+  const shiftedFallback = code.startsWith('Key') ? unshifted?.toUpperCase() : undefined
+  return layoutCharacterForCode?.(code, shiftKey) ?? (shiftKey ? shiftedFallback : unshifted)
+}
+
+/** The key in the kitty protocol the program asked for, or null when legacy bytes must carry it. */
+function resolveKittyOptionKey(
+  event: TerminalOptionShortcutEvent,
+  context: TerminalOptionShortcutContext,
+  flags: number,
+  composesText: boolean
+): TerminalOptionInput | null {
+  if (!kittyEncodesModifiedTextKeys(flags)) {
+    return null
+  }
+  const reportsAllKeys = kittyReportsAllKeysAsEscapeCodes(flags)
+  const isNumpad = event.code?.startsWith('Numpad') === true
+  const primaryCharacterFallback = optionKittyPrimaryCharacterFallback(event)
+  const unshifted = unshiftedCharacter(event, context)
+  const withoutOption = characterWithoutOption(event, context, unshifted)
+  if (
+    !reportsAllKeys &&
+    composesText &&
+    !isNumpad &&
+    isLayoutComposedCharacter(event.key, withoutOption)
+  ) {
+    return { type: 'sendInput', data: event.key, optionKittyRelease: createRelease(flags) }
+  }
+  if (!unshifted && !isNumpad && !primaryCharacterFallback) {
+    return null
+  }
+  const data = encodeTerminalOptionKittyEvent(event, {
+    flags,
+    type: event.repeat === true ? 'repeat' : 'press',
+    layoutCharacterForCode: context.layoutCharacterForCode,
+    primaryCharacterFallback,
+    associatedText: composesText ? event.key : undefined
+  })
+  return data ? { type: 'sendInput', data, optionKittyRelease: createRelease(flags) } : null
+}
+
+/** ESC-prefixed bytes for an Option key without Shift, or null when macOS or xterm handles the key. */
+function resolveLegacyOptionKey(
+  event: TerminalOptionShortcutEvent,
+  context: TerminalOptionShortcutContext,
+  actsAsAlt: boolean
+): TerminalOptionInput | null {
+  if (event.shiftKey) {
+    return null
+  }
+  const character = unshiftedCharacter(event, context)
+  if (actsAsAlt) {
+    return character ? { type: 'sendInput', data: `\x1b${character}` } : null
+  }
+  const wordKey = event.code ? READLINE_OPTION_WORD_KEYS.get(event.code) : undefined
+  // Non-US Option characters (Croatian-PC `[` `{` `“`) are text.
+  return wordKey &&
+    (event.key === wordKey.optionCharacter || !isLayoutComposedCharacter(event.key, character))
+    ? { type: 'sendInput', data: wordKey.data }
+    : null
+}
+
+/** A dead key (an accent waiting for its letter) is an Alt chord only without Shift; otherwise macOS composes it. */
+function resolveDeadOptionKey(
+  event: TerminalOptionShortcutEvent,
+  context: TerminalOptionShortcutContext,
+  flags: number,
+  actsAsAlt: boolean
+): TerminalOptionShortcutAction | null {
+  const isAlwaysAlt = context.macOptionAsAlt === 'true'
+  const reportsKeyUp = (flags & KITTY_REPORT_EVENT_TYPES) !== 0
+  // Why: with Option fully set to Alt, xterm already sends dead letter keys but drops dead symbols.
+  const xtermSendsIt =
+    isAlwaysAlt && (event.isComposing === true || event.code?.startsWith('Key') === true)
+  if (actsAsAlt && !event.shiftKey && !xtermSendsIt) {
+    const kitty = isAlwaysAlt ? resolveKittyOptionKey(event, context, flags, false) : null
+    if (kitty) {
+      return kitty
+    }
+    const chord = resolveLegacyOptionKey(event, context, actsAsAlt)
+    if (chord) {
+      return reportsKeyUp ? { ...chord, consumeOptionKeyUp: true } : chord
+    }
+  }
+  return !isAlwaysAlt && reportsKeyUp ? { type: 'trackNativeOptionDeadKey' } : null
+}
+
+/** What Orca sends for a macOS Option key, or null to leave it to xterm and macOS. */
 export function resolveTerminalOptionShortcutAction(
   event: TerminalOptionShortcutEvent,
   context: TerminalOptionShortcutContext
@@ -97,103 +213,18 @@ export function resolveTerminalOptionShortcutAction(
   if (!context.isMac || event.metaKey || event.ctrlKey || !event.altKey) {
     return null
   }
-  const isLeftOption = (context.optionKeyLocations & 1) !== 0
-  const isRightOption = (context.optionKeyLocations & 2) !== 0
-  const shouldActAsMeta =
-    context.macOptionAsAlt === 'true' ||
-    (context.macOptionAsAlt === 'left' && isLeftOption) ||
-    (context.macOptionAsAlt === 'right' && isRightOption)
-  const canSendComposedText =
-    context.macOptionAsAlt === 'false' ||
-    (context.macOptionAsAlt === 'left' && !isLeftOption && isRightOption) ||
-    (context.macOptionAsAlt === 'right' && isLeftOption && !isRightOption)
-  // Why: with Option fully set to Alt, xterm already sends dead letter keys but drops dead symbols.
-  const leavesDeadKeyToXterm =
-    context.macOptionAsAlt === 'true' &&
-    (event.isComposing === true || event.code?.startsWith('Key') === true)
-  const metaOwnsDeadKey =
-    event.key === 'Dead' && shouldActAsMeta && !event.shiftKey && !leavesDeadKeyToXterm
+  const { macOptionAsAlt, optionKeyLocations } = context
+  const { actsAsAlt, composesText } = resolveOptionRole(macOptionAsAlt, optionKeyLocations)
   const flags = context.getKittyKeyboardFlags()
-  if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !metaOwnsDeadKey) {
-    return (flags & KITTY_REPORT_EVENT_TYPES) === 0 ? null : { type: 'trackNativeOptionDeadKey' }
+  if (event.key === 'Dead') {
+    return resolveDeadOptionKey(event, context, flags, actsAsAlt)
   }
-  if (isImeOwnedKey(event) && !metaOwnsDeadKey) {
+  // Without kitty flags xterm sends Alt chords itself when Option is fully set to Alt.
+  if (isImeOwnedKey(event) || (macOptionAsAlt === 'true' && flags === 0)) {
     return null
   }
-
-  if (context.macOptionAsAlt === 'true' && flags === 0 && !metaOwnsDeadKey) {
-    return null
-  }
-  if (
-    (event.key !== 'Dead' || context.macOptionAsAlt === 'true') &&
-    kittyEncodesModifiedTextKeys(flags)
-  ) {
-    const isNumpad = event.code?.startsWith('Numpad') === true
-    const primaryCharacterFallback = optionKittyPrimaryCharacterFallback(event)
-    const baseCharacter =
-      (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
-      pc101CharacterForCode(event.code)
-    const characterWithoutOption = event.code
-      ? (context.layoutCharacterForCode?.(event.code, event.shiftKey) ??
-        (!event.shiftKey
-          ? baseCharacter
-          : event.code.startsWith('Key')
-            ? baseCharacter?.toUpperCase()
-            : undefined))
-      : undefined
-    if (
-      !kittyReportsAllKeysAsEscapeCodes(flags) &&
-      canSendComposedText &&
-      !isNumpad &&
-      isLayoutComposedCharacter(event.key, characterWithoutOption)
-    ) {
-      return { type: 'sendInput', data: event.key, optionKittyRelease: createRelease(flags) }
-    }
-
-    if (baseCharacter || isNumpad || primaryCharacterFallback) {
-      const data = encodeTerminalOptionKittyEvent(event, {
-        flags,
-        type: event.repeat === true ? 'repeat' : 'press',
-        layoutCharacterForCode: context.layoutCharacterForCode,
-        primaryCharacterFallback,
-        associatedText:
-          kittyReportsAllKeysAsEscapeCodes(flags) && canSendComposedText ? event.key : undefined
-      })
-      if (data) {
-        return { type: 'sendInput', data, optionKittyRelease: createRelease(flags) }
-      }
-    }
-  }
-
-  if (!event.shiftKey) {
-    const character =
-      (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
-      pc101CharacterForCode(event.code)
-    if (shouldActAsMeta && character) {
-      return {
-        type: 'sendInput',
-        data: `\x1b${character}`,
-        ...(metaOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
-          ? { consumeOptionKeyUp: true }
-          : {})
-      }
-    }
-    const wordKey = event.code ? READLINE_OPTION_WORD_KEYS.get(event.code) : undefined
-    // Non-US Option characters (Croatian-PC `[` `{` `“`) are text.
-    if (
-      !shouldActAsMeta &&
-      wordKey &&
-      (event.key === wordKey.optionCharacter || !isLayoutComposedCharacter(event.key, character))
-    ) {
-      return { type: 'sendInput', data: wordKey.data }
-    }
-  }
-  if (
-    event.key === 'Dead' &&
-    context.macOptionAsAlt !== 'true' &&
-    (flags & KITTY_REPORT_EVENT_TYPES) !== 0
-  ) {
-    return { type: 'trackNativeOptionDeadKey' }
-  }
-  return null
+  return (
+    resolveKittyOptionKey(event, context, flags, composesText) ??
+    resolveLegacyOptionKey(event, context, actsAsAlt)
+  )
 }

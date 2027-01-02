@@ -20,6 +20,7 @@ import { REMOVALS_PER_FLUSH } from '../discovery/session-search-deleted-sources'
 import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
 import {
   isCurrentSessionSearchAlias,
+  resolveSessionSearchIndexedFile,
   sessionSearchReadDecision
 } from './session-search-read-decision'
 import type {
@@ -58,9 +59,7 @@ export async function runSessionSearchIndexPass(
   let read = 0
   let outOfTime = false
   let left = 0
-  let heldRemovals = 0
-  let retirementOverdue = false
-  const retired: string[] = []
+  const retirement: AliasRetirement = { retired: [], held: 0, overdue: false }
   const readPaths = new Set<string>()
   for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex++) {
     // Yield periodically so direct SQLite cursor lookups never starve interactive IPC on large histories.
@@ -90,32 +89,29 @@ export async function runSessionSearchIndexPass(
       }
       const path = candidate.file.path
       const row = options.rows.get(path)
-      const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
+      const cursor = resolveSessionSearchIndexedFile(store, row, path, fileIdentity(candidate.file))
       const decision = sessionSearchReadDecision({ candidate, row, cursor, cutoffMs })
       if (decision === 'skip') {
-        if (isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {
-          deferred = false
-          // Later sweeps finish a large first cleanup; the preferred copy stays current.
-          const copies = choice.outrankedCopies
-          if (position + 1 < aliases.length || copies) {
-            const outranked = aliases.slice(position + 1)
-            for (const copyPath of retirableAliasRows(options.rows, candidate, outranked, copies)) {
-              if (outOfTime || retirementOverdue) {
-                break
-              }
-              store.removeFile(copyPath)
-              retired.push(copyPath)
-              if (++heldRemovals >= REMOVALS_PER_FLUSH) {
-                heldRemovals = 0
-                await store.flush?.()
-                throwIfAiVaultScanCancelled(options.signal)
-                retirementOverdue = options.overdue?.() === true
-              }
-            }
-          }
-          break
+        if (!isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {
+          continue
         }
-        continue
+        deferred = false
+        // Later sweeps finish a large first cleanup; the preferred copy stays current.
+        const copies = choice.outrankedCopies
+        if (position + 1 < aliases.length || copies) {
+          const outranked = aliases.slice(position + 1)
+          const copyPaths = retirableAliasRows(options.rows, candidate, outranked, copies)
+          while (
+            !outOfTime &&
+            !retirement.overdue &&
+            removeRowsUntilFlushDue(store, copyPaths, retirement)
+          ) {
+            await store.flush?.()
+            throwIfAiVaultScanCancelled(options.signal)
+            retirement.overdue = options.overdue?.() === true
+          }
+        }
+        break
       }
       if (!admitted) {
         outOfTime ||= read > 0 && options.overdue?.() === true
@@ -143,11 +139,7 @@ export async function runSessionSearchIndexPass(
         readPaths.add(path)
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
-        console.warn(
-          '[ai-vault-search] indexing skipped',
-          candidate.agent,
-          error instanceof Error ? error.name : 'ParseError'
-        )
+        warnIndexingSkipped(candidate, error, 'ParseError')
         if (isTranscriptSourceFailure(error)) {
           continue
         }
@@ -158,11 +150,7 @@ export async function runSessionSearchIndexPass(
         await store.flush?.()
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
-        console.warn(
-          '[ai-vault-search] indexing skipped',
-          candidate.agent,
-          error instanceof Error ? error.name : 'FlushError'
-        )
+        warnIndexingSkipped(candidate, error, 'FlushError')
       }
       break
     }
@@ -170,7 +158,43 @@ export async function runSessionSearchIndexPass(
       left += 1
     }
   }
-  return { stats, outOfTime, left, retired, readPaths }
+  return { stats, outOfTime, left, retired: retirement.retired, readPaths }
+}
+
+function warnIndexingSkipped(
+  candidate: SessionFileCandidate,
+  error: unknown,
+  fallbackName: string
+): void {
+  console.warn(
+    '[ai-vault-search] indexing skipped',
+    candidate.agent,
+    error instanceof Error ? error.name : fallbackName
+  )
+}
+
+type AliasRetirement = {
+  retired: string[]
+  /** Rows removed since the last flush, counted across candidates. */
+  held: number
+  overdue: boolean
+}
+
+/** Returns true when the removed rows must be flushed first, false when no copy is left. */
+function removeRowsUntilFlushDue(
+  store: SessionSearchIndexStore,
+  copyPaths: Iterator<string>,
+  retirement: AliasRetirement
+): boolean {
+  for (let copy = copyPaths.next(); !copy.done; copy = copyPaths.next()) {
+    store.removeFile(copy.value)
+    retirement.retired.push(copy.value)
+    if (++retirement.held >= REMOVALS_PER_FLUSH) {
+      retirement.held = 0
+      return true
+    }
+  }
+  return false
 }
 
 /** Hardlinks, moves and Codex archives keep mtime; same-format copies must also match size. */

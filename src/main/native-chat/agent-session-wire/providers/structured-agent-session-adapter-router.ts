@@ -62,7 +62,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
   launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
-  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) === true
+  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) ?? false
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
@@ -174,11 +174,20 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
   liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
   promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  pendingReplay = (id: string) => this.live(id)?.pendingReplay?.(id)
   keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
     this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  /** Routed by the record's agent: a chat just reopened asks before its kept agent attaches. */
+  newerCliInstalled: NonNullable<Adapter['newerCliInstalled']> = async (chat, saved) =>
+    (await this.capabilityOwner(chat.sessionId, chat.provider)?.adapter.newerCliInstalled?.(
+      chat,
+      saved
+    )) ?? false
+  noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesMailNow = (id: string) => !!this.live(id)?.takesMailNow?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
@@ -248,6 +257,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
     }
+  helperBackgroundCommand: Adapter['helperBackgroundCommand'] = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.helperBackgroundCommand?.(sessionId)
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)

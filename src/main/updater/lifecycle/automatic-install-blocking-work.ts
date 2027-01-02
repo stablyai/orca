@@ -1,3 +1,4 @@
+import { hasRunningNotebookKernels } from '../../notebook/running-notebook-kernels'
 import { hasInProcessTerminalSessions } from '../../providers/pty/kill-all'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { hasPlainSshTerminalSessions } from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
@@ -9,6 +10,7 @@ export function hasAutomaticInstallBlockingWork(): boolean {
     hasPendingOrchestrationRequests() ||
     hasInProcessTerminalSessions() ||
     hasPlainSshTerminalSessions() ||
+    hasRunningNotebookKernels() ||
     (getStructuredAgentSessionHost()?.reads.agentsStoppedByQuit().length ?? 0) > 0
   )
 }

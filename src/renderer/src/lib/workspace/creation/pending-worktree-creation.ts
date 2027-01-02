@@ -209,6 +209,8 @@ export type PendingWorktreeCreation = {
   error?: string
   /** What the user can do about `error`, shown under it in the creation panel. */
   errorHelp?: string
+  /** The workspace may exist: `error` says so and Retry is not offered. */
+  outcomeUnknown?: true
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck
@@ -224,6 +226,8 @@ export type PendingWorktreeCreation = {
   queuedChatMessages?: readonly PendingQueuedChatMessage[]
   /** In-memory harness override chosen while the worktree is being created. */
   chatLaunchPick?: PendingCreationChatLaunchPick
+  /** The workspace exists, so it owns its VM and can be opened once it has a tab. */
+  workspaceCreated?: boolean
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
   /** When the worktree was ready and the chat's agent began starting. */

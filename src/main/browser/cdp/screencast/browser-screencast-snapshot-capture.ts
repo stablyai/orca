@@ -67,6 +67,11 @@ function encodeSnapshot(
   return encodeLiveSnapshot(image, options)
 }
 
+// Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
+function detachedBytes(buffer: Buffer): Uint8Array {
+  return buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
+}
+
 function encodeLiveSnapshot(image: NativeImage, options: BrowserScreencastOptions): Buffer {
   const capture = scaleSnapshotToFit(image, options)
   return options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
@@ -125,6 +130,15 @@ function snapshotMetadata(
     ...(image && { imageWidth: image.width, imageHeight: image.height }),
     ...(cleanMark === undefined ? {} : { cleanMark })
   }
+}
+
+/** Null once the clean frame's deadline has passed. */
+function nativeCaptureTimeoutMs(cleanOptions: CleanSnapshotOptions | undefined): number | null {
+  if (cleanOptions?.deadlineAt === undefined) {
+    return SNAPSHOT_CAPTURE_TIMEOUT_MS
+  }
+  const remainingMs = cleanOptions.deadlineAt - Date.now()
+  return remainingMs <= 0 ? null : Math.min(CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS, remainingMs)
 }
 
 type BrowserScreencastSnapshotCaptureDeps = {
@@ -255,6 +269,37 @@ export function createBrowserScreencastSnapshotCapture(
     )
   }
 
+  const supersedingSignals = (
+    generation: number | undefined,
+    resizeSignal: AbortSignal | undefined,
+    cleanOptions: CleanSnapshotOptions | undefined
+  ): AbortSignal[] => {
+    const generationSignal =
+      generation !== undefined ? (generationAbort ??= new AbortController()).signal : undefined
+    return [stopSignal, resizeSignal, generationSignal, cleanOptions?.signal].filter(
+      (signal): signal is AbortSignal => signal !== undefined
+    )
+  }
+
+  // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
+  const captureCdpScreenshot = (encoding: BrowserScreencastOptions, isStale: () => boolean) =>
+    captureScreencastCdpScreenshot(
+      encoding,
+      (method, params) =>
+        method === 'Page.captureScreenshot'
+          ? runDebuggerCommandWithTimeout(method, () =>
+              holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
+                captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
+              )
+            )
+          : runDebuggerCommandWithTimeout(
+              method,
+              () => dbg.sendCommand(method, params),
+              LAYOUT_METRICS_TIMEOUT_MS
+            ),
+      isStale
+    )
+
   const captureSnapshotFrame = async (
     initialOnly: boolean,
     generation?: number,
@@ -307,22 +352,11 @@ export function createBrowserScreencastSnapshotCapture(
       needsConfirmedMetrics = viewport !== null
       const offscreen = webContents.isOffscreen?.() === true
       if (viewport && typeof webContents.capturePage === 'function') {
-        const remainingMs =
-          cleanOptions?.deadlineAt !== undefined
-            ? cleanOptions.deadlineAt - Date.now()
-            : SNAPSHOT_CAPTURE_TIMEOUT_MS
-        if (remainingMs <= 0) {
+        const timeoutMs = nativeCaptureTimeoutMs(cleanOptions)
+        if (timeoutMs === null) {
           return false
         }
-        const nativeTimeoutMs =
-          cleanOptions?.deadlineAt !== undefined
-            ? Math.min(CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS, remainingMs)
-            : SNAPSHOT_CAPTURE_TIMEOUT_MS
-        const generationSignal =
-          generation !== undefined ? (generationAbort ??= new AbortController()).signal : undefined
-        const signals = [stopSignal, resizeSignal, generationSignal, cleanOptions?.signal].filter(
-          (signal): signal is AbortSignal => signal !== undefined
-        )
+        const signals = supersedingSignals(generation, resizeSignal, cleanOptions)
         try {
           const hostScale = options.readHostDeviceScaleFactor?.() ?? 1
           const pageImage = await captureScreencastNativePageImage({
@@ -332,15 +366,13 @@ export function createBrowserScreencastSnapshotCapture(
             hostDeviceScaleFactor: hostScale,
             onViewportMismatch: deps.invalidateDeviceMetrics,
             captureSignal: signals.length === 1 ? stopSignal : AbortSignal.any(signals),
-            timeoutMs: nativeTimeoutMs,
+            timeoutMs,
             isStale
           })
           if (pageImage && !isStale()) {
             const buffer = encodeSnapshot(pageImage, encoding, sharpStill, still?.lowered === true)
             if (buffer.byteLength > 0) {
-              // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
-              image =
-                buffer.buffer.byteLength === buffer.byteLength ? buffer : new Uint8Array(buffer)
+              image = detachedBytes(buffer)
             }
           }
         } catch {
@@ -360,24 +392,8 @@ export function createBrowserScreencastSnapshotCapture(
         if (cleanOptions?.deadlineAt !== undefined && Date.now() >= cleanOptions.deadlineAt) {
           return false
         }
-        // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
         // A failure must still reach the stale check, which hands a live clean mark to the superseding resize.
-        const data = await captureScreencastCdpScreenshot(
-          encoding,
-          (method, params) =>
-            method === 'Page.captureScreenshot'
-              ? runDebuggerCommandWithTimeout(method, () =>
-                  holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
-                    captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
-                  )
-                )
-              : runDebuggerCommandWithTimeout(
-                  method,
-                  () => dbg.sendCommand(method, params),
-                  LAYOUT_METRICS_TIMEOUT_MS
-                ),
-          isStale
-        ).catch(() => null)
+        const data = await captureCdpScreenshot(encoding, isStale).catch(() => null)
         const bailedAfterCdp = bailIfStale()
         if (bailedAfterCdp !== null) {
           return bailedAfterCdp
@@ -385,8 +401,7 @@ export function createBrowserScreencastSnapshotCapture(
         if (!data) {
           return false
         }
-        const decoded = Buffer.from(data, 'base64')
-        image = decoded.buffer.byteLength === decoded.byteLength ? decoded : new Uint8Array(decoded)
+        image = detachedBytes(Buffer.from(data, 'base64'))
       }
       const bailedBeforeQueue = bailIfStale()
       if (bailedBeforeQueue !== null) {

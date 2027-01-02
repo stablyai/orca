@@ -7,7 +7,12 @@ import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-backgrou
 import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
-import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type {
+  AcpDialect,
+  AcpDialectNotification,
+  AcpPromptCancel,
+  AcpTurnEnding
+} from '../acp-dialects/acp-dialect'
 import { acpRowNotification } from '../acp-dialects/acp-update-normalization-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-prompt-turns'
@@ -66,6 +71,7 @@ export class AcpTimelineTranslator {
   beforeUpdate?: (update: SessionUpdate | undefined) => void
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
+  onHeldFailure?: (stillHeld: () => boolean) => void
   private scheduleHoldUntil?: number
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
@@ -131,9 +137,16 @@ export class AcpTimelineTranslator {
   }
 
   /** The lane ends unprompted work on quiet, Stop or a send. */
-  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
+  endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel, durationMs?: number) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
-    return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
+    return turn
+      ? this.endTurn(turn, {
+          stopReason,
+          at,
+          ...(cancel ? { cancel } : {}),
+          ...(durationMs === undefined ? {} : { durationMs })
+        })
+      : []
   }
 
   usageLimitWork(now: number) {
@@ -235,7 +248,7 @@ export class AcpTimelineTranslator {
     }
     const standard = reported && this.ownership.messages.continued(reported)
     const update = standard?.update
-    this.beforeUpdate?.(this.ownership.messages.newOutput(reported, standard))
+    this.observeReply(extension, reported, standard)
     const opens =
       (update !== undefined && isAcpSubstantiveUpdate(update, this.dialect)) ||
       extension?.end !== undefined ||
@@ -270,6 +283,7 @@ export class AcpTimelineTranslator {
     const failure = this.failures.resolveNotification(frame, this.emitStandardUpdate)
     events.push(...failure.events)
     if (failure.handled) {
+      this.reportHeldFailure(failure.held, turn)
       return events
     }
     const end = extension?.end
@@ -288,6 +302,22 @@ export class AcpTimelineTranslator {
       events.push({ type: 'provider.frame', frameKind: method, payload: params, join })
     }
     return events
+  }
+
+  /** A failure notice is no reply, so it never shows that the agent read a waiting message. */
+  private observeReply(
+    extension: AcpDialectNotification | undefined,
+    ...update: Parameters<AcpTimelineOwnership['messages']['newOutput']>
+  ): void {
+    if (extension?.disposition !== 'map' || !extension.provisionalFailure) {
+      this.beforeUpdate?.(this.ownership.messages.newOutput(...update))
+    }
+  }
+
+  private reportHeldFailure(held: true | undefined, turn: string | undefined): void {
+    if (held && turn !== undefined) {
+      this.onHeldFailure?.(() => this.failures.provisional.holds(turn))
+    }
   }
 
   request(method: string, params: unknown, id: string | number) {

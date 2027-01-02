@@ -39,6 +39,7 @@ export const backendTeamRulesSchema = lazyZodSchema(() => {
         identity: identity.optional(),
         capabilities: z.object({
           flags: z.record(z.string(), z.boolean()),
+          invalidEnterpriseSso: z.boolean().optional(),
           refreshedAt: z.number(),
           refreshedAtSource: z.enum(['server', 'fallback']).optional(),
           receivedAt: z.number().optional(),
@@ -49,7 +50,8 @@ export const backendTeamRulesSchema = lazyZodSchema(() => {
           .array(z.object({ orgId: z.string(), name: z.string(), role: z.string().optional() }))
           .optional()
       })
-      .nullable()
+      .nullable(),
+    unreadable: z.boolean().optional()
   })
 })
 

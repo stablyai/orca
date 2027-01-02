@@ -26,6 +26,7 @@ import type {
 import { pickQuickWorkspaceAgent } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
@@ -206,6 +207,12 @@ export function useComposerQuickAgent(
     (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},
     [activePick]
   )
+  const { choice } = launchSelection
+  const rememberPick = useCallback(
+    (chatModel: string | undefined) =>
+      rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
+    [activePick, choice]
+  )
 
   const handleQuickAgentChange = useCallback(
     (
@@ -251,6 +258,7 @@ export function useComposerQuickAgent(
     chipAgentIds,
     pickerDraft: activePick?.draft,
     readPickerInputs,
+    rememberPick,
     launchSelection,
     handleQuickAgentChange,
     agentSurfaceRows: agentRows
