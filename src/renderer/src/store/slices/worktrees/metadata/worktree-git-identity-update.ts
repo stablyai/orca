@@ -30,7 +30,7 @@ import {
   type WorktreeCopyClear
 } from './worktree-copy-review-clear'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { repoHostId, withRepoHostOwnership } from '../listing/worktree-host-ownership'
+import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
 import { lastAppliedWorktreeScan, watchWorktreeScans } from '../listing/worktree-refresh-result'
 import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
@@ -61,18 +61,22 @@ export function createUpdateWorktreeGitIdentity(
     branch: string,
     ownerHostId: ExecutionHostId | null
   ): void => {
-    const isStale = (): boolean => {
+    const readStaleRow = (): Worktree | null => {
       const { row } = worktreeGitRows(get(), worktreeId, ownerHostId)
-      return (
-        row?.branch === branch &&
+      return row?.branch === branch &&
         hostedReviewClearUpdates(savedHostedReviewOwner(row), branch, row) !== null
-      )
+        ? row
+        : null
     }
-    if (!isStale()) {
+    const staleRow = readStaleRow()
+    if (!staleRow) {
       return
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const hostId = repoHostId(get(), repoId, ownerHostId)
+    const hostId = ownerHostId ?? staleRow.hostId ?? soleRegistrationHostId(get().repos, repoId)
+    if (!hostId) {
+      return
+    }
     const key = `${hostId}\0${repoId}`
     const failed = failedRereads.get(key)
     if (failed) {
@@ -91,7 +95,7 @@ export function createUpdateWorktreeGitIdentity(
         .then(() =>
           get().fetchWorktrees(repoId, {
             forceFresh: true,
-            ...(ownerHostId ? { executionHostId: ownerHostId } : {})
+            executionHostId: hostId
           })
         )
         .then((listed) => {
@@ -106,7 +110,7 @@ export function createUpdateWorktreeGitIdentity(
       rereads.set(key, reread)
     }
     void reread.then((listed) => {
-      if (listed && isStale()) {
+      if (listed && readStaleRow()) {
         update(worktreeId, { branch }, ownerHostId, true)
       }
     })
