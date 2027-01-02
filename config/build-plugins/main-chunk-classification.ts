@@ -36,12 +36,14 @@ export type MainChunkGraphSets = {
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
+  journalContinuationTranscriptIds: Set<string>
   daemonIds: Set<string>
   nonDaemonIds: Set<string>
   cliIds: Set<string>
   profileIndexIds: Set<string>
   unpackedWorkerIds: Set<string>
   packedWorkerIds: Set<string>
+  nonUsagePackedWorkerIds: Set<string>
   backendIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
@@ -55,6 +57,58 @@ function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
 // Site-cookie detection shares this tiny leaf; in the session-scanner chunk it makes the bots DB worker load all ~245 KB.
 function isDaemonScannerLeaf(normalizedId: string): boolean {
   return normalizedId.endsWith('/src/shared/agent-launch/environment/xdg-app-config-directory.ts')
+}
+
+// Tiny pure transcript decoders shared with lazy-agents; in session-scanner they pull all ~215 KB into Main.
+function isSessionScannerDesktopLeaf(normalizedId: string): boolean {
+  return (
+    normalizedId.endsWith('/src/main/ai-vault/scanners/droid/droid-message-visibility.ts') ||
+    normalizedId.endsWith('/src/main/ai-vault/scanners/grok/session-scanner-grok-user-text.ts') ||
+    normalizedId.endsWith('/src/main/ai-vault/scanners/muse/muse-ordering-ms.ts') ||
+    normalizedId.endsWith('/src/shared/text-generation/text-task-prompt-openings.ts')
+  )
+}
+
+function classifyZodIsolatedWorkerModule(
+  id: string,
+  normalizedId: string,
+  isMainStatic: boolean,
+  isDesktopStatic: boolean,
+  sets: MainChunkGraphSets
+): string {
+  if (isMainStatic) {
+    return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+  }
+  if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
+    return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+  }
+  // Keep Ctrl+F markdown/parse5 projection and fork prep in workers-zod-lazy, while keeping
+  // continuation-transcript helpers in workers-zod so lazy-agents never pulls remark/rehype/parse5.
+  return sets.zodIsolatedStaticIds.has(id) || sets.journalContinuationTranscriptIds.has(id)
+    ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+    : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+}
+
+function classifyPackedWorkerModule(
+  id: string,
+  normalizedId: string,
+  isMainStatic: boolean,
+  isDesktopStatic: boolean,
+  sets: MainChunkGraphSets
+): string {
+  if (normalizedId.includes('/node_modules/pdfjs-dist/')) {
+    return 'packed-workers-pdf'
+  }
+  if (isMainStatic) {
+    return 'packed-workers-startup'
+  }
+  if (isDesktopStatic) {
+    return 'packed-workers-desktop'
+  }
+  // Keep usage-scan-worker's shared helpers in packed-backend-usage so usage never loads unrelated workers.
+  return sets.backendUsageIds.has(id) && !sets.nonUsagePackedWorkerIds.has(id)
+    ? 'packed-backend-usage'
+    : 'packed-workers'
 }
 
 // Desktop startup static closures (incl. restored agent-session RPCs): a `-desktop` half never requires its worker-only half.
@@ -125,6 +179,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-job`
   }
+  // electron-updater (main-lazy-deferred) and page-metadata both use sax; keep parse5 (~165 KB) off boot.
+  if (normalizedId.includes('/node_modules/sax/')) {
+    return 'packed-worker-sax'
+  }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
@@ -161,7 +219,9 @@ export function classifyMainBuildModule(
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
     // One module the SQLite reader worker shares would otherwise load all of session-scanner there.
-    return isDesktopStatic || sets.zodLightWorkerIds.has(id)
+    return isDesktopStatic ||
+      sets.zodLightWorkerIds.has(id) ||
+      isSessionScannerDesktopLeaf(normalizedId)
       ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
@@ -199,6 +259,14 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
   }
+  // Pure history-depth/seam helpers shared by packed-backend and node-daemon-emulation:
+  // place above TERMINAL_EMULATION_CHUNK (55.5) so packed-backend never pulls @xterm/headless at boot.
+  if (
+    normalizedId.endsWith('/src/main/daemon/history/restoration/terminal-history-depth.ts') ||
+    normalizedId.endsWith('/src/main/daemon/history/restoration/normal-buffer-seam.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
+  }
   if (
     sets.terminalEmulationIds.has(id) &&
     !isMainStatic &&
@@ -234,15 +302,7 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`
   }
   if (sets.zodIsolatedWorkerIds.has(id)) {
-    if (isMainStatic) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-    }
-    if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
-    }
-    return sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-      : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    return classifyZodIsolatedWorkerModule(id, normalizedId, isMainStatic, isDesktopStatic, sets)
   }
   if (sets.cliIds.has(id) && isMainStatic && sets.profileIndexIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`
@@ -284,13 +344,7 @@ export function classifyMainBuildModule(
     return 'packed-worker-zodfree'
   }
   if (sets.packedWorkerIds.has(id)) {
-    if (normalizedId.includes('/node_modules/pdfjs-dist/')) {
-      return 'packed-workers-pdf'
-    }
-    if (isMainStatic) {
-      return 'packed-workers-startup'
-    }
-    return isDesktopStatic ? 'packed-workers-desktop' : 'packed-workers'
+    return classifyPackedWorkerModule(id, normalizedId, isMainStatic, isDesktopStatic, sets)
   }
   if (sets.backendIds.has(id)) {
     if (sets.backendStaticIds.has(id)) {

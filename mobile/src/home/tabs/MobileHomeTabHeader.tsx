@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { scrollListToTop } from '../../components/list/scroll-to-top'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
@@ -6,10 +6,12 @@ import {
   NavBarButtonGroup,
   NavBarButtonOnSheetContext
 } from '../../components/nav-bar/NavBarButton'
+import { FoldListButton } from '../../components/nav-bar/FoldListButton'
 import { ScrollEdge } from '../../components/nav-bar/ScrollEdge'
 import { GLASS_ON } from '../../components/glass/glass-surface'
 import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
 import { NavRailGround, NavRailSlot, useNavRail } from '../../layout/nav-rail'
+import { ListFoldContext } from '../../layout/list-fold'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { layout, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -42,6 +44,7 @@ export function MobileHomeTabHeader(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const inRail = useNavRail()
+  const fold = useContext(ListFoldContext)
   const inColumn = isWideLayout && props.title !== undefined
   return (
     <NavBarButtonOnSheetContext value>
@@ -71,11 +74,12 @@ export function MobileHomeTabHeader(props: {
               </Text>
             )}
             {props.note ? <View style={styles.note}>{props.note}</View> : null}
-            {(props.trailing || props.create) && !inRail ? (
+            {(props.trailing || props.create || fold) && !inRail ? (
               <View style={styles.trailing}>
                 <NavBarButtonGroup>
                   {props.trailing}
                   {props.create}
+                  {fold ? <FoldListButton fold={fold} /> : null}
                 </NavBarButtonGroup>
               </View>
             ) : null}

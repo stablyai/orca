@@ -79,6 +79,20 @@ describe('CSV text mutations', () => {
     expect(result).toBe('Item;"Price, EUR"\r\nTea;1,50\r\nCoffee;2,75\r\n')
     expect(parseCsv(result, detectCsvDelimiter(path, result)).rows[2]).toEqual(['Coffee', '2,75'])
   })
+  it('keeps tab-separated prices together after adding a decimal comma to the last price', () => {
+    const source = 'Item\tPrice, EUR\r\nTea\t1,50\r\nCoffee\t2\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 2, column: 1, value: '2,75' }] }
+    )
+    expect(result).toBe('Item\t"Price, EUR"\r\nTea\t1,50\r\nCoffee\t2,75\r\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['Item', 'Price, EUR'],
+      ['Tea', '1,50'],
+      ['Coffee', '2,75']
+    ])
+  })
   it('keeps tab-separated prices together after adding a comma to a heading', () => {
     const source = 'Item\tPrice\r\nTea\t1,50\r\nCoffee\t2,75\r\n'
     const edit = (path: string): string =>

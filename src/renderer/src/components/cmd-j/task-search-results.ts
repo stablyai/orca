@@ -1,5 +1,6 @@
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 import type { JiraIssue } from '#shared/jira/jira-types'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import {
@@ -87,7 +88,10 @@ export function mergeCmdJTaskSearchResults(
     }
   }
   const sorted = [...results.values()].sort(
-    (a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+    (a, b) =>
+      compareNumericLocaleText(a.title, b.title) ||
+      a.title.localeCompare(b.title) ||
+      a.id.localeCompare(b.id)
   )
   return [...sorted.filter(isNamed), ...sorted.filter((result) => !isNamed(result)).slice(0, 30)]
 }

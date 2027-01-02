@@ -28,6 +28,8 @@ import {
   BOTS_ITEMS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { MobileBotGroupStartFailures } from './MobileBotGroupStartFailures'
+import { useNativeChatFontScale } from '../session/native-chat/preferences/native-chat-text-settings'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
 import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
@@ -56,10 +58,10 @@ import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/me
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 import { useMobileBotGroupRoomError, useMobileBotGroupSend } from './use-mobile-bot-group-send'
-import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
+import { MobileNativeChatStateProvider } from '../session/native-chat/status/MobileNativeChatStateProvider'
+import { MobileNativeChatComposerNotices } from '../session/native-chat/status/MobileNativeChatComposerNotices'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
   MobileBotGroupDictationScope,
@@ -122,6 +124,7 @@ export function MobileBotGroupRoom({
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
+  const noticeScale = useNativeChatFontScale()
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -152,7 +155,7 @@ export function MobileBotGroupRoom({
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, startFailures, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const [endMark, setEndMark] = useState<HostInstance | null>(null)
   // Back in the app, the room is read again before its posts count as seen.
@@ -361,15 +364,27 @@ export function MobileBotGroupRoom({
             onShownSession={setShownPromptId}
           />
         ) : null}
-        <MobileNativeChatInputLockStatus
+        {data ? (
+          <MobileBotGroupStartFailures
+            members={readers.map(({ sessionId, agent }) => ({
+              sessionId,
+              agent,
+              name: bots.find(
+                (bot) =>
+                  bot.id === group?.members.find((member) => member.sessionId === sessionId)?.botId
+              )?.name
+            }))}
+            failures={startFailures}
+            fontScale={noticeScale}
+          />
+        ) : null}
+        <MobileNativeChatStateProvider
           lockReason="disconnected"
-          waitingText=""
           hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
-        />
-        <MobileNativeChatSendErrorBanner
-          message={roomError.message}
-          onDismiss={() => setError(null)}
-        />
+          error={roomError.message}
+        >
+          <MobileNativeChatComposerNotices onDismissError={() => setError(null)} />
+        </MobileNativeChatStateProvider>
         <MobileBotGroupDictationScope dictation={dictation} client={client}>
           <MobileNativeChatComposer
             {...dictation.mic}

@@ -1,10 +1,5 @@
 import { reconcileDshTaskFailures } from '#shared/agent-session/journal/agent-session-journal-dsh-results'
-import {
-  decodeDshTranscriptLine,
-  isSupportedDshSessionVersion,
-  parseDshSessionHeader,
-  type DshSessionHeader
-} from '../../../dsh/dsh-session-transcript'
+import type { DshSessionHeader } from '../../../dsh/dsh-session-transcript'
 import { dshSessionIdFromFilePath } from '#shared/dsh-session-log'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { isZstdTranscriptPath } from '../../transcript-streaming/transcript-zstd-decompression'
@@ -35,6 +30,8 @@ export async function prepareDshImport(
       error: 'The saved conversation does not match the requested provider identity.'
     }
   }
+  const { decodeDshTranscriptLine, isSupportedDshSessionVersion, parseDshSessionHeader } =
+    await import('../../../dsh/dsh-session-transcript')
   let header: DshSessionHeader | null = null
   const prepared = await prepareRecordIdTranscriptImport({
     agent: 'dsh',

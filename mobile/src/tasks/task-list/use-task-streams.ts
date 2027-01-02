@@ -1,5 +1,6 @@
 import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -281,6 +282,19 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       pagination.resetLoadMoreState()
     }
   }, [pagination.resetLoadMoreState, readStreams])
+
+  const jiraRefused = isJiraAccessRefused(
+    model.jiraConnection.sites,
+    model.jiraConnection.selection
+  )
+  const wasJiraRefusedRef = useRef(jiraRefused)
+  useEffect(() => {
+    // A new login for the same site leaves the streams equal, so the failed one is read again here.
+    if (wasJiraRefusedRef.current && !jiraRefused) {
+      void readStreamsRef.current?.({ join: true })
+    }
+    wasJiraRefusedRef.current = jiraRefused
+  }, [jiraRefused])
 
   const streamRows = useMemo<TaskStreamRows[]>(
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),

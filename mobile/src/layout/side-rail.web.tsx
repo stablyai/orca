@@ -43,20 +43,6 @@ function useSideRailStore(): SideRailStore | null {
   return useContext(SideRailStoreContext)
 }
 
-/** Draws `node` in one slot of the side strip while this screen is mounted; null draws nothing. */
-export function useSideRailContent(node: ReactNode | null, slot: SideRailSlot = 'keys'): void {
-  const store = useSideRailStore()
-  const [owner] = useState(() => Symbol('side-rail-owner'))
-  useLayoutEffect(() => {
-    if (node === null) {
-      store?.hide(owner)
-    } else {
-      store?.show({ owner, slot, node })
-    }
-  }, [store, owner, slot, node])
-  useLayoutEffect(() => () => store?.hide(owner), [store, owner])
-}
-
 /** Paints the whole strip in the screen's own colour while it is in front. */
 export function useSideRailGround(color: string | null): void {
   const store = useSideRailStore()

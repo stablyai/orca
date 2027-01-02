@@ -49,6 +49,17 @@ export function attachPRReviewReplyParent(
   }
 }
 
+export function resolvePRReviewReplyTarget(
+  comments: readonly PRComment[],
+  comment: PRComment
+): PRComment {
+  if (!comment.threadId || !canPostPRReviewThreadReply(comment)) {
+    return comment
+  }
+  // GitHub REST requires the thread root, which the audience filter may have hidden.
+  return comments.find((candidate) => candidate.threadId === comment.threadId) ?? comment
+}
+
 /** Recover missing thread IDs for path-only reply targets from the live comment list. */
 export function resolvePRReviewReplyThreadId(args: {
   parent: Pick<PRComment, 'id' | 'threadId' | 'path' | 'line'>

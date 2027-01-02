@@ -173,10 +173,7 @@ export const agyUserConfigPath = (homePath: string): string =>
 type EnvMap = Readonly<Record<string, string | undefined>>
 type AgyAuthProbeOptions = { platform?: NodeJS.Platform; adminSettingsPath?: string }
 
-export function agyAdminSettingsPath(
-  env: EnvMap,
-  platform: NodeJS.Platform = process.platform
-): string {
+function agyAdminSettingsPath(env: EnvMap, platform: NodeJS.Platform = process.platform): string {
   if (platform === 'darwin') {
     return '/Library/Application Support/Antigravity/admin_settings.json'
   }

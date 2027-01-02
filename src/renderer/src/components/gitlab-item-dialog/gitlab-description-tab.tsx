@@ -7,6 +7,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { GitLabMRApprovalState, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   dedupeGitLabUsers,
@@ -212,7 +213,14 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
         </div>
       ) : error && !details ? null : editingDetails ? (
         <form
+          data-gitlab-details-editor
           className="space-y-3"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !isImeOwnedKeyboardEvent(event) && !detailsSaving) {
+              event.preventDefault()
+              handleCancelDetailsEdit()
+            }
+          }}
           onSubmit={(event) => {
             event.preventDefault()
             setAttempted(true)

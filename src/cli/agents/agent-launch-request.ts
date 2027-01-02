@@ -118,6 +118,10 @@ export function hasLaunchModelFlags(flags: Flags): boolean {
   return flags.has('model') || flags.has('effort')
 }
 
+export function readCliLaunchSurface(flags: Flags): AgentLaunchSurface | undefined {
+  return readSurfaceFlag(flags)
+}
+
 export function readCliCustomCliLaunch(flags: Flags): { prompt?: string } {
   const surface = readSurfaceFlag(flags)
   if (surface === 'chat') {
@@ -140,6 +144,34 @@ export function readCliCustomCliLaunch(flags: Flags): { prompt?: string } {
   }
   const prompt = getOptionalPromptFlag(flags)
   return prompt !== undefined ? { prompt } : {}
+}
+
+export function readCliCustomAcpLaunch(flags: Flags): {
+  prompt?: string
+  model?: string
+  effort?: string
+} {
+  const surface = readSurfaceFlag(flags)
+  if (surface === 'terminal') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom ACP agents launch in Chat UI. Omit --surface or pass --surface chat.'
+    )
+  }
+  if (flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--retry-launch is not supported for custom ACP agents.'
+    )
+  }
+  const prompt = getOptionalPromptFlag(flags)
+  const model = getOptionalStringFlag(flags, 'model')
+  const effort = getOptionalStringFlag(flags, 'effort')
+  return {
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(model !== undefined ? { model } : {}),
+    ...(effort !== undefined ? { effort } : {})
+  }
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.

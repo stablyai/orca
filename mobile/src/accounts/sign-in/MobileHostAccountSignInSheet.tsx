@@ -21,6 +21,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { triggerError } from '../../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -124,16 +125,25 @@ function CopyRow(props: { label: string; text: string }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const clipboard = useClipboardWriter()
-  const [copied, setCopied] = useState(false)
+  const [result, setResult] = useState<'copied' | 'failed' | null>(null)
   return (
     <ListRow
       key="copy"
       leading={<Copy size={16} color={colors.textSecondary} />}
-      title={copied ? t('accounts.hostSignIn.copied', 'Copied') : props.label}
+      title={
+        result === 'copied'
+          ? t('accounts.hostSignIn.copied', 'Copied')
+          : result === 'failed'
+            ? t('bots.settings.copyFailed', 'Couldn’t copy')
+            : props.label
+      }
       onPress={() =>
         void clipboard.writeText(props.text).then(
-          () => setCopied(true),
-          () => undefined
+          () => setResult('copied'),
+          () => {
+            triggerError()
+            setResult('failed')
+          }
         )
       }
     />
@@ -219,8 +229,8 @@ function PastedCodeSteps(props: {
   )
 }
 
-/** Codex: the page takes the shown code, and the computer hears when it's done. */
-function DeviceCodeSteps(props: { url: string; userCode: string | null }) {
+/** Codex, and a bot's GitHub account: the page takes the shown code, and the computer hears when it's done. */
+export function DeviceCodeSteps(props: { url: string; userCode: string | null }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)

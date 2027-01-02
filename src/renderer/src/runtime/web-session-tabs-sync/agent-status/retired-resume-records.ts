@@ -20,7 +20,8 @@ export function withoutRetiredResumeRecords(
     // A typed agent's status names no agent once its shell is back; its session still names it.
     if (
       record &&
-      (status.agentType === undefined || record.agent === resumableAgentOf(status.agentType)) &&
+      (status.agentType === undefined ||
+        record.agent === resumableAgentOf(status.agentType, status.harness)) &&
       agentProviderSessionsEqual(record.agent, record.providerSession, status.providerSession)
     ) {
       retired.add(paneKey)

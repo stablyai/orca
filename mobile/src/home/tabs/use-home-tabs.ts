@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
+import { ListFoldContext } from '../../layout/list-fold'
 import { endHomeTabRequest, useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
@@ -18,10 +19,20 @@ export function useHomeTabs() {
     setTab(next)
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
   }, [])
+  const fold = useContext(ListFoldContext)
   const selectTab = useCallback(
-    (next: HomeTabId) =>
-      next === open.current ? answerSecondTabTap(secondTaps.get(next)) : showTab(next),
-    [secondTaps, showTab]
+    (next: HomeTabId) => {
+      const again = next === open.current
+      if (fold && (again || fold.folded)) {
+        fold.toggle()
+      } else if (again) {
+        answerSecondTabTap(secondTaps.get(next))
+      }
+      if (!again) {
+        showTab(next)
+      }
+    },
+    [fold, secondTaps, showTab]
   )
 
   const asked = useHomeTabRequest()

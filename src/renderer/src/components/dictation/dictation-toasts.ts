@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { isForwardedCoreDisconnect } from '#shared/backend/backend-document-ipc'
 import { hostDictationErrorMessage } from '../../../../shared/speech/dictation/host-dictation-error-messages'
 import { SPEECH_MODEL_NEEDS_UPDATE_ERROR } from '../../../../shared/speech/models/speech-model-retirement'
 
@@ -42,7 +43,10 @@ export type DictationFailureKind = 'settings' | 'transcribe'
 
 /** A start that failed after recording began is a model that couldn't load; null keeps the toast. */
 export function dictationStartFailureKind(message: string): DictationFailureKind | null {
-  const { kind } = classifyDictationStartError(message)
+  const { kind, detail } = classifyDictationStartError(message)
+  if (isForwardedCoreDisconnect(detail)) {
+    return 'transcribe'
+  }
   // Main's macOS mic check fails before any audio could be transcribed.
   if (kind === 'host' || kind === 'microphone' || message.includes('Microphone access')) {
     return null
@@ -162,6 +166,8 @@ export function showDictationStartErrorToast(message: string): void {
       ),
       { action: openVoiceSettingsAction() }
     )
+  } else if (isForwardedCoreDisconnect(detail)) {
+    toast.error(detail)
   } else {
     toast.error(
       translate(
