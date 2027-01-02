@@ -9,7 +9,7 @@ const MAXIMIZED_BOTTOM_GAP = 36
 export const TITLEBAR_SAFE_TOP = 36
 const DEFAULT_RIGHT_GAP = 24
 const DEFAULT_BOTTOM_GAP = 84
-const PANEL_EDGE_MARGIN = 8
+export const PANEL_EDGE_MARGIN = 8
 
 const FLOATING_TERMINAL_PANEL_BOUNDS_STORAGE_KEY = 'orca-floating-terminal-panel-bounds-v1'
 
@@ -38,7 +38,7 @@ export type FloatingTerminalPanelCommittedBounds =
 
 export type FloatingTerminalPanelBoundsSource = 'default' | 'user'
 
-function getViewport(): { width: number; height: number } {
+export function getViewport(): { width: number; height: number } {
   return {
     width: typeof window === 'undefined' ? 1200 : window.innerWidth,
     height: typeof window === 'undefined' ? 800 : window.innerHeight
@@ -53,7 +53,7 @@ function isAnchorY(value: unknown): value is FloatingTerminalPanelAnchorY {
   return value === 'top' || value === 'bottom'
 }
 
-function clampValue(value: number, min: number, max: number): number {
+export function clampValue(value: number, min: number, max: number): number {
   return Math.min(Math.max(min, value), max)
 }
 
