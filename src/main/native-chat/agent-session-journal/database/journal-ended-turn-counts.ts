@@ -6,6 +6,23 @@ import type Database from '../../../sqlite/sync-database'
 
 export const JOURNAL_ENDED_TURN_COUNTS = 'journal_ended_turn_counts'
 
+// Once a connection sees the counts they stay: nothing drops them.
+const connectionsWithCounts = new WeakSet<object>()
+
+export function hasJournalEndedTurnCounts(db: Database.Database): boolean {
+  if (connectionsWithCounts.has(db)) {
+    return true
+  }
+  const found =
+    db
+      .prepare(`SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?`)
+      .get(JOURNAL_ENDED_TURN_COUNTS) !== undefined
+  if (found) {
+    connectionsWithCounts.add(db)
+  }
+  return found
+}
+
 // An ended turn's marker row: a turn several rows mark (its turn row and a legacy status of it)
 // counts once, and clears and the running turn not at all.
 const ended = (row: 'NEW' | 'OLD' | 'item') =>

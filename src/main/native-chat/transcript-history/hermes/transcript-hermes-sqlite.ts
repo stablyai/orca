@@ -13,6 +13,7 @@ import {
 } from '../../../ai-vault/scanners/hermes/hermes-state-db-messages'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { readOpenCodeDatabase } from '../../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open'
+import { HERMES_HISTORY_CHANGED_ERROR } from './transcript-hermes-errors'
 // Electron-free: runs in the SQLite reader worker.
 
 // Import keeps a 16 KiB head of each block; reading more only crosses the worker boundary to be cut.
@@ -200,7 +201,7 @@ function readHermesRows(args: {
       if (args.olderThan !== undefined) {
         start = newestFirst.findIndex((row) => stableIdOf(row) === args.olderThan) + 1
         if (start === 0) {
-          throw new Error('Hermes history changed between pages')
+          throw new Error(HERMES_HISTORY_CHANGED_ERROR)
         }
       }
       const remaining = newestFirst.slice(start)

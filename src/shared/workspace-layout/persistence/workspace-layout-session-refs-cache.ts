@@ -7,8 +7,6 @@ import { recordLayoutFallback } from '../layout-fallback-counters'
 import { workspaceKeys } from './workspace-layout-load'
 import { workspaceMembership } from './workspace-layout-load-slice'
 import {
-  clearLatestDeltaSession,
-  consumeLatestDeltaSession,
   noteSlicedSessionPatch,
   patchDeltaKeysBetween
 } from './workspace-layout-session-patch-lineage'
@@ -136,94 +134,65 @@ export function invalidateCachedSessionRefs(partitionId?: WorkspaceSessionPartit
     cachedSlots.delete(partitionId)
     evictedSlotKeys.delete(partitionId)
   }
-  clearLatestDeltaSession()
 }
 
-export function cachedSessionRefs(
+/** Rereads only the workspaces a scoped write named. False when one of them has no refs. */
+function applyDeltaKeys(
+  slot: SessionRefsSlot,
   session: WorkspaceSessionState,
-  refsOf: WorkspaceRefsOf,
-  partitionId: WorkspaceSessionPartitionId
-): CachedSessionRefs | null {
-  if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
-    return null
-  }
-  const slotKey: string = partitionId
-  const existing = cachedSlots.get(slotKey) ?? null
-  if (existing && existing.session === session) {
-    consumeLatestDeltaSession(session)
-    return touchSlot(slotKey, existing)
-  }
-  if (existing) {
-    const deltaKeys = patchDeltaKeysBetween(existing.session, session, existing.refs)
-    if (deltaKeys !== null) {
-      consumeLatestDeltaSession(session)
-      for (const key of deltaKeys) {
-        const membership = workspaceMembership(session, key)
-        if (membership !== (existing.membership.get(key) ?? 0)) {
-          existing.keys = null
-        }
-        if (membership === 0) {
-          existing.refs.delete(key)
-          existing.membership.delete(key)
-          continue
-        }
-        existing.membership.set(key, membership)
-        const held = refsOf(session, key)
-        if (!held) {
-          cachedSlots.delete(slotKey)
-          return null
-        }
-        if (existing.refs.get(key) !== held) {
-          existing.refs.set(key, held)
-        }
-      }
-      existing.session = session
-      return touchSlot(slotKey, existing)
+  deltaKeys: Iterable<string>,
+  refsOf: WorkspaceRefsOf
+): boolean {
+  for (const key of deltaKeys) {
+    const membership = workspaceMembership(session, key)
+    if (membership !== (slot.membership.get(key) ?? 0)) {
+      slot.keys = null
+    }
+    if (membership === 0) {
+      slot.refs.delete(key)
+      slot.membership.delete(key)
+      continue
+    }
+    slot.membership.set(key, membership)
+    const held = refsOf(session, key)
+    if (!held) {
+      return false
+    }
+    if (slot.refs.get(key) !== held) {
+      slot.refs.set(key, held)
     }
   }
-  const sameMaps = existing !== null && sameWorkspaceMaps(existing.session, session)
-  const sameLayoutsMap =
-    existing !== null && session.terminalLayoutsByTabId === existing.session.terminalLayoutsByTabId
-  if (existing && sameMaps && sameLayoutsMap) {
-    consumeLatestDeltaSession(session)
-    existing.session = session
-    return touchSlot(slotKey, existing)
-  }
-  const keys = sameMaps && existing.keys ? existing.keys : workspaceKeys(session)
-  // Avoid evicting this partition's large cached index when inspecting a tiny sliced session.
-  if (
-    existing &&
-    existing.refs.size > MAX_SLICED_WORKSPACES &&
-    keys.length <= MAX_SLICED_WORKSPACES
-  ) {
-    const local = buildFreshSessionRefs(session, keys, refsOf)
-    if (!local) {
-      return null
-    }
-    consumeLatestDeltaSession(session)
-    return { refs: local, keys: () => keys }
-  }
-  if (existing !== null || evictedSlotKeys.has(slotKey)) {
-    recordLayoutFallback('session_refs_cache.full_scan')
-  }
-  const prevSession = existing?.session ?? null
-  const refs: SessionRefsIndex = existing ? existing.refs : new ReverseIndexedMap((value) => value)
-  const membership = sameMaps && existing ? existing.membership : new Map<string, number>()
+  slot.session = session
+  return true
+}
+
+const membershipOf = (
+  session: WorkspaceSessionState,
+  keys: readonly string[]
+): Map<string, number> => {
+  const membership = new Map<string, number>()
   for (const key of keys) {
-    if (!sameMaps || !existing) {
-      membership.set(key, workspaceMembership(session, key))
-    }
-    if (
-      prevSession &&
-      refs.has(key) &&
-      sameWorkspaceInputs(prevSession, session, key, sameLayoutsMap)
-    ) {
+    membership.set(key, workspaceMembership(session, key))
+  }
+  return membership
+}
+
+/** Walks every workspace, rereading those whose inputs changed. False when one of them has no refs. */
+function rescanSlot(
+  slot: SessionRefsSlot,
+  session: WorkspaceSessionState,
+  keys: string[],
+  refsOf: WorkspaceRefsOf
+): boolean {
+  const { session: previous, refs } = slot
+  const sameLayoutsMap = session.terminalLayoutsByTabId === previous.terminalLayoutsByTabId
+  for (const key of keys) {
+    if (refs.has(key) && sameWorkspaceInputs(previous, session, key, sameLayoutsMap)) {
       continue
     }
     const held = refsOf(session, key)
     if (!held) {
-      cachedSlots.delete(slotKey)
-      return null
+      return false
     }
     if (refs.get(key) !== held) {
       refs.set(key, held)
@@ -234,13 +203,74 @@ export function cachedSessionRefs(
     for (const key of refs.keys()) {
       if (!kept.has(key)) {
         refs.delete(key)
-        membership.delete(key)
       }
     }
   }
-  consumeLatestDeltaSession(session)
-  const slot: SessionRefsSlot = existing
-    ? Object.assign(existing, { session, keys, membership })
-    : { session, keys, refs, membership }
-  return touchSlot(slotKey, slot)
+  if (!sameWorkspaceMaps(previous, session)) {
+    slot.membership = membershipOf(session, keys)
+  }
+  slot.session = session
+  slot.keys = keys
+  return true
+}
+
+function createSlot(
+  session: WorkspaceSessionState,
+  refsOf: WorkspaceRefsOf
+): SessionRefsSlot | null {
+  const keys = workspaceKeys(session)
+  const refs = buildFreshSessionRefs(session, keys, refsOf)
+  return refs && { session, keys, refs, membership: membershipOf(session, keys) }
+}
+
+/** The partition's refs, from the cheapest source that is still right; null when they cannot be known. */
+export function cachedSessionRefs(
+  session: WorkspaceSessionState,
+  refsOf: WorkspaceRefsOf,
+  partitionId: WorkspaceSessionPartitionId
+): CachedSessionRefs | null {
+  if (Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).length > 0) {
+    return null
+  }
+  const slotKey: string = partitionId
+  const dropSlot = (): null => {
+    cachedSlots.delete(slotKey)
+    return null
+  }
+
+  const slot = cachedSlots.get(slotKey)
+  if (!slot) {
+    if (evictedSlotKeys.has(slotKey)) {
+      recordLayoutFallback('session_refs_cache.full_scan')
+    }
+    const created = createSlot(session, refsOf)
+    return created && touchSlot(slotKey, created)
+  }
+  if (slot.session === session) {
+    return touchSlot(slotKey, slot)
+  }
+
+  const deltaKeys = patchDeltaKeysBetween(slot.session, session, slot.refs)
+  if (deltaKeys !== null) {
+    return applyDeltaKeys(slot, session, deltaKeys, refsOf) ? touchSlot(slotKey, slot) : dropSlot()
+  }
+
+  const sameMaps = sameWorkspaceMaps(slot.session, session)
+  if (sameMaps && session.terminalLayoutsByTabId === slot.session.terminalLayoutsByTabId) {
+    slot.session = session
+    return touchSlot(slotKey, slot)
+  }
+
+  const keys = sameMaps && slot.keys ? slot.keys : workspaceKeys(session)
+  // Avoid evicting this partition's large cached index when inspecting a tiny sliced session.
+  if (slot.refs.size > MAX_SLICED_WORKSPACES && keys.length <= MAX_SLICED_WORKSPACES) {
+    const refs = buildFreshSessionRefs(session, keys, refsOf)
+    if (!refs) {
+      return null
+    }
+    return { refs, keys: () => keys }
+  }
+
+  recordLayoutFallback('session_refs_cache.full_scan')
+  return rescanSlot(slot, session, keys, refsOf) ? touchSlot(slotKey, slot) : dropSlot()
 }

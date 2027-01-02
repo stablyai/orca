@@ -35,6 +35,11 @@ export default function ProjectItemSlugDialog({
           }
         }}
         onEscapeKeyDown={(event) => {
+          // A held Escape that canceled an inline edit must not also close the panel.
+          if (event.repeat) {
+            event.preventDefault()
+            return
+          }
           // Radix sees Escape before an inline editor, so leave it to cancel the edit.
           if (
             event.target instanceof Element &&

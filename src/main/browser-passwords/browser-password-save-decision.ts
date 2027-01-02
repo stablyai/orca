@@ -15,6 +15,7 @@ type BrowserPasswordSaveDecision =
 export function decideBrowserPasswordSave(input: {
   username: string | null
   password: string
+  currentPassword?: string | null
   formKind: BrowserPasswordFormKind
   saved: BrowserPasswordSavedLogin[]
 }): BrowserPasswordSaveDecision {
@@ -27,6 +28,19 @@ export function decideBrowserPasswordSave(input: {
     return sameUser.password === input.password
       ? { kind: 'none', usedEntryId: sameUser.id }
       : { kind: 'update', entryId: sameUser.id, username, password: input.password }
+  }
+  const changed = input.saved.filter((login) => login.password === input.currentPassword)
+  if (
+    input.formKind === 'change' &&
+    changed.length === 1 &&
+    input.currentPassword !== input.password
+  ) {
+    return {
+      kind: 'update',
+      entryId: changed[0].id,
+      username: changed[0].username,
+      password: input.password
+    }
   }
   // No username field (re-auth prompts, change-password pages): match by password instead.
   const samePassword = input.saved.find((login) => login.password === input.password)

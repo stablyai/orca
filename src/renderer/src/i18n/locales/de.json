@@ -5288,7 +5288,8 @@
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
           "antigravityUnifiedSessionCliTooOld": "Für die Antigravity-Nutzung der aktiven einheitlichen Sitzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Führe `agy update` aus, um das genaue Kontingent anzuzeigen.",
-          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert"
+          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert",
+          "zcodeUnsupportedRules": "Benutzerdefinierte Regeln in ZCode verhindern, dass Orca deinen Tarif lesen kann. Unten den API-Schlüssel des Tarifs speichern."
         }
       },
       "workspacePortBrowserOpen": {
@@ -29075,7 +29076,6 @@
       "changed": "Das native Konto hat sich geändert. Vor dem Start von agy erneut ein gespeichertes Konto auswählen.",
       "refresh": "Konten aktualisieren",
       "saved": "Gespeichertes Google-Konto",
-      "remove": "Entfernen",
       "searchDescription": "Native Google-Konten von agy auf dem Ausführungshost speichern und auswählen.",
       "title": "Antigravity",
       "keyword": {
@@ -33464,6 +33464,8 @@
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "noLongerShared": "Nicht mehr geteilt",
+      "belongsTo": "Gehört {{name}}",
+      "notReady": "Noch nicht bereit",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -36844,11 +36846,10 @@
     "effortDefault": "Standard",
     "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
     "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
-    "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
+    "catalogLoadFailed": "Modelle konnten nicht geladen werden",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",
     "catalogInstallToLoad": "Installiere {{agent}} auf diesem Host, um die Modelle zu laden.",
-    "catalogNotLoaded": "Die Modelle für {{agent}} wurden nicht geladen.",
     "retryModels": "Erneut versuchen",
     "searchAgents": "Agenten suchen…",
     "agentNotInstalled": "{{agent}} ist auf diesem Computer nicht installiert.",
@@ -38362,6 +38363,8 @@
     "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
     "couldNotLoadDescription": "Beschreibung konnte nicht geladen werden",
+    "couldNotLoadLabels": "Labels konnten nicht geladen werden",
+    "couldNotUpdateLabels": "Labels konnten nicht aktualisiert werden",
     "hiddenLines_one": "{{lines}} ausgeblendete Zeile",
     "hiddenLines_other": "{{lines}} ausgeblendete Zeilen",
     "loadingChangedFiles": "Geänderte Dateien werden geladen",
@@ -38394,7 +38397,19 @@
     "linkCopied": "Link kopiert",
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
-    "refreshing": "Wird aktualisiert…"
+    "refreshing": "Wird aktualisiert…",
+    "searchLabels": "Labels suchen",
+    "couldNotLoadReviewers": "Prüfer konnten nicht geladen werden",
+    "couldNotUpdateReviewers": "Prüfer konnten nicht aktualisiert werden",
+    "editReviewers": "Prüfer bearbeiten",
+    "noReviewers": "Keine Prüfer",
+    "reviewRequested": "Review bei {{login}} angefordert",
+    "reviewerApproved": "{{login}} hat genehmigt",
+    "reviewerAskedChanges": "{{login}} hat Änderungen angefordert",
+    "reviewerCommented": "{{login}} hat kommentiert",
+    "reviewerDismissed": "Review von {{login}} verworfen",
+    "searchReviewers": "Prüfer suchen",
+    "someReviewersNotListed": "Einige Prüfer nicht aufgelistet"
   },
   "announcements": {
     "dismiss": "Ausblenden",
