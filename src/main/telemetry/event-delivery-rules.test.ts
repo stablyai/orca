@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { utcDayIndex } from '#shared/telemetry/telemetry-day'
 import type { Store } from '../persistence/loading-store/store'
 import type { InitTelemetryOptions } from './client'
@@ -134,6 +135,51 @@ describe('event delivery rules runtime enforcement', () => {
         process.env[key] = savedEnv[key]
       }
     }
+  })
+
+  it('reports a detected Cursor terminal quota once with no private fields', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+    const client = await startClient(makeStore())
+    const { AutomaticSwitchLimitReachedDeduper } =
+      await import('./automatic-account-switch-limit-telemetry')
+    const { noteDisabledOrRemoteTerminalLimit } =
+      await import('../runtime/terminal/recovery/terminal-usage-limit-detect')
+    const { validate } = await import('./validator')
+    const now = Date.UTC(2026, 11, 8, 18)
+    const row: AgentStatusIpcPayload = {
+      agentType: 'cursor',
+      state: 'done',
+      prompt: '',
+      paneKey: 'tab-1:leaf-1',
+      connectionId: null,
+      receivedAt: now,
+      stateStartedAt: now,
+      lastAssistantMessage: 'Weekly usage limit reached. It resets in 1 day.',
+      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: now }
+    }
+    const deduper = new AutomaticSwitchLimitReachedDeduper()
+    noteDisabledOrRemoteTerminalLimit(deduper, row, now, now, true, false, false)
+    noteDisabledOrRemoteTerminalLimit(deduper, row, now, now, true, false, false)
+    await client.shutdownTelemetry()
+    const hits = captured.filter(({ event }) => event === 'automatic_account_switch_limit_reached')
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.properties).toMatchObject({
+      provider: 'cursor',
+      surface: 'terminal',
+      runtime: 'local',
+      automatic_switching_enabled: false
+    })
+    expect(hits[0]?.properties).not.toHaveProperty('message')
+    expect(
+      validate('automatic_account_switch_attempt', {
+        provider: 'cursor',
+        surface: 'terminal',
+        outcome: 'moved',
+        onward: false,
+        hop: 0,
+        runtime: 'local'
+      }).ok
+    ).toBe(false)
   })
 
   it('enforces single maxPerDay across accepts, rejections, restarts, store errors, and UTC rollover', async () => {

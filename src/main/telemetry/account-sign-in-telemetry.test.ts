@@ -13,9 +13,6 @@ import { signInReason } from './sign-in-failure'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
 import { validate } from './validator'
 import { initTelemetry, shutdownTelemetry, track } from './client'
-import { AutomaticSwitchLimitReachedDeduper } from './automatic-account-switch-limit-telemetry'
-import { noteDisabledOrRemoteTerminalLimit } from '../runtime/terminal/recovery/terminal-usage-limit-detect'
-import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-launch-credential-authority'
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
@@ -202,44 +199,6 @@ describe('account_sign_in_result telemetry', () => {
           .map(({ properties }) => properties.sample_rate)
       ).toEqual(rates)
     }
-  })
-
-  it('reports a detected Cursor terminal quota once with no private fields', async () => {
-    const now = Date.UTC(2026, 11, 8, 18)
-    const row: AgentStatusIpcPayload = {
-      agentType: 'cursor',
-      state: 'done',
-      prompt: '',
-      paneKey: 'tab-1:leaf-1',
-      connectionId: null,
-      receivedAt: now,
-      stateStartedAt: now,
-      lastAssistantMessage: 'Weekly usage limit reached. It resets in 1 day.',
-      mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: now }
-    }
-    const deduper = new AutomaticSwitchLimitReachedDeduper()
-    noteDisabledOrRemoteTerminalLimit(deduper, row, now, now, true, false, false)
-    noteDisabledOrRemoteTerminalLimit(deduper, row, now, now, true, false, false)
-    await shutdownTelemetry()
-    const hits = captured.filter(({ event }) => event === 'automatic_account_switch_limit_reached')
-    expect(hits).toHaveLength(1)
-    expect(hits[0]?.properties).toMatchObject({
-      provider: 'cursor',
-      surface: 'terminal',
-      runtime: 'local',
-      automatic_switching_enabled: false
-    })
-    expect(hits[0]?.properties).not.toHaveProperty('message')
-    expect(
-      validate('automatic_account_switch_attempt', {
-        provider: 'cursor',
-        surface: 'terminal',
-        outcome: 'moved',
-        onward: false,
-        hop: 0,
-        runtime: 'local'
-      }).ok
-    ).toBe(false)
   })
 
   it('validates schema and classifies by code/type without reading free text', () => {
