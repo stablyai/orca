@@ -4,7 +4,7 @@ import { secretServiceProcessEnvironment } from '../../../linux-secret-service/s
 // cursor-agent's Secret Service item: service "<domain>-credentials", account "<domain>-user", domain "cursor".
 const ITEM_ATTRIBUTES = ['service', 'cursor-credentials', 'account', 'cursor-user']
 
-export type CursorLinuxKeyringRead =
+type CursorLinuxKeyringRead =
   | { status: 'missing' }
   | { status: 'error'; error: string }
   | { status: 'ok'; secret: string }

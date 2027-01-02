@@ -138,11 +138,13 @@ CREATE INDEX IF NOT EXISTS idx_peer_mail_peer_fingerprint
   ON peer_mail_conversations(peer_fingerprint, role);
 
 -- A message that crossed between paired Orcas: its reply goes back over its conversation, to remote_party.
+-- teammate_asker: the teammate whose Orca sent it over a share, by that connection; null for any other.
 CREATE TABLE IF NOT EXISTS peer_mail_messages (
   message_id      TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   sender_label    TEXT NOT NULL,
-  remote_party    TEXT
+  remote_party    TEXT,
+  teammate_asker  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_peer_mail_messages_sender ON peer_mail_messages(sender_label);

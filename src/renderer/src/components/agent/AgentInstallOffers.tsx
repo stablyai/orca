@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { AgentSettingsMenuItem } from '@/components/agent/AgentSettingsMenuItem'
+import { AgentSettingsMenuItem } from '@/components/agent/settings-dialog/AgentSettingsMenuItem'
 import { OpenAgentSettingsMenuItem } from '@/components/agent/launch-menu/OpenAgentSettingsMenuItem'
 import { ManagedRuntimeInstallRow } from '@/components/managed-runtime/ManagedRuntimeInstallRow'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'

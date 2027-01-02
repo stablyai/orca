@@ -134,6 +134,8 @@ export const BotItemsList = lazyZodSchema(() =>
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
     link: OptionalString,
+    /** The full path of a file `link`, from its caller's folder. */
+    linkPath: OptionalString,
     /** Every person's items, not only those of whom the calling chat is for. */
     everyone: OptionalBoolean,
     limit: OptionalPositiveInt,
@@ -190,6 +192,8 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     item: Item,
     /** The bot whose item it is; a teammate's call names its shared bot. */
     botId: OptionalString,
+    /** The bot whose chat or item names it by number, which may be older than the bot's move here. */
+    saidBy: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
     before: OptionalString,

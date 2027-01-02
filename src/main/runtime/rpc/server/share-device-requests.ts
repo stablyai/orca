@@ -1,6 +1,6 @@
 // Calls from a teammate's device on a shared agent: over its own socket, or a message held for it.
-import { isBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
-import { DeliverAgainError } from '../../../connector-cloud/connector-deliver-again'
+import { readBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { randomUUID } from 'node:crypto'
 import type { WebSocket } from 'ws'
 import type {
@@ -48,6 +48,7 @@ export class ShareDeviceRequests {
     socket: AuthenticatedMobileSocket,
     share: BotShareGrant
   ): Promise<void> {
+    const receivedAt = performance.now()
     // A share socket is checked against its own store only, and gets none of a pairing's powers.
     const shareDevice = this.host.identity.botShareDevices?.resolveAuthenticatedPrincipal(
       socket.device.deviceId,
@@ -106,6 +107,7 @@ export class ShareDeviceRequests {
       principal: botSharePrincipalOf(shareDevice),
       callerScope: viewed?.callerScope ?? callerScope,
       stager: admitted.stager,
+      receivedAt,
       ...(viewed ? { view: viewed.view } : {})
     }
     await this.host.deviceRequests.dispatch(
@@ -170,7 +172,7 @@ export class ShareDeviceRequests {
       }
     )
     if (!response.ok) {
-      if (isBotTeamPausedRefusal(response.error.data)) {
+      if (readBotTeamPausedRefusal(response.error.data)) {
         throw new DeliverAgainError(response.error.message)
       }
       throw new Error(response.error.message || response.error.code)

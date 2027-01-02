@@ -57,6 +57,13 @@ const setting = (name: string, check: ValueCheck, fileWords?: FileWords): Portab
   words: fileWords
 })
 
+import { DECLARED_SETTINGS_FILE_NAMES } from '../declared-settings'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same keys, each with its name and check.
+const DECLARED = Object.fromEntries(
+  Object.entries(DECLARED_SETTINGS_FILE_NAMES).map(([key, name]) => [key, setting(name, bool)])
+) as Record<keyof typeof DECLARED_SETTINGS_FILE_NAMES, PortableSetting>
+
 /**
  * The settings that live in settings.json. Everything else stays in the profile database.
  *
@@ -173,10 +180,7 @@ const PORTABLE_SETTINGS = {
   ),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
-  diffWordWrap: setting('diff.wordWrap', bool),
-  diffShowWhitespace: setting('diff.showWhitespace', bool),
-  diffCollapseUnchangedRegions: setting('diff.collapseUnchangedLines', bool),
-  combinedDiffFileTreeVisibleByDefault: setting('diff.showFileTree', bool),
+  ...DECLARED,
 
   // Files, source control and tasks
   showGitIgnoredFiles: setting('files.showGitIgnored', bool),
@@ -245,6 +249,7 @@ const PORTABLE_SETTINGS = {
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
   nativeChatComposerSpellcheck: setting('chat.spellcheck', bool),
+  nativeChatPromptHistory: setting('chat.promptHistory', bool),
   nativeChatPromptSuggestions: setting('chat.promptSuggestions', bool),
   nativeChatPromptSuggestionsFallback: setting('chat.promptSuggestionsForOtherAgents', bool)
 } as const satisfies { readonly [K in keyof GlobalSettings]?: PortableSetting }

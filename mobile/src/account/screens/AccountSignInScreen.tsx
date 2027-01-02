@@ -2,7 +2,7 @@ import { Mail } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
 import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../../navigation/route-handoff'
 import { MobileConnectorLogo } from '../../bots/connectors/MobileConnectorSourceIcon'
 import { OrcaLogo } from '../../components/icons/OrcaLogo'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -24,7 +24,7 @@ const PROBLEM_HEIGHT = 62
 
 export function AccountSignInScreen() {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const colors = useMobileColors()
   const scheme = useMobileColorScheme()
   const text = useThemedStyles(accountTextStylesSheet)

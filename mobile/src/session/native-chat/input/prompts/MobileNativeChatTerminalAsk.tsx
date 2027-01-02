@@ -3,21 +3,9 @@ import { pressedStyle, radii, spacing, typography, type } from '../../../../them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { occurrenceEntries } from '#shared/native-chat/input/questions/occurrence-entries'
 import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
-
-function occurrenceEntries<T>(
-  items: readonly T[],
-  labelOf: (item: T) => string
-): { key: string; item: T }[] {
-  const seen = new Map<string, number>()
-  return items.map((item) => {
-    const label = labelOf(item)
-    const count = seen.get(label) ?? 0
-    seen.set(label, count + 1)
-    return { key: `${count}:${label}`, item }
-  })
-}
 
 /** OMP answers its asks in the terminal, so the card shows them as text with nothing to pick. */
 export function MobileNativeChatTerminalAsk({
@@ -101,13 +89,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.xsm,
-    backgroundColor: colors.composerSurface,
-    borderRadius: radii.menu,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.floatingCardBorder,
-    padding: spacing.lg,
+    backgroundColor: colors.chatPanel,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    padding: spacing.md,
     gap: spacing.sm
   },
   questions: { flexGrow: 0, flexShrink: 1 },
@@ -131,15 +116,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
   terminalButton: {
-    minHeight: 48,
-    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: 44,
     justifyContent: 'center',
-    backgroundColor: colors.accentBlue,
-    borderRadius: radii.button,
+    backgroundColor: colors.surfaceBright,
+    borderRadius: radii.control,
     paddingHorizontal: spacing.md
   },
   terminalButtonText: {
-    color: colors.onAccent,
-    ...type.button
+    color: colors.bgBase,
+    fontSize: typography.bodySize,
+    fontWeight: '600'
   }
 }))

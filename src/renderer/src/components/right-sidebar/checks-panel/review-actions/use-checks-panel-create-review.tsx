@@ -1,3 +1,4 @@
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
@@ -140,12 +141,14 @@ export function useChecksPanelCreateReview(
           createPrPushFirst || hostedReviewCreation?.blockedReason === 'needs_push'
         if (shouldPushBeforeCreate) {
           const ok = await pushBeforeCreatePullRequest()
-          if (!ok) {
+          if (ok !== true) {
             showCreateError(
-              translate(
-                'sourceControl.createReviewFailure.pushFailed',
-                'Push failed. Resolve the push error, then try again.'
-              )
+              ok === 'may-be-done'
+                ? outcomeUnknownText()
+                : translate(
+                    'sourceControl.createReviewFailure.pushFailed',
+                    'Push failed. Resolve the push error, then try again.'
+                  )
             )
             return
           }
@@ -210,7 +213,7 @@ export function useChecksPanelCreateReview(
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
-            number
+            number && hostedReviewCreateProvider !== 'gitlab'
               ? translate(
                   'auto.components.right.sidebar.ChecksPanel.b6ce28da5b',
                   '{{value0}} #{{value1}} is already open',
@@ -219,7 +222,7 @@ export function useChecksPanelCreateReview(
               : translate(
                   'auto.components.right.sidebar.ChecksPanel.cf9e69f3be',
                   '{{value0}} is already open',
-                  { value0: hostedReviewCreateCopy.titleLabel }
+                  { value0: `${hostedReviewCreateCopy.titleLabel}${number ? ` !${number}` : ''}` }
                 ),
             {
               action: {

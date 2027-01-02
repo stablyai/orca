@@ -3,8 +3,8 @@ import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import { readPluginImageHeader, type PluginImageInfo } from './plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
+  createPluginManifestImageFields,
   pluginImageRuleError,
-  pluginManifestImageFields,
   type PluginCatalogImages,
   type PluginImageKind
 } from './plugin-image-fields'
@@ -15,7 +15,7 @@ const manifestImagesSchema = lazyZodSchema(() =>
   z.object({
     name: z.string().optional(),
     icon: pluginRelativePathSchema.optional(),
-    ...pluginManifestImageFields
+    ...createPluginManifestImageFields()
   })
 )
 

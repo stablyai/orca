@@ -7,27 +7,37 @@ export type BroadcastableWindow = {
   }
 }
 
-export type FullWindowBroadcaster = (
+type FullWindowBroadcaster = (
   fallbackWindow: BroadcastableWindow | null | undefined,
   channel: string,
   ...args: unknown[]
 ) => number
 
-export type FullWindowLiveChecker = (
+type FullWindowLiveChecker = (
   fallbackWindow: Pick<BroadcastableWindow, 'isDestroyed'> | null | undefined
 ) => boolean
 
-export type FullWindowVisibilityChecker = () => boolean
+type FullWindowVisibilityChecker = () => boolean
 
-export type AllWindowBroadcaster = (channel: string, ...args: unknown[]) => void
+type AllWindowBroadcaster = (channel: string, ...args: unknown[]) => void
 
-export type ShownVisibleWindowChecker = () => boolean | Promise<boolean>
+type ShownVisibleWindowChecker = () => boolean | Promise<boolean>
 
 let broadcaster: FullWindowBroadcaster | null = null
 let liveChecker: FullWindowLiveChecker | null = null
 let visibilityChecker: FullWindowVisibilityChecker | null = null
 let allWindowBroadcaster: AllWindowBroadcaster | null = null
 let shownVisibleWindowChecker: ShownVisibleWindowChecker | null = null
+const fullWindowOpenedListeners = new Set<() => void>()
+export function onFullWindowOpened(listener: () => void): () => void {
+  fullWindowOpenedListeners.add(listener)
+  return () => fullWindowOpenedListeners.delete(listener)
+}
+export function notifyFullWindowOpened(): void {
+  for (const listener of fullWindowOpenedListeners) {
+    listener()
+  }
+}
 
 export function setFullWindowBroadcaster(next: FullWindowBroadcaster | null): void {
   broadcaster = next

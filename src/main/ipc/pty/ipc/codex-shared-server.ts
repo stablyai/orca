@@ -16,6 +16,7 @@ import {
 } from '../../../daemon/protocol/daemon-protocol-version'
 import type { CodexSharedServerStatus } from '#shared/agent-launch/startup/codex-shared-server-command'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { isPromptEditorOpen } from '../../../providers/foreground/prompt-editor'
 import { getProviderForPty, hasPtyProviderForInspection } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
@@ -45,7 +46,8 @@ async function findLocalPaneRootPid(deps: Deps, id: unknown): Promise<number | n
   if (!hasPtyProviderForInspection(id)) {
     return null
   }
-  const session = (await getProviderForPty(id).listProcesses()).find(
+  const target = { ptyIds: [id], targetOwnerOnly: true }
+  const session = (await getProviderForPty(id).listProcesses(target)).find(
     (candidate) => candidate.id === id
   )
   return session?.rootProcessId !== undefined && !session.wslDistro ? session.rootProcessId : null
@@ -95,6 +97,7 @@ function runForPaneHome(fix: (codexHome: string) => Promise<boolean>) {
 // Only visible Codex panes request this argv read; keep it off cadence polling.
 export function installPtyCodexSharedServerIpcHandler(deps: Deps): void {
   handleLocalPane(deps, 'pty:isCodexOnSharedServer', readPaneSharedServerStatus, { joined: false })
+  handleLocalPane(deps, 'pty:isPromptEditorOpen', (_id, pid) => isPromptEditorOpen(pid), false)
   handleLocalPane(
     deps,
     'pty:disableCodexSharedServerAutoStart',

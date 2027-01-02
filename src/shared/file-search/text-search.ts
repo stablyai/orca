@@ -153,6 +153,10 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
+  // rg sends no submatch for a failed lookbehind, but also for real matches on blank or unterminated lines.
+  if (data.submatches?.length === 0 && /[^\r\n]\r?\n$/.test(data.lines?.text?.slice(-3) ?? '')) {
+    return 'continue'
+  }
   const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true

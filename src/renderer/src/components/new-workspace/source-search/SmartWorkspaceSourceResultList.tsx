@@ -1,6 +1,7 @@
 import React from 'react'
 import { CircleAlert } from 'lucide-react'
 import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -82,6 +83,7 @@ export function SmartWorkspaceSourceResultList({
   listRef,
   onSelect,
   isLinked,
+  rowDetail,
   beforeResults,
   emptyHint,
   emptyState,
@@ -115,6 +117,8 @@ export function SmartWorkspaceSourceResultList({
   listRef?: React.Ref<HTMLDivElement>
   onSelect: (row: RowEntry) => void
   isLinked?: (row: RowEntry) => boolean
+  /** Told apart at the row's end, where titles alone would not. */
+  rowDetail?: (row: RowEntry) => string | null
   beforeResults?: React.ReactNode
   emptyHint?: string
   /** Replaces the hint, and lays itself out. */
@@ -147,8 +151,9 @@ export function SmartWorkspaceSourceResultList({
     linearReadError,
     failedSources
   } = model
+  const linearUsable = hasUsableLinearAccess(linearStatus)
   // Why: only the Linear tab speaks for Linear; Smart lists what the other sources return.
-  const visibleLinearReadError = mode === 'linear' ? linearReadError : null
+  const visibleLinearReadError = mode === 'linear' && linearUsable ? linearReadError : null
   const credentialError =
     visibleLinearReadError && isIntegrationCredentialDecryptionError(visibleLinearReadError)
   const failedSourceLabels = failedSources.length
@@ -157,7 +162,7 @@ export function SmartWorkspaceSourceResultList({
         .map(({ label }) => label)
         .join(', ')
     : ''
-  const linearDisconnected = mode === 'linear' && linearStatusChecked && !linearStatus.connected
+  const linearDisconnected = mode === 'linear' && linearStatusChecked && !linearUsable
   const centersMessage = fillsPanel && searchResultRows.length === 0
   const groups = startPage
     ? groupBySource(searchResultRows)
@@ -226,7 +231,14 @@ export function SmartWorkspaceSourceResultList({
           </div>
         ) : null}
         {visibleLinearReadError && !jiraSource.intent && !loading ? (
-          <div role="status" aria-live="polite" className="px-3 py-6 text-center text-xs">
+          <div
+            role="status"
+            aria-live="polite"
+            className={cn(
+              'px-3 text-center text-xs',
+              searchResultRows.length > 0 ? 'py-2' : 'py-6'
+            )}
+          >
             {credentialError ? (
               <>
                 <p className="font-medium text-foreground">
@@ -366,6 +378,11 @@ export function SmartWorkspaceSourceResultList({
                     showJiraSiteContext={showJiraSiteContext}
                   />
                   {startPage ? <RowMeta row={row} /> : null}
+                  {rowDetail ? (
+                    <span className="ml-auto max-w-1/2 shrink-0 truncate pl-2 text-xs text-muted-foreground">
+                      {rowDetail(row)}
+                    </span>
+                  ) : null}
                   {isLinked?.(row) ? (
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                       {t('workspace.links.linkedResult', 'Linked')}

@@ -1,5 +1,5 @@
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleRegisteredConnectorFiles } from '../shutdown-hooks/core-shutdown-hooks'
 import { killAllPty } from '../providers/pty/kill-all'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 
@@ -10,7 +10,7 @@ export async function finishDesktopRuntime(runtime: {
   stopQuitService('WSL hook relays', disposeLoadedWslHookRelays)
   stopQuitService('in-process terminals', killAllPty)
   await Promise.all([
-    settle('connector turn events', ConnectorTurnEvents.settled),
+    settle('connector turn events', settleRegisteredConnectorFiles),
     settle('bot memory', () => runtime.parts.bots.records.memory.historySettled()),
     settle('skill uploads', () => runtime.disposeSkillUploadSessions()),
     process.platform === 'win32'

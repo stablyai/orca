@@ -8,6 +8,7 @@ import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'
 import type { useNewWorkspaceAgentSelection } from '../creation/runtime/use-new-workspace-agent-selection'
+import { useLauncherFrame } from './launcher-frame'
 import { launcherBotQuery } from './launcher-bot-query'
 import { draftCheckout } from './launcher-draft-project'
 import { onLauncherProjectRestored } from './launcher-sent-drafts'
@@ -53,14 +54,26 @@ export function useLauncher(args: {
 }) {
   const t = useMobileTranslation()
   const { client, desktopClient, hostId, repo, repoServer, startsThreads } = args
+  const { shownPlace } = args.draft
   const workspace = useLauncherPlace({
     catalog: args.catalog,
     lastVisit: args.open === 'form' ? args.lastVisit : null,
-    hasSource: args.hasSource
+    hasSource: args.hasSource,
+    // One picked with no text was only for that opening.
+    saved: args.draft.status === 'loaded' && !args.draft.knownEmpty ? args.draft.place : '',
+    setSaved: args.draft.setPlace
   })
+  const { shown } = workspace
+  const onPlaceShown = useLauncherFrame()?.place.onShown
+  useLayoutEffect(() => {
+    shownPlace.current = shown
+    if (hostId) {
+      onPlaceShown?.(hostId, shown)
+    }
+  }, [hostId, shown, shownPlace, onPlaceShown])
   const { setPicked } = args.catalog
   const draftKey = args.draft.task.key
-  // A recovered create belongs in New workspace, even if the last visit is in the same repo.
+  // A recovered text goes back to its own place, even if the last visit is in the same repo.
   useLayoutEffect(
     () =>
       onLauncherProjectRestored((key) => {
@@ -99,6 +112,7 @@ export function useLauncher(args: {
     agents: args.agentSelection.picker.options,
     selectedAgent: args.agentSelection.selectedAgent,
     createsWorktree: place === null,
+    startsIn: place ? `id:${place.worktreeId}` : repo ? `path:${repo.path}` : undefined,
     browsing: args.open === 'agent'
   })
   const bots = useLauncherBots({
@@ -138,6 +152,7 @@ export function useLauncher(args: {
     photos: attachments.photos,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
+    draftKey,
     settleDraft: args.draft.settleDraft,
     setError: args.setError,
     onStarted: args.onStarted

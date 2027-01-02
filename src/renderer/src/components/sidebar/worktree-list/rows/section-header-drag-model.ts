@@ -6,7 +6,7 @@ import {
 } from '../drag/root-project-header-drop'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 
-type SectionHeaderDragModel = {
+export type SectionHeaderDragModel = {
   isDraggable: boolean
   isDragging: boolean
   /** The drag code finds and measures headers by these. */

@@ -2,6 +2,7 @@ import { getCellHeight, getTotalScale } from '../viewport/cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { touchesInRoot } from '../document-host-seams'
+import { fitPan, panDesktopRows } from '../viewport/desktop-grid-pan'
 import { clampPan } from '../viewport/fit-scale'
 import { notify } from '../host-bridge/host-notify'
 import { attachSurfaceMouseClickDragHandler } from './mouse-click-drag'
@@ -24,6 +25,7 @@ import {
   MIN_TERMINAL_TEXT_SCALE,
   pinchedTerminalTextScale
 } from '../../preferences/terminal-text-scales'
+import { scheduleKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
 import { updateTransform } from '../viewport/viewport-transform'
 import { viewportPoint } from '../viewport/viewport-cell'
 import { attachSurfaceWheelHandler } from './wheel-scroll'
@@ -50,7 +52,7 @@ export type TerminalTouchState = {
   pinchSurfY: number
 } & TerminalTouchSwipeState
 
-export function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
+function updateTouchVelocity(scope: TerminalDocumentScope, deltaY: number, dt: number) {
   if (dt <= 0) {
     return
   }
@@ -205,16 +207,29 @@ export function attachSurfaceEventHandlers(
           updateTransform(scope)
         }
 
-        const deltaY = scope.touchGesture.lastY - y
+        const moved = scope.touchGesture.lastY - y
         scope.touchGesture.lastTime = now
-        if (shouldRouteScrollToTerminalInput(scope)) {
-          // A sub-row correction can stop queued reports before it produces a report of its own.
-          const brake = lastInputLines * deltaY < 0
-          if (brake) {
-            lastInputLines = 0
-            notify(scope, { type: 'terminal-interaction' })
+        // A sub-row correction can stop queued reports before it produces a report of its own.
+        const brake = lastInputLines * moved < 0
+        if (brake) {
+          lastInputLines = 0
+          notify(scope, { type: 'terminal-interaction' })
+        }
+        const reversed = brake || scope.touchGesture.velY * moved < 0
+        const deltaY = panDesktopRows(scope, moved)
+        if (deltaY === 0 && moved !== 0) {
+          if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
+            scope.touchGesture.velY = 0
           }
-          const reversed = brake || scope.touchGesture.velY * deltaY < 0
+          if (!reversed) {
+            updateTouchVelocity(scope, moved, dt)
+          }
+          // Moving a row counts as scroll even inside tap slop.
+          const rowHeight = getCellHeight(scope) * getTotalScale(scope)
+          if (scope.tapCandidate && Math.abs(y - scope.tapCandidate.y) >= rowHeight) {
+            scope.tapCandidate = null
+          }
+        } else if (shouldRouteScrollToTerminalInput(scope)) {
           if (reversed || dt > RELEASE_VELOCITY_MAX_AGE_MS) {
             scope.touchGesture.velY = 0
           }
@@ -271,7 +286,8 @@ export function attachSurfaceEventHandlers(
         const changed = target !== scope.currentTextScale
         scope.userScale = 1
         scope.panX = 0
-        scope.panY = 0
+        scope.panMoved = false
+        fitPan(scope)
         applyTextScale(scope, target)
         updateTransform(scope)
         notify(scope, { type: 'font-scale-changed', fontScale: target })
@@ -290,6 +306,7 @@ export function attachSurfaceEventHandlers(
 
       if (touches.length === 0) {
         scope.touchGesture.active = false
+        scheduleKeyboardAvoidanceMetrics(scope)
         // A finger resting after its last move has no remaining momentum to launch.
         const rested = Date.now() - scope.touchGesture.lastTime > RELEASE_VELOCITY_MAX_AGE_MS
         let vel = rested ? 0 : scope.touchGesture.velY
@@ -305,7 +322,11 @@ export function attachSurfaceEventHandlers(
             scope.touchGesture.momentumId = null
             return
           }
-          const delta = vel * elapsed
+          const delta = panDesktopRows(scope, vel * elapsed)
+          if (delta === 0) {
+            scope.touchGesture.momentumId = scheduleDocumentFrame(scope, momentumStep)
+            return
+          }
           if (shouldRouteScrollToTerminalInput(scope)) {
             resetSmoothScrollOffset(scope)
             const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)

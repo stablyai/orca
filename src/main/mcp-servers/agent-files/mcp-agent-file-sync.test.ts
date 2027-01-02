@@ -221,6 +221,36 @@ describe("Orca's servers in agents' own MCP files", () => {
     expect(readdirSync(dirname(paths.droid))).toEqual([])
   })
 
+  it('keeps the tables Grok or the user saved between the block markers in config.toml', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    writeFileSync(paths.grok, 'model = "grok-4"\n')
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    await setMcpAgentFileAllowed('grok', true, folder)
+    await syncMcpAgentFiles(app)
+
+    // toml_edit, which Grok saves with, prints a new table above the comments that end the file.
+    const saved =
+      '[mcp_servers.notes]\ncommand = "notes-mcp"\n\n# pinned\n[dashboard]\ngrouping = "state"\n'
+    writeFileSync(
+      paths.grok,
+      read(paths.grok)
+        .replace('[mcp_servers.context7-orca', '# mine\n[mcp_servers.context7-orca')
+        .replace('# END ORCA', `\n${saved}# END ORCA`)
+    )
+    await syncMcpAgentFiles(app)
+
+    const [users, ours] = read(paths.grok).split('\n# BEGIN ORCA MCP SERVERS ')
+    expect(users).toBe(`model = "grok-4"\n\n# mine\n\n${saved}`)
+    expect(ours!.match(/^\[.+-orca-/gm)).toEqual([
+      '[mcp_servers.postgres-orca-',
+      '[mcp_servers.context7-orca-'
+    ])
+
+    await setMcpAgentFileAllowed('grok', false, folder)
+    await syncMcpAgentFiles(app)
+    expect(read(paths.grok)).toBe(`model = "grok-4"\n\n# mine\n\n${saved}`)
+  })
+
   // After the sync's own read, or after the read that decides the removal.
   it.each([1, 2])(
     'never deletes a save that lands after read %i of the last entry’s removal',

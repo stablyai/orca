@@ -48,6 +48,7 @@ export function beginMobileNativeChatInFlightSend(
   extra: {
     clientMessageId?: string
     command?: boolean
+    skillOrigin?: string | null
     // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
     intent?: MobileNativeChatSendIntent
   } = {}
@@ -79,6 +80,7 @@ export function beginMobileNativeChatInFlightSend(
       kind,
       text,
       skills: queued?.skills ?? inputs.skills,
+      ...(extra.skillOrigin ? { skillOrigin: extra.skillOrigin } : {}),
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
@@ -99,6 +101,15 @@ export function beginMobileNativeChatInFlightSend(
     saveMobileNativeChatDraft(scope, 'immediate')
   }
   return id
+}
+
+/** The chat draws it as a message, though it starts like a command. */
+export function noteMobileNativeChatInFlightDrawn(id: string | null): void {
+  const entry = id ? inFlightSends.get(id) : undefined
+  if (entry?.send.command) {
+    entry.send = { ...entry.send, drawn: true }
+    saveMobileNativeChatDraft(entry.scope, 'immediate')
+  }
 }
 
 function dropCarriedChips(
@@ -251,6 +262,22 @@ export function moveMobileNativeChatInFlightSends(from: string, to: string): voi
       entry.scope = to
     }
   }
+}
+
+/** Follows another page: drops what it settled, unless a live send here still waits on it, and adds what it began. */
+export function adoptMobileNativeChatInFlightSends(
+  scope: string,
+  saved: readonly MobileNativeChatInFlightSend[],
+  before: readonly MobileNativeChatInFlightSend[]
+): void {
+  const settled = before.filter(({ id }) => !saved.some((send) => send.id === id))
+  for (const { id } of settled) {
+    if (inFlightSends.get(id)?.held === false) {
+      inFlightSends.delete(id)
+    }
+  }
+  const begun = saved.filter(({ id }) => !before.some((send) => send.id === id))
+  registerSavedMobileNativeChatInFlightSends(scope, begun)
 }
 
 export function retireMobileNativeChatInFlightSends(scope: string): void {

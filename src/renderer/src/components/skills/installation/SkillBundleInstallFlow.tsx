@@ -381,7 +381,7 @@ export function SkillBundleInstallFlow(props: {
               (!result && (!selectedSkillIds.size || (scope === 'workspace' && !workspace)))
             }
             onClick={() => void (result ? install(retryIds, false) : install())}
-            className="w-40"
+            className="min-w-40"
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
             {busy

@@ -156,4 +156,6 @@ export type PushCoverageResult = {
   coveredTokenDigests: string[]
   /** A late mirror still queues its copy. Only the gateway can confirm the provider accepted it. */
   receipts?: { tokenDigest: string; receiptId: string }[]
+  /** False while any desktop is active on this host, so an idle mirror holds away-only phones too. */
+  desktopAway?: boolean
 }

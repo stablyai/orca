@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
+import { AccountListFocus } from './account-list-focus'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { SortableAccountRows, type SavedAccountReorder } from './sortable-account-rows'
 
@@ -87,19 +88,22 @@ export function SavedAccountList<T extends { id: string }>({
     <div className={cn('@container', className)} key={resetKey}>
       <SettingsGroupScrollRows
         preserveRowState
+        showFullLastRow
         rowCount={shown.length}
         label={provider ? `${provider} · ${accountsLabel}` : accountsLabel}
       >
-        {sortable ? (
-          <SortableAccountRows
-            accounts={accounts}
-            renderAccount={renderAccount}
-            reorder={sortable}
-            t={t}
-          />
-        ) : (
-          shown.map((account) => renderAccount(account))
-        )}
+        <AccountListFocus>
+          {sortable ? (
+            <SortableAccountRows
+              accounts={accounts}
+              renderAccount={renderAccount}
+              reorder={sortable}
+              t={t}
+            />
+          ) : (
+            shown.map((account) => renderAccount(account))
+          )}
+        </AccountListFocus>
       </SettingsGroupScrollRows>
     </div>
   )

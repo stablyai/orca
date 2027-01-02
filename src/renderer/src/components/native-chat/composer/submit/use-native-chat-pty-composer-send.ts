@@ -18,6 +18,7 @@ import {
 } from '../../paste/native-chat-composer-pasted-text-references'
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ReadTerminalDraft } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
@@ -85,7 +86,7 @@ export function useNativeChatPtyComposerSend(args: {
   isDispatchingSessionOption: boolean
   launchDraft?: NativeChatLaunchDraft | null
   launchDraftResolved: boolean
-  readTerminalDraft?: () => string | null
+  readTerminalDraft?: ReadTerminalDraft
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
@@ -145,7 +146,7 @@ export function useNativeChatPtyComposerSend(args: {
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,
         agent: args.agent,
-        readInputLine: () => args.readTerminalDraft?.()
+        readInputLine: (options) => args.readTerminalDraft?.(options)
       })
       if (launchSendOptions.clearInput === null) {
         args.setNotice(translate('components.native-chat.messageNotSent', 'Message not sent'))

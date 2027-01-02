@@ -13,7 +13,7 @@ import type {
 import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 
-export const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
+const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
 
 // The pages of each scan answer in flight; a retried send starts over.
 const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]>()
@@ -85,7 +85,7 @@ export function sendAiVaultServiceCall(
   child.send(call.request)
 }
 
-export function noteAiVaultServiceScanProgress(
+function noteAiVaultServiceScanProgress(
   call: AiVaultServicePendingCall,
   work: AiVaultScanWork
 ): void {

@@ -23,7 +23,8 @@ export function applyChatTabBatch(
     hostId: WorkspaceSessionPartitionId
     steps: readonly BatchedChatTabStep[]
   }[],
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  equalizeGroupSplits: boolean
 ): () => BatchableDurableProfileStateMutation<ChatTabBatchOutcome> {
   return traced<ChatTabBatchOutcome>(
     'apply_layout',
@@ -35,6 +36,7 @@ export function applyChatTabBatch(
           hostId,
           context.getSession(hostId),
           steps,
+          equalizeGroupSplits,
           heldLayouts?.of(hostId)
         )
       }))

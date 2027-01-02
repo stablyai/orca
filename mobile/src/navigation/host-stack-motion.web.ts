@@ -4,12 +4,14 @@ import {
   takeOverPageMotion,
   type PageMotionTiming
 } from '../components/motion/page-motion.web'
+import { EASE_OUT_CSS, REDUCED_MOTION_FADE_MS } from '../components/motion/sheet-motion-values'
 import {
-  EASE_OUT_CSS,
-  REDUCED_MOTION_FADE_MS,
-  SETTLE_SPRING
-} from '../components/motion/sheet-motion-values'
-import { PUSH_EASING_CSS, PUSH_SLIDE_MS, PUSH_UNDER_DIM, PUSH_UNDER_SHIFT } from './push-motion'
+  PUSH_EASING_CSS,
+  PUSH_SLIDE_MS,
+  PUSH_UNDER_DIM,
+  PUSH_UNDER_SHIFT,
+  swipeSettle
+} from './push-motion'
 
 // Bound suspended-screen waits so a route with no content can still arrive.
 const CONTENT_WAIT_CAP_MS = 1000
@@ -46,7 +48,7 @@ function dragFrame(progress: number) {
 // Critically damped from the finger's speed, as a released sheet or row settles; never past the end.
 function releaseTiming(speed: number, distance: number): PageMotionTiming {
   const velocity = Math.min(Math.max(speed / Math.max(distance, 1), 0), MAX_RELEASE_SPEED)
-  return pageMotionTiming({ spring: { ...SETTLE_SPRING, overshootClamping: true, velocity } })
+  return pageMotionTiming({ spring: swipeSettle(velocity) })
 }
 
 // Readies the one beneath, still hidden behind the top screen, by style, not a render: re-rendering
@@ -54,7 +56,9 @@ function releaseTiming(speed: number, distance: number): PageMotionTiming {
 export function startStackDrag(moving: HTMLElement, under: HTMLElement): StackDragScreens {
   takeOverPageMotion(moving)
   takeOverPageMotion(under)
-  under.style.display = 'flex'
+  under.style.visibility = 'visible'
+  under.style.contentVisibility = 'visible'
+  under.style.opacity = '1'
   moving.style.willChange = 'transform'
   under.style.willChange = 'transform'
   const shield = document.createElement('div')
@@ -81,7 +85,9 @@ export function placeStackDrag(screens: StackDragScreens, progress: number): voi
 export function endStackDrag(screens: StackDragScreens): void {
   screens.moving.style.removeProperty('transform')
   screens.under.style.removeProperty('transform')
-  screens.under.style.removeProperty('display')
+  screens.under.style.removeProperty('visibility')
+  screens.under.style.removeProperty('content-visibility')
+  screens.under.style.removeProperty('opacity')
   screens.moving.style.removeProperty('will-change')
   screens.under.style.removeProperty('will-change')
   screens.dim.remove()

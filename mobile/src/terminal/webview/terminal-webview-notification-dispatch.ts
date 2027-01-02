@@ -90,6 +90,9 @@ export function dispatchTerminalWebViewNotification(
     }
   } else if (msg.type === 'scrolled-up') {
     handlers.onScrolledUpChange?.(msg.scrolledUp === true)
+  } else if (msg.type === 'question') {
+    const asks = typeof msg.asks === 'string' || msg.asks === null ? msg.asks : undefined
+    handlers.onQuestion?.(asks, msg.readable === true)
   } else if (msg.type === 'mobile-clip-cancel-by-pinch') {
     console.warn('[mobile-clip] selection cancelled by pinch')
   }
@@ -122,6 +125,9 @@ function parseFileTapFallback(value: unknown): TerminalFileTapFallback | undefin
   const guessOnly = 'guessOnly' in value && value.guessOnly === true ? true : undefined
   if (value.type === 'tap') {
     return guessOnly ? { type: 'tap', guessOnly } : { type: 'tap' }
+  }
+  if (value.type === 'none' && guessOnly) {
+    return { type: 'none', guessOnly }
   }
   if (
     value.type === 'click' &&

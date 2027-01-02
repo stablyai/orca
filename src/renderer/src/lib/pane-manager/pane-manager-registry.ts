@@ -249,7 +249,7 @@ type BufferedTerminal = {
 }
 
 /** Include mounted scrollback in memory census: eviction-exempt panes can dominate heap while persisted store slices stay small. */
-export function getLivePaneMemoryProfileCounts(): Record<string, number> {
+function getLivePaneMemoryProfileCounts(): Record<string, number> {
   let sampledManagers = 0
   let paneCount = 0
   let sampledPanes = 0

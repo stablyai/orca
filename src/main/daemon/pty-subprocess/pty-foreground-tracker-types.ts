@@ -1,6 +1,8 @@
 import type { AgentForegroundProcessResolution } from '../../providers/foreground/agent-process'
 import type { ForegroundAgentIdentity } from '../sessions/session-subprocess-handle'
 
+export const FOREGROUND_AGENT_CACHE_TTL_MS = 1_000
+
 // identifiedAt: no later than the lookup that found it; a process created after it cannot be that agent.
 export type CachedAgentForeground = {
   processName: string

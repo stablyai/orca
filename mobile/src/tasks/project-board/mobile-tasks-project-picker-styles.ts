@@ -1,5 +1,6 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { radii, spacing, concentricRadius, type } from '../../theme/mobile-theme'
+import { StyleSheet } from 'react-native'
+import { radii, spacing, concentricRadius } from '../../theme/mobile-theme'
 
 import { FIELD_ROW_HEIGHT } from '../../components/composer-input/composer-input-styles'
 
@@ -9,38 +10,51 @@ export const mobileTasksProjectPickerStylesSheet = themedStyleSheet((colors) => 
     padding: spacing.md
   },
   boardColumn: {
-    width: 300,
+    width: 280,
     maxHeight: '100%',
-    borderRadius: radii.group,
-    backgroundColor: colors.translucentFill,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.surface,
+    backgroundColor: colors.bgPanel,
     overflow: 'hidden'
   },
   boardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle
   },
-  boardTitle: { ...type.sectionHeaderProminent, flex: 1, color: colors.textPrimary },
-  boardCount: { ...type.footnote, color: colors.textMuted },
+  boardTitle: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  boardCount: {
+    color: colors.textMuted,
+    fontSize: 11
+  },
   boardCard: {
     margin: spacing.sm,
     marginBottom: 0,
-    borderRadius: concentricRadius(radii.group, spacing.sm),
-    backgroundColor: colors.sheetGroup,
+    borderRadius: concentricRadius(radii.surface, spacing.sm),
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgBase,
     padding: spacing.md
   },
   repoPickerGroup: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden'
   },
   pagePickerList: {
     maxHeight: 420,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group
+    borderRadius: radii.surface
   },
   projectPickerControls: {
     gap: spacing.sm,
@@ -55,27 +69,38 @@ export const mobileTasksProjectPickerStylesSheet = themedStyleSheet((colors) => 
     marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.statusAmber,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup
   },
   projectWarningTextWrap: {
     flex: 1,
     minWidth: 0
   },
-  projectWarningTitle: { ...type.rowSubtitle, fontWeight: '600', color: colors.textPrimary },
-  projectWarningText: { ...type.footnote, color: colors.textSecondary, marginTop: 2 },
+  projectWarningTitle: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  projectWarningText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    marginTop: 2
+  },
   projectDataNotice: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radii.group,
-    backgroundColor: colors.sheetGroup
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSubtle
   },
-  projectDataNoticeText: { ...type.rowSubtitle, flex: 1, color: colors.statusAmber },
+  projectDataNoticeText: {
+    flex: 1,
+    color: colors.statusAmber,
+    fontSize: 13
+  },
   projectPasteRow: {
     flexDirection: 'row',
     alignItems: 'center',
