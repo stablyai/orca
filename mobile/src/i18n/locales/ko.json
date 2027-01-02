@@ -194,7 +194,8 @@
     },
     "resume": {
       "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요.",
-      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다."
+      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다.",
+      "oldFolder": "이 스레드는 {{folder}}에서 실행되었으며, 그 후 워크스페이스가 이동했을 수 있습니다. 재개하려면 컴퓨터의 Orca를 사용하세요."
     },
     "interrupted": {
       "failed": "중단된 채팅을 재개하지 못했습니다.",
@@ -2064,7 +2065,7 @@
       "resetting": "재설정 중…",
       "resettingLabel": "Codex 사용 한도 재설정 중",
       "scopedHint": "획득한 재설정권 1개를 {{scopeLabel}}에 사용합니다.",
-      "useReset": "재설정권 사용",
+      "useReset": "사용",
       "useResetLabel": "Codex 사용 한도 재설정권 사용"
     },
     "customKeyModal": {
@@ -2157,7 +2158,6 @@
       "sendUnsentNotes": "미전송 메모 보내기",
       "statusUnreadable": "이 호스트의 상태를 읽지 못했습니다. 다시 시도 중…",
       "terminal": "터미널",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "미전송 메모 {{count}}개",
       "unsentNotes_other": "미전송 메모 {{count}}개",
       "mergeRequest": "MR"
@@ -3489,6 +3489,11 @@
     },
     "bottomBar": {
       "new": "새로 만들기"
+    },
+    "beside": {
+      "opensFullScreen": "전체 화면으로 열립니다",
+      "nothingOpen": "열린 항목 없음",
+      "pickFromList": "목록에서 선택하면 여기에 열립니다."
     }
   },
   "hooks": {
@@ -4359,6 +4364,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 계정이 삭제됨",
+      "removedDetail": "이 터미널의 대화도 함께 삭제되었습니다.",
+      "unreadable": "{{agent}} 계정을 읽을 수 없습니다",
+      "tryAgain": "다시 시도"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "키보드 닫기",
       "sendKey": "{{label}} 보내기",
@@ -4706,7 +4717,8 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령",
-      "items": "항목"
+      "items": "항목",
+      "tabsAndFiles": "탭 및 파일"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -5760,6 +5772,10 @@
       "abortRebase": "리베이스 중단",
       "aborting": "중단 중…"
     },
+    "forcePushConfirm": {
+      "title": "{{branch}} 브랜치를 강제 푸시할까요?",
+      "message": "원격 브랜치가 내 커밋으로 대체됩니다. 다른 사람이 푸시한 커밋이 사라질 수 있습니다."
+    },
     "content": {
       "cancelGeneration": "커밋 메시지 생성 취소",
       "commitMessageDisabled": "커밋 메시지 입력이 비활성화되었습니다. 스테이징된 파일이 없습니다.",
@@ -6685,8 +6701,8 @@
     },
     "jiraConnect": {
       "savedTitle": "Jira 계정이 저장되었습니다",
-      "refreshFailed": "아직 Jira를 새로 고치지 못했습니다.",
-      "refreshStillFailed": "여전히 Jira를 새로 고치지 못했습니다.",
+      "refreshFailed": "아직 Jira를 새로고침하지 못했습니다.",
+      "refreshStillFailed": "여전히 Jira를 새로고침하지 못했습니다.",
       "savedTargetMoved": "Jira는 저장되었지만 이제 작업에 다른 컴퓨터가 사용됩니다.",
       "tasksComputerStorageHint": "토큰은 Orca가 작업에 사용하는 컴퓨터에 저장됩니다.",
       "title": "Jira 연결",
@@ -7509,7 +7525,7 @@
           "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
           "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
           "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
-          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로고침하지 못했습니다.",
           "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다.",
           "grokRefreshCancelled": "Grok 사용량 새로고침이 취소되었습니다.",
           "grokCapabilityCheckFailed": "Grok CLI 기능 확인 실패",
@@ -7722,6 +7738,7 @@
       "nothingToReport": "보고할 내용 없음",
       "mentionOwnChats": "내 다른 채팅",
       "mentionPaused": "일시 중지됨",
+      "mentionNameOnHost": "{{host}}의 {{name}}",
       "mentionChatsLoadFailed": "채팅을 불러오지 못함"
     },
     "tabs": {
@@ -7857,7 +7874,7 @@
         "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
-        "workspaceLimit": "이 봇은 이미 최대 한도인 Slack 워크스페이스 {{count}}개에 추가되어 있습니다. 그중 한 곳에서 제거한 다음 다시 시도하세요.",
+        "workspaceLimit": "이 봇은 아직 설치되지 않은 곳을 포함해 Slack 워크스페이스 한도 {{count}}개에 도달했습니다. 워크스페이스에서 하나씩 제거하고, 그때마다 다시 시도하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "appLimit": "이 Slack 워크스페이스는 앱 한도에 도달했습니다. Slack에서 앱을 제거해 자리를 만들거나 Slack 요금제를 업그레이드한 다음 다시 시도하세요.",
@@ -9927,7 +9944,7 @@
       "loading": "채팅 불러오는 중…",
       "none": "아직 채팅이 없습니다",
       "noneBody": "{{bot}} 봇과의 대화가 여기에 표시됩니다.",
-      "refreshFailed": "채팅을 새로 고치지 못했습니다",
+      "refreshFailed": "채팅을 새로고침하지 못했습니다",
       "lastRead": "마지막으로 불러온 채팅을 표시합니다."
     },
     "panel": {
@@ -10894,6 +10911,15 @@
   },
   "whatsNew": {
     "title": "새로운 기능",
-    "page": "{{count}}페이지 중 {{number}}페이지"
+    "page": "{{count}}페이지 중 {{number}}페이지",
+    "threads": {
+      "listTitle": "이제 휴대폰에서도 스레드를",
+      "listBody": "모든 컴퓨터의 채팅을 한 목록에서 봅니다. 확인이 필요한 채팅은 맨 위에 있습니다.",
+      "doneTitle": "끝났으면 밀어서 완료",
+      "doneBody": "스레드를 왼쪽으로 밀면 완료로 표시되고 탭이 닫힙니다. 이 스레드로 해 보세요.",
+      "snoozeTitle": "나중에 다시 알림",
+      "snoozeBody": "선택한 시간에 돌아오고, 확인이 필요하면 더 일찍 돌아옵니다.",
+      "open": "스레드 열기"
+    }
   }
 }

@@ -19,14 +19,14 @@ export function canPostPRReviewThreadReply(
     return false
   }
   // Review-summary anchors name review IDs, not comment IDs; nested replies would 404.
-  if (typeof comment.url === 'string' && comment.url.includes('pullrequestreview')) {
+  if (typeof comment.url === 'string' && comment.url.includes('#pullrequestreview-')) {
     return false
   }
   // threadId/path identify review comments even without complete metadata; discussion_r is their REST anchor.
   if (Boolean(comment.threadId) || Boolean(comment.path)) {
     return true
   }
-  return typeof comment.url === 'string' && comment.url.includes('discussion_r')
+  return typeof comment.url === 'string' && comment.url.includes('#discussion_r')
 }
 
 /** Restore parent metadata omitted by REST so the sidebar immediately groups replies under their thread. */

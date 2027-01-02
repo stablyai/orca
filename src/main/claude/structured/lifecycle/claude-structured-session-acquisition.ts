@@ -59,6 +59,7 @@ export async function acquireClaudeSession(
   let unbindReadingControl: (() => void) | undefined
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
+  let rootPlugins: readonly unknown[] | undefined
   let observedLeafUuid: string | null = null,
     launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
@@ -103,6 +104,13 @@ export async function acquireClaudeSession(
     }
     launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
+      // Not from the startup proof: a SessionStart hook can settle it first, and a reload changes the list.
+      if (Array.isArray(message.plugins)) {
+        rootPlugins = message.plugins
+        if (liveSession) {
+          liveSession.initialization.plugins = rootPlugins
+        }
+      }
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
       }
@@ -306,6 +314,7 @@ export async function acquireClaudeSession(
     reportClaudeSystemDefaultSignIn(input, session)
     reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
+    session.initialization.plugins = rootPlugins
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
     adoptClaudeStructuredSpawnOptions(session, {

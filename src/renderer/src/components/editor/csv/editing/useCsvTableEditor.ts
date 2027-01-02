@@ -8,7 +8,13 @@ import {
   type CsvCellSelection
 } from '../grid/csv-cell-selection'
 import { useCsvClipboard } from './clipboard/useCsvClipboard'
-import { csvSourceRow, remapCsvInspectionSelection, type CsvInspectionView } from './csv-inspection'
+import {
+  csvRowChange,
+  csvSourceRow,
+  remapCsvInspectionSelection,
+  type CsvInspectionView,
+  type CsvRowChange
+} from './csv-inspection'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -32,6 +38,7 @@ export function useCsvTableEditor({
   onContentChange,
   onSave,
   onStructureChange,
+  onRowsRestore,
   onColumnWidthsRestore,
   viewStateOwner,
   isDirty,
@@ -45,6 +52,7 @@ export function useCsvTableEditor({
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
   onStructureChange: (mutation: CsvTableMutation) => CsvColumnWidthChange | undefined
+  onRowsRestore: (change: CsvRowChange) => void
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
 }) {
   const t = useTranslate()
@@ -102,6 +110,7 @@ export function useCsvTableEditor({
     ownerId,
     selection,
     inspectionRows,
+    onRowsRestore,
     onColumnWidthsRestore,
     apply: (source, restoredSelection) => {
       setSelectionView((previous) => ({
@@ -138,8 +147,11 @@ export function useCsvTableEditor({
         setSelectionView((previous) => ({ ...previous, locallyAppliedSource: source }))
         onContentChange(source)
         const columnWidths = onStructureChange(mutation ?? cellMutation)
-        history.record(document.source, typed)
-        history.record(typed, source, columnWidths)
+        history.record(document.source, typed, { rowChange: csvRowChange(cellMutation) })
+        history.record(typed, source, {
+          rowChange: mutation && csvRowChange(mutation),
+          columnWidths
+        })
         if (mutation?.kind === 'move-column') {
           setSelected((previous) =>
             remapCsvSelectionAfterColumnMove(previous, mutation.from, mutation.to)
@@ -184,6 +196,10 @@ export function useCsvTableEditor({
     return true
   }
   const edit = (row: number, column: number): void => {
+    const position = editingRef.current?.position
+    if (position?.row === row && position.column === column) {
+      return
+    }
     if (!document || !onContentChange || !commit()) {
       return
     }

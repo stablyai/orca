@@ -39,3 +39,20 @@ export type TerminalVisibleProjectionSnapshot = Pick<
   visibleProjection: RuntimeTerminalProjection
   outputSequence: number
 }
+
+export function resumeParserTail(tail: string): string {
+  let pending = '\x1b'
+  let inEscape = true
+  for (let i = 1; i < tail.length; i += 1) {
+    const code = tail.charCodeAt(i)
+    if (inEscape && ']PX^_'.includes(tail[i])) {
+      return pending + tail.slice(i)
+    }
+    // C0 already ran on the old host. DEL keeps the same prefix without executing it again.
+    pending += code < 32 ? '\x7f' : tail[i]
+    if (code >= 32 && code !== 127) {
+      inEscape = false
+    }
+  }
+  return pending
+}

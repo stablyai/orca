@@ -144,6 +144,20 @@ describe('rich markdown typed urls left unlinked', () => {
     )
   })
 
+  it('keeps the urls and backticks of pasted inline code, and links the ones beside it', () => {
+    const page = `<p>Run <code>curl -fsSL https://a.b/install.sh | sh</code>, then
+      <code>SELECT \`id\` FROM t</code>. See https://a.b/docs or \`make help\`, and
+      <a href="https://a.b/c"><code>https://a.b</code></a></p>`
+    expect(saved((editor) => editor.view.pasteHTML(page))).toBe(
+      'Run `curl -fsSL https://a.b/install.sh | sh`, then ``SELECT `id` FROM t``. ' +
+        'See [https://a.b/docs](https://a.b/docs) or `make help`, and [`https://a.b`](https://a.b/c)'
+    )
+    const line = 'Run `git clone https://a.b/c.git`, then open'
+    expect(saved((editor) => editor.view.pasteText(`${line} https://a.b/d`))).toBe(
+      `${line} [https://a.b/d](https://a.b/d)`
+    )
+  })
+
   it('keeps text typed beside a link out of it, and a replaced label in it', () => {
     const type = (editor: Editor, text: string) => {
       for (const char of text) {

@@ -52,14 +52,19 @@ export type TelegramRoutedMessage = {
   context: ConnectorContextItem[]
   /** The name its private topic gets from this, its first message. */
   topicName?: string
+  /** Set for a button's label: which reply of the bot it answers. */
+  choiceNote?: string
 }
+
+/** Whether the chat has the message; `unknown` when it may, so it is never sent again. */
+export type TelegramDispatchOutcome = 'taken' | 'refused' | 'unknown'
 
 export type TelegramRoutedCallback = {
   kind: 'callback'
   botRef: TelegramBotRef
   bot: Bot
   query: TelegramCallbackQuery
-  action: 'stop' | 'prompt'
+  action: 'stop' | 'prompt' | 'choice'
   token: string
   optionIndex?: number
   senderId: string
@@ -355,8 +360,9 @@ export function parseTelegramCallbackDecision(
   }
   const [prefix, token, idxRaw] = data.split(':')
   const optionIndex = Number(idxRaw)
-  return prefix === 'p' && token && Number.isInteger(optionIndex) && optionIndex >= 0
-    ? { ...base, action: 'prompt', token, optionIndex }
+  const action = prefix === 'p' ? 'prompt' : prefix === 'c' ? 'choice' : null
+  return action && token && Number.isInteger(optionIndex) && optionIndex >= 0
+    ? { ...base, action, token, optionIndex }
     : { kind: 'ignore' }
 }
 

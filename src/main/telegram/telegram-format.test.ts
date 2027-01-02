@@ -212,6 +212,19 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
   })
 
+  it('reads italics at the edge of bold or struck text without pairing marks across two bold words', () => {
+    expect(markdownToTelegramHtml('**_Note:_** see **step _two_**')).toBe(
+      '<b><i>Note:</i></b> see <b>step <i>two</i></b>'
+    )
+    expect(markdownToTelegramHtml('~~_old_~~ ~~*older*~~')).toBe(
+      '<s><i>old</i></s> <s><i>older</i></s>'
+    )
+    expect(markdownToTelegramHtml('**_id** and **name_**')).toBe('<b>_id</b> and <b>name_</b>')
+    expect(markdownToTelegramHtml('**__init__** **_foo_bar**')).toBe(
+      '<b>__init__</b> <b>_foo_bar</b>'
+    )
+  })
+
   it('keeps the brackets of a bare link that touches other text, so two addresses never join', () => {
     expect(markdownToTelegramHtml('https://a.example/x<https://b.example/y>')).toBe(
       'https://a.example/x&lt;https://b.example/y&gt;'

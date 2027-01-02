@@ -114,6 +114,15 @@ describe('mobile crash reports', () => {
     expect(
       iosTerminationReasonLine(`Namespace FRONTBOARD, Code 0x8badf00d ${context}`, signal)
     ).toBe('Namespace FRONTBOARD, Code 0x8badf00d')
+    expect(
+      iosTerminationReasonLine(`Namespace FRONTBOARD, Code 2343432205 ${context}`, signal)
+    ).toBe('Namespace FRONTBOARD, Code 2343432205')
+    expect(
+      iosTerminationReasonLine(`Namespace RUNNINGBOARD, Code 0xdeadfa11 ${context}`, signal)
+    ).toBe('Namespace RUNNINGBOARD, Code 0xdeadfa11')
+    expect(
+      iosTerminationReasonLine(`Namespace RUNNINGBOARD, Code 0x12345678 ${context}`, signal)
+    ).toBe(WITHHELD_MESSAGE)
     expect(iosTerminationReasonLine(`Namespace devbox, Code 0x8badf00d ${context}`, signal)).toBe(
       WITHHELD_MESSAGE
     )

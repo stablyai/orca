@@ -130,7 +130,14 @@ function useComposerLaunch(
     startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
-  const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
+  const {
+    quickAgent,
+    readAgentPick,
+    pickerDraft,
+    readPickerInputs,
+    rememberPick,
+    launchSelection
+  } = agent
   const hostUpdate = useStartPageHostUpdate({
     enabled: renderPage !== undefined,
     hostId: noProject.selected
@@ -218,6 +225,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
+      preferChat: launchSelection.wantsChat,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -247,16 +255,23 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
+    launchSelection.wantsChat,
     submitQuick,
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
     readResume
   ])
+  const start = startsThread ? page.start : createNow
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    startsThread ? page.start : createNow,
+    useCallback(async () => {
+      if (!createDisabled && !page.talksToContact) {
+        rememberPick(page.chatModel)
+      }
+      await start()
+    }, [createDisabled, page.chatModel, page.talksToContact, rememberPick, start]),
     modalData.prefilledNameShortcodes,
     () => {
       const sent = taskBox?.submitted?.current

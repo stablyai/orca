@@ -1,13 +1,16 @@
 import {
   connectRegisteredSshTarget,
+  getSshConnectionManager,
   getSshTargetRegistryStore
 } from '../ssh/targets/ssh-target-registry'
 import {
+  closeRestartedHostSession,
   disconnectRegisteredSshTarget,
   removeRegisteredSshTarget
 } from '../ssh/application/ssh-session-teardown'
 import type { EphemeralVmRecipeConnection } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
 export type RuntimeOwnedSshConnectionResult = {
@@ -37,6 +40,7 @@ export async function connectRuntimeOwnedSshTarget(args: {
   if (!store) {
     throw new Error('SSH handlers are not registered.')
   }
+  const existing = store.getTarget(getRuntimeOwnedSshTargetId(args.runtimeId))
   const target = store.upsertRuntimeOwnedTarget(args.runtimeId, args.connection.target)
   let environmentId: string
   try {
@@ -49,11 +53,29 @@ export async function connectRuntimeOwnedSshTarget(args: {
     }
     environmentId = state.managedServer.environmentId
   } catch (error) {
-    // Upsert persisted the target; remove it on failure to avoid orphaning it.
-    await removeRuntimeOwnedSshTarget(target.id).catch(() => undefined)
+    // The VM's saved server still depends on the existing target and its generation.
+    if (!existing) {
+      await removeRuntimeOwnedSshTarget(target.id).catch(() => undefined)
+    }
     throw error
   }
   return { targetId: target.id, target, environmentId }
+}
+
+/** Call before restarting the VM; the returned close spares a session dialed since then. */
+export function captureRuntimeOwnedSshSession(runtimeId: string): () => Promise<void> {
+  const targetId = getRuntimeOwnedSshTargetId(runtimeId)
+  const session = getSshConnectionManager()?.getConnection(targetId)
+  const generation = session?.getConnectGeneration()
+  return async () => {
+    if (
+      session?.getState().status === 'connected' &&
+      session.getConnectGeneration() === generation &&
+      getSshConnectionManager()?.getConnection(targetId) === session
+    ) {
+      await closeRestartedHostSession(targetId, session)
+    }
+  }
 }
 
 export async function disconnectRuntimeOwnedSshTarget(targetId: string | undefined): Promise<void> {

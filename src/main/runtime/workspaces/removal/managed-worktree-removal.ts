@@ -118,6 +118,7 @@ export class ManagedWorktreeRemoval {
           removalTarget,
           cleanupHostId,
           removalHostId: cleanupHostId,
+          approvedArchiveHash: options.approvedArchiveHash,
           repo,
           ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },

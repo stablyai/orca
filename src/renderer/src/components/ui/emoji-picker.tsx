@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
 import { getStandardEmojiShortcodeEntries } from '#shared/text/emoji-shortcode-catalog'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
@@ -102,6 +102,7 @@ export function EmojiPicker({
 }: EmojiPickerProps): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [scrollTop, setScrollTop] = useState(0)
+  const scrollViewportRef = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState<EmojiOption | null>(null)
 
   const normalizedSelectedEmoji = selectedEmoji ? stripVariationSelector(selectedEmoji) : ''
@@ -154,6 +155,10 @@ export function EmojiPicker({
             value={query}
             onChange={(event) => {
               setQuery(event.target.value)
+              // Keep the actual viewport and virtualized row state in sync when filtering.
+              if (scrollViewportRef.current) {
+                scrollViewportRef.current.scrollTop = 0
+              }
               setScrollTop(0)
             }}
             placeholder={searchPlaceholder}
@@ -169,6 +174,7 @@ export function EmojiPicker({
       </div>
 
       <div
+        ref={scrollViewportRef}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         className={cn(
           'scrollbar-sleek min-h-0 flex-1 overflow-y-auto',

@@ -1,9 +1,9 @@
 {
   "agentLaunch": {
-    "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
+    "connectSsh": "このワークスペースの SSH ホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
-    "reconnectServer": "このワークスペースのOrcaサーバーに再接続してから、もう一度お試しください。",
-    "updateServer": "このワークスペースのサーバーでOrcaを更新してから、もう一度お試しください。",
+    "reconnectServer": "このワークスペースの Orca サーバーに再接続してから、もう一度お試しください。",
+    "updateServer": "このワークスペースのサーバーで Orca を更新してから、もう一度お試しください。",
     "checkSettings": "Agent の起動設定を確認してから、もう一度お試しください。",
     "invalidArgs": "{{value0}} の CLI 引数に閉じられていない引用符があります。修正してから、もう一度お試しください。",
     "opencode": {
@@ -2392,6 +2392,8 @@
         "valuePlaceholder": "値",
         "emptyPlain": "空",
         "editValue": "値を編集",
+        "windowsPathIgnored": "Linux と macOS はこの Windows パスを無視します。",
+        "ownFolderInstead": "そこでは Agent は通常、そのコンピュータ自体のフォルダーか、Orca で選択したアカウントを使用します。",
         "remove": "環境変数を削除",
         "removeShort": "変数を削除",
         "importEmpty": ".env テキストに有効な KEY=VALUE ペアが見つかりませんでした。",
@@ -4372,6 +4374,7 @@
         "reactionCount_one": "{{count}} 件の {{reaction}} リアクション",
         "filesViewed_one": "{{viewed}} / {{count}} 個のファイルを確認済み",
         "unableToIdentifyItem": "この GitHub 項目を識別できませんでした。タスクからもう一度開いてください。",
+        "stillCannotRefresh": "GitHub からまだ更新できません。最後に取得した状態を表示しています。",
         "unableToLoadDetails": "この GitHub 項目の詳細を読み込めませんでした。"
       },
       "GitLabItemDialog": {
@@ -5899,7 +5902,7 @@
         },
         "command": {
           "paletteTitle": "コマンドパレット",
-          "paletteDescription": "実行するコマンドを検索...",
+          "paletteDescription": "実行するコマンドを検索…",
           "suggestions": "候補"
         },
         "sonner": {
@@ -6025,6 +6028,7 @@
             "wslStartRetryHint": "WSL の応答に時間がかかりすぎました。WSL の準備ができたら、「再試行」でこのターミナルをもう一度起動し、待機中のコマンドがあれば実行します。",
             "retryUnavailable": "再試行してもまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
             "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Orca は 2 つ目のインスタンスを起動しませんでした。再接続を試すには、Orca を終了してから再度開いてください。",
+            "ownerSilentDaemon": "ターミナルサービスが応答していません。このターミナルはまだその中で実行されている可能性があります。ターミナルを再び使用するには、サービスを再起動してください。再起動すると、開いているターミナルと Agent が終了します。",
             "retryStillHeld": "まだ占有されています。Orca を終了してから再度開いてください。",
             "retryRunningElsewhere": "この Agent セッションは別のタブですでに実行中です。",
             "openNewTerminal": "新しいターミナルを開く",
@@ -8097,7 +8101,7 @@
           "91b93a90a4": "SSH ホスト上のプロジェクトを開く",
           "007651bdf9": "ディレクトリに移動し、「フォルダーを選択」をクリックして確定してください。",
           "dd3ff65486": "リモートファイルシステムを参照する",
-          "36d427bb66": "SSHプロジェクトを追加",
+          "36d427bb66": "SSH プロジェクトを追加",
           "35831a7312": "追加中…"
         },
         "AddRepoServerStartStep": {
@@ -9747,9 +9751,6 @@
           "codexConfigSyncUnreadableSource": "{{value0}} を読み取れなかったため、Codex は最後に同期した設定を使い続けています。そのファイルの権限を確認してください。",
           "62ab430f94": "ブラウザの DevTools → ネットワーク → 任意の opencode.ai リクエストから、__Host-console_session を含む完全な Cookie ヘッダーを貼り付けます (例:",
           "0335bd31d5": "レート制限を取得するために、__Host-console_session を含む完全な opencode.ai Cookie ヘッダーを貼り付けます。",
-          "codexLoginLinkPending": "Codex へのサインインに使用するブラウザまたはプロファイルでこのリンクを開いてください。",
-          "codexLoginLinkCopy": "リンクをコピー",
-          "codexLoginLinkOpen": "オープン",
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
@@ -9807,9 +9808,9 @@
           "installLabel": "インストール",
           "updateLabel": "更新",
           "retrySetup": "再試行",
-          "installing": "インストール中...",
+          "installing": "インストール中…",
           "hostUnavailable": "このワークスペースのマシンにはまだスキルをインストールできません。",
-          "replaceWithOrcaCopy": "Orca版に置き換える",
+          "replaceWithOrcaCopy": "Orca 版に置き換える",
           "copyCommandAria": "コマンドをコピー",
           "failedToCopyCommand": "コマンドのコピーに失敗しました。",
           "5f818f12ab": "準備中…",
@@ -18030,7 +18031,7 @@
           "aa97420ba4": "インストールリンクをコピー",
           "ac1eb64952": "Android",
           "711e6f4b47": "iOS",
-          "e75647ace0": "スマートフォンのカメラでこのダウンロード用QRコードをスキャンしてください。すでにOrca Mobileをお持ちですか？ステップ2に進むとペアリング用QRコードが表示されます。",
+          "e75647ace0": "スマートフォンのカメラでこのダウンロード用 QR コードをスキャンしてください。すでに Orca Mobile をお持ちですか？ステップ2に進むとペアリング用 QR コードが表示されます。",
           "0d9b33299e": "アプリをダウンロード。",
           "92ddfdfa1f": "ステップ 1/2",
           "ff48d9d520": "別のデバイスをペアリングする",
@@ -21521,7 +21522,7 @@
         }
       },
       "ComposerParentWorktreePicker": {
-        "searchPlaceholder": "ワークスペースを検索...",
+        "searchPlaceholder": "ワークスペースを検索…",
         "noMatches": "一致する項目がありません。",
         "nestUnder": "ネスト先",
         "none": "なし"
@@ -21559,7 +21560,7 @@
         "showPackage": "パッケージを表示",
         "download": "ダウンロード",
         "downloadManually": "手動でダウンロード",
-        "checking": "確認中...",
+        "checking": "確認中…",
         "53c4b8e148": "使用可能な認証 Agent が特権インストール要求に応答しませんでした。",
         "aa57fa4f80": "コマンドがコピーされました。Orca を終了し、システムターミナルで実行して {{value0}} をインストールしてから、Orca を再度開いてください。",
         "b7e7c5bc95": "Orca は、このコマンドを構築するときに、ダウンロードされたファイルをリリースメタデータと照合してチェックします。システムパッケージ自体は署名チェックされないため、それ以降、Orca はファイルを保証できません。"
@@ -25703,7 +25704,7 @@
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
           "activeWorkspace": "現在開いています",
           "agentRunning": "Agent が実行中",
-          "archiveScript": "アーカイブスクリプトあり",
+          "archiveScript": "アーカイブスクリプトがある可能性あり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
           "wslStopped": "WSL ディストリビューションが実行されていません",
@@ -26264,6 +26265,7 @@
       "undoCreateKeptContent": "作成後に内容が追加されたため、元に戻しても「{{name}}」は削除されませんでした。",
       "fileMoveFailed": "「{{name}}」を移動できませんでした。",
       "fileRenameFailed": "「{{name}}」の名前を変更できませんでした。",
+      "orcaRestartedMayBeDone": "確認する前に Orca が再起動しました。すでに実行されている可能性があります。",
       "worktreeCreateFailed": "ワークツリーを作成できませんでした。",
       "missingBaseBranchHelp": "初回コミットを作成する（例: main 上で）か、「作成元」で既存のブランチを選択してから、もう一度お試しください。",
       "baseBranchLookupFailedTitle": "ベースブランチを確認できませんでした",
@@ -26328,9 +26330,13 @@
         "checkingRelay": "確認中…",
         "adoptedTitle": "実行中のターミナルサービスを再起動しますか?",
         "adoptedDescription": "Orca は既存のターミナルサービスに接続しました。再起動すると、タブが開いていないものも含め、このサービスのすべてのターミナルと Agent が終了します。未保存の作業は失われます。",
+        "silentDescription": "ターミナルサービスが応答していません。再起動すると、タブが開いていないものも含め、このサービスで実行中のターミナルと Agent、および応答しなくなってから開いたものが終了します。未保存の作業は失われます。リモートホストのターミナルには影響しません。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
         "someSessionsUnchecked": "一部のセッションを確認できませんでした。",
-        "restartDescription": "再起動すると、開いているターミナルで実行中のすべてのもの（Agent を含む）が終了します。未保存の作業は失われます。リモートホスト上のターミナルは影響を受けません。"
+        "restartDescription": "再起動すると、開いているターミナルで実行中のすべてのもの（Agent を含む）が終了します。未保存の作業は失われます。リモートホスト上のターミナルは影響を受けません。",
+        "restartedOlderServiceKept": "ターミナルサービスが再起動されました。",
+        "adoptedOlderKeptDescription": "再起動すると、タブが開いていないものも含め、ターミナルと Agent が終了します。未保存の作業は失われます。古いターミナルサービスは動作し続けます。そのターミナルと Agent は実行を続けますが、Orca からはアクセスできません。",
+        "olderServiceKept": "古いターミナルサービスは動作し続けます。そのターミナルと Agent は実行を続けますが、Orca からはアクセスできません。"
       }
     },
     "sidebar": {
@@ -27102,18 +27108,18 @@
         "reading": "プロファイルを確認中…",
         "pages_one": "最近開いた {{count, number}} ページ",
         "pages_other": "最近開いた {{count, number}} ページ",
-        "protected": "フォルダからパスワードや Cookie は読み取れません。",
-        "notFound": "プロファイルが見つかりません。プロファイルフォルダか、その親フォルダを選択してください。",
-        "tooMany": "項目が多すぎます。個別のプロファイルフォルダを選択してください。",
-        "unreadable": "プロファイルを読み込めませんでした。アクセス権限を確認するか、別のフォルダを選択してください。",
+        "protected": "フォルダーからパスワードや Cookie は読み取れません。",
+        "notFound": "プロファイルが見つかりません。プロファイルフォルダーか、その親フォルダーを選択してください。",
+        "tooMany": "項目が多すぎます。個別のプロファイルフォルダーを選択してください。",
+        "unreadable": "プロファイルを読み込めませんでした。アクセス権限を確認するか、別のフォルダーを選択してください。",
         "empty": "このプロファイルには対応する履歴や拡張機能がありません。",
         "locked": "履歴は使用中です。別のブラウザを終了してから再試行してください。",
-        "expired": "続けるにはプロファイルフォルダをもう一度選択してください。",
+        "expired": "続けるにはプロファイルフォルダーをもう一度選択してください。",
         "extensionsOff": "拡張機能をインポートするには、ブラウザの設定で拡張機能を有効にしてください。",
         "historyLimit": "このプロファイルの履歴はインポートの上限である 1 GB を超えています。",
         "extensionLimit": "このプロファイルの拡張機能は一度に確認できる数を超えています。",
-        "address": "ブラウザでそのアドレスを開き、表示されたプロファイルフォルダのパスをコピーしてください。",
-        "invalidPath": "フルパスを貼り付けるか、フォルダを参照してください。",
+        "address": "ブラウザでそのアドレスを開き、表示されたプロファイルフォルダーのパスをコピーしてください。",
+        "invalidPath": "フルパスを貼り付けるか、フォルダーを参照してください。",
         "where": "パスの確認方法",
         "firefox": "Firefox、Zen、LibreWolf",
         "most": "ほとんどのブラウザ",
@@ -27124,12 +27130,12 @@
         "extensionCount_one": "拡張機能 {{count}} 件",
         "extensionCount_other": "拡張機能 {{count}} 件",
         "none": "このコンピュータにブラウザが見つかりません。お使いのブラウザの場所を指定してください。",
-        "guide": "ブラウザのデータが保存されているフォルダを指定してください。",
-        "profileLabel": "プロファイルフォルダ",
+        "guide": "ブラウザのデータが保存されているフォルダーを指定してください。",
+        "profileLabel": "プロファイルフォルダー",
         "paste": "パスを貼り付け",
-        "use": "このフォルダを使用",
+        "use": "このフォルダーを使用",
         "browse": "参照…",
-        "hint": "複数のプロファイルがあるフォルダも選択できます。",
+        "hint": "複数のプロファイルがあるフォルダーも選択できます。",
         "profilesIn_other": "{{browser}} のプロファイル {{count}} 件",
         "profilesIn_one": "{{browser}} のプロファイル {{count}} 件"
       },
@@ -27176,7 +27182,7 @@
       "onComputer": "このコンピュータ上",
       "moreProfiles": "ほか {{count}} 件",
       "notListed": "一覧にありませんか？",
-      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダから",
+      "anotherDetail": "Zen、Thorium、LibreWolf などのプロファイルフォルダーから",
       "chooseProfile": "{{count}} 件のプロファイルから 1 つ選択してください。",
       "profiles": "プロファイル",
       "profileFolderHidden": "フォルダー非表示",
@@ -27739,6 +27745,16 @@
         "insert": "挿入",
         "codeBlock": "コードブロック",
         "math": "数式"
+      },
+      "page": {
+        "titlePlaceholder": "無題のページ",
+        "starterTodo": "ToDo リスト",
+        "starterTracker": "プロジェクト管理表",
+        "starterWeekly": "週次報告",
+        "starterFeedback": "フィードバック管理表",
+        "moreTemplates": "その他のテンプレート",
+        "templateReadError": "テンプレートを読み取れませんでした。",
+        "templatesDescription": "挿入する Markdown テンプレートを選択してください。"
       }
     },
     "fileLoad": {
@@ -28011,7 +28027,7 @@
     "scanTooLarge": "クイックオープンのスキャン対象が大きすぎます（{{reason}}）。",
     "goToFileOrSymbolPlaceholder": "ファイルへ移動 (または #シンボル)...",
     "workspaceSymbolsPrompt": "# の後に2文字以上入力してワークスペース内のシンボルを検索します。",
-    "workspaceSymbolsLoading": "シンボルを検索中...",
+    "workspaceSymbolsLoading": "シンボルを検索中…",
     "workspaceSymbolsEmpty": "一致するシンボルがありません。"
   },
   "checksPanel": {
@@ -28557,6 +28573,12 @@
     "sessionAccountUnknown": "不明",
     "errors": {
       "runtimeHostsUnavailable": "ランタイムホストが利用できません。"
+    },
+    "oldFolder": {
+      "title": "元のフォルダーで再開しますか？",
+      "description": "このチャットは {{folder}} で実行されていました。その後、ワークスペースが Windows ドライブに移動した可能性があります。移動している場合、そこで開始した Agent は、ワークスペースに表示されないファイルを変更します。",
+      "handOff": "ワークスペースで続けるには、「{{action}}」を使用してください。",
+      "confirm": "元のフォルダーで再開"
     }
   },
   "common": {
@@ -28634,13 +28656,13 @@
     "name": "名前",
     "namePlaceholder": "Webアプリと共通UI",
     "directories": "ディレクトリ",
-    "coneHelp": "Gitはリポジトリのルートと、選択したディレクトリの親フォルダーにあるファイルも保持します。",
+    "coneHelp": "Git はリポジトリのルートと、選択したディレクトリの親フォルダーにあるファイルも保持します。",
     "cancel": "キャンセル",
     "save": "プリセットを保存",
     "new": "新しいスパースプリセット",
     "edit": "スパースプリセットを編集",
     "saveFailed": "プリセットを保存できませんでした。もう一度お試しください。",
-    "loading": "プリセットを読み込み中...",
+    "loading": "プリセットを読み込み中…",
     "details": "チェックアウトされるファイルは？",
     "pathInstructions": "リポジトリからフォルダーを選択するか、リポジトリからの相対パスを入力します。",
     "retryLoad": "プリセットの読み込みを再試行",
@@ -28678,7 +28700,7 @@
       "copied": "コピーしました",
       "add": "セットアップコマンドをコピー",
       "refresh": "アカウントを更新",
-      "upgrade": "アカウントが表示されない場合はOrcaホストを更新または再起動してください。",
+      "upgrade": "アカウントが表示されない場合は Orca ホストを更新または再起動してください。",
       "remove": "削除",
       "removeTitle": "管理アカウントを削除しますか？",
       "removeFilesInUse": "別のプログラムがこのアカウントのファイルを使用しています。そのプログラムを閉じてから、もう一度お試しください。",
@@ -29107,6 +29129,13 @@
     "failed": "ファイルを開けませんでした。"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} アカウントは削除されました",
+      "removedDetail": "このターミナルの会話も一緒に削除されました。",
+      "unreadable": "{{agent}} アカウントを読み取れませんでした",
+      "tryAgain": "もう一度試す",
+      "trying": "再試行中…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
@@ -29819,8 +29848,8 @@
       "retry": "再試行",
       "find": "保存済みフィルターを検索",
       "noMatch": "一致するフィルターはありません。",
-      "loadFailed": "Jiraの保存済みフィルターを読み込めませんでした。",
-      "saveFailed": "Jiraフィルターを保存できませんでした。"
+      "loadFailed": "Jira の保存済みフィルターを読み込めませんでした。",
+      "saveFailed": "Jira フィルターを保存できませんでした。"
     },
     "statusFilters": {
       "loadFailed": "Jira ステータスフィルターを読み込めませんでした。",
@@ -30025,7 +30054,7 @@
   "onboarding": {
     "language": {
       "back": "言語",
-      "requestPrompt": "Orcaに対応してほしい言語は何ですか？",
+      "requestPrompt": "Orca に対応してほしい言語は何ですか？",
       "requestError": "リクエストを記録できませんでした。再試行してください。",
       "retry": "再試行",
       "requestAction": "言語をリクエスト",
@@ -30519,7 +30548,7 @@
     },
     "project": {
       "title": "{{name}} を Windows で実行",
-      "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agentは Windows で再度サインインが必要になる場合があります。",
+      "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agent は Windows で再度サインインが必要になる場合があります。",
       "whyMixed": "Orca は {{name}} の Git をすでに Windows で実行していますが、Agent とターミナルは {{distro}} で起動しています。Orca はこの混在構成のサポートを終了します。これらも Windows で実行する（推奨）か、プロジェクトを {{distro}} にクローンしてそこに置いてください。Windows で Agent に再度サインインが必要になる場合があります。",
       "ownTerminal": "{{distro}} のターミナルは引き続き自分で開けます。",
       "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。コミットしていない変更はコピーされません。",
@@ -30776,7 +30805,7 @@
       "importKittyConfig": "Kitty 設定のインポート",
       "pickAppIcon": "アプリアイコンを選択",
       "appIconImage": "アプリアイコン画像",
-      "browserProfileFolder": "ブラウザのプロファイルフォルダを選択"
+      "browserProfileFolder": "ブラウザのプロファイルフォルダーを選択"
     },
     "pet": {
       "openOrca": "Orca を開く",
@@ -32155,7 +32184,7 @@
     "searchRefs": "ブランチとタグを検索",
     "moreRefs_one": "他に {{count}} 件のブランチまたはタグ",
     "moreRefs_other": "他に {{count}} 件のブランチまたはタグ",
-    "oldServer": "このサーバーのOrcaは現在のブランチのみ表示します",
+    "oldServer": "このサーバーの Orca は現在のブランチのみ表示します",
     "copyBranch": "ブランチ名をコピー",
     "switchWorkspace": "ワークスペースに切り替え",
     "workspaceClosed": "このブランチはもう別のワークスペースで開かれていません。",
@@ -32169,16 +32198,16 @@
     "date": "日付",
     "loadMore": "さらに読み込む",
     "noCommits": "コミットはまだありません",
-    "historyChanged": "履歴が再び変更されました。Gitグラフを更新して再試行してください。",
-    "loadFailed": "Git履歴を読み込めませんでした",
-    "updateHost": "Gitグラフを開くには{{host}}のOrcaを更新してください",
-    "title": "Gitグラフ",
+    "historyChanged": "履歴が再び変更されました。Git グラフを更新して再試行してください。",
+    "loadFailed": "Git 履歴を読み込めませんでした",
+    "updateHost": "Git グラフを開くには{{host}}の Orca を更新してください",
+    "title": "Git グラフ",
     "abortOperationTitle": "{{operation}}を中止しますか？",
     "abortOperationDescription": "進行中の操作を中止します。この操作中に行った競合の解決が失われる場合があります。",
     "abortOperation": "{{operation}}を中止",
     "recoveryFailed": "操作を完了できませんでした。ソース管理を更新して、もう一度お試しください。",
     "reverting": "取り消し中",
-    "updateActionsHost": "コミットを操作するには、{{host}}のOrcaを更新してください",
+    "updateActionsHost": "コミットを操作するには、{{host}}の Orca を更新してください",
     "thisHost": "このホスト",
     "cannotApplyMerge": "ここではマージコミットをチェリーピックまたは取り消しできません",
     "confirmCommitAction": "{{commit}} に対して「{{action}}」を実行しますか？",
@@ -32187,14 +32216,14 @@
     "cherryPick": "チェリーピック",
     "revert": "取り消し",
     "actionLanded": "現在は{{branch}}の{{commit}}です",
-    "detachedHead": "切り離されたHEAD",
-    "actionWarning": "操作は完了しましたが、Gitが問題を報告しました。",
+    "detachedHead": "切り離された HEAD",
+    "actionWarning": "操作は完了しましたが、Git が問題を報告しました。",
     "actionConflicted": "ソース管理で競合を解決し、操作を続行または中止してください。",
     "alreadyApplied": "適用済みです。チェリーピックする変更はありません",
     "nothingToRevert": "取り消す内容はありません。変更はすでに取り消されています。",
     "actionRefused": "操作は完了しませんでした。",
-    "actionUnavailable": "このワークスペースでは操作できなくなりました。Gitグラフを開き直して、もう一度お試しください。",
-    "ownerChanged": "ワークスペースのホストが変わりました。Gitグラフを開き直して、もう一度お試しください。",
+    "actionUnavailable": "このワークスペースでは操作できなくなりました。Git グラフを開き直して、もう一度お試しください。",
+    "ownerChanged": "ワークスペースのホストが変わりました。Git グラフを開き直して、もう一度お試しください。",
     "showAllBranches": "すべてのブランチを表示",
     "actionDirty": "変更をコミットするかスタッシュしてから、もう一度お試しください。",
     "actionFailed": "Git はコミットを作成しませんでした。作業ツリーを確認して、もう一度お試しください。",
@@ -32299,6 +32328,7 @@
       "emptySubtitle": "{{name}} に何でも聞いてください。大切なことはチャットをまたいで覚えています。",
       "nothingToReport": "報告することはありません",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionUnreachable": "送信不可",
       "mentionPlaceholder": "何でも聞いてください（@ または /）",
       "mentionLabel": "メンションされたボット: {{name}}",
@@ -34167,7 +34197,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットはすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
@@ -36945,7 +36975,7 @@
     "accessRequest": "{{name}} がアクセスをリクエストしました",
     "accessContext": "アクセスリクエスト · {{source}}",
     "caughtUp": "すべて確認済みです",
-    "caughtUpDetail": "Agentの通知がここに届きます。",
+    "caughtUpDetail": "Agent の通知がここに届きます。",
     "itemNeedsYou": "要対応",
     "itemNoLongerNeedsYou": "対応不要になりました",
     "accessContextExpires": "アクセスリクエスト · {{source}} · 残り {{left}}",
@@ -37362,7 +37392,7 @@
     "codexAppServerTimedOut": "codex app-server セッションが {{limit}} を超えました",
     "codexNoSignInLink": "Codex はログインリンクを返しませんでした。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーでは Codex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "claudeCommandExited": "Claude コマンドはコード {{code}} で終了しました。",
     "claudeCommandExitedWithoutCode": "Claude コマンドは不明なコードで終了しました。",
     "claudeSignInDenied": "Claude のログインが拒否されました。もう一度お試しください。",
@@ -37561,12 +37591,12 @@
   },
   "agentHooks": {
     "removeFailedTitle": "{{agent}} の CLI フックを削除できませんでした",
-    "removeFailedTitleCount": "{{n}} 件のAgentの CLI フックを削除できませんでした",
+    "removeFailedTitleCount": "{{n}} 件の Agent の CLI フックを削除できませんでした",
     "tryAgain": "再試行",
     "copyPath": "パスをコピー",
     "copyPaths": "パスをコピー",
     "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
-    "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
+    "liveStatusFailedTitleCount": "{{n}} 件の Agent のライブステータスをオンにできませんでした",
     "liveStatusFailedBody": "<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
     "liveStatusFailedBodyMany": "<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
     "failedPermission": "Orca には <file>{{agent}} の設定ファイル</file>を変更する権限がありません。",

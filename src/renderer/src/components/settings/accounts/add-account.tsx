@@ -22,29 +22,6 @@ import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/manage
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 
-type ReceiveLink = (url: string) => void
-
-async function addLocalCodex(
-  target: Parameters<typeof window.api.codexAccounts.add>[0],
-  receive?: ReceiveLink
-) {
-  const api = window.api.codexAccounts
-  if (!receive) {
-    return api.add(target)
-  }
-  const unsubscribe = api.onPendingLoginUrlChanged((url) => {
-    if (url) {
-      unsubscribe()
-      receive(url)
-    }
-  })
-  try {
-    return await api.add({ ...target, copyLink: true })
-  } finally {
-    unsubscribe()
-  }
-}
-
 export function useAddAccount(
   model: AccountsPaneSectionModel,
   provider: 'claude' | 'codex',
@@ -62,10 +39,7 @@ export function useAddAccount(
     : addition?.target.kind === 'local' &&
       addition.runtime.runtime === target.runtime &&
       addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
-  const linkSupported =
-    provider === 'claude'
-      ? canOfferClaudeSignInLink(target.runtime)
-      : target.runtime === 'wsl' || !isWindowsUserAgent()
+  const linkSupported = provider === 'codex' || canOfferClaudeSignInLink(target.runtime)
   const cancel = () =>
     void cancelAccountAddition(provider, () =>
       provider === 'codex'
@@ -117,10 +91,14 @@ export function useAddAccount(
       )
     } else {
       void runCodexAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, (receive) =>
+        trackAccountAddition(provider, accountOwner, accountRuntime, () =>
           remote
             ? signInCodexAccountOnHost(accountOwner)
-            : addLocalCodex(target, linkSupported ? receive : undefined)
+            : window.api.codexAccounts.add(
+                target.runtime === 'wsl' || !isWindowsUserAgent()
+                  ? { ...target, copyLink: true }
+                  : target
+              )
         )
       )
     }
@@ -130,7 +108,8 @@ export function useAddAccount(
     ? t('accounts.directory.checkWsl', 'Checking WSL availability…')
     : model.accountRuntimeUnavailable
       ? t('accounts.directory.noWsl', 'WSL is unavailable on this host.')
-      : action !== 'idle' && !pending
+      : (action !== 'idle' && !pending) ||
+          (provider === 'codex' && (pending || model.codexLoginUrl))
         ? t('accounts.directory.busy', 'Wait for the account update to finish.')
         : undefined
   const title =
@@ -148,7 +127,11 @@ export function useAddAccount(
     !addition || !here ? null : remote ? (
       hostPrompt
     ) : linkSupported ? (
-      <AccountSignInRow title={title} url={addition.url} onCancel={cancel} />
+      <AccountSignInRow
+        title={title}
+        url={provider === 'codex' ? (model.codexLoginUrl ?? null) : addition.url}
+        onCancel={cancel}
+      />
     ) : null
   const button =
     pending && !row ? (

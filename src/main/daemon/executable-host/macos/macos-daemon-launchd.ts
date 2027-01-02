@@ -27,7 +27,11 @@ import * as jobState from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
-import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
+import {
+  discoverRetiredMacPrimary,
+  hasMacPrimaryMovedAside,
+  RetiredMacPrimaryBlockedError
+} from './macos-retired-primary'
 import { recoverBlockingMacDaemonJob } from './macos-daemon-slot-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { markDaemonReady, startDaemonHealthProbe } from '../../observability/daemon-runtime-health'
@@ -188,9 +192,15 @@ export async function launchMacDaemonJob(
   )
   const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
   const canceled = () => signal?.aborted || options.recovery?.isCanceled() === true
+  // A daemon that moved aside keeps the slot until its chats end, so waiting for it gains nothing.
+  const isHeldForChats =
+    !labelSuffix &&
+    !options.stagedMacHandover &&
+    (await hasMacPrimaryMovedAside(options.runtimeDir))
   if (
-    !(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled)) &&
-    (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix)))
+    isHeldForChats ||
+    (!(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled)) &&
+      (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix))))
   ) {
     // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.
     const standby = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, 'primary-ho')
@@ -200,11 +210,13 @@ export async function launchMacDaemonJob(
       labelSuffix ||
       options.stagedMacHandover ||
       canceled() ||
-      !(await discoverRetiredMacPrimary(options.runtimeDir))
+      !(isHeldForChats || (await discoverRetiredMacPrimary(options.runtimeDir)))
     ) {
       throw new DaemonStartError('launchd_slot_busy', blocked)
     }
-    if (!(await jobState.releaseMacDaemonJob(`${domain}/${standby}`, Date.now(), canceled))) {
+    // Without the wait above, the standby's previous daemon may still be exiting.
+    const standbyByMs = isHeldForChats ? releaseByMs : Date.now()
+    if (!(await jobState.releaseMacDaemonJob(`${domain}/${standby}`, standbyByMs, canceled))) {
       throw new RetiredMacPrimaryBlockedError(blocked)
     }
     labelSuffix = 'primary-ho'

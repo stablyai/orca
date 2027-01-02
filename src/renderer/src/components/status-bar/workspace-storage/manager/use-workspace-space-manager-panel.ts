@@ -15,6 +15,7 @@ import {
   toWorktreeDeleteIdentities
 } from '../../../sidebar/workspace-actions/deletion/worktree-delete-request'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import type { WorkspaceSpaceSortKey } from './workspace-space-presentation'
 import { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
 import { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-space-decision-projection'
@@ -232,11 +233,13 @@ export function useWorkspaceSpaceManagerPanel() {
         .then((result) => {
           if (!result.ok) {
             toast.error(
-              translate(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
-                'Force delete failed'
-              ),
-              { description: result.error }
+              ...uncodedFailureToastText(
+                translate(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
+                  'Force delete failed'
+                ),
+                result.error
+              )
             )
             return
           }

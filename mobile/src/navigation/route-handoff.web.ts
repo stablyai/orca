@@ -20,6 +20,7 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
+import { BesideHomeContext, openBeside, standsBeside } from './open-beside.web'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -82,10 +83,13 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
   // An app page shows one screen; even its own path with other params is another entry on the app's stack.
-  if (readPageComputers() !== null) {
-    return false
-  }
   const pathname = pathnameOf(target)
+  if (readPageComputers() !== null) {
+    // Beside Home, one computer's screen leads to the next, or back to nothing.
+    return (
+      window.location.pathname.startsWith('/h/') && (pathname === '/' || standsBeside(pathname))
+    )
+  }
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
     matchesRoutePattern(pathname, candidate)
@@ -168,17 +172,21 @@ function postRouteToShell(
 export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
+  const besideHome = useContext(BesideHomeContext)
   const router = useRouter()
   const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    canGoBack
+    canGoBack || besideHome
       ? () => {
-          if (!router.canGoBack()) {
+          if (router.canGoBack()) {
+            router.back()
+          } else if (besideHome) {
+            router.replace('/')
+          } else {
             return false
           }
-          router.back()
           return true
         }
       : null,
@@ -201,7 +209,9 @@ export function useRouteHandoff(): RouteHandoff {
         const { anchor: _anchor, ...params } = href.params
         target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
       }
-      return handOffRoute(client, target, report, replace)
+      return !besideHome && openBeside(target)
+        ? 'handed-off'
+        : handOffRoute(client, target, report, replace)
     }
     return {
       ...router,
@@ -235,6 +245,11 @@ export function useRouteHandoff(): RouteHandoff {
       },
       // Pop in-page history when present; otherwise ask native, with local no-op fallback if posting is unavailable.
       back: () => {
+        // The first screen beside Home has only Home behind it.
+        if (besideHome && !router.canGoBack()) {
+          router.replace('/')
+          return
+        }
         if (router.canGoBack() || !client.notifyNavigateBack()) {
           router.back()
         }
@@ -251,7 +266,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, hasLeft, router, peer])
+  }, [client, hasLeft, router, peer, besideHome])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
@@ -278,6 +293,11 @@ export function useLeaveHostList(embedded: boolean): () => void {
   const client = usePageBridgeClient()
   const router = useRouteHandoff()
   return useCallback(() => {
+    // Beside Home, Home is that list, and leaving empties this side.
+    if (readPageComputers() !== null) {
+      router.dismissTo('/')
+      return
+    }
     if (!embedded && router.canGoBack()) {
       router.back()
       return
@@ -294,11 +314,16 @@ export function useBackPastBeneath(): () => void {
   const client = usePageBridgeClient()
   const router = useRouter()
   const navigation = useNavigation()
+  const besideHome = useContext(BesideHomeContext)
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
+    } else if (besideHome) {
+      // Only Home is beneath both.
+      router.dismissAll()
+      router.replace('/')
     } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
-  }, [client, navigation, router])
+  }, [besideHome, client, navigation, router])
 }

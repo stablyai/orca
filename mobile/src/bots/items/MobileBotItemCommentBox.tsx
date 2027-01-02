@@ -28,6 +28,8 @@ import { useMobileNativeChatMentionBots } from '../../session/native-chat/compos
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
+import { useBoxWasBack } from '../../components/bottom-drawer/second-tap-guard'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import { InputFocusBackdrop } from '../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerAttachButton } from '../../session/native-chat/composer/attachments/MobileNativeChatComposerAttachButton'
@@ -127,6 +129,7 @@ export function MobileBotItemCommentBox({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
+  const wasBack = useBoxWasBack(boxHidden === true)
   const key = botItemAskCardKey(hostKey, bot.id, item.uid)
   const draftKey = botItemCommentDraftKey(key)
   const text = useMobileNativeChatDraft(draftKey)
@@ -382,7 +385,7 @@ export function MobileBotItemCommentBox({
                 />
               ) : null}
             </MobileNativeChatDictationLeading>
-            <View
+            <ReadFirst
               style={chatStyles.trailingControls}
               onLayout={(event) => collapse.onSlotWidth(event.nativeEvent.layout.width)}
             >
@@ -395,11 +398,15 @@ export function MobileBotItemCommentBox({
                 />
               ) : null}
               <ComposerSendButton
-                onPress={send}
+                onPress={() => {
+                  if (wasBack()) {
+                    send()
+                  }
+                }}
                 canSend={canSend}
                 label={t('bots.items.comment.submit', 'Comment')}
               />
-            </View>
+            </ReadFirst>
           </View>
           {error || notice ? (
             <View style={styles.notice}>

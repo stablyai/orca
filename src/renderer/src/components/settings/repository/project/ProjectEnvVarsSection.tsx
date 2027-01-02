@@ -264,6 +264,7 @@ export function ProjectEnvVarsSection({
               {entries.map(([key, value]) => (
                 <ProjectEnvVarRow
                   key={key}
+                  projectId={project.id}
                   envKey={key}
                   value={value}
                   isSaving={savingKey === key}

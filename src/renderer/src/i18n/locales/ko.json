@@ -2370,6 +2370,8 @@
         "valuePlaceholder": "값",
         "emptyPlain": "비어 있음",
         "editValue": "값 편집",
+        "windowsPathIgnored": "Linux와 macOS는 이 Windows 경로를 무시합니다.",
+        "ownFolderInstead": "그곳의 에이전트는 보통 해당 컴퓨터의 자체 폴더나 Orca에서 선택한 계정을 사용합니다.",
         "remove": "환경 변수 제거",
         "removeShort": "변수 제거",
         "importEmpty": ".env 텍스트에서 유효한 KEY=VALUE 쌍을 찾지 못했습니다.",
@@ -3950,7 +3952,7 @@
           "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
           "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
           "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
-          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로고침하지 못했습니다.",
           "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다."
         }
       },
@@ -4372,6 +4374,7 @@
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
         "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
         "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 작업에서 다시 여세요.",
+        "stillCannotRefresh": "여전히 GitHub에서 새로고침할 수 없습니다. 마지막으로 알려진 상태를 표시합니다.",
         "unableToLoadDetails": "이 GitHub 항목의 세부 정보를 불러올 수 없습니다."
       },
       "GitLabItemDialog": {
@@ -6026,6 +6029,7 @@
             "wslStartRetryHint": "WSL이 응답하는 데 너무 오래 걸렸습니다. WSL이 준비되면 '다시 시도'를 눌러 이 터미널을 다시 시작하고, 대기 중인 명령이 있으면 실행합니다.",
             "retryUnavailable": "다시 시도했지만 아직 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
             "ownerUnaskedDaemon": "이전 터미널 서비스가 아직 이 터미널을 실행 중일 수 있어 Orca가 두 번째 사본을 시작하지 않았습니다. 다시 연결하려면 Orca를 종료한 후 다시 여세요.",
+            "ownerSilentDaemon": "터미널 서비스가 응답하지 않습니다. 이 터미널이 아직 그 안에서 실행 중일 수 있습니다. 터미널을 다시 사용하려면 서비스를 다시 시작하세요. 다시 시작하면 열려 있는 터미널과 에이전트가 종료됩니다.",
             "retryStillHeld": "아직 보류 중입니다. Orca를 종료한 후 다시 여세요.",
             "retryRunningElsewhere": "이 에이전트 세션은 이미 다른 탭에서 실행 중입니다.",
             "openNewTerminal": "새 터미널 열기",
@@ -9747,9 +9751,6 @@
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
-          "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
-          "codexLoginLinkCopy": "링크 복사",
-          "codexLoginLinkOpen": "열기",
           "7c5d8a4e1b": "MiniMax API 키가 저장되지 않았습니다.",
           "4d2c7b9e83": "MiniMax API 키가 저장되었습니다.",
           "f8a4b9d210": "MiniMax 엔드포인트",
@@ -15531,7 +15532,7 @@
           "allInstalledTitle": "카탈로그의 모든 플러그인이 설치되었습니다",
           "showInstalled": "설치된 플러그인 보기",
           "namedSourceFailedTitle": "{{value0}}을(를) 불러오지 못했습니다.",
-          "namedSourceStaleTitle": "{{value0}}을(를) 새로 고치지 못했습니다.",
+          "namedSourceStaleTitle": "{{value0}}을(를) 새로고침하지 못했습니다.",
           "results": "결과",
           "allPlugins": "모든 플러그인"
         },
@@ -25674,7 +25675,7 @@
           "gitUnknown": "Git 상태를 읽을 수 없음",
           "wslStopped": "WSL 배포판이 실행 중이 아님",
           "archiveUnavailable": "보관할 수 없음",
-          "archiveScript": "보관 스크립트 있음",
+          "archiveScript": "보관 스크립트가 있을 수 있음",
           "removing": "이미 제거 중",
           "folderWorkspaceSibling": "이 워크스페이스의 다른 저장소가 아직 사용 중입니다",
           "waiting": "대기 중",
@@ -26180,6 +26181,7 @@
       "undoCreateKeptContent": "만든 후에 내용이 추가되어 실행을 취소해도 '{{name}}' 항목은 삭제되지 않았습니다.",
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
+      "orcaRestartedMayBeDone": "Orca가 이 작업을 확인하기 전에 다시 시작되었습니다. 이미 완료되었을 수 있습니다.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
       "missingBaseBranchHelp": "초기 커밋을 만들거나(예: main), ‘다음에서 만들기’에서 기존 브랜치를 선택한 뒤 다시 시도하세요.",
       "baseBranchLookupFailedTitle": "기준 브랜치를 확인할 수 없음",
@@ -26330,9 +26332,13 @@
         "checkingRelay": "확인 중…",
         "adoptedTitle": "실행 중인 터미널 서비스를 다시 시작하시겠습니까?",
         "adoptedDescription": "Orca가 기존 터미널 서비스에 연결했습니다. 서비스를 다시 시작하면 열린 탭이 없는 경우를 포함해 이 서비스의 모든 터미널과 에이전트가 종료됩니다. 저장하지 않은 작업은 사라집니다.",
+        "silentDescription": "터미널 서비스가 응답하지 않습니다. 다시 시작하면 열린 탭이 없는 경우를 포함해 이 서비스에서 실행 중인 터미널과 에이전트, 그리고 응답이 멈춘 뒤에 연 터미널과 에이전트가 종료됩니다. 저장하지 않은 작업은 사라집니다. 원격 호스트의 터미널은 영향을 받지 않습니다.",
         "killAllSessionsDescription": "열린 탭이 없는 세션을 포함해 모든 터미널 세션과 해당 에이전트를 종료합니다. 저장하지 않은 작업은 사라집니다.",
         "someSessionsUnchecked": "일부 세션을 확인하지 못했습니다.",
-        "restartDescription": "다시 시작하면 열려 있는 터미널에서 실행 중인 모든 작업(에이전트 포함)이 종료됩니다. 저장하지 않은 작업은 사라집니다. 원격 호스트의 터미널은 영향을 받지 않습니다."
+        "restartDescription": "다시 시작하면 열려 있는 터미널에서 실행 중인 모든 작업(에이전트 포함)이 종료됩니다. 저장하지 않은 작업은 사라집니다. 원격 호스트의 터미널은 영향을 받지 않습니다.",
+        "restartedOlderServiceKept": "터미널 서비스가 다시 시작되었습니다.",
+        "adoptedOlderKeptDescription": "다시 시작하면 열린 탭이 없는 경우를 포함해 터미널과 에이전트가 종료됩니다. 저장하지 않은 작업은 사라집니다. 이전 터미널 서비스는 계속 실행됩니다. 이 서비스의 터미널과 에이전트도 계속 실행되지만 Orca에서 접근할 수 없습니다.",
+        "olderServiceKept": "이전 터미널 서비스는 계속 실행됩니다. 이 서비스의 터미널과 에이전트도 계속 실행되지만 Orca에서 접근할 수 없습니다."
       }
     },
     "sidebar": {
@@ -27751,6 +27757,16 @@
         "insert": "삽입",
         "codeBlock": "코드 블록",
         "math": "수식"
+      },
+      "page": {
+        "titlePlaceholder": "제목 없는 페이지",
+        "starterTodo": "할 일 목록",
+        "starterTracker": "프로젝트 추적표",
+        "starterWeekly": "주간 업데이트",
+        "starterFeedback": "피드백 추적표",
+        "moreTemplates": "템플릿 더 보기",
+        "templateReadError": "템플릿을 읽지 못했습니다.",
+        "templatesDescription": "삽입할 Markdown 템플릿을 선택하세요."
       }
     },
     "fileLoad": {
@@ -28569,6 +28585,12 @@
     "sessionAccountUnknown": "알 수 없음",
     "errors": {
       "runtimeHostsUnavailable": "런타임 호스트를 사용할 수 없습니다."
+    },
+    "oldFolder": {
+      "title": "원래 폴더에서 재개할까요?",
+      "description": "이 채팅은 {{folder}}에서 실행되었습니다. 그 후 워크스페이스가 Windows 드라이브로 이동했을 수 있습니다. 이동했다면 그곳에서 시작한 에이전트는 워크스페이스에 보이지 않는 파일을 변경합니다.",
+      "handOff": "워크스페이스에서 계속하려면 “{{action}}”을(를) 사용하세요.",
+      "confirm": "원래 폴더에서 재개"
     }
   },
   "common": {
@@ -29119,6 +29141,13 @@
     "failed": "파일을 열지 못했습니다."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 계정이 삭제됨",
+      "removedDetail": "이 터미널의 대화도 함께 삭제되었습니다.",
+      "unreadable": "{{agent}} 계정을 읽을 수 없습니다",
+      "tryAgain": "다시 시도",
+      "trying": "다시 시도하는 중…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 창을 여세요.",
       "title": "Codex 계정 전환됨",
@@ -31711,7 +31740,7 @@
         "rerunRejected": "체크를 다시 실행하지 못했습니다 — {{detail}}",
         "rerunFailed": "체크를 다시 실행하지 못했습니다: {{detail}}",
         "reviewBodyRequired": "이 리뷰를 제출하려면 댓글을 작성하세요.",
-        "reviewHeadChanged": "제출하기 전에 PR을 새로 고치고 최신 커밋을 리뷰하세요.",
+        "reviewHeadChanged": "제출하기 전에 PR을 새로고침하고 최신 커밋을 리뷰하세요.",
         "reviewOwnPullRequest": "GitHub에서는 본인의 PR을 승인하거나 변경을 요청할 수 없습니다.",
         "reviewPendingElsewhere": "GitHub에서 이 PR에 진행 중인 리뷰가 있습니다. 먼저 GitHub에서 제출하거나 버리세요."
       },
@@ -32258,6 +32287,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionNameOnHost": "{{host}}의 {{name}}",
       "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
@@ -34126,7 +34156,7 @@
         "slackRefusedReason": "Slack이 앱 설정을 거부했습니다: {{reason}}",
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
-        "workspaceLimit": "이 봇은 이미 최대 개수인 Slack 워크스페이스 {{count}}개에 추가되어 있습니다. 그중 한 곳에서 제거한 다음 다시 시도하세요.",
+        "workspaceLimit": "이 봇은 아직 설치되지 않은 곳을 포함해 Slack 워크스페이스 한도 {{count}}개에 도달했습니다. 워크스페이스에서 하나씩 제거하고, 그때마다 다시 시도하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
         "signedOut": "Slack을 연결하려면 Orca Cloud에 로그인하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",

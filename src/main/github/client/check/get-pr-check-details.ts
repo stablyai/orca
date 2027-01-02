@@ -31,6 +31,19 @@ import {
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
 
+const MAX_ANNOTATIONS = 20
+
+function failuresFirst(
+  annotations: PRCheckRunDetails['annotations']
+): PRCheckRunDetails['annotations'] {
+  if (annotations.length <= MAX_ANNOTATIONS) {
+    return annotations
+  }
+  const rank = (annotation: (typeof annotations)[number]): number =>
+    annotation.annotationLevel === 'failure' ? 0 : 1
+  return annotations.toSorted((left, right) => rank(left) - rank(right)).slice(0, MAX_ANNOTATIONS)
+}
+
 export async function getPRCheckDetails(
   repoPath: string,
   args: {
@@ -116,11 +129,15 @@ export async function getPRCheckDetails(
         (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
       ) {
         try {
-          const annotationsResult = await fetchMetadata([
-            'api',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}/annotations?per_page=20`
-          ])
-          annotations = mapCheckAnnotations(JSON.parse(annotationsResult.stdout))
+          const fetchAnnotations = (perPage: number) =>
+            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}`])
+          const { stdout } = await fetchAnnotations(100).catch((err: unknown) => {
+            if (err instanceof Error && 'outputTruncated' in err && err.outputTruncated === true) {
+              return fetchAnnotations(MAX_ANNOTATIONS)
+            }
+            throw err
+          })
+          annotations = failuresFirst(mapCheckAnnotations(JSON.parse(stdout)))
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')

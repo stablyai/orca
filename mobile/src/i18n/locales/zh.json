@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主机连接已变化，请重试恢复",
-      "metadataFailed": "无法加载工作区元数据。"
+      "metadataFailed": "无法加载工作区元数据。",
+      "oldFolder": "此会话曾在 {{folder}} 中运行，其工作区之后可能已移动。要恢复，请使用电脑上的 Orca。"
     },
     "interrupted": {
       "failed": "无法恢复已中断的聊天",
@@ -1999,7 +2000,7 @@
       "resetting": "正在重置…",
       "resettingLabel": "正在重置 Codex 速率限制",
       "scopedHint": "为 {{scopeLabel}} 使用一次已获得的重置额度",
-      "useReset": "使用重置额度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重置额度"
     },
     "customKeyModal": {
@@ -2092,7 +2093,6 @@
       "sendUnsentNotes": "发送未发送的备注",
       "statusUnreadable": "无法读取此主机的状态。正在重试…",
       "terminal": "终端",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 条未发送的备注",
       "unsentNotes_other": "{{count}} 条未发送的备注",
       "mergeRequest": "合并请求"
@@ -3420,6 +3420,11 @@
     },
     "bottomBar": {
       "new": "新建"
+    },
+    "beside": {
+      "opensFullScreen": "这会全屏打开",
+      "nothingOpen": "没有打开的内容",
+      "pickFromList": "从列表中选择一项，在这里打开。"
     }
   },
   "hooks": {
@@ -3661,7 +3666,7 @@
       "notes": "笔记",
       "ports": "端口",
       "pr": "PR",
-      "prMrLink": "PR/MR链接",
+      "prMrLink": "PR/MR 链接",
       "project": "项目",
       "recent": "最近",
       "recentProjectOrderDescription": "最近的工作区活动",
@@ -3965,15 +3970,15 @@
       "blockedLabel": "已阻塞",
       "changesRequestedHint": "GitHub 显示评审人要求更改此 PR",
       "changesRequestedLabel": "要求更改",
-      "checkingHint": "GitHub 仍在计算此PR合并状态",
+      "checkingHint": "GitHub 仍在计算此 PR 合并状态",
       "checkingLabel": "检查中",
       "checksPassedHint": "检查已通过。合并资格将在合并前再次验证",
       "checksPassedLabel": "检查已通过",
-      "closedHint": "此PR已关闭",
+      "closedHint": "此 PR 已关闭",
       "closedLabel": "已关闭",
       "conflictsHint": "GitHub 报告合并冲突",
       "conflictsLabel": "冲突",
-      "draftHint": "这个PR仍然是一个草稿",
+      "draftHint": "这个 PR 仍然是一个草稿",
       "draftLabel": "草稿",
       "mergeConfirmMessage": "这将把 #{{number}} 合并到其基础分支",
       "mergeQueueAutoMergeOnHint": "该基础分支使用 GitHub 合并队列",
@@ -3993,7 +3998,7 @@
       "mergeableChecksPendingLabel": "检查待处理",
       "mergeableHint": "GitHub 显示此 PR 可以合并",
       "mergeableLabel": "可以合并",
-      "mergedHint": "此PR已合并",
+      "mergedHint": "此 PR 已合并",
       "mergedLabel": "已合并",
       "methodMerge": "创建合并提交",
       "methodRebase": "Rebase 合并",
@@ -4284,6 +4289,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "关闭键盘",
       "sendKey": "发送 {{label}}",
@@ -4631,7 +4642,8 @@
       "sourceControl": "源代码控制",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项"
+      "items": "事项",
+      "tabsAndFiles": "标签页和文件"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -5595,7 +5607,7 @@
       "checkoutBeforePublish": "请先检出分支再发布提交",
       "commitStagedChanges": "提交已暂存的更改",
       "committing": "正在提交",
-      "createPr": "创建PR",
+      "createPr": "创建 PR",
       "enterCommitMessage": "请输入提交信息后再提交",
       "forcePushWithLease": "使用 lease 强制推送以更新远程分支",
       "forcePushing": "正在强制推送",
@@ -5685,6 +5697,10 @@
       "abortRebase": "中止变基",
       "aborting": "正在中止…"
     },
+    "forcePushConfirm": {
+      "title": "要强制推送 {{branch}} 吗？",
+      "message": "这会用你的提交替换远程上的该分支，其他人推送到那里的提交可能会丢失"
+    },
     "content": {
       "cancelGeneration": "取消生成提交信息",
       "commitMessageDisabled": "提交信息输入已禁用。没有已暂存的文件",
@@ -5696,7 +5712,7 @@
     },
     "createPrAction": {
       "checkingStatus": "正在检查评审状态…",
-      "createPullRequest": "创建PR",
+      "createPullRequest": "创建 PR",
       "createReview": "创建 {{titleLabel}}",
       "providerUnavailable": "此提供商无法创建评审",
       "statusUnavailable": "评审状态不可用"
@@ -6311,7 +6327,7 @@
       "retryLoadingIssues": "重试从 {{source}} 加载议题",
       "retrying": "正在重试…",
       "sourceFallback": "{{repo}} 的首选议题来源 upstream 不可用，已改用 origin",
-      "subIssueDataUnavailable": "你的token无法获取子议题数据",
+      "subIssueDataUnavailable": "你的 token 无法获取子议题数据",
       "updateItemTitle": "更新事项"
     },
     "linearList": {
@@ -8606,6 +8622,7 @@
       "nothingToReport": "没有需要汇报的内容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "无法加载聊天"
     },
     "access": {
@@ -9202,7 +9219,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已在 {{count}} 个 Slack 工作区中，达到上限。请先将其从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
         "appLimit": "此 Slack 工作区已达到应用数量上限。请在 Slack 中移除应用以腾出空间，或升级 Slack 套餐，然后重试。",
@@ -10635,7 +10652,7 @@
     "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用 Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "codexSignInTimedOut": "Codex 登录等待超时，请重试",
     "codexSignInClosedEarly": "Codex 登录未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",
@@ -10900,6 +10917,15 @@
   },
   "whatsNew": {
     "title": "新功能",
-    "page": "第 {{number}} 页，共 {{count}} 页"
+    "page": "第 {{number}} 页，共 {{count}} 页",
+    "threads": {
+      "listTitle": "对话现已登陆手机",
+      "listBody": "所有电脑上的聊天都在一个列表里，需要你的排在最前面。",
+      "doneTitle": "处理完就滑走",
+      "doneBody": "向左滑动对话，即可标为已完成并关闭其标签页。用这一条试试。",
+      "snoozeTitle": "暂缓，稍后再看",
+      "snoozeBody": "它会在你选的时间回来，需要你时会提前回来。",
+      "open": "打开对话"
+    }
   }
 }

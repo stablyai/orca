@@ -1384,6 +1384,12 @@ body[data-modal-overlay-open]
     -webkit-font-smoothing: auto;
   }
 
+  /* Preflight gives <code> its own mono font; code on an editor surface follows the editor font. */
+  .editor-typography-surface code {
+    font-family: inherit;
+    font-feature-settings: inherit;
+  }
+
   ul {
     list-style: none;
   }

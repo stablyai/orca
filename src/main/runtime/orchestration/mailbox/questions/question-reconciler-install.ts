@@ -18,8 +18,11 @@ import {
 
 export type QuestionReconcilerInstall = Omit<
   QuestionReconcilerDeps,
-  'terminalParty' | 'reads' | 'notices'
+  'terminalParty' | 'reads' | 'readable' | 'notices'
 > & {
+  /** Settles once this start has brought back what takers run in, or gave up on it. */
+  takersBack: Promise<unknown>
+  isShuttingDown(): boolean
   reads: Omit<QuestionPartyReads, 'chatRunning'>
   /** As the reconciler's, with the chat status reader for the notice's wording. */
   notices(
@@ -38,6 +41,7 @@ export function installQuestionReconciler(
   install: QuestionReconcilerInstall
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
+  let takersBack = false
   let readChat: ObservedChatStateReader | null = null
   /** Decides again for each chat held only by background work, once that ran too long to answer. */
   const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
@@ -66,6 +70,7 @@ export function installQuestionReconciler(
   }
   const reconciler = new QuestionReconciler(db, {
     ...install,
+    readable: () => takersBack && !install.isShuttingDown(),
     notices: (taker, messageIds) => install.notices(taker, messageIds, readChatNow),
     reads: {
       ...install.reads,
@@ -125,13 +130,23 @@ export function installQuestionReconciler(
       reconciler.paneChanged(change.paneKey, party)
     }
   })
-  // A chat taker is decided once a chat host can read it; until then it would read as stopped.
-  const stopEdges = reconciler.start(
-    (taker) => !taker.startsWith('session:') || getStructuredAgentSessionHost() !== null
-  )
+  const stopEdges = reconciler.start(() => false)
+  let stopped = false
+  void install.takersBack.then(() => {
+    // A quit during the start may already have closed the database.
+    if (stopped || install.isShuttingDown()) {
+      return
+    }
+    takersBack = true
+    // A chat taker is decided once a chat host can read it; until then it would read as stopped.
+    reconciler.decideAll(
+      (taker) => !taker.startsWith('session:') || getStructuredAgentSessionHost() !== null
+    )
+  })
   return {
     reconciler,
     stop: () => {
+      stopped = true
       stopEdges()
       stopPanes()
       stopPtys()

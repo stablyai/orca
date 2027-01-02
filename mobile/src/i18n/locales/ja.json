@@ -58,17 +58,17 @@
     "signedOut": {
       "title": "サインアウトしています",
       "message": "もう一度サインインすると、コンピュータが表示されます。",
-      "line": "Orcaからサインアウトされました。",
+      "line": "Orca からサインアウトされました。",
       "signIn": "サインイン"
     },
     "computers": {
-      "unreachable": "Orcaに接続できません",
+      "unreachable": "Orca に接続できません",
       "unreachableDetail": "インターネット接続を確認してください。",
       "tryAgain": "もう一度試す",
       "companyRule": "{{name}}を開けません",
       "companyRuleDetail": "会社の設定により、スマートフォンから開くことはできません。",
       "online": "オンライン",
-      "updateNeeded": "未表示のコンピュータは、\nOrcaを更新。"
+      "updateNeeded": "未表示のコンピュータは、\nOrca を更新。"
     }
   },
   "accounts": {
@@ -119,7 +119,7 @@
       "errors": {
         "ownerSilent": "このサインインを開始したデバイスが応答しなくなりました。",
         "superseded": "このホスト上でアカウントが変更されたため、サインインが中止されました。やり直してください。",
-        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーのOrcaを更新してから、もう一度お試しください。",
+        "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーの Orca を更新してから、もう一度お試しください。",
         "failed": "サインインに失敗しました。もう一度お試しください。"
       },
       "starting": "{{host}} でサインイン開始中…",
@@ -194,7 +194,8 @@
     },
     "resume": {
       "hostConnectionChanged": "ホストとの接続が変わりました。もう一度再開してください。",
-      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。"
+      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。",
+      "oldFolder": "このスレッドは {{folder}} で実行されていましたが、その後ワークスペースが移動した可能性があります。再開するには、コンピューターの Orca を使用してください。"
     },
     "interrupted": {
       "failed": "中断されたチャットを再開できませんでした。",
@@ -586,7 +587,7 @@
       "continuedOutside": "このチャットの外で続けられました。",
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
       "continuedInNewHome": "新しいホームチャットで続けられました。",
-      "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
+      "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agent が停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
       "dshSandboxKept": "このチャットは DeepSeek Harness のサンドボックスがオンの状態で保存されたため、コマンドとファイルの変更はサンドボックス内で開始されます。フルアクセスでは、サンドボックス外で実行するリクエストは自動的に承認されます。サンドボックスなしで作業するには、新規チャットを開始してください。",
       "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
@@ -714,7 +715,7 @@
       "accountSwitchToUnknown": "このターンは {{from}} で完了します。次のメッセージでは選択したアカウントを使用します。",
       "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
       "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
-      "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
+      "modelFallback": "Claude がモデルを切り替えました: {{from}} → {{to}}。",
       "hook": "フック: {{reason}}",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
@@ -1829,8 +1830,8 @@
       "filesRead": "{{value0}} 件のファイルを読み込み",
       "search": "1 回検索",
       "searches": "{{value0}} 回検索",
-      "folderListed": "1 件のフォルダを一覧表示",
-      "foldersListed": "{{value0}} 件のフォルダを一覧表示",
+      "folderListed": "1 件のフォルダーを一覧表示",
+      "foldersListed": "{{value0}} 件のフォルダーを一覧表示",
       "command": "1 件のコマンド",
       "commands": "{{value0}} 件のコマンド",
       "webSearch": "1 回ウェブ検索",
@@ -2066,10 +2067,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "アクティブな Codex アカウントに対し、獲得したリセット枠を 1 回使用します",
       "earnedReset": "獲得済みの Codex レート制限リセット枠",
-      "resetting": "リセット中…",
+      "resetting": "使用中…",
       "resettingLabel": "Codex のレート制限をリセット中",
       "scopedHint": "{{scopeLabel}} に対し、獲得したリセット枠を 1 回使用します",
-      "useReset": "リセット枠を使用",
+      "useReset": "使用",
       "useResetLabel": "Codex レート制限リセット枠を使用"
     },
     "customKeyModal": {
@@ -2162,7 +2163,6 @@
       "sendUnsentNotes": "未送信のメモを送信",
       "statusUnreadable": "このホストの状態を読み取れませんでした。再試行中…",
       "terminal": "ターミナル",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "未送信のメモ {{count}} 件",
       "unsentNotes_other": "未送信のメモ {{count}} 件",
       "mergeRequest": "MR"
@@ -3125,22 +3125,22 @@
       "copyName": "名前をコピー",
       "copyRelativePath": "相対パスをコピー",
       "newFile": "新しいファイル",
-      "newFolder": "新しいフォルダ",
+      "newFolder": "新しいフォルダー",
       "rename": "名前を変更",
       "duplicate": "複製",
       "create": "作成",
       "fileName": "ファイル名",
-      "folderName": "フォルダ名",
+      "folderName": "フォルダー名",
       "deleteTitle": "{{name}} を削除しますか？",
       "deleteFileDetail": "ファイルを完全に削除します。元に戻せません。",
-      "deleteFolderDetail": "フォルダとその中身を完全に削除します。元に戻せません。",
+      "deleteFolderDetail": "フォルダーとその中身を完全に削除します。元に戻せません。",
       "duplicateFailed": "{{name}} を複製できませんでした。{{reason}}",
       "duplicateUnconfirmed": "コピーが完了していない可能性があります。確認してもう一度お試しください。",
       "deleteFailed": "{{name}} を削除できませんでした。{{reason}}",
-      "deleteUnconfirmed": "まだ残っています。フォルダを確認して、もう一度お試しください。",
+      "deleteUnconfirmed": "まだ残っています。フォルダーを確認して、もう一度お試しください。",
       "renameFailed": "{{name}} の名前を変更できませんでした。{{reason}}",
       "newFileFailed": "ファイルを作成できませんでした。{{reason}}",
-      "newFolderFailed": "フォルダを作成できませんでした。{{reason}}",
+      "newFolderFailed": "フォルダーを作成できませんでした。{{reason}}",
       "share": "共有",
       "shareFailed": "{{name}} を共有できませんでした",
       "shareTooLarge": "256 MB を超えるファイルはスマートフォンから共有できません",
@@ -3175,7 +3175,7 @@
       "lost": "{{count}} 件のファイルはアップロードされませんでした。スマートフォンが保持を終了しました。もう一度選んでください。",
       "uploaded": "{{count}} 件のファイルを {{folder}} にアップロードしました",
       "clashTitleSeveral": "{{count}} 件のファイルが {{folder}} に既にあります",
-      "unconfirmed": "アップロードを確認できませんでした。フォルダを確認してください。"
+      "unconfirmed": "アップロードを確認できませんでした。フォルダーを確認してください。"
     },
     "fileMarkdownPreview": {
       "previewMode": "プレビュー",
@@ -3489,6 +3489,11 @@
     },
     "bottomBar": {
       "new": "新規"
+    },
+    "beside": {
+      "opensFullScreen": "全画面で開きます",
+      "nothingOpen": "何も開いていません",
+      "pickFromList": "リストから選ぶとここに開きます。"
     }
   },
   "hooks": {
@@ -4353,6 +4358,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} アカウントは削除されました",
+      "removedDetail": "このターミナルの会話も一緒に削除されました。",
+      "unreadable": "{{agent}} アカウントを読み取れませんでした",
+      "tryAgain": "もう一度試す"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "キーボードを閉じる",
       "sendKey": "{{label}} を送信",
@@ -4700,7 +4711,8 @@
       "sourceControl": "ソース管理",
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
-      "items": "アイテム"
+      "items": "アイテム",
+      "tabsAndFiles": "タブとファイル"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent 履歴",
@@ -5754,6 +5766,10 @@
       "abortRebase": "リベースを中止する",
       "aborting": "中止中…"
     },
+    "forcePushConfirm": {
+      "title": "{{branch}} を強制プッシュしますか？",
+      "message": "リモートのブランチがあなたのコミットで置き換えられます。他の人がプッシュしたコミットは失われる可能性があります。"
+    },
     "content": {
       "cancelGeneration": "コミットメッセージの生成をキャンセル",
       "commitMessageDisabled": "コミットメッセージは入力できません。ステージ済みのファイルがありません。",
@@ -6593,7 +6609,7 @@
       "connect": "接続",
       "createWorkspaceIn": "ワークスペースの作成先リポジトリ",
       "description": "説明",
-      "linearSettingsLink": "Linearの設定を開く",
+      "linearSettingsLink": "Linear の設定を開く",
       "linearTeam": "Linear チーム",
       "origin": "origin",
       "personalApiKey": "個人用APIキー",
@@ -7009,7 +7025,7 @@
       "host": "ホスト",
       "pending": "保留中",
       "starting": "起動中",
-      "reuseAgentSession": "Agentスレッドを再利用",
+      "reuseAgentSession": "Agent スレッドを再利用",
       "runOnSchedule": "{{name}} をスケジュール実行",
       "noNextScheduledRun": "次回の実行予定はありません",
       "agent": "Agent",
@@ -7020,18 +7036,18 @@
       "savedTarget": "保存済みの対象",
       "savedWorkspace": "保存済みのワークスペース",
       "loadMoreWorkspaces": "ワークスペースをさらに読み込む",
-      "installAndEnableAnAgentOnThisHostThenRetry": "このホストにAgentをインストールして有効にし、再試行してください。",
+      "installAndEnableAnAgentOnThisHostThenRetry": "このホストに Agent をインストールして有効にし、再試行してください。",
       "loadingAutomations": "自動化を読み込み中…",
       "recentRuns": "最近の実行",
       "outcome": "結果",
       "allOutcomes": "すべての結果",
       "couldNotStart": "開始できませんでした",
       "deleteRetained": "「{{name}}」と保持されている実行を削除しますか？",
-      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "元のAgentペインを確認できませんでした。再接続して再試行してください。",
-      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "元のAgentペインは開けなくなりました。保存済みの出力はここに残ります。",
+      "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "元の Agent ペインを確認できませんでした。再接続して再試行してください。",
+      "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "元の Agent ペインは開けなくなりました。保存済みの出力はここに残ります。",
       "allRuns": "すべての実行",
       "scheduledFor": "実行予定日時",
-      "openAgent": "Agentを開く",
+      "openAgent": "Agent を開く",
       "retryHistory": "履歴を再読み込み",
       "fullOutputUnavailable": "完全な出力を読み込めませんでした。",
       "retryFullOutput": "再試行",
@@ -7044,9 +7060,9 @@
       "pairedHost": "ペアリング済みホスト",
       "chooseHost": "{{host}} の自動化、別のホストを選択",
       "selectedServerUnavailable": "選択したサーバー（利用不可）",
-      "addANameInstructionsAndAnAgent": "名前、指示、Agentを追加してください。",
+      "addANameInstructionsAndAnAgent": "名前、指示、Agent を追加してください。",
       "chooseAnExistingWorkspace": "既存のワークスペースを選択してください。",
-      "checkTheExtraAgentArguments": "追加のAgent引数を確認してください。",
+      "checkTheExtraAgentArguments": "追加の Agent 引数を確認してください。",
       "enterAValidCronOrRRULESchedule": "有効な Cron または RRULE スケジュールを入力してください。",
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles などの有効なタイムゾーンを入力してください。",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "実行漏れの猶予時間は 0 分以上で指定してください。",
@@ -7056,8 +7072,8 @@
       "targetRemoved": "この自動化の SSH ホストが削除されたため、実行できません。自動化を削除するか、ホストを再追加してください。",
       "fencingRequired": "この自動化は SSH ホストに固定されているため、リクエストには想定するホストの指定が必要です。",
       "invalidDestination": "この管理元ではそのホストは利用できなくなりました。ホストを選択して再試行してください。",
-      "agentDiscoveryUnavailable": "このプロジェクトのホストではAgentを検出できません。保存済みの選択は保持されます。",
-      "agentVerificationUnavailable": "このホストではプロジェクトのAgentを確認できません。ホストを更新して再試行してください。",
+      "agentDiscoveryUnavailable": "このプロジェクトのホストでは Agent を検出できません。保存済みの選択は保持されます。",
+      "agentVerificationUnavailable": "このホストではプロジェクトの Agent を確認できません。ホストを更新して再試行してください。",
       "hostUnavailable": "このホストでは自動化を利用できません。ホストの Orca を更新して再接続してください。",
       "hostUnreachable": "コンピューターに接続できませんでした。再接続し、更新して確認してください。",
       "actionFailed": "コンピューターで実行できませんでした。更新して再試行してください。",
@@ -7131,8 +7147,8 @@
       "projectMissing": "プロジェクトが存在しなくなったため、ホストを特定できません。",
       "projectUnverified": "ここからはプロジェクトを確認できなかったため、ホストは未確認です。",
       "scheduledElsewhere": "ここに保存されていますが、リモートのランタイムで実行するようにスケジュールされています。",
-      "targetMissing": "SSHホストはもう登録されていません。",
-      "targetReplaced": "SSHホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
+      "targetMissing": "SSH ホストはもう登録されていません。",
+      "targetReplaced": "SSH ホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
       "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。",
       "workspaceOnPairedServer": "ワークスペースがペアリング済みサーバーのものであるため、ここでは実行できません。"
     },
@@ -7696,20 +7712,20 @@
       "pairRequired": "このリンクを開くには、このスマートフォンをコンピュータとペアリングしてから、もう一度リンクを開いてください。",
       "pairAction": "コンピュータをペアリング",
       "openFailed": "このリンクを開けませんでした",
-      "ambiguous": "この bot は{{names}}にあります。使用するコンピュータのOrcaでチャットを開いてください。",
-      "ambiguousUnnamed": "この bot は複数のコンピュータにあります。使用するコンピュータのOrcaでチャットを開いてください。",
+      "ambiguous": "この bot は{{names}}にあります。使用するコンピュータの Orca でチャットを開いてください。",
+      "ambiguousUnnamed": "この bot は複数のコンピュータにあります。使用するコンピュータの Orca でチャットを開いてください。",
       "computer": "お使いのコンピュータ",
-      "updateNeeded": "このリンクを開くには、{{names}}のOrcaを更新してください。",
-      "updateNeededUnnamed": "このリンクを開くには、お使いのコンピュータのOrcaを更新してください。",
-      "unreachable": "{{names}}に接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
-      "unreachableUnnamed": "お使いのコンピュータに接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
-      "unreachableUnnamedMany": "お使いのコンピュータに接続できませんでした。いずれかでOrcaが起動していることを確認し、もう一度お試しください。",
+      "updateNeeded": "このリンクを開くには、{{names}}の Orca を更新してください。",
+      "updateNeededUnnamed": "このリンクを開くには、お使いのコンピュータの Orca を更新してください。",
+      "unreachable": "{{names}}に接続できませんでした。いずれかで Orca が起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamed": "お使いのコンピュータに接続できませんでした。そのコンピュータで Orca が起動していることを確認し、もう一度お試しください。",
+      "unreachableUnnamedMany": "お使いのコンピュータに接続できませんでした。いずれかで Orca が起動していることを確認し、もう一度お試しください。",
       "missing": "ペアリング済みのコンピュータにこの bot がありません。",
       "offline": "{{name}}はオフラインです。オンラインに戻ったらリンクを開き直してください。",
       "offlineUnnamed": "お使いのコンピュータはオフラインです。オンラインに戻ったらリンクを開き直してください。",
       "chatOpenFailed": "{{name}}でこのチャットを開けませんでした。リンクをもう一度お試しください。",
       "chatOpenFailedUnnamed": "お使いのコンピュータでこのチャットを開けませんでした。リンクをもう一度お試しください。",
-      "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータでOrcaが起動していることを確認し、もう一度お試しください。",
+      "unreachableSingle": "{{name}}に接続できませんでした。そのコンピュータで Orca が起動していることを確認し、もう一度お試しください。",
       "workspaceUnavailable": "このチャットのワークスペースは{{name}}で利用できなくなりました。",
       "workspaceUnavailableUnnamed": "このチャットのワークスペースはお使いのコンピュータで利用できなくなりました。",
       "needsNewerOrca": "このリンクを開くには新しいバージョンが必要です。",
@@ -9840,6 +9856,7 @@
       "nothingToReport": "報告することはありません",
       "mentionOwnChats": "自分のほかのチャット",
       "mentionPaused": "一時停止中",
+      "mentionNameOnHost": "{{host}} の {{name}}",
       "mentionChatsLoadFailed": "チャットを読み込めませんでした"
     },
     "tabs": {
@@ -9900,7 +9917,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
+        "workspaceLimit": "このボットは、まだインストールされていないものも含めて、Slack ワークスペースの上限 {{count}} 件に達しています。ワークスペースから 1 つずつ削除し、そのたびにもう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
@@ -10404,7 +10421,7 @@
     "discord": {
       "whoCanAsk": {
         "search": "ロールまたはユーザーを検索",
-        "emptyHint": "先に{{server}}で@Orcaをメンションしてもらってください。",
+        "emptyHint": "先に{{server}}で@Orca をメンションしてもらってください。",
         "rolesHeading": "Discord ロール",
         "peopleIn": "{{server}} で確認済みのユーザー",
         "noMatch": "「{{query}}」に一致するロールやユーザーが見つかりません"
@@ -10597,7 +10614,7 @@
     "loadingFolders": "フォルダーを読み込み中…",
     "noFolders": "フォルダーがありません",
     "computer": "コンピュータ",
-    "enclosingFolder": "上のフォルダ",
+    "enclosingFolder": "上のフォルダー",
     "chooseADrive": "ドライブを選択",
     "selectFolder": "フォルダーを選択"
   },
@@ -10701,7 +10718,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーでは Codex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
@@ -10894,6 +10911,15 @@
   },
   "whatsNew": {
     "title": "新機能",
-    "page": "{{count}} ページ中 {{number}} ページ目"
+    "page": "{{count}} ページ中 {{number}} ページ目",
+    "threads": {
+      "listTitle": "スレッドがスマホでも使えます",
+      "listBody": "すべてのコンピュータのチャットを1つのリストに。確認が必要なものは一番上に表示されます。",
+      "doneTitle": "終わったらスワイプ",
+      "doneBody": "スレッドを左にスワイプすると、完了にしてタブを閉じます。これで試してみてください。",
+      "snoozeTitle": "あとで見るならスヌーズ",
+      "snoozeBody": "選んだ時刻に戻ってきます。確認が必要なときは早めに戻ります。",
+      "open": "スレッドを開く"
+    }
   }
 }

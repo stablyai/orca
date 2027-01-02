@@ -193,6 +193,34 @@ const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p
 const NODE_STACK_FRAME_REGEX =
   /^\s*at [^(\r\n]+ \(((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:\d+:\d+)\)(?=\s*$)/g
 
+// GCC and Clang print a literal file name, even when it contains a shell wildcard.
+const COMPILER_LOCATION_REGEX =
+  /^[ \t]*((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+:\d+)(?=: (?:fatal error|error|warning|note):(?: |$))/
+
+// grep -n prints the match immediately after path:line: or path:line:column:.
+const GREP_LOCATION_REGEX = /^((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+(?::\d+)?)(?=:)/
+
+export function readLineStartLocation(lineText: string): DetectedTerminalFileLinkRange | null {
+  if (!lineText.includes(':')) {
+    return null
+  }
+  const diagnostic = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+  const match = diagnostic ?? (lineText.includes(' ') ? GREP_LOCATION_REGEX.exec(lineText) : null)
+  if (!match) {
+    return null
+  }
+  const text = match[1]
+  if (
+    text.includes('://') ||
+    (!diagnostic && !text.includes(' ')) ||
+    (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
+  ) {
+    return null
+  }
+  const endIndex = match[0].length
+  return { text, startIndex: endIndex - text.length, endIndex }
+}
+
 // Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
 const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
 
@@ -240,6 +268,10 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
   }
   if (lineText.includes('at ')) {
     patterns.push(NODE_STACK_FRAME_REGEX)
+  }
+  const location = readLineStartLocation(lineText)
+  if (location) {
+    ranges.push(location)
   }
   // Separate passes, so quoted prose (`“Can't open 'my dir/a.txt'”`, `“Can’t open ‘my dir/a.txt’”`) never hides a quoted path inside it.
   for (const pattern of patterns) {

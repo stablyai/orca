@@ -2,13 +2,12 @@ import {
   GRAB_BUDGET,
   type BrowserGrabPayload
 } from '#shared/browser/element-grab/browser-grab-types'
+import { browserGrabTargetFrame } from '#shared/browser/element-grab/browser-grab-target-frame'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
-  const fullPath = payload.target.fullPath
-  const frameSeparator = fullPath ? fullPath.lastIndexOf(' → ') : -1
-  const framePrefix = frameSeparator > 0 ? `${fullPath!.slice(0, frameSeparator)}\n` : ''
-  return `${payload.page.sanitizedUrl}\n${framePrefix}${payload.target.selector}`
+  const frame = browserGrabTargetFrame(payload)
+  return [payload.page.sanitizedUrl, ...(frame ? [frame] : []), payload.target.selector].join('\n')
 }
 
 export function toggleSelectedPayload(

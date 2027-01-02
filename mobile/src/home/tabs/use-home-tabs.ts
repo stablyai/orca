@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
+import { endHomeTabRequest, useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 
@@ -23,10 +24,22 @@ export function useHomeTabs() {
     [secondTaps, showTab]
   )
 
+  const asked = useHomeTabRequest()
+  const answered = useRef(false)
+  useEffect(() => {
+    const known = HOME_TABS.find((id) => id === asked?.tab)
+    if (asked) {
+      endHomeTabRequest(asked.at)
+    }
+    if (known) {
+      answered.current = true
+      showTab(known)
+    }
+  }, [asked, showTab])
   useEffect(() => {
     void takeLaunchHomeTab().then((restored) => {
       const known = HOME_TABS.find((id) => id === restored)
-      if (known) {
+      if (known && !answered.current) {
         showTab(known)
       }
     })

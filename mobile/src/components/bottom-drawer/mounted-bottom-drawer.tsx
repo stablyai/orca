@@ -44,7 +44,7 @@ import {
   SheetFillContext,
   type PagerScroll
 } from '../nav-bar/sheet-page-scroll'
-import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { useWindowLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
 import { stretchDoubleTap } from '../../platform/repeat-tap'
@@ -173,7 +173,7 @@ export function MountedBottomDrawer({
     fillAvailable
   })
   // Cap/center tablet width while retaining phone’s bottom anchor and drag/keyboard transforms.
-  const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
+  const { isWideLayout, modalMaxWidth } = useWindowLayout()
   const insideModalHost = useBottomDrawerModalHost() !== null
   const stageHeight = screenHeight
   const floats = !fillAvailable

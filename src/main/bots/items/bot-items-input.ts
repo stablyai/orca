@@ -28,6 +28,8 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
+  /** Other ways an item may name this file: its full paths, or as it was typed. Used only for matching. */
+  legacyPaths?: readonly string[]
 }
 
 export type BotItemCloseOptions = {
@@ -252,7 +254,11 @@ export function uniqueBotItemLinks(
   const seen = new Set(existing.map(linkWords))
   return links.filter((link) => {
     const key = linkWords(link)
-    if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
+    if (
+      seen.has(key) ||
+      (link.legacyUrl && seen.has(`url:${link.legacyUrl}`)) ||
+      link.legacyPaths?.some((path) => seen.has(`file:${path}`))
+    ) {
       return false
     }
     seen.add(key)

@@ -11,6 +11,7 @@ import {
   getDeleteWorktreeToastCopy
 } from './delete-worktree-toast'
 import { isSameWorktreeInstance } from './worktree-delete-request'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '#shared/worktree/removal/nested-removal'
@@ -302,7 +303,8 @@ export function showDeleteWorktreeFailureToast({
     !sessionRefusal && isNestedWorktreeRemovalError(error) ? nestedRemovalTarget : undefined
 
   // Custom content gives multiline errors their own line instead of squeezing them into Sonner’s action/title row.
-  showToast(<DeleteWorktreeFailureToastTitle worktreeName={worktreeName} />, {
+  const mayBeDone = error === outcomeUnknownText()
+  showToast(mayBeDone ? error : <DeleteWorktreeFailureToastTitle worktreeName={worktreeName} />, {
     id,
     description: (
       <DeleteWorktreeFailureToastBody
@@ -310,7 +312,7 @@ export function showDeleteWorktreeFailureToast({
         executionHostId={executionHostId}
         dismissWhenRowRemoved={dismissWhenRowRemoved === true}
         instanceId={instanceId}
-        description={toastCopy.description}
+        description={mayBeDone ? worktreeName : toastCopy.description}
         canForceDelete={canForceDelete}
         canWaiveArchiveHook={canWaiveArchiveHook === true}
         showViewChanges={

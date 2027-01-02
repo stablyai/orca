@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
-      "metadataFailed": "無法載入工作區中繼資料。"
+      "metadataFailed": "無法載入工作區中繼資料。",
+      "oldFolder": "此對話串曾在 {{folder}} 中執行，其工作區之後可能已移動。若要繼續，請使用電腦上的 Orca。"
     },
     "interrupted": {
       "failed": "無法恢復已中斷的聊天。",
@@ -1999,7 +2000,7 @@
       "resetting": "正在重設…",
       "resettingLabel": "正在重設 Codex 速率限制",
       "scopedHint": "為 {{scopeLabel}} 使用一次已獲得的重設額度",
-      "useReset": "使用重設額度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重設額度"
     },
     "customKeyModal": {
@@ -2092,7 +2093,6 @@
       "sendUnsentNotes": "傳送未傳送的備註",
       "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
       "terminal": "終端機",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 則未傳送的備註",
       "unsentNotes_other": "{{count}} 則未傳送的備註",
       "mergeRequest": "合併請求"
@@ -3420,6 +3420,11 @@
     },
     "bottomBar": {
       "new": "新增"
+    },
+    "beside": {
+      "opensFullScreen": "這會以全螢幕開啟",
+      "nothingOpen": "沒有開啟的項目",
+      "pickFromList": "從清單中選擇一項，在這裡開啟。"
     }
   },
   "hooks": {
@@ -4284,6 +4289,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 帳戶已移除",
+      "removedDetail": "此終端機的對話已隨之刪除。",
+      "unreadable": "無法讀取 {{agent}} 帳戶",
+      "tryAgain": "再試一次"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "收起鍵盤",
       "sendKey": "傳送 {{label}}",
@@ -4631,7 +4642,8 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目"
+      "items": "項目",
+      "tabsAndFiles": "分頁與檔案"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -5684,6 +5696,10 @@
       "confirmMessage": "分支會回到先前的狀態，已完成的衝突解決結果將會遺失。",
       "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
+    },
+    "forcePushConfirm": {
+      "title": "要強制推送 {{branch}} 嗎？",
+      "message": "這會用你的提交取代遠端上的該分支，其他人推送到那裡的提交可能會遺失。"
     },
     "content": {
       "cancelGeneration": "取消產生提交訊息",
@@ -8700,6 +8716,7 @@
       "nothingToReport": "沒有需要回報的內容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暫停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "無法載入聊天"
     },
     "access": {
@@ -9296,7 +9313,7 @@
         "slackRefusedReason": "Slack 拒絕設定該應用程式：{{reason}}",
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
-        "workspaceLimit": "此 bot 已在 {{count}} 個 Slack 工作區中，達到上限。請先將其從其中一個工作區移除，然後重試。",
+        "workspaceLimit": "此 bot 已達到 {{count}} 個 Slack 工作區的上限，包括尚未安裝的工作區。請每次將它從一個工作區移除，然後再試一次。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
         "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
         "appLimit": "此 Slack 工作區已達到應用程式數量上限。請在 Slack 中移除應用程式以騰出空間，或升級 Slack 方案，然後再試一次。",
@@ -10900,6 +10917,15 @@
   },
   "whatsNew": {
     "title": "新功能",
-    "page": "第 {{number}} 頁，共 {{count}} 頁"
+    "page": "第 {{number}} 頁，共 {{count}} 頁",
+    "threads": {
+      "listTitle": "討論串現已登上手機",
+      "listBody": "所有電腦上的聊天都在同一份清單，需要你的排在最前面。",
+      "doneTitle": "處理完就滑走",
+      "doneBody": "向左滑動討論串，即可標記為完成並關閉其分頁。用這一則試試。",
+      "snoozeTitle": "延後，稍後再看",
+      "snoozeBody": "它會在你選的時間回來，需要你時會提前回來。",
+      "open": "開啟討論串"
+    }
   }
 }

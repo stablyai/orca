@@ -291,7 +291,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   /** The stderr tail once an exited process's stderr ends, bounded for a descendant holding it. */
   async stderrTailAfterExit(): Promise<string> {
     const stderr = this.managed.child.stderr
-    if (this.exited && !stderr.readableEnded && !stderr.destroyed) {
+    // A relayed agent's exit report already holds its stderr; its stream is never read.
+    if (!this.relayTurns && this.exited && !stderr.readableEnded && !stderr.destroyed) {
       await new Promise<void>((resolve) => {
         const finish = (): void => {
           clearTimeout(timer)

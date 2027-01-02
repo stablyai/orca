@@ -3,6 +3,9 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { LitRow } from '../../components/list/LitRow'
+import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
+import { useIsBeside } from '../../navigation/open-beside'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -61,6 +64,10 @@ function HomeBotListRowComponent(props: {
       : said
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
+  const beside = useIsBeside(
+    row.pairedHostId,
+    row.kind === 'bot' ? botHomeWorktreeId(row.bot) : row.kind === 'group' ? row.group.id : row.key
+  )
   const asleep = state === 'asleep'
   const pending = row.pending === true && line === ''
   const { onLongPress, ...rowActions } = botRowProps(row, props, t, ask?.onPress)
@@ -91,6 +98,7 @@ function HomeBotListRowComponent(props: {
           pressed && styles.pressed
         ]}
       >
+        {beside ? <LitRow /> : null}
         <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
         <View style={styles.text}>
           <View style={styles.titleLine}>

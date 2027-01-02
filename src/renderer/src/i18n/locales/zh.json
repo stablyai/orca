@@ -2392,6 +2392,8 @@
         "valuePlaceholder": "值",
         "emptyPlain": "空",
         "editValue": "编辑值",
+        "windowsPathIgnored": "Linux 和 macOS 会忽略此 Windows 路径。",
+        "ownFolderInstead": "那里的智能体通常会使用该电脑自身的文件夹，或在 Orca 中选择的账号。",
         "remove": "移除环境变量",
         "removeShort": "移除变量",
         "importEmpty": "在 .env 文本中未找到有效的 KEY=VALUE 键值对。",
@@ -2903,7 +2905,7 @@
           "f2e00db373": "未找到文件：{{value0}}",
           "checkRunDetailsUnavailable": "此检查没有可用的详细信息",
           "checkRunDetailsLoadFailed": "加载检查详细信息失败",
-          "checkRunDetailsRepoUnavailable": "此检查无法获得存储库详细信息",
+          "checkRunDetailsRepoUnavailable": "此检查无法获得仓库详细信息",
           "gitOperationTarget": {
             "unresolvedHost": "工作区主机尚未解析，请刷新工作区后重试"
           }
@@ -3054,7 +3056,7 @@
           "90d129b48b": "文件夹已添加",
           "8bb3ad7935": "项目已添加",
           "a8e4b3af5b": "项目已添加过了",
-          "6d3318e813": "导入存储库失败",
+          "6d3318e813": "导入仓库失败",
           "3be0f7df04": "无法在所选运行时打开文件夹",
           "15cf5319ec": "已在 {{hostName}} 上检查 {{path}}，但该主机未报告可用文件夹",
           "2dcd706774": "该项目也存在于另一个配置文件中",
@@ -4232,7 +4234,7 @@
         "e463ec935f": "已请求重新运行检查",
         "ddafe851e1": "已请求重新运行检查",
         "0bbdc673c1": "刷新检查失败",
-        "e7007aa1d8": "如果没有存储库路径，则无法刷新检查",
+        "e7007aa1d8": "如果没有仓库路径，则无法刷新检查",
         "675bc0d638": "取消",
         "53fe19aefc": "打开 GitHub 合并框",
         "a2495e4784": "PR",
@@ -4257,7 +4259,7 @@
         "bca8eb39ac": "回复评论",
         "68cb993d61": "已解决",
         "10f4ff5be8": "回复已发布",
-        "745c9089ec": "如果没有存储库路径，则无法回复",
+        "745c9089ec": "如果没有仓库路径，则无法回复",
         "58c73cb0d8": "无法更新描述",
         "5221548274": "描述已更新",
         "06c06e58ba": "显示下面更多行",
@@ -4372,6 +4374,7 @@
         "reactionCount_one": "{{count}} 个 {{reaction}} 回应",
         "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件",
         "unableToIdentifyItem": "无法识别此 GitHub 项目。请从“任务”中重新打开。",
+        "stillCannotRefresh": "仍无法从 GitHub 刷新，正在显示上次已知状态",
         "unableToLoadDetails": "无法加载此 GitHub 项目的详细信息。"
       },
       "GitLabItemDialog": {
@@ -4739,7 +4742,7 @@
         "18f2af42ac": "已请求重新运行检查",
         "5963a6a852": "已请求重新运行检查",
         "246b2c6456": "刷新检查失败",
-        "c057f2fcb0": "如果没有存储库路径，则无法刷新检查",
+        "c057f2fcb0": "如果没有仓库路径，则无法刷新检查",
         "6591b1fa82": "取消",
         "7df8d5fc60": "打开 GitHub 合并框",
         "973ef2fac9": "无法禁用自动合并",
@@ -4763,7 +4766,7 @@
         "d6c6679de7": "回复评论",
         "76b2a0ac5b": "已解决",
         "11505c7a71": "回复已发布",
-        "6885c619e7": "如果没有存储库路径，则无法回复",
+        "6885c619e7": "如果没有仓库路径，则无法回复",
         "d94810f652": "无法更新描述",
         "9b4190dc98": "描述已更新",
         "319cf2d54b": "显示文件树",
@@ -5499,7 +5502,7 @@
             "c5bc7ec007": "视图筛选条件：{{value0}}",
             "840c268665": "添加仓库",
             "dffa899f36": "取消",
-            "7037c8f5f1": "存储库不在 Orca 中",
+            "7037c8f5f1": "仓库不在 Orca 中",
             "512fc171d6": "选择一个项目来开始",
             "71fb69926c": "刷新",
             "a8fa0d2bf5": "刷新中",
@@ -6026,6 +6029,7 @@
             "wslStartRetryHint": "WSL 响应时间过长。WSL 就绪后，点击“重试”会重新启动此终端，并运行仍在等待的命令（如有）。",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
             "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Orca 没有启动第二个副本。请退出并重新打开 Orca 以尝试重新连接。",
+            "ownerSilentDaemon": "终端服务没有响应。此终端可能仍在其中运行。请重启该服务以重新使用终端。重启会终止你打开的终端和智能体。",
             "retryStillHeld": "仍被保留。请退出并重新打开 Orca。",
             "retryRunningElsewhere": "此智能体会话已在另一个标签页中运行。",
             "openNewTerminal": "打开新终端",
@@ -7407,7 +7411,7 @@
           "c760c481c5": "使用概述",
           "55c910f4f1": "- 部分模型价格不详",
           "enableMuse": "启用 Muse",
-          "noLocalUsageYet": "尚未找到本地 Claude、Codex、OpenCode 或 Muse 使用情况，概览将在下一个智能体会话写入token日志后填充",
+          "noLocalUsageYet": "尚未找到本地 Claude、Codex、OpenCode 或 Muse 使用情况，概览将在下一个智能体会话写入 token 日志后填充",
           "providersEnabledWithData": "{{enabled}} 个已启用 - {{withData}} 个有数据",
           "sessionCount_other": "{{formatted}} 个会话",
           "sessionCount_one": "{{formatted}} 个会话"
@@ -7509,12 +7513,12 @@
         "MuseUsagePane": {
           "title": "Muse 使用情况跟踪",
           "enableLabel": "启用 Muse 使用情况分析",
-          "disabledDescription": "读取本地 Muse 会话日志以显示token、模型和会话统计信息",
+          "disabledDescription": "读取本地 Muse 会话日志以显示 token、模型和会话统计信息",
           "scopeAll": "所有本地 Muse 使用情况",
           "optionsLabel": "Muse 使用情况选项",
           "refreshAriaLabel": "刷新 Muse 使用情况",
           "emptyMessage": "尚未找到此范围内的本地 Muse 使用情况",
-          "noCostNote": "Muse 会话日志只记录token而不记录费用，因此不显示费用估算",
+          "noCostNote": "Muse 会话日志只记录 token 而不记录费用，因此不显示费用估算",
           "recentSessionsDescription": "此范围内最近的本地 Muse 会话"
         },
         "usageFormatters": {
@@ -8055,11 +8059,11 @@
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名称",
-          "11fd2a7db8": "Git 存储库",
+          "11fd2a7db8": "Git 仓库",
           "folder": "文件夹",
           "projectType": "项目类型",
-          "gitRequiredForGitRepo": "创建 Git 存储库需要 Git。选择“文件夹”可在不使用 Git 的情况下创建。",
-          "insideGitRepo": "此位置位于 Git 存储库 {{repo}} 中。该项目将作为嵌套在其中的独立存储库。若不想创建独立存储库，请选择“文件夹”",
+          "gitRequiredForGitRepo": "创建 Git 仓库需要 Git。选择“文件夹”可在不使用 Git 的情况下创建。",
+          "insideGitRepo": "此位置位于 Git 仓库 {{repo}} 中。该项目将作为嵌套在其中的独立仓库。若不想创建独立仓库，请选择“文件夹”",
           "5e97f0c4b9": "项目已创建",
           "2c12db1511": "项目已添加",
           "875dda0995": "输入主机上的父路径",
@@ -8074,9 +8078,9 @@
           "6ed14c0281": "未选择主机文件夹"
         },
         "AddRepoNestedImportStep": {
-          "496f68cf8c": "扫描存储库，单击停止",
+          "496f68cf8c": "扫描仓库，单击停止",
           "2f8298f3c3": "停止扫描",
-          "8db50afe1a": "从文件夹导入存储库",
+          "8db50afe1a": "从文件夹导入仓库",
           "aa0247680d": "单独导入",
           "24eda6c8b2": "正在扫描... {{value0}}",
           "6149d5203f": "未选择任何仓库，改为打开父文件夹，即可在没有 Git 功能的情况下使用编辑器、终端和搜索",
@@ -8109,13 +8113,13 @@
           "ac66a3ed2d": "浏览主机文件系统",
           "92d25420a0": "/home/user/project",
           "867692f505": "主机路径",
-          "423b5d3d31": "添加所选主机上已存在的 Git 存储库或文件夹",
+          "423b5d3d31": "添加所选主机上已存在的 Git 仓库或文件夹",
           "3d0c035483": "打开主机项目",
           "438493f214": "输入主机路径",
           "6b9958492a": "想要一次导入多个仓库？浏览到父文件夹",
           "d40d751517": "新的仓库或文件夹",
           "a81ffa0a99": "在主机上创建",
-          "a2ea37d549": "远程 Git 存储库",
+          "a2ea37d549": "远程 Git 仓库",
           "47759c9491": "从 URL 克隆",
           "516187414c": "现有项目或文件夹",
           "0adf083af7": "浏览主机",
@@ -8240,7 +8244,7 @@
         "NonGitFolderDialog": {
           "e52454b7f6": "作为文件夹打开",
           "05b33a17a9": "取消",
-          "8fba4b8cbb": "此文件夹不是 Git 存储库，你将拥有编辑器、终端和搜索，但基于 Git 的功能将不可用",
+          "8fba4b8cbb": "此文件夹不是 Git 仓库，你将拥有编辑器、终端和搜索，但基于 Git 的功能将不可用",
           "c49fb13492": "添加远程文件夹失败",
           "9a766f33ac": "已在 SSH 主机上检查此路径",
           "79fd02cf5f": "已在 {{hostName}} 上检查此路径",
@@ -8887,7 +8891,7 @@
                 "actions": {
                   "d72789705e": "从空文件夹开始",
                   "c709860596": "创建新项目",
-                  "5f9ffac036": "克隆远程 Git 存储库",
+                  "5f9ffac036": "克隆远程 Git 仓库",
                   "7edb8ebe24": "从 URL 克隆",
                   "serverSshTitle": "此服务器 SSH 主机上的项目",
                   "serverSshManagedServerGuidance": "无法通过其他服务器使用。请直接连接到该主机的托管 Orca 服务器，或在此服务器上打开文件夹。",
@@ -8957,7 +8961,7 @@
         "sidebar": {
           "project": {
             "drop": {
-              "669e12dd97": "本地文件夹和 Git 存储库",
+              "669e12dd97": "本地文件夹和 Git 仓库",
               "ffc769ca29": "拖放文件夹以添加项目",
               "740e8d0d46": "使用“添加项目”输入主机路径",
               "e344666fb8": "服务器运行时处于激活状态",
@@ -9007,8 +9011,8 @@
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
-          "cbfbc7a797": "某些存储库无法导入",
-          "1b33c5f090": "没有导入存储库"
+          "cbfbc7a797": "某些仓库无法导入",
+          "1b33c5f090": "没有导入仓库"
         },
         "useSidebarProjectDrop": {
           "f34a286c0d": "无法添加拖放的文件夹",
@@ -9766,9 +9770,6 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "__Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
-          "codexLoginLinkCopy": "复制链接",
-          "codexLoginLinkOpen": "打开",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -10053,7 +10054,7 @@
           "7662715213": "创建后打开托管评审",
           "b27b0809f3": "编辑器打开时运行一次托管评审详情生成",
           "d5f0de6309": "打开“创建 PR”时生成详细信息",
-          "6278c0ce43": "当未设置描述时，首选存储库 PR 模板",
+          "6278c0ce43": "当未设置描述时，首选仓库 PR 模板",
           "d8b6764d79": "可用时使用评审模板",
           "e001734396": "除非在编辑器中更改，否则将托管评审创建为草稿",
           "6ba48f07a4": "默认草稿",
@@ -10889,7 +10890,7 @@
           "f0aa2cfaea": "操作方案"
         },
         "RepositorySourceControlAiCustomCommand": {
-          "0704dd55cd": "存储库命令",
+          "0704dd55cd": "仓库命令",
           "e56668c291": "使用全局",
           "fbb77e122a": "选择“自定义命令”的文本操作所用的仓库级回退设置",
           "ebffc5a28c": "自定义命令",
@@ -11192,7 +11193,7 @@
         "SparsePresetSettingsSection": {
           "6fa754d20f": "删除",
           "fe1f2c6572": "编辑 {{value0}}",
-          "88bfbf1a9c": "没有为此存储库保存部分检出预设",
+          "88bfbf1a9c": "没有为此仓库保存部分检出预设",
           "17f8c4ce10": "管理保存的目录集以创建部分检出工作树",
           "8b64731aaf": "还有 +{{value0}} 个",
           "755c6a1a0d": "确认",
@@ -11479,7 +11480,7 @@
           "9589abc009": "默认 shell",
           "5a5eac2f44": "未找到 shell：{{value0}}",
           "d54811df09": "允许写入剪贴板（OSC 52）",
-          "1be0263c55": "PowerShell版本",
+          "1be0263c55": "PowerShell 版本",
           "8c07bc4d7a": "焦点跟随鼠标",
           "37389522c6": "GPU加速",
           "5aab473c7e": "Windows Shell",
@@ -11616,7 +11617,7 @@
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
           "b814c618e2": "链接路径",
-          "31ebab5403": "此存储库未配置共享路径",
+          "31ebab5403": "此仓库未配置共享路径",
           "ea06227efa": "已添加",
           "b2429aeb31": "添加",
           "ab40b8a5f1": "没有匹配项，继续输入以添加自定义路径",
@@ -14801,7 +14802,7 @@
               "modeBasic": "电子邮件和 API 令牌",
               "modeToken": "访问令牌",
               "accessToken": "访问令牌",
-              "accessTokenPlaceholder": "存储库、项目或工作区访问令牌",
+              "accessTokenPlaceholder": "仓库、项目或工作区访问令牌",
               "emailPlaceholder": "you@example.com",
               "apiToken": "API令牌",
               "apiTokenPlaceholder": "Atlassian API 令牌",
@@ -16378,7 +16379,7 @@
             "e48caaf0dd": "已启动 AI 智能体处理冲突",
             "901140f47d": "启动智能体前请查看并编辑完整的命令输入",
             "19652ddd76": "用 AI 解决冲突",
-            "c9ad22888e": "选择此存储库的分支比较目标",
+            "c9ad22888e": "选择此仓库的分支比较目标",
             "574d2f4413": "清除笔记",
             "05bb8f4a48": "取消",
             "48db37cca9": "查看全部",
@@ -16387,7 +16388,7 @@
             "2fe2a67580": "更多笔记动作",
             "eae2d051af": "复制所有笔记",
             "cc474e0b8c": "笔记",
-            "e131cd7128": "源代码控制仅适用于 Git 存储库",
+            "e131cd7128": "源代码控制仅适用于 Git 仓库",
             "c07b236287": "选择一个工作区以查看更改",
             "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
@@ -16441,7 +16442,7 @@
             "31f6d46278": "未解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
-            "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
+            "hugeRepoIgnorePrompt": "此仓库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
             "hugeRepoIgnoreAction": "添加到 .gitignore",
             "tooManyChanges": "检测到的更改过多，仅显示前 {{value0}} 项",
             "submoduleTruncated": "已省略更多子模块更改",
@@ -16631,8 +16632,8 @@
           },
           "SourceControlTextGenerationDialog": {
             "c5b7fa7cb6": "保存为全局默认值",
-            "7f1ec309a4": "保存为所有存储库的默认值",
-            "5959da1e4d": "仅保存到此存储库",
+            "7f1ec309a4": "保存为所有仓库的默认值",
+            "5959da1e4d": "仅保存到此仓库",
             "d054d5e0a0": "设置未加载"
           },
           "SourceControlTextGenerationDialogForm": {
@@ -17672,7 +17673,7 @@
           "selectedOfTotal": "已选 {{selected}} 个，共 {{total}} 个"
         },
         "NestedRepoScanLimitNotice": {
-          "642a43c139": "嵌套存储库扫描限制",
+          "642a43c139": "嵌套仓库扫描限制",
           "574eb5408b": "显示部分扫描结果",
           "03e9beab7b": "扫描提前停止",
           "milliseconds": "{{count}} ms",
@@ -18402,7 +18403,7 @@
             "13294d3405": "完成"
           },
           "FeatureWallSetupWorkflowActions": {
-            "486c2f4d8d": "首先添加 git 项目，然后配置该存储库的设置脚本",
+            "486c2f4d8d": "首先添加 git 项目，然后配置该仓库的设置脚本",
             "00078a6134": "在设置中查看",
             "14327073cc": "保存",
             "88469e926b": "设置脚本",
@@ -20583,7 +20584,7 @@
             "repoHealth": {
               "category": "仓库健康",
               "name": "工作日仓库审计",
-              "prompt": "检查存储库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的开放更改，总结调查结果并建议下一步行动"
+              "prompt": "检查仓库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的开放更改，总结调查结果并建议下一步行动"
             },
             "releasePrep": {
               "category": "发布准备",
@@ -25679,7 +25680,7 @@
           "gitUnknown": "无法读取 Git 状态",
           "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
-          "archiveScript": "有归档脚本",
+          "archiveScript": "可能有归档脚本",
           "removing": "正在移除中",
           "waiting": "等待中",
           "notRemovable": "主工作区或文件夹项目",
@@ -26245,6 +26246,7 @@
       "undoCreateKeptContent": "“{{name}}”创建后添加了内容，因此撤销时已将其保留",
       "fileMoveFailed": "移动“{{name}}”失败",
       "fileRenameFailed": "重命名“{{name}}”失败",
+      "orcaRestartedMayBeDone": "Orca 在确认此操作之前重新启动了。操作可能已完成。",
       "worktreeCreateFailed": "创建工作树失败",
       "missingBaseBranchHelp": "请先创建初始提交（例如在 main 分支上），或在“创建来源”中选择现有分支，然后重试",
       "baseBranchLookupFailedTitle": "无法查询基准分支",
@@ -26319,9 +26321,13 @@
         "checkingRelay": "正在检查…",
         "adoptedTitle": "要重启正在运行的终端服务吗？",
         "adoptedDescription": "Orca 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
+        "silentDescription": "终端服务没有响应。重启会终止该服务运行的终端和智能体，包括没有打开标签页的，以及服务停止响应后你打开的终端和智能体。未保存的工作将会丢失。远程主机上的终端不受影响。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。",
-        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。"
+        "restartDescription": "重启会结束已打开终端中正在运行的所有内容，包括智能体。未保存的工作将会丢失。远程主机上的终端不会受到影响。",
+        "restartedOlderServiceKept": "终端服务已重启。",
+        "adoptedOlderKeptDescription": "重启会终止你的终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。",
+        "olderServiceKept": "较旧的终端服务会继续运行。其终端和智能体仍在运行，但 Orca 无法访问它们。"
       }
     },
     "ui": {
@@ -28585,7 +28591,13 @@
     "sessionType": "会话类型",
     "showAllSessions": "显示所有会话",
     "subagentSessions": "子智能体会话",
-    "taskAssigned": "已指派任务"
+    "taskAssigned": "已指派任务",
+    "oldFolder": {
+      "title": "在原始文件夹中恢复？",
+      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
+      "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
+      "confirm": "在原始文件夹中恢复"
+    }
   },
   "common": {
     "new": "新建",
@@ -28662,7 +28674,7 @@
     "name": "名称",
     "namePlaceholder": "Web应用与共享UI",
     "directories": "目录",
-    "coneHelp": "Git还会保留仓库根目录以及这些目录的父文件夹中的文件",
+    "coneHelp": "Git 还会保留仓库根目录以及这些目录的父文件夹中的文件",
     "cancel": "取消",
     "save": "保存预设",
     "new": "新建稀疏检出预设",
@@ -29135,6 +29147,13 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试",
+      "trying": "正在重试…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
@@ -33608,6 +33627,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
@@ -35335,7 +35355,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
-        "workspaceLimit": "此 bot 已加入 {{count}} 个 Slack 工作区，达到上限。请先将它从其中一个工作区移除，然后重试",
+        "workspaceLimit": "此 bot 已达到 {{count}} 个 Slack 工作区的上限，包括尚未安装的工作区。请每次将它从一个工作区中移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "signedOut": "登录 Orca Cloud 以连接 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
@@ -37399,7 +37419,7 @@
     "codexAppServerTimedOut": "codex app-server 会话已超过 {{limit}}",
     "codexNoSignInLink": "Codex 未返回登录链接。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用 Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
     "claudeSignInDenied": "Claude 登录被拒绝。请重试。",

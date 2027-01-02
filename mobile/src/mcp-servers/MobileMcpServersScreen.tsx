@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
-import { Server } from 'lucide-react-native'
+import { Plus, Server } from 'lucide-react-native'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
@@ -15,9 +15,11 @@ import { MobileOfflineState } from '../components/host-connection/MobileOfflineS
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
+import { RailMainAction } from '../components/nav-bar/RailMainAction'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useNavRail } from '../layout/nav-rail'
 import { firstParam } from '../navigation/route-param-reader'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -49,6 +51,7 @@ export function MobileMcpServersScreen() {
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
+  const inRail = useNavRail()
   const params = useLocalSearchParams<{ hostId?: string | string[] }>()
   const hostId = firstParam(params.hostId)
   const executionHost = useWorkspaceExecutionHost()
@@ -187,6 +190,14 @@ export function MobileMcpServersScreen() {
             onMove={actions.move}
             onCopy={actions.copy}
           />
+          {inRail ? (
+            <RailMainAction
+              label={t('mcpServers.addServer', 'Add a server')}
+              icon={Plus}
+              disabled={!online}
+              onPress={() => setAdding(true)}
+            />
+          ) : null}
         </LoadedContent>
       ) : provenUnavailable ? (
         <MobileStateView
@@ -346,7 +357,7 @@ export function MobileMcpServersScreen() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
   // Out to the sheet's edges, so its pages slide the full width.
   sheet: { flex: 1, marginHorizontal: -layout.groupInset },
   scroll: { flex: 1 }

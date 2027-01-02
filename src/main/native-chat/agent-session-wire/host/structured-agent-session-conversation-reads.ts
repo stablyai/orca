@@ -256,6 +256,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,
     /** When its Codex's latest sleep ends, or ended. */
     sleepingUntil: (id: string): number | undefined => liveCodex(id)?.sleepingUntil,
+    /** Live helper-agent background command state for in-turn model-wait holds. */
+    helperBackgroundCommand: (id: string): { running: boolean; endedAt?: number } | undefined =>
+      context().deps.adapter.helperBackgroundCommand?.(id),
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {
       const { sessions, deps, runtimeState } = context()

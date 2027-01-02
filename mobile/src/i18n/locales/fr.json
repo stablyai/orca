@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la discussion.",
-      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail."
+      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail.",
+      "oldFolder": "Ce fil s’est déroulé dans {{folder}}, et son espace de travail a peut-être été déplacé depuis. Pour le reprendre, utilisez Orca sur votre ordinateur."
     },
     "interrupted": {
       "failed": "Impossible de reprendre les chats interrompus.",
@@ -2228,7 +2229,6 @@
       "sendUnsentNotes": "Envoyer les notes non envoyées",
       "statusUnreadable": "Impossible de lire l'état de cet hôte. Nouvelle tentative…",
       "terminal": "Terminal",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_many": "{{count}} notes non envoyées",
       "unsentNotes_one": "{{count}} note non envoyée",
       "unsentNotes_other": "{{count}} notes non envoyées",
@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Nouveau"
+    },
+    "beside": {
+      "opensFullScreen": "Ceci s’ouvre en plein écran",
+      "nothingOpen": "Rien d’ouvert",
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
     }
   },
   "hooks": {
@@ -4477,6 +4482,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Compte {{agent}} supprimé",
+      "removedDetail": "La conversation de ce terminal a été supprimée avec lui.",
+      "unreadable": "Impossible de lire le compte {{agent}}",
+      "tryAgain": "Réessayer"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Masquer le clavier",
       "sendKey": "Envoyer {{label}}",
@@ -4833,7 +4844,8 @@
       "sourceControl": "Contrôle de code source",
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
-      "items": "Éléments"
+      "items": "Éléments",
+      "tabsAndFiles": "Onglets et fichiers"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -5897,6 +5909,10 @@
       "confirmMessage": "La branche revient à son état antérieur et les résolutions de conflits sont perdues.",
       "abortRebase": "Abandonner le rebase",
       "aborting": "Abandon en cours…"
+    },
+    "forcePushConfirm": {
+      "title": "Faire un force push de {{branch}} ?",
+      "message": "Cela remplace la branche sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
     },
     "content": {
       "cancelGeneration": "Annuler la génération du message de commit",
@@ -10055,6 +10071,7 @@
       "nothingToReport": "Rien à signaler",
       "mentionOwnChats": "Vos autres chats",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionChatsLoadFailed": "Impossible de charger les chats"
     },
     "tabs": {
@@ -10115,7 +10132,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
-        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
+        "workspaceLimit": "Ce bot a atteint la limite de {{count}} espaces de travail Slack, y compris ceux où il n’est pas encore installé. Retirez-le d’un espace de travail à la fois, en réessayant après chacun.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
         "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
@@ -11119,6 +11136,15 @@
   },
   "whatsNew": {
     "title": "Nouveautés",
-    "page": "Page {{number}} sur {{count}}"
+    "page": "Page {{number}} sur {{count}}",
+    "threads": {
+      "listTitle": "Les discussions, maintenant sur votre téléphone",
+      "listBody": "Toutes les discussions de tous vos ordinateurs dans une seule liste. Celles qui ont besoin de vous sont en haut.",
+      "doneTitle": "Balayez quand vous avez fini",
+      "doneBody": "Balayez une discussion vers la gauche pour la marquer comme terminée et fermer son onglet. Essayez sur celle-ci.",
+      "snoozeTitle": "Reportez à plus tard",
+      "snoozeBody": "Elle revient à l’heure choisie, ou plus tôt si elle a besoin de vous.",
+      "open": "Ouvrir Discussions"
+    }
   }
 }

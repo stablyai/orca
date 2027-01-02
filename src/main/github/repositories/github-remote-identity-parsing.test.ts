@@ -19,6 +19,9 @@ describe('isSameCloneRemote', () => {
 
   it.each([
     [ssh, https, true],
+    // Why: a pasted www.github.com link named the same repository but was treated as another checkout.
+    ['https://www.github.com/facebook/react.git', https, true],
+    ['https://www.github.com:8443/facebook/react.git', https, false],
     [`\u00a0${ssh}`, https, true],
     [gitLabSsh, 'https://gitlab.com/org/app.git', true],
     ['git@[ssh.github.com:443]:facebook/react.git', https, true],

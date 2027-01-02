@@ -103,7 +103,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   isHydrating(ptyId: string): boolean {
-    return this.headlessHydrationState.get(ptyId) === 'pending'
+    return (
+      this.headlessHydrationState.get(ptyId) === 'pending' ||
+      (!this.headlessTerminals.has(ptyId) &&
+        !!this.deps.ptyHost.mainDaemonAttachments.pending(ptyId))
+    )
   }
 
   hasHeadlessTerminalState(ptyId: string): boolean {
@@ -134,7 +138,10 @@ export class HeadlessScreensPart implements HeadlessScreens {
     if (!synchronized) {
       return output.getPtyOutputSequence(ptyId)
     }
-    if (synchronized.snapshotMayCoverMissingState) {
+    const headless = this.headlessTerminals.get(ptyId)
+    const { connection } = providerSequence
+    const sameStream = connection !== undefined && headless?.attachedConnection === connection
+    if (synchronized.snapshotMayCoverMissingState && !sameStream) {
       // Why: bytes can cross the control and stream sockets around attach, so the model may be partial
       // until a full renderer or provider snapshot is available.
       this.providerSnapshotPreferredPtys.add(ptyId)
@@ -142,7 +149,6 @@ export class HeadlessScreensPart implements HeadlessScreens {
       this.providerSnapshotPreferredPtys.delete(ptyId)
     }
 
-    const headless = this.headlessTerminals.get(ptyId)
     if (headless && !synchronized.wasReconciled && providerSequence.generation === 'continued') {
       // Why queued: daemon bytes can reach main just before spawn resolves, and those writes need the baseline too.
       headless.writeChain = headless.writeChain.then(() => {

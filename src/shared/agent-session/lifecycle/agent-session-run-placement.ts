@@ -130,6 +130,17 @@ export function deathEvidenceProvesRelayedRootExit(
   )
 }
 
+/** Whether death evidence is about the run at `fence`, not another start; evidence without a fence (older builds) ends any run. */
+export function deathEvidenceEndsRun(
+  deathEvidence: Pick<AgentSessionDeathEvidence, 'ownerFence'> | null | undefined,
+  fence: number
+): boolean {
+  return (
+    !!deathEvidence &&
+    (deathEvidence.ownerFence === undefined || deathEvidence.ownerFence === fence)
+  )
+}
+
 /** Record proven root exit on a non-pooled relayed run so an unreachable old daemon never wedges restarts. */
 export function withRelayedRunRootExited<R extends { lastRunPlacement?: unknown }>(
   record: R,
@@ -161,6 +172,19 @@ export function withRelayedRunOutcomeLost<R extends { lastRunPlacement?: unknown
     placement.outcomeLost !== true
     ? { ...record, lastRunPlacement: { ...placement, outcomeLost: true as const } }
     : record
+}
+
+/** Forget which runtime held a relayed run once it is settled, so later launches don't recover it again. */
+export function withoutRelayedRunRuntime<R extends { lastRunPlacement?: unknown }>(
+  record: R,
+  fence: number
+): R {
+  const placement = agentSessionRunPlacement(record)
+  if (placement?.kind !== 'relayed' || placement.fence !== fence || !placement.agent.runtime) {
+    return record
+  }
+  const { runtime: _runtime, ...agent } = placement.agent
+  return { ...record, lastRunPlacement: { ...placement, agent } }
 }
 
 /** Whether Orca already observed or proved this non-pooled relayed run's agent root exited. */

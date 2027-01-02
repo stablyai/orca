@@ -1,5 +1,5 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -130,6 +130,12 @@ export function botHomeFolder(
   botsRoot: string = botsRootFolder()
 ): string {
   return join(botsRoot, bot.folder)
+}
+
+/** A bot's home as built and with symlinks resolved, which is how Git and a shell report it. */
+export async function botHomeSpellings(bot: Pick<Bot, 'folder'>): Promise<string[]> {
+  const home = botHomeFolder(bot)
+  return [...new Set([home, await realpath(home).catch(() => home)])]
 }
 
 export type BotSpecialty = {

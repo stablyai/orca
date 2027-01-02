@@ -130,7 +130,12 @@ export function createRemovePendingWorktreeCreation(
         .cancelProvision({ provisionId: creationId })
         .catch(() => undefined)
     }
-    if (!removedEntry.request.ephemeralVmRuntimeId || !window.api?.ephemeralVm?.cleanup) {
+    // Its chat is only launched once the workspace exists, which then owns the VM.
+    if (
+      removedEntry.chatInputHandedOff ||
+      !removedEntry.request.ephemeralVmRuntimeId ||
+      !window.api?.ephemeralVm?.cleanup
+    ) {
       return
     }
     void cleanupFailedEphemeralVmWorkspace(removedEntry.request, {

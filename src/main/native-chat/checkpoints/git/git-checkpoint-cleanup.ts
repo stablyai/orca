@@ -276,7 +276,8 @@ export async function deleteGitCheckpointRefs(
     if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {
       await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
     }
-    await sweepStaleCheckpointScratch(resolvedCommonDir)
+    // Not awaited: gigabytes of old folders would hold the workspace lock past the cleanup budget.
+    void sweepStaleCheckpointScratch(resolvedCommonDir)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return

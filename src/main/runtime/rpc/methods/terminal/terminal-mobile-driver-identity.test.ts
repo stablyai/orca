@@ -157,6 +157,55 @@ describe('mobile terminal driver identity boundary', () => {
       await phone.runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
+
+  // Allow is a bare "1", and the first command can be answered on the computer while it travels.
+  it('drops an approval once its terminal asks about another command', async () => {
+    const asks = (summary: string) => JSON.stringify({ approval: { tool: 'Bash', summary } })
+    let asked = asks('pnpm test')
+    const writes: string[] = []
+    const runtime = new OrcaRuntimeService(undefined, undefined, {
+      getAgentProviderSessionRowsForPane: (paneKey) => [
+        {
+          paneKey,
+          worktreeId: 'wt-1',
+          state: 'waiting',
+          prompt: '',
+          agentType: 'claude',
+          interactivePrompt: asked,
+          receivedAt: 1,
+          stateStartedAt: 1,
+          connectionId: null
+        }
+      ]
+    })
+    runtime.parts.ptyHost.setPtyController({
+      write: (_ptyId, data) => writes.push(data) > 0,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude'
+    })
+    runtime.parts.registry.registerPty('pty-1', 'wt-1', null, {
+      tabId: 'tab-1',
+      leafId: '11111111-1111-4111-8111-111111111111'
+    })
+    const { records } = runtime.parts
+    const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+    const allow = (summary: string) =>
+      dispatcher.dispatch({
+        id: summary,
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal, text: '1', requireInteractivePrompt: asks(summary) }
+      })
+    try {
+      expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: true } } })
+      asked = asks('git branch -D old')
+      expect(await allow('pnpm test')).toMatchObject({ result: { send: { accepted: false } } })
+      expect(writes).toEqual(['1'])
+    } finally {
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
 })
 
 const NOTES = 'note a\nnote b'

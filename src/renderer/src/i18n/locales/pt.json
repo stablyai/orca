@@ -465,6 +465,12 @@
     "antigravityChatToCli": "Bate-papo → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
+    },
+    "oldFolder": {
+      "title": "Retomar na pasta original?",
+      "description": "Este chat foi executado em {{folder}}. O espaço de trabalho dele pode ter sido movido para uma unidade do Windows desde então. Nesse caso, um agente iniciado lá alterará arquivos que você não vê no seu espaço de trabalho.",
+      "handOff": "Para continuar no seu espaço de trabalho, use “{{action}}”.",
+      "confirm": "Retomar na pasta original"
     }
   },
   "checksPanel": {
@@ -514,6 +520,16 @@
         "insert": "Inserir",
         "codeBlock": "Bloco de código",
         "math": "Matemática"
+      },
+      "page": {
+        "titlePlaceholder": "Página sem título",
+        "starterTodo": "Lista de tarefas",
+        "starterTracker": "Acompanhamento de projeto",
+        "starterWeekly": "Atualização semanal",
+        "starterFeedback": "Acompanhamento de feedback",
+        "moreTemplates": "Mais modelos",
+        "templateReadError": "Não foi possível ler o modelo.",
+        "templatesDescription": "Escolha um modelo Markdown para inserir."
       }
     },
     "fileLoad": {
@@ -4814,6 +4830,8 @@
         "valuePlaceholder": "Valor",
         "emptyPlain": "Vazio",
         "editValue": "Editar valor",
+        "windowsPathIgnored": "O Linux e o macOS ignoram este caminho do Windows.",
+        "ownFolderInstead": "Neles, os agentes normalmente usam a pasta do próprio computador ou a conta escolhida no Orca.",
         "remove": "Remover variável de ambiente",
         "removeShort": "Remover variável",
         "importEmpty": "Nenhum par CHAVE=VALOR válido encontrado no texto .env.",
@@ -7985,9 +8003,6 @@
           "codexConfigSyncBlankSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está vazio. Isso é esperado enquanto uma pasta sincronizada termina de ser baixada.",
           "codexConfigSyncManagedHomeUnavailable": "O Orca não conseguiu ler os arquivos do Codex desta conta agora, então as configurações podem não estar sincronizando. Isso normalmente se resolve por conta própria — um antivírus ou ferramenta de backup os bloqueia brevemente.",
           "codexConfigSyncUnreadableSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} não pôde ser lido. Verifique as permissões desse arquivo.",
-          "codexLoginLinkPending": "Abra este link no navegador ou perfil que você quer usar para entrar no Codex.",
-          "codexLoginLinkCopy": "Copiar link",
-          "codexLoginLinkOpen": "Abrir",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -16184,7 +16199,7 @@
           "29c56f30ee": "Verificar Atualizações",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de alterações",
           "cdc87f897e": "Documentação",
           "e565171a7c": "Atalhos de Teclado",
           "4cf5b868d7": "Enviar Feedback",
@@ -20804,6 +20819,7 @@
         "refreshTaskFailed": "Não foi possível atualizar esta tarefa. Tente novamente.",
         "refreshTaskUnsupported": "Atualize o Orca neste servidor para atualizar as tarefas aqui.",
         "unableToIdentifyItem": "Não foi possível identificar este item do GitHub. Abra-o novamente em Tarefas.",
+        "stillCannotRefresh": "Ainda não foi possível atualizar a partir do GitHub. Mostrando o último status conhecido.",
         "unableToLoadDetails": "Não foi possível carregar os detalhes deste item do GitHub."
       },
       "terminal": {
@@ -20926,6 +20942,7 @@
             "wslStartRetryHint": "O WSL demorou demais para responder. Quando o WSL estiver pronto, Tentar novamente inicia este terminal de novo e executa qualquer comando ainda pendente.",
             "retryUnavailable": "Não foi possível reconectar ainda. Tente novamente em breve.",
             "ownerUnaskedDaemon": "Um serviço de terminal mais antigo ainda pode estar executando este terminal, então o Orca não iniciou uma segunda cópia. Encerre o Orca e abra-o novamente para tentar reconectá-lo.",
+            "ownerSilentDaemon": "O serviço de terminal não está respondendo. Este terminal ainda pode estar em execução nele. Reinicie o serviço para voltar a usar os terminais. Reiniciar encerra seus terminais e agentes abertos.",
             "retryStillHeld": "Ainda retido. Encerre o Orca e abra-o novamente.",
             "retryRunningElsewhere": "Esta sessão de agente já está em execução em outra aba.",
             "hostStoppedIdle": "Este host foi interrompido enquanto estava ocioso. Abra o espaço de trabalho dele ou inicie um terminal para iniciá-lo novamente.",
@@ -28354,7 +28371,7 @@
           "gitUnknown": "Não foi possível ler o status do Git",
           "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
-          "archiveScript": "Tem um script de arquivamento",
+          "archiveScript": "Pode ter um script de arquivamento",
           "removing": "Já está sendo removido",
           "folderWorkspaceSibling": "Outro repositório neste espaço de trabalho ainda está em uso",
           "waiting": "Aguardando",
@@ -28934,6 +28951,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
@@ -29007,9 +29025,13 @@
         "checkingRelay": "Verificando…",
         "adoptedTitle": "Reiniciar o serviço do terminal em execução?",
         "adoptedDescription": "O Orca se conectou a um serviço de terminal existente. Reiniciá-lo encerrará todos os terminais e agentes desse serviço, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido.",
+        "silentDescription": "O serviço de terminal não está respondendo. Reiniciá-lo encerrará os terminais e agentes que ele executa, inclusive os que não têm uma aba aberta, e os que você abriu desde que ele parou de responder. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões.",
-        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados."
+        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
+        "restartedOlderServiceKept": "Serviço de terminal reiniciado.",
+        "adoptedOlderKeptDescription": "Reiniciar encerrará seus terminais e agentes, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido. Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los.",
+        "olderServiceKept": "Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los."
       }
     },
     "sidebar": {
@@ -29196,6 +29218,13 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente",
+      "trying": "Tentando novamente…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
@@ -34659,7 +34688,7 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
-        "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
+        "workspaceLimit": "Este bot atingiu o limite de {{count}} workspaces do Slack, incluindo aqueles em que ainda não está instalado. Remova-o de um workspace por vez, tentando novamente após cada um.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "signedOut": "Entre no Orca Cloud para conectar o Slack.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
@@ -36048,6 +36077,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",

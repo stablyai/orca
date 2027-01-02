@@ -99,7 +99,7 @@ export class PaneWaitOnOpen {
       pollMs = Math.min(pollMs * 2, PANE_POLL_MAX_MS)
       // Why: an RPC left on its own 15s default would stretch this bounded wait to ~30s before the pane reports any terminal state.
       const requestRemainingMs = PANE_WAIT_TIMEOUT_MS - (Date.now() - startedAt)
-      if (requestRemainingMs <= 0) {
+      if (requestRemainingMs <= 0 || !isCurrent()) {
         return { kind: 'unknown' }
       }
       const request = nextRequest

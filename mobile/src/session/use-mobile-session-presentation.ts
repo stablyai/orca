@@ -5,8 +5,6 @@ import { useHostRequestStalled } from '../query/host-request-stall'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
-import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
-import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import {
   isSessionErrorVerdict,
   sessionConnectionVerdict,
@@ -128,9 +126,6 @@ export function useMobileSessionPresentation(
           })
         : statusLine.label
 
-  const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
-  const dockBottomInset =
-    sessionCommandDockShown(scope) && (sideRail || padAvailable) ? 0 : insets.bottom
   return {
     presentedConnState,
     hostRequestStalled,
@@ -145,6 +140,6 @@ export function useMobileSessionPresentation(
     statusDot,
     place,
     terminalSummary,
-    dockBottomInset
+    dockBottomInset: insets.bottom
   }
 }

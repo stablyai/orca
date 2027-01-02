@@ -268,6 +268,7 @@ export async function acquireAcpStructuredSession(input: {
     turns: null,
     options,
     prompts,
+    helperBackgroundCommand: () => slot.helperBackgroundCommand(),
     closeRequested: false,
     failureClose: null,
     journalClosed: null,

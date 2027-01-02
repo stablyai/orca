@@ -6,6 +6,7 @@ import {
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
+  type TextStyle,
   type ViewStyle
 } from 'react-native'
 import type {
@@ -68,6 +69,7 @@ export function MobileSessionSmartKeys({
   onPress,
   keyStyle,
   groupStyle,
+  wordStyle,
   reach = keyStyle ? undefined : TERMINAL_KEY_REACH,
   KeyComponent = Pressable
 }: {
@@ -77,6 +79,7 @@ export function MobileSessionSmartKeys({
   onPress: (key: AgentSmartKey, event: GestureResponderEvent) => void
   keyStyle?: StyleProp<ViewStyle>
   groupStyle?: StyleProp<ViewStyle>
+  wordStyle?: StyleProp<TextStyle>
   reach?: KeyReachInsets
   KeyComponent?: ComponentType<PressableProps>
 }) {
@@ -114,7 +117,13 @@ export function MobileSessionSmartKeys({
               {reach ? <KeyReach {...reach} /> : null}
               {word ? (
                 <View style={styles.smartKeyStack}>
-                  <Text style={[styles.smartKeyWord, key.primary && styles.smartKeyPrimaryText]}>
+                  <Text
+                    style={[
+                      styles.smartKeyWord,
+                      wordStyle,
+                      key.primary && styles.smartKeyPrimaryText
+                    ]}
+                  >
                     {word}
                   </Text>
                   <Text style={[styles.smartKeyCombo, key.primary && styles.smartKeyPrimaryText]}>

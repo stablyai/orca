@@ -82,6 +82,7 @@ export class PrActionsEngine {
 
   // Late completions can clear only the busy state they still own. A failed response doesn't prove the host
   // kept the old state, so every attempted write then rereads; the write's outcome stays the only feedback.
+  // Optimistic values stay until then, or a button takes its old words back and changes again under the next tap.
   private async finish(identity: string, key: PrActionBusyKey): Promise<void> {
     if (this.identity !== identity) {
       return
@@ -201,11 +202,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.autoMergeField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.autoMergeField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'autoMerge' })
+      this.autoMergeField.settleSuccess(seq)
     }
   }
 
@@ -221,11 +223,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 
@@ -240,11 +243,12 @@ export class PrActionsEngine {
         ? cfg.mutations.markDraft(args)
         : cfg.mutations.markReadyForReview(args))
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 

@@ -21,6 +21,19 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('keeps the path before the line and column of a compiler diagnostic', () => {
+    const text = "src/R&D/cost.c:3:18: error: expected expression before ';' token"
+    expect(readingsAt(text, text.indexOf('&'))).toEqual([
+      { pathText: 'src/R&D/cost.c', line: 3, column: 18 }
+    ])
+    const literal = 'src/R?&D/cost.c:3:18: warning: missing return'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: 'src/R?&D/cost.c', line: 3, column: 18 }
+    ])
+    const shell = 'src/run.sh&build/test.c:3:18'
+    expect(readingsAt(shell, shell.indexOf('&'))).toEqual([])
+  })
+
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
     const text =
       '[![Preview](https://example.com/preview.png)](<file:///tmp/team notes.md>) ./other.ts'
@@ -50,6 +63,14 @@ describe('terminal path helpers', () => {
     expect(readingsAt(text, text.indexOf('settings.ini'))).toEqual([
       { pathText: 'settings.ini', line: 3, column: null }
     ])
+  })
+
+  it('reads the line in a Python syntax error printed on one line', () => {
+    const text = 'Sorry: IndentationError: unexpected indent (app.py, line 2)'
+    expect(readingsAt(text, text.indexOf('app.py'))).toEqual([
+      { pathText: 'app.py', line: 2, column: null }
+    ])
+    expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
   })
 
   it('opens a pip requirement error at the line before the path', () => {
@@ -117,6 +138,28 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('keeps a spaced file name before the line and optional column in grep output', () => {
+    const text = 'docs/Release Notes.txt:3:Quickstart now works offline.'
+    expect(readingsAt(text, text.indexOf('Notes'))).toContainEqual({
+      pathText: 'docs/Release Notes.txt',
+      line: 3,
+      column: null
+    })
+    expect(readingsAt('Release Notes.txt:3:7:First start', 0)).toEqual([
+      { pathText: 'Release Notes.txt', line: 3, column: 7 }
+    ])
+  })
+
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
+    ])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
@@ -355,7 +398,9 @@ describe('terminal path helpers', () => {
     ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
     ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null],
-    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31]
+    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31],
+    ['    at read (file:///home/u/a.mjs#test:2:9)', 18, '/home/u/a.mjs', 2, 9],
+    ['    at file:///home/u/a.mjs?v=1#test:4:1', 8, '/home/u/a.mjs', 4, 1]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC, Rollup and Node print after %s',
     (lineText, column, pathText, line, lineColumn) => {
@@ -474,6 +519,36 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+
+  it.each([
+    [
+      'Node frame',
+      '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    ],
+    [
+      'grep match',
+      '\x1b]8;;file:///C:/work/alt.txt#L2C7\x07C:/work/docs/Release Notes.txt:3:8\x1b]8;;\x07:status'
+    ],
+    [
+      'plain compiler location',
+      '\x1b]8;;file:///C:/work/alt.c#L2C7\x07C:/work/src/long/path/RD/cost.c:3:18\x1b]8;;\x07: error: bad input'
+    ],
+    [
+      'compiler location',
+      '\x1b]8;;file:///C:/work/alt.c#L2C7\x07C:/work/src/long/path/R&D/cost.c:3:18\x1b]8;;\x07: error: bad input'
+    ]
+  ])('leaves a wrapped %s inside an OSC 8 link to the hyperlink target', async (_, frame) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(frame, resolve))
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 7, y: 2 },
+      terminal.cols,
+      true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
   })
 
   it.each([

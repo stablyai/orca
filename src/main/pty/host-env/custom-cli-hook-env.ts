@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
@@ -21,6 +21,18 @@ function expandLeadingTilde(value: string | undefined): string | undefined {
     return join(homedir(), trimmed.slice(2))
   }
   return trimmed
+}
+
+/** Only an explicit folder from the registered profile outranks Orca's selected Codex account. */
+export function customCliNamesCodexHome(env?: Readonly<Record<string, string>>): boolean {
+  const id = env?.[CUSTOM_CLI_AGENT_ID_ENV]
+  const home = env?.CODEX_HOME
+  return Boolean(
+    id &&
+    home &&
+    getCustomCliAgentConfig(id)?.env?.CODEX_HOME === home &&
+    isAbsolute(expandHomePrefix(home))
+  )
 }
 
 /** A custom CLI's environment is typed as in a shell (Orca's own presets say `~/.claude-work`), but no

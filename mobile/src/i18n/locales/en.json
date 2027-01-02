@@ -691,7 +691,8 @@
     },
     "resume": {
       "hostConnectionChanged": "Host connection changed. Retry resume.",
-      "metadataFailed": "Unable to load workspace metadata."
+      "metadataFailed": "Unable to load workspace metadata.",
+      "oldFolder": "This thread ran in {{folder}}, and its workspace may have moved since. To resume it, use Orca on your computer."
     },
     "interrupted": {
       "failed": "Couldn't resume the interrupted chats.",
@@ -1185,6 +1186,11 @@
     },
     "bottomBar": {
       "new": "New"
+    },
+    "beside": {
+      "opensFullScreen": "This opens full screen",
+      "nothingOpen": "Nothing open",
+      "pickFromList": "Pick something from the list to open it here."
     }
   },
   "hooks": {
@@ -1695,7 +1701,6 @@
       "discardMessage": "Discard changes to \"{{filePath}}\"? This cannot be undone.",
       "discard": "Discard",
       "sendNotes": "Send Notes",
-      "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
       "newAgentSession": "New Agent Thread",
       "statusUnreadable": "Could not read this host's status. Retrying…",
@@ -3087,6 +3092,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal’s conversation was deleted with it.",
+      "unreadable": "Couldn’t read the {{agent}} account",
+      "tryAgain": "Try again"
+    },
     "browserTabActionSheet": {
       "hardReload": "Hard reload"
     },
@@ -3200,7 +3211,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "tabsAndFiles": "Tabs and files"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",
@@ -5972,6 +5984,10 @@
       "confirmMergeTitle": "Abort the merge?",
       "confirmMessage": "The branch goes back to where it was, and the resolved files are lost."
     },
+    "forcePushConfirm": {
+      "title": "Force push {{branch}}?",
+      "message": "This replaces the branch on the remote with your commits. Commits others pushed there can be lost."
+    },
     "hubTab": {
       "changes": "Changes",
       "pullRequest": "Pull request",
@@ -8163,6 +8179,7 @@
       "nothingToReport": "Nothing to report",
       "mentionOwnChats": "Your other chats",
       "mentionPaused": "Paused",
+      "mentionNameOnHost": "{{name}} on {{host}}",
       "mentionChatsLoadFailed": "Couldn't load chats"
     },
     "access": {
@@ -8759,7 +8776,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
-        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
+        "workspaceLimit": "This bot has reached the limit of {{count}} Slack workspaces, including any where it isn’t installed yet. Remove it from one workspace at a time, trying again after each.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
@@ -10900,6 +10917,15 @@
   },
   "whatsNew": {
     "title": "What’s new",
-    "page": "Page {{number}} of {{count}}"
+    "page": "Page {{number}} of {{count}}",
+    "threads": {
+      "listTitle": "Threads, now on your phone",
+      "listBody": "Every chat from every computer in one list. The ones that need you are on top.",
+      "doneTitle": "Swipe when you’re finished",
+      "doneBody": "Swipe a thread left to mark it done and close its tab. Try it on this one.",
+      "snoozeTitle": "Snooze it for later",
+      "snoozeBody": "It comes back at the time you pick, or sooner if it needs you.",
+      "open": "Open Threads"
+    }
   }
 }

@@ -89,7 +89,8 @@ export function structuredAgentSessionStatusSummary({
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
-    agent: session.params.provider,
+    agent: record ? record.provider : session.params.provider,
+    ...(record ? { providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
@@ -225,6 +226,13 @@ export function renamedStructuredStatusSummary(
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
+  if (
+    record &&
+    (previous.agent !== record.provider ||
+      (previous.providerSwitchedAtFence ?? 0) !== (record.providerSwitchedAtFence ?? 0))
+  ) {
+    return null
+  }
   const {
     conversationName: _name,
     namingError: _error,

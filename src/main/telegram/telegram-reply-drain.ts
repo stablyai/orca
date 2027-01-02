@@ -26,6 +26,7 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
+import { telegramChoicesKeyboard } from './telegram-reply-choices'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
 export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
@@ -273,6 +274,7 @@ async function drainAnswer(
         replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
+        replyMarkup: telegramChoicesKeyboard(p.stateStore, p.telegramBotId, first.deliveryId),
         onChunkSent: async () => {
           progress.chunksSent += 1
           await p.stateStore

@@ -19,7 +19,8 @@ const SCROLL_WINDOW_ROWS = 500_000
 function isCsvCellInViewport(
   grid: HTMLDivElement | null,
   position: CsvCellPosition,
-  viewport: DOMRect
+  viewport: DOMRect,
+  rowNumberWidth: number
 ): boolean {
   const cell = grid
     ?.querySelector(`[data-csv-row="${position.row}"][data-csv-column="${position.column}"]`)
@@ -28,7 +29,7 @@ function isCsvCellInViewport(
     cell &&
     cell.bottom > viewport.top + (position.row ? ROW_HEIGHT : 0) &&
     cell.top < viewport.bottom &&
-    cell.right > viewport.left &&
+    cell.right > viewport.left + rowNumberWidth &&
     cell.left < viewport.right
   )
 }
@@ -192,11 +193,11 @@ export function CsvGrid({
       isSameCellPosition(pendingEditScroll.current, editingPosition) &&
       activeMounted &&
       viewport &&
-      isCsvCellInViewport(gridRef.current, editingPosition, viewport)
+      isCsvCellInViewport(gridRef.current, editingPosition, viewport, rowNumberWidth)
     ) {
       pendingEditScroll.current = null
     }
-  }, [activeMounted, editingPosition])
+  }, [activeMounted, editingPosition, rowNumberWidth])
   useLayoutEffect(() => {
     if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
       return
@@ -217,7 +218,7 @@ export function CsvGrid({
     if (
       editingPosition &&
       viewport &&
-      !isCsvCellInViewport(gridRef.current, editingPosition, viewport)
+      !isCsvCellInViewport(gridRef.current, editingPosition, viewport, rowNumberWidth)
     ) {
       pendingEditScroll.current = editingPosition
     }
@@ -226,7 +227,15 @@ export function CsvGrid({
     }
     columns.scrollToIndex(active.column, { align: 'auto' })
     scrolledFocusVersion.current = interaction?.focusVersion ?? -1
-  }, [active, editingPosition, interaction?.focusVersion, rows, columns, windowStart])
+  }, [
+    active,
+    editingPosition,
+    interaction?.focusVersion,
+    rows,
+    columns,
+    windowStart,
+    rowNumberWidth
+  ])
   useEffect(() => {
     const finish = (): void => {
       dragging.current = false
@@ -275,13 +284,13 @@ export function CsvGrid({
           const position = interaction.editing.position
           const viewport = event.currentTarget.getBoundingClientRect()
           if (isSameCellPosition(pendingEditScroll.current, position)) {
-            if (isCsvCellInViewport(gridRef.current, position, viewport)) {
+            if (isCsvCellInViewport(gridRef.current, position, viewport, rowNumberWidth)) {
               pendingEditScroll.current = null
             }
             return
           }
           // Caret visibility can scroll a clipped input while the user is still typing.
-          if (isCsvCellInViewport(gridRef.current, position, viewport)) {
+          if (isCsvCellInViewport(gridRef.current, position, viewport, rowNumberWidth)) {
             return
           }
           if (!interaction.commit()) {

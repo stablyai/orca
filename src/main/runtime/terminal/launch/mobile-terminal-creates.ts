@@ -3,7 +3,7 @@ import {
   navigationTargetsHost,
   type RuntimeNavigationTarget
 } from '#shared/remote-runtime/session-graph/runtime-navigation'
-import { seedResumeLaunchIdentity } from '../../../ipc/pty/pane/resume-launch-identity'
+import { seedResumeLaunchIdentity } from '../../../pty/pane/resume-launch-identity'
 import type { WorktreeStartupLaunch } from '#shared/worktree/creation/launch-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {

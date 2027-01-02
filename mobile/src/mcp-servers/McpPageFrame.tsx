@@ -99,8 +99,8 @@ function Footer(props: { onHeight?: (height: number) => void; children: ReactNod
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
-  bar: { backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
+  bar: { backgroundColor: colors.panelPage },
   footer: {
     position: 'absolute',
     left: 0,
@@ -108,6 +108,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     bottom: 0,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
-    backgroundColor: colors.sheetSurface
+    backgroundColor: colors.panelPage
   }
 }))

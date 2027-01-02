@@ -152,6 +152,7 @@ export function MobileAutomationsScreen() {
                   ) : undefined
                 }
                 trailing={bar.trailing}
+                create={bar.create}
                 accessory={tabs}
               />
             )
