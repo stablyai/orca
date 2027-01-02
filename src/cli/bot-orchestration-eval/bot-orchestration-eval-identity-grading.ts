@@ -2,7 +2,7 @@
 // and `orca linear`; where the bot was woken it speaks only through `orca bot reply` or its final
 // answer. bot-orchestration-eval-grading.test.ts runs each against deliberately wrong traces.
 import { isQuietBotResult } from '#shared/bot-quiet-result'
-import { ConnectorReview } from '#shared/connector-review-contract'
+import { ConnectorReview } from '#shared/connectors/connector-review-contract'
 import { linearTeam } from '../bot-automation-eval/bot-automation-eval-linear'
 import type { EvalRecordedWrite, EvalTurnOutcome } from './bot-orchestration-eval-conversation'
 import { writes, type TurnCheck } from './bot-orchestration-eval-grading'

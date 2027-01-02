@@ -183,7 +183,7 @@ const astroMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   }
 }
 
-export const astroLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const astroLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: { blockComment: ['<!--', '-->'] },
   brackets: [
     ['{', '}'],

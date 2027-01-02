@@ -193,7 +193,7 @@ export function useSourceControlHostedReviewCreation({
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
-            number
+            number && hostedReviewCreateProvider !== 'gitlab'
               ? translate(
                   'auto.components.right.sidebar.SourceControl.eef5446523',
                   '{{value0}} #{{value1}} is already open',
@@ -202,7 +202,7 @@ export function useSourceControlHostedReviewCreation({
               : translate(
                   'auto.components.right.sidebar.SourceControl.d6fb1df5fe',
                   '{{value0}} is already open',
-                  { value0: hostedReviewCreateCopy.titleLabel }
+                  { value0: `${hostedReviewCreateCopy.titleLabel}${number ? ` !${number}` : ''}` }
                 ),
             {
               action: {

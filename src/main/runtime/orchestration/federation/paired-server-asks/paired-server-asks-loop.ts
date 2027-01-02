@@ -248,10 +248,7 @@ export function admitPairedServerAsksNow(runtime: OrcaRuntimeService, environmen
 }
 
 /** Starts a server's pull loop: `forceOnce` pulls once even with nothing to do, to announce. */
-export type EnsurePairedServerLoop = (
-  environmentId: string,
-  options: { forceOnce: boolean }
-) => void
+type EnsurePairedServerLoop = (environmentId: string, options: { forceOnce: boolean }) => void
 
 /** At startup, and when a pairing is verified: a capable server this computer hasn't announced
  *  itself to under its current pairing gets one pull, so the server can end the pairing it replaced,

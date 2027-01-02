@@ -17,6 +17,7 @@ import type {
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchIndexStore,
+  SessionSearchRecentRetirementArgs,
   SessionSearchResumableCursor,
   SessionSearchStateCounts
 } from './session-search-store-types'
@@ -226,6 +227,18 @@ export class SessionSearchDirectStore implements SessionSearchIndexStore {
 
   files(): SessionSearchFileRow[] {
     return this.store?.files() ?? []
+  }
+
+  filesByPaths(paths: readonly string[]): SessionSearchFileRow[] {
+    return this.closed || !this.store ? [] : this.store.filesByPaths(paths)
+  }
+
+  filesPaged(signal?: AbortSignal): Promise<SessionSearchFileRow[]> {
+    return this.closed || !this.store ? Promise.resolve([]) : this.store.filesPaged(signal)
+  }
+
+  recentRetirementPaths(args: SessionSearchRecentRetirementArgs): Promise<string[]> {
+    return this.closed || !this.store ? Promise.resolve([]) : this.store.recentRetirementPaths(args)
   }
 
   setFileState(path: string, state: SessionSearchFileState, atMtimeMs?: number): void {

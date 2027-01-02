@@ -71,6 +71,15 @@ export function withoutWindowSuffix(model: string): string {
   return model.replace(MODEL_WINDOW_SUFFIX, '')
 }
 
+/** How a refusal names the model a message asks for; empty when it asks for none. */
+export function askedModelLabel(agent: string, model: string | null | undefined): string {
+  return savedModelLabel(agent, withoutWindowSuffix(model ?? ''))
+}
+
+/** Whether a message with these options asks Claude for one of the models it refused. */
+export const asksRefusedModel = (refused?: readonly string[], options?: { model?: string }) =>
+  refused?.includes(askedModelLabel('claude', options?.model)) === true
+
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {
   return withoutWindowSuffix(model).trim().toLowerCase()

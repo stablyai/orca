@@ -169,9 +169,11 @@ function BrowserNewTabPageLayout({
       </div>
     )
 
-  if (!hasWorkspaceRows && suggested.length === 0) {
-    return (
-      <BrowserNewTabScroller>
+  const isEmpty = !hasWorkspaceRows && suggested.length === 0
+
+  return (
+    <BrowserNewTabScroller>
+      {isEmpty ? (
         <div className="flex flex-col items-center gap-2.5 px-4 pt-16 text-center">
           <div className="mb-1.5 grid size-13 place-items-center rounded-full border border-border text-muted-foreground">
             <Globe className="size-5" />
@@ -186,45 +188,42 @@ function BrowserNewTabPageLayout({
             )}
           </p>
         </div>
-        {importRow}
-      </BrowserNewTabScroller>
-    )
-  }
-
-  return (
-    <BrowserNewTabScroller>
-      {hasWorkspaceRows ? (
-        <BrowserNewTabWorkspaceCard
-          servers={servers}
-          linkedItems={openableLinkedItems}
-          runtimeTarget={runtimeTarget}
-          openServersInPlace={openInPlace}
-          onOpenUrl={onOpenUrl}
-        />
-      ) : null}
-      {suggested.length > 0 ? (
-        <BrowserNewTabSection label={t('browser.newTab.suggested', 'Suggested')}>
-          <BrowserNewTabTileGrid>
-            {suggested.map((entry) => (
-              <BrowserNewTabTile
-                key={entry.normalizedUrl}
-                icon={
-                  <BrowserFavicon
-                    faviconUrl={entry.faviconUrl}
-                    className="size-8"
-                    fallbackClassName="text-muted-foreground"
+      ) : (
+        <>
+          {hasWorkspaceRows ? (
+            <BrowserNewTabWorkspaceCard
+              servers={servers}
+              linkedItems={openableLinkedItems}
+              runtimeTarget={runtimeTarget}
+              openServersInPlace={openInPlace}
+              onOpenUrl={onOpenUrl}
+            />
+          ) : null}
+          {suggested.length > 0 ? (
+            <BrowserNewTabSection label={t('browser.newTab.suggested', 'Suggested')}>
+              <BrowserNewTabTileGrid>
+                {suggested.map((entry) => (
+                  <BrowserNewTabTile
+                    key={entry.normalizedUrl}
+                    icon={
+                      <BrowserFavicon
+                        faviconUrl={entry.faviconUrl}
+                        className="size-8"
+                        fallbackClassName="text-muted-foreground"
+                      />
+                    }
+                    label={suggestionLabel(entry)}
+                    tooltip={entry.title.trim() ? `${entry.title} · ${entry.url}` : entry.url}
+                    onOpen={() => onOpenUrl(entry.url)}
+                    onRemove={() => removeSuggestion(entry)}
+                    removeLabel={t('browser.newTab.removeSuggestion', 'Remove from history')}
                   />
-                }
-                label={suggestionLabel(entry)}
-                tooltip={entry.title.trim() ? `${entry.title} · ${entry.url}` : entry.url}
-                onOpen={() => onOpenUrl(entry.url)}
-                onRemove={() => removeSuggestion(entry)}
-                removeLabel={t('browser.newTab.removeSuggestion', 'Remove from history')}
-              />
-            ))}
-          </BrowserNewTabTileGrid>
-        </BrowserNewTabSection>
-      ) : null}
+                ))}
+              </BrowserNewTabTileGrid>
+            </BrowserNewTabSection>
+          ) : null}
+        </>
+      )}
       {importRow}
     </BrowserNewTabScroller>
   )
