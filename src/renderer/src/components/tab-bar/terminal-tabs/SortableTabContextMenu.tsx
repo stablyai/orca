@@ -111,6 +111,7 @@ export function SortableTabContextMenu({
 
   return (
     <ContextMenuContent
+      loop
       animation="none"
       // A tab that cannot move has no first section, so its separator would lead the menu.
       className="max-w-[calc(100vw-1rem)] whitespace-nowrap [&>[data-slot=context-menu-separator]:first-child]:hidden"

@@ -115,6 +115,33 @@ function ColorStripEdgeButton({
   )
 }
 
+function handleSwatchKeyDown(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return
+  }
+
+  const swatch = event.currentTarget
+  let target: Element | null | undefined
+  if (event.key === 'ArrowLeft') {
+    target = swatch.previousElementSibling
+  } else if (event.key === 'ArrowRight') {
+    target = swatch.nextElementSibling
+  } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    // The color strip is the last row. Move vertically past the whole strip.
+    const items = swatch
+      .closest('[role="menu"]')
+      ?.querySelectorAll<HTMLElement>(
+        '[role^="menuitem"]:not([data-disabled], [data-variant="swatch"])'
+      )
+    target = event.key === 'ArrowUp' ? items?.item(items.length - 1) : items?.[0]
+  }
+
+  if (target instanceof HTMLElement) {
+    event.preventDefault()
+    target.focus()
+  }
+}
+
 export function TabColorPickerRow({
   selectedColor,
   onSelectColor
@@ -311,6 +338,7 @@ export function TabColorPickerRow({
                 aria-label={color.label}
                 data-selected={isSelected}
                 data-empty={color.value === null}
+                onKeyDown={handleSwatchKeyDown}
                 style={color.value ? { backgroundColor: color.value } : undefined}
                 onPointerEnter={() => setHoveredColor(color)}
                 onPointerLeave={() =>
