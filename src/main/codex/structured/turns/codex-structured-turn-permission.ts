@@ -22,6 +22,15 @@ type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   permissions?: CodexSession['permissions']
 }
 
+function resolveSessionEffectiveMode(
+  session: Pick<CodexSession, 'readOnly' | 'permissions'>,
+  mode: AgentChatPermissionChoice
+): AgentChatPermissionChoice {
+  return session.readOnly
+    ? 'ask'
+    : resolveCodexPermissionModeForRequirements(mode, session.permissions?.managedRequirements)
+}
+
 /** Prepared outside the host serialize so a configuration request never holds up accepting sends. */
 export async function prepareCodexTurnPermission(
   session: PermissionHost,
@@ -61,9 +70,7 @@ export function codexTurnPermission(
   mode: AgentChatPermissionChoice
 ): { approvalPolicy?: string; approvalsReviewer?: string; sandboxPolicy?: CodexSandboxPolicy } {
   const state = session.permissions
-  const effectiveMode = session.readOnly
-    ? 'ask'
-    : resolveCodexPermissionModeForRequirements(mode, state?.managedRequirements)
+  const effectiveMode = resolveSessionEffectiveMode(session, mode)
   if (effectiveMode === 'own') {
     return {}
   }
@@ -101,9 +108,7 @@ export async function admitCodexTurnPermission(
     body
   ) => {
     // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
-    const mode = session.readOnly
-      ? 'ask'
-      : resolveCodexPermissionModeForRequirements(chosen, session.permissions?.managedRequirements)
+    const mode = resolveSessionEffectiveMode(session, chosen)
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
@@ -148,7 +153,7 @@ export async function admitCodexTurnPermission(
 
 /** Codex applies a pick when its next turn starts. */
 export function codexRunningPermissionMode(
-  sessions: ReadonlyMap<string, CodexSession>
+  sessions: ReadonlyMap<string, Pick<CodexSession, 'permissions'>>
 ): NonNullable<StructuredAgentSessionAdapter['runningPermissionMode']> {
   return (sessionId) => {
     const state = sessions.get(sessionId)?.permissions
@@ -156,16 +161,23 @@ export function codexRunningPermissionMode(
   }
 }
 
+export function codexEffectivePermissionMode(
+  sessions: ReadonlyMap<string, Pick<CodexSession, 'readOnly' | 'permissions'>>
+): NonNullable<StructuredAgentSessionAdapter['effectivePermissionMode']> {
+  return (sessionId, mode) => {
+    const session = sessions.get(sessionId)
+    return session ? resolveSessionEffectiveMode(session, mode) : undefined
+  }
+}
+
 export function codexNativeResumeRequirement(
-  sessions: ReadonlyMap<string, CodexSession>
+  sessions: ReadonlyMap<string, Pick<CodexSession, 'readOnly' | 'permissions'>>
 ): NonNullable<StructuredAgentSessionAdapter['permissionModeRequiresAcquisition']> {
   const running = codexRunningPermissionMode(sessions)
   return (sessionId, mode) => {
+    const session = sessions.get(sessionId)
     const current = running(sessionId)
-    const effective = resolveCodexPermissionModeForRequirements(
-      mode,
-      sessions.get(sessionId)?.permissions?.managedRequirements
-    )
+    const effective = session ? resolveSessionEffectiveMode(session, mode) : mode
     return effective === 'own' && current !== undefined && current !== 'own'
   }
 }
@@ -189,12 +201,7 @@ export function createCodexPermissionTransition(
     if (!session || session.ended || session.fence !== input.fence) {
       return false
     }
-    const effectiveMode = session.readOnly
-      ? 'ask'
-      : resolveCodexPermissionModeForRequirements(
-          input.mode,
-          session.permissions?.managedRequirements
-        )
+    const effectiveMode = resolveSessionEffectiveMode(session, input.mode)
     if (
       (session.permissions?.appliedMode ?? session.permissions?.acquiredMode) === effectiveMode ||
       codexStopTarget(session) === null

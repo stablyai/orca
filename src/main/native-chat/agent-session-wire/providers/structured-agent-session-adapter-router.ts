@@ -72,6 +72,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   runningPermissionMode = (id: string) => this.liveOwnerOrNull(id)?.runningPermissionMode?.(id)
 
+  effectivePermissionMode: NonNullable<Adapter['effectivePermissionMode']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.effectivePermissionMode?.(id, m)
+
   permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
     this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
 

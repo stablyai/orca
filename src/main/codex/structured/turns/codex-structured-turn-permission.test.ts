@@ -5,6 +5,7 @@ import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat
 import type { codexTurnPermission } from './codex-structured-turn-permission'
 import {
   admitCodexTurnPermission,
+  codexEffectivePermissionMode,
   codexPermissionModeRefusedByPolicy
 } from './codex-structured-turn-permission'
 import { parseCodexManagedPermissionRequirements } from '../launch/codex-managed-permission-requirements'
@@ -99,6 +100,15 @@ describe('admitCodexTurnPermission', () => {
     expect(refused('s1', 'full-access')).toBe(true)
     expect(refused('s1', 'ask')).toBe(false)
     expect(refused('s1', 'own')).toBe(false)
+    const effective = codexEffectivePermissionMode(new Map([['s1', session]]))
+    expect(effective('s1', 'auto')).toBe('ask')
+    expect(effective('s1', 'full-access')).toBe('ask')
+    expect(effective('s1', 'ask')).toBe('ask')
+    expect(effective('s1', 'own')).toBe('own')
+    const readOnlyEffective = codexEffectivePermissionMode(
+      new Map([['s1', { ...session, readOnly: 'look-around' as const }]])
+    )
+    expect(readOnlyEffective('s1', 'own')).toBe('ask')
   })
 
   it('omits turn permission overrides when managed requirements also disallow Ask', async () => {
@@ -127,5 +137,8 @@ describe('admitCodexTurnPermission', () => {
       permission: {},
       mode: 'own'
     })
+    const effective = codexEffectivePermissionMode(new Map([['s1', session]]))
+    expect(effective('s1', 'auto')).toBe('own')
+    expect(effective('s1', 'full-access')).toBe('own')
   })
 })
