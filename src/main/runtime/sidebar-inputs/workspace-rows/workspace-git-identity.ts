@@ -87,14 +87,14 @@ export class WorkspaceGitIdentity {
         this.detachedTitles.set(key, before.displayName)
       }
       const previousOwner = sameInstance ? before.owner : undefined
-      // A cached scan can predate the saved owner, so only a new git run may contradict it.
-      const savedOwner =
-        row.gitRun !== null && row.gitRun !== before?.gitRun
-          ? savedHostedReviewOwner(row)
-          : undefined
-      const updates =
-        hostedReviewClearUpdates(previousOwner, row.branch, row) ??
-        hostedReviewClearUpdates(savedOwner, row.branch, row)
+      // A cached scan can predate the saved owner, so repeating it proves no switch.
+      const repeatsBranch =
+        sameInstance &&
+        before.branch === row.branch &&
+        (row.gitRun === null || row.gitRun === before.gitRun)
+      const updates = repeatsBranch
+        ? null
+        : hostedReviewClearUpdates(previousOwner, row.branch, row)
       if (updates && row.hostId !== undefined) {
         clears.push({ target: hostWorktreeTarget({ id: row.id, hostId: row.hostId }), updates })
       }
@@ -107,7 +107,8 @@ export class WorkspaceGitIdentity {
       if (row.branch === '') {
         owner = previousOwner
       } else {
-        const branchOwner = branchHostedReviewOwner(row.branch, afterClear)
+        const branchOwner =
+          savedHostedReviewOwner(afterClear) ?? branchHostedReviewOwner(row.branch, afterClear)
         // A cached scan repeats an old branch; only a new git run (or a change) confirms links on it.
         const repeatsCachedScan =
           sameInstance &&
