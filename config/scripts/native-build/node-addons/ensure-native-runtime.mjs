@@ -325,7 +325,8 @@ function loadNativeModule(moduleName) {
       typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
       typeof windowsProcessTree.releaseJob !== 'function' ||
       typeof windowsProcessTree.spawnSuspendedInJob !== 'function' ||
-      typeof windowsProcessTree.spawnSuspendedWithJobList !== 'function'
+      typeof windowsProcessTree.spawnSuspendedWithJobList !== 'function' ||
+      typeof windowsProcessTree.cancelSpawn !== 'function'
     ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }

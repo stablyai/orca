@@ -48,7 +48,14 @@ export function answerProviderRelayRequest(
   // Which daemon start answers, echoed so a client never reads it from a reconnect's newer hello.
   const instance = relays.daemonInstance ? { daemonInstance: relays.daemonInstance } : {}
   switch (request.type) {
-    case 'relaySpawn':
+    case 'relaySpawn': {
+      const disconnect = new AbortController()
+      const onClose = (): void => disconnect.abort()
+      if (socket.destroyed) {
+        disconnect.abort()
+      } else {
+        socket.once('close', onClose)
+      }
       return relays
         .spawn(
           request.payload?.spec,
@@ -56,13 +63,19 @@ export function answerProviderRelayRequest(
           payload.policy,
           payload.agent,
           payload.keep,
-          payload.toolGrants
+          payload.toolGrants,
+          true,
+          disconnect.signal
         )
         .then((spawned) =>
           'relayId' in spawned
             ? { ...spawned, ...instance, releaseUsersRecorded: true as const }
             : spawned
         )
+        .finally(() => {
+          socket.off('close', onClose)
+        })
+    }
     case 'relayAttach': {
       if (!client.streamSocket) {
         return Promise.reject(new Error('Daemon client connection is incomplete; reconnect'))

@@ -20,10 +20,38 @@ it
     }
     const job = api.createKillOnCloseJob()
     const prefix = `\\\\.\\pipe\\orca-agent-test-${randomUUID()}`
+    let pendingStart: unknown = null
     try {
-      // Never resumed: closing the job ends the child.
-      const result = spawn(job, process.execPath, 'node', '', '', '', prefix, () => {})
-      expect(result).toMatchObject({ ok: true })
+      // Never resumed: canceling or closing the job ends the start/child.
+      const result =
+        launcher === 'spawnSuspendedInJob'
+          ? api.spawnSuspendedInJob!(
+              job,
+              process.execPath,
+              'node',
+              '',
+              '',
+              '',
+              prefix,
+              () => {},
+              () => {}
+            )
+          : api.spawnSuspendedWithJobList!(
+              job,
+              process.execPath,
+              'node',
+              '',
+              '',
+              '',
+              prefix,
+              () => {}
+            )
+      if (launcher === 'spawnSuspendedInJob' && result.ok && 'start' in result) {
+        pendingStart = result.start
+        expect(result).toMatchObject({ ok: true, start: expect.anything() })
+      } else {
+        expect(result).toMatchObject({ ok: true })
+      }
       // Windows' default pipe DACL fails this read with error 87 instead of returning its entries.
       for (const pipe of ['-0', '-1', '-2']) {
         expect(getDaclAces(`${prefix}${pipe}`)).toEqual({
@@ -36,7 +64,15 @@ it
           }))
         })
       }
+      if (pendingStart !== null) {
+        const start = pendingStart
+        pendingStart = null
+        api.cancelSpawn?.(start)
+      }
     } finally {
+      if (pendingStart !== null) {
+        api.cancelSpawn?.(pendingStart)
+      }
       api.terminateJob(job)
     }
   }

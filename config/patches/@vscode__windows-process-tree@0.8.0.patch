@@ -33,10 +33,10 @@ index 855bd4b86f0a3c18c7594212c0e42b6e35bc4001..2aef15df4af154909282303c5e654d32
                  "/guard:cf",
                  "/sdl",
 diff --git a/lib/index.js b/lib/index.js
-index 9747a7402600cd252859144d32580ed45c8c93f7..cc77625753fcee642dc042d2a99ef36f1ef3b79b 100644
+index 9747a7402600cd252859144d32580ed45c8c93f7..337822e5e439b4b121a63652b10fe44e01892862 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -6,12 +6,29 @@
+@@ -6,12 +6,30 @@
  Object.defineProperty(exports, "__esModule", { value: true });
  exports.getAllProcesses = exports.getProcessTree = exports.getProcessCpuUsage = exports.getProcessList = exports.filterProcessList = exports.buildProcessTree = exports.ProcessDataFlag = void 0;
  const util_1 = require("util");
@@ -56,6 +56,7 @@ index 9747a7402600cd252859144d32580ed45c8c93f7..cc77625753fcee642dc042d2a99ef36f
 +exports.releaseJob = native === undefined ? undefined : native.releaseJob;
 +exports.spawnSuspendedInJob = native === undefined ? undefined : native.spawnSuspendedInJob;
 +exports.spawnSuspendedWithJobList = native === undefined ? undefined : native.spawnSuspendedWithJobList;
++exports.cancelSpawn = native === undefined ? undefined : native.cancelSpawn;
 +exports.resumeSpawned = native === undefined ? undefined : native.resumeSpawned;
 +exports.terminateSpawned = native === undefined ? undefined : native.terminateSpawned;
  var ProcessDataFlag;
@@ -67,7 +68,7 @@ index 9747a7402600cd252859144d32580ed45c8c93f7..cc77625753fcee642dc042d2a99ef36f
  })(ProcessDataFlag = exports.ProcessDataFlag || (exports.ProcessDataFlag = {}));
  // requestInProgress is used for any function that uses CreateToolhelp32Snapshot, as multiple calls
  // to this cannot be done at the same time.
-@@ -66,11 +83,12 @@ function buildProcessTree(rootPid, processList, maxDepth = MAX_FILTER_DEPTH) {
+@@ -66,11 +84,12 @@ function buildProcessTree(rootPid, processList, maxDepth = MAX_FILTER_DEPTH) {
      // • the properties are inlined/splatted
      // • the 'ppid' field is omitted
      // • the depth of the tree is limited by `maxDepth`
@@ -82,10 +83,10 @@ index 9747a7402600cd252859144d32580ed45c8c93f7..cc77625753fcee642dc042d2a99ef36f
      });
      return buildNode(root, maxDepth);
 diff --git a/lib/index.ts b/lib/index.ts
-index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..85cd52f75dc83b89fb5de9edf04ab7a1dbb93221 100644
+index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..719518781dd0942184e6d9e1c84409b061519dfa 100644
 --- a/lib/index.ts
 +++ b/lib/index.ts
-@@ -5,13 +5,36 @@
+@@ -5,13 +5,37 @@
  
  import { promisify } from 'util';
  
@@ -108,9 +109,10 @@ index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..85cd52f75dc83b89fb5de9edf04ab7a1
 +export const terminateJob: ((job: unknown) => boolean) | undefined = native?.terminateJob;
 +/** Clears kill-on-close, then closes the job, so its members outlive it; false keeps the job open. */
 +export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
-+/** Starts a child suspended in a job, outside the caller's jobs where they allow it. */
-+export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
-+export const spawnSuspendedWithJobList: typeof spawnSuspendedInJob = native?.spawnSuspendedWithJobList;
++/** Starts a child suspended in a job on a worker thread, outside the caller's jobs where they allow it. */
++export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void, onResult: (result: unknown) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
++export const spawnSuspendedWithJobList: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedWithJobList;
++export const cancelSpawn: ((start: unknown) => void) | undefined = native?.cancelSpawn;
 +export const resumeSpawned: ((process: unknown) => boolean) | undefined = native?.resumeSpawned;
 +export const terminateSpawned: ((process: unknown) => boolean) | undefined = native?.terminateSpawned;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
@@ -124,7 +126,7 @@ index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..85cd52f75dc83b89fb5de9edf04ab7a1
  }
  
  type RequestCallback = (processList: IProcessInfo[]) => void;
-@@ -81,11 +104,12 @@ export function buildProcessTree(rootPid: number, processList: Iterable<IProcess
+@@ -81,11 +105,12 @@ export function buildProcessTree(rootPid: number, processList: Iterable<IProcess
    // • the properties are inlined/splatted
    // • the 'ppid' field is omitted
    // • the depth of the tree is limited by `maxDepth`
@@ -139,7 +141,7 @@ index 7b53aad05c3682a5c7d814d81a39c3f391ae97e3..85cd52f75dc83b89fb5de9edf04ab7a1
    });
  
 diff --git a/src/addon.cc b/src/addon.cc
-index 9214aff281251e797a70ecb9f6e0b52932a0503f..9f2fa86d29dcd76a503f1ffdc95bcf7c22e00164 100644
+index 9214aff281251e797a70ecb9f6e0b52932a0503f..41bba1f9e7b42d9b6fdc2eeb9d1c1c05abc35bb4 100644
 --- a/src/addon.cc
 +++ b/src/addon.cc
 @@ -6,6 +6,8 @@
@@ -151,7 +153,7 @@ index 9214aff281251e797a70ecb9f6e0b52932a0503f..9f2fa86d29dcd76a503f1ffdc95bcf7c
  
  void GetProcessList(const Napi::CallbackInfo& args) {
    Napi::Env env(args.Env());
-@@ -50,9 +52,55 @@ void GetProcessCpuUsage(const Napi::CallbackInfo& args) {
+@@ -50,9 +52,56 @@ void GetProcessCpuUsage(const Napi::CallbackInfo& args) {
    worker->Queue();
  }
  
@@ -198,6 +200,7 @@ index 9214aff281251e797a70ecb9f6e0b52932a0503f..9f2fa86d29dcd76a503f1ffdc95bcf7c
 +  exports.Set("releaseJob", Napi::Function::New(env, ReleaseJob));
 +  exports.Set("spawnSuspendedInJob", Napi::Function::New(env, SpawnSuspendedInJob));
 +  exports.Set("spawnSuspendedWithJobList", Napi::Function::New(env, SpawnSuspendedWithJobList));
++  exports.Set("cancelSpawn", Napi::Function::New(env, CancelSpawn));
 +  exports.Set("resumeSpawned", Napi::Function::New(env, ResumeSpawned));
 +  exports.Set("terminateSpawned", Napi::Function::New(env, TerminateSpawned));
 +  // Lets a caller prove THIS BINARY understands CREATIONTIME. The JS enum is
@@ -208,7 +211,7 @@ index 9214aff281251e797a70ecb9f6e0b52932a0503f..9f2fa86d29dcd76a503f1ffdc95bcf7c
  }
  
 diff --git a/src/process.cc b/src/process.cc
-index 3eea92077c4d1d433119361d5c432881859131e9..2401f7b51ed200b539d747bf26be3f7b63cdacad 100644
+index 3eea92077c4d1d433119361d5c432881859131e9..4e62ff9af57b93777d75343d9df7b0a447b84467 100644
 --- a/src/process.cc
 +++ b/src/process.cc
 @@ -6,50 +6,191 @@
@@ -641,10 +644,10 @@ index ea822b120e8038a4803e34647042f08f4aaf5ca1..1d7a87d506d8d173f831069e17a85b0c
  }
 diff --git a/src/process_job.cc b/src/process_job.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d454fa9eabe
+index 0000000000000000000000000000000000000000..03eff4aaf39ac79d3f391150e8640f7c5892c7f2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,770 @@
+@@ -0,0 +1,1029 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -664,7 +667,10 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +
 +#include <windows.h>
 +#include <sddl.h>
++#include <memory>
++#include <mutex>
 +#include <string>
++#include <thread>
 +#include <vector>
 +
 +// Some builds target older headers that hide the Windows 10 job-list attribute.
@@ -920,6 +926,15 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +  return result;
 +}
 +
++void ClosePipes(HANDLE (&pipes)[3]) {
++  for (HANDLE& pipe : pipes) {
++    if (pipe != INVALID_HANDLE_VALUE) {
++      CloseHandle(pipe);
++      pipe = INVALID_HANDLE_VALUE;
++    }
++  }
++}
++
 +void EndProcess(HANDLE& proc, HANDLE& thr) {
 +  if (proc != nullptr) {
 +    TerminateProcess(proc, 1);
@@ -1086,6 +1101,226 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +  return out;
 +}
 +
++Napi::Object BuildSpawnedResult(Napi::Env env, DWORD pid, HANDLE process, HANDLE thread,
++                                bool broke_away, bool assigned, Napi::Function on_exit) {
++  auto* spawned = new SpawnedProcess();
++  spawned->process = process;
++  spawned->thread = thread;
++  spawned->exited = Napi::ThreadSafeFunction::New(
++      env, on_exit, "orca-spawned-exit", 0, 1,
++      [](Napi::Env, SpawnedProcess* data) {
++        // At environment teardown the wait may still be armed: wait out any running callback
++        // before the handles close and `data` is freed.
++        if (data->wait != nullptr) {
++          UnregisterWaitEx(data->wait, INVALID_HANDLE_VALUE);
++          data->wait = nullptr;
++        }
++        UnrefSpawned(data);
++      },
++      spawned);
++  if (!RegisterWaitForSingleObject(&spawned->wait, process, OnSpawnedExit, spawned, INFINITE,
++                                   WT_EXECUTEONLYONCE)) {
++    const DWORD code = GetLastError();
++    TerminateProcess(process, 1);
++    spawned->wait = nullptr;
++    spawned->exited.Release();
++    FinalizeSpawned(env, spawned);
++    return SpawnFailure(env, "wait", code);
++  }
++  Napi::Object result = Napi::Object::New(env);
++  result.Set("ok", true);
++  result.Set("pid", static_cast<double>(pid));
++  result.Set("process", Napi::External<SpawnedProcess>::New(env, spawned, FinalizeSpawned));
++  result.Set("brokeAway", broke_away);
++  result.Set("assigned", assigned);
++  return result;
++}
++
++void PinAddonModuleOnce() {
++  static std::once_flag pinned;
++  std::call_once(pinned, []() {
++    HMODULE module = nullptr;
++    GetModuleHandleExW(
++        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
++        reinterpret_cast<LPCWSTR>(&PinAddonModuleOnce), &module);
++  });
++}
++
++struct AsyncSpawnRecord;
++
++// Loop-only JS references, freed by the TSFN finalizer on the JS loop so the worker thread
++// never touches or destroys a JS reference.
++struct AsyncSpawnJsState {
++  Napi::FunctionReference on_exit;
++  std::shared_ptr<AsyncSpawnRecord> record;
++};
++
++struct AsyncSpawnRecord {
++  std::wstring application;
++  std::wstring command_line;
++  std::wstring cwd;
++  std::vector<wchar_t> environment_buffer;
++  HANDLE pipes[3] = {INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE};
++  HANDLE job_dup = nullptr;
++
++  std::mutex mutex;
++  bool cancelled = false;
++  bool closed = false;
++  bool tsfn_released = false;
++  AsyncSpawnJsState* js_state = nullptr;
++  Napi::ThreadSafeFunction tsfn;
++  CreateAttemptResult result{};
++
++  ~AsyncSpawnRecord() {
++    ClosePipes(pipes);
++    if (job_dup != nullptr) {
++      CloseHandle(job_dup);
++      job_dup = nullptr;
++    }
++    EndProcess(result.process, result.thread);
++  }
++};
++
++struct AsyncStartHandle {
++  std::shared_ptr<AsyncSpawnRecord> record;
++};
++
++void CancelAsyncRecord(const std::shared_ptr<AsyncSpawnRecord>& record) {
++  if (!record) {
++    return;
++  }
++  bool should_release = false;
++  Napi::ThreadSafeFunction tsfn;
++  {
++    std::lock_guard<std::mutex> lock(record->mutex);
++    record->cancelled = true;
++    if (!record->closed && !record->tsfn_released) {
++      record->tsfn_released = true;
++      should_release = true;
++      tsfn = record->tsfn;
++    }
++  }
++  if (should_release) {
++    tsfn.Release();
++  }
++}
++
++void FinalizeAsyncStart(Napi::Env, AsyncStartHandle* start) {
++  if (start != nullptr) {
++    CancelAsyncRecord(start->record);
++    delete start;
++  }
++}
++
++void FinalizeSpawnResult(Napi::Env, AsyncSpawnJsState* js_state) {
++  if (js_state == nullptr) {
++    return;
++  }
++  HANDLE proc = nullptr;
++  HANDLE thr = nullptr;
++  {
++    std::lock_guard<std::mutex> lock(js_state->record->mutex);
++    js_state->record->closed = true;
++    js_state->record->tsfn_released = true;
++    js_state->record->js_state = nullptr;
++    proc = js_state->record->result.process;
++    thr = js_state->record->result.thread;
++    js_state->record->result.process = nullptr;
++    js_state->record->result.thread = nullptr;
++  }
++  EndProcess(proc, thr);
++  delete js_state;
++}
++
++void DeliverSpawnResult(Napi::Env env, Napi::Function callback, AsyncSpawnJsState* js_state) {
++  std::shared_ptr<AsyncSpawnRecord> record = js_state->record;
++  bool cancelled = false;
++  bool closed = false;
++  bool should_release = false;
++  CreateAttemptResult attempt{};
++  Napi::ThreadSafeFunction tsfn;
++  {
++    std::lock_guard<std::mutex> lock(record->mutex);
++    cancelled = record->cancelled;
++    closed = record->closed;
++    if (!closed && !record->tsfn_released) {
++      record->tsfn_released = true;
++      should_release = true;
++      tsfn = record->tsfn;
++    }
++    attempt = record->result;
++    record->result.process = nullptr;
++    record->result.thread = nullptr;
++  }
++  struct ReleaseGuard {
++    bool release;
++    Napi::ThreadSafeFunction fn;
++    ~ReleaseGuard() {
++      if (release) {
++        fn.Release();
++      }
++    }
++  } release_guard{should_release, tsfn};
++
++  if (env == nullptr || callback == nullptr || cancelled || closed) {
++    EndProcess(attempt.process, attempt.thread);
++    return;
++  }
++  Napi::Object result;
++  if (attempt.ok) {
++    Napi::Function on_exit = js_state->on_exit.Value();
++    js_state->on_exit.Reset();
++    result = BuildSpawnedResult(env, attempt.pid, attempt.process, attempt.thread,
++                                attempt.broke_away, attempt.assigned, on_exit);
++  } else {
++    js_state->on_exit.Reset();
++    result = SpawnFailure(env, attempt.error_step, attempt.error_code);
++  }
++  try {
++    callback.Call({result});
++  } catch (const Napi::Error& error) {
++    error.ThrowAsJavaScriptException();
++  }
++}
++
++bool IsAsyncRecordCancelled(void* ctx) {
++  auto* record = static_cast<AsyncSpawnRecord*>(ctx);
++  std::lock_guard<std::mutex> lock(record->mutex);
++  return record->cancelled || record->closed;
++}
++
++void RunAsyncSpawn(std::shared_ptr<AsyncSpawnRecord> record) {
++  CreateAttemptResult attempt{};
++  try {
++    attempt = RunSuspendedAttempts(record->application, record->command_line, record->cwd,
++                                   record->environment_buffer, record->pipes, record->job_dup,
++                                   IsAsyncRecordCancelled, record.get());
++  } catch (...) {
++    EndProcess(attempt.process, attempt.thread);
++    attempt.ok = false;
++    attempt.error_step = "exception";
++    attempt.error_code = ERROR_GEN_FAILURE;
++  }
++
++  ClosePipes(record->pipes);
++  if (record->job_dup != nullptr) {
++    CloseHandle(record->job_dup);
++    record->job_dup = nullptr;
++  }
++
++  std::lock_guard<std::mutex> lock(record->mutex);
++  if (record->cancelled || record->closed) {
++    EndProcess(attempt.process, attempt.thread);
++    return;
++  }
++  record->result = attempt;
++  if (record->tsfn.NonBlockingCall(record->js_state, DeliverSpawnResult) != napi_ok) {
++    record->result.process = nullptr;
++    record->result.thread = nullptr;
++    EndProcess(attempt.process, attempt.thread);
++  }
++}
++
 +}  // namespace
 +
 +// createKillOnCloseJob(allowBreakaway?: boolean): job | null
@@ -1192,8 +1427,11 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +  const std::wstring environment = WideArg(args, 4);
 +  const std::wstring search_path = WideArg(args, 5);
 +  const std::wstring pipe_prefix = WideArg(args, 6);
-+  if (args.Length() < 8 || !args[7].IsFunction()) {
-+    throw Napi::TypeError::New(env, "spawnSuspendedInJob expects an exit callback.");
++  if (args.Length() < 8 || !args[7].IsFunction() ||
++      (request_breakaway && (args.Length() < 9 || !args[8].IsFunction()))) {
++    throw Napi::TypeError::New(
++        env, request_breakaway ? "spawnSuspendedInJob expects exit and result callbacks."
++                               : "spawnSuspendedWithJobList expects an exit callback.");
 +  }
 +  if (job->handle == nullptr) {
 +    return SpawnFailure(env, "job", ERROR_INVALID_HANDLE);
@@ -1240,21 +1478,61 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +    }
 +  }
 +
-+  PROCESS_INFORMATION info{};
-+  bool broke_away = false;
-+  bool assigned = true;
 +  if (request_breakaway) {
-+    CreateAttemptResult attempt = RunSuspendedAttempts(application, command_line, cwd,
-+                                                       environment_buffer, pipes, job->handle);
-+    close_pipes();
-+    if (!attempt.ok) {
-+      return SpawnFailure(env, attempt.error_step, attempt.error_code);
++    HANDLE job_dup = nullptr;
++    if (!DuplicateHandle(GetCurrentProcess(), job->handle, GetCurrentProcess(), &job_dup, 0, FALSE,
++                         DUPLICATE_SAME_ACCESS)) {
++      job_dup = nullptr;
 +    }
-+    info.dwProcessId = attempt.pid;
-+    info.hProcess = attempt.process;
-+    info.hThread = attempt.thread;
-+    broke_away = attempt.broke_away;
-+    assigned = attempt.assigned;
++    PinAddonModuleOnce();
++
++    auto record = std::make_shared<AsyncSpawnRecord>();
++    record->application = application;
++    record->command_line = command_line;
++    record->cwd = cwd;
++    record->environment_buffer = std::move(environment_buffer);
++    for (int i = 0; i < 3; i++) {
++      record->pipes[i] = pipes[i];
++    }
++    record->job_dup = job_dup;
++
++    auto js_state = std::make_unique<AsyncSpawnJsState>();
++    js_state->on_exit = Napi::Persistent(args[7].As<Napi::Function>());
++    js_state->record = record;
++    AsyncSpawnJsState* js_state_raw = js_state.get();
++    record->tsfn = Napi::ThreadSafeFunction::New(env, args[8].As<Napi::Function>(),
++                                                 "orca-spawn-result", 0, 1, FinalizeSpawnResult,
++                                                 js_state_raw);
++    js_state.release();
++    record->tsfn.Unref(env);
++    record->js_state = js_state_raw;
++
++    Napi::Object result;
++    try {
++      auto start_ext = Napi::External<AsyncStartHandle>::New(
++          env, new AsyncStartHandle{record}, FinalizeAsyncStart);
++      result = Napi::Object::New(env);
++      result.Set("ok", true);
++      result.Set("start", start_ext);
++    } catch (...) {
++      CancelAsyncRecord(record);
++      throw;
++    }
++
++    try {
++      std::thread worker(RunAsyncSpawn, record);
++      worker.detach();
++    } catch (...) {
++      const DWORD code = GetLastError();
++      ClosePipes(record->pipes);
++      if (record->job_dup != nullptr) {
++        CloseHandle(record->job_dup);
++        record->job_dup = nullptr;
++      }
++      CancelAsyncRecord(record);
++      return SpawnFailure(env, "thread", code != ERROR_SUCCESS ? code : ERROR_NOT_ENOUGH_MEMORY);
++    }
++    return result;
 +  } else {
 +    ProcThreadAttributeList attrs;
 +    if (!attrs.Init(2)) {
@@ -1285,6 +1563,7 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +    // As libuv starts a hidden child: one hidden console its console children share.
 +    const DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW |
 +                        EXTENDED_STARTUPINFO_PRESENT;
++    PROCESS_INFORMATION info{};
 +    const BOOL created = CreateProcessW(application.c_str(), command_buffer.data(), nullptr,
 +                                        nullptr, TRUE, flags, environment_buffer.data(),
 +                                        cwd.empty() ? nullptr : cwd.c_str(),
@@ -1294,39 +1573,9 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +    if (!created) {
 +      return SpawnFailure(env, "create-process", create_error);
 +    }
++    return BuildSpawnedResult(env, info.dwProcessId, info.hProcess, info.hThread, false, true,
++                              args[7].As<Napi::Function>());
 +  }
-+  auto* spawned = new SpawnedProcess();
-+  spawned->process = info.hProcess;
-+  spawned->thread = info.hThread;
-+  spawned->exited = Napi::ThreadSafeFunction::New(
-+      env, args[7].As<Napi::Function>(), "orca-spawned-exit", 0, 1,
-+      [](Napi::Env, SpawnedProcess* data) {
-+        // At environment teardown the wait may still be armed: wait out any running callback
-+        // before the handles close and `data` is freed.
-+        if (data->wait != nullptr) {
-+          UnregisterWaitEx(data->wait, INVALID_HANDLE_VALUE);
-+          data->wait = nullptr;
-+        }
-+        UnrefSpawned(data);
-+      },
-+      spawned);
-+  if (!RegisterWaitForSingleObject(&spawned->wait, info.hProcess, OnSpawnedExit, spawned,
-+                                   INFINITE, WT_EXECUTEONLYONCE)) {
-+    const DWORD code = GetLastError();
-+    TerminateProcess(info.hProcess, 1);
-+    spawned->wait = nullptr;
-+    spawned->exited.Release();
-+    FinalizeSpawned(env, spawned);
-+    return SpawnFailure(env, "wait", code);
-+  }
-+
-+  Napi::Object result = Napi::Object::New(env);
-+  result.Set("ok", true);
-+  result.Set("pid", static_cast<double>(info.dwProcessId));
-+  result.Set("process", Napi::External<SpawnedProcess>::New(env, spawned, FinalizeSpawned));
-+  result.Set("brokeAway", broke_away);
-+  result.Set("assigned", assigned);
-+  return result;
 +}
 +
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args) {
@@ -1335,6 +1584,19 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +
 +Napi::Value SpawnSuspendedWithJobList(const Napi::CallbackInfo& args) {
 +  return SpawnSuspended(args, false);
++}
++
++// cancelSpawn(start): void. Marks an in-flight async start cancelled and returns immediately.
++Napi::Value CancelSpawn(const Napi::CallbackInfo& args) {
++  Napi::Env env(args.Env());
++  if (args.Length() < 1 || !args[0].IsExternal()) {
++    throw Napi::TypeError::New(env, "Expected a start from spawnSuspendedInJob.");
++  }
++  auto* start = args[0].As<Napi::External<AsyncStartHandle>>().Data();
++  if (start != nullptr) {
++    CancelAsyncRecord(start->record);
++  }
++  return env.Undefined();
 +}
 +
 +// resumeSpawned(process): boolean. Lets a child from spawnSuspendedInJob run.
@@ -1417,10 +1679,10 @@ index 0000000000000000000000000000000000000000..7bad6f5bfb6388707d2a9411216f1d45
 +}
 diff --git a/src/process_job.h b/src/process_job.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..c24e4eb96e51f49995666d6e67c966621b122f05
+index 0000000000000000000000000000000000000000..e5f2ed47c101f90d796b49fbb747f746a6271bb0
 --- /dev/null
 +++ b/src/process_job.h
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +
 +#ifndef SRC_PROCESS_JOB_H_
@@ -1435,6 +1697,7 @@ index 0000000000000000000000000000000000000000..c24e4eb96e51f49995666d6e67c96662
 +Napi::Value ReleaseJob(const Napi::CallbackInfo& args);
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args);
 +Napi::Value SpawnSuspendedWithJobList(const Napi::CallbackInfo& args);
++Napi::Value CancelSpawn(const Napi::CallbackInfo& args);
 +Napi::Value ResumeSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateSpawned(const Napi::CallbackInfo& args);
 +Napi::Value TerminateProcessByIdentity(const Napi::CallbackInfo& args);

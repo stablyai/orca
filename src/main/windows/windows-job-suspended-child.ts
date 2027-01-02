@@ -6,8 +6,12 @@ import { PassThrough } from 'node:stream'
 import { resolveSpawn } from '@orca/process-host/spawn-resolution'
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { detachInheritedReadable } from '../provider-process/provider-child'
-import type { WindowsJobObjectApi } from './windows-job-object'
+import {
+  detachInheritedReadable,
+  ignoreProviderTransportError,
+  PROVIDER_SPAWN_TIMEOUT_MS
+} from '../provider-process/provider-child'
+import type { WindowsJobObjectApi, WindowsSuspendedSpawnResult } from './windows-job-object'
 
 const ERROR_FILE_NOT_FOUND = 2
 const ERROR_PATH_NOT_FOUND = 3
@@ -23,13 +27,33 @@ function destroyEndedSocket(this: Socket): void {
   this.destroy()
 }
 
-type SuspendedSpawnApi = Required<Pick<WindowsJobObjectApi, 'resumeSpawned' | 'terminateSpawned'>>
+type SuspendedSpawnApi = Required<Pick<WindowsJobObjectApi, 'resumeSpawned' | 'terminateSpawned'>> &
+  Pick<WindowsJobObjectApi, 'cancelSpawn'>
+
+type SuspendedJobCreated = {
+  assigned: boolean
+  handleReleasedAtMs: () => number | null
+}
 
 type SuspendedJobSpawn = {
   child: ChildProcess
   assigned: boolean
   /** Upper bound recorded while the root process handle still held its PID, before CloseHandle. */
   handleReleasedAtMs: () => number | null
+}
+
+type ChildStream = Socket | PassThrough
+
+function spawnErrorWithCode(message: string, code: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code })
+}
+
+function createAsyncSpawnError(step: string, code: number): Error & { code: string } {
+  const errorCode = step === 'search' || MISSING_PATH_ERRORS.has(code) ? 'ENOENT' : 'UNKNOWN'
+  return spawnErrorWithCode(
+    `Suspended process launch failed at ${step} (Windows error ${code})`,
+    errorCode
+  )
 }
 
 // Variables libuv copies from Orca's own environment when a child's omits them.
@@ -87,24 +111,54 @@ function searchPath(env: NodeJS.ProcessEnv): string {
 /** A started child as Node's ChildProcess presents it: pipes, exit and close, kill. */
 class SuspendedJobChild extends EventEmitter {
   pid: number | undefined
-  stdin: Socket | PassThrough | null = null
-  stdout: Socket | PassThrough | null = null
-  stderr: Socket | PassThrough | null = null
-  stdio: [Socket | PassThrough | null, Socket | PassThrough | null, Socket | PassThrough | null] = [
-    null,
-    null,
-    null
-  ]
+  stdin: ChildStream | null = null
+  stdout: ChildStream | null = null
+  stderr: ChildStream | null = null
+  stdio: [ChildStream | null, ChildStream | null, ChildStream | null] = [null, null, null]
   exitCode: number | null = null
   signalCode: NodeJS.Signals | null = null
   killed = false
   connected = false
+  ready?: Promise<void>
+  cancelStart?: () => boolean
   private process: unknown = null
+  private pendingStart: unknown = null
+  private startSettled = false
+  private startupFailed = false
+  private socketsPending = 0
+  private earlySocketError: Error | null = null
+  private startTimer: ReturnType<typeof setTimeout> | null = null
+  private resolveReady: (() => void) | null = null
+  private rejectReady: ((error: Error) => void) | null = null
   private killSignal: NodeJS.Signals | null = null
   private releasedAtMs: number | null = null
   // The exit, stdout's close and stderr's close.
   private closesNeeded = 3
+  private closeEmitted = false
   private readonly onSocketClose = (): void => this.closed()
+  private readonly onPipeError = (error: Error): void => {
+    if (this.startSettled) {
+      return
+    }
+    if (this.process === null) {
+      // A socket that breaks before the native result arrives is not reported; the result,
+      // cancel or timeout decides.
+      this.earlySocketError ??= error
+      return
+    }
+    this.failBeforeResume(error)
+  }
+  private readonly onPipeConnect = (): void => {
+    this.socketsPending -= 1
+    if (
+      this.socketsPending === 0 &&
+      this.process !== null &&
+      !this.startupFailed &&
+      !this.startSettled
+    ) {
+      this.resume()
+    }
+  }
 
   constructor(
     private readonly api: SuspendedSpawnApi,
@@ -117,34 +171,37 @@ class SuspendedJobChild extends EventEmitter {
   start(pid: number, handle: unknown, pipePrefix: string): void {
     this.pid = pid
     this.process = handle
-    // Duplex named pipes allow both Node/libuv and Bun net.connect; allowHalfOpen keeps writes open.
-    const stdin = connect({ path: `${pipePrefix}-0`, allowHalfOpen: true })
-    const stdout = connect({ path: `${pipePrefix}-1` })
-    const stderr = connect({ path: `${pipePrefix}-2` })
+    this.connectPipes(pipePrefix)
+  }
+
+  startAsync(start: unknown, pipePrefix: string): void {
+    this.initAsyncState()
+    this.pendingStart = start
+    this.connectPipes(pipePrefix)
+    this.startTimer = setTimeout(() => {
+      this.startTimer = null
+      this.cancelPendingStart(spawnErrorWithCode('Suspended process launch timed out', 'UNKNOWN'))
+    }, PROVIDER_SPAWN_TIMEOUT_MS)
+    this.startTimer.unref?.()
+  }
+
+  private setStreams(stdin: ChildStream, stdout: ChildStream, stderr: ChildStream): void {
     this.stdin = stdin
     this.stdout = stdout
     this.stderr = stderr
     this.stdio = [stdin, stdout, stderr]
-    let pending = 3
-    let startupFailed = false
-    const failed = (error: Error): void => {
-      // All three pipes can fail, but Process Host handles one child error.
-      if (startupFailed || this.killed || this.process === null) {
-        return
-      }
-      startupFailed = true
-      this.api.terminateSpawned(handle)
-      this.emit('error', error)
-    }
-    for (const socket of this.stdio) {
-      socket?.once('error', failed)
-      socket?.once('connect', () => {
-        socket.off('error', failed)
-        pending -= 1
-        if (pending === 0) {
-          this.resume()
-        }
-      })
+  }
+
+  private connectPipes(pipePrefix: string): void {
+    // Duplex named pipes allow both Node/libuv and Bun net.connect; allowHalfOpen keeps writes open.
+    const stdin = connect({ path: `${pipePrefix}-0`, allowHalfOpen: true })
+    const stdout = connect({ path: `${pipePrefix}-1` })
+    const stderr = connect({ path: `${pipePrefix}-2` })
+    this.setStreams(stdin, stdout, stderr)
+    this.socketsPending = 3
+    for (const socket of [stdin, stdout, stderr]) {
+      socket.on('error', this.onPipeError)
+      socket.once('connect', this.onPipeConnect)
     }
     // Windows named pipes lack half-close; destroy on finish so stdin.end() delivers EOF.
     stdin.once('finish', destroyEndedSocket)
@@ -155,24 +212,124 @@ class SuspendedJobChild extends EventEmitter {
   }
 
   failSyncStart(step: string, code: number): void {
-    const stdin = new PassThrough()
-    const stdout = new PassThrough()
-    const stderr = new PassThrough()
-    this.stdin = stdin
-    this.stdout = stdout
-    this.stderr = stderr
-    this.stdio = [stdin, stdout, stderr]
-    const error = Object.assign(
-      new Error(`Suspended process launch failed at ${step} (Windows error ${code})`),
-      { code: step === 'search' || MISSING_PATH_ERRORS.has(code) ? 'ENOENT' : 'UNKNOWN' }
-    )
+    this.initAsyncState()
+    this.setStreams(new PassThrough(), new PassThrough(), new PassThrough())
     queueMicrotask(() => {
-      stdin.destroy()
-      stdout.destroy()
-      stderr.destroy()
-      this.emit('error', error)
-      this.emit('close', null, null)
+      if (!this.startSettled) {
+        this.failBeforePid(createAsyncSpawnError(step, code))
+      }
     })
+  }
+
+  deliverAsyncResult(
+    result: WindowsSuspendedSpawnResult,
+    onCreated?: (created: SuspendedJobCreated) => void
+  ): void {
+    if (this.startSettled) {
+      if (result.ok) {
+        this.api.terminateSpawned(result.process)
+      }
+      return
+    }
+    this.pendingStart = null
+    if (!result.ok) {
+      this.failBeforePid(createAsyncSpawnError(result.step, result.code))
+      return
+    }
+    this.pid = result.pid
+    this.process = result.process
+    onCreated?.({
+      assigned: result.assigned,
+      handleReleasedAtMs: () => this.handleReleasedAtMs
+    })
+    if (
+      this.killed ||
+      this.exitCode !== null ||
+      this.signalCode !== null ||
+      this.process === null
+    ) {
+      return
+    }
+    if (this.earlySocketError !== null) {
+      this.failBeforeResume(this.earlySocketError)
+    } else if (this.socketsPending === 0) {
+      this.resume()
+    }
+  }
+
+  private initAsyncState(): void {
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    promise.catch(() => {})
+    this.ready = promise
+    this.resolveReady = resolve
+    this.rejectReady = reject
+    this.cancelStart = () => this.cancelPendingStart()
+  }
+
+  private clearStartTimer(): void {
+    if (this.startTimer !== null) {
+      clearTimeout(this.startTimer)
+      this.startTimer = null
+    }
+  }
+
+  private detachPipeListeners(keepNoopError: boolean, destroy = false): void {
+    for (const socket of this.stdio) {
+      if (!socket) {
+        continue
+      }
+      socket.off('error', this.onPipeError)
+      socket.off('connect', this.onPipeConnect)
+      if (keepNoopError) {
+        socket.off('error', ignoreProviderTransportError)
+        socket.on('error', ignoreProviderTransportError)
+      }
+      if (destroy) {
+        socket.off('close', this.onSocketClose)
+        socket.off('finish', destroyEndedSocket)
+        socket.off('end', destroyEndedSocket)
+        socket.destroy()
+      }
+    }
+  }
+
+  private failBeforePid(error: Error): void {
+    if (this.startSettled) {
+      return
+    }
+    this.startSettled = true
+    this.clearStartTimer()
+    this.pendingStart = null
+    this.detachPipeListeners(true, true)
+    this.rejectReady?.(error)
+    this.emit('error', error)
+    this.emitCloseOnce()
+  }
+
+  private failBeforeResume(error: Error): void {
+    if (this.startupFailed || this.killed || this.process === null) {
+      return
+    }
+    this.startupFailed = true
+    this.startSettled = true
+    this.clearStartTimer()
+    this.detachPipeListeners(true)
+    this.api.terminateSpawned(this.process)
+    this.rejectReady?.(error)
+    this.emit('error', error)
+  }
+
+  private cancelPendingStart(reason?: Error): boolean {
+    if (this.pid !== undefined || this.startSettled) {
+      return false
+    }
+    const start = this.pendingStart
+    this.pendingStart = null
+    if (start !== null) {
+      this.api.cancelSpawn?.(start)
+    }
+    this.failBeforePid(reason ?? spawnErrorWithCode('Suspended process launch canceled', 'UNKNOWN'))
+    return true
   }
 
   /** Detaches this child from an inherited pipe once its owner retires, leaving the pipe open and draining. */
@@ -186,13 +343,27 @@ class SuspendedJobChild extends EventEmitter {
   }
 
   private resume(): void {
-    if (this.killed || this.exitCode !== null || this.process === null) {
+    this.clearStartTimer()
+    if (
+      this.killed ||
+      this.exitCode !== null ||
+      this.signalCode !== null ||
+      this.process === null
+    ) {
       return
     }
+    this.detachPipeListeners(false)
+    this.startSettled = true
     if (this.api.resumeSpawned(this.process)) {
+      this.resolveReady?.()
       this.emit('spawn')
     } else {
       this.api.terminateSpawned(this.process)
+      if (this.rejectReady) {
+        const error = spawnErrorWithCode('Suspended process resume failed', 'UNKNOWN')
+        this.rejectReady(error)
+        this.emit('error', error)
+      }
     }
   }
 
@@ -204,7 +375,13 @@ class SuspendedJobChild extends EventEmitter {
     if (this.exitCode !== null || this.signalCode !== null) {
       return
     }
+    this.clearStartTimer()
     this.process = null
+    if (this.rejectReady && !this.startSettled) {
+      this.startSettled = true
+      this.detachPipeListeners(true)
+      this.rejectReady(spawnErrorWithCode('Suspended process exited before resume', 'UNKNOWN'))
+    }
     if (
       typeof releasedAtMs === 'number' &&
       Number.isSafeInteger(releasedAtMs) &&
@@ -225,11 +402,25 @@ class SuspendedJobChild extends EventEmitter {
   private closed(): void {
     this.closesNeeded -= 1
     if (this.closesNeeded === 0) {
-      this.emit('close', this.exitCode, this.signalCode)
+      this.emitCloseOnce()
     }
   }
 
+  private emitCloseOnce(): void {
+    if (this.closeEmitted) {
+      return
+    }
+    this.closeEmitted = true
+    this.emit('close', this.exitCode, this.signalCode)
+  }
+
   kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
+    if (this.pid === undefined) {
+      if (signal === 0) {
+        return !this.startSettled
+      }
+      return this.cancelStart?.() ?? false
+    }
     if (this.process === null) {
       return false
     }
@@ -269,19 +460,25 @@ export function spawnSuspendedChildInJob(
   spec: ProcessSpec,
   {
     pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`,
-    requireNestedJob = false
-  }: { pipePrefix?: string; requireNestedJob?: boolean } = {}
+    requireNestedJob = false,
+    onCreated
+  }: {
+    pipePrefix?: string
+    requireNestedJob?: boolean
+    onCreated?: (created: SuspendedJobCreated) => void
+  } = {}
 ): SuspendedJobSpawn | null {
-  const { resumeSpawned, terminateSpawned } = api
-  const spawn = requireNestedJob ? api.spawnSuspendedWithJobList : api.spawnSuspendedInJob
+  const { resumeSpawned, terminateSpawned, cancelSpawn } = api
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
   if (
-    typeof spawn !== 'function' ||
     !resumeSpawned ||
     !terminateSpawned ||
     !Array.isArray(stdio) ||
     stdio.length !== 3 ||
-    stdio.some((slot) => slot !== 'pipe')
+    stdio.some((slot) => slot !== 'pipe') ||
+    (requireNestedJob
+      ? typeof api.spawnSuspendedWithJobList !== 'function'
+      : typeof api.spawnSuspendedInJob !== 'function' || typeof cancelSpawn !== 'function')
   ) {
     return null
   }
@@ -297,19 +494,28 @@ export function spawnSuspendedChildInJob(
       resolved.options.windowsVerbatimArguments ? arg : quoteWindowsArgumentLikeLibuv(arg)
     )
     .join(' ')
-  const child = new SuspendedJobChild({ resumeSpawned, terminateSpawned }, resolved.file, argv)
-  const result = spawn(
+  const cwd = typeof resolved.options.cwd === 'string' ? resolved.options.cwd : ''
+  const pathEnv = searchPath(env)
+  const child = new SuspendedJobChild(
+    { resumeSpawned, terminateSpawned, cancelSpawn },
+    resolved.file,
+    argv
+  )
+  const onExit = (code: number, releasedAtMs?: number): void => child.exited(code, releasedAtMs)
+  const spawnArgs = [
     job,
     resolved.file,
     commandLine,
-    typeof resolved.options.cwd === 'string' ? resolved.options.cwd : '',
+    cwd,
     environment,
-    searchPath(env),
+    pathEnv,
     pipePrefix,
-    (code, releasedAtMs) => child.exited(code, releasedAtMs)
-  )
-  if (!result.ok) {
-    if (requireNestedJob) {
+    onExit
+  ] as const
+  let assigned = false
+  if (requireNestedJob) {
+    const result = api.spawnSuspendedWithJobList!(...spawnArgs)
+    if (!result.ok) {
       const error = new Error(
         `Suspended process launch failed at ${result.step} (Windows error ${result.code})`
       )
@@ -322,19 +528,22 @@ export function spawnSuspendedChildInJob(
       }
       throw error
     }
-    child.failSyncStart(result.step, result.code)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read.
-    return {
-      child: child as unknown as ChildProcess,
-      assigned: false,
-      handleReleasedAtMs: () => child.handleReleasedAtMs
+    child.start(result.pid, result.process, pipePrefix)
+    assigned = result.assigned
+  } else {
+    const started = api.spawnSuspendedInJob!(...spawnArgs, (result) =>
+      child.deliverAsyncResult(result, onCreated)
+    )
+    if (!started.ok) {
+      child.failSyncStart(started.step, started.code)
+    } else {
+      child.startAsync(started.start, pipePrefix)
     }
   }
-  child.start(result.pid, result.process, pipePrefix)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill, ready, cancelStart).
   return {
     child: child as unknown as ChildProcess,
-    assigned: result.assigned,
+    assigned,
     handleReleasedAtMs: () => child.handleReleasedAtMs
   }
 }

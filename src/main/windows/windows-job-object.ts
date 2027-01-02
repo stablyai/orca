@@ -1,7 +1,11 @@
 import { windowsProcessTreeAddon } from './windows-process-table'
 
-type WindowsSuspendedSpawn =
+export type WindowsSuspendedSpawnResult =
   | { ok: true; pid: number; process: unknown; brokeAway: boolean; assigned: boolean }
+  | { ok: false; step: string; code: number }
+
+type WindowsAsyncSuspendedSpawn =
+  | { ok: true; start: unknown }
   | { ok: false; step: string; code: number }
 
 /** Kill-on-close job exports of the patched windows-process-tree addon. */
@@ -15,8 +19,8 @@ export type WindowsJobObjectApi = {
   terminateJob: (job: unknown) => boolean
   /** Clears kill-on-close, then closes the job, so its members outlive it; false keeps it open. */
   releaseJob?: (job: unknown) => boolean
-  /** Starts a child suspended in the job, outside the caller's jobs where they allow it, with
-   *  stdio on the named pipes `<pipePrefix>-0..2`; `file` is looked up as libuv does. */
+  /** Starts a child suspended in the job on a worker thread, outside the caller's jobs where they
+   *  allow it, with stdio on the named pipes `<pipePrefix>-0..2`; `file` is looked up as libuv does. */
   spawnSuspendedInJob?: (
     job: unknown,
     file: string,
@@ -25,10 +29,22 @@ export type WindowsJobObjectApi = {
     environment: string,
     searchPath: string,
     pipePrefix: string,
-    onExit: (code: number, releasedAtMs?: number) => void
-  ) => WindowsSuspendedSpawn
+    onExit: (code: number, releasedAtMs?: number) => void,
+    onResult: (result: WindowsSuspendedSpawnResult) => void
+  ) => WindowsAsyncSuspendedSpawn
   /** Keeps the caller's inherited job limits while adding the private job. */
-  spawnSuspendedWithJobList?: WindowsJobObjectApi['spawnSuspendedInJob']
+  spawnSuspendedWithJobList?: (
+    job: unknown,
+    file: string,
+    commandLine: string,
+    cwd: string,
+    environment: string,
+    searchPath: string,
+    pipePrefix: string,
+    onExit: (code: number, releasedAtMs?: number) => void
+  ) => WindowsSuspendedSpawnResult
+  /** Cancels a pending asynchronous start from `spawnSuspendedInJob`; never waits. */
+  cancelSpawn?: (start: unknown) => void
   resumeSpawned?: (process: unknown) => boolean
   /** False once it has exited. */
   terminateSpawned?: (process: unknown) => boolean
@@ -63,7 +79,8 @@ export function windowsJobObjectApi(): WindowsJobObjectApi | null {
           spawnSuspendedInJob: addon.spawnSuspendedInJob,
           spawnSuspendedWithJobList: addon.spawnSuspendedWithJobList,
           resumeSpawned: addon.resumeSpawned,
-          terminateSpawned: addon.terminateSpawned
+          terminateSpawned: addon.terminateSpawned,
+          ...(typeof addon.cancelSpawn === 'function' ? { cancelSpawn: addon.cancelSpawn } : {})
         }
       : {})
   }

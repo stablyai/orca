@@ -77,7 +77,8 @@ vi.mock('../../../windows/windows-job-object', () => ({
     releaseJob: () => {
       osBoundary.releasedJobs += 1
       return true
-    }
+    },
+    cancelSpawn: () => {}
   })
 }))
 
@@ -120,11 +121,27 @@ vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
 }))
 
 vi.mock('../../../windows/windows-job-suspended-child', () => ({
-  spawnSuspendedChildInJob: () => {
+  spawnSuspendedChildInJob: (
+    _api: unknown,
+    _job: unknown,
+    _spec: unknown,
+    options?: {
+      onCreated?: (created: { assigned: boolean; handleReleasedAtMs: () => number | null }) => void
+    }
+  ) => {
     let releasedAtMs: number | null = null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fake spawnProcess ignores its spec arg.
     const child = ProcessHost.spawnProcess({} as never)
+    const ready = Promise.withResolvers<void>()
+    Object.assign(child, { ready: ready.promise, cancelStart: () => false })
     child.prependOnceListener('exit', () => (releasedAtMs = osBoundary.handleReleasedAtMs))
+    queueMicrotask(() => {
+      options?.onCreated?.({
+        assigned: osBoundary.jobTakesRoot,
+        handleReleasedAtMs: () => releasedAtMs
+      })
+      ready.resolve()
+    })
     return { child, assigned: osBoundary.jobTakesRoot, handleReleasedAtMs: () => releasedAtMs }
   }
 }))

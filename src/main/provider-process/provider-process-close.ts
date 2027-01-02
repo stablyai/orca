@@ -29,7 +29,7 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh'> & {
+  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh' | 'cancelStart'> & {
     stdin?: ProviderChild['stdin'] | null
   }
   exitPromise: Promise<void>
@@ -92,6 +92,9 @@ async function waitForGracefulExit(
 export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
+  if (input.child.pid === undefined && input.child.cancelStart?.()) {
+    return { root: 'exited', tree: 'exited' }
+  }
   const { child, policy, tree } = input
   const refresh = child.waitForClaudeRefresh?.()
   if (refresh) {

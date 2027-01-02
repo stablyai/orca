@@ -33,6 +33,9 @@ export const SNAPSHOT_CREATION_TIME_EXPORT = 'getSnapshotProcessCreationTime'
 /** Only an addon built with the job-list patch registers this (Windows quota probes need it). */
 export const SPAWN_WITH_JOB_LIST_EXPORT = 'spawnSuspendedWithJobList'
 
+/** Only an addon built with the async suspended-spawn patch registers this. */
+export const CANCEL_SPAWN_EXPORT = 'cancelSpawn'
+
 const CREATION_TIME_PATCH_MARKERS = [
   // Without it, exiting during a table read aborts the app.
   ['binding.gyp', 'NODE_API_SWALLOW_UNTHROWABLE_EXCEPTIONS'],
@@ -51,6 +54,8 @@ const CREATION_TIME_PATCH_MARKERS = [
   ['src/process_job.cc', 'CreateChildPipe(pipe_prefix + L"-0", PIPE_ACCESS_DUPLEX, pipe_security)'],
   ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`],
   ['lib/index.js', `exports.${SPAWN_WITH_JOB_LIST_EXPORT}`],
+  ['src/addon.cc', `exports.Set("${CANCEL_SPAWN_EXPORT}"`],
+  ['lib/index.js', `exports.${CANCEL_SPAWN_EXPORT}`],
   ['lib/index.js', '["CreationTime"] = 4'],
   ['lib/index.js', 'exports.getProcessCreationTime'],
   ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
@@ -175,7 +180,8 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
     KILL_ON_CLOSE_JOB_EXPORT,
     RELEASE_JOB_EXPORT,
     SPAWN_IN_JOB_EXPORT,
-    SPAWN_WITH_JOB_LIST_EXPORT
+    SPAWN_WITH_JOB_LIST_EXPORT,
+    CANCEL_SPAWN_EXPORT
   ]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`

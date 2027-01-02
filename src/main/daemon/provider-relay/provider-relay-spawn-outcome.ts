@@ -25,7 +25,9 @@ export function observeProviderRelaySpawn(
       () => true,
       () => false
     )
-    const started = await (ready && fenced ? withTimeout(ready, 15_000, false) : ready)
+    const started = await (ready && fenced && !child.cancelStart
+      ? withTimeout(ready, 15_000, false)
+      : ready)
     child.off('error', onError)
     // Read before the cleanup below: a close asked for meanwhile ended this start on purpose.
     const scopeFailed = child.scopeFailed === true && !relay.closeRequested

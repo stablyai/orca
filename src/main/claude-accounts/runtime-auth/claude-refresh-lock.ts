@@ -25,7 +25,13 @@ export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnS
   if (!(isOrcaClaudeChat(spec.env) || (spec.supervised && oneShot))) {
     return
   }
-  const startingUntil = performance.now() + STARTING_MS
+  let startingUntil = performance.now() + STARTING_MS
+  void child.ready?.then(
+    () => {
+      startingUntil = performance.now() + STARTING_MS
+    },
+    () => {}
+  )
   let pending: Promise<void> | undefined
   child.waitForClaudeRefresh = (interrupt, placement) => {
     if (placement === 'direct' && isHostShuttingDown()) {

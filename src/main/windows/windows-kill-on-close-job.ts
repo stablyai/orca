@@ -14,6 +14,8 @@ export class WindowsKillOnCloseJob {
   unassigned = false
   /** The last spawn's root joined the job suspended, before it could start any child. */
   assignedBeforeRun = false
+  /** Runs synchronously before resume once an asynchronous outside-caller start creates the root. */
+  onRootCreated?: () => void
   private lastRootHandleReleasedAtMs: () => number | null = () => null
 
   private constructor(
@@ -46,7 +48,15 @@ export class WindowsKillOnCloseJob {
     this.assignedBeforeRun = false
     this.lastRootHandleReleasedAtMs = () => null
     if (requireNestedJob || this.outsideCallerJob) {
-      const started = spawnSuspendedChildInJob(this.api, this.job, spec, { requireNestedJob })
+      const started = spawnSuspendedChildInJob(this.api, this.job, spec, {
+        requireNestedJob,
+        onCreated: ({ assigned, handleReleasedAtMs }) => {
+          this.assignedBeforeRun = assigned
+          this.unassigned = !assigned
+          this.lastRootHandleReleasedAtMs = handleReleasedAtMs
+          this.onRootCreated?.()
+        }
+      })
       if (!started) {
         throw new Error(
           requireNestedJob
@@ -54,9 +64,11 @@ export class WindowsKillOnCloseJob {
             : 'Suspended Windows job launch unavailable'
         )
       }
-      this.unassigned = !started.assigned
-      this.assignedBeforeRun = started.assigned
-      this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
+      if (requireNestedJob) {
+        this.unassigned = !started.assigned
+        this.assignedBeforeRun = started.assigned
+        this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
+      }
       return started.child
     }
     const child = spawnProcess(spec)

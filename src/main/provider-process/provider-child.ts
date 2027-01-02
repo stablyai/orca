@@ -49,6 +49,8 @@ export type ProviderChild = Pick<
     readonly numericIdentityRetired?: boolean
     /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
     detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
+    /** Cancels an asynchronous start before a pid exists; false once a pid exists or start settled. */
+    cancelStart?: () => boolean
   }
 
 /** The native owner process: a direct child, or one whose launch completes asynchronously. */

@@ -67,7 +67,10 @@ export class ProviderRelayWindowsJobs {
 
   /** Windows relays only where a kill-on-close job can tie each agent's tree to this daemon. */
   get supported(): boolean {
-    return this.platform !== 'win32' || windowsJobObjectApi()?.releaseJob !== undefined
+    const api = windowsJobObjectApi()
+    return (
+      this.platform !== 'win32' || (api?.releaseJob !== undefined && api.cancelSpawn !== undefined)
+    )
   }
 
   /** A fresh job for the next spawn; null off Windows, and 'unavailable' when one can't be made. */

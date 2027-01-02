@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayError } from '../protocol/provider-relay-error'
 import { ProviderRelay } from './provider-relay'
+import type { ProviderRelayOptions } from './provider-relay-options'
 import {
   closeAndLogProviderRelay,
   closeExpiredProviderRelay,
@@ -105,9 +106,10 @@ export class ProviderRelayHost {
     keep?: unknown,
     /** The agent's tool grants, held in memory for its relay's life (only with a front). */
     toolGrants?: unknown,
-    useOwnerScope = true
+    useOwnerScope = true,
+    signal?: AbortSignal
   ): Promise<protocol.ProviderRelaySpawnResult> {
-    const acceptsWork = () => !this.disposed && this.options.acceptsWork()
+    const acceptsWork = () => !this.disposed && !signal?.aborted && this.options.acceptsWork()
     const unavailable = () =>
       spawnSpec.refuseBeforeProviderSpawn(
         spec,
@@ -153,13 +155,8 @@ export class ProviderRelayHost {
       }
     )
     const finishSpawn = observeProviderRelaySpawn(managed, () => this.windowsJobs.owns(relayId))
-    const relay = new ProviderRelay({
-      relayId,
-      chatKey,
-      agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
-      managed,
-      // A command the agent moved to its own process group must not outlive a close.
-      tree: reaper(managed.child, {
+    const makeTree = () =>
+      reaper(managed.child, {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
@@ -167,7 +164,14 @@ export class ProviderRelayHost {
         captureBeforeEof: agent === 'codex-app-server',
         ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
         log: (event, details) => this.options.log(event, { relayId, ...details })
-      }),
+      })
+    const relayOptions: ProviderRelayOptions = {
+      relayId,
+      chatKey,
+      agent: typeof agent === 'string' && agent.length <= MAX_CHAT_KEY_CHARS ? agent : null,
+      managed,
+      // A command the agent moved to its own process group must not outlive a close.
+      ...(job ? {} : { tree: makeTree() }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
       onSettled: () => {
@@ -184,34 +188,63 @@ export class ProviderRelayHost {
         this.cap.detached(relay)
       },
       onIdleUnread: () => this.cap.idleUnread(relay)
-    })
+    }
+    const relay = new ProviderRelay(relayOptions)
     // Held once its relay formed, before any I/O, so it goes with that relay and nothing outlives it.
     this.toolRelayFront?.kept.keep(relayId, chatKey, toolGrants)
     relay.idleStopPolicy.configure(readProviderRelayDetachPolicy(policy))
     relay.pending.kept.configure(keep)
     this.relays.set(relayId, this.byChat.add(relay))
-    this.windowsJobs.bindRelay(relayId, relay)
-    if (spec.spawnFence) {
+    let rootCreated = false
+    if (job) {
+      job.onRootCreated = () => {
+        rootCreated = true
+        relayOptions.tree = makeTree()
+        this.windowsJobs.bindRelay(relayId, relay)
+      }
+    } else {
+      this.windowsJobs.bindRelay(relayId, relay)
+    }
+    const hasCancelStart = typeof managed.child.cancelStart === 'function'
+    if (spec.spawnFence && !hasCancelStart) {
       this.cap.spawned(relay)
     }
-    let retryUnscoped = false
-    const spawned = await finishSpawn(relay, !!spec.spawnFence, acceptsWork, (result, failed) => {
-      if ('relayId' in result) {
-        this.options.log('relay-spawned', { relayId, pid: result.pid })
-        if (!spec.spawnFence) {
-          this.cap.spawned(relay)
-        }
-      } else {
-        retryUnscoped = failed === true && !relay.clientClosed
-        this.remove(relay)
+    const onAbort = (): void => {
+      if (managed.child.pid === undefined) {
+        managed.child.cancelStart?.()
       }
-      return result
-    })
+    }
+    if (signal?.aborted) {
+      onAbort()
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true })
+    }
+    let retryUnscoped = false
+    let spawned: protocol.ProviderRelaySpawnResult
+    try {
+      spawned = await finishSpawn(relay, !!spec.spawnFence, acceptsWork, (result, failed) => {
+        if ('relayId' in result) {
+          this.options.log('relay-spawned', { relayId, pid: result.pid })
+          if (!spec.spawnFence || hasCancelStart) {
+            this.cap.spawned(relay)
+          }
+        } else {
+          retryUnscoped = failed === true && !relay.clientClosed
+          if (job && !rootCreated) {
+            job.terminate()
+          }
+          this.remove(relay)
+        }
+        return result
+      })
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+    }
     if (!retryUnscoped) {
       return spawned
     }
     this.options.log('provider-scope-failed', { relayId, stderr: managed.stderrTail() })
-    return this.spawn(spec, chatKey, policy, agent, keep, toolGrants, false)
+    return this.spawn(spec, chatKey, policy, agent, keep, toolGrants, false, signal)
   }
 
   /** A second attach takes the relay over; the earlier stream simply stops receiving it. */

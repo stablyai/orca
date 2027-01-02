@@ -19,7 +19,8 @@ vi.mock('../../windows/windows-job-object', () => ({
     releaseJob: () => {
       state.released += 1
       return state.releaseReturns
-    }
+    },
+    cancelSpawn: () => {}
   })
 }))
 vi.mock('../../windows/windows-process-table', () => ({
