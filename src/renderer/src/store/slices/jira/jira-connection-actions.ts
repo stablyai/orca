@@ -188,7 +188,8 @@ export function createJiraConnectionActions(
         return
       }
       clearJiraInflightRequests()
-      // The saved status predates the sign-out, so a failed read below must not keep it.
+      // The saved status and any read in flight predate the sign-out, so neither may outlast it.
+      nextJiraStatusReadGeneration()
       set({ jiraStatusContextKey: null })
       const status = await jiraStatus(source)
       if (
