@@ -26187,6 +26187,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}} をフォーマットできませんでした。フォーマットせずに保存します: {{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "{{file}} の差分タブに未保存の変更があり、このままでは失われます。変更を保存または破棄してから、もう一度再起動または再読み込みしてください。"
       }
     },
     "tabGroup": {

@@ -27535,6 +27535,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "The diff tab for {{file}} has unsaved changes that would be lost. Save or discard them, then restart or reload again."
       }
     },
     "contextualTours": {

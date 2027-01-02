@@ -27417,6 +27417,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "Impossible de formater {{file}}. Enregistrement sans formatage : {{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "L'onglet de diff de {{file}} contient des modifications non enregistrées qui seraient perdues. Enregistrez-les ou abandonnez-les, puis relancez le redémarrage ou le rechargement."
       }
     },
     "tabGroup": {

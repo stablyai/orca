@@ -26189,6 +26189,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}}을(를) 포맷할 수 없습니다. 포맷하지 않고 저장합니다: {{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "{{file}}의 diff 탭에 저장하지 않은 변경 사항이 있어 이대로 진행하면 사라집니다. 변경 사항을 저장하거나 취소한 다음 다시 시작하거나 다시 로드하세요."
       }
     },
     "tabGroup": {

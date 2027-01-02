@@ -1,4 +1,5 @@
 import {
+  ORCA_EDITOR_CHECK_RESTART_LOSS_EVENT,
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   type EditorPrepareHotExitDetail
 } from '../../editor/saving/editor-save-events'
@@ -17,9 +18,21 @@ type AppRestartPrepOptions = {
   /** Joins the durable write of the state the checkpoint staged; rejects if it failed. */
   awaitCheckpoint: () => Promise<void>
   isCanceled?: () => boolean
+  /** For a window that takes no input: its user could not save the text anyway. */
+  ignoreUnsavedDiffs?: boolean
 }
 
-function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
+/** The editor already told the user which file to save. */
+export class UnsavedDiffRestartError extends Error {
+  constructor() {
+    super('Save or discard the unsaved changes in your diff tabs, then try again.')
+  }
+}
+
+function requestEditorHotExitBackup(
+  eventTarget: EventTarget,
+  ignoreUnsavedDiffs = false
+): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let claimed = false
     eventTarget.dispatchEvent(
@@ -36,22 +49,38 @@ function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
       })
     )
 
-    // Before autosave mounts, no claimant means no renderer-owned dirty buffers to back up.
-    if (!claimed) {
-      resolve()
+    if (claimed) {
+      return
     }
+    // From preload the page gets a null `detail` and can't claim; canceling a plain event still reaches us.
+    if (
+      !ignoreUnsavedDiffs &&
+      !eventTarget.dispatchEvent(
+        new Event(ORCA_EDITOR_CHECK_RESTART_LOSS_EVENT, { cancelable: true })
+      )
+    ) {
+      reject(new UnsavedDiffRestartError())
+      return
+    }
+    resolve()
   })
 }
 
 export async function prepareRendererForAppRestart(
   eventTarget: EventTarget,
-  { startedEventName, abortedEventName, awaitCheckpoint, isCanceled }: AppRestartPrepOptions
+  {
+    startedEventName,
+    abortedEventName,
+    awaitCheckpoint,
+    isCanceled,
+    ignoreUnsavedDiffs
+  }: AppRestartPrepOptions
 ): Promise<void> {
   eventTarget.dispatchEvent(new Event(startedEventName))
   let checkpointFailed = false
 
   try {
-    await requestEditorHotExitBackup(eventTarget)
+    await requestEditorHotExitBackup(eventTarget, ignoreUnsavedDiffs)
     if (isCanceled?.()) {
       return
     }
@@ -100,7 +129,7 @@ export async function renewRendererRestartCheckpoint(
   eventTarget: EventTarget,
   awaitCheckpoint: () => Promise<void>
 ): Promise<void> {
-  await withTimeoutResult(requestEditorHotExitBackup(eventTarget), RENEWAL_STEP_TIMEOUT_MS)
+  await withTimeoutResult(requestEditorHotExitBackup(eventTarget, true), RENEWAL_STEP_TIMEOUT_MS)
   eventTarget.dispatchEvent(new Event(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT))
   await withTimeoutResult(awaitCheckpoint(), RENEWAL_STEP_TIMEOUT_MS)
 }

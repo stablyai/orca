@@ -27518,6 +27518,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "無法格式化 {{file}}。將不經格式化直接儲存：{{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "{{file}} 的差異分頁中有未儲存的變更，繼續會遺失。請先儲存或捨棄這些變更，然後再次重新啟動或重新載入。"
       }
     },
     "tabGroup": {

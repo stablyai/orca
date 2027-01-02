@@ -27494,6 +27494,9 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}} biçimlendirilemedi. Biçimlendirilmeden kaydediliyor: {{reason}}"
+      },
+      "restartBlocked": {
+        "unsavedDiff": "{{file}} diff sekmesinde kaybolacak kaydedilmemiş değişiklikler var. Bunları kaydedin veya silin, ardından yeniden başlatmayı ya da yeniden yüklemeyi tekrar deneyin."
       }
     },
     "tabGroup": {
