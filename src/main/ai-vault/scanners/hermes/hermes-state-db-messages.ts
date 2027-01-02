@@ -291,7 +291,8 @@ function bodyColumns(
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
-    tools ? `${SQL_TOOL_ERROR} AS tool_error` : '0 AS tool_error',
+    // Only the chat transcript, which cuts texts, shows failures; the scanner skips the parse.
+    `${textChars ? SQL_TOOL_ERROR : '0'} AS tool_error`,
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
   ].join(', ')
