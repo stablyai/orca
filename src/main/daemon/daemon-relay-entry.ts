@@ -23,6 +23,7 @@ import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
 import { errorMessage } from '#shared/errors/error-message'
+import { installWindowsProcessPerformancePolicy } from '../power/windows-process-power'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -37,6 +38,7 @@ function canHostProviderSpawn(): boolean {
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
   bootstrapHostProcess('daemon-relay-entry')
+  installWindowsProcessPerformancePolicy()
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 

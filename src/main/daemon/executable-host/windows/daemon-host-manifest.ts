@@ -29,6 +29,12 @@ export const WINDOWS_REGISTRY_REQUIRED = [
   'build/Release/orca_windows_registry.node'
 ] as const
 
+export const WINDOWS_POWER_REQUIRED = [
+  'package.json',
+  'index.js',
+  'build/Release/orca_windows_power.node'
+] as const
+
 export type CopyOp = {
   sourcePath: string
   /** Destination path relative to the host root, posix-separated. */
@@ -56,6 +62,10 @@ export function daemonHostProcessPackageDir(sources: DaemonHostSources): string 
 
 export function daemonHostWindowsRegistryDir(sources: DaemonHostSources): string {
   return join(sources.resourcesPath, 'node_modules', '@orca', 'windows-registry')
+}
+
+export function daemonHostWindowsPowerDir(sources: DaemonHostSources): string {
+  return join(sources.resourcesPath, 'node_modules', '@orca', 'windows-power')
 }
 
 function daemonHostNodePtyDir(sources: DaemonHostSources): string {
@@ -189,6 +199,15 @@ export function buildDaemonHostManifest(
     kind: 'dir',
     filter: (sourcePath) =>
       isRequiredRuntimePath(toPosixRelative(registryDir, sourcePath), WINDOWS_REGISTRY_REQUIRED)
+  })
+  // The relocated daemon opts itself and its children out of Windows EcoQoS (#84904).
+  const powerDir = daemonHostWindowsPowerDir(sources)
+  ops.push({
+    sourcePath: powerDir,
+    destRel: toPosixRelative(appDir, powerDir),
+    kind: 'dir',
+    filter: (sourcePath) =>
+      isRequiredRuntimePath(toPosixRelative(powerDir, sourcePath), WINDOWS_POWER_REQUIRED)
   })
   const nodePtyDir = daemonHostNodePtyDir(sources)
   ops.push({

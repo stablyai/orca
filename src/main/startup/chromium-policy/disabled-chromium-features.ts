@@ -12,8 +12,28 @@ const DISABLED_CHROMIUM_FEATURES = [
 // Chromium holds port messages after a key press until the next frame, and backend terminal output arrives on a port.
 const BACKEND_CORE_DISABLED_CHROMIUM_FEATURES = ['DeferRendererTasksAfterInput'] as const
 
-export function disabledChromiumFeatures(coreInBackend: boolean): readonly string[] {
-  return coreInBackend
-    ? [...DISABLED_CHROMIUM_FEATURES, ...BACKEND_CORE_DISABLED_CHROMIUM_FEATURES]
-    : DISABLED_CHROMIUM_FEATURES
+// Chromium drops background pages into Windows EcoQoS (P-cores to E-cores, 4-7x slower agent/CLI work).
+const WINDOWS_DISABLED_CHROMIUM_FEATURES = ['UseEcoQoSForBackgroundProcess'] as const
+
+export function disabledChromiumFeatures(
+  coreInBackend: boolean,
+  platform: NodeJS.Platform = process.platform
+): readonly string[] {
+  return [
+    ...DISABLED_CHROMIUM_FEATURES,
+    ...(coreInBackend ? BACKEND_CORE_DISABLED_CHROMIUM_FEATURES : []),
+    ...(platform === 'win32' ? WINDOWS_DISABLED_CHROMIUM_FEATURES : [])
+  ]
+}
+
+/** Merge a user or launcher `--disable-features` value without dropping its entries. */
+export function mergeDisabledChromiumFeatures(
+  existing: string,
+  features: readonly string[]
+): string[] {
+  const extra = existing
+    .split(',')
+    .map((feature) => feature.trim())
+    .filter(Boolean)
+  return [...new Set([...features, ...extra])]
 }

@@ -1,5 +1,6 @@
 import { dropInheritedNiceBoost } from '@orca/process-host/native-process-spawn'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
+import { optOutOfWindowsPowerThrottlingForProcess } from '../../power/windows-process-power'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
@@ -165,6 +166,9 @@ export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
     // Linux-only; see native-pty-spawn.ts (#51055).
     if (process.platform === 'linux') {
       dropInheritedNiceBoost(spawned.pid)
+    }
+    if (process.platform === 'win32') {
+      optOutOfWindowsPowerThrottlingForProcess(spawned.pid)
     }
     return spawned
   }

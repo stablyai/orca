@@ -5,7 +5,9 @@ import {
   buildDaemonHostManifest,
   daemonHostProcessPackageDir,
   daemonHostRustPtyBinPath,
+  daemonHostWindowsPowerDir,
   daemonHostWindowsRegistryDir,
+  WINDOWS_POWER_REQUIRED,
   WINDOWS_REGISTRY_REQUIRED,
   destPath,
   toPosixRelative,
@@ -67,6 +69,8 @@ function inventoryPlan(
   const packageRel = toPosixRelative(sources.appDir, processHostDir)
   const registryDir = daemonHostWindowsRegistryDir(sources)
   const registryRel = toPosixRelative(sources.appDir, registryDir)
+  const powerDir = daemonHostWindowsPowerDir(sources)
+  const powerRel = toPosixRelative(sources.appDir, powerDir)
   const rustPtyBin = daemonHostRustPtyBinPath(sources)
   const outManifest = join(sources.resourcesPath, 'app.asar.unpacked', 'out', 'package.json')
   return {
@@ -85,6 +89,10 @@ function inventoryPlan(
       ...WINDOWS_REGISTRY_REQUIRED.map((relative) => ({
         sourcePath: destPath(registryDir, relative),
         destRel: `${registryRel}/${relative}`
+      })),
+      ...WINDOWS_POWER_REQUIRED.map((relative) => ({
+        sourcePath: destPath(powerDir, relative),
+        destRel: `${powerRel}/${relative}`
       })),
       { sourcePath: rustPtyBin, destRel: toPosixRelative(sources.appDir, rustPtyBin) }
     ],

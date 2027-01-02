@@ -3,6 +3,7 @@ import { Socket } from 'node:net'
 import type { Readable } from 'node:stream'
 import { spawnProcess } from '@orca/process-host'
 import { isRecord } from '#shared/validation/record'
+import { installWindowsProcessPerformancePolicy } from '../power/windows-process-power'
 import {
   PROVIDER_GROUP_REAP_TIMEOUT_MS,
   PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS,
@@ -232,6 +233,7 @@ function reportProviderPgid(spawnedChild: SpawnedProvider): void {
 
 /** An AOT program's `provider-supervisor -- <command> [...args]`, which `supervisedPosixLaunch` starts. */
 export async function superviseProvider(): Promise<void> {
+  installWindowsProcessPerformancePolicy()
   const args = process.argv.slice(4)
   process.argv = [process.execPath, ...args]
   const spec = parseSupervisorSpec(process.env.ORCA_PROVIDER_SUPERVISOR_SPEC)

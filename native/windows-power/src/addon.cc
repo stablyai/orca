@@ -1,3 +1,7 @@
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+
 #include <napi.h>
 #include <windows.h>
 
@@ -7,6 +11,53 @@
 #include <string>
 
 namespace {
+
+struct ProcessPerformanceOutcome {
+  bool throttling_disabled = false;
+  bool priority_raised = false;
+};
+
+using SetProcessInformationFn = BOOL(WINAPI*)(HANDLE, PROCESS_INFORMATION_CLASS, LPVOID, DWORD);
+
+SetProcessInformationFn ResolveSetProcessInformation() {
+  static const SetProcessInformationFn set_process_information = []() -> SetProcessInformationFn {
+    HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    if (kernel32 == nullptr) {
+      return nullptr;
+    }
+    return reinterpret_cast<SetProcessInformationFn>(
+        GetProcAddress(kernel32, "SetProcessInformation"));
+  }();
+  return set_process_information;
+}
+
+// ECOQoS is opt-in by default for hidden/background processes; clearing execution-speed
+// throttling and raising an inherited idle class keeps runtime and agent children at full speed.
+ProcessPerformanceOutcome ApplyProcessPerformanceOptOut(HANDLE process) {
+  ProcessPerformanceOutcome outcome;
+  const auto set_process_information = ResolveSetProcessInformation();
+  if (set_process_information != nullptr) {
+    PROCESS_POWER_THROTTLING_STATE state = {};
+    state.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    state.StateMask = 0;
+    // Older Windows builds without ProcessPowerThrottling reject this; leave the process unchanged.
+    outcome.throttling_disabled =
+        set_process_information(process, ProcessPowerThrottling, &state, sizeof(state)) != FALSE;
+  }
+  if (GetPriorityClass(process) == IDLE_PRIORITY_CLASS &&
+      SetPriorityClass(process, NORMAL_PRIORITY_CLASS) != FALSE) {
+    outcome.priority_raised = true;
+  }
+  return outcome;
+}
+
+Napi::Value PerformanceOutcomeValue(Napi::Env env, const ProcessPerformanceOutcome& outcome) {
+  auto result = Napi::Object::New(env);
+  result.Set("throttlingDisabled", Napi::Boolean::New(env, outcome.throttling_disabled));
+  result.Set("priorityRaised", Napi::Boolean::New(env, outcome.priority_raised));
+  return result;
+}
 
 struct PowerRequestType {
   std::uint32_t bit;
@@ -109,12 +160,44 @@ Napi::Value IsModernStandbyCapable(const Napi::CallbackInfo& info) {
   return Napi::Boolean::New(env, capabilities.AoAc != FALSE);
 }
 
+Napi::Value OptOutOfPowerThrottling(const Napi::CallbackInfo& info) {
+  const auto env = info.Env();
+  return PerformanceOutcomeValue(env, ApplyProcessPerformanceOptOut(GetCurrentProcess()));
+}
+
+Napi::Value OptOutOfPowerThrottlingForProcess(const Napi::CallbackInfo& info) {
+  const auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsNumber()) {
+    Napi::TypeError::New(env, "optOutOfPowerThrottlingForProcess(pid: number)")
+        .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  const double raw_pid = info[0].As<Napi::Number>().DoubleValue();
+  if (!(raw_pid >= 1) || raw_pid > 0xFFFFFFFF || raw_pid != static_cast<DWORD>(raw_pid)) {
+    Napi::RangeError::New(env, "pid must be a positive 32-bit process id")
+        .ThrowAsJavaScriptException();
+    return env.Undefined();
+  }
+  HANDLE process = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
+                               static_cast<DWORD>(raw_pid));
+  if (process == nullptr) {
+    // The child exited or is protected; callers treat this as a best-effort no-op.
+    return PerformanceOutcomeValue(env, ProcessPerformanceOutcome{});
+  }
+  const ProcessPerformanceOutcome outcome = ApplyProcessPerformanceOptOut(process);
+  CloseHandle(process);
+  return PerformanceOutcomeValue(env, outcome);
+}
+
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("acquirePowerRequest", Napi::Function::New(env, AcquirePowerRequest));
   exports.Set("releasePowerRequest", Napi::Function::New(env, ReleasePowerRequest));
   exports.Set("isModernStandbyCapable", Napi::Function::New(env, IsModernStandbyCapable));
+  exports.Set("optOutOfPowerThrottling", Napi::Function::New(env, OptOutOfPowerThrottling));
+  exports.Set("optOutOfPowerThrottlingForProcess",
+              Napi::Function::New(env, OptOutOfPowerThrottlingForProcess));
   return exports;
 }
 

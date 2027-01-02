@@ -15,7 +15,10 @@ import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolutio
 import { applyWindowsAppPath } from '../pty/environment/windows-app-path'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
-import { disabledChromiumFeatures } from './chromium-policy/disabled-chromium-features'
+import {
+  disabledChromiumFeatures,
+  mergeDisabledChromiumFeatures
+} from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { checkServeUserDataPath } from './serve-launch/serve-user-data-path-guard'
 import { stampRuntimeSourceEnv } from '../../shared/remote-runtime/host-catalog/runtime-source-env'
@@ -98,14 +101,7 @@ export function configureDisabledChromiumFeatures(): void {
     const mapping = `MAP ${BROWSER_PROXY_HOST} 127.0.0.1`
     app.commandLine.appendSwitch('host-resolver-rules', rules ? `${mapping},${rules}` : mapping)
   }
-  let features = disabledChromiumFeatures(backend)
-  if (existing) {
-    const extra = existing
-      .split(',')
-      .map((feature) => feature.trim())
-      .filter(Boolean)
-    features = [...new Set([...features, ...extra])]
-  }
+  const features = mergeDisabledChromiumFeatures(existing, disabledChromiumFeatures(backend))
   app.commandLine.appendSwitch('disable-features', features.join(','))
 }
 
