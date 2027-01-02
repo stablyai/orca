@@ -18,7 +18,13 @@ import {
   includesComposedSearchText,
   toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
-import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
+import {
+  isSettingsSearchQueryTooLarge,
+  matchesSettingsSearch,
+  type SettingsSearchEntry
+} from '../search/settings-search'
+import { matchesExactSettingsSearchTerm } from '../search/settings-search-exact-term'
+import { getShortcutsPaneTitleSearchEntry } from './shortcuts-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -76,11 +82,18 @@ export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEnt
   }
 }
 
-// Title-only sidebar queries can select the pane without matching rows; keep all rows rather than blanking it.
+/** Preserves all rows for exact pane aliases and filters other queries to matching commands. */
 export function buildShortcutGlobalSearchMatcher(
   rows: readonly ShortcutRowModel[],
   searchQuery: string
 ): (row: ShortcutRowModel) => boolean {
+  if (isSettingsSearchQueryTooLarge(searchQuery)) {
+    return () => false
+  }
+  if (matchesExactSettingsSearchTerm(searchQuery, getShortcutsPaneTitleSearchEntry())) {
+    return () => true
+  }
+
   const rowMatches = (row: ShortcutRowModel): boolean =>
     matchesSettingsSearch(searchQuery, getShortcutSearchEntry(row))
   return rows.some(rowMatches) ? rowMatches : () => true
