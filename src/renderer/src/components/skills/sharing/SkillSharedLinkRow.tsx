@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { ChevronRight, Link2Off, Loader2, MoreHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useStore } from 'zustand'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { SkillCloudOwnedShare } from '#shared/skills/sharing/skill-cloud-contract'
 import { skillCountLabel } from '../presentation/skill-display-labels'
 import { isSkillBundleVersion } from './skill-share-version-summary'
+import type { OwnedSkillShares } from './use-owned-skill-shares'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
 const CREATED_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -76,25 +78,31 @@ function useShareContents(share: SkillCloudOwnedShare): {
 export function SkillSharedLinkRow({
   share,
   busy,
+  pendingPackageDeletes,
   onRevoke,
   onDeleted
 }: {
   share: SkillCloudOwnedShare
   busy: boolean
+  pendingPackageDeletes: OwnedSkillShares['pendingPackageDeletes']
   onRevoke: () => void
   onDeleted: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const confirm = useConfirmationDialog()
-  const [deleting, setDeleting] = useState(false)
+  const deleting = useStore(pendingPackageDeletes, (ids) => ids.has(share.packageId))
   const { names, failed, load } = useShareContents(share)
   // One open question or action per row; losing the row or its package drops the question.
   const asking = useRef<AbortController | null>(null)
   const abortOnRemoval = useCallback(() => () => asking.current?.abort(), [])
 
   const deletePackage = async (): Promise<void> => {
-    setDeleting(true)
+    // Another link of this package may have asked first and already be deleting it.
+    if (pendingPackageDeletes.getState().has(share.packageId)) {
+      return
+    }
+    pendingPackageDeletes.setState((ids) => new Set(ids).add(share.packageId), true)
     try {
       // Offline and server errors reject; report them like any other failed delete.
       const operation = await (async () =>
@@ -113,12 +121,16 @@ export function SkillSharedLinkRow({
       )
       onDeleted()
     } finally {
-      setDeleting(false)
+      pendingPackageDeletes.setState((ids) => {
+        const remaining = new Set(ids)
+        remaining.delete(share.packageId)
+        return remaining
+      }, true)
     }
   }
 
   const ask = async (action: 'revoke' | 'delete'): Promise<void> => {
-    if (busy || asking.current) {
+    if (busy || deleting || asking.current) {
       return
     }
     const question = new AbortController()
