@@ -7,10 +7,17 @@ on:
         description: Commit to validate
         type: string
         required: false
+      project_move:
+        description: Also move a project's worktree out of WSL
+        type: boolean
+        required: false
   workflow_call:
     inputs:
       ref:
         type: string
+        required: false
+      project_move:
+        type: boolean
         required: false
 
 permissions:
@@ -89,6 +96,23 @@ jobs:
       - name: Require all three retained WSL launch executions
         if: always()
         run: node config/scripts/runtime-verification/participation/verify-wsl-e2e-participation.mjs test-results/wsl-results.json
+      - name: Move a project's worktree out of WSL
+        if: inputs.project_move
+        env:
+          SKIP_BUILD: '1'
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/wsl-project-move-results.json
+        # Its own output folder: Playwright empties the one it is given.
+        run: >-
+          pnpm exec playwright test
+          tests/e2e/golden-journeys/golden-wsl-project-move.spec.ts
+          --config tests/playwright.config.ts
+          --project=electron-headless
+          --output test-results/wsl-project-move
+          --workers=1
+          --reporter=list,json
+      - name: Require the WSL project move to have run
+        if: inputs.project_move
+        run: node config/scripts/runtime-verification/participation/verify-wsl-e2e-participation.mjs test-results/wsl-project-move-results.json --project-move
       - name: Upload WSL participation report
         uses: actions/upload-artifact@v7
         if: always()

@@ -146,6 +146,7 @@ export function projectStructuredSessionSummaryFields(
     childWork: children ?? summary.backgroundTasks,
     turnOutcome: summary.turnOutcome,
     ...(summary.stopping ? { stopping: summary.stopping } : {}),
+    ...(summary.retrying ? { retrying: summary.retrying } : {}),
     ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
     ...(summary.attentionAsksOnlyQuestions
       ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
@@ -233,8 +234,7 @@ export function projectStatus(
     shallow(current.pendingPromptIds, desired.pendingPromptIds) &&
     current.turnFaultId === desired.turnFaultId &&
     current.agentType === desired.agentType &&
-    // A row keeps the last model it was told about, so only a reported one can differ.
-    (summary.model === undefined || current.model === summary.model) &&
+    current.model === desired.model &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&

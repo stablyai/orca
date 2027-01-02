@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { decodeJsonlReplacementItems } from '../agent-session-journal/history-import/journal-jsonl-import'
+import { LEGACY_IMPORT_BLOCK_LIMITS } from '../agent-session-journal/history-import/journal-transcript-import-limits'
 import { nativeChatDecodedMessages } from './transcript-decoded-line'
 import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
@@ -166,5 +170,233 @@ describe('decodeMuseTranscriptLine', () => {
     expect(decoded?.id).toBe('child-1')
     expect(decoded?.role).toBe('user')
     expect(decoded?.blocks).toEqual([{ type: 'text', text: '  hi\n' }])
+  })
+})
+
+const AT = 1798815533690665
+const IMG = { media_type: 'image/png', width: 3, height: 3 }
+const SKILL_NORM = '/claude-home ARG_TEST\nNEXT /agents-home'
+const SKILL_DISP = '/claude-home    ARG_TEST\nNEXT /agents-home'
+
+const museRecord = (id: string, payloadType: string, payload: Record<string, unknown>, dt = 0) =>
+  JSON.stringify({ id, recorded_at: AT + dt, payload_type: payloadType, payload })
+const runLine = (id: string, runId: string, event: Record<string, unknown>, dt = 0) =>
+  museRecord(id, 'runtime.session', { kind: 'run', run_id: runId, event }, dt)
+const started = (id: string, runId: string, prompt: string, images?: (typeof IMG)[]) =>
+  runLine(id, runId, { kind: 'started', prompt, ...(images ? { images } : {}) })
+const display = (id: string, runId: string, prompt: string) =>
+  runLine(id, runId, { kind: 'user_prompt_display', prompt }, 400)
+const reply = (id: string, runId: string, text: string, dt = 1000) =>
+  runLine(id, runId, { kind: 'assistant_message_committed', text }, dt)
+const accepted = (id: string, intentId: string, text: string, modelText = text) =>
+  museRecord(id, 'runtime.user_intent.accepted', {
+    intent_id: intentId,
+    refill_blocks: [{ kind: 'text', text }],
+    model_messages: [{ content: [{ kind: 'text', text: modelText }] }]
+  })
+
+const tempDirs: string[] = []
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+async function importMuse(
+  lines: string[],
+  decodedMessageIdentities?: true
+): Promise<[string, string, string | null][]> {
+  const dir = await mkdtemp(join(tmpdir(), 'muse-skill-import-'))
+  tempDirs.push(dir)
+  const filePath = join(dir, 'session.jsonl')
+  await writeFile(filePath, `${lines.join('\n')}\n`)
+  const result = await decodeJsonlReplacementItems({
+    filePath,
+    transcriptAgent: 'muse',
+    agent: 'muse',
+    sessionId: '01a2d1c2-ca3e-7823-ac86-c3582e70e55c',
+    decodedMessageIdentities,
+    limits: LEGACY_IMPORT_BLOCK_LIMITS
+  })
+  return result.items.map((item): [string, string, string | null] => [
+    item.body.kind === 'message' ? item.body.role : item.body.kind,
+    item.body.kind === 'message'
+      ? item.body.blocks.map((b) => (b.type === 'text' ? b.text : b.type)).join('\n')
+      : '',
+    item.identity.provider === 'legacy' ? item.identity.recordId : null
+  ])
+}
+
+describe('Muse history import for skill turns', () => {
+  it.each([
+    [
+      'skill alone',
+      [
+        started('s1', 'r1', SKILL_NORM),
+        runLine('m1', 'r1', {
+          kind: 'model_user_messages',
+          messages: ['<system-reminder source="skill-body">EXPANDED</system-reminder>']
+        }),
+        museRecord('k1', 'runtime.session', {
+          kind: 'task',
+          run_id: 'r1',
+          task_id: 't1',
+          event: { kind: 'started', task_id: 't1' }
+        }),
+        reply('a1', 'r1', 'OK.'),
+        runLine('e1', 'r1', { kind: 'terminal', terminal: 'completed' }, 2000)
+      ],
+      [
+        ['user', SKILL_NORM, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'skill with other spacing',
+      [started('s1', 'r1', SKILL_NORM), display('d1', 'r1', SKILL_DISP), reply('a1', 'r1', 'OK.')],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.5.5 skill with one image (leading label)',
+      [
+        started('s1', 'r1', `[Image #1] ${SKILL_NORM}`, [IMG]),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.5.5 skill with two images (leading labels)',
+      [
+        started('s1', 'r1', `[Image #1] [Image #2] ${SKILL_NORM}`, [IMG, IMG]),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.4.25 skill with one image (trailing label)',
+      [
+        started('s1', 'r1', `${SKILL_NORM} [Image #1]`),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.4.25 skill with two images (trailing labels)',
+      [
+        started('s1', 'r1', `${SKILL_NORM} [Image #1] [Image #2]`),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'plain turn (one row, unchanged)',
+      [accepted('i1', 'r1', SKILL_NORM), started('s1', 'r1', SKILL_NORM), reply('a1', 'r1', 'OK.')],
+      [
+        ['user', SKILL_NORM, 'i1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'plain turn with display text (one row, unchanged)',
+      [
+        accepted('i1', 'r1', SKILL_DISP, SKILL_NORM),
+        started('s1', 'r1', SKILL_NORM),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 'i1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'accepted intent without refill text suppresses its matching start',
+      [
+        accepted('i1', 'r1', '', '/do it'),
+        started('s1', 'r1', '/do it'),
+        display('d1', 'r1', '/do    it'),
+        reply('a1', 'r1', 'hello')
+      ],
+      [['assistant', 'hello', 'a1']]
+    ],
+    [
+      'two skill turns in a row',
+      [
+        started('s1', 'r1', '/review one'),
+        started('s2', 'r2', '/review two'),
+        display('d2', 'r2', '/review   two'),
+        reply('a2', 'r2', 'OK.')
+      ],
+      [
+        ['user', '/review one', 's1'],
+        ['user', '/review   two', 's2'],
+        ['assistant', 'OK.', 'a2']
+      ]
+    ],
+    [
+      'skill at EOF with no answer',
+      [started('s1', 'r1', '[Image #1] /claude-home ARG_TEST')],
+      [['user', '[Image #1] /claude-home ARG_TEST', 's1']]
+    ],
+    [
+      'skill whose run ended without an answer',
+      [
+        started('s1', 'r1', SKILL_NORM),
+        runLine('e1', 'r1', { kind: 'terminal', terminal: 'completed' }, 1000),
+        display('d1', 'r1', '/late-ignored')
+      ],
+      [['user', SKILL_NORM, 's1']]
+    ],
+    [
+      'ordinary start without an intent (no row, as on main)',
+      [started('s1', 'r1', 'Summarize the session'), reply('a1', 'r1', 'Summary')],
+      [['assistant', 'Summary', 'a1']]
+    ]
+  ])('%s', async (_name, lines, expected) => {
+    expect(await importMuse(lines)).toEqual(expected)
+    expect(await importMuse(lines, true)).toEqual(expected)
+  })
+
+  it('keeps frame identities unchanged when a frame holds a start and an answer', async () => {
+    const frame = JSON.stringify({
+      retained_frame: 'batch',
+      children: [
+        { child_index: 0, record_json: started('s1', 'r1', '/do it') },
+        { child_index: 1, record_json: reply('a1', 'r1', 'Done') }
+      ]
+    })
+    expect(await importMuse([frame])).toEqual([['assistant', 'Done', '#0']])
+    expect(await importMuse([frame], true)).toEqual([['assistant', 'Done', 'a1']])
+    expect(decodeMuseTranscriptLine(started('s1', 'r1', '/do it'), 'f')).toBeNull()
+  })
+
+  it('does not evict earlier replies that still fit alongside a waiting skill at EOF', async () => {
+    const items = await importMuse([
+      reply('a1', 'r1', 'hello', 0),
+      reply('a2', 'r1', 'b'.repeat(16_752_640), 1000),
+      started('s1', 'r2', `/skill ${'x'.repeat(14_993)}`)
+    ])
+    expect(items.map(([role, text, id]) => [role, text.length, id])).toEqual([
+      ['assistant', 5, 'a1'],
+      ['assistant', 16_752_640, 'a2'],
+      ['user', 15_000, 's1']
+    ])
   })
 })

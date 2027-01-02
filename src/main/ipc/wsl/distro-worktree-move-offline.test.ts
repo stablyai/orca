@@ -62,6 +62,7 @@ import {
   setWslBridgeOfflineProjectRoots,
   wslBridgeOfflineDistroOfPath
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { registerWslDriveProjectHandlers } from './wsl-drive-project-handlers'
 
 const platform = process.platform
@@ -83,7 +84,7 @@ it('checks and moves worktrees that are offline, and quits without that access',
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the settings here.
   const store = { getSettings: () => ({}) } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only mocked parts take the runtime.
-  registerWslDriveProjectHandlers(store, {} as never, { handle })
+  registerWslDriveProjectHandlers(store, {} as never, { handle }, wslMoveMainPorts())
   const call = (name: string, args: unknown) =>
     handle.mock.calls.find(([channel]) => channel === name)?.[1]({}, args)
   let offlineAtQuit: string | null = null
@@ -103,7 +104,7 @@ it('starts the distro only for a click on Start, never for a check of its own', 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these two here.
   const store = { getSettings: () => ({}), getProjects: () => [{ id: 'p' }] } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only mocked parts take the runtime.
-  registerWslDriveProjectHandlers(store, {} as never, { handle })
+  registerWslDriveProjectHandlers(store, {} as never, { handle }, wslMoveMainPorts())
   const check = (args: object) =>
     handle.mock.calls.find(([channel]) => channel === 'wslDriveProject:checkWorktreeMoves')?.[1](
       {},
@@ -124,7 +125,7 @@ it('refuses the check, Start and the move under a remote stop', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before anything else is read.
   const store = { getSettings: () => ({}), getProjects: () => [{ id: 'p' }] } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before the runtime is used.
-  registerWslDriveProjectHandlers(store, {} as never, { handle })
+  registerWslDriveProjectHandlers(store, {} as never, { handle }, wslMoveMainPorts())
   const call = async (name: string, args: object) =>
     handle.mock.calls.find(([channel]) => channel === name)?.[1]({}, { projectId: 'p', ...args })
   const refused = 'wsl_drive_project_unavailable'

@@ -1,4 +1,5 @@
 import type { AgentResumeDeps } from '../../../agent-session/lifecycle/agent-resume-contract'
+import type { LifecycleCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-command'
 import { queueTerminalWorkspaceCommand } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { MailWakeLaunches } from './mail-wake-launches'
 import { SleepingMail } from './sleeping-mail'
@@ -11,12 +12,18 @@ export type SleptAgentControls = ReturnType<typeof createSleptAgentControls>
 
 /** The controllers for agents asleep in their panes: who they are, the mail they are owed, and what wakes them. */
 export function createSleptAgentControls(deps: AgentResumeDeps) {
-  const { window, host, orchestration, records, events } = deps
+  const { window, host, orchestration, records, catalog, events } = deps
   const { output, agents, input, restoredPanes } = deps
 
   const isGraphReady = () => window.graphStatus === 'ready'
   const ptyOfPane = (paneKey: string) => records.getPtyRecordForPaneKey(paneKey)
   const sleepRecordOf = (paneKey: string) => sleepingMail.record(paneKey)
+  const queueWorkspaceCommand = <T>(workspace: string, command: LifecycleCommand<T>) =>
+    queueTerminalWorkspaceCommand(
+      { parts: { catalog, workspaces: deps.workspaces() } },
+      workspace,
+      command
+    )
 
   const paneResumer = new SleptPaneResumer({
     mainHoldsPane: (worktreeId, paneKey) => restoredPanes.mainHoldsSleptPane(worktreeId, paneKey),
@@ -48,7 +55,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
       paneOfHandle: (handle) => sleptAgents.paneForHandle(handle)?.paneKey ?? null,
       getAgentWakes: () => sleptAgentWakes,
       queueWake: (worktreeId, run) =>
-        queueTerminalWorkspaceCommand(host.service, `id:${worktreeId}`, { kind: 'wake', run }),
+        queueWorkspaceCommand(`id:${worktreeId}`, { kind: 'wake', run }),
       sendHeldWorktrees: (change) => window.notifier?.sleepingMailChanged(change),
       changes: {
         getCrew: () => orchestration.crewChanges,
@@ -81,8 +88,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
     resumer: paneResumer,
     sleepRecordOf,
     ptyOfPane,
-    queueWorkspaceCommand: (workspace, command) =>
-      queueTerminalWorkspaceCommand(host.service, workspace, command),
+    queueWorkspaceCommand,
     waitForTerminal: (handle, options) => input.waitForTerminal(handle, options),
     terminalWait: input.terminalWait
   })

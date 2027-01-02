@@ -34,6 +34,11 @@ import { useNativeChatComposerAppMenuSelection } from './focus/use-native-chat-c
 import { useNativeChatComposerSubmit } from './submit/use-native-chat-composer-submit'
 import { useNativeChatComposerCommandPicker } from './pickers/use-native-chat-composer-command-picker'
 import { useUploadNotices as useUp } from '../attachments/uploads/native-chat-upload-refusal-copy'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type * as C from './native-chat-composer-types'
 import type { NativeChatComposerHandle as ComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
@@ -117,6 +122,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       {
         inputOwnedByCard,
         onPendingSendRetired: optimisticSendOutcome?.reject,
+        onPendingSendUncertain: optimisticSendOutcome?.rejectUncertain,
         onPendingSendAbandoned: optimisticSendOutcome?.returnToComposer
       }
     )
@@ -333,6 +339,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         agent,
         disabled,
         sendHeld,
+        steerHead,
         ...picker,
         structuredTransport,
         sendStructured,
@@ -407,6 +414,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
+    const executionHostId = structuredTransport
+      ? structuredTransport.runtimeEnvironmentId
+        ? toRuntimeExecutionHostId(structuredTransport.runtimeEnvironmentId)
+        : LOCAL_EXECUTION_HOST_ID
+      : imageOwner?.runtimeContext
+        ? getRuntimeTargetHostId(imageOwner.runtimeContext.target)
+        : undefined
     const hasNotices = up.notices.length > 0
     useLayoutEffect(() => {
       const sibling = root.current?.parentElement
@@ -467,6 +481,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
+            executionHostId={executionHostId}
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
             {...fieldOverrides}
           />

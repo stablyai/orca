@@ -1,5 +1,6 @@
 // What automation.create and automation.update save when a turn for someone who may only ask sends them.
 import { afterEach, expect, it, vi } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../../../../bots/chats/bot-session-hooks-unset'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type * as BotReadFor from '../../../../bots/turns/bot-read-for'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
@@ -49,11 +50,12 @@ it.each([
   const runtime = {
     parts: {
       bots: {
+        botSessions: UNSET_BOT_SESSION_HOOKS,
         records: {
           list: () => [],
           get: () => null,
           enabled: () => true,
-          shareRoles: { readable: () => true, teamOf: () => undefined }
+          shareRoles: { hasMembers: () => false, mayHaveMembers: () => false }
         },
         lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
         inAutomationLane: (_id: string, operation: () => Promise<unknown>) => operation()
@@ -171,7 +173,7 @@ it.each<[string, Partial<RpcContext>, boolean]>([
   [
     'the CLI on a paired computer',
     { caller: { kind: 'paired-device', deviceId: 'd', agent: true }, pairedDeviceId: 'd' },
-    false
+    true
   ],
   ['a turn', { caller: { kind: 'local-cli' } }, true]
 ])('refuses a save when no turn can be read only from a turn: %s', async (_, from, refused) => {

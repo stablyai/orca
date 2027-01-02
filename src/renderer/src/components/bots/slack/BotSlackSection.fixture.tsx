@@ -14,7 +14,7 @@ import {
 } from '../connectors/bot-connectors-host-fixture'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 import portrait from '../../../component-fixtures/assets/slack-avatar.jpg'
-import { connectorAvatarSrc } from '#shared/connector-avatar-scheme'
+import { connectorAvatarSrc } from '#shared/connectors/connector-avatar-scheme'
 
 // The Slack photo's address; the host's avatar cache is played by a bundled portrait wherever its
 // cached src is drawn, so the shot never waits on the network.

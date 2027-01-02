@@ -11,6 +11,7 @@ import {
 } from '../../launch/daemon-launched-child-spawn'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { MacDaemonBundle } from './macos-daemon-bundle'
+import type { ReleasedMacDaemonJob } from './macos-daemon-job-state'
 import type { MacRecoveryApproval } from './macos-retired-daemon-recovery'
 
 /** Filled in during a launch, for telemetry. */
@@ -26,11 +27,14 @@ export type MacDaemonLaunchOptions = Omit<
 > & {
   runtimeDir: string
   recovery?: MacRecoveryApproval
+  onProgress?: (stage: string) => void
   macLaunchdLabelSuffix?: string
   stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
   trace?: MacDaemonStartTrace
+  /** Called once, with the job whose label this launch takes. */
+  onPreviousJob?: (job: ReleasedMacDaemonJob) => void
 }
 
 export function buildMacDaemonLaunchJob(

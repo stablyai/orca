@@ -86,19 +86,49 @@ async function scanClaudeAtRest(
         return { commands: undefined, fromAgent: false }
       }
       admitted()
+      const probed = await deps.probe({
+        cwd,
+        accountHomePath: account,
+        isCurrent,
+        signal,
+        // Older clients list every chat they show; only an opened menu needs the prompts.
+        mayContactMcpServers: () => demand.independent,
+        listedEarly,
+        ...(discovery ? { discovery: (launch: ClaudeCliLaunch) => discovery(record, launch) } : {})
+      })
+      // The probe uses --setting-sources=user so untrusted repo settings never run; merge workspace commands and skills statically.
+      const [workspaceCommands, discovered] = await Promise.all([
+        scanClaudeCommandFolders([join(cwd, '.claude', 'commands')], signal).catch(() => []),
+        (async () => {
+          const discover =
+            deps.discover ??
+            (await import('../../skills/discovery/skill-native-discovery')).discoverSkills
+          return discover({
+            signal,
+            repos: [],
+            cwd,
+            providerRootOverrides: { claude: join(account, 'skills') }
+          })
+        })().catch(() => ({ skills: [], sources: [] }))
+      ])
+      const workspaceSkills = nativeChatPickerScannedSkills(
+        getNativeChatAgentProfile('claude'),
+        nativeChatSkillsForAgent('claude', discovered)
+      ).map((skill): AgentSessionSlashCommand => ({
+        name: skill.name,
+        kind: 'skill',
+        ...(skill.description ? { description: skill.description } : {})
+      }))
+      const seen = new Set(probed.map((command) => command.name))
+      const extras: AgentSessionSlashCommand[] = []
+      for (const item of [...workspaceCommands, ...workspaceSkills]) {
+        if (!seen.has(item.name)) {
+          seen.add(item.name)
+          extras.push(item)
+        }
+      }
       return {
-        commands: await deps.probe({
-          cwd,
-          accountHomePath: account,
-          isCurrent,
-          signal,
-          // Older clients list every chat they show; only an opened menu needs the prompts.
-          mayContactMcpServers: () => demand.independent,
-          listedEarly,
-          ...(discovery
-            ? { discovery: (launch: ClaudeCliLaunch) => discovery(record, launch) }
-            : {})
-        }),
+        commands: [...probed, ...extras],
         fromAgent: true
       }
     } catch (error) {

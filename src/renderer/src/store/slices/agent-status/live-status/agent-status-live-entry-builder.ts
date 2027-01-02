@@ -122,7 +122,7 @@ export function buildAgentStatusLiveEntry(
   })
   const matchedRegistryLaunchConfig = registryMatched ? registryEntry?.launchConfig : undefined
   const retainsResumableRecoveryIdentity = statusRetainsResumableIdentity(
-    { agentType: identity.agentType, state: payload.state },
+    { agentType: identity.agentType, harness: payload.harness, state: payload.state },
     providerSession
   )
   // Local main's note-or-null or a paired host's frame fact; an OSC update says nothing.
@@ -133,6 +133,7 @@ export function buildAgentStatusLiveEntry(
     registry: matchedRegistryLaunchConfig,
     record: state.sleepingAgentSessionsByPaneKey[paneKey],
     agentType: identity.agentType,
+    harness: payload.harness,
     providerSession
   })
   const mainAgent = resolveAgentStatusLiveEntryMainAgent(existing, payload, identity.agentType)
@@ -166,7 +167,7 @@ export function buildAgentStatusLiveEntry(
     ...turnEnd,
     agentType: identity.agentType,
     ...(payload.harness ? { harness: payload.harness } : {}),
-    ...resolveLiveEntryModel(existing, identity.agentType, payload),
+    ...resolveLiveEntryModel(existing, identity.agentType, payload, metadata),
     paneKey,
     terminalHandle: statusTerminalHandle,
     worktreeId:

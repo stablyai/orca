@@ -37,6 +37,9 @@ import {
   type AgentChildWorkRowView
 } from '../observations/structured-agent-session-subagent-rows'
 import { catchUpClaudeTranscript } from '../../../claude/transcripts/claude-transcript-catch-up'
+import { codexJournalItem } from '../../../codex/structured/items/codex-structured-item-translation'
+import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
+import { codexNonMessageIdentity } from '../../../codex/structured/items/codex-thread-item-identity'
 import { createCodexHistoryImportPlan } from '../../../codex/history/journal-views/codex-history-import-plan'
 import {
   createPiHistoryImportPlan,
@@ -389,6 +392,65 @@ describe('catch-up over paged reads', () => {
       const rows = async (from: typeof journal) =>
         (await readTestJournalItems(from)).map(({ itemId, body }) => ({ itemId, body }))
       expect(await rows(journal)).toEqual(await rows(uninterrupted.journal))
+    }
+  )
+
+  it.each([
+    ['the chat', undefined],
+    ['a helper', { agentId: CODEX_THREAD }]
+  ])(
+    'does not rewrite a command %s ended live when its turn is imported again',
+    async (_owner, linkage) => {
+      const { journal, sink } = await openJournal()
+      const item = {
+        type: 'commandExecution',
+        id: 'call-1',
+        command: 'ls',
+        cwd: '/repo',
+        status: 'completed',
+        aggregatedOutput: 'ok',
+        exitCode: 0
+      }
+      const identity = codexNonMessageIdentity(CODEX_THREAD, 'turn-1', item.id)
+      const { body } = codexJournalItem(item)
+      if (body?.kind !== 'tool-call') {
+        throw new Error('expected a tool call')
+      }
+      const { output: _output, exitCode: _exitCode, ...call } = body
+      const turnItemId = agentJournalItemKey(codexTurnLifecycleIdentity(SESSION, 'turn-1'))
+      const options = {
+        turnScope: linkage ? AGENT_JOURNAL_THREAD_SCOPE : { kind: 'turn' as const, turnItemId },
+        ...linkage
+      }
+      await writeLive(sink, () => sink.appendItem(identity, { ...call, state: 'running' }, options))
+      await writeLive(sink, () => sink.appendItem(identity, body, options))
+      const importTurn = () =>
+        catchUp(sink, async ({ view, history, check }) => {
+          await view()
+          const staging = createCodexHistoryImportPlan({
+            sessionId: SESSION,
+            threadId: CODEX_THREAD,
+            epoch: history.cursor().epoch,
+            reads: history.reads,
+            nativePromptKeys: new Set(),
+            ...(linkage
+              ? { helper: { turnScope: () => AGENT_JOURNAL_THREAD_SCOPE, linkage: () => linkage } }
+              : {}),
+            check
+          })
+          await staging.restore({ id: 'turn-1', status: 'completed', items: [item] })
+          return staging.finish()
+        })
+      const command = async () =>
+        (await readTestJournalItems(journal)).find(({ body: saved }) => saved.kind === 'tool-call')
+      const live = await command()
+      expect(live).toMatchObject({ revision: 2, body: { completedAt: 1_700_000_000 } })
+
+      await importTurn()
+      expect(await command()).toEqual(live)
+      // A helper's pass only records that it adopted the live row.
+      expect(await importTurn()).toBe(linkage ? 'checked' : 'nothing')
+      expect(await command()).toEqual(live)
     }
   )
 

@@ -105,4 +105,34 @@ describe('RelayAuthCoordinator overlapping work', () => {
       vi.useRealTimers()
     }
   })
+
+  it('goes on with the new team when a retry finds it changed, and stops for another account', async () => {
+    vi.useFakeTimers()
+    let identity = SIGNED_IN.identity
+    const opened: string[] = []
+    const coordinator = new RelayAuthCoordinator({
+      readContext: async () => ({ ...SIGNED_IN, identity }),
+      openBroker: async ({ context }) => {
+        opened.push(`${context.identity.userId}/${context.identity.organizationId}`)
+        throw new Error('relay_control_closed_1006')
+      },
+      onStatus: () => {},
+      random: () => 0.5
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      coordinator.reconcile()
+      await vi.advanceTimersByTimeAsync(0)
+      identity = { ...identity, organizationId: 'org-2' }
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(opened.slice(0, 2)).toEqual(['user/org', 'user/org-2'])
+      const before = opened.length
+      identity = { ...identity, userId: 'bob' }
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(opened).toHaveLength(before)
+    } finally {
+      coordinator.stop()
+      vi.useRealTimers()
+    }
+  })
 })
