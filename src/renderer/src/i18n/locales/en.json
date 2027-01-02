@@ -25306,7 +25306,6 @@
         "continueAutomatically": "Continue automatically",
         "switchingAutomatically": "Switching accounts automatically",
         "continuesAt": "Continues at {{time}}",
-        "switchAccountsAutomatically": "Switch accounts automatically",
         "resumeOnReset": "Resume when usage resets",
         "resumeOnResetAt": "Resume when usage resets ({{time}})"
       },

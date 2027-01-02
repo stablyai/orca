@@ -23,6 +23,8 @@ import {
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
+import { useAppStore } from '@/store'
+import { selectResumeOnUsageReset } from '@/components/native-chat/usage/native-chat-usage-limit-auto-continue-setting'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -564,6 +566,29 @@ describe('getClaudeCliLoginState', () => {
     const off = read({ status: 'unavailable', updatedAt: 0 })
     expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
   })
+})
+
+// Writing the main switch here stops every other provider, so its waiting chats no longer move to another account.
+it.each([
+  ['codex', { automaticAccountSwitchingByProvider: { codex: false } }],
+  ['opencode2', { automaticAccountSwitchingByProvider: { opencode: false } }],
+  [undefined, { automaticAccountSwitching: false }]
+])('turning switching off in a chat of %s stops only that provider', async (agent, patch) => {
+  const before = useAppStore.getState()
+  const save = vi.fn(async () => {})
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/fixture'), automaticAccountSwitching: true },
+    updateSettingsOrThrow: save
+  })
+  try {
+    expect(await selectResumeOnUsageReset(agent)).toBe(true)
+    expect(save).toHaveBeenCalledWith({ nativeChatAutoContinueAfterUsageLimit: true, ...patch })
+  } finally {
+    useAppStore.setState({
+      settings: before.settings,
+      updateSettingsOrThrow: before.updateSettingsOrThrow
+    })
+  }
 })
 
 describe('cliLoginHint', () => {

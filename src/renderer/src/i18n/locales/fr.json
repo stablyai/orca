@@ -24945,7 +24945,6 @@
         "continueAutomatically": "Continuer automatiquement",
         "switchingAutomatically": "Changement de compte automatique",
         "continuesAt": "Reprise : {{time}}",
-        "switchAccountsAutomatically": "Changer de compte automatiquement",
         "resumeOnReset": "Reprendre à la réinitialisation du quota",
         "resumeOnResetAt": "Reprendre à la réinitialisation du quota ({{time}})"
       },

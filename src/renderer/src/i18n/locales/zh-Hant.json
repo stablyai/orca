@@ -25890,7 +25890,6 @@
         "continueAutomatically": "自動繼續",
         "switchingAutomatically": "正在自動切換帳戶",
         "continuesAt": "將於 {{time}} 繼續",
-        "switchAccountsAutomatically": "自動切換帳戶",
         "resumeOnReset": "用量重設時繼續",
         "resumeOnResetAt": "用量重設時繼續（{{time}}）"
       },

@@ -24154,7 +24154,6 @@
         "continueAutomatically": "Continuar automáticamente",
         "switchingAutomatically": "Cambiando de cuenta automáticamente",
         "continuesAt": "Continúa: {{time}}",
-        "switchAccountsAutomatically": "Cambiar de cuenta automáticamente",
         "resumeOnReset": "Reanudar cuando se reinicie el uso",
         "resumeOnResetAt": "Reanudar cuando se reinicie el uso ({{time}})"
       },

@@ -290,12 +290,7 @@ function UsageLimitResumeMenuTool({
             onSelect={() => pick(() => turnOnAutomaticAccountSwitching(agent), true)}
           >
             <span className="inline-flex items-center gap-1.5">
-              <span>
-                {t(
-                  'components.native-chat.usageLimitActions.switchAccountsAutomatically',
-                  'Switch accounts automatically'
-                )}
-              </span>
+              <span>{t('accounts.directory.autoShort', 'Auto-switch')}</span>
               {!switchingOn ? (
                 <span className="inline-block rounded-full bg-status-success/16 px-1.5 text-2xs leading-4 font-semibold whitespace-nowrap text-status-success">
                   {t('components.native-chat.question.recommended', 'Recommended')}

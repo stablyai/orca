@@ -23733,7 +23733,6 @@
         "continueAutomatically": "自动继续",
         "switchingAutomatically": "正在自动切换账户",
         "continuesAt": "将于 {{time}} 继续",
-        "switchAccountsAutomatically": "自动切换账户",
         "resumeOnReset": "用量重置后继续",
         "resumeOnResetAt": "用量重置后继续（{{time}}）"
       },
