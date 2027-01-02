@@ -8,7 +8,7 @@ type TerminalCustomShellInputProps = Omit<
 > & {
   value: string
   onEdit: (next: string) => void
-  onCommit: () => void
+  onCommit: (value: string) => void
 }
 
 /** Retain focused draft whitespace through trimmed persistence echoes; component ownership discards drafts on unmount without blur. */
@@ -30,13 +30,13 @@ export function TerminalCustomShellInput({
           onEdit(next)
         }
       }}
-      onBlur={() => {
+      onBlur={(event) => {
         setDraft(null)
         if (draft === '') {
           onEdit('')
           return
         }
-        onCommit()
+        onCommit(event.currentTarget.value)
       }}
     />
   )

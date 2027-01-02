@@ -59,6 +59,14 @@ function parseShellArgLines(text: string): string[] {
   return text.split('\n').filter((argument) => argument.length > 0)
 }
 
+function canUseWindowsCustomShell(
+  isWindows: boolean,
+  showPosixShellSettings: boolean,
+  hostScope: SettingsHostScope | undefined
+): boolean {
+  return isWindows && !showPosixShellSettings && hostScope?.target.kind !== 'environment'
+}
+
 export function TerminalPane({
   hostScope,
   settings,
@@ -81,8 +89,15 @@ export function TerminalPane({
   const isMac = isMacUserAgent()
   const isWebClient = isWebClientLocation()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
+  const allowWindowsCustomShell = canUseWindowsCustomShell(
+    isWindows,
+    showPosixShellSettings,
+    hostScope
+  )
   const showWindowsPowerShellImplementation =
-    showWindowsShellSettings && windowsShell === 'powershell.exe'
+    showWindowsShellSettings &&
+    windowsShell === 'powershell.exe' &&
+    !(allowWindowsCustomShell && settings.terminalWindowsUseCustomShell)
 
   const [shellValidationError, setShellValidationError] = useState<string | null>(null)
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
@@ -297,9 +312,12 @@ export function TerminalPane({
       </SettingsGroup>
     ) : null,
     showWindowsShellSettings &&
-    matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ? (
+    (matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ||
+      (allowWindowsCustomShell &&
+        matchesSettingsSearch(searchQuery, getTerminalDefaultShellSearchEntry(t)))) ? (
       <TerminalWindowsShellSection
         key="windows-shell"
+        settings={settings}
         updateSettings={updateSettings}
         windowsShell={windowsShell}
         usesPwsh={
@@ -307,6 +325,7 @@ export function TerminalPane({
           settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
         }
         gitBashAvailable={gitBashAvailable}
+        allowCustomShell={allowWindowsCustomShell}
         wslAvailable={wslAvailable}
         offersWsl={offersWslDefaultShell}
         hasLocalWslDistro={hasLocalWslDistro}

@@ -18,6 +18,10 @@ import {
 } from '../../../pty/shell-startup/powershell-osc133-bootstrap'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { WSL_GUEST_ROOT_MARKER_COMMAND } from '../../../../shared/shell/wsl/wsl-guest-root-marker'
+import {
+  isWindowsCustomShellLaunch,
+  type WindowsCustomShellOptions
+} from '#shared/shell/launch/terminal-default-shell'
 
 /** cmd.exe's own documented ceiling; callers that go through sshd budget below it. */
 export const CMD_EXE_COMMAND_LINE_MAX_CHARS = 8191
@@ -72,6 +76,22 @@ export type WindowsShellLaunchArgs = {
 export type WindowsShellWslContext = {
   distro: string
   treatPosixCwdAsWsl?: boolean
+}
+
+export function resolveWindowsCustomShellLaunch(
+  options: WindowsCustomShellOptions,
+  cwd: string
+): (WindowsShellLaunchArgs & { shellPath: string }) | undefined {
+  if (!isWindowsCustomShellLaunch(options)) {
+    return undefined
+  }
+  const nativeCwd = msysDrivePathToWindows(cwd)
+  return {
+    shellPath: options.shellOverride,
+    shellArgs: options.terminalShellArgs,
+    effectiveCwd: nativeCwd,
+    validationCwd: nativeCwd
+  }
 }
 
 function getCmdShellArgStartupCommand(command?: string): string | null {

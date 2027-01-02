@@ -89,12 +89,7 @@ export class DaemonPtySpawnRequest {
   ): Promise<CreateOrAttachResult> {
     const shellRequest = context.attachOnly
       ? undefined
-      : await resolveWindowsHostShellRequestAsync({
-          shellOverride: context.opts.shellOverride,
-          terminalWindowsPowerShellImplementation:
-            context.opts.terminalWindowsPowerShellImplementation,
-          env: context.opts.env
-        })
+      : await resolveWindowsHostShellRequestAsync(context.opts)
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined

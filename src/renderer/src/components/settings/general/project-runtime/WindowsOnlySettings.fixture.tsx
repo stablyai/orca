@@ -25,6 +25,8 @@ function Demo({ host }: { host: string | null }): React.JSX.Element {
           <TerminalWindowsAdministratorSection />
         </SettingsGroup>
         <TerminalWindowsShellSection
+          settings={settings}
+          allowCustomShell
           updateSettings={() => {}}
           windowsShell="powershell.exe"
           usesPwsh={false}

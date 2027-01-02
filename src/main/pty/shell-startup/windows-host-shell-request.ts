@@ -1,3 +1,7 @@
+import {
+  isWindowsCustomShellLaunch,
+  type WindowsCustomShellOptions
+} from '#shared/shell/launch/terminal-default-shell'
 import type { WindowsPowerShellImplementation } from '../../providers/shell-launch/windows/powershell'
 import { resolveWindowsPowerShellLaunchAsync } from '../../providers/shell-launch/windows/powershell-launch-async'
 import type { WindowsPowerShellResolveOptions } from '../../providers/shell-launch/windows/pwsh-install-candidates'
@@ -12,9 +16,21 @@ export type WindowsHostShellRequest = {
 /** The Rust terminal host spawns names as given, so Git Bash and PowerShell go by absolute path;
  *  a resolved PowerShell request carries no implementation, so no host re-resolves it. */
 export async function resolveWindowsHostShellRequestAsync(
-  request: WindowsHostShellRequest & { env: NodeJS.ProcessEnv | undefined },
+  request: WindowsCustomShellOptions & {
+    terminalWindowsPowerShellImplementation?: WindowsPowerShellImplementation
+    env?: NodeJS.ProcessEnv
+  },
   options: { gitBash?: AsyncGitBashPathOptions; powerShell?: WindowsPowerShellResolveOptions } = {}
 ): Promise<WindowsHostShellRequest> {
+  if (
+    (options.powerShell?.platform ?? process.platform) === 'win32' &&
+    isWindowsCustomShellLaunch(request)
+  ) {
+    return {
+      shellOverride: request.shellOverride,
+      terminalWindowsPowerShellImplementation: undefined
+    }
+  }
   const shellOverride = await resolveWindowsGitBashShellOverrideAsync(
     request.shellOverride,
     options.gitBash

@@ -1,6 +1,11 @@
+import { useRef, useState } from 'react'
 import { getTerminalWindowsShellSearchEntry } from './terminal-windows-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  isWindowsCustomShellPath,
+  normalizeTerminalDefaultShell
+} from '#shared/shell/launch/terminal-default-shell'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
@@ -8,12 +13,16 @@ import { ShellIcon } from '../../../terminal/shells/ShellIcon'
 import { Button } from '@/components/ui/button'
 import { openWslHostsSetting, wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { Textarea } from '../../../ui/textarea'
+import { TerminalCustomShellInput } from './TerminalCustomShellInput'
 
 type TerminalWindowsShellSectionProps = {
+  settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   windowsShell: string
   usesPwsh: boolean
   gitBashAvailable: boolean
+  allowCustomShell: boolean
   wslAvailable: boolean
   /** WSL was the default shell at some point since Settings opened. */
   offersWsl: boolean
@@ -30,10 +39,12 @@ function windowsShellLabel(shell: string, label: string): React.JSX.Element {
 }
 
 export function TerminalWindowsShellSection({
+  settings,
   updateSettings,
   windowsShell,
   usesPwsh,
   gitBashAvailable,
+  allowCustomShell,
   wslAvailable,
   offersWsl,
   hasLocalWslDistro
@@ -41,8 +52,9 @@ export function TerminalWindowsShellSection({
   const t = useTranslate()
   const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
   const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
+  const custom = allowCustomShell && settings.terminalWindowsUseCustomShell === true
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
-  const wslIsDefault = windowsShell === 'wsl.exe'
+  const wslIsDefault = !custom && windowsShell === 'wsl.exe'
   // New WSL work goes through a WSL host; only an existing WSL default stays offered.
   const showWslOption = wslIsDefault || offersWsl
   const showWslHostNote = !wslIsDefault && hasLocalWslDistro && wslHostsAvailable()
@@ -57,6 +69,7 @@ export function TerminalWindowsShellSection({
       )}
     >
       <SearchableSetting
+        forceVisible
         className="@container"
         title={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
         description={t(
@@ -66,7 +79,7 @@ export function TerminalWindowsShellSection({
         keywords={getTerminalWindowsShellSearchEntry()[0].keywords}
       >
         <SettingsRow
-          className="flex-col items-stretch @lg:flex-row @lg:items-center"
+          className="grid items-stretch @lg:flex @lg:items-center"
           label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
           setting="terminalWindowsShell"
           description={t(
@@ -97,8 +110,17 @@ export function TerminalWindowsShellSection({
               equalWidth
               wrap
               ariaLabel={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
-              value={windowsShell}
-              onChange={(value) => updateSettings({ terminalWindowsShell: value })}
+              value={custom ? 'custom' : windowsShell}
+              onChange={(value) => {
+                updateSettings(
+                  value === 'custom'
+                    ? { terminalWindowsUseCustomShell: true }
+                    : {
+                        terminalWindowsShell: value,
+                        ...(allowCustomShell ? { terminalWindowsUseCustomShell: false } : {})
+                      }
+                )
+              }}
               options={[
                 {
                   value: 'powershell.exe',
@@ -141,12 +163,129 @@ export function TerminalWindowsShellSection({
                         disabled: !wslAvailable
                       }
                     ]
+                  : []),
+                ...(allowCustomShell
+                  ? [
+                      {
+                        value: 'custom',
+                        label: (
+                          <span className="whitespace-nowrap">
+                            {t('auto.components.settings.TerminalPane.f51cc79784', 'Custom shell')}
+                          </span>
+                        )
+                      }
+                    ]
                   : [])
               ]}
             />
           }
         />
+        {custom ? (
+          <WindowsCustomShellFields settings={settings} updateSettings={updateSettings} />
+        ) : null}
       </SearchableSetting>
     </SettingsGroup>
+  )
+}
+
+function WindowsCustomShellFields({
+  settings,
+  updateSettings
+}: Pick<TerminalWindowsShellSectionProps, 'settings' | 'updateSettings'>): React.JSX.Element {
+  const t = useTranslate()
+  const pathValidationRequest = useRef(0)
+  const [pathValidation, setPathValidation] = useState<{ path: string; error: string } | null>(null)
+  const [argsDraft, setArgsDraft] = useState<string | null>(null)
+  const customPath = settings.terminalDefaultShell ?? ''
+  const pathError =
+    pathValidation?.path === normalizeTerminalDefaultShell(customPath)
+      ? pathValidation.error
+      : undefined
+  const validateCustomPath = async (value: string): Promise<void> => {
+    const request = ++pathValidationRequest.current
+    const path = normalizeTerminalDefaultShell(value)
+    let error: string | undefined
+    if (path && !isWindowsCustomShellPath(path)) {
+      error = t(
+        'settings.terminal.windows.customShellAbsolutePath',
+        'Enter the full path to a native Windows shell executable (.exe).'
+      )
+    } else if (path) {
+      try {
+        if (!(await window.api.shell.pathExists(path))) {
+          error = t(
+            'auto.components.settings.TerminalPane.5a5eac2f44',
+            'Shell not found: {{value0}}',
+            {
+              value0: path
+            }
+          )
+        }
+      } catch {
+        error = t(
+          'settings.terminal.windows.customShellValidationFailed',
+          'Could not verify the shell path. Try again.'
+        )
+      }
+    }
+    if (request === pathValidationRequest.current) {
+      setPathValidation(error ? { path, error } : null)
+    }
+  }
+
+  return (
+    <div className="space-y-3 py-3">
+      <div className="space-y-1.5">
+        <label htmlFor="windows-custom-shell" className="text-xs font-medium">
+          {t('auto.components.settings.TerminalPane.5e06e87730', 'Custom shell executable')}
+        </label>
+        <TerminalCustomShellInput
+          id="windows-custom-shell"
+          value={customPath}
+          placeholder={t(
+            'settings.terminal.windows.customShellExample',
+            'C:\\msys64\\usr\\bin\\zsh.exe'
+          )}
+          spellCheck={false}
+          onInput={() => {
+            pathValidationRequest.current++
+            setPathValidation(null)
+          }}
+          onEdit={(path) => updateSettings({ terminalDefaultShell: path })}
+          onCommit={(path) => void validateCustomPath(path)}
+          aria-invalid={pathError !== undefined}
+          aria-describedby={pathError ? 'windows-custom-shell-error' : undefined}
+        />
+        {pathError ? (
+          <p id="windows-custom-shell-error" role="alert" className="text-xs text-destructive">
+            {pathError}
+          </p>
+        ) : null}
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="windows-custom-shell-args" className="text-xs font-medium">
+          {t('auto.components.settings.TerminalPane.01c600daff', 'Shell arguments')}
+        </label>
+        <p id="windows-custom-shell-args-help" className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.TerminalPane.578ec79449',
+            'Enter one argument per line. Leave it empty to pass no arguments.'
+          )}
+        </p>
+        <Textarea
+          id="windows-custom-shell-args"
+          value={argsDraft ?? (settings.terminalDefaultShellArgs ?? []).join('\n')}
+          onChange={(event) => {
+            const draft = event.target.value
+            setArgsDraft(draft)
+            updateSettings({ terminalDefaultShellArgs: draft.split('\n').filter(Boolean) })
+          }}
+          onBlur={() => setArgsDraft(null)}
+          className="min-h-20"
+          spellCheck={false}
+          aria-describedby="windows-custom-shell-args-help"
+        />
+      </div>
+    </div>
   )
 }
