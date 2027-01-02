@@ -55,6 +55,8 @@ type Props = {
   item: Worktree
   view: WorktreeRowView
   isReadOnly: boolean
+  /** The list fades every row, as an offline computer's page does. */
+  listFaded?: boolean
   repoColor: string
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
@@ -87,6 +89,7 @@ function WorktreeListRowComponent({
   item,
   view,
   isReadOnly,
+  listFaded = false,
   repoColor,
   repoIcon,
   hideRepo = false,
@@ -112,8 +115,8 @@ function WorktreeListRowComponent({
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
   const isSleeping = status !== null && !isWorktreeActive(item)
-  // A paused bot's rows already fade whole; dimming their text too would double it.
-  const dimSleeping = isSleeping && !view.dimmed
+  // A paused bot's or offline rows already fade whole; dimming their text too would double it.
+  const dimSleeping = isSleeping && !view.dimmed && !listFaded
   const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
   const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'

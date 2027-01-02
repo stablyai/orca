@@ -104,6 +104,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   /** The last row under its parent: its lineage line fades out. */
   lastChild?: boolean
   isReadOnly?: boolean
+  /** The list fades every row, as an offline computer's page does. */
+  listFaded?: boolean
   unsavedName?: string
   /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
   computerId?: string
@@ -136,8 +138,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const titleLine = useTitleLine()
   const sleeping = status !== null && !isWorktreeActive(item)
-  // An away or paused row already fades whole; dimming its text too would double it.
-  const dimSleeping = sleeping && !view.dimmed
+  // An away or offline row already fades whole; dimming its text too would double it.
+  const dimSleeping = sleeping && !view.dimmed && !props.listFaded
   const sleepingMuted = dimSleeping ? styles.sleepingMuted : null
   const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
   const chevronColor = sleepingMutedColor ?? colors.textMuted
