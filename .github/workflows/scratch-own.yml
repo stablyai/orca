@@ -1,0 +1,56 @@
+# SCRATCH, never merged: lab/RULE-own.md
+name: scratch appimage own copy proof
+on:
+  push:
+    branches: [nwparker/scratch-bun-linux-pages]
+    paths: [lab/own.json]
+permissions: { contents: read, actions: read }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { a: '${{ steps.m.outputs.a }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: if [ -n "$(jq -r .trial lab/own.json)" ]; then echo 'a=["x64"]'; else echo 'a=["x64","arm64"]'; fi >> "$GITHUB_OUTPUT"
+  own:
+    needs: [plan]
+    strategy:
+      {
+        fail-fast: false,
+        matrix: { arch: '${{ fromJSON(needs.plan.outputs.a) }}', arm: [base, fix] }
+      }
+    name: own ${{ matrix.arm }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 180
+    env:
+      {
+        ARCH: '${{ matrix.arch }}',
+        KIND: appimage,
+        TMO: '9000',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1',
+        GH_TOKEN: '${{ github.token }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail; mkdir -p ~/out ~/keep ~/pkg; I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage)
+          gh run download $(jq -r .${{ matrix.arm }} lab/own.json) -R stablyai/orca -n owncopy-${{ matrix.arm }}-$ARCH -D ~/pkg; chmod +x ~/pkg/*/*.AppImage
+          { echo "OLD=$HOME/pkg/1.4.900/$I"; echo "NEW=$HOME/pkg/1.4.901/$I"; echo "APPFILE=$HOME/keep/Orca.AppImage"; echo "ROUNDS=$(jq -r .rounds lab/own.json)"; echo "TRIAL=$(jq -r .trial lab/own.json)"; } >> $GITHUB_ENV
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox fuse3 libnss3 libgtk-3-0t64 libasound2t64 libgbm1 libxss1 libsecret-1-0 > ~/out/apt.log 2>&1
+          { sha256sum ~/pkg/*/*; lscpu; free -m; uname -r; df -h /; } | tee ~/out/host.txt
+          (cd lab/app; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
+          sudo loginctl enable-linger runner; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # Otherwise the app would look for updates of its own.
+          echo '127.0.0.1 github.com api.github.com raw.githubusercontent.com objects.githubusercontent.com release-assets.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.print-fatal-signals=1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - run: lab/app/session.sh own own node; python3 -I lab/judge-own.py ~/out/own/rounds.jsonl ${{ matrix.arm }} | tee ~/out/verdict.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'own-${{ matrix.arm }}-${{ matrix.arch }}', path: ~/out, retention-days: 14 }
