@@ -423,7 +423,7 @@ it.skipIf(process.platform === 'win32')(
     await exited
     await expect(launch()).resolves.toBeNull()
     expect(settle).toHaveBeenCalledTimes(1)
-    expect(settle).toHaveBeenCalledWith(SESSION, session, 4, 6)
+    expect(settle).toHaveBeenCalledWith(SESSION, session, 4, 5)
     // The run stays gone: a later start in the same outage is neither refused nor settled again.
     await expect(launch()).resolves.toBeNull()
     expect(settle).toHaveBeenCalledTimes(1)

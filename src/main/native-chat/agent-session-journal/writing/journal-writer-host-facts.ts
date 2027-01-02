@@ -23,6 +23,8 @@ export type JournalWriterHostFacts = {
   identity: AgentSessionJournalIdentity
   automatic?: JournalAutomaticSubmissionFacts
   send?: JournalCurrentWorkAuthority
+  /** A relayed agent from before restart is still awaited under an unanswered daemon or reattach. */
+  keptAgentAwaited?: true
   /** Physical admission boundary captured after ready and before this opening's recovery. */
   openedThrough?: AgentJournalCursor
   /** This handle's unmarked reopen boundary. */

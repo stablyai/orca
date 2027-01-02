@@ -31,8 +31,10 @@ import {
 import { moveQueuedStructuredAgentMessage } from './structured-agent-session-queued-move'
 import {
   providerRelayMayKeepChat,
-  providerRelayRunLiveness
+  providerRelayRunLiveness,
+  providerRelayRunUnknown
 } from '../../../provider-relay/app-provider-relays'
+import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 /** Read host context lazily during field initialization; session touch renews idle activity. */
@@ -51,6 +53,10 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
+  const keptAgentPendingForDrain = (sessionId: string) =>
+    providerRelayRunUnknown(sessionId) || providerRelayRebinding(sessionId)
+      ? Promise.resolve(true)
+      : keptAgentPending(sessionId)
   let restartContinued = false
   /** 'released': clients may have read the card as next since, so a new hold is published again. */
   const mailHolds = new WeakMap<object, 'held' | 'released'>()
@@ -58,14 +64,16 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId, typedBy) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, typedBy),
-    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) ?? false,
+    chatPaused: (sessionId) =>
+      (providerRelayRebinding(sessionId) && sessions.get(sessionId)?.child?.phase !== 'ready') ||
+      (context().deps.chatPaused?.(sessionId) ?? false),
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     publishLeftOut: (sessionId) => context().publishLeftOut?.(sessionId),
-    keptAgentPending,
+    keptAgentPending: keptAgentPendingForDrain,
     restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {

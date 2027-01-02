@@ -11,7 +11,10 @@ import { watchProviderRelayInstance } from '../../../provider-relay/provider-rel
 import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
+import {
+  returnWaitingMail,
+  type RetryKeptAgent
+} from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionKeptReattaches } from './structured-agent-session-kept-reattaches'
 
@@ -83,6 +86,12 @@ export class StructuredAgentSessionKeptOpens {
         return this.settleSerialized(id)
       },
       waitAgain: (id, open) => this.adopted(id, open, true),
+      onExhausted: (id, open) =>
+        this.input.serialize(id, async () => {
+          if (this.input.sessions.get(id) === open && !open.child) {
+            await returnWaitingMail(open)
+          }
+        }),
       release: (id) => this.release(id),
       warn: (id, error) => this.warn('reattaching a kept chat agent failed', id, error)
     })

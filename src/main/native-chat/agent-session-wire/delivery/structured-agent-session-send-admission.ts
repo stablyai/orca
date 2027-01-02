@@ -42,6 +42,8 @@ import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
+import { providerRelayRunUnknown } from '../../../provider-relay/app-provider-relays'
+import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 
 type JournalSendParams = Pick<
   JournalSendAdmission,
@@ -275,7 +277,11 @@ export async function admitStructuredAgentSessionSend(
           facts: {
             send: copyJournalCurrentWorkAuthority(
               captureHostStructuredAgentSessionWork(host, ctx.sessionId, ctx.journal)
-            )
+            ),
+            ...(!context.sessions.get(ctx.sessionId)?.child &&
+            (providerRelayRunUnknown(ctx.sessionId) || providerRelayRebinding(ctx.sessionId))
+              ? { keptAgentAwaited: true as const }
+              : {})
           },
           custody: (sender) =>
             context.deps.queuedAgentMessageOwed?.(ctx.sessionId, sender) ?? 'owed',
