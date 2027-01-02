@@ -389,8 +389,8 @@ export function dropMobileNativeChatOfflineSends(scope: string): void {
   write(scope, () => NO_SENDS)
 }
 
-/** The agent may come back in a new conversation, so what waits for it goes only when the person sends it there. */
-/** Only `ids` when given: entries the caller already paused once keep a later Resume or Send. */
+/** The agent may come back in a new conversation, so what waits for it goes only when the person sends it there.
+ *  Only `ids` when given: entries the caller already paused once keep a later Resume or Send. */
 export function pauseMobileNativeChatOfflineSendsForGoneAgent(
   scope: string,
   ids?: ReadonlySet<string>
