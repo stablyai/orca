@@ -32,13 +32,15 @@ import {
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+import { WindowAgentOrchestrationDeltaEncoder } from '../../shared/orchestration/agent-orchestration-publication-delta'
 import { registerEphemeralVmLifecycleHandlers } from './ephemeral-vm/ephemeral-vm-lifecycle-handlers'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
-  const trackedSenderWindowIds = new Set<number>()
+  const orchestrationDeltaEncoder = new WindowAgentOrchestrationDeltaEncoder()
+  const trackedDeltaWindowIds = new Set<number>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime.parts.events.subscriptions)
   const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.removeHandler(channel)
@@ -84,21 +86,30 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
         runtime.parts.events.notifyReposChangedForRemoteClients()
       }
-      return senderDeltaEncoder.encodeReply(
+      const trackWindowClose = (): void => {
+        const windowId = window.id
+        if (!trackedDeltaWindowIds.has(windowId)) {
+          trackedDeltaWindowIds.add(windowId)
+          window.once('closed', () => {
+            trackedDeltaWindowIds.delete(windowId)
+            senderDeltaEncoder.deleteWindow(windowId)
+            orchestrationDeltaEncoder.deleteWindow(windowId)
+          })
+        }
+      }
+      const senderEncoded = senderDeltaEncoder.encodeReply(
         window.id,
         graph.rendererGeneration,
         graph.agentSenderBase,
         result,
-        () => {
-          const windowId = window.id
-          if (!trackedSenderWindowIds.has(windowId)) {
-            trackedSenderWindowIds.add(windowId)
-            window.once('closed', () => {
-              trackedSenderWindowIds.delete(windowId)
-              senderDeltaEncoder.deleteWindow(windowId)
-            })
-          }
-        }
+        trackWindowClose
+      )
+      return orchestrationDeltaEncoder.encodeReply(
+        window.id,
+        graph.rendererGeneration,
+        graph.agentOrchestrationBase,
+        senderEncoded,
+        trackWindowClose
       )
     }
   )

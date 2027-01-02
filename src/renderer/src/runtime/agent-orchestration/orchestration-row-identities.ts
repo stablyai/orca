@@ -25,6 +25,10 @@ export type { RowIdentities } from './orchestration-row-owner-match'
 type RowState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree?: TabsByWorktree }
 const EMPTY: TabsByWorktree = {}
 let rowLedger: RowLedger | undefined
+
+export function hasSharedRowAlias(rows: RowIdentities, alias: string): boolean {
+  return !rowLedger || rowLedger.rows !== rows || (rowLedger.aliasCounts.get(alias) ?? 0) > 1
+}
 let visits = 0
 let paneKeyEncodes = 0
 export function orchestrationRowWorkForTest(): { visits: number; paneKeyEncodes: number } {

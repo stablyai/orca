@@ -1,24 +1,7 @@
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
-import { orchestrationFleetAttentionEqual } from '#shared/orchestration/fleet/orchestration-fleet-attention'
+import { orchestrationContextsEqual } from '#shared/orchestration/agent-orchestration-publication-delta'
 
-export function orchestrationContextsEqual(
-  a: AgentStatusOrchestrationContext,
-  b: AgentStatusOrchestrationContext
-): boolean {
-  return (
-    a.taskId === b.taskId &&
-    a.dispatchId === b.dispatchId &&
-    a.dispatchStatus === b.dispatchStatus &&
-    a.taskTitle === b.taskTitle &&
-    a.displayName === b.displayName &&
-    a.parentTerminalHandle === b.parentTerminalHandle &&
-    a.parentPaneKey === b.parentPaneKey &&
-    a.restoredParentPaneKey === b.restoredParentPaneKey &&
-    a.coordinatorHandle === b.coordinatorHandle &&
-    a.orchestrationRunId === b.orchestrationRunId &&
-    orchestrationFleetAttentionEqual(a.attention, b.attention)
-  )
-}
+export { orchestrationContextsEqual }
 
 export function mergeCurrentOrchestrationContext(
   existing: AgentStatusOrchestrationContext | undefined,
