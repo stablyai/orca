@@ -30,7 +30,7 @@ const HIDDEN_CLOSERS: Readonly<Record<string, RegExp>> = {
   head: /<\/head\s*>/gi
 }
 
-const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
+const BLOCK_END = /^(?:p|div|tr|h[1-6]|blockquote)$/
 
 // Other elements a browser shows on lines of their own. Unlike the ones above, they add no blank line.
 const OWN_LINE =
@@ -52,6 +52,11 @@ function tagToText(tagName: string, isEndTag: boolean): string {
     return BLOCK_END.test(tagName) ? '\n' : ''
   }
   return tagName === 'li' ? '- ' : ''
+}
+
+// Each list item, and whatever follows a list, starts on a fresh line, end tags or not.
+function endsListItem(tagName: string, isEndTag: boolean): boolean {
+  return tagName === 'li' || (isEndTag && (tagName === 'ul' || tagName === 'ol'))
 }
 
 // A plain space, not U+00A0, so the line-end trim in htmlToText strips it.
@@ -125,6 +130,8 @@ function readTextRuns(html: string): TextRun[] {
   const unclosed = new Set<string>()
   // Whether text is shown since the last line break, cell edge or list marker.
   let midLine = false
+  // Whether the line holds text or a list marker; unlike `midLine`, a cell edge keeps it.
+  let lineUsed = false
   // Whether alt text here would touch the text before it.
   let needsGap = false
   // Whether alt text came last, so words right after it need a space.
@@ -146,7 +153,9 @@ function readTextRuns(html: string): TextRun[] {
       afterImage = false
       ownBreak &&= COLLAPSIBLE.test(between)
       const lineStart = shown.lastIndexOf('\n') + 1
-      midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
+      const tail = shown.slice(lineStart)
+      midLine = (midLine && lineStart === 0) || /\S/.test(tail)
+      lineUsed = (lineUsed && lineStart === 0) || /\S/.test(tail)
     }
     if (source && (!ownBreak || between !== source)) {
       dropNewline = null
@@ -185,7 +194,7 @@ function readTextRuns(html: string): TextRun[] {
       const words = imageText(match[0])
       if (words) {
         text += (needsGap ? ' ' : '') + words
-        midLine = needsGap = afterImage = true
+        midLine = lineUsed = needsGap = afterImage = true
         ownBreak = false
         dropNewline = null
         continue
@@ -205,9 +214,11 @@ function readTextRuns(html: string): TextRun[] {
       dropNewline = null
       continue
     }
-    const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
+    const itemBreak: string = lineUsed && endsListItem(tagName, Boolean(slash)) ? '\n' : ''
+    const tagText: string = itemBreak + (breaksLine ? '\n' : tagToText(tagName, Boolean(slash)))
     text += tagText
     if (tagText) {
+      lineUsed = tagText === '\0' ? lineUsed : tagText.endsWith('- ')
       midLine = needsGap = afterImage = false
       ownBreak = ownLine || (ownBreak && tagText === '\0')
       dropNewline = !ownBreak

@@ -18,6 +18,19 @@ describe('htmlToText tag boundaries', () => {
     expect(htmlToText('<table><tr><td>a</td><td><div>b</div></td></tr></table>')).toBe('a b')
   })
 
+  it('separates list items from introductory text and each other even with omitted li end tags', () => {
+    expect(htmlToText('<div>Bring:<ul><li>ID<li>Tickets</ul>See you there!</div>')).toBe(
+      'Bring:\n- ID\n- Tickets\nSee you there!'
+    )
+    expect(htmlToText('Bring:<ul> <li>ID</li> <li>Tickets</li> </ul>')).toBe(
+      'Bring:\n- ID\n - Tickets'
+    )
+    expect(htmlToText('<table><tr>A</tr><tr><td>&nbsp;&#32;<ul><li>B<li>C</ul></table>')).toBe(
+      'A\n  - B\n- C'
+    )
+    expect(htmlToText('<ul><li>A<ul><li>B</li></ul></li><li>C</li></ul>')).toBe('- A\n- B\n- C')
+  })
+
   it('reads a quoted > as part of the attribute value, not the end of the tag', () => {
     expect(htmlToText('<p title="x > y">Visible</p>')).toBe('Visible')
     expect(htmlToText("<ul><li title='a > b'>Item</li></ul>")).toBe('- Item')
