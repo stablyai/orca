@@ -116,76 +116,86 @@ function parseHevcCodec(
   return `${entryType}.${spaceStr}${profileIdc}.${(compatReversed >>> 0).toString(16).toUpperCase()}.${tierFlag ? 'H' : 'L'}${levelIdc}.${constraints.join('.')}`
 }
 
+function parseAvcCodec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  return end - start < 4
+    ? null
+    : `${entryType}.${hex2(bytes[start + 1]!)}${hex2(bytes[start + 2]!)}${hex2(bytes[start + 3]!)}`
+}
+
+function parseVp9Codec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  if (end - start < 8) {
+    return null
+  }
+  const profile = String(bytes[start + 4]!).padStart(2, '0')
+  const level = String(bytes[start + 5]!).padStart(2, '0')
+  const bitDepth = String(bytes[start + 6]! >>> 4).padStart(2, '0')
+  return `${entryType}.${profile}.${level}.${bitDepth}`
+}
+
+function parseAv1Codec(
+  entryType: string,
+  bytes: Uint8Array,
+  start: number,
+  end: number
+): string | null {
+  if (end - start < 4) {
+    return null
+  }
+  const seqProfile = (bytes[start + 1]! >>> 5) & 0x07
+  const seqLevel = String(bytes[start + 1]! & 0x1f).padStart(2, '0')
+  const tier = bytes[start + 2]! & 0x80 ? 'H' : 'M'
+  const highBitDepth = (bytes[start + 2]! >>> 6) & 1
+  const twelveBit = (bytes[start + 2]! >>> 5) & 1
+  const depth = highBitDepth ? (twelveBit ? '12' : '10') : '08'
+  return `${entryType}.${seqProfile}.${seqLevel}${tier}.${depth}`
+}
+
+type VideoCodecReader = { configBox: string; parseCodec: typeof parseAvcCodec }
+
+const AVC: VideoCodecReader = { configBox: 'avcC', parseCodec: parseAvcCodec }
+const HEVC: VideoCodecReader = { configBox: 'hvcC', parseCodec: parseHevcCodec }
+const VIDEO_CODECS = new Map<string, VideoCodecReader>([
+  ['avc1', AVC],
+  ['avc3', AVC],
+  ['hvc1', HEVC],
+  ['hev1', HEVC],
+  ['vp09', { configBox: 'vpcC', parseCodec: parseVp9Codec }],
+  ['av01', { configBox: 'av1C', parseCodec: parseAv1Codec }]
+])
+
 export function parseVideoSampleEntry(
   bytes: Uint8Array,
   entry: Mp4BoxSlice
 ): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.end - entry.dataStart < 78) {
+  const reader = VIDEO_CODECS.get(entry.type)
+  if (!reader || entry.end - entry.dataStart < 78) {
     return null
   }
-  const childrenStart = entry.dataStart + 78
-  if (entry.type === 'avc1' || entry.type === 'avc3') {
-    const avcC = findBox(bytes, childrenStart, entry.end, 'avcC')
-    if (!avcC || avcC.end - avcC.dataStart < 4) {
-      return null
-    }
-    return {
-      codec: `${entry.type}.${hex2(bytes[avcC.dataStart + 1]!)}${hex2(bytes[avcC.dataStart + 2]!)}${hex2(bytes[avcC.dataStart + 3]!)}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  if (entry.type === 'hvc1' || entry.type === 'hev1') {
-    const hvcC = findBox(bytes, childrenStart, entry.end, 'hvcC')
-    const codec = hvcC ? parseHevcCodec(entry.type, bytes, hvcC.dataStart, hvcC.end) : null
-    return codec ? { codec, sampleEntry: bytes.slice(entry.offset, entry.end) } : null
-  }
-  if (entry.type === 'vp09') {
-    const vpcC = findBox(bytes, childrenStart, entry.end, 'vpcC')
-    if (!vpcC || vpcC.end - vpcC.dataStart < 8) {
-      return null
-    }
-    const profile = String(bytes[vpcC.dataStart + 4]!).padStart(2, '0')
-    const level = String(bytes[vpcC.dataStart + 5]!).padStart(2, '0')
-    const bitDepth = String(bytes[vpcC.dataStart + 6]! >>> 4).padStart(2, '0')
-    return {
-      codec: `vp09.${profile}.${level}.${bitDepth}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  if (entry.type === 'av01') {
-    const av1C = findBox(bytes, childrenStart, entry.end, 'av1C')
-    if (!av1C || av1C.end - av1C.dataStart < 4) {
-      return null
-    }
-    const seqProfile = (bytes[av1C.dataStart + 1]! >>> 5) & 0x07
-    const seqLevel = String(bytes[av1C.dataStart + 1]! & 0x1f).padStart(2, '0')
-    const tier = bytes[av1C.dataStart + 2]! & 0x80 ? 'H' : 'M'
-    const highBitDepth = (bytes[av1C.dataStart + 2]! >>> 6) & 1
-    const twelveBit = (bytes[av1C.dataStart + 2]! >>> 5) & 1
-    const depth = highBitDepth ? (twelveBit ? '12' : '10') : '08'
-    return {
-      codec: `av01.${seqProfile}.${seqLevel}${tier}.${depth}`,
-      sampleEntry: bytes.slice(entry.offset, entry.end)
-    }
-  }
-  return null
+  const config = findBox(bytes, entry.dataStart + 78, entry.end, reader.configBox)
+  const codec = config && reader.parseCodec(entry.type, bytes, config.dataStart, config.end)
+  return codec ? { codec, sampleEntry: bytes.slice(entry.offset, entry.end) } : null
 }
 
-/** Parses ISO BMFF v0 or QuickTime v1/v2 audio sample entry and normalizes mp4a to ISO v0. */
-export function parseAudioSampleEntry(
-  bytes: Uint8Array,
-  entry: Mp4BoxSlice
-): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.end - entry.dataStart < 28) {
-    return null
-  }
+type Mp4aFormat = {
+  channels: number
+  sampleSizeBits: number
+  sampleRate: number
+  childrenStart: number
+}
+
+/** Reads ISO BMFF v0 and QuickTime v1/v2 layouts; null when the values don't fit an ISO v0 entry. */
+function readMp4aFormat(bytes: Uint8Array, entry: Mp4BoxSlice): Mp4aFormat | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  if (entry.type === 'Opus') {
-    return { codec: 'opus', sampleEntry: bytes.slice(entry.offset, entry.end) }
-  }
-  if (entry.type !== 'mp4a') {
-    return null
-  }
   const d = entry.dataStart
   const version = view.getUint16(d + 8, false)
   let channels = view.getUint16(d + 16, false)
@@ -204,38 +214,49 @@ export function parseAudioSampleEntry(
   } else if (version !== 0) {
     return null
   }
-  if (
-    childrenStart > entry.end ||
-    !Number.isFinite(sampleRate) ||
-    sampleRate < 0 ||
-    sampleRate > 0xffff ||
-    channels > 0xffff
-  ) {
+  const fits =
+    childrenStart <= entry.end && sampleRate >= 0 && sampleRate <= 0xffff && channels <= 0xffff
+  return fits ? { channels, sampleSizeBits, sampleRate, childrenStart } : null
+}
+
+/** QuickTime may keep `esds` inside a `wave` box. */
+function findEsds(bytes: Uint8Array, start: number, end: number): Mp4BoxSlice | null {
+  const esds = findBox(bytes, start, end, 'esds')
+  const wave = esds ? null : findBox(bytes, start, end, 'wave')
+  return wave ? findBox(bytes, wave.dataStart, wave.end, 'esds') : esds
+}
+
+/** A clean ISO BMFF v0 mp4a entry (36-byte header + esds) for MSE/MMS. */
+function buildMp4aEntry(format: Mp4aFormat, esdsBytes: Uint8Array): Uint8Array {
+  const entry = new Uint8Array(36 + esdsBytes.byteLength)
+  const view = new DataView(entry.buffer)
+  view.setUint32(0, entry.byteLength, false)
+  entry.set([0x6d, 0x70, 0x34, 0x61], 4)
+  view.setUint16(14, 1, false)
+  view.setUint16(24, format.channels || 2, false)
+  view.setUint16(26, format.sampleSizeBits, false)
+  view.setUint32(32, ((format.sampleRate || 48000) & 0xffff) << 16, false)
+  entry.set(esdsBytes, 36)
+  return entry
+}
+
+/** Parses ISO BMFF v0 or QuickTime v1/v2 audio sample entry and normalizes mp4a to ISO v0. */
+export function parseAudioSampleEntry(
+  bytes: Uint8Array,
+  entry: Mp4BoxSlice
+): { codec: string; sampleEntry: Uint8Array } | null {
+  if (entry.end - entry.dataStart < 28) {
     return null
   }
-  let esds = findBox(bytes, childrenStart, entry.end, 'esds')
-  if (!esds) {
-    const wave = findBox(bytes, childrenStart, entry.end, 'wave')
-    if (wave) {
-      esds = findBox(bytes, wave.dataStart, wave.end, 'esds')
-    }
+  if (entry.type === 'Opus') {
+    return { codec: 'opus', sampleEntry: bytes.slice(entry.offset, entry.end) }
   }
-  const codec = esds ? parseEsdsCodec(bytes, esds.dataStart, esds.end) : null
-  if (!esds || !codec) {
-    return null
-  }
-  // Normalize QuickTime v1/v2 mp4a to clean ISO BMFF v0 (36-byte header + esds) for MSE/MMS.
-  const esdsBytes = bytes.subarray(esds.offset, esds.end)
-  const normalized = new Uint8Array(36 + esdsBytes.byteLength)
-  const outView = new DataView(normalized.buffer)
-  outView.setUint32(0, normalized.byteLength, false)
-  normalized.set([0x6d, 0x70, 0x34, 0x61], 4)
-  outView.setUint16(14, 1, false)
-  outView.setUint16(24, channels || 2, false)
-  outView.setUint16(26, sampleSizeBits, false)
-  outView.setUint32(32, ((sampleRate || 48000) & 0xffff) << 16, false)
-  normalized.set(esdsBytes, 36)
-  return { codec, sampleEntry: normalized }
+  const format = entry.type === 'mp4a' ? readMp4aFormat(bytes, entry) : null
+  const esds = format && findEsds(bytes, format.childrenStart, entry.end)
+  const codec = esds && parseEsdsCodec(bytes, esds.dataStart, esds.end)
+  return codec
+    ? { codec, sampleEntry: buildMp4aEntry(format, bytes.subarray(esds.offset, esds.end)) }
+    : null
 }
 
 export function parseEditList(
