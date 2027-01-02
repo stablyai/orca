@@ -7,6 +7,7 @@ import { areStructurallyEqual } from '../../worktree/catalog/structural-equality
 import { MobileForkMarkedName } from '../fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../fork/mobile-fork-marked-name'
 import {
+  canWrapTabTitle,
   isForkedChatTab,
   type MobileSessionTabEntry,
   type MobileSessionTabRow
@@ -25,6 +26,7 @@ type CloseRows = (key: string, rows: readonly MobileSessionTabRow[]) => void
 type TabProps = {
   row: MobileSessionTabRow
   current: boolean
+  wrapTitle: boolean
   onPick: PickTab
   onCurrentLayout: (row: HostInstance) => void
 } & ({ pane: true; iconColor: string } | { pane?: false; closeRows: CloseRows; t: Translate })
@@ -35,6 +37,7 @@ const closeLabel = (title: string, t: Translate) =>
 // Keep the same button mounted when a split gains or loses its second pane.
 function TabRow(props: TabProps) {
   const { row, current, onPick, onCurrentLayout } = props
+  const wrapTitle = props.wrapTitle && canWrapTabTitle(row.title)
   if (props.pane) {
     return (
       <SidebarRow
@@ -45,15 +48,16 @@ function TabRow(props: TabProps) {
         onCurrentLayout={onCurrentLayout}
       >
         <CornerDownRight size={14} color={props.iconColor} strokeWidth={2} />
-        <SidebarRowText title={row.title} unread={false} />
+        <SidebarRowText title={row.title} unread={false} wrapTitle={wrapTitle} />
       </SidebarRow>
     )
   }
   const { t, closeRows } = props
+  const forked = isForkedChatTab(row.tab)
   return (
     <SidebarRow
       accessibilityLabel={[
-        isForkedChatTab(row.tab) ? mobileForkAccessibleName(row.title, t) : row.title,
+        forked ? mobileForkAccessibleName(row.title, t) : row.title,
         row.stateWord,
         row.group === 'needs-you' ? row.content : null,
         row.unread ? t('agents.list.unread', 'Unread') : null
@@ -71,10 +75,11 @@ function TabRow(props: TabProps) {
         mark={<MobileSessionTabMark row={row} size={SIDEBAR_MARK_SIZE - 2} />}
       />
       <SidebarRowText
-        title={isForkedChatTab(row.tab) ? <MobileForkMarkedName name={row.title} /> : row.title}
+        title={forked ? <MobileForkMarkedName name={row.title} /> : row.title}
         unread={row.unread}
+        wrapTitle={wrapTitle && row.group !== 'needs-you'}
       >
-        {/* Only a waiting agent gets a second line: what it asks. */}
+        {/* Reserve the second line for a waiting agent’s question. */}
         {row.group === 'needs-you' ? <SidebarRowAsk row={row} /> : null}
       </SidebarRowText>
     </SidebarRow>

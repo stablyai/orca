@@ -217,6 +217,8 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
 
   return {
     docked,
+    // Only the sliding drawer loses title space to the visible strip of the session.
+    wrapTabTitles: stageWidth > 0 && undockedSidebarWidth(stageWidth) < SIDEBAR_MAX_WIDTH,
     onStageLayout: (stage: number) => {
       // Ignore display: none zero widths while another stack screen covers this one, so docked stays true.
       if (stage <= 0) {

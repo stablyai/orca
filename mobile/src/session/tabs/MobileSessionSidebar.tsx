@@ -237,6 +237,7 @@ export function MobileSessionSidebar({
             tabs={tabs}
             now={now}
             frozen={!sidebar.docked}
+            wrapTitles={sidebar.wrapTabTitles}
             onPick={onPick}
             onStopTabs={onStopTabs}
             keepsRunningOnClose={keepsRunningOnClose}

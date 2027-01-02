@@ -147,6 +147,9 @@ export function buildMobileSessionTabSummary(
 export const isPathTitle = (title: string) =>
   /[\\/]/.test(title) && (/^(~|\.{0,2}[\\/]|[A-Za-z]:\\)/.test(title) || !/\s/.test(title))
 
+// Only individual tab titles can wrap. Keep the clipping rules for joined split headers unchanged.
+export const canWrapTabTitle = (title: string) => !isPathTitle(title) && !/^[A-Za-z]:\//.test(title)
+
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 // Question tools wait for an answer, not a permission; Copilot reports its ask_user as blocked.
