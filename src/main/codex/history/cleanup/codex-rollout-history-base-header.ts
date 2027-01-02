@@ -12,13 +12,7 @@ const HEAD_BYTES = 64 * 1024
 export type RolloutHistoryMode = 'legacy' | 'paginated' | null
 
 type RolloutHeader =
-  | {
-      kind: 'settled'
-      base: string | null
-      attachedTo: string | null
-      historyMode: RolloutHistoryMode
-      cwd?: string | null
-    }
+  | ({ kind: 'settled' } & SettledMeta)
   | { kind: 'unfinished' }
   | { kind: 'error' }
 
@@ -26,6 +20,8 @@ const REQUIRED_META_FIELDS = ['session_id', 'id', 'timestamp', 'cwd', 'originato
 
 type SettledMeta = {
   base: string | null
+  /** How much of `base` this rollout continues from. */
+  baseEndByteOffset?: number
   attachedTo: string | null
   historyMode: RolloutHistoryMode
   cwd?: string | null
@@ -42,7 +38,8 @@ function settleLine(line: string): SettledMeta | undefined {
     return undefined
   }
   if (record?.type === 'session_meta') {
-    const base = extractString(asRecord(payload.history_base)?.thread_id)?.toLowerCase() ?? null
+    const history = asRecord(payload.history_base)
+    const base = extractString(history?.thread_id)?.toLowerCase() ?? null
     const attachedTo =
       payload.attached_thread === true
         ? (extractString(payload.forked_from_id)?.toLowerCase() ?? null)
@@ -50,7 +47,9 @@ function settleLine(line: string): SettledMeta | undefined {
     const historyMode = parseHistoryMode(payload.history_mode)
     const cwd = typeof payload.cwd === 'string' ? payload.cwd : null
     if (base || attachedTo) {
-      return { base, attachedTo, historyMode, cwd }
+      const end = history?.end_byte_offset
+      const baseEndByteOffset = typeof end === 'number' ? end : undefined
+      return { base, baseEndByteOffset, attachedTo, historyMode, cwd }
     }
     const complete = REQUIRED_META_FIELDS.every((field) => typeof payload[field] === 'string')
     return complete ? { base: null, attachedTo: null, historyMode, cwd } : undefined
