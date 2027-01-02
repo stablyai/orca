@@ -80,6 +80,29 @@ describe('redactPostText', () => {
     expect(redactPostText(`${slack}\\-${JWT}`)).toBe('[Slack token removed]')
   })
 
+  it('takes out a key right after an escape and keeps the escape', () => {
+    const key = ['ghp', 'Made0Up1'.repeat(5).slice(0, 36)].join('_')
+    for (const escape of ['\\n', '\\t', '\\u0022', '\\x22', '%2F', '%3D', '%20', '%252F']) {
+      expect(redactPostText(`a${escape}${key}${escape}b`)).toBe(
+        `a${escape}[GitHub token removed]${escape}b`
+      )
+      expect(redactPostText(`a${escape}Bearer ${OPAQUE}${escape}b`)).toBe(
+        `a${escape}Bearer ${GONE}${escape}b`
+      )
+    }
+    for (const space of ['%20', '+', '%2520', '\\u0020']) {
+      expect(redactPostText(`?auth=Bearer${space}${OPAQUE}&b=1, Bearer${space}${OPAQUE}.`)).toBe(
+        `?auth=Bearer${space}${GONE}&b=1, Bearer${space}${GONE}.`
+      )
+    }
+    for (const word of [
+      `my${key} C:\\new\\nghp_your_token_here myBearer ${OPAQUE} \\nBearer tokens are fine`,
+      `?q=bearer+token+authentication+oauth+2 Bearer%20tokens%20in%202%20steps myBearer%20${OPAQUE}`
+    ]) {
+      expect(redactPostText(word)).toBe(word)
+    }
+  })
+
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
     for (const last of '-_~') {
       const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`

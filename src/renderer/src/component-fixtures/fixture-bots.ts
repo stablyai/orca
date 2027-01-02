@@ -16,7 +16,6 @@ function rosterResult(bots: Bot[], purposes?: Record<string, string>): Record<st
 /** A fixture's view of the bot RPCs it stubs: more methods to answer, and each call as it arrives. */
 type StubBotCalls = {
   results?: Record<string, unknown>
-  handlers?: Record<string, (params: unknown) => unknown>
   record?: (call: { method: string; params?: unknown }) => void
 }
 
@@ -41,10 +40,6 @@ export function stubBots(
     ...(typeof runtime === 'object' ? runtime : {}),
     call: async ({ method, params }: { method: string; params?: unknown }) => {
       calls.record?.({ method, params })
-      const handler = calls.handlers?.[method]
-      if (handler) {
-        return { ok: true, result: handler(params) }
-      }
       return method in results
         ? { ok: true, result: results[method] }
         : { ok: false, error: { code: 'runtime_error', message: method } }

@@ -1,6 +1,7 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalPaneLayoutNode,
@@ -8,7 +9,8 @@ import type {
 } from '#shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import type { AppState } from '@/store/types'
@@ -194,6 +196,19 @@ function once<T>(read: () => T): () => T {
   return () => (result ??= { value: read() }).value
 }
 
+/** Undefined without a repo, as in a folder workspace. Another host may list the same ids. */
+export function findWorkspaceRepoOnHost(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
+  worktreeId: string,
+  hostId: ExecutionHostId
+): Repo | undefined {
+  const rows = selectWorktreesByRepo(state)
+  const worktree =
+    findIndexedWorktreeOwnerForHost(rows, worktreeId, hostId) ??
+    getIndexedWorktreeMap(rows).get(worktreeId)
+  return worktree && findRepoOfTwinSafeWorktree(state.repos, worktree)
+}
+
 /** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
 export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   state: AppState,
@@ -211,10 +226,7 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   const onlyPane = options.paneKey ? [options.paneKey] : null
 
   const hostId = once(() => getExecutionHostIdForWorktree(state, worktreeId))
-  const repo = once(() => {
-    const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-    return worktree && getIndexedRepoMap(state.repos).get(worktree.repoId)
-  })
+  const repo = once(() => findWorkspaceRepoOnHost(state, worktreeId, hostId()))
   // Without a repo, as in a folder workspace, any connection counts.
   const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean =>
     identity.executionHostId === hostId() &&

@@ -182,11 +182,12 @@ async function readShowReply<T>(
   }
 }
 
-/** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
+/** One item by uid, or by its number in the words of the bot `saidBy`: its newest Activity page, events
+ *  after `after`, or the page before `before`. */
 export async function readBotItem(
   client: RpcClient,
   uid: string,
-  page: { after: string } | { newest: true; before?: string }
+  page: { after: string } | { newest: true; before?: string; saidBy?: string }
 ): Promise<BotItemRead<BotItemShowRead>> {
   const noteRead = noteItemsRead()
   const answer = await readShowReply<BotItemShowRead>(itemShow, client, { item: uid, ...page })

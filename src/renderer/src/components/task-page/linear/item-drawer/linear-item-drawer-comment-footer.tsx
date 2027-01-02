@@ -1,32 +1,20 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
-import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useRef } from 'react'
 import { LoaderCircle, Send } from 'lucide-react'
-import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
-import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { linearAddIssueComment } from '@/runtime/linear/runtime-linear-issue-client'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-
-type CommentSend = { discarded: boolean }
-
-// By issue id, kept for the session: leaving the issue unmounts the box that holds the text.
-// `send` is the send this text was left over from, so clearing it later discards that comment too.
-const unsentComments = new Map<string, { text: string; send?: CommentSend }>()
+import { useLinearIssueCommentDraft } from './use-linear-issue-comment-draft'
 
 export function LinearIssueCommentFooter({
   issueId,
@@ -45,25 +33,13 @@ export function LinearIssueCommentFooter({
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
-  const [body, setBody] = useState(() => unsentComments.get(issueId)?.text ?? '')
-  const [submitting, setSubmitting] = useState(false)
-  const submitInFlightRef = useRef(false)
-  const sendRef = useRef(unsentComments.get(issueId)?.send)
+  const { body, submitting, handleFooterRef, editBody, handleSubmit } = useLinearIssueCommentDraft({
+    issueId,
+    workspaceId,
+    onCommentAdded,
+    providerSettings
+  })
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const mountedRef = useRef(true)
-
-  const handleFooterRef = useCallback((node: HTMLDivElement | null): void => {
-    // Track the footer’s attached lifetime so late submissions cannot write stale local state.
-    mountedRef.current = node !== null
-  }, [])
-
-  const editBody = (text: string): void => {
-    setBody(text)
-    unsentComments.set(issueId, { text, send: sendRef.current })
-    if (text === '' && sendRef.current) {
-      sendRef.current.discarded = true
-    }
-  }
 
   const autoGrow = useCallback(() => {
     const el = textareaRef.current
@@ -74,66 +50,6 @@ export function LinearIssueCommentFooter({
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`
   }, [])
 
-  const handleSubmit = useCallback(async () => {
-    const bodyState = getCommentBodySubmitState(body)
-    if (submitInFlightRef.current || bodyState.status !== 'ready') {
-      return
-    }
-    const send: CommentSend = { discarded: false }
-    const reportFailure = (reason?: string): void => {
-      // A box reopened blank never showed this comment, so blanking it is not a discard.
-      if (!send.discarded && !unsentComments.get(issueId)?.text) {
-        unsentComments.set(issueId, { text: body })
-      }
-      const failed = translate(
-        'auto.components.LinearItemDrawer.6ab35eafd5',
-        'Failed to add comment'
-      )
-      if (mountedRef.current) {
-        toast.error(reason ?? failed)
-      } else {
-        toast.error(failed, { description: reason })
-      }
-    }
-    submitInFlightRef.current = true
-    sendRef.current = send
-    setSubmitting(true)
-    // Reopening the issue during the send must not offer the same comment for a second one.
-    unsentComments.delete(issueId)
-    try {
-      const result = await linearAddIssueComment(
-        providerSettings,
-        issueId,
-        bodyState.body,
-        workspaceId
-      )
-      const typed = result as { ok: boolean; id?: string; error?: string }
-      if (!typed.ok) {
-        reportFailure(typed.error)
-        return
-      }
-      // An edit undone during the send put the posted text back.
-      if (unsentComments.get(issueId)?.text === body) {
-        unsentComments.delete(issueId)
-      }
-      if (mountedRef.current) {
-        setBody((current) => (current === body ? '' : current))
-        useAppStore.getState().recordFeatureInteraction('linear-tasks')
-        onCommentAdded({
-          id: typed.id ?? createBrowserUuid(),
-          body: bodyState.body,
-          createdAt: new Date().toISOString()
-        })
-      }
-    } catch (err) {
-      reportFailure(err instanceof Error ? taskProviderErrorText(err.message) : undefined)
-    } finally {
-      submitInFlightRef.current = false
-      if (mountedRef.current) {
-        setSubmitting(false)
-      }
-    }
-  }, [body, issueId, onCommentAdded, providerSettings, workspaceId])
   const field = useCommentField(body)
 
   const handleKeyDown = useCallback(

@@ -54,6 +54,7 @@ import type {
   RemoveWorktreeResult,
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult,
+  RunSetupBeforeChatArgs,
   SparsePreset
 } from '#shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
@@ -93,6 +94,8 @@ export type WorktreeApi = {
   adoptProvisionedRoot: (args: AdoptProvisionedRootArgs) => Promise<CreateWorktreeResult>
   /** Absent on clients whose host cannot run an existing worktree's approved setup. */
   runApprovedSetup?: (args: RunApprovedWorktreeSetupArgs) => Promise<RunApprovedWorktreeSetupResult>
+  /** Absent in the web client, whose hosts run Setup themselves. */
+  runSetupBeforeChat?: (args: RunSetupBeforeChatArgs) => Promise<{ started: boolean }>
   /** Local creates report progress by creationId; remote/runtime creates emit nothing. */
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void) => () => void
   prefetchCreateBase: (args: { repoId: string; baseBranch?: string }) => Promise<void>

@@ -5,6 +5,7 @@ import type { ConnectionState } from '../../../../transport/connection/connectio
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import { useHostMutation } from '../../../../query/host-mutation'
+import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -67,7 +68,7 @@ function usePrCommentDraftKey({
 }: PrCommentActionsInput) {
   const executionHost = useWorkspaceExecutionHost()
   return useCallback(
-    (replyTo: number | null): string | null => {
+    (commentId: number | null, edit?: 'edit'): string | null => {
       if (prNumber <= 0) {
         return null
       }
@@ -82,7 +83,7 @@ function usePrCommentDraftKey({
       return workspaceDraftRowKey(
         'prComment',
         { hostId, executionHost, worktreeId },
-        `${repo}#${prNumber}#${replyTo ?? 'new'}`
+        `${repo}#${prNumber}#${commentId ?? 'new'}${edit ? '#edit' : ''}`
       )
     },
     [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
@@ -163,6 +164,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
           gitlabProject,
           target,
           write: change,
+          clientWriteId: randomV4Uuid(),
           onPosted: pending?.posted
         })
         if (commentId !== undefined) {

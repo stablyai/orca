@@ -13,6 +13,7 @@ import {
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
+import { currentOrcadFence, OrcadFenceLostError } from '../activation/orcad-activation-fence-scope'
 import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import {
   orcadSlotDir,
@@ -21,10 +22,10 @@ import {
 } from '../activation/orcad-recovery-slot'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import { isSshOrcadHostTarget } from '../install/orcad-host-transport'
-import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
+import type { PackedSlotSource } from '../install/upload/orcad-packed-slot-upload'
 import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
-import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
-import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
+import { preflightInstalledOrcad } from '../install/launch/orcad-remote-preflight'
 import { readOrcadRemote } from '../install/orcad-remote-runtime-control'
 import {
   ORCAD_INSTALL_MODEL,
@@ -32,6 +33,7 @@ import {
 } from '../install/remote-install-model'
 import { installOrcadSlot } from './orcad-bun-deploy'
 import { readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
+import { noteStoppedRepair } from './orcad-host-write-block'
 import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
 
 /** `ruledOut` says why no further try can help; null while only the host or the link stood in the way. */
@@ -67,6 +69,10 @@ export async function repairAlteredOrcadSlot(
   ) {
     return false
   }
+  if (missing?.nodeProgram === 'kept') {
+    missing.repairSpent = true
+    return false
+  }
   const generation = conn.getConnectGeneration()
   const earlier = attempts.get(conn)
   if (earlier?.generation === generation) {
@@ -96,11 +102,21 @@ export async function repairAlteredOrcadSlot(
     }
     attempts.set(conn, attempt)
     console.warn(`[orcad] Server files on ${label} are missing or altered; installing them again.`)
-    await installOrcadSlot({ ...options, ...local, target, replaceInstalled: true }, version)
+    const keepPresentNode = missing?.nodeProgram === 'gone'
+    const startFence = currentOrcadFence() ?? undefined
+    await installOrcadSlot(
+      { ...options, ...local, target, replaceInstalled: true, keepPresentNode, startFence },
+      version
+    )
     attempt.ruledOut = 'It was installed again and went missing again.'
     return true
   } catch (error) {
     options.signal?.throwIfAborted()
+    // Another desktop has the host now, which says nothing about this server.
+    if (error instanceof OrcadFenceLostError) {
+      attempts.delete(conn)
+      throw error
+    }
     // The host may still be writing, so the fence must stay.
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
@@ -114,6 +130,7 @@ export async function repairAlteredOrcadSlot(
       attempt.ruledOut = reason
       ruleOutRepair(missing, reason)
     }
+    noteStoppedRepair(conn, error)
     console.warn(`[orcad] Could not repair the server files on ${label}: ${reason}`)
     return false
   }
@@ -122,6 +139,7 @@ export async function repairAlteredOrcadSlot(
 function ruleOutRepair(missing: OrcadProgramMissingError | null, reason: string | null): void {
   if (missing) {
     missing.repairRuledOut = reason
+    missing.repairSpent = true
   }
 }
 

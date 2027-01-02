@@ -12,10 +12,10 @@ import type {
   WorkspaceSpaceAnalysisPageResponse,
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceAnalyzeStreamFrame,
-  WorkspaceSpaceScanProgress,
-  WorkspaceSpaceWorktreeMeasurement
+  WorkspaceSpaceScanProgress
 } from '#shared/workspace-disk-space/workspace-space-types'
 import { readHostOwnedWorkspaceSpaceAnalysisSnapshot } from '../../../../workspaces/space-analysis/workspace-space-analysis-snapshot'
+import { WorkspaceSpaceProgressThrottle } from '../../../../workspaces/space-analysis/workspace-space-progress-throttle'
 import { WorkspaceSpaceScanCancelledError } from '../../../../workspaces/space-analysis/workspace-space-scan-control'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
@@ -24,8 +24,6 @@ import {
   storePagedWorkspaceSpaceAnalysis
 } from './workspace-space-paged-store'
 import { runSharedHostWorkspaceSpaceScan } from './workspace-space-shared-scan'
-
-const PROGRESS_EMIT_INTERVAL_MS = 100
 
 type ActiveScanEntry = {
   connectionId: string | undefined
@@ -74,7 +72,7 @@ function registerActiveScan(
 }
 
 /** Runs the same workspace storage analysis desktop IPC runs, over repos this host owns. */
-export const WORKSPACE_SPACE_ANALYZE_METHOD = defineMethod({
+const WORKSPACE_SPACE_ANALYZE_METHOD = defineMethod({
   name: 'workspaceSpace.analyze',
   permission: 'workspace',
   share: 'not-shared',
@@ -98,7 +96,7 @@ export const WORKSPACE_SPACE_ANALYZE_METHOD = defineMethod({
 })
 
 /** Streams workspace storage scan progress ticks and final result; closing or cancelling aborts host work. */
-export const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
+const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
   name: 'workspaceSpace.analyzeStream',
   permission: 'workspace',
   share: 'not-shared',
@@ -117,8 +115,7 @@ export const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
       dispose()
       return
     }
-    let lastProgressSentAt = 0
-    let pendingMeasurements: WorkspaceSpaceWorktreeMeasurement[] = []
+    const throttle = new WorkspaceSpaceProgressThrottle()
     const sendProgress = (
       progress: WorkspaceSpaceScanProgress,
       options?: { immediate?: boolean }
@@ -126,33 +123,12 @@ export const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
       if (stream.isClosed() || controller.signal.aborted) {
         return
       }
-      if (progress.completedMeasurements?.length) {
-        pendingMeasurements.push(...progress.completedMeasurements)
-      }
-      const now = Date.now()
-      const isFirstProgress = lastProgressSentAt === 0
-      const isTerminalProgress =
-        options?.immediate === true ||
-        progress.state !== 'running' ||
-        (progress.totalWorktreeCount > 0 &&
-          progress.scannedWorktreeCount >= progress.totalWorktreeCount)
-      if (
-        !isFirstProgress &&
-        !isTerminalProgress &&
-        now - lastProgressSentAt < PROGRESS_EMIT_INTERVAL_MS
-      ) {
+      if (!throttle.accept(progress, options)) {
         return
       }
-      lastProgressSentAt = now
-      const completedMeasurements = pendingMeasurements
-      pendingMeasurements = []
       const payload: WorkspaceSpaceAnalyzeStreamFrame = {
         kind: 'progress',
-        progress: {
-          ...progress,
-          scanId,
-          ...(completedMeasurements.length > 0 ? { completedMeasurements } : {})
-        }
+        progress: throttle.take({ ...progress, scanId })
       }
       emit(payload)
     }
@@ -187,7 +163,7 @@ export const WORKSPACE_SPACE_ANALYZE_STREAM_METHOD = defineStreamingMethod({
 })
 
 /** Aborts an in-flight workspace storage scan owned by the calling connection. */
-export const WORKSPACE_SPACE_CANCEL_METHOD = defineMethod({
+const WORKSPACE_SPACE_CANCEL_METHOD = defineMethod({
   name: 'workspaceSpace.cancel',
   permission: 'workspace',
   share: 'not-shared',
@@ -218,7 +194,7 @@ export const WORKSPACE_SPACE_CANCEL_METHOD = defineMethod({
 })
 
 /** Returns the host's last persisted workspace storage scan snapshot, scoped to host-owned repos. */
-export const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
+const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
   name: 'workspaceSpace.getCachedAnalysis',
   permission: 'workspace',
   share: 'not-shared',
@@ -233,7 +209,7 @@ export const WORKSPACE_SPACE_CACHED_ANALYSIS_METHOD = defineMethod({
 })
 
 /** Returns one bounded page of a cached or completed large workspace storage analysis. */
-export const WORKSPACE_SPACE_ANALYSIS_PAGE_METHOD = defineMethod({
+const WORKSPACE_SPACE_ANALYSIS_PAGE_METHOD = defineMethod({
   name: 'workspaceSpace.getAnalysisPage',
   permission: 'workspace',
   share: 'not-shared',

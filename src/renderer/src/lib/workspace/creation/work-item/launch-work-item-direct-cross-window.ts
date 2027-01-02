@@ -75,6 +75,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
   const prepareWorkspaceSurface = (): boolean => {
     if (args.activate) {
       activationHolder.value = activateAndRevealWorktree(args.worktreeId, {
+        executionHostId: args.executionHostId,
         sidebarRevealBehavior: 'auto',
         setup: args.setup,
         defaultTabs: args.defaultTabs,
@@ -154,6 +155,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
     return { ok: false, message: workspaceActivationErrorMessage() }
   }
   const ok = routing.finishDirectWorkItemPrompt({
+    worktreeId: args.worktreeId,
     primaryTabId: activation.primaryTabId,
     effectiveAgent: args.effectiveAgent,
     promptDelivery: args.promptDelivery,

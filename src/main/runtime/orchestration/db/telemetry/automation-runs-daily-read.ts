@@ -1,6 +1,6 @@
 // Electron-free read-only daily automation-run projection for the orchestration reader worker thread.
 import type Database from '../../../../sqlite/sync-database'
-import { AUTOMATION_RUN_FAILURE_COPY } from '#shared/automations/history/automation-run-failure-copy'
+import { isAutomationRunDailyFailureCode } from '#shared/automations/history/automation-run-failure-copy'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
 import { AUTOMATION_RUNS_COUNT_KEYS } from '#shared/telemetry/orchestration-outcome-fields'
 import type * as S from '#shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
@@ -91,14 +91,14 @@ export function readAutomationRunsDailyOutcomes(
       p[`${surface}_cancelled`]++
     } else {
       p[`${surface}_failed`]++
-      if (!nonEmpty(code)) {
-        p.failed_missing_code++
-      } else if (Object.hasOwn(AUTOMATION_RUN_FAILURE_COPY, code)) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: code is a verified key of AUTOMATION_RUN_FAILURE_COPY minus runCancelled.
-        const fk = `failed_code_${code}` as S.AutomationFailureCodeField
-        p[fk] = (p[fk] ?? 0) + 1
+      if (isAutomationRunDailyFailureCode(code)) {
+        const field: S.AutomationFailureCodeField = `failed_code_${code}`
+        p[field] = (p[field] ?? 0) + 1
       } else {
-        p.failed_unrecognized_code++
+        p[nonEmpty(code) ? 'failed_unrecognized_code' : 'failed_missing_code']++
+        if (surface !== 'prelaunch') {
+          p[`${surface}_failed_uncoded`] = (p[`${surface}_failed_uncoded`] ?? 0) + 1
+        }
       }
     }
     total++

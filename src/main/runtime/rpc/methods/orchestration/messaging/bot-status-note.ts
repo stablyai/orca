@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/bots/items/bot-items'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botNotHere, botRequestRefusal } from '../../../../../bots/requests/bot-request-policy'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
@@ -64,13 +64,22 @@ export async function recordedStatusSender(
   if (mail.params.type !== 'status' || mail.messageId !== undefined) {
     return null
   }
+  const { bot, sessionId } = await senderBot(runtime, sender, callerSessionId)
+  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+}
+
+/** The bot that sends, a worker's being the one that made it. */
+export async function senderBot(
+  runtime: OrcaRuntimeService,
+  sender: OrchestrationPartyIdentity,
+  callerSessionId: string | undefined
+) {
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
     creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
     callerSessionId
-  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
-  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+  return { bot: sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null, sessionId }
 }
 
 /** A recorded status takes no files: refused before any is claimed. */
@@ -111,9 +120,9 @@ export async function statusNoteInstead(
         type: 'status',
         fromWorker: acting.worker !== undefined
       })
-    : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
+    : botNotHere(receiving.bot.name, runtime.parts.bots.records)
   if (refusal || !target) {
-    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.parts.bots.records.list()))
+    return refuse(refusal ?? botNotHere(receiving.bot.name, runtime.parts.bots.records))
   }
   const sameBot = target.id === bot.id
   const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null

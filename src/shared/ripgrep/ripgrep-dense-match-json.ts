@@ -1,3 +1,4 @@
+import type { Token } from 'stream-json/core/parser.js'
 import {
   assertJsonTextStructureWithinLimits,
   JsonTextStructureCapacityError,
@@ -42,6 +43,62 @@ type RipgrepJsonFrame = {
   keys?: Set<string>
   start?: number
   end?: number
+}
+
+/** Which part of the rg record an object or array opening inside `parent` is; null for one that is not read. */
+function openedContext(
+  parent: RipgrepJsonFrame | undefined,
+  kind: RipgrepJsonFrame['kind']
+): RipgrepJsonFrame['context'] {
+  const isObject = kind === 'object'
+  if (!parent) {
+    return isObject ? 'root' : null
+  }
+  switch (parent.context) {
+    case 'root':
+      return isObject && parent.key === 'data' ? 'data' : null
+    case 'data':
+      if (isObject && (parent.key === 'lines' || parent.key === 'path')) {
+        return parent.key
+      }
+      return !isObject && parent.key === 'submatches' ? 'matches' : null
+    case 'matches':
+      if (!isObject) {
+        throw new SyntaxError('Invalid rg submatch')
+      }
+      return 'match'
+    case 'path':
+    case 'lines':
+    case 'match':
+    case null:
+      return null
+  }
+}
+
+/** Puts a string or number the record is read for where it belongs; any other value is dropped. */
+function keepScalar(
+  result: RipgrepMatchMessage,
+  data: NonNullable<RipgrepMatchMessage['data']>,
+  frame: RipgrepJsonFrame | undefined,
+  token: Token
+): void {
+  if (token.name === 'numberValue') {
+    const value = Number(token.value)
+    if (frame?.context === 'match' && (frame.key === 'start' || frame.key === 'end')) {
+      frame[frame.key] = value
+    } else if (frame?.context === 'data' && frame.key === 'line_number') {
+      data.line_number = value
+    }
+  } else if (token.name === 'stringValue') {
+    if (frame?.context === 'root' && frame.key === 'type') {
+      result.type = token.value
+    } else if (frame?.context === 'path' && frame.key === 'text') {
+      data.path = { text: token.value }
+    } else if (frame?.context === 'lines' && (frame.key === 'text' || frame.key === 'bytes')) {
+      data.lines ??= {}
+      data.lines[frame.key] = token.value
+    }
+  }
 }
 
 /** Dense rg records retain only the requested ranges while validating the entire record. */
@@ -101,24 +158,7 @@ function parseDenseRipgrepMatchJson(
     }
     if (token.name === 'startObject' || token.name === 'startArray') {
       const kind = token.name === 'startObject' ? 'object' : 'array'
-      let context: RipgrepJsonFrame['context'] = null
-      if (!current && kind === 'object') {
-        context = 'root'
-      } else if (current?.context === 'root' && current.key === 'data' && kind === 'object') {
-        context = 'data'
-      } else if (current?.context === 'data') {
-        if ((current.key === 'lines' || current.key === 'path') && kind === 'object') {
-          context = current.key
-        }
-        if (current.key === 'submatches' && kind === 'array') {
-          context = 'matches'
-        }
-      } else if (current?.context === 'matches') {
-        if (kind !== 'object') {
-          throw new SyntaxError('Invalid rg submatch')
-        }
-        context = 'match'
-      }
+      const context = openedContext(current, kind)
       frames.push({
         kind,
         context,
@@ -138,26 +178,7 @@ function parseDenseRipgrepMatchJson(
     if (current?.context === 'matches') {
       throw new SyntaxError('Invalid rg submatch')
     }
-    if (token.name === 'numberValue') {
-      const value = Number(token.value)
-      if (current?.context === 'match' && (current.key === 'start' || current.key === 'end')) {
-        current[current.key] = value
-      }
-      if (current?.context === 'data' && current.key === 'line_number') {
-        data.line_number = value
-      }
-    } else if (token.name === 'stringValue') {
-      if (current?.context === 'root' && current.key === 'type') {
-        result.type = token.value
-      }
-      if (current?.context === 'path' && current.key === 'text') {
-        data.path = { text: token.value }
-      }
-      if (current?.context === 'lines' && (current.key === 'text' || current.key === 'bytes')) {
-        data.lines ??= {}
-        data.lines[current.key] = token.value
-      }
-    }
+    keepScalar(result, data, current, token)
   }, 8 * 1024)
   parser.write(line)
   parser.end()

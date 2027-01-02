@@ -122,6 +122,7 @@ export const WorktreeSet = lazyZodSchema(() =>
   })
 )
 
+// Non-strict: v1.4.330 clients send shownCheckoutId and nested checkoutId; Zod strips them without error.
 export const WorktreeRemove = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Omission retains legacy/UI metadata policy; explicit CLI intent overrides it.
@@ -146,7 +147,7 @@ export const WorktreeRemove = lazyZodSchema(() =>
     waitForBackgroundRemoval: OptionalBoolean,
     // Older desktops may automatically force-delete any preserved branch with a saved commit.
     supportsManualBranchRetry: z.literal(true).optional(),
-    // The reviewed nested-delete plan; the host re-lists and refuses if it no longer matches.
+    // The reviewed nested-delete plan; the host re-lists and refuses if it no longer matches. Non-strict: v1.4.330 sends checkoutId.
     approvedNestedWorktrees: z
       .array(z.object({ path: z.string().min(1), head: z.string(), branch: z.string() }))
       .min(1)

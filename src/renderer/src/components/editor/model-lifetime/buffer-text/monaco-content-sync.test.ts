@@ -49,6 +49,20 @@ it('replaces only changed lines, keeping marks on unchanged lines below and one 
   expect(model.getValue()).toBe('one\r\ntwo\r\nthree\r\nkeep\r\nend')
 })
 
+it('undoes a change read while the tab was hidden without the text typed before it', () => {
+  const { model, editorInstance } = createEditor('one\ntwo\nthree')
+  editorInstance.setPosition({ lineNumber: 1, column: 'one'.length + 1 })
+  editorInstance.trigger('keyboard', 'type', { text: ' mine' })
+  editorInstance.dispose()
+  const shownAgain = monaco.editor.create(document.createElement('div'), { model })
+  editors.push(shownAgain)
+
+  syncContentOnMount(shownAgain, 'one mine\ntwo\nTHREE')
+  model.undo()
+
+  expect(model.getValue()).toBe('one mine\ntwo\nthree')
+})
+
 it('keeps typed text on its line when lines are added to the file above and below it', () => {
   const { model, editorInstance } = createEditor('one\ntwo\nthree')
   editorInstance.setPosition({ lineNumber: 3, column: 'three'.length + 1 })

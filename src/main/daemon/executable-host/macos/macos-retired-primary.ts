@@ -1,25 +1,20 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
-import {
-  readDaemonPidRecordAsync,
-  sameEndpointIdentity
-} from '../../endpoint/identity/daemon-endpoint-incarnation'
+import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
-import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import {
-  CHATS_ASIDE_PROTOCOL_VERSION,
-  PROTOCOL_VERSION
-} from '../../protocol/daemon-protocol-version'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
 import {
+  canInspectMacPrimaries,
+  hostsChatsAside,
   isRetiredMacDaemonEndpointRetired,
   recoverRetiredMacDaemonJob,
   retiredMacDaemonHoldsTerminalHost
@@ -37,12 +32,6 @@ export type RetiredMacPrimary = {
   owner: DaemonEndpointIdentity
   /** Its terminal host protects it, so the confirmation says it keeps running and Restart leaves it. */
   kept?: boolean
-}
-
-function canInspectMacPrimaries(): boolean {
-  return (
-    process.platform === 'darwin' && process.type === 'browser' && getAppEnvironment().isPackaged()
-  )
 }
 
 function blocksPrimaryLaunch(protocol: number, suffix: RetiredMacPrimary['suffix']): boolean {
@@ -64,24 +53,8 @@ export async function discoverRetiredMacPrimary(
 
 /** Whether the primary slot belongs to a daemon that gave its address to a successor but still hosts chats. */
 export async function hasMacPrimaryMovedAside(runtimeDir: string): Promise<boolean> {
-  const aside = await readDaemonPidRecordAsync(
-    getDaemonPidPath(runtimeDir, CHATS_ASIDE_PROTOCOL_VERSION)
-  )
-  if (!aside) {
-    return false
-  }
   const owner = await discoverRetiredMacPrimary(runtimeDir).catch(() => null)
-  return owner?.pid === aside.pid && owner.launchNonce === aside.launchNonce
-}
-
-/** Orca still reaches a daemon that gave its address to a successor and kept its chats, so Restart leaves it out. */
-async function hasMovedAside(
-  runtimeDir: string,
-  protocol: number,
-  owner: DaemonEndpointIdentity
-): Promise<boolean> {
-  const aside = await readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir, protocol - 1))
-  return aside?.pid === owner.pid && aside.launchNonce === owner.launchNonce
+  return owner !== null && hostsChatsAside(runtimeDir, PROTOCOL_VERSION, owner.launchNonce)
 }
 
 /** Explicit Restart covers both primary slots across all supported protocols. */
@@ -118,7 +91,8 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
           'The macOS terminal service changed during discovery'
         )
       }
-      if (await hasMovedAside(dir, protocol, owner)) {
+      // Orca still reaches a daemon that moved aside, so Restart leaves it out.
+      if (await hostsChatsAside(dir, protocol, owner.launchNonce)) {
         continue
       }
       const kept = await retiredMacDaemonHoldsTerminalHost(owner.pid, dir).catch(() => false)

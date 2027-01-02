@@ -1,7 +1,10 @@
+import { posix, win32 } from 'node:path'
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
+import type { WatchedWorktreeStructureAttribution } from '../../catalog/orca-worktree-mutation-echo'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
@@ -16,15 +19,18 @@ import {
 type WorktreeBaseWatcherEvent = {
   type: 'create' | 'update' | 'delete'
   path: string
+  resync?: boolean
 }
 
 type WorktreeBaseChangeClass = {
   structureRepoIds: string[]
+  structureAttribution?: WatchedWorktreeStructureAttribution
   gitStatusRepoIds: string[]
   // Head moves refresh status plus head identity; index churn must stay status-only.
   headIdentityRepoIds: string[]
   // Linked HEAD leaf writes: listed heads moved without structure; identity reads replace the local re-list.
   headMoveRepoIds: string[]
+  headMoveAttribution?: WatchedWorktreeStructureAttribution
   // Every classification states its scope; EMPTY proves no head moved.
   headIdentityScope: WorktreeHeadIdentityScope
   // Attribute status to worktrees; FULL means the change cannot be narrowed.
@@ -89,15 +95,10 @@ function isGitMarkerCompletionEvent(parts: string[], config: WorktreeBaseRepoWat
 
 function matchingBaseRepoIds(
   target: WorktreeBaseWatchTarget,
-  eventPath: string,
+  parts: string[],
   eventType: string
 ): string[] {
   const repoIds: string[] = []
-  const parts = pathRelativeToWorktreeWatchRoot(target.path, eventPath)
-  if (!parts) {
-    return repoIds
-  }
-
   for (const config of target.repos.values()) {
     if (
       isGitMarkerCompletionEvent(parts, config) ||
@@ -154,10 +155,12 @@ const NO_CHANGE: WorktreeBaseChangeClass = {
 
 function structuralChange(
   repoIds: string[],
-  headIdentityScope: WorktreeHeadIdentityScope = EMPTY_HEAD_IDENTITY_SCOPE
+  headIdentityScope: WorktreeHeadIdentityScope = EMPTY_HEAD_IDENTITY_SCOPE,
+  structureAttribution?: WatchedWorktreeStructureAttribution
 ): WorktreeBaseChangeClass {
   return {
     structureRepoIds: repoIds,
+    ...(structureAttribution ? { structureAttribution } : {}),
     gitStatusRepoIds: [],
     headIdentityRepoIds: [],
     headMoveRepoIds: [],
@@ -183,13 +186,15 @@ function gitStatusChange(
 function headIdentityChange(
   repoIds: string[],
   headIdentityScope: WorktreeHeadIdentityScope,
-  headMoveRepoIds: string[] = []
+  headMoveRepoIds: string[] = [],
+  headMoveAttribution?: WatchedWorktreeStructureAttribution
 ): WorktreeBaseChangeClass {
   return {
     structureRepoIds: [],
     gitStatusRepoIds: [],
     headIdentityRepoIds: repoIds,
     headMoveRepoIds,
+    ...(headMoveAttribution ? { headMoveAttribution } : {}),
     headIdentityScope,
     // Shared branch moves can change any checkout's local upstream; refs/heads are not polled directly.
     gitStatusScope: FULL_HEAD_IDENTITY_SCOPE
@@ -208,16 +213,22 @@ function classifyGitCommonEvent(
   const repoIds = allRepoIds(target)
   if (parts.length === 1) {
     if (parts[0] === 'worktrees') {
-      // Admin-root replacement invalidates the watcher's view of every entry.
-      return structuralChange(repoIds, FULL_HEAD_IDENTITY_SCOPE)
+      // Admin-root replacement or watch resync invalidates the watcher's view of every entry.
+      return structuralChange(
+        repoIds,
+        FULL_HEAD_IDENTITY_SCOPE,
+        event.type === 'delete' || event.resync ? { kind: 'external' } : undefined
+      )
     }
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {
-      return structuralChange(repoIds, primaryScope)
+      return structuralChange(repoIds, primaryScope, { kind: 'external' })
     }
     if (parts[0] === 'packed-refs') {
       // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
-      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds)
+      return headIdentityChange(repoIds, PACKED_REFS_HEAD_IDENTITY_SCOPE, repoIds, {
+        kind: 'external'
+      })
     }
     if (parts[0] === 'index') {
       return gitStatusChange(repoIds, PRIMARY_HEAD_IDENTITY_SCOPE)
@@ -244,22 +255,42 @@ function classifyGitCommonEvent(
       ? NO_CHANGE
       : structuralChange(
           repoIds,
-          mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1]))
+          mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1])),
+          {
+            kind: 'git-admin-entry',
+            entryName: parts[1],
+            ...(event.type === 'delete' ? { isDelete: true } : {})
+          }
         )
   }
   if (parts.length === 3) {
     if (parts[2] === 'HEAD') {
       // A vanished HEAD may be a removal in progress; only writes keep the entry listed.
       return event.type === 'delete'
-        ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]))
-        : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds)
+        ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]), {
+            kind: 'git-admin-entry',
+            entryName: parts[1],
+            isDelete: true
+          })
+        : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds, {
+            kind: 'git-admin-entry',
+            entryName: parts[1],
+            mutableState: true
+          })
     }
     if (GIT_COMMON_LINKED_STRUCTURAL_FILES.has(parts[2])) {
+      const isDelete = event.type === 'delete'
       return structuralChange(
         repoIds,
         GIT_COMMON_LINKED_HEAD_SOURCE_FILES.has(parts[2])
           ? headIdentityScopeForEntry(parts[1])
-          : EMPTY_HEAD_IDENTITY_SCOPE
+          : EMPTY_HEAD_IDENTITY_SCOPE,
+        {
+          kind: 'git-admin-entry',
+          entryName: parts[1],
+          ...(isDelete && parts[2] !== 'locked' ? { isDelete: true } : {}),
+          ...(!isDelete && parts[2] === 'config.worktree' ? { mutableState: true } : {})
+        }
       )
     }
     if (GIT_COMMON_LINKED_STATUS_FILES.has(parts[2])) {
@@ -272,11 +303,29 @@ function classifyGitCommonEvent(
   return NO_CHANGE
 }
 
+function worktreePathForBaseEvent(parts: readonly string[], eventPath: string): string {
+  if (parts.at(-1) !== '.git') {
+    return eventPath
+  }
+  return isWindowsAbsolutePathLike(eventPath) ? win32.dirname(eventPath) : posix.dirname(eventPath)
+}
+
 function classifyBaseEvent(
   target: WorktreeBaseWatchTarget,
   event: WorktreeBaseWatcherEvent
 ): WorktreeBaseChangeClass {
-  return structuralChange(matchingBaseRepoIds(target, event.path, event.type))
+  const parts = pathRelativeToWorktreeWatchRoot(target.path, event.path)
+  if (!parts) {
+    return NO_CHANGE
+  }
+  const repoIds = matchingBaseRepoIds(target, parts, event.type)
+  return repoIds.length > 0
+    ? structuralChange(repoIds, EMPTY_HEAD_IDENTITY_SCOPE, {
+        kind: 'worktree-path',
+        path: worktreePathForBaseEvent(parts, event.path),
+        ...(event.type === 'delete' ? { isDelete: true } : {})
+      })
+    : NO_CHANGE
 }
 
 export function classifyWorktreeBaseChange(

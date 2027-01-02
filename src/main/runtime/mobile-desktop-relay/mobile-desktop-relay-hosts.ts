@@ -11,6 +11,7 @@ import type { RelayLink, RelayedPhone } from './mobile-desktop-relay-link'
 
 export type MobileDesktopRelayHost = {
   environmentId: string
+  sshTargetId?: string
   // Pairing revision and runtime identity; delegated grants from another fence are never reused.
   fence: string
   pairingRevision?: number

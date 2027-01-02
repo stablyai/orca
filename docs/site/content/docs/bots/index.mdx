@@ -23,7 +23,7 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 1. In the sidebar's **Bots** section, select **+** (**New bot, group chat or folder**), then **New bot**. To start from one of the 24 templates instead, pick **Browse templates**.
 2. Give it a name and a picture.
 3. In the box that says _Who it is and what it does_, describe its job in a sentence. This is optional; you can also tell it in its first chat.
-4. Check the line that says where it runs: which computer, agent, model, and reasoning option. Select **Change** to pick another. A bot stays on the computer you pick.
+4. Check the **Host** and **Agent** pickers: which computer, agent, model, and reasoning option. Pick another there. A bot stays on the computer you pick.
 5. Select **Create**. Nothing is created until you do.
 
 ## Organize bots in folders
@@ -91,7 +91,7 @@ In an open item, use **Assignee** to assign it to yourself or another bot on the
 
 ## Work together in a group
 
-A bot group can include bots from this computer and paired computers. At least one bot must live on the computer hosting the group, and members must have distinct names. Mention a remote bot in the group to send it a question on its own computer; its answer appears under your post. Post from the hosting computer's Orca window. Phones and paired windows can read the group, but cannot post to a group with remote members. Images in the post do not reach remote members, and stopping the room does not stop their work. Update the paired computer if Orca asks you to before adding its bot. See [Remote Orca Server](/docs/remote-servers).
+A bot group can include bots from this computer and paired computers. At least one bot must live on the computer hosting the group, and members must have distinct names. Mention a remote bot in the group to send it a question on its own computer; its answer appears under your post. Bots on different computers can also hand work to each other: an `@Name` in a bot's reply asks that member to take a turn, until you stop the room. Post from the hosting computer's Orca window. Phones and paired windows can read the group, but cannot post to a group with remote members. Files and images you attach are copied to each remote member you ask, up to 50 MB each. Stopping the room does not stop work already running on another computer. Update the paired computer if Orca asks you to before adding its bot. See [Remote Orca Server](/docs/remote-servers).
 
 An automation created from a group room can run in that room. Its member can mention other members in the room as it works; if that member leaves the room, the run is refused. See [Scheduled automations](/docs/cli/automations).
 

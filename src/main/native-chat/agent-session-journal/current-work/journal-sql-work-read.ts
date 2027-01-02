@@ -11,7 +11,6 @@ import {
 } from '../input-order/journal-domain-input-eligibility'
 import { journalQueuePickAnswer } from '../submissions/journal-domain-submission-consume'
 import { journalSqlFailure } from '../journal-sql-failure'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { latestStructuredAgentSessionTurn } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -90,7 +89,7 @@ export function readJournalSqlWorkState(
     commandAdmission: {
       promptPending: actionablePrompts.some((item) => item.sequence > floor),
       owesSend: owed.length > 0,
-      handoverOwesSend: owed.some((send) => !isQueuedAgentJournalSubmission(send))
+      handoverOwesSend: owed.some(work.handingOver)
     },
     liveFence: work.liveFence,
     allowsObservation: work.allowsObservation(),
@@ -125,7 +124,9 @@ function owedPhaseSubmissions(
   kind: 'entered-submissions' | 'sending-submissions'
 ) {
   const submissions =
-    kind === 'entered-submissions' ? context.enteredSubmissions() : context.sendingSubmissions()
+    kind === 'entered-submissions'
+      ? context.enteredSubmissions(work.handingOver)
+      : context.sendingSubmissions()
   return submissions.filter((send) => work.owesSend(send))
 }
 

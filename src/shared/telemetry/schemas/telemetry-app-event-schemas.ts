@@ -40,7 +40,7 @@ export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'az
 
 const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
 export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
-const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+export const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
 
 export const LINUX_DIRECT_DISTRO_IDS = [
   'ubuntu',
@@ -82,6 +82,17 @@ const LINUX_DISTRO_IDS = [
 export type LinuxDistroId = (typeof LINUX_DISTRO_IDS)[number]
 const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
 
+const CLAUDE_WINDOWS_LOGIN_STORES = [
+  'off',
+  'on_no_entry',
+  'on_entry',
+  'on_refused',
+  'on_store_unavailable',
+  'on_unreadable',
+  'switch_unknown'
+] as const
+export type ClaudeWindowsLoginStore = (typeof CLAUDE_WINDOWS_LOGIN_STORES)[number]
+
 const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
 
 export const activityBarPositionChangedSchema = lazyZodSchema(() =>
@@ -117,6 +128,8 @@ export const appOpenedSchema = lazyZodSchema(() =>
         .array(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS))
         .optional(),
       signing_provider: signingProviderSchema.optional(),
+      // Windows only: whether Claude keeps a login in Credential Manager, and whether Orca could read it.
+      claude_windows_login_store: z.enum(CLAUDE_WINDOWS_LOGIN_STORES).optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
       linux_repo_configured: z.boolean().optional(),
@@ -151,6 +164,27 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
   z
     .object({
       reason: z.enum(MAIN_WINDOW_LAUNCH_FAILED_REASONS)
+    })
+    .strict()
+)
+
+const PROFILE_SAVE_STUCK_REASONS = [
+  'corrupt_document',
+  'revision_conflict',
+  'disk_full',
+  'busy',
+  'read_only',
+  'sqlite_damaged',
+  'change_failed',
+  'write_failed'
+] as const
+
+export type ProfileSaveStuckReason = (typeof PROFILE_SAVE_STUCK_REASONS)[number]
+
+export const profileSaveStuckSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum(PROFILE_SAVE_STUCK_REASONS)
     })
     .strict()
 )
@@ -222,6 +256,7 @@ export const appEventSchemas = {
   new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
   unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
+  profile_save_stuck: profileSaveStuckSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const
 
@@ -370,5 +405,11 @@ export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'she
 export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
 
 export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
-  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
+  z
+    .object({
+      result: z.enum(TERMINAL_AGENT_WAKE_RESULTS),
+      agent_kind: agentKindSchema,
+      saved_settings: z.enum(['full', 'account_only', 'none']).optional()
+    })
+    .strict()
 )

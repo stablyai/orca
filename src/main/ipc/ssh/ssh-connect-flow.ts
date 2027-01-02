@@ -9,9 +9,12 @@ import {
   onLastBridgedTerminalExit,
   retryMoveAfterLastBridgedExit
 } from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
-import { awaitSshStartupReady } from './ssh-startup-ready'
+import { awaitSshStartupReady } from '../../ssh/application/ssh-startup-ready'
 import { appendFile } from 'node:fs/promises'
-import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import {
+  sshManagedServerIsDown,
+  type SshConnectionState
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -66,6 +69,7 @@ import {
   isSshUserDisconnected
 } from '../../ssh/connection/ssh-user-disconnect'
 import {
+  disconnectSshHostForUser,
   isManagedServerRemovalHeld,
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
@@ -103,6 +107,11 @@ export async function connectTarget(
     return admitConnect(targetId, true, options.quiet === true)
   }
   clearSshCredentialDeclined(targetId)
+  const server = getSshHostServerStatus(targetId)
+  if (server?.kind === 'managed' && sshManagedServerIsDown(server.serving)) {
+    // The server's files are put back once per SSH connection, so this Connect needs a new one.
+    await disconnectSshHostForUser(targetId)
+  }
   // Only explicit user connects may lift the re-pair and crash-loop caps.
   const managedEnvironmentId = getManagedOrcadFenceEnvironmentId(
     getSshTargetRegistryStore()?.getTarget(targetId)

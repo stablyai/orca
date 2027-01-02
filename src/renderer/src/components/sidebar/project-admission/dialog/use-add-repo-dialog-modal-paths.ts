@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
-import { readWslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import {
   readDroppedHostPath,
   type DroppedHostPath
@@ -39,20 +38,6 @@ function readModalEntryRequest(value: unknown): AddRepoDialogEntryRequest | null
   ) {
     return { id: record.id, kind: 'picked-local-paths', hostId: record.hostId, paths: record.paths }
   }
-  if (record.kind === 'picked-wsl-host-path' && typeof record.path === 'string') {
-    return { id: record.id, kind: 'picked-wsl-host-path', hostId: record.hostId, path: record.path }
-  }
-  if (record.kind === 'wsl-windows-drive-refusal') {
-    const refusal = readWslHostWindowsDriveRefusal(record.refusal)
-    if (refusal) {
-      return {
-        id: record.id,
-        kind: 'wsl-windows-drive-refusal',
-        hostId: record.hostId,
-        refusal
-      }
-    }
-  }
   return null
 }
 
@@ -86,12 +71,10 @@ export function useAddRepoDialogModalPaths(
     () => (hosted ? (hostedEntryRequest ?? null) : readModalEntryRequest(storeEntryRequestData)),
     [hosted, hostedEntryRequest, storeEntryRequestData]
   )
-  const droppedHostPath = useMemo(() => {
-    if (entryRequest?.kind === 'picked-wsl-host-path') {
-      return { hostId: entryRequest.hostId, path: entryRequest.path }
-    }
-    return readDroppedHostPath({ droppedHostPath: droppedHostPathData })
-  }, [droppedHostPathData, entryRequest])
+  const droppedHostPath = useMemo(
+    () => readDroppedHostPath({ droppedHostPath: droppedHostPathData }),
+    [droppedHostPathData]
+  )
   const pickedLocalPaths = entryRequest?.kind === 'picked-local-paths' ? entryRequest.paths : null
   const localPath = droppedLocalPath || addOnThisComputerPath
   return {

@@ -70,6 +70,7 @@ export function daemonAttachScreen(
     connection,
     pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
     kittyKeyboardFlags: parseTerminalKittyKeyboardFlags(snapshot.modes.kittyKeyboardFlags),
-    terminalOwner: snapshot.terminalOwner
+    terminalOwner: snapshot.terminalOwner,
+    providerSeq: snapshot.outputSequence
   }
 }

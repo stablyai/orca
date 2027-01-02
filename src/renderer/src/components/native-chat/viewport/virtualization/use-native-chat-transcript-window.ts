@@ -171,8 +171,8 @@ export function useNativeChatTranscriptWindow({
     isAlignPending,
     endAlign,
     isAlignHeld,
-    pinsEndGrowth,
-    releaseEndPin
+    pinsGrowthAbove,
+    releaseIndexTarget
   } = useNativeChatViewportAlign({
     scrollRef,
     virtualizer,
@@ -183,6 +183,9 @@ export function useNativeChatTranscriptWindow({
     isVisible,
     transcriptKey
   })
+  if (swapping) {
+    endAlign() // The hold is the chat's that was here; its row is not worth a search in this one.
+  }
   useNativeChatFallbackAnchor({
     itemKeys,
     scrollRef,
@@ -197,7 +200,7 @@ export function useNativeChatTranscriptWindow({
     if (readerMovedBeforeCommit(instance)) {
       return false
     }
-    if (pinsEndGrowth(item.index, instance.measurementsCache)) {
+    if (pinsGrowthAbove(item.index)) {
       return true
     }
     return (
@@ -281,17 +284,15 @@ export function useNativeChatTranscriptWindow({
       ) {
         return
       }
-      endAlign()
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
+      releaseIndexTarget()
       if (readerTakeoverFrameRef.current !== null) {
         return
       }
-      // Rebase applies next frame; replace its target until then so every takeover gesture wins.
       readerTakeoverFrameRef.current = window.requestAnimationFrame(() => {
         readerTakeoverFrameRef.current = null
       })
     },
-    [endAlign, scrollRef, virtualizer]
+    [releaseIndexTarget, scrollRef, virtualizer]
   )
 
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
@@ -317,7 +318,6 @@ export function useNativeChatTranscriptWindow({
   return {
     newKeys,
     virtualItems,
-    visibleRange: virtualizer.range,
     totalSize: virtualizer.getTotalSize(),
     committedRowSizes: useCallback(() => committedNativeChatRowSizes(virtualizer), [virtualizer]),
     scrollMargin,
@@ -326,7 +326,6 @@ export function useNativeChatTranscriptWindow({
     alignToViewportTop,
     isAlignPending,
     cancelAlign,
-    releaseEndPin,
     scrollToEnd,
     restoreScrollOffset,
     markProgrammaticScroll: programmaticScrollMarks.mark,

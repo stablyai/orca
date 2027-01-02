@@ -1,5 +1,5 @@
 /**
- * The move driver: one "move projects to the WSL host" run, end to end (mover design, 3.3 and 4.4).
+ * The move driver: one "move projects to the WSL host" run, end to end.
  *
  * Plan and gate, then Sleep the scope, export the slept state and journal it (`prepared`), fence
  * and prove every terminal exited (`quiesced`, with the restore hints), re-export to prove nothing
@@ -11,6 +11,7 @@
  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
  */
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
+import { wslMoveHostErrorCode } from '#shared/wsl-move/wsl-move-reset-detail'
 import type { WslMoveRequest, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveRewriteDrives,
@@ -177,7 +178,8 @@ async function runMove(
   if (otherDistro) {
     return otherDistro
   }
-  if (signal.aborted || deps.mayPause?.() === false) {
+  // Asked only while not cancelled, and a cancel during the question still counts.
+  if (signal.aborted || (await deps.mayPause?.()) === false || signal.aborted) {
     return refusal('wsl_move_cancelled')
   }
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
@@ -291,7 +293,7 @@ async function moveQuiesced(
   })
   await sendWslMoveBlobs(host, staged, blobs)
   stopIfCancelled()
-  await saveWindowsBeforeCommit(deps, prepared, migrationId)
+  await saveWindowsBeforeCommit(migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
@@ -329,6 +331,7 @@ async function putBack(
   const failed = {
     migrationId,
     errorCode: wslMoveErrorCode(cause),
+    ...wslMoveHostErrorCode(cause),
     ...dropped
   }
   unlockWslMoveWindowsWithoutCommit(migrationId)

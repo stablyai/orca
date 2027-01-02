@@ -16,7 +16,12 @@ import {
   nativeChatPermissionModeLabel
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Bot } from '#shared/bot-types'
-import { BOT_ACCESS_COPY, type BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
+import {
+  BOT_ACCESS_COPY,
+  gitHubReachCopy,
+  ownNameCopy,
+  type BotAccessCopyId
+} from '#shared/bots/access/bot-access-copy'
 import {
   botAccessReach,
   botAccessSummary,
@@ -35,6 +40,9 @@ import {
   sentenceSeparatorAfter
 } from '#shared/text/sentence-joining'
 import { botAgentLabel } from '../core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useBotGoogleReach } from '../google/google-connect-client'
 import { useBotAccessPlace } from './use-bot-access-place'
 import { useBotNewChatPermission } from '../settings-view/use-bot-new-chat-permission'
@@ -66,6 +74,7 @@ export function BotAccessControlLine({
   brief: briefProp,
   outsiders,
   ownNameIn,
+  gitHubAs,
   className
 }: {
   bot: Bot
@@ -75,6 +84,7 @@ export function BotAccessControlLine({
   outsiders?: string | null
   /** The service the bot works in under its own name; see BotWhoCanAskService. */
   ownNameIn?: string
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -84,12 +94,14 @@ export function BotAccessControlLine({
   if (brief) {
     const conditional = others.length === 0
     const ownName = ownNameIn
-      ? copy(t, conditional ? 'controlBriefIfAddedOwnName' : 'controlBriefOwnName', {
+      ? copy(t, ownNameCopy(ownNameIn)[conditional ? 'ifAdded' : 'brief'], {
           name: bot.name,
-          service: ownNameIn
+          service: ownNameIn,
+          account: gitHubAs
         })
       : null
-    if (ownName || place.local) {
+    // Without GitHub there, "here" on its page would promise it.
+    if (ownName || (place.local && gitHubAs !== null)) {
       return (
         <p className={className}>
           {joinSentences([
@@ -126,13 +138,14 @@ export function BotAccessControlLine({
 function permissionWords(
   t: Translate,
   bot: Bot,
-  line: Extract<BotReachLine, { kind: 'permission' }>
+  line: Extract<BotReachLine, { kind: 'permission' }>,
+  statuses?: HostStructuredAgentsStatuses
 ): { title: string; detail: string; Icon: React.ElementType } {
   const { mode, fellBackFrom } = line.permission
   const notes = line.notes.map((id) =>
     copy(t, id, {
       name: bot.name,
-      agent: botAgentLabel(bot.agent),
+      agent: botAgentLabel(bot.agent, bot.hostId, statuses),
       mode: fellBackFrom ? nativeChatPermissionModeLabel(fellBackFrom, t) : ''
     })
   )
@@ -167,7 +180,9 @@ function reachWords(
   bot: Bot,
   line: BotReachLine,
   place: { computer: string },
-  ownNameIn?: string
+  ownNameIn?: string,
+  gitHubAs?: string | null,
+  statuses?: HostStructuredAgentsStatuses
 ): { title: string; detail?: string; Icon: React.ElementType } {
   switch (line.kind) {
     case 'computer':
@@ -177,12 +192,15 @@ function reachWords(
         Icon: Laptop
       }
     case 'permission':
-      return permissionWords(t, bot, line)
+      return permissionWords(t, bot, line, statuses)
     case 'connector':
       return {
-        title: ownNameIn
-          ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
-          : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
+        title:
+          line.connector === 'github' && gitHubAs
+            ? copy(t, gitHubReachCopy(gitHubAs), { account: gitHubAs })
+            : ownNameIn
+              ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
+              : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
         Icon: CONNECTOR_ICON[line.connector]
       }
     case 'google':
@@ -196,22 +214,33 @@ function BotAccessReachList({
   connector,
   approvers,
   ownNameIn,
+  gitHubAs,
   className
 }: {
   bot: Bot
   connector: BotAccessConnector | null
   approvers?: BotAccessApprovers
   ownNameIn?: string
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const place = useBotAccessPlace(bot.hostId)
   const { permission, google } = useBotAccessSignals(bot)
-  const lines = botAccessReach({ agent: bot.agent, permission, connector, google, approvers })
+  const lines = botAccessReach({
+    agent: bot.agent,
+    permission,
+    connector: gitHubAs === null ? null : connector,
+    google,
+    approvers
+  })
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
-        const { title, detail, Icon } = reachWords(t, bot, line, place, ownNameIn)
+        const { title, detail, Icon } = recomputeOn([revision, statuses], () =>
+          reachWords(t, bot, line, place, ownNameIn, gitHubAs, statuses)
+        )
         return (
           <li
             key={line.kind === 'google' ? `google:${line.area}` : line.kind}
@@ -237,13 +266,15 @@ export function BotAccessDetails({
   others,
   connector,
   approvers,
-  ownNameIn
+  ownNameIn,
+  gitHubAs
 }: {
   bot: Bot
   others: number
   connector: BotAccessConnector
   approvers?: BotAccessApprovers
   ownNameIn?: string
+  gitHubAs?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)
@@ -266,6 +297,7 @@ export function BotAccessDetails({
             connector={connector}
             approvers={approvers}
             ownNameIn={ownNameIn}
+            gitHubAs={gitHubAs}
             className="space-y-2.5 pt-1.5 text-sm"
           />
         </CollapsibleContent>

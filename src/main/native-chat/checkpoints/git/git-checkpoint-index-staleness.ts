@@ -3,15 +3,18 @@ import path from 'node:path'
 import {
   buildCheckpointEnv,
   CHECKPOINT_INDEX_CONFIG,
+  checkpointLongPathsArgs,
   NO_UNTRACKED_CACHE,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { readLook, lookDiffersFromHead, type CaptureLook } from './git-checkpoint-capture-look'
 import {
   disableLfsFilterConfigArgs,
   isGitAttributesPath,
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
+import { resolveCleanHead } from './git-checkpoint-seed'
 import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
@@ -109,6 +112,74 @@ export async function noLongerStaged(
   return new Set(paths.filter((entryPath) => ignoredPaths.has(entryPath) || insideRepo(entryPath)))
 }
 
+/**
+ * What `git status --porcelain=v2 -z` reports against the kept index; null when that alone rules the
+ * index out. A file changed since the capture does, unless it may be an LFS file that Git merely reads
+ * without its filter (`mayBeLfs`).
+ */
+function readKeptIndexChanges(
+  stdout: string,
+  prefix: string,
+  mayBeLfs: boolean
+): { head: string | undefined; added: string[]; worktreeDirty: string[] } | null {
+  let head: string | undefined
+  const added: string[] = []
+  const worktreeDirty: string[] = []
+  for (const record of stdout.split('\0')) {
+    if (record === '') {
+      continue
+    }
+    if (record.startsWith('# ')) {
+      if (record.startsWith('# branch.oid ')) {
+        head = record.slice(13)
+      }
+      continue
+    }
+    if (record.startsWith('? ')) {
+      const entryPath = record.slice(2)
+      if (entryPath.startsWith(prefix)) {
+        if (!mayBeLfs) {
+          return null
+        }
+        worktreeDirty.push(entryPath)
+      }
+      continue
+    }
+    const fields = record.split(' ')
+    if (fields[0] !== '1' || fields.length < 9) {
+      return null
+    }
+    const [, state = '', , , indexMode] = fields
+    const entryPath = fields.slice(8).join(' ')
+    if (!entryPath.startsWith(prefix)) {
+      if (state[0] !== '.') {
+        return null
+      }
+      continue
+    }
+    if (state[1] !== '.') {
+      if (!mayBeLfs) {
+        return null
+      }
+      worktreeDirty.push(entryPath)
+    }
+    // Treat staged deletions as a cache miss so validation never spans two distinct workspace states.
+    if (state[0] === 'D') {
+      return null
+    }
+    if (state[0] !== 'A') {
+      continue
+    }
+    if (entryPath.includes('\uFFFD') || indexMode === '160000') {
+      return null
+    }
+    added.push(entryPath)
+  }
+  return worktreeDirty.some((entryPath) => isGitAttributesPath(entryPath))
+    ? null
+    : { head, added, worktreeDirty }
+}
+
 export async function isCaptureIndexUnchanged(input: {
   target: CheckpointGitTarget
   location: CaptureIndexLocation
@@ -119,7 +190,8 @@ export async function isCaptureIndexUnchanged(input: {
   tree: string
   /** The folders Git could not open for the checkpoint that would be used again. */
   readUnopenedFolders: () => Promise<string[]>
-  onDiffersFromHead?: () => void
+  currentHead: string
+  look: CaptureLook
 }): Promise<boolean> {
   try {
     const meta = parseCaptureIndexMeta(
@@ -137,7 +209,16 @@ export async function isCaptureIndexUnchanged(input: {
     if (meta.fingerprint !== fingerprint) {
       return false
     }
-    const gitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
+    // As staging compares files, so its result can stand in for staging's own look.
+    const gitArgs = [
+      ...CHECKPOINT_INDEX_CONFIG,
+      ...checkpointLongPathsArgs(),
+      '-c',
+      'core.autocrlf=false',
+      '-c',
+      'core.safecrlf=false',
+      ...disableLfsFilterConfigArgs(lfsFilters)
+    ]
     const env = buildCheckpointEnv({
       GIT_INDEX_FILE: path.join(input.location.directory, `index.${meta.tree}`),
       GIT_OPTIONAL_LOCKS: '0'
@@ -159,12 +240,21 @@ export async function isCaptureIndexUnchanged(input: {
       ],
       { env, maxBuffer: LIST_MAX_BUFFER }
     )
+    if (!status.stdout.endsWith('\0')) {
+      return false
+    }
     const unopened = await listUnopenedFolders({
       target: input.target,
       env,
       gitArgs,
       stderr: status.stderr
     })
+    if (!status.stdout.includes(`# branch.oid ${input.currentHead}\0`)) {
+      delete input.look.repository
+    } else {
+      const looked = readLook(status.stdout, input.prefix === '')
+      input.look.dirty = looked && { ...looked, tree: meta.tree, unopenedFolders: unopened }
+    }
     if (unopened.length > 0) {
       const known = new Set(await input.readUnopenedFolders())
       if (unopened.some((folder) => !known.has(folder))) {
@@ -177,81 +267,39 @@ export async function isCaptureIndexUnchanged(input: {
       /(?:^|\0)1 M\. N/.test(status.stdout) &&
       !/(?:^|\0)1 .. S/.test(status.stdout)
     ) {
-      input.onDiffersFromHead?.()
+      input.look.differsFromHead = true
     }
-    let head: string | undefined
-    const added: string[] = []
-    const worktreeDirty: string[] = []
-    for (const record of status.stdout.split('\0')) {
-      if (record === '') {
-        continue
-      }
-      if (record.startsWith('# ')) {
-        if (record.startsWith('# branch.oid ')) {
-          head = record.slice(13)
-        }
-        continue
-      }
-      if (record.startsWith('? ')) {
-        const entryPath = record.slice(2)
-        if (entryPath.startsWith(input.prefix)) {
-          if (lfsFilters.length === 0) {
-            return false
-          }
-          worktreeDirty.push(entryPath)
-        }
-        continue
-      }
-      const fields = record.split(' ')
-      if (fields[0] !== '1' || fields.length < 9) {
-        return false
-      }
-      const [, state = '', , , indexMode] = fields
-      const entryPath = fields.slice(8).join(' ')
-      if (!entryPath.startsWith(input.prefix)) {
-        if (state[0] !== '.') {
-          return false
-        }
-        continue
-      }
-      if (state[1] !== '.') {
-        if (lfsFilters.length === 0) {
-          return false
-        }
-        worktreeDirty.push(entryPath)
-      }
-      // Treat staged deletions as a cache miss so validation never spans two distinct workspace states.
-      if (state[0] === 'D') {
-        return false
-      }
-      if (state[0] !== 'A') {
-        continue
-      }
-      if (entryPath.includes('\uFFFD') || indexMode === '160000') {
-        return false
-      }
-      added.push(entryPath)
-    }
-    if (head !== input.head) {
+    const changes = readKeptIndexChanges(status.stdout, input.prefix, lfsFilters.length > 0)
+    if (!changes) {
       return false
     }
+    const { head, added, worktreeDirty } = changes
+    const { look } = input
+    const none = Promise.resolve(new Set<string>())
+    const dropped = added.length ? noLongerStaged(input.target, input.topLevel, added) : none
+    dropped.catch(() => {})
     if (worktreeDirty.length > 0) {
-      if (worktreeDirty.some((entryPath) => isGitAttributesPath(entryPath))) {
-        return false
+      const topTarget = { ...input.target, cwd: input.topLevel }
+      // Side by side: the longer staging waits, the older the list it gets.
+      if (look.dirty) {
+        look.dirty.noLongerStaged = dropped
+        look.dirty.lfsPaths = listLfsFilteredPaths(topTarget, worktreeDirty, lfsFilters, {
+          cached: true,
+          env
+        })
+        look.dirty.lfsPaths.catch(() => {})
       }
-      const lfsDirty = await listLfsFilteredPaths(
-        { ...input.target, cwd: input.topLevel },
-        worktreeDirty,
-        lfsFilters
-      )
+      if (!lookDiffersFromHead(status.stdout, new Set())) {
+        look.clean = resolveCleanHead(input.target, look.config)
+        look.clean.catch(() => {})
+      }
+      const lfsDirty = await listLfsFilteredPaths(topTarget, worktreeDirty, lfsFilters)
       if (worktreeDirty.some((entryPath) => !lfsDirty.has(entryPath))) {
+        look.differsFromHead = lookDiffersFromHead(status.stdout, lfsDirty)
         return false
       }
     }
-    if (added.length === 0) {
-      return true
-    }
-    return (await noLongerStaged(input.target, input.topLevel, added))?.size === 0
+    return head === input.head && (await dropped)?.size === 0
   } catch {
     return false
   }

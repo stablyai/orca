@@ -1,3 +1,4 @@
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -12,19 +13,27 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import type { AutomationLaunchGate } from './automation-launch-gate'
 import type {
+  AutomationRunExtraFailureCode,
   AutomationRunFailure,
   AutomationRunFailureCodeFields
 } from '../../../shared/automations/history/automation-run-failure-copy'
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
-/** An event run meant for its thread that got none: no thread on the event, or an older cloud. */
+/** A deployment, say: nothing to answer in, so a run meant for its event's thread reports in the Chat. */
+export function eventHasNoThread(event: AutomationRun['event']): boolean {
+  return event !== undefined && !event.conversation && !event.subject
+}
+
+/** An event run meant for its thread that got none: an older cloud didn't bind it. */
 export function missedItsThread(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger'>,
+  run: Pick<AutomationRun, 'trigger' | 'resultsTo'>,
   resultsTo: AutomationBotResultsTo
 ): boolean {
-  return resultsTo === 'none' && automation.bot?.resultsTo === 'thread' && run.trigger === 'event'
+  // The choice the run was made with: an edit since then is for later runs.
+  const meant = run.resultsTo ?? automation.bot?.resultsTo
+  return resultsTo === 'none' && meant === 'thread' && run.trigger === 'event'
 }
 
 export type AutomationLaunch = {
@@ -36,13 +45,14 @@ export type AutomationLaunch = {
   terminalPaneKey?: string | null
   terminalPtyId?: string | null
   /** Settles once a newly opened terminal's prompt is handed over, or with why it was not; never rejects. */
-  delivery?: Promise<{ error: string | null }>
+  delivery?: Promise<{ error: string | null } & AutomationRunFailureCodeFields>
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'
       outputSnapshot?: AutomationRunOutputSnapshot | null
+      claudeChatTurn?: AutomationClaudeChatTurn
       error?: string | null
       notStarted?: true
       retryableStartFailure?: true
@@ -75,22 +85,20 @@ export type AutomationTerminalLauncher = {
 }
 
 export class AutomationRunLaunchError extends Error {
-  readonly failure?: AutomationRunFailure
-
   constructor(
-    message: string | AutomationRunFailure,
+    readonly failure: AutomationRunFailure,
     readonly target?: AutomationLaunch
   ) {
-    super(typeof message === 'string' ? message : message.error)
-    if (typeof message !== 'string') {
-      this.failure = message
-    }
+    super(failure.error)
   }
 }
 
 /** Transient pre-start failure (e.g. unreachable kept relay) that the scheduler may retry with backoff. */
 export class AutomationRetryableStartError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly errorCode: AutomationRunExtraFailureCode = 'transientStartFailure'
+  ) {
     super(message)
     this.name = 'AutomationRetryableStartError'
   }

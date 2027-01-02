@@ -1,7 +1,7 @@
 import {
   hasPendingAgentResultText,
   preparePendingGrokResultDiscovery
-} from '#shared/agent-hook-listener/grok-result-discovery'
+} from '#shared/agent-hook-listener/providers/grok/grok-result-discovery'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { pickHostTurnEnd } from '#shared/agent-status/contracts/agent-status-types'

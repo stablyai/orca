@@ -4,9 +4,10 @@ import type { Editor } from '@tiptap/react'
 import type { EditorEvents } from '@tiptap/core'
 import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
+import { passageAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import {
-  createEditableMarkdownLinkBubble,
+  createNewMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble,
   removeRichMarkdownSelectedLink
 } from './rich-markdown-selected-link-actions'
@@ -121,18 +122,44 @@ export function useLinkBubble(
     if (!editor) {
       return
     }
-    const dismissStaleBubble = ({ transaction }: EditorEvents['transaction']): void => {
-      if (transaction.docChanged) {
-        cancelHoverBubble()
-        setLinkBubble(null)
-        setIsEditingLink(false)
+    const dismissStaleBubble = ({
+      transaction,
+      appendedTransactions
+    }: EditorEvents['transaction']): void => {
+      if (!transaction.docChanged) {
+        return
       }
+      cancelHoverBubble()
+      // A reload from disk or another view must not take away the address being typed.
+      if (linkBubble && isEditingLink && transaction.getMeta('preventUpdate')) {
+        const { targetRange, newLinkAt } = linkBubble
+        const at = targetRange ?? newLinkAt
+        const moved = at && passageAfterTransactions([transaction, ...appendedTransactions], at)
+        if (moved) {
+          setLinkBubble({
+            ...linkBubble,
+            ...getLinkBubblePosition(editor, rootRef.current, moved.from),
+            ...(targetRange ? { targetRange: moved } : { newLinkAt: moved })
+          })
+          return
+        }
+      }
+      setLinkBubble(null)
+      setIsEditingLink(false)
     }
     editor.on('transaction', dismissStaleBubble)
     return () => {
       editor.off('transaction', dismissStaleBubble)
     }
-  }, [cancelHoverBubble, editor, setIsEditingLink, setLinkBubble])
+  }, [
+    cancelHoverBubble,
+    editor,
+    isEditingLink,
+    linkBubble,
+    rootRef,
+    setIsEditingLink,
+    setLinkBubble
+  ])
 
   const startLinkEdit = useCallback(() => {
     if (!editor) {
@@ -148,7 +175,7 @@ export function useLinkBubble(
     const pos = getLinkBubblePosition(editor, rootRef.current)
     if (pos) {
       cancelHoverBubble()
-      setLinkBubble(createEditableMarkdownLinkBubble('', pos))
+      setLinkBubble(createNewMarkdownLinkBubble(editor, pos))
       setIsEditingLink(true)
     }
   }, [cancelHoverBubble, editor, rootRef, setIsEditingLink, setLinkBubble])
@@ -179,7 +206,10 @@ export function useLinkBubble(
     cancelHoverBubble()
     setIsEditingLink(false)
     setLinkBubble(null)
-    editor?.commands.focus()
+    if (editor && !editor.isDestroyed && editor.view.dom.isConnected) {
+      // Focus synchronously before the edit input unmounts so typing immediately lands in the editor.
+      editor.view.focus()
+    }
   }, [cancelHoverBubble, editor, setIsEditingLink, setLinkBubble])
 
   const toggleLinkFromToolbar = useCallback(() => {

@@ -216,6 +216,63 @@ export function applyLarkWsConfig(target: LarkWsTimingConfig, raw: unknown): voi
   }
 }
 
+/** The whole event once its last fragment is here; null while some are missing. */
+function joinEventFragment(
+  fragments: LarkFragmentMap,
+  headers: Record<string, string>,
+  payload: Buffer
+): Buffer | null {
+  const msgId = headers.message_id ?? ''
+  const sum = Number(headers.sum)
+  const seq = Number(headers.seq)
+  const okMeta = msgId && Number.isInteger(sum) && sum > 0 && sum <= 1024 && Number.isInteger(seq)
+  if (!okMeta || seq < 0 || seq >= sum) {
+    throw new Error(`invalid event fragment metadata (sum: ${sum}, seq: ${seq})`)
+  }
+  if (sum === 1) {
+    return payload
+  }
+  let entry = fragments.get(msgId)
+  if (!entry) {
+    if (fragments.size >= 64) {
+      const oldest = fragments.keys().next().value
+      if (oldest !== undefined) {
+        fragments.delete(oldest)
+      }
+    }
+    entry = { chunks: Array.from<Buffer | undefined>({ length: sum }), at: Date.now() }
+    fragments.set(msgId, entry)
+  } else if (entry.chunks.length !== sum) {
+    throw new Error(
+      `invalid event fragment metadata (sum: ${sum}, expected: ${entry.chunks.length})`
+    )
+  }
+  entry.chunks[seq] = payload
+  if (!entry.chunks.every(Boolean)) {
+    return null
+  }
+  fragments.delete(msgId)
+  return Buffer.concat(entry.chunks.filter((c): c is Buffer => c !== undefined))
+}
+
+/** An event with a `schema` names its type in `header`; an older one in `event`. */
+function readLarkEvent(data: Buffer): {
+  type: string | undefined
+  fields: Record<string, unknown>
+} {
+  const merged = asLarkRecord(JSON.parse(data.toString('utf-8')))
+  if (!merged) {
+    throw new Error('event payload is not a JSON object')
+  }
+  const { header: rawHeader, event: rawEvent, ...rest } = merged
+  const event = asLarkRecord(rawEvent)
+  if (!('schema' in merged)) {
+    return { type: asLarkString(event?.type), fields: { ...event, ...rest } }
+  }
+  const header = asLarkRecord(rawHeader)
+  return { type: asLarkString(header?.event_type), fields: { ...rest, ...header, ...event } }
+}
+
 export async function processLarkWsFrame(
   raw: Buffer | ArrayBuffer | Buffer[],
   cfg: LarkWsTimingConfig,
@@ -247,54 +304,18 @@ export async function processLarkWsFrame(
   if (frame.method !== 1 || h.type !== 'event') {
     return null
   }
-  const msgId = h.message_id ?? ''
-  const sum = Number(h.sum)
-  const seq = Number(h.seq)
-  const okMeta = msgId && Number.isInteger(sum) && sum > 0 && sum <= 1024 && Number.isInteger(seq)
-  if (!okMeta || seq < 0 || seq >= sum) {
-    throw new Error(`invalid event fragment metadata (sum: ${sum}, seq: ${seq})`)
+  const data = joinEventFragment(fragments, h, frame.payload ?? Buffer.alloc(0))
+  if (!data) {
+    return null
   }
-  let data = frame.payload ?? Buffer.alloc(0)
-  if (sum > 1) {
-    let entry = fragments.get(msgId)
-    if (!entry) {
-      if (fragments.size >= 64) {
-        const oldest = fragments.keys().next().value
-        if (oldest !== undefined) {
-          fragments.delete(oldest)
-        }
-      }
-      entry = { chunks: Array.from<Buffer | undefined>({ length: sum }), at: Date.now() }
-      fragments.set(msgId, entry)
-    } else if (entry.chunks.length !== sum) {
-      throw new Error(
-        `invalid event fragment metadata (sum: ${sum}, expected: ${entry.chunks.length})`
-      )
-    }
-    entry.chunks[seq] = data
-    if (!entry.chunks.every(Boolean)) {
-      return null
-    }
-    fragments.delete(msgId)
-    data = Buffer.concat(entry.chunks.filter((c): c is Buffer => c !== undefined))
-  }
-  const merged = asLarkRecord(JSON.parse(data.toString('utf-8')))
-  if (!merged) {
-    throw new Error('event payload is not a JSON object')
-  }
-  const hasSchema = 'schema' in merged
-  const { header: rawHeader, event: rawEvent, ...rest } = merged
-  const header = hasSchema ? asLarkRecord(rawHeader) : null
-  const event = asLarkRecord(rawEvent)
-  const eventType = asLarkString(hasSchema ? header?.event_type : event?.type)
+  const event = readLarkEvent(data)
   const resp: { code: number; data?: string } = { code: 200 }
   const startTime = Date.now()
-  const handler = eventType && Object.hasOwn(handlers, eventType) ? handlers[eventType] : undefined
+  const handler =
+    event.type && Object.hasOwn(handlers, event.type) ? handlers[event.type] : undefined
   if (handler) {
     try {
-      const result = await handler(
-        hasSchema ? { ...rest, ...header, ...event } : { ...event, ...rest }
-      )
+      const result = await handler(event.fields)
       if (result !== undefined && result !== null && result !== false && result !== '') {
         resp.data = Buffer.from(JSON.stringify(result), 'utf-8').toString('base64')
       }

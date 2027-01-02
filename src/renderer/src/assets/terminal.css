@@ -244,6 +244,32 @@
   opacity: 0.4 !important;
 }
 
+.pane-preview-rim,
+.pane-preview-flash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--terminal-pane-locate) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pane-preview-flash::after {
+    animation: pane-preview-fade 1s ease-out forwards;
+  }
+}
+
+@keyframes pane-preview-fade {
+  0%,
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .pane-focus-rim-flash::before {
   content: '';
   position: absolute;
@@ -411,11 +437,10 @@
   --orca-pane-title-inverse-fg: var(--terminal-pane-title-on-dark-button-hover-fg);
 }
 
-/* Reserve title-strip height so the terminal’s first row remains visible. */
+/* Keep the wrapper unstretched without a z-index so Chromium skips a full-pane Overlap layer above WebGL canvases. */
 .pane-title-overlay-layer {
   position: absolute;
-  inset: 0;
-  z-index: 20;
+  inset: 0 0 auto;
   pointer-events: none;
 }
 
@@ -423,6 +448,7 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 20;
   width: 100%;
   height: var(--orca-pane-title-height);
   box-sizing: border-box;
@@ -673,7 +699,7 @@
 }
 
 /* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
-.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+.pane-title-bar[data-chromeless] .pane-title-actions[data-pane-header-surface='chat'] {
   margin-right: 12px;
   max-width: calc(100% - 12px);
 }
@@ -782,7 +808,7 @@
   opacity: 0;
 }
 
-button > .pane-expansion-icon[data-expanded='true'] {
+button:not(.tab-pane-restore) > .pane-expansion-icon[data-expanded='true'] {
   color: var(--tab-active-foreground, var(--foreground));
   background-color: color-mix(in srgb, currentColor 16%, transparent);
 }

@@ -197,6 +197,7 @@ export async function launchWorkItemDirect(
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
+      executionHostId: result.worktree.hostId ?? context.executionHostId,
       worktreePath,
       repoId,
       agentOverride,
@@ -226,6 +227,7 @@ export async function launchWorkItemDirect(
     if (launchPreparation.unavailable) {
       if (!otherOwner) {
         activateAndRevealWorktree(worktreeId, {
+          executionHostId: context.executionHostId,
           sidebarRevealBehavior: 'auto',
           setup: result.setup,
           defaultTabs: result.defaultTabs

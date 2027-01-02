@@ -10,7 +10,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import type { JournalOutlineCache } from './outline/journal-domain-outline'
+import type { JournalOutlineCache } from './outline/journal-outline-checkpoint'
 import type {
   JournalLegacyChatComparison,
   JournalSqlReaderOperation
@@ -20,6 +20,7 @@ import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
+import type { ReceivedChat } from './forks/chat-move-file-check'
 import type { JournalSqlDatabaseRead } from './chat-reads/journal-sql-database-read'
 import type { JournalSqlPointRead } from './journal-sql-point-read'
 import {
@@ -227,6 +228,13 @@ export class JournalSqlReaderPool {
     if (this.sourceLease) {
       this.sourceLease.abort()
       await this.sourceRelease?.promise
+    }
+  }
+
+  async checkReceivedChat(chat: ReceivedChat): Promise<void> {
+    const response = await this.dispatch({ kind: 'chat-file-check', chat })
+    if (response.type !== 'chat-file-checked') {
+      throw new Error('journal reader did not check the chat')
     }
   }
 

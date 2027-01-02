@@ -90,21 +90,15 @@ const FINISHED_MAIN_FOLDERS = [
 // Type-only imports count too: the type belongs in the lower layer.
 const LAYERS = [
   {
-    lower: /^src\/renderer\/src\/(?:lib|store|hooks|runtime)\//,
+    lower: /^src\/renderer\/src\/(?:lib|hooks|runtime)\//,
     // Folders not finished yet; delete one once it no longer imports up. Every other folder may not start.
     unfinished:
-      /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync)|store\/(?:folder-workspaces|index\.ts|plugins\/updates|projects|slices\/(?:editor|ui|worktrees)|terminals))(?:\/|$)/,
-    // components/ui holds the primitives; the next layer keeps store/ out of it.
+      /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync))(?:\/|$)/,
+    // components/ui holds the primitives. The area-direction ratchet checks store/.
     upper:
       /^src\/renderer\/src\/(?:components\/(?!ui\/)|app-shell\/(?:app-commands|ipc-events|window-ownership)\/)/,
     advice:
-      'Renderer lib/, store/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
-  },
-  {
-    lower: /^src\/renderer\/src\/store\//,
-    upper: /^src\/renderer\/src\/components\/ui\//,
-    advice:
-      'store/ holds state and actions. Put what draws something under components/ and let a component show it from state.'
+      'Renderer lib/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
   },
   {
     // Start-up files that register the handlers may import them.

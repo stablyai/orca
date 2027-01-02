@@ -1,4 +1,5 @@
 import { openSwitchTracker, type AntigravityLaunchRestore } from '../accounts/native-account-drift'
+import type { AgyQuotaRefusal } from '../accounts/agy-quota-group'
 import type { AntigravityLoginReader } from '../accounts/native-account-login-view'
 import type {
   AntigravityAccountVault,
@@ -94,6 +95,8 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
 export type AntigravitySelectionGuard = {
   source: string
   kind?: AntigravitySelectionKind
+  /** The limit that moves the host off `source`; only its saved reading uses this. */
+  refusal?: AgyQuotaRefusal
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {
@@ -233,7 +236,17 @@ export async function commitAntigravityAccountSelection(
   let beforeWrite: (() => void) | undefined
   let publishing = false
   if (guard) {
-    const pending = vault.pendingAutomaticSelection || !current
+    // A crash can leave a half-done automatic selection; the login just read says which account won.
+    const settled =
+      !vault.pendingAutomaticSelection ||
+      (current &&
+        (await deps.withVaultWrite(async () => {
+          const latest = await deps.store.read()
+          const done = reconcilePendingAntigravitySelection(latest, current, deps)
+          await (done && deps.store.write(latest))
+          return done
+        })))
+    const pending = !settled || !current
     if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
       throw new AntigravitySelectionSuperseded()
     }
