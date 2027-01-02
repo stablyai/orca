@@ -155,7 +155,14 @@ export async function listDetectedWorktreesForCapturedRepo(
         if (scan.superseded) {
           return supersedeOrStop()
         }
-        const { gitWorktrees, fresh: freshScan, sideEffectToken, metadataPrune, hygieneDue } = scan
+        const {
+          gitWorktrees,
+          selectedCheckoutCanonicalPath,
+          fresh: freshScan,
+          sideEffectToken,
+          metadataPrune,
+          hygieneDue
+        } = scan
         const localRows = await withUnregisteredRemovalCheckouts(
           activeRepo.id,
           withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees)
@@ -212,7 +219,15 @@ export async function listDetectedWorktreesForCapturedRepo(
         }
         const detected = await buildDetectedGitWorktreesAsync(store, liveRepo, localRows, {
           isCurrent: () => !providerAbort?.signal.aborted && isCurrent() && scanStillCurrent(),
-          fallback: () => buildDetectedGitWorktrees(store, liveRepo, localRows)
+          fallback: () =>
+            buildDetectedGitWorktrees(
+              store,
+              liveRepo,
+              localRows,
+              undefined,
+              selectedCheckoutCanonicalPath
+            ),
+          selectedCheckoutCanonicalPath
         })
         if (detected === null) {
           return supersedeOrStop()

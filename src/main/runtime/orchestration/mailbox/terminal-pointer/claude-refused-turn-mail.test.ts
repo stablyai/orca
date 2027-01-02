@@ -3,11 +3,16 @@ import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../providers/foreground/process-rows.test-support'
+import {
   createBoundRun,
   createDatabase,
   createPaneHookRow,
   createRuntime,
   insertDirectRunMessage,
+  PANE_KEY,
   pointerCount,
   PTY_ID,
   temporaryDirectories,
@@ -24,6 +29,7 @@ vi.mock('electron', () => ({
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -68,8 +74,11 @@ it.each([
 })
 
 /** Claude with CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1: no title and no OSC 7501, only its hooks and screen. */
-async function untitledClaude(start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid-turn') {
-  vi.useFakeTimers()
+async function untitledClaude(
+  start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid-turn',
+  now = Date.now()
+) {
+  vi.useFakeTimers({ now })
   const db = createDatabase('orca-claude-untitled-mail-')
   const { store, runtimeOptions, hook } = createPaneHookRow('claude')
   const foreground = { name: start === 'at-shell' ? 'zsh' : 'claude' }
@@ -92,6 +101,7 @@ async function untitledClaude(start: 'mid-turn' | 'no-hooks' | 'at-shell' = 'mid
   }
   const run = createBoundRun(db, 'Untitled Claude')
   return {
+    runtime,
     foreground,
     hook,
     print,
@@ -170,6 +180,88 @@ it('types mail once the turn of an untitled Claude ends, though its background c
   claude.close()
 })
 
+it('points at unread mail again only after a turn that could not reach the model, as one alert', async () => {
+  // SQLite stamps mail with the real clock, so the hours below have to end near it.
+  const claude = await untitledClaude('mid-turn', Date.now() - 5 * 60 * 60_000)
+  const { agentTransitions } = claude.runtime.parts.agents
+  const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000)
+  const endTurn = async (
+    error?: string,
+    message?: string,
+    worked = false
+  ): Promise<number | undefined> => {
+    const prompt = '\nYou have 1 orchestration message. Run `orca orchestration check`.\n'
+    claude.hook('UserPromptSubmit', { prompt })
+    await vi.advanceTimersByTimeAsync(1_000)
+    if (worked) {
+      claude.hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+      claude.hook('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } })
+    }
+    claude.hook(error ? 'StopFailure' : 'Stop', { prompt, error, last_assistant_message: message })
+    await claude.print(composer())
+    await vi.advanceTimersByTimeAsync(10_000)
+    return agentTransitions.withLimitSwitch(agentTransitions.latestRow(PANE_KEY)!).attentionTurnAt
+  }
+  const OVERLOADED = 'API Error: Repeated 529 Overloaded errors. The API is at capacity'
+  const REFUSED =
+    'API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)'
+  const THROTTLED = 'API Error: Request rejected (429) · Try again in a few seconds.'
+  claude.bindNewerRun()
+  claude.sendToRun()
+  await endTurn()
+  expect(pointerCount(claude.write)).toBe(1)
+
+  // The turn its notice started fails, and so does the next one: after one minute, then two.
+  expect(await endTurn('server_error', OVERLOADED)).toBeUndefined()
+  const firstFailure = agentTransitions.latestRow(PANE_KEY)!.mainAgent!.stateStartedAt
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(2)
+  expect(await endTurn('server_error', REFUSED)).toBe(firstFailure)
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(2)
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(3)
+  // This one reached its model and worked first, so its failure is news.
+  expect(await endTurn('server_error', OVERLOADED, true)).toBeUndefined()
+
+  expect(await endTurn('rate_limit', "You've hit your session limit · resets 3pm")).toBeUndefined()
+  await endTurn('authentication_failed', 'Please run /login · API Error: 401')
+  await endTurn()
+
+  // Waiting buys no credits.
+  await endTurn('rate_limit', "You're out of usage credits. Run /usage-credits to keep using Opus")
+  await minutes(60)
+  expect(pointerCount(claude.write)).toBe(3)
+
+  // A session limit has the error code of a throttle already told, and can be read before `observe`.
+  expect(await endTurn('rate_limit', THROTTLED)).toBeUndefined()
+  const row = agentTransitions.latestRow(PANE_KEY)!
+  const lead = row.mainAgent!
+  const nextFailure = (message: string) => {
+    const failure = { error: 'rate_limit', message }
+    const mainAgent = { ...lead, stateStartedAt: lead.stateStartedAt + 60_000, failure }
+    return agentTransitions.withLimitSwitch({ ...row, mainAgent }).attentionTurnAt
+  }
+  expect(nextFailure(THROTTLED)).toBe(lead.stateStartedAt)
+  expect(nextFailure("You've hit your session limit · resets 3pm")).toBeUndefined()
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(4)
+
+  // Hours after the last failure, the same error is a new outage.
+  await minutes(180)
+  expect(await endTurn('rate_limit', THROTTLED)).toBeUndefined()
+  await minutes(1)
+  expect(pointerCount(claude.write)).toBe(5)
+
+  await endTurn()
+  await minutes(6 * 60)
+  // By now the agent has long chosen to leave that mail.
+  await endTurn('server_error', OVERLOADED)
+  await minutes(60)
+  expect(pointerCount(claude.write)).toBe(5)
+  claude.close()
+})
+
 // Claude 2.1.358 with prefersReducedMotion prints nothing for 9 s while it waits for its model.
 it.each([
   ['its footer', `${composer()}\x1b[24;1H  auto mode on · esc to interrupt\x1b[22;3H`],
@@ -231,5 +323,34 @@ it('offers mail that waited at a shell to an untitled Claude a person starts the
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pointerCount(claude.write)).toBe(1)
   expect(enters(claude.write)).toBe(1)
+  claude.close()
+})
+
+it('holds mail for an untitled Claude while the person writes in an editor it opened', async () => {
+  const claude = await untitledClaude()
+  const { ptyHost } = claude.runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+  })
+  stubClaudeRows()
+  claude.hook('Stop')
+  claude.send()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(1)
+
+  claude.hook('UserPromptSubmit')
+  claude.hook('Stop')
+  await claude.print(composer())
+  await vi.advanceTimersByTimeAsync(4_000)
+  stubClaudeRows('open')
+  claude.send()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(pointerCount(claude.write)).toBe(1)
+
+  stubClaudeRows()
+  await claude.print(composer())
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(pointerCount(claude.write)).toBe(2)
   claude.close()
 })

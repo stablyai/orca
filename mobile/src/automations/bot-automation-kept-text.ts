@@ -24,7 +24,7 @@ const FIELDS = ['name', 'prompt'] as const
 
 /** Reads the kept text, and what it started from. */
 export function loadBotAutomationText(key: string): Promise<boolean> {
-  onDurableDraftFieldsSaved(key, () => saveTextStarts(key))
+  onDurableDraftFieldsSaved(key, (unchanged) => saveTextStarts(key, unchanged))
   void readTextStarts(key)
   return loadDurableDraftFields(key)
 }
@@ -57,7 +57,10 @@ export function keptBotAutomationText(key: string, saved: MobileAutomation) {
 /** Drops what a save sent, but not text typed since; everything without `sent`. */
 export function forgetBotAutomationText(key: string, sent?: TypedText) {
   for (const field of FIELDS) {
-    updateDurableDraftField(key, field, (text) => (sent && text !== sent[field] ? text : ''))
+    // Touching a field that wasn't sent would drop its stored text where that is still unread.
+    if (!sent || sent[field] !== undefined) {
+      updateDurableDraftField(key, field, (text) => (sent && text !== sent[field] ? text : ''))
+    }
   }
   markTextStarts(key, readDurableDraftFields(key), {})
 }

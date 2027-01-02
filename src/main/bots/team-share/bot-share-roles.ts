@@ -1,5 +1,5 @@
-// What each person a bot is shared with may do with it: everything for one it was shared with by hand,
-// the team's role for one on the bot's team. The teams are in a file of their own: an older Orca drops
+// What each person a bot is shared with may do with it, asked by everything that has to know: the level
+// saved on their share, or what their team gives them. The teams are in a file of their own: an older Orca drops
 // fields it doesn't know when it saves a bot.
 import { readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
@@ -7,13 +7,20 @@ import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
 import {
   BotTeamSchema,
-  isTeamShareId,
+  botShareOwnLevel,
   teamShareIdPrefix,
   type BotShareAccess,
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
-import { botShareUsable, type BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
+import {
+  botShareJoined,
+  botShareUsable,
+  type BotAccountShare,
+  type BotShare
+} from '#shared/bots/sharing/bot-team-shares'
+import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -32,6 +39,8 @@ type SignIn = { id?: string; isOpen: () => boolean; end: () => unknown; ownerCon
 /** Without a read of the team for this long, the people who have the bot through it wait. */
 export const TEAM_UNREAD_PAUSE_MS = 60 * 60 * 1000
 const READ_AGAIN_MS = 60 * 1000
+/** "Not on that team" ends the sharing only when it still stands after this long. */
+export const NOT_ON_TEAM_ENDS_MS = 60 * 60 * 1000
 
 function withChanges(
   teams: ReadonlyMap<string, BotTeam>,
@@ -47,6 +56,8 @@ function withChanges(
   }
   return next
 }
+
+const shareStands = (share: BotShare): boolean => share.kind === 'invite' || botShareUsable(share)
 
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
@@ -78,48 +89,116 @@ export class BotShareRoles {
     return this.standingOf(person).access
   }
 
-  /** Absent when they have the bot by hand, on the team or not. */
+  /** Absent without the bot and, until the levels are released, for one who has it by hand. */
   roleOf(person: Person): TeamRole | undefined {
     return this.standingOf(person).role
   }
 
-  /** Whether a known person may not change a bot that has a team: a Member, and anybody without the bot
-   *  now. For a bot without a known team, only somebody whose team can't be read. */
+  /** Whether a bot may have Members, so that who writes to it matters: it has a team, or somebody has it
+   *  as a Member. On any other bot nobody is held to anything. */
+  hasMembers(botId: string): boolean {
+    return this.teamOf(botId) !== undefined || this.someMember(botId)
+  }
+
+  /** Whether anybody is a Member of it now, or is invited as one. */
+  someMember(botId: string): boolean {
+    const { people = [] } = this.teamOf(botId) ?? {}
+    return (
+      people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
+      this.sharesOf(botId).some((share) => share.level === 'member' && shareStands(share))
+    )
+  }
+
+  /** The same, where not known counts as having them. */
+  mayHaveMembers(botId: string): boolean {
+    return !this.readable() || this.hasMembers(botId)
+  }
+
+  /** The accounts that may use it now but not change it. */
+  membersOf(botId: string): string[] {
+    return this.peopleOf(botId).flatMap((person) => {
+      const access = this.accessOf(person)
+      return access === 'member' || access === 'paused' ? [person.accountId] : []
+    })
+  }
+
+  /** Whether a message keeps that somebody it is shared with wrote it, so it can be held back once they
+   *  lose the bot: also before its first Member, who may be that person. */
+  marksAuthors(botId: string): boolean {
+    return isBotLevelsReleased() || this.mayHaveMembers(botId)
+  }
+
+  /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
+   *  bot now. For any other bot, only somebody whose team can't be read. */
   mayOnlyUse(person: Person): boolean {
     const access = this.accessOf(person)
-    return access !== 'full' && (access !== 'none' || this.teamOf(person.botId) !== undefined)
+    return access !== 'full' && (access !== 'none' || this.hasMembers(person.botId))
   }
 
-  /** `roleOf` as the team was last read; absent while that can't be read, when nobody's is certain. */
-  teamRoleNow(person: Person): TeamRole | undefined {
-    return this.teamOf(person.botId) ? this.roleOf(person) : undefined
+  /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
+  roleNow(person: Person): TeamRole | undefined {
+    const { access, role } = this.standingOf(person)
+    return access === 'paused' && this.unreadable ? undefined : role
   }
 
-  /** Whether they have the bot and the team has them as owner or admin, as it was last read. The bot by
-   *  hand alone is full access, but no role. */
-  isTeamAdmin({ botId, accountId }: Person): boolean {
-    const access = this.accessOf({ botId, accountId })
-    const role = this.teamOf(botId)?.people.find((one) => one.accountId === accountId)?.role
-    return access !== 'none' && !!role && role !== 'member' && !this.isPaused(botId)
-  }
-
-  /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
-   *  one's email never goes into a bot's words. */
-  adminNames(botId: string, ownerName: string | null): string[] {
-    const names = (this.teamOf(botId)?.people ?? []).flatMap(({ name, role }) =>
-      role === 'member' ? [] : name?.trim() || []
+  /** Whether they decide what Members ask for. Until the levels are released that is the team's owners and
+   *  admins, as it was last read, and not who has the bot by hand alone. */
+  decides({ botId, accountId }: Person): boolean {
+    if (isBotLevelsReleased()) {
+      return this.accessOf({ botId, accountId }) === 'full'
+    }
+    return (
+      this.accessOf({ botId, accountId }) === 'full' &&
+      !this.isPaused(botId) &&
+      this.teamAdmins(botId).some((admin) => admin.accountId === accountId)
     )
-    return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
+  }
+
+  /** Everybody beside the owner who `decides`, by name alone: an email never goes into a bot's words. */
+  deciders(botId: string): { name?: string }[] {
+    if (!isBotLevelsReleased()) {
+      return this.teamAdmins(botId)
+    }
+    return this.sharesOf(botId).flatMap((share) =>
+      share.kind === 'account' &&
+      botShareJoined(share) &&
+      this.decides({ botId, accountId: share.accountId })
+        ? [{ name: share.name }]
+        : []
+    )
+  }
+
+  /** The team's owners and admins beside the bot's owner; not one the owner made a Member. */
+  private teamAdmins(botId: string): BotTeam['people'] {
+    const { people = [], ownerId } = this.teamOf(botId) ?? {}
+    return people.filter(
+      ({ role, accountId }) =>
+        role !== 'member' &&
+        accountId !== ownerId &&
+        this.accessOf({ botId, accountId }) !== 'member'
+    )
+  }
+
+  /** Who a Member is sent to: the bot's owner, then the others who decide. Never by a mail address. */
+  adminNames(botId: string, ownerName: string | null): string[] {
+    const known = (name: string | null | undefined) =>
+      (isBotLevelsReleased() ? nameForBot(name) : name?.trim()) || []
+    return [...new Set([ownerName, ...this.deciders(botId).map(({ name }) => name)].flatMap(known))]
   }
 
   teamOf(botId: string): BotTeam | undefined {
     return this.teams().get(botId)
   }
 
-  /** Whether Telegram, Lark and plugin apps are its owner's to set up: on a team, and while the file
-   *  can't be read, when any bot may be on one. */
-  onlyOwnerConnects(botId: string): boolean {
+  /** Whether the bot is a team's. Not known counts as one. */
+  onTeam(botId: string): boolean {
     return !this.readable() || this.teamOf(botId) !== undefined
+  }
+
+  /** Whether Telegram, Lark and plugin apps are its owner's to set up: on a team, and while the file
+   *  can't be read, when any bot may be on one. No longer once the owner picks each Admin. */
+  onlyOwnerConnects(botId: string): boolean {
+    return !isBotLevelsReleased() && this.onTeam(botId)
   }
 
   /** False while the file can't be read: whether a share still has its team is not known. */
@@ -146,6 +225,18 @@ export class BotShareRoles {
         team.notOnItSince !== undefined ||
         Math.abs(now - team.readAt) > TEAM_UNREAD_PAUSE_MS)
     )
+  }
+
+  /** The team its owner is known to have left, and when the sharing ends for it; absent when its people
+   *  wait for anything else. */
+  ownerLeft(botId: string): { team: string; endsInMs: number } | undefined {
+    const team = this.teamOf(botId)
+    const account = this.deps.account?.()
+    if (team?.notOnItSince === undefined || (account && account !== team.ownerId)) {
+      return undefined
+    }
+    const endsInMs = Math.max(0, team.notOnItSince + NOT_ON_TEAM_ENDS_MS - this.now())
+    return { team: team.teamName, endsInMs }
   }
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
@@ -190,6 +281,24 @@ export class BotShareRoles {
     }
     const people = [...this.teams().keys()].flatMap((botId) => this.peopleOf(botId))
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
+  }
+
+  /** A share list was saved: whoever's own level is another now starts again with it. What they started
+   *  before goes on. */
+  sharesSaved(botId: string, before: Bot['shares'], after: Bot['shares']): void {
+    const levelsOf = (shares: Bot['shares']) =>
+      new Map(
+        (shares ?? []).flatMap((share) =>
+          share.kind === 'account' ? [[share.accountId, botShareOwnLevel(share)] as const] : []
+        )
+      )
+    const had = levelsOf(before)
+    const people = [...levelsOf(after)].flatMap(([accountId, level]) =>
+      had.has(accountId) && had.get(accountId) !== level ? [{ botId, accountId }] : []
+    )
+    if (people.length > 0) {
+      this.endWhatTheyHaveOpen(people)
+    }
   }
 
   /** Told whose access changed, so what they have open starts again with the new one. */
@@ -264,8 +373,7 @@ export class BotShareRoles {
   }
 
   private peopleOf(botId: string): Person[] {
-    const shares = this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
-    return shares.flatMap((share) =>
+    return this.sharesOf(botId).flatMap((share) =>
       share.kind === 'account' ? [{ botId, accountId: share.accountId }] : []
     )
   }
@@ -275,19 +383,24 @@ export class BotShareRoles {
     if (!share) {
       return { access: 'none' }
     }
-    // By hand is full access, whatever the team says of them: it gives, and never takes away.
-    if (!isTeamShareId(share.shareId)) {
-      return { access: 'full' }
+    const released = isBotLevelsReleased()
+    // Their own level counts whatever the team says of them: a team gives, and never takes away.
+    const own = botShareOwnLevel(share)
+    if (own) {
+      return own === 'admin'
+        ? { access: 'full', ...(released ? { role: own } : {}) }
+        : { access: 'member', role: own }
     }
     const team = this.teamOf(person.botId)
     if (this.unreadable) {
       return { access: 'paused', role: 'member' }
     }
     // A share of an earlier time the team had this bot gives nothing.
-    const role =
+    const onIt =
       team && share.shareId.startsWith(teamShareIdPrefix(team.key))
-        ? team.people.find(({ accountId }) => accountId === person.accountId)?.role
+        ? team.people.find(({ accountId }) => accountId === person.accountId)
         : undefined
+    const role = onIt && (released ? 'member' : onIt.role)
     if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
@@ -295,13 +408,14 @@ export class BotShareRoles {
   }
 
   private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
-    return this.deps
-      .bots()
-      .find((bot) => bot.id === botId)
-      ?.shares?.find(
-        (share): share is BotAccountShare =>
-          share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
-      )
+    return this.sharesOf(botId).find(
+      (share): share is BotAccountShare =>
+        share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+    )
+  }
+
+  private sharesOf(botId: string): readonly BotShare[] {
+    return this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
   }
 
   private teams(): ReadonlyMap<string, BotTeam> {

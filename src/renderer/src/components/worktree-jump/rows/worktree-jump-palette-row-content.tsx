@@ -1,4 +1,4 @@
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { HighlightedText } from '@/components/ui/highlighted-text'

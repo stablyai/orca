@@ -94,6 +94,7 @@ function mountSender(options: {
       accept,
       acknowledge: vi.fn(),
       reject: vi.fn(),
+      acknowledgeQueued: vi.fn(),
       holdUnconfirmed: vi.fn(),
       commandPending: options.commandPending ?? { current: false },
       onClearSent: () => () => {},

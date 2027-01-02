@@ -20,7 +20,9 @@ export type AgentSessionIdleForget = {
  * When the user last started or used the chat. Not `updatedAt` or the lease's renewal: every launch's
  * lease reconciliation moves both without anyone touching the chat. The journal adds its activity.
  */
-export function agentSessionRecordLastUsedAt(record: AgentSessionRecord): number {
+export function agentSessionRecordLastUsedAt(
+  record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn'>
+): number {
   return Math.max(record.createdAt, record.lastTurn?.at ?? 0)
 }
 

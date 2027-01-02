@@ -100,8 +100,25 @@ export function prepareMcpCommandLaunch(
   const platform = options.platform ?? process.platform
   const baseEnv = options.baseEnv ?? process.env
   const homeDir = options.homeDir ?? homedir()
+  const env = serverEnvironment(
+    server.env,
+    baseEnv,
+    platform,
+    options.preserveUserDataPath === true
+  )
+  const program = findServerProgram(server.command, cwd, env, platform, homeDir)
+  return { program, args: server.args, env: withCliRuntimeOnPath(program, env, { platform }) }
+}
+
+/** The agent's own environment without Orca's launcher variables, then the server's over it. */
+function serverEnvironment(
+  serverEnv: Record<string, string>,
+  baseEnv: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  preserveUserDataPath: boolean
+): NodeJS.ProcessEnv {
   const keepUserDataPath =
-    options.preserveUserDataPath === true &&
+    preserveUserDataPath &&
     (readEnvValue(baseEnv, ORCA_STRUCTURED_SESSION_ENV, platform)?.length ?? 0) > 0
   const cleaned: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
@@ -130,19 +147,24 @@ export function prepareMcpCommandLaunch(
     Object.keys(restored).length > 0
       ? overlayEnvironmentVariables(cleaned, restored, platform)
       : cleaned
-  const env = overlayEnvironmentVariables(withRestored, server.env, platform)
+  return overlayEnvironmentVariables(withRestored, serverEnv, platform)
+}
+
+/** A command with a slash is a path, relative to `cwd`; any other is looked up on the server's PATH. */
+function findServerProgram(
+  command: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  homeDir: string
+): string {
   const expanded =
-    server.command.startsWith('~/') || (platform === 'win32' && server.command.startsWith('~\\'))
-      ? join(homeDir, server.command.slice(2))
-      : server.command
+    command.startsWith('~/') || (platform === 'win32' && command.startsWith('~\\'))
+      ? join(homeDir, command.slice(2))
+      : command
   if (/[\\/]/.test(expanded)) {
     const resolved = isAbsolute(expanded) ? expanded : resolve(cwd, expanded)
-    const program = platform === 'win32' ? resolveWindowsExtensionlessPath(resolved) : resolved
-    return {
-      program,
-      args: server.args,
-      env: withCliRuntimeOnPath(program, env, { platform })
-    }
+    return platform === 'win32' ? resolveWindowsExtensionlessPath(resolved) : resolved
   }
   const rawPath = readEnvValue(env, 'PATH', platform)
   const found = resolveCliCommand(expanded, {
@@ -151,13 +173,9 @@ export function prepareMcpCommandLaunch(
     homePath: homeDir
   })
   if (!isAbsolute(found)) {
-    throw new McpCommandNotFoundError(server.command)
+    throw new McpCommandNotFoundError(command)
   }
-  return {
-    program: found,
-    args: server.args,
-    env: withCliRuntimeOnPath(found, env, { platform })
-  }
+  return found
 }
 
 /** Runs a command MCP server; when `normalizeForAntigravity` is set, pipes stdio to normalize `tools/list`. */

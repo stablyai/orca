@@ -25,7 +25,7 @@ import { BotShareRoles } from './bot-share-roles'
 import { BotTeamEveryone } from './bot-team-everyone'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { endBotShare } from './end-bot-share'
-import { renewedTeamShareId, teamShareId, withTeamOffers } from './team-offers'
+import { renewedTeamShareId, teamShareId, toldTeamOf, withTeamOffers } from './team-offers'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -684,20 +684,17 @@ describe('Everyone on the team', () => {
         [{ ...r.state.bots[0]!, shares: [...r.state.bots[0]!.shares!, again] }],
         (id) => host.roles.offeringTeam(id)
       )[0]!.shares!.map((share) => share.email.split('@')[0])
-    expect(told()).toEqual(['zoe', 'ben', 'mia', 'lea'])
+    const toldTeam = () => toldTeamOf(host.roles, 'scout')
+    expect([told(), toldTeam()]).toEqual([['zoe', 'ben', 'mia', 'lea'], SEEN.orgId])
     const nobodyNew = async () => {
-      expect(told()).toEqual(['zoe', 'ben'])
+      expect([told(), toldTeam()]).toEqual([['zoe', 'ben'], undefined])
       expect(() => renewedTeamShareId(host.roles.offeringTeam('scout'), 'acct-lea')).toThrow()
       expect([host.access('ben'), host.access('zoe'), host.offered()]).toEqual([
         'paused',
         'full',
         []
       ])
-      await host.everyone.answered({
-        botId: 'scout',
-        accountId: 'acct-lea',
-        shareId: lea.shareId
-      })
+      await host.everyone.answered({ botId: 'scout', accountId: 'acct-lea', shareId: lea.shareId })
       expect(r.people()).toEqual(['zoe', 'ben'])
     }
     r.state.account = 'acct-sam'

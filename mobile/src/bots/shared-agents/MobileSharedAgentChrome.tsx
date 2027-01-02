@@ -13,26 +13,24 @@ import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
-import { StatusDot } from '../../components/feedback/StatusDot'
-import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileSharedAgentNavBar({
   name,
   avatar,
   subtitle,
+  state,
   onBack,
-  trailing,
-  link
+  trailing
 }: {
   name: string
   /** Null while nothing says who it is. */
   avatar: MobileBotAvatarSource | null
   subtitle?: string
+  /** Ends the subtitle and stays when that is cut. */
+  state?: string
   onBack: () => void
   trailing?: React.ReactNode
-  /** The dot beside the subtitle: whether the agent's host is reachable now. */
-  link?: ConnectionState
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -55,11 +53,11 @@ export function MobileSharedAgentNavBar({
             </Text>
           </View>
           {subtitle ? (
-            <View style={styles.titleRow}>
-              {link ? <StatusDot state={link} /> : null}
-              <Text style={styles.subtitle} numberOfLines={1}>
+            <View style={styles.subtitleRow}>
+              <Text style={[styles.subtitle, styles.cut]} numberOfLines={1}>
                 {subtitle}
               </Text>
+              {state ? <Text style={styles.subtitle}>{`\u00a0· ${state}`}</Text> : null}
             </View>
           ) : null}
         </View>
@@ -166,6 +164,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   backText: { fontSize: 17, color: colors.accentBlue },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  subtitleRow: { flexDirection: 'row', maxWidth: '100%' },
+  cut: { flexShrink: 1 },
   subtitle: { fontSize: typography.metaSize, color: colors.textSecondary },
   offline: {
     flexDirection: 'row',

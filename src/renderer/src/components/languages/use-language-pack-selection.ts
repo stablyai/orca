@@ -5,7 +5,7 @@ import { isUsablePluginLanguagePack } from '#shared/plugins/languages/plugin-lan
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import { createPluginPagePreviewCache } from '../plugins/state/use-plugin-catalog'
 import {

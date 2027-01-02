@@ -169,7 +169,7 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     conversationOpenElsewhere: () =>
       translate(
         'components.native-chat.failureWords.conversationOpenElsewhere',
-        COPY.conversationOpenElsewhere
+        'This chat is open in another app, terminal or chat. Close it there and try again.'
       ),
     conversationOpenInTerminal: (values) =>
       translate(

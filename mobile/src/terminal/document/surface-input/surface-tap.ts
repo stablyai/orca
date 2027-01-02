@@ -12,8 +12,10 @@ import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-locati
 import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
 import {
   findTerminalFileLinksAtBufferPosition,
-  findTerminalHttpLinkAtBufferPosition
+  findTerminalHttpLinkAtBufferPosition,
+  isDirectTerminalFileLinkGuess
 } from '#shared/terminal/links/terminal-link-buffer-hit-testing'
+import { terminalLogicalLinkHasOscLink } from '#shared/terminal/links/terminal-osc-link-cells'
 
 // Release DOM focus inside this terminal document before native focuses the live TextInput.
 export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
@@ -35,6 +37,7 @@ export function blurActiveElementInDocument(scope: TerminalDocumentScope) {
 export type TerminalFileTapFallback =
   | { readonly type: 'tap'; readonly guessOnly?: boolean }
   | { readonly type: 'click'; readonly bytes: string; readonly guessOnly?: boolean }
+  | { readonly type: 'none'; readonly guessOnly: true }
 
 function computeSurfaceTapFallback(
   scope: TerminalDocumentScope,
@@ -99,15 +102,28 @@ export function resolveTerminalSurfaceTap(
       !NAMED_RELATIVE_FOLDER_PATTERN.test(pathText)
     const links = readings.links.filter(isNotRelativeFolder)
     const guesses = readings.guesses.filter(isNotRelativeFolder)
-    // Why: a tap decides now, so only a written path or an unspaced `$` path makes it a file tap; prose beside a path stays keyboard focus.
+    // Why: a tap decides now, so only a written path, an unspaced `$` path, or a trailing-prose file URI guess without an OSC 8 link makes it a file tap; prose beside a path stays keyboard focus.
     if (
       links.length > 0 ||
-      guesses.some((link) => link.pathText.includes('$') && !/\s/.test(link.pathText))
+      guesses.some(
+        (guess) =>
+          isDirectTerminalFileLinkGuess(guess) &&
+          !terminalLogicalLinkHasOscLink(
+            buffer,
+            guess.logicalLine,
+            guess.startIndex,
+            guess.endIndex
+          )
+      )
     ) {
       const candidates = uniqueFileTapCandidates([...links, ...guesses])
       const baseFallback = computeSurfaceTapFallback(scope, originX, originY, focusKeyboard)
-      const fallback =
-        baseFallback && links.length === 0 ? { ...baseFallback, guessOnly: true } : baseFallback
+      const fallback: TerminalFileTapFallback | undefined =
+        links.length === 0
+          ? baseFallback
+            ? { ...baseFallback, guessOnly: true }
+            : { type: 'none', guessOnly: true }
+          : baseFallback
       return () => {
         if (fallback?.type === 'tap') {
           blurActiveElementInDocument(scope)

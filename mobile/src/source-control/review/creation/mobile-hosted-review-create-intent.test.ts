@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
+import type { MobileGitStatusHostPayload } from '../../git/git-status-reply-schema'
 import { prepareMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent'
 import { runMobileHostedReviewCreateIntent } from './mobile-hosted-review-create-intent-runner'
 
@@ -23,7 +25,7 @@ function cappedStatus(area: 'unstaged' | 'staged') {
   })
 }
 
-function prepareWithReplies(replies: RpcResponse[]) {
+function prepareWithReplies(replies: RpcResponse[], confirmedStatus?: MobileGitStatusHostPayload) {
   const sendRequest = vi.fn<RpcClient['sendRequest']>(async (method) => {
     const reply = replies.shift()
     if (!reply) {
@@ -32,10 +34,15 @@ function prepareWithReplies(replies: RpcResponse[]) {
     return reply
   })
   const outcome = prepareMobileHostedReviewCreateIntent(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the flow only calls sendRequest.
-    { sendRequest } as unknown as RpcClient,
+    { ...createFakeRpcClient(), sendRequest },
     'wt-1',
-    { branch: 'feature/x', title: 'feature/x', status: null, commitMessage: 'Ship it' }
+    {
+      branch: 'feature/x',
+      title: 'feature/x',
+      status: confirmedStatus ?? null,
+      forcePushConfirmed: confirmedStatus !== undefined,
+      commitMessage: 'Ship it'
+    }
   )
   return { outcome, sendRequest }
 }
@@ -144,8 +151,7 @@ describe('Create PR while generating a commit message', () => {
       }
     })
     const outcome = runMobileHostedReviewCreateIntent(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the flow only calls sendRequest.
-      { sendRequest } as unknown as RpcClient,
+      { ...createFakeRpcClient(), sendRequest },
       'wt-1',
       { branch: 'feature/x', title: 'feature/x', status: null }
     )
@@ -160,6 +166,70 @@ describe('Create PR while generating a commit message', () => {
 })
 
 describe('Create PR on a branch rebased since it was pushed', () => {
+  const pushOnly = {
+    branch: 'feature/x',
+    entries: [],
+    upstreamStatus: {
+      hasUpstream: true,
+      upstreamName: 'origin/feature/x',
+      upstreamOid: '8c725a6f43e12d9138fc2a0b7e534cc9fc716e24',
+      ahead: 2,
+      behind: 2,
+      behindCommitsArePatchEquivalent: true
+    }
+  }
+  const newlyStaged = [{ path: 'new.ts', status: 'modified', area: 'staged' }]
+
+  function expectNoGitWrites(methods: string[]) {
+    expect(methods).not.toContain('git.stage')
+    expect(methods).not.toContain('git.bulkStage')
+    expect(methods).not.toContain('git.commit')
+    expect(methods).not.toContain('git.push')
+    expect(methods).not.toContain('git.fastForward')
+  }
+
+  it('asks again when the desktop stages changes after a push-only confirmation', async () => {
+    const refreshed = { ...pushOnly, entries: newlyStaged }
+    const { outcome, sendRequest } = prepareWithReplies([ok(refreshed)], pushOnly)
+
+    await expect(outcome).resolves.toMatchObject({
+      ok: false,
+      needsForcePush: true,
+      status: refreshed
+    })
+    expectNoGitWrites(sendRequest.mock.calls.map(([method]) => method))
+  })
+
+  it.each([
+    {
+      reason: 'a partial read',
+      refreshed: { ...pushOnly, entries: newlyStaged, readError: 'index unreadable' }
+    },
+    { reason: 'an empty capped listing', refreshed: { ...pushOnly, didHitLimit: true } },
+    {
+      reason: 'new changes without divergence',
+      refreshed: {
+        ...pushOnly,
+        entries: newlyStaged,
+        upstreamStatus: {
+          ...pushOnly.upstreamStatus,
+          behind: 0,
+          behindCommitsArePatchEquivalent: false
+        }
+      }
+    }
+  ])(
+    'returns a retryable error for $reason after a push-only confirmation',
+    async ({ refreshed }) => {
+      const { outcome, sendRequest } = prepareWithReplies([ok(refreshed)], pushOnly)
+
+      const result = await outcome
+      expect(result).toMatchObject({ ok: false, error: expect.any(String), status: refreshed })
+      expect(result).not.toHaveProperty('needsForcePush')
+      expectNoGitWrites(sendRequest.mock.calls.map(([method]) => method))
+    }
+  )
+
   it('commits and pushes nothing until confirmed, then replaces only the remote commit it asked about', async () => {
     let entries = [{ path: 'listed.ts', status: 'modified', area: 'staged' }]
     let upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'seen-tip' }
@@ -188,8 +258,7 @@ describe('Create PR on a branch rebased since it was pushed', () => {
           throw new Error(`unexpected ${method}`)
       }
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the flow only calls sendRequest.
-    const client = { sendRequest } as unknown as RpcClient
+    const client = { ...createFakeRpcClient(), sendRequest }
     const input = { branch: 'feature/x', title: 'feature/x', commitMessage: 'Ship it' }
     const asked = await runMobileHostedReviewCreateIntent(client, 'wt-1', {
       ...input,
@@ -197,7 +266,7 @@ describe('Create PR on a branch rebased since it was pushed', () => {
     })
 
     expect(asked).toMatchObject({ ok: false, needsForcePush: true })
-    expect(sendRequest.mock.calls.map((call) => call[0])).toEqual(['git.status'])
+    expectNoGitWrites(sendRequest.mock.calls.map(([method]) => method))
 
     const confirmed = { ...input, status: asked.status ?? null, forcePushConfirmed: true }
     upstream = { upstreamName: 'backup/feature/x', upstreamOid: 'other-tip' }

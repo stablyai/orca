@@ -25,14 +25,14 @@ import {
   type BotSkillProjectView
 } from '#shared/bots/skills/bot-skill-projects'
 import type { BotAgentSkillsFolder } from '#shared/bots/sharing/bot-package'
-import type { Repo } from '#shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import {
   botSkillSourceNames,
   useBotHostRepos,
   useBotOwnSkills,
-  useBotSkillProjects
+  useBotSkillProjects,
+  type BotSkillRepo
 } from './use-bot-skill-projects'
 import {
   FolderLine,
@@ -47,7 +47,7 @@ import {
 } from './BotSkillRowParts'
 
 /** The SSH host a project is on, by the name the owner gave it; null for any other host. */
-function useSshHostLabel(repo: Repo | undefined): string | null {
+function useSshHostLabel(repo: BotSkillRepo | undefined): string | null {
   const labels = useAppStoreKey('sshTargetLabels')
   const parsed = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   return parsed?.kind === 'ssh' ? (labels.get(parsed.targetId) ?? parsed.targetId) : null
@@ -69,7 +69,7 @@ function remoteDescription(bot: Bot, host: string | null): string {
 
 function ProjectRow(props: {
   bot: Bot
-  repo: Repo | undefined
+  repo: BotSkillRepo | undefined
   name: string
   /** Linked by mistake: only another host has this project. */
   onOtherHost: boolean
@@ -233,7 +233,7 @@ function pickerDetail(view: BotSkillProjectView | undefined): string {
 
 function LinkProjectRow(props: {
   bot: Bot
-  repos: readonly Repo[]
+  repos: readonly BotSkillRepo[]
   linked: readonly string[]
   onChange: (next: string[]) => void
 }): React.JSX.Element {

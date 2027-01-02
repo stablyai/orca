@@ -31,7 +31,7 @@ const REUSABLE_OPERATION_AGE_MS =
   AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS - AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
 
 /** A mailbox nothing can own again: its Dispatch settled or is gone, or its Run is gone. */
-export function structuredMailboxEnded(
+function structuredMailboxEnded(
   mailboxHandle: string,
   db: OrchestrationDb | null | undefined
 ): boolean {
@@ -46,7 +46,7 @@ export function structuredMailboxEnded(
 
 /** The one authority every handover asks: whether this session may still be handed this mail now.
  *  Only a readable fact decides it is no longer owed; a fact that cannot be read holds it. */
-export function structuredMailOwed(input: {
+function structuredMailOwed(input: {
   db: OrchestrationDb
   sessionId: string
   mailboxHandle: string

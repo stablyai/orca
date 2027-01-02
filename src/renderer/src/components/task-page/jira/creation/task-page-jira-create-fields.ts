@@ -145,7 +145,7 @@ function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): 
   return trimmed
 }
 
-export function buildJiraCreateCustomFields(
+function buildJiraCreateCustomFields(
   fields: readonly JiraCreateField[],
   values: Record<string, string>
 ): Record<string, unknown> | undefined {

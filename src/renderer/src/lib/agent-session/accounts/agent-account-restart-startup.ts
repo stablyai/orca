@@ -119,7 +119,7 @@ export function resolveAgentAccountRestartResumeStartup(
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
   const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
-  const agentType = conversationAgentOf(entry?.agentType ?? sleeping?.agent)
+  const agentType = conversationAgentOf(entry?.agentType ?? sleeping?.agent, entry?.harness)
   if (agentType !== agent) {
     return null
   }
@@ -143,7 +143,11 @@ export function resolveAgentAccountRestartResumeStartup(
   }
   // A live invocation takes the one decision's answer, none included.
   const launchConfig = entry
-    ? savedLaunchConfigOf(entry.agentType, state.getAgentLaunchConfigForStatusEntry(entry))
+    ? savedLaunchConfigOf(
+        entry.agentType,
+        state.getAgentLaunchConfigForStatusEntry(entry),
+        entry.harness
+      )
     : sleeping?.agent === agent
       ? sleeping.launchConfig
       : undefined

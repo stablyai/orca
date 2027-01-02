@@ -52,6 +52,8 @@ export type BotChangeScope = {
   /** `groupIds` as a peer's notice carried it, unread: only an open room reads it (botGroupRoomConcerned),
    *  so a reader that wants no room never walks the list. */
   receivedGroupIds?: readonly unknown[]
+  /** The bot named is gone for good, and these agents may still have some of its chats. */
+  copiesLeft?: readonly string[]
 }
 
 /** The notice of these changed items, by bot; null for none. */
@@ -297,7 +299,8 @@ export function readBotChangeScope(event: unknown): BotChangeScope | undefined {
         ...(kinds ? { kinds } : {}),
         ...(kindBots ? { kindBots } : {}),
         ...(needsYou ? { needsYou } : {}),
-        ...(receivedGroupIds ? { receivedGroupIds } : {})
+        ...(receivedGroupIds ? { receivedGroupIds } : {}),
+        ...('copiesLeft' in event ? { copiesLeft: readStringLists(event)?.copiesLeft } : {})
       }
     : undefined
 }

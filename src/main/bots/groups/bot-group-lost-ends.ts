@@ -11,6 +11,7 @@ import {
   ownTurnOpener
 } from '#shared/bots/groups/bot-group-turn-operations'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
+import { readStructuredJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -69,13 +70,24 @@ function note(groups: BotGroupRuntime, ends: LostEnd[]): void {
 
 async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<LostEnd[]> {
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
-  const reads = await host.journalReads(seat.sessionId)
-  const { snapshot } = await reads.operationWindow({
+  const windowAnchors = {
     caller: 'bot-group-lost-ends',
     includeUnansweredHistory: true,
     latestTurns: LAST_TURNS,
     withoutToolOutput: true
-  })
+  } as const
+  let { snapshot } = await readStructuredJournal(host, seat.sessionId, (reads) =>
+    reads.operationWindow(windowAnchors)
+  )
+  // Settle a crashed running turn via cold open; idle unloaded seats stay closed.
+  if (
+    typeof host.hasSession === 'function' &&
+    !host.hasSession(seat.sessionId) &&
+    snapshot.items.some(({ body }) => body.kind === 'turn' && body.state === 'running')
+  ) {
+    const reads = await host.journalReads(seat.sessionId)
+    snapshot = (await reads.operationWindow(windowAnchors)).snapshot
+  }
   const takesOver = botGroupRoomTakesOver(groups, seat)
   // Reports from before answers were saved this way stay as that release left them.
   const lines = groups.store.roomMessages(seat.groupId, seat.threadId, 40)

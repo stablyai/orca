@@ -10,8 +10,7 @@ import {
   botItemPrRefOfUrl,
   parseBotItemNumber,
   parseBotItemPrRef,
-  type BotItem,
-  isOpenBotItemStatus
+  type BotItem
 } from '../../../../../../shared/bots/items/bot-items'
 import {
   terminalItemLinkRefusal,
@@ -110,7 +109,8 @@ export async function resolveItem(
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  linkCommand = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.parts.bots.botItems.store()
@@ -131,7 +131,8 @@ export async function writeResult(
       writer.sessionId,
       record,
       outcome.eventId,
-      item!.links
+      item!.links,
+      linkCommand
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
@@ -206,18 +207,13 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }
 
-/** Refuses a link to an item this computer doesn't have; says which are closed already, since no close
- *  is left to wait for. */
-export async function linkedItemsAdvice(
+/** Refuses a link to an item this computer doesn't have. */
+export async function assertLinkedItemsExist(
   store: BotItemsRemote,
   links: readonly BotItemLinkInput[]
-): Promise<Pick<BotItemWriteOutcome, 'advice'>> {
+): Promise<void> {
   const numbers = links.flatMap((link) => (link.kind === 'item' ? [link.ref] : []))
-  const items = await Promise.all(numbers.map((number) => resolveItem(store, number)))
-  const tip = items
-    .filter(({ status }) => !isOpenBotItemStatus(status))
-    .map(({ number, status }) => `Item ${number} is already ${status}.`)
-  return tip.length > 0 ? { advice: { codes: ['already_closed'], tip: tip.join('\n') } } : {}
+  await Promise.all(numbers.map((number) => resolveItem(store, number)))
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */

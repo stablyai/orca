@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNSET_BOT_SESSION_HOOKS } from '../../../../../bots/chats/bot-session-hooks-unset'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
@@ -86,6 +87,7 @@ const runtime = (): RpcContext['runtime'] => {
   const parts = {
     bots: {
       botWishes: wishes,
+      botSessions: UNSET_BOT_SESSION_HOOKS,
       getConnectorCloud: () => null,
       records: { assertEnabled: () => {}, list: () => [BOT], shareRoles }
     },
@@ -122,7 +124,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
     },
     memory,
     changed: () => {},
-    onTeam: (botId) => shareRoles.teamOf(botId) !== undefined,
+    onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
@@ -317,13 +319,11 @@ describe('a wish for the soul or memory', () => {
   })
 
   it('names the lines of a request whose change is too long to compare', async () => {
-    const block = (word: string) => [
-      'Kept.',
-      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
-    ]
-    const [old, next] = [block('Old'), block('New')]
-    writeFileSync(soul(), old.join('\n'))
-    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const old = Array.from({ length: 200 }, (_, at) => `Rule ${at}.`)
+    const next = old.toReversed()
+    const whole = (all: string[]) => ['Kept.', ...all, 'Kept.'].join('\n')
+    writeFileSync(soul(), whole(old))
+    await press(await ask({ edits: [{ old: whole(old), next: whole(next) }] }))
     const lines = (all: string[]) => all.map((line) => ({ line }))
     expect(await call(null, 'soulHistory')).toMatchObject({
       rows: [{ change: { removed: lines(old), added: lines(next) } }]
@@ -630,8 +630,16 @@ describe('a wish for the soul or memory', () => {
       expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
       await press(id)
       await vi.waitFor(() => expect(sent).toHaveLength(1))
+      const soul = Object(await change([person(LEA, { name: mail })]))
+      await press(soul.id)
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+      const approved = { approved: { askedBy: mail } }
+      expect(await call(null, 'soulHistory')).toMatchObject({ rows: [{ by: approved }] })
       const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
       expect(JSON.stringify(kept)).not.toContain(mail)
+      const { acceptedAt: _joined, ...asked } = unnamed
+      Object.assign(BOT, { shares: [share(BEN, 'Ben Cole'), asked] })
+      expect(JSON.stringify(await call(null, 'soulHistory'))).not.toContain(mail)
     })
 
     it('tells the bot no mail address of who may decide, or did', async () => {
