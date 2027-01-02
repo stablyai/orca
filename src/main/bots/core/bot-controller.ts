@@ -79,12 +79,15 @@ export type BotControllerDependencies = {
   botAgentChanged?: (bot: Bot) => void
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
-  /** Writes what a bot that moves here has in Orca's own files. Safe to repeat. */
+  /** Writes what a bot that moves here has in Orca's own files, and returns its settings as they are here.
+   *  Safe to repeat. `keep` writes what goes live in one save with its record, and returns how to take that
+   *  back; `live` starts it once it is saved. */
   writeMovedRecords?: (
     move: BotMoveIdentity,
     path: string,
-    moved: Readonly<Record<string, string>>
-  ) => Promise<void>
+    moved: Readonly<Record<string, string>>,
+    folderWorkspaceId: string
+  ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
@@ -470,6 +473,11 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
+        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        if (mark) {
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
+        }
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)

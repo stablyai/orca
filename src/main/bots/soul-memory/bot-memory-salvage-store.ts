@@ -38,7 +38,7 @@ const SourceSchema = lazyZodSchema(() =>
   })
 )
 
-const BotSalvageSchema = lazyZodSchema(() =>
+export const BotSalvageSchema = lazyZodSchema(() =>
   z.object({ sources: z.record(z.string(), SourceSchema) })
 )
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotSalvageSchema) }))
@@ -157,14 +157,37 @@ export class BotSalvageStore {
         if (added === 0) {
           return
         }
-        const next = new Map(all).set(botId, { sources })
-        await this.io.write(JSON.stringify({ bots: Object.fromEntries(next) }))
-        all.set(botId, { sources })
+        await this.put(botId, { sources })
       })
       .finally(() => this.pendingMoves--)
     // The next call waits for this one, never for its failure.
     this.writing = run.catch(() => {})
     return run
+  }
+
+  async assertReadable(): Promise<void> {
+    await this.all()
+    if (this.readOnly) {
+      throw new Error('bot_salvage_unreadable')
+    }
+  }
+
+  /** Keeps the record of a bot that moved here. */
+  putMoved(botId: string, salvage: BotSalvage): Promise<void> {
+    const run = this.writing.then(async () => {
+      await this.assertReadable()
+      await this.put(botId, salvage)
+    })
+    this.writing = run.catch(() => {})
+    return run
+  }
+
+  /** In memory only once the file has it. */
+  private async put(botId: string, salvage: BotSalvage): Promise<void> {
+    const all = await this.all()
+    const next = new Map(all).set(botId, salvage)
+    await this.io.write(JSON.stringify({ bots: Object.fromEntries(next) }))
+    all.set(botId, salvage)
   }
 
   /** Drops a deleted bot's salvage record; no-op when the file is unreadable or has no entry for it. */

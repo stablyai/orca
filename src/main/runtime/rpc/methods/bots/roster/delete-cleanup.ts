@@ -36,8 +36,7 @@ import {
   agentsKeepingCopies,
   botChatStartsEnded,
   deleteBotChats,
-  deleteOwedCopies,
-  keepOwedCopies,
+  deleteBotCopies,
   readBotChats
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
@@ -303,12 +302,6 @@ async function keepBot(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   }
 }
 
-/** Nobody waits for it. */
-const cleanUpCopies = (runtime: OrcaRuntimeService, botId?: string): Promise<void> =>
-  deleteOwedCopies(runtime, botId).catch((error: unknown) =>
-    console.warn('[bots] could not delete the copies of chats', error)
-  )
-
 /** Every step does nothing when an earlier try already did it. Only the confirmed chats go; the bot's row
  *  goes after them, so a failure leaves a bot to delete again. */
 async function finishBotDeletion(
@@ -327,17 +320,18 @@ async function finishBotDeletion(
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
-  await deleteBotChats(runtime, bot, {
+  await deleteBotChats(runtime, {
     host,
     chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
   if ((await readChats()).chats.length > 0) {
-    await keepOwedCopies(host.deps.store, bot.id)
     await keepBot(runtime, bot)
     return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
   }
   const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
-  void cleanUpCopies(runtime, bot.id)
+  // Nobody waits for it. A cut delete is finished later, when somebody may have gone on in a copy.
+  const keep = bot.deleting !== undefined || !deleted.deleted
+  void deleteBotCopies(runtime, host.deps.store, bot.id, confirmedChats, keep)
   return deleted
 }
 
@@ -366,5 +360,4 @@ export async function resumeBotDeletions(runtime: OrcaRuntimeService): Promise<v
       (error: unknown) => console.warn('[bots] could not finish a cut delete', error)
     )
   }
-  void cleanUpCopies(runtime)
 }

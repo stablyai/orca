@@ -175,6 +175,11 @@ export function useCsvTableEditor({
       setError(reason)
     }
   }
+  const clearError = (): void => {
+    if (mounted.current) {
+      setError(null)
+    }
+  }
   const history = useCsvEditHistory({
     viewStateOwner,
     source: onContentChange && !editing ? document?.source : undefined,
@@ -293,7 +298,9 @@ export function useCsvTableEditor({
     onSelectionSource: setSelectionSource,
     onHistoryRecord: recordBoundedHistory,
     editingRef,
-    onSessionChange: setCellEditing
+    onSessionChange: setCellEditing,
+    fail,
+    clearError
   })
   useLayoutEffect(() => {
     clearAppSwitchRef.current = clearAppSwitch

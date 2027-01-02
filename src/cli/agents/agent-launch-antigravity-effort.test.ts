@@ -1,5 +1,15 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RuntimeClient } from '../runtime/client'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  closeAdmittedEnvironmentStore,
+  useInlineEnvironmentStoreForCli
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
+import { RuntimeClient } from '../runtime/client'
+import { addEnvironmentFromPairingCode } from '../runtime/pairing/environments'
 import {
   AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
@@ -424,4 +434,173 @@ it('resolves remote custom agents via customAgent.list and falls back to setting
     worktree: 'id:wt-1',
     presentation: 'background'
   })
+})
+
+it('focuses direct remote custom ACP and CLI launches on the local desktop and warns when no local window reveals them', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-custom-focus-'))
+  try {
+    useInlineEnvironmentStoreForCli()
+    const saved = await addEnvironmentFromPairingCode(userDataPath, {
+      name: 'other-mac',
+      pairingCode: encodePairingOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:1',
+        deviceToken: 'token',
+        publicKeyB64: Buffer.alloc(32, 1).toString('base64')
+      })
+    })
+    let desktopNavigated = true
+    const revealCalls: unknown[] = []
+    vi.spyOn(RuntimeClient.prototype, 'call').mockImplementation(async function (
+      this: RuntimeClient,
+      method,
+      params
+    ) {
+      if (!this.isRemote && method === 'terminal.reveal') {
+        revealCalls.push(params)
+        return {
+          id: 'reveal',
+          ok: true,
+          result: { reveal: { navigated: desktopNavigated } },
+          _meta: { runtimeId: 'host' }
+        }
+      }
+      throw new Error(`Unexpected prototype RPC ${method}`)
+    })
+
+    const remoteCall = vi.fn(async (method: string) => {
+      if (method === 'status.get') {
+        return {
+          result: {
+            capabilities: [
+              AGENT_LAUNCH_RUNTIME_CAPABILITY,
+              AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
+              AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY
+            ]
+          }
+        }
+      }
+      if (method === 'customAcpAgent.launch') {
+        return {
+          result: {
+            sessionId: 'sess-remote-focus',
+            handle: 'agent-session:sess-remote-focus',
+            tabId: 'agent-session:sess-remote-focus',
+            worktreeId: 'repo-1::/srv/app',
+            customAgentId: 'remote-acp',
+            customAgentName: 'Remote ACP'
+          }
+        }
+      }
+      if (method === 'customCliAgent.launch') {
+        return {
+          result: {
+            terminal: {
+              handle: 'term-remote-focus',
+              tabId: 'tab-remote-focus',
+              paneKey: makePaneKey('tab-remote-focus', '33333333-3333-4333-8333-333333333333'),
+              worktreeId: 'repo-1::/srv/app'
+            },
+            customAgentId: 'remote-cli',
+            customAgentName: 'Remote CLI'
+          }
+        }
+      }
+      throw new Error(`Unexpected remote RPC ${method}`)
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler uses call, isRemote, environmentSelector, and userDataPath.
+    const remoteClient = {
+      call: remoteCall,
+      isRemote: true,
+      environmentSelector: 'other-mac',
+      userDataPath
+    } as unknown as RuntimeClient
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'remote-acp'],
+        ['surface', 'chat'],
+        ['worktree', 'id:repo-1::/srv/app'],
+        ['environment', 'other-mac'],
+        ['focus', true]
+      ]),
+      client: remoteClient,
+      cwd: '/tmp',
+      json: true
+    })
+    expect(revealCalls).toEqual([
+      {
+        worktreeId: 'repo-1::/srv/app',
+        tabId: 'agent-session:sess-remote-focus',
+        executionHostId: `runtime:${saved.id}`
+      }
+    ])
+    expect(JSON.parse(String(log.mock.lastCall?.[0]))).not.toMatchObject({
+      result: { warning: expect.any(String) }
+    })
+
+    desktopNavigated = false
+    await AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'remote-acp'],
+        ['surface', 'chat'],
+        ['worktree', 'id:repo-1::/srv/app'],
+        ['environment', 'other-mac'],
+        ['focus', true]
+      ]),
+      client: remoteClient,
+      cwd: '/tmp',
+      json: false
+    })
+    expect(String(log.mock.lastCall?.[0])).toContain('warning:')
+    expect(String(log.mock.lastCall?.[0])).toContain('sess-remote-focus')
+
+    desktopNavigated = true
+    revealCalls.length = 0
+    await AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'remote-cli'],
+        ['surface', 'terminal'],
+        ['worktree', 'id:repo-1::/srv/app'],
+        ['environment', 'other-mac'],
+        ['focus', true]
+      ]),
+      client: remoteClient,
+      cwd: '/tmp',
+      json: true
+    })
+    expect(revealCalls).toEqual([
+      {
+        worktreeId: 'repo-1::/srv/app',
+        tabId: 'tab-remote-focus',
+        leafId: '33333333-3333-4333-8333-333333333333',
+        executionHostId: `runtime:${saved.id}`
+      }
+    ])
+    expect(JSON.parse(String(log.mock.lastCall?.[0]))).not.toMatchObject({
+      result: { warning: expect.any(String) }
+    })
+
+    desktopNavigated = false
+    await AGENT_LAUNCH_HANDLERS['agent launch']!({
+      flags: new Map<string, string | boolean>([
+        ['agent', 'remote-cli'],
+        ['surface', 'terminal'],
+        ['worktree', 'id:repo-1::/srv/app'],
+        ['environment', 'other-mac'],
+        ['focus', true]
+      ]),
+      client: remoteClient,
+      cwd: '/tmp',
+      json: false
+    })
+    expect(String(log.mock.lastCall?.[0])).toContain('warning:')
+    expect(String(log.mock.lastCall?.[0])).toContain(
+      '--environment other-mac --terminal term-remote-focus'
+    )
+  } finally {
+    await closeAdmittedEnvironmentStore()
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
 })

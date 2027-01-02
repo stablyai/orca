@@ -47,6 +47,7 @@ export type TerminalRpcResults = {
     customAgentId: string
     customAgentName: string
     promptDelivered?: boolean
+    warning?: string
   }
   'customCliAgent.launch': {
     terminal: CustomCliLaunchPublicTerminal

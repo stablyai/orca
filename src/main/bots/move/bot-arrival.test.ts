@@ -321,6 +321,13 @@ describe('a bot that moves here', () => {
     expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
   })
 
+  it('makes no room while this computer is signed out of Orca Cloud', async () => {
+    const here = start()
+    Object.assign(here.deps, { accountUserId: () => null })
+    await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_signed_out')
+    expect(here.store.parts.bots.getBotArrivals()).toEqual([])
+  })
+
   it('refuses a name or an id taken here before anything is decided', async () => {
     const first = start()
     const { store, bots, arrivals } = first
@@ -507,8 +514,22 @@ describe('a bot that moves here', () => {
   it('is there although Orca stopped once its files were gone, and its records are written once', async () => {
     const first = start()
     const written: string[] = []
+    // Its automations: one that is due is skipped while there is no bot.
+    const kept: [string, number][] = []
+    const note = (what: string) => void kept.push([what, first.store.getBots().length])
+    const keep = () => {
+      note('keep')
+      return () => note('undo')
+    }
+    const live = () => note('live')
     const writeMovedRecords = async (_move: typeof move, path: string) => {
       written.push(readFileSync(path, 'utf8'))
+      note('written')
+      return {
+        settings: { paused: true, chatSessionId: 'its-home', avatarRevision: 2 },
+        keep,
+        live
+      }
     }
     // A card whose bot isn't there is given up for good.
     const opened: string[][][] = []
@@ -526,8 +547,27 @@ describe('a bot that moves here', () => {
         throw new Error('stopped')
       }
     }
-    await first.arrivals.open(move)
+    const flush = first.store.flushPendingOrThrowAsync
+    vi.spyOn(first.store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+      if (first.store.getBots().length && !kept.some(([what]) => what === 'undo')) {
+        throw new Error('disk full')
+      }
+      return flush(...args)
+    })
+    expect(await first.arrivals.open(move)).toBe('absent')
+    expect(await first.arrivals.settled(move.moveId)).toBe(true)
     expect(opened).toEqual([[[BOT_ID, 'Scout']]])
+    expect(first.bots.list()).toMatchObject([{ paused: true, chatSessionId: 'its-home' }])
+    expect(kept).toEqual([
+      ['written', 0],
+      ['keep', 1],
+      ['undo', 0],
+      ['written', 0],
+      ['keep', 1],
+      ['live', 1]
+    ])
+    // Else no picture can be given to it again.
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json'))).toMatchObject({ avatarRevision: 2 })
     await first.stop()
 
     const second = start()
@@ -536,7 +576,7 @@ describe('a bot that moves here', () => {
     expect([second.live(), homes(), written]).toEqual([
       [[BOT_ID, 'Scout']],
       ['scout'],
-      ['its items']
+      ['its items', 'its items']
     ])
     const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
     expect(path).toBeUndefined()
