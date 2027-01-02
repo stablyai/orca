@@ -1,39 +1,31 @@
-import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { visibleWithOverflow } from '#shared/list-overflow'
-
-const VISIBLE_COMPUTER_LIMIT = 6
 
 type SessionSearchServerRowEntry = { id: string; render: (collapsed: boolean) => React.ReactNode }
 
 export function SessionSearchComputerList({
   local,
-  servers
+  servers,
+  shownCount,
+  hiddenCount,
+  expanded,
+  onToggleExpanded,
+  hiddenFailure
 }: {
   local: React.ReactNode
   servers: readonly SessionSearchServerRowEntry[]
+  shownCount: number
+  hiddenCount: number
+  expanded: boolean
+  onToggleExpanded: () => void
+  /** Names servers behind "Show more" that could not be changed; they have no row to say so. */
+  hiddenFailure: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const [expanded, setExpanded] = useState(false)
-  const { visible, hiddenCount } = visibleWithOverflow(servers, VISIBLE_COMPUTER_LIMIT - 1)
-  const shownCount = expanded ? servers.length : visible.length
-  // Show paired subheads only when servers exist; one local row needs no heading.
-  const showSubheads = servers.length > 0
   return (
     <div>
-      {showSubheads ? (
-        <p className="pt-4 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-          {t('sessionHistory.settings.thisComputer', 'This computer')}
-        </p>
-      ) : null}
       {local}
-      {showSubheads ? (
-        <p className="pt-4 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-          {t('sessionHistory.settings.remoteServers', 'Orca remote servers')}
-        </p>
-      ) : null}
       {servers.map((server, index) => (
         <div key={server.id}>{server.render(index >= shownCount)}</div>
       ))}
@@ -42,8 +34,8 @@ export function SessionSearchComputerList({
           type="button"
           variant="ghost"
           size="sm"
-          className="w-full"
-          onClick={() => setExpanded((value) => !value)}
+          className="mb-2 w-full"
+          onClick={onToggleExpanded}
         >
           {expanded ? (
             <>
@@ -59,6 +51,11 @@ export function SessionSearchComputerList({
             </>
           )}
         </Button>
+      ) : null}
+      {hiddenFailure ? (
+        <p role="status" className="pb-3 text-center text-xs text-muted-foreground">
+          {hiddenFailure}
+        </p>
       ) : null}
     </div>
   )

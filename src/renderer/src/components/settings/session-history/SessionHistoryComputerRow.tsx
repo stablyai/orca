@@ -1,19 +1,19 @@
 import { Laptop, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
 import { Switch } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useCutLine } from '../accounts/account-facts-line'
+import { ServerRowTag } from '../host-rows/ServerListRow'
+import type { SessionSearchComputerRowText } from './session-search-computer-row-text'
 
 const NO_DETAILS: readonly string[] = []
 
-type SessionHistoryComputerRowProps = {
+type SessionHistoryComputerRowProps = SessionSearchComputerRowText & {
   kind: 'local' | 'server'
   name: string
-  /** Paired servers only; a host that never answered has no version to claim. */
-  version?: string | null
-  /** Empty when this client cannot read the host's index at all, as in the browser. */
-  status?: string
-  details?: readonly string[]
+  tag?: string | undefined
   dimmed?: boolean
   checked: boolean
   disabled?: boolean
@@ -24,8 +24,9 @@ type SessionHistoryComputerRowProps = {
 export function SessionHistoryComputerRow({
   kind,
   name,
-  version,
+  tag,
   status,
+  passing = false,
   details = NO_DETAILS,
   dimmed = false,
   checked,
@@ -35,53 +36,81 @@ export function SessionHistoryComputerRow({
 }: SessionHistoryComputerRowProps): React.JSX.Element {
   const t = useTranslate()
   const Icon = kind === 'local' ? Laptop : Server
+  const [nameCut, measureName] = useCutLine()
+  const hoverLines = nameCut ? [name, ...details] : details
   return (
-    <div
-      data-settings-row=""
-      className={cn('flex items-center gap-3 py-3', dimmed && 'opacity-60')}
-    >
+    <div data-settings-row="" className="flex min-h-11 items-center gap-3 py-2">
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-sm font-medium">{name}</span>
-          {version ? (
-            <span className="shrink-0 text-[11px] text-muted-foreground">
-              {t('sessionHistory.settings.serverVersion', 'Orca v{{version}}', { version })}
-            </span>
+      <div
+        className={cn(
+          'flex min-w-0 flex-1 items-center justify-between gap-x-3 gap-y-0.5',
+          !passing && 'flex-wrap'
+        )}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div
+              {...(hoverLines.length > 0
+                ? { tabIndex: 0, 'aria-description': details.join(' ') }
+                : {})}
+              className={cn(
+                'flex max-w-full items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                passing ? 'min-w-[min(8ch,100%)]' : 'min-w-0'
+              )}
+            >
+              <span
+                ref={measureName}
+                className={cn(
+                  'min-w-0 truncate text-sm font-medium',
+                  dimmed && 'text-muted-foreground'
+                )}
+              >
+                {name}
+              </span>
+              {tag ? <ServerRowTag>{tag}</ServerRowTag> : null}
+            </div>
+          </TooltipTrigger>
+          {hoverLines.length > 0 ? (
+            // A cut name leaves no room beside it.
+            <TooltipContent
+              side={nameCut ? 'top' : 'right'}
+              sideOffset={nameCut ? 4 : 8}
+              className="max-w-[min(24rem,calc(100vw-1rem))] break-words"
+            >
+              {hoverLines.map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </TooltipContent>
           ) : null}
-        </div>
+        </Tooltip>
         {status ? (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p
+            role="status"
+            className={cn(
+              'text-xs text-muted-foreground',
+              passing && 'min-w-0 shrink-[999] truncate'
+            )}
+          >
             {status}
             {action ? (
-              <Button
-                type="button"
-                variant="link"
-                size="xs"
-                className="ml-1 h-auto align-baseline"
-                onClick={action.onClick}
-              >
-                {action.label}
-              </Button>
+              <>
+                {' '}
+                <Button type="button" variant="link" size="inlineText" onClick={action.onClick}>
+                  {action.label}
+                </Button>
+              </>
             ) : null}
           </p>
         ) : null}
-        {details.map((line) => (
-          <p key={line} className="text-xs text-muted-foreground">
-            {line}
-          </p>
-        ))}
       </div>
-      <div className="shrink-0">
-        <Switch
-          checked={checked}
-          disabled={disabled}
-          onCheckedChange={onToggle}
-          aria-label={t('sessionHistory.settings.rowSwitchLabel', 'Search sessions on {{host}}', {
-            host: name
-          })}
-        />
-      </div>
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onToggle}
+        aria-label={t('sessionHistory.settings.rowSwitchLabel', 'Search sessions on {{host}}', {
+          host: name
+        })}
+      />
     </div>
   )
 }

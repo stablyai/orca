@@ -12,13 +12,14 @@ import {
   type RuntimeHostConnectionState
 } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
+import {
+  sessionSearchComputerRowText,
+  sessionSearchSaveErrorMessage
+} from './session-search-computer-row-text'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {
   isHostTooOldError,
-  sessionSearchCheckingMessage,
-  sessionSearchReadErrorMessage,
-  sessionSearchStatusDetails,
-  sessionSearchStatusMessage
+  sessionSearchCheckingMessage
 } from '../../session-search/session-search-status'
 import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
@@ -31,7 +32,8 @@ export function SessionHistoryServerRow({
   connection,
   refresh = 0,
   collapsed,
-  onError,
+  saveFailed,
+  onSaveFailed,
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
@@ -43,7 +45,8 @@ export function SessionHistoryServerRow({
   refresh?: number
   /** Behind "Show more": asked once for "Enable everywhere", never drawn. */
   collapsed: boolean
-  onError: (message: string | null) => void
+  saveFailed: boolean
+  onSaveFailed: (environmentId: string, failed: boolean) => void
   /** Lets the pane count and order computers it does not itself poll. */
   onStateChange: (
     environmentId: string,
@@ -84,7 +87,7 @@ export function SessionHistoryServerRow({
 
   async function setEnabled(next: boolean): Promise<void> {
     setBusy(true)
-    onError(null)
+    onSaveFailed(environment.id, false)
     try {
       adopt(await window.api.aiVault.setSearchEnabled(hostId, next))
       forgetSessionSearchConsent(environment.id)
@@ -96,13 +99,7 @@ export function SessionHistoryServerRow({
         setTooOldOnSet(true)
         return
       }
-      onError(
-        t(
-          'sessionHistory.settings.serverToggleError',
-          'Could not change session search on {{host}}. Try again.',
-          { host: name }
-        )
-      )
+      onSaveFailed(environment.id, true)
     } finally {
       if (mounted.current) {
         setBusy(false)
@@ -122,10 +119,13 @@ export function SessionHistoryServerRow({
   if (collapsed) {
     return null
   }
+  const version = details?.runtimeStatus?.appVersion
+  const versionLines = version
+    ? [t('sessionHistory.settings.serverVersion', 'Orca v{{version}}', { version })]
+    : []
   const row = {
     kind: 'server' as const,
     name,
-    version: details?.runtimeStatus?.appVersion ?? null,
     onToggle: () => void toggle()
   }
   if (tooOld) {
@@ -136,6 +136,7 @@ export function SessionHistoryServerRow({
         checked={false}
         disabled
         status={t('sessionHistory.settings.serverTooOld', 'Needs a newer version of Orca.')}
+        details={versionLines}
         action={{
           label: t('sessionHistory.settings.updateServer', 'Update server'),
           onClick: openServerSettings
@@ -152,6 +153,7 @@ export function SessionHistoryServerRow({
         dimmed={!checking}
         checked={enabled}
         disabled
+        passing={checking}
         status={
           checking
             ? sessionSearchCheckingMessage(t)
@@ -160,19 +162,16 @@ export function SessionHistoryServerRow({
       />
     )
   }
-  let statusText: string | undefined = sessionSearchCheckingMessage(t)
-  if (failed) {
-    statusText = sessionSearchReadErrorMessage(t)
-  } else if (status) {
-    statusText = enabled ? sessionSearchStatusMessage(status, t, intlLocale) : undefined
-  }
+  const text =
+    status && !enabled ? {} : sessionSearchComputerRowText({ status, failed }, t, intlLocale)
   return (
     <SessionHistoryComputerRow
       {...row}
       checked={enabled}
-      disabled={busy}
-      {...(statusText === undefined ? {} : { status: statusText })}
-      details={sessionSearchStatusDetails(status, t)}
+      disabled={busy || (!status && !failed)}
+      {...text}
+      {...(saveFailed ? { status: sessionSearchSaveErrorMessage(t), passing: false } : {})}
+      details={[...(text.details ?? []), ...versionLines]}
     />
   )
 }

@@ -28586,7 +28586,6 @@
       "serverToggleError": "无法更改 {{host}} 上的会话搜索设置，请重试",
       "clearedAndTurnedOff": "会话搜索已关闭，搜索数据已清除",
       "thisComputer": "此计算机",
-      "remoteServers": "Orca 远程服务器",
       "showMore": "再显示 {{count}} 个",
       "showFewer": "收起",
       "openInSidebar": "在侧边栏中打开",
@@ -28595,7 +28594,7 @@
       "enableOnAll": "在所有电脑上启用",
       "wslHostNotRunning": "未运行。启动后可更改会话搜索。",
       "wslHostUnavailable": "目前不可用。",
-      "computersConsent": "每台电脑索引自己的智能体聊天。通过身份验证的配对设备可以接收结果。"
+      "computersConsent": "通过身份验证的配对设备可以接收结果。"
     },
     "dialog": {
       "select": "选择",

@@ -80,12 +80,16 @@ function catchingUpMessage(
   )
 }
 
+export function isSessionSearchUnavailable(status: AiVaultSearchStatus): boolean {
+  return !status.enabled || status.phase === 'idle' || status.phase === 'closed'
+}
+
 export function sessionSearchStatusMessage(
   status: AiVaultSearchStatus,
   t: Translate = translate,
   intlLocale?: string
 ): string {
-  if (!status.enabled || status.phase === 'idle' || status.phase === 'closed') {
+  if (isSessionSearchUnavailable(status)) {
     return t(
       'sessionHistory.status.unavailable',
       'Search is not available on this computer right now.'
