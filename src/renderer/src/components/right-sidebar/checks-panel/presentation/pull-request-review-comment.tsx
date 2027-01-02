@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Copy, FileText, Reply, Sparkles } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
@@ -6,14 +6,11 @@ import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
-import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { formatPrCommentRelativeTime } from '#shared/source-control/review-comments/pr-comment-time'
 import { buildCopyText, CommentMoreMenu } from '../comments/comment-controls'
@@ -24,16 +21,17 @@ import './pull-request-review-comment.css'
 
 export type ReviewCommentContext = Pick<
   PRCommentsListProps,
-  'editImageUploadAddress' | 'onOpenLocation'
-> &
-  Pick<PRCommentsListProps, 'onEditComment' | 'onDeleteComment' | 'onSetReaction'> & {
-    reviewKey: string
-    now: number
-    githubRepo?: GitHubRepositoryIdentity | null
-    botAuthorOverrides: ReadonlySet<string>
-  }
-
-export type ReviewCommentQueue = { queued: boolean; onToggle: () => void }
+  | 'editImageUploadAddress'
+  | 'onOpenLocation'
+  | 'onEditComment'
+  | 'onDeleteComment'
+  | 'onSetReaction'
+> & {
+  reviewKey: string
+  now: number
+  githubRepo?: React.ComponentProps<typeof CommentMarkdown>['githubRepo']
+  botAuthorOverrides: ReadonlySet<string>
+}
 
 const LONG_COMMENT_LENGTH = 1200
 const CUT_HEIGHT = 200
@@ -50,29 +48,23 @@ function cutHeight(clip: HTMLElement): number | null {
 function CommentText(props: Pick<ReviewCommentContext, 'githubRepo'> & { comment: PRComment }) {
   const { comment, githubRepo } = props
   const t = useTranslate()
-  const clipRef = useRef<HTMLDivElement>(null)
   const [whole, setWhole] = useState(false)
   const [height, setHeight] = useState<number | null>(null)
   const long = comment.body.length > LONG_COMMENT_LENGTH
-  useLayoutEffect(() => {
-    const clip = clipRef.current
-    const content = clip?.firstElementChild
-    if (!clip || !content || !long) {
-      return
-    }
+  const watchClip = useCallback((clip: HTMLDivElement) => {
     const measure = (): void => setHeight(cutHeight(clip))
     measure()
     const observer = new ResizeObserver(measure)
-    observer.observe(content)
+    observer.observe(clip.firstElementChild!)
     return () => observer.disconnect()
-  }, [comment.body, long])
+  }, [])
   return (
     <>
       <div
-        ref={clipRef}
+        ref={long ? watchClip : undefined}
         data-slot="pull-request-comment"
-        className="overflow-clip"
-        style={{ maxHeight: whole ? undefined : (height ?? undefined) }}
+        className="overflow-clip wrap-anywhere"
+        style={{ maxHeight: long && !whole && height !== null ? height : undefined }}
       >
         <CommentMarkdown
           content={comment.body}
@@ -106,32 +98,26 @@ function CommentLocation({ comment, onOpen }: { comment: PRComment; onOpen?: () 
   const { path = '', line, startLine, isOutdated } = comment
   const nameStart = path.lastIndexOf('/') + 1
   const lines = line ? `:${startLine && startLine !== line ? `${startLine}-` : ''}${line}` : ''
-  const file = (
-    <button
-      type="button"
-      title={path}
-      disabled={!onOpen}
-      // One line high and wrapping upwards: the folders drop out of sight when the name needs the room.
-      className="flex h-4 min-w-0 flex-wrap-reverse content-end overflow-hidden rounded px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 enabled:cursor-pointer enabled:hover:text-foreground enabled:hover:underline @min-[600px]/card:flex-nowrap"
-      onClick={onOpen}
-    >
-      <span
-        className={cn(
-          'min-w-0 truncate @min-[600px]/card:shrink-[1000]',
-          // Dropped folders would still hold their width and push "Outdated" away from the name.
-          isOutdated && 'hidden @min-[600px]/card:inline'
-        )}
-      >
-        {path.slice(0, nameStart)}
-      </span>
-      <span className="max-w-full min-w-0 truncate @min-[600px]/card:shrink-0">
-        {`${path.slice(nameStart)}${lines}`}
-      </span>
-    </button>
-  )
   return (
     <div className="mt-1 mr-3 ml-2 flex font-mono text-xs leading-4 text-muted-foreground">
-      {file}
+      <button
+        type="button"
+        title={path}
+        disabled={!onOpen}
+        // One line high and wrapping upwards: the folders drop out of sight when the name needs the room.
+        className="flex h-4 min-w-0 flex-wrap-reverse content-end overflow-hidden rounded px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 enabled:cursor-pointer enabled:hover:text-foreground enabled:hover:underline @min-[600px]/card:flex-nowrap"
+        onClick={onOpen}
+      >
+        {/* Dropped folders would still hold their width and push "Outdated" away from the name. */}
+        {isOutdated ? null : (
+          <span className="min-w-0 truncate @min-[600px]/card:shrink-[1000]">
+            {path.slice(0, nameStart)}
+          </span>
+        )}
+        <span className="max-w-full min-w-0 truncate @min-[600px]/card:shrink-0">
+          {`${path.slice(nameStart)}${lines}`}
+        </span>
+      </button>
       {isOutdated ? (
         <span className="shrink-0">| {t('pullRequestSidebar.outdated', 'Outdated')}</span>
       ) : null}
@@ -139,17 +125,16 @@ function CommentLocation({ comment, onOpen }: { comment: PRComment; onOpen?: () 
   )
 }
 
-type PullRequestReviewCommentProps = ReviewCommentContext & {
-  comment: PRComment
-  showLocation: boolean
-  queue?: ReviewCommentQueue
-  replyDisabledReason?: string
-  onReply?: () => void
-}
-
-export function PullRequestReviewComment(props: PullRequestReviewCommentProps): React.JSX.Element {
+export function PullRequestReviewComment(
+  props: ReviewCommentContext & {
+    comment: PRComment
+    showLocation: boolean
+    queue?: { queued: boolean; onToggle: () => void }
+    onReply?: () => void
+  }
+): React.JSX.Element {
   const t = useTranslate()
-  const { comment, showLocation, queue, replyDisabledReason, onReply } = props
+  const { comment, showLocation, queue, onReply } = props
   const { onOpenLocation, onEditComment, onDeleteComment, onSetReaction } = props
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null)
   const replyChosenRef = useRef(false)
@@ -170,26 +155,10 @@ export function PullRequestReviewComment(props: PullRequestReviewCommentProps): 
   const moreItems = (
     <>
       {onReply ? (
-        <Tooltip open={replyDisabledReason ? undefined : false}>
-          <TooltipTrigger asChild>
-            <DropdownMenuItem
-              // Not disabled: arrow keys would skip the item and its reason.
-              aria-disabled={Boolean(replyDisabledReason)}
-              onSelect={(event) => {
-                replyChosenRef.current = !replyDisabledReason
-                if (replyDisabledReason) {
-                  event.preventDefault()
-                }
-              }}
-            >
-              <Reply />
-              {t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
-            </DropdownMenuItem>
-          </TooltipTrigger>
-          <TooltipContent side="left" sideOffset={8} className="max-w-72">
-            {replyDisabledReason}
-          </TooltipContent>
-        </Tooltip>
+        <DropdownMenuItem onSelect={() => (replyChosenRef.current = true)}>
+          <Reply />
+          {t('auto.components.right.sidebar.checks.panel.content.c1f6fc006a', 'Reply')}
+        </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
         onSelect={() =>
@@ -211,20 +180,16 @@ export function PullRequestReviewComment(props: PullRequestReviewCommentProps): 
     // Zero width at rest, so the name keeps the room and the buttons stay reachable from the keyboard.
     <div className="-my-0.5 flex shrink-0 bg-secondary can-hover:w-0 can-hover:overflow-hidden group-hover/comment:-mr-1 group-hover/comment:w-auto group-hover/comment:overflow-visible group-has-focus-visible/byline:w-auto group-has-focus-visible/byline:overflow-visible group-has-aria-expanded/byline:w-auto group-has-aria-expanded/byline:overflow-visible dark:bg-card">
       {queue ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="muted-field-icon"
-              size="icon-xs"
-              aria-label={queueLabel}
-              onClick={queue.onToggle}
-            >
-              <Sparkles className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{queueLabel}</TooltipContent>
-        </Tooltip>
+        <Button
+          type="button"
+          variant="muted-field-icon"
+          size="icon-xs"
+          title={queueLabel}
+          aria-label={queueLabel}
+          onClick={queue.onToggle}
+        >
+          <Sparkles className="size-4" />
+        </Button>
       ) : null}
       <span ref={setPickerSlot} className="contents" />
       <CommentMoreMenu
@@ -285,6 +250,7 @@ export function PullRequestReviewComment(props: PullRequestReviewCommentProps): 
             <CommentText comment={comment} githubRepo={props.githubRepo} />
             <CommentReactions
               reactions={comment.reactions}
+              className="empty:hidden"
               pickerSlot={pickerSlot}
               onReactionChange={
                 comment.reactionSubjectId && onSetReaction

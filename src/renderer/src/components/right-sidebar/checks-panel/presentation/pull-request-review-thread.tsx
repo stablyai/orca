@@ -15,11 +15,7 @@ import {
 import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
 import { useReviewThreadResolutionInFlight } from '../comments/comment-controls'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
-import {
-  PullRequestReviewComment,
-  type ReviewCommentContext,
-  type ReviewCommentQueue
-} from './pull-request-review-comment'
+import { PullRequestReviewComment, type ReviewCommentContext } from './pull-request-review-comment'
 import { BusyLabel, ReviewCommentError, ReviewTextBox } from './pull-request-review-text-box'
 
 export function PullRequestReviewThread({
@@ -34,7 +30,7 @@ export function PullRequestReviewThread({
 }: ReviewCommentContext &
   Pick<PRCommentsListProps, 'imageUploadAddress' | 'onReply' | 'onResolve'> & {
     group: PRCommentGroup
-    queue?: ReviewCommentQueue
+    queue?: React.ComponentProps<typeof PullRequestReviewComment>['queue']
     viewer?: { login: string; avatarUrl?: string }
     replyDisabledReason?: string
   }): React.JSX.Element {
@@ -62,9 +58,7 @@ export function PullRequestReviewThread({
     }
     setFailedState(null)
     setResolving(true)
-    if (!resolved) {
-      setOpened(false)
-    }
+    setOpened(resolved)
     const done = await Promise.resolve(onResolve(threadId, !resolved)).catch(() => false)
     setResolving(false)
     if (!done) {
@@ -80,79 +74,52 @@ export function PullRequestReviewThread({
     // A box that is already open; a new one takes the focus as it mounts.
     replyRef.current?.focus()
   }
-  const spinner = <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
   const count = comments.length
   const countLabel =
     count === 1
       ? t('components.native-chat.githubPeek.oneComment', '1 comment')
       : t('components.native-chat.githubPeek.comments', '{{count}} comments', { count })
-  const showReply = Boolean(onReply && (isThread || replying || hasUnsentReply))
-  const showResolve = Boolean(threadId && onResolve && state !== 'conversation')
-  const resolvedBar = resolved ? (
-    <button
-      ref={foldRef}
-      type="button"
-      title={root.path}
-      aria-expanded={opened}
-      className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-      onClick={() => setOpened(!opened)}
-    >
-      <ChevronRight className={cn('size-3.5 shrink-0', opened && 'rotate-90')} />
-      <span className={cn('min-w-0 flex-1 truncate text-left', root.path && 'font-mono text-xs')}>
-        {root.path ? basename(root.path) : root.author}
-      </span>
-      <span role="img" aria-label={countLabel} className="flex shrink-0 items-center gap-1">
-        <MessageSquare className="size-3.5 @min-[410px]/card:hidden" />
-        <span className="@min-[410px]/card:hidden">{count}</span>
-        <span className="hidden @min-[410px]/card:inline">{countLabel}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1">
-        {busy ? spinner : <Check className="size-3.5" />}
-        {t('auto.components.right.sidebar.checks.panel.content.8987d5a3dd', 'Resolved')}
-      </span>
-    </button>
-  ) : null
-  const footer =
-    showReply || showResolve ? (
-      <div className="flex flex-col gap-3 border-t border-border p-3 dark:border-border/60">
-        {showReply && onReply ? (
-          <div className="flex items-start gap-2">
-            {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
-            <ReviewTextBox
-              textareaRef={replyRef}
-              draftKey={replyKey}
-              imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
-              disabledReason={replyDisabledReason}
-              autoFocus={replying}
-              onSend={(body) => onReply(root, body)}
-              onClose={() => setReplying(false)}
-            />
-          </div>
-        ) : null}
-        {showResolve ? (
-          <div>
-            <Button
-              type="button"
-              variant="outline-clear"
-              size="sidebar-form"
-              aria-disabled={busy}
-              onClick={() => void toggleResolved()}
-            >
-              <BusyLabel busy={busy}>
-                {resolved
-                  ? t('pullRequestSidebar.unresolveConversation', 'Unresolve conversation')
-                  : t('pullRequestSidebar.resolveConversation', 'Resolve conversation')}
-              </BusyLabel>
-            </Button>
-            {failedState === !resolved ? (
-              <ReviewCommentError>
-                {t('pullRequestSidebar.couldNotUpdateConversation', "Couldn't update conversation")}
-              </ReviewCommentError>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    ) : null
+  const showReply = isThread || replying || hasUnsentReply
+  const footer = (
+    <div className="flex empty:hidden flex-col gap-3 border-t border-border p-3 dark:border-border/60">
+      {onReply && showReply ? (
+        <div className="flex items-start gap-2">
+          {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
+          <ReviewTextBox
+            textareaRef={replyRef}
+            draftKey={replyKey}
+            imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
+            disabledReason={replyDisabledReason}
+            autoFocus={replying}
+            onSend={(body) => onReply(root, body)}
+            onClose={() => setReplying(false)}
+          />
+        </div>
+      ) : null}
+      {threadId && onResolve && state !== 'conversation' ? (
+        <div>
+          <Button
+            type="button"
+            variant="outline-clear"
+            size="sidebar-form"
+            aria-disabled={busy}
+            onClick={() => void toggleResolved()}
+          >
+            <BusyLabel busy={busy}>
+              {resolved
+                ? t('pullRequestSidebar.unresolveConversation', 'Unresolve conversation')
+                : t('pullRequestSidebar.resolveConversation', 'Resolve conversation')}
+            </BusyLabel>
+          </Button>
+          {failedState === !resolved ? (
+            <ReviewCommentError>
+              {t('pullRequestSidebar.couldNotUpdateConversation', "Couldn't update conversation")}
+            </ReviewCommentError>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
   return (
     <HiddenCommentFold
       hiddenReason={root.hiddenReason}
@@ -165,7 +132,36 @@ export function PullRequestReviewThread({
           queue?.queued && 'ring-1 ring-ring/50'
         )}
       >
-        {resolvedBar}
+        {resolved ? (
+          <button
+            ref={foldRef}
+            type="button"
+            title={root.path}
+            aria-expanded={opened}
+            className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+            onClick={() => setOpened(!opened)}
+          >
+            <ChevronRight className={cn('size-3.5 shrink-0', opened && 'rotate-90')} />
+            <span
+              className={cn('min-w-0 flex-1 truncate text-left', root.path && 'font-mono text-xs')}
+            >
+              {root.path ? basename(root.path) : root.author}
+            </span>
+            <span role="img" aria-label={countLabel} className="flex shrink-0 items-center gap-1">
+              <MessageSquare className="size-3.5 @min-[410px]/card:hidden" />
+              <span className="@min-[410px]/card:hidden">{count}</span>
+              <span className="hidden @min-[410px]/card:inline">{countLabel}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1">
+              {busy ? (
+                <LoaderCircle className="size-3.5 animate-spin" />
+              ) : (
+                <Check className="size-3.5" />
+              )}
+              {t('auto.components.right.sidebar.checks.panel.content.8987d5a3dd', 'Resolved')}
+            </span>
+          </button>
+        ) : null}
         {!resolved || opened ? (
           <>
             {comments.map((comment, index) => (
@@ -175,7 +171,6 @@ export function PullRequestReviewThread({
                 comment={comment}
                 showLocation={index === 0 && !resolved}
                 queue={index === 0 && !resolved ? queue : undefined}
-                replyDisabledReason={replyDisabledReason}
                 onReply={onReply && !isThread ? startReply : undefined}
               />
             ))}

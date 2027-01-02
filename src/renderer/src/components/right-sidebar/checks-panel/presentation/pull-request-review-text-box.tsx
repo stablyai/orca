@@ -43,7 +43,7 @@ export function BusyLabel(props: { busy: boolean; children: React.ReactNode }): 
   )
 }
 
-type ReviewTextBoxProps = {
+export function ReviewTextBox(props: {
   textareaRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
   original?: string
@@ -52,9 +52,7 @@ type ReviewTextBoxProps = {
   autoFocus: boolean
   onSend: (body: string) => Promise<RightPanelCommentSubmitResult | boolean>
   onClose: () => void
-}
-
-export function ReviewTextBox(props: ReviewTextBoxProps): React.JSX.Element {
+}): React.JSX.Element {
   const { textareaRef, draftKey, original, imageUploadAddress, disabledReason, autoFocus } = props
   const t = useTranslate()
   const draft = useUnsentReviewText(draftKey)
@@ -101,8 +99,6 @@ export function ReviewTextBox(props: ReviewTextBoxProps): React.JSX.Element {
       return
     }
     setError(null)
-    // An untouched edit is not in the draft store yet; keep it shown while it saves.
-    draft.setBody(text)
     try {
       const sent = await draft.send(async () => {
         const answer = await props.onSend(body)
@@ -124,21 +120,6 @@ export function ReviewTextBox(props: ReviewTextBoxProps): React.JSX.Element {
     textareaRef.current?.focus({ preventScroll: true })
     void submit()
   }
-  const editActions = editing ? (
-    <div className="mt-2 flex justify-end gap-2">
-      <Button type="button" variant="ghost" size="sidebar-form" disabled={sending} onClick={cancel}>
-        {t('common.cancel', 'Cancel')}
-      </Button>
-      <Button
-        type="button"
-        size="sidebar-form"
-        disabled={sending || images.pending || !hasText}
-        onClick={submitFromButton}
-      >
-        <BusyLabel busy={sending}>{t('common.save', 'Save')}</BusyLabel>
-      </Button>
-    </div>
-  ) : null
   return (
     <div className="min-w-0 flex-1">
       <div className="relative">
@@ -199,16 +180,34 @@ export function ReviewTextBox(props: ReviewTextBoxProps): React.JSX.Element {
             className="absolute right-1 bottom-1"
             onClick={submitFromButton}
           >
-            {sending ? (
-              <LoaderCircle className="size-3.5 animate-spin" />
-            ) : (
+            <BusyLabel busy={sending}>
               <ArrowUp className="size-4" />
-            )}
+            </BusyLabel>
           </Button>
         ) : null}
       </div>
       {error ? <ReviewCommentError>{error}</ReviewCommentError> : null}
-      {editActions}
+      {editing ? (
+        <div className="mt-2 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sidebar-form"
+            disabled={sending}
+            onClick={cancel}
+          >
+            {t('common.cancel', 'Cancel')}
+          </Button>
+          <Button
+            type="button"
+            size="sidebar-form"
+            disabled={sending || images.pending || !hasText}
+            onClick={submitFromButton}
+          >
+            <BusyLabel busy={sending}>{t('common.save', 'Save')}</BusyLabel>
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

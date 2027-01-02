@@ -162,12 +162,9 @@ export const reviewCommentMarkdown: CommentMarkdownExtension = {
   components
 }
 
+const { picture, source } = components
 /** For the full-size comment card, which shows pictures as the pull request page does. */
 export const reviewCommentDocumentMarkdown: CommentMarkdownExtension = {
   ...gitHubEmojiMarkdown,
-  components: {
-    picture: components.picture,
-    source: components.source,
-    img: reviewCommentImage(documentCommentMarkdownComponents.img)
-  }
+  components: { picture, source, img: reviewCommentImage(documentCommentMarkdownComponents.img) }
 }
