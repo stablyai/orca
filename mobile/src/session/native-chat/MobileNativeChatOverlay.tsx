@@ -3,7 +3,7 @@ import { MobileNativeChatLaunchedTasksProvider } from './transcript/tool-results
 import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
 import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
-import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import { MobileNativeChatInvocationsContext } from './transcript/message-content/MobileNativeChatProse'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'

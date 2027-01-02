@@ -18,7 +18,7 @@ import {
   NativeChatInvocationsContext,
   NativeChatSlackPeopleContext
 } from '../native-chat-markdown-mentions'
-import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatGalleryCoveredFocusContext } from '../media/images/gallery/native-chat-image-gallery-context'

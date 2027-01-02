@@ -1,9 +1,5 @@
 // Finds the `/command` and skill tokens in a sent message, for desktop and phone to chip.
-
-import type { AgentSessionSlashCommand } from '../../../agent-session/agent-session-wire'
-import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from './native-chat-agent-profiles'
-import { sessionReportedSkills } from './native-chat-slash-commands'
+// Imports nothing: every phone page that draws Markdown loads it, and the agent catalogs must not follow.
 
 /** A parsed markdown node, as much of mdast as this reads. */
 type MarkdownNode = { type: string; value?: string; data?: unknown; children?: MarkdownNode[] }
@@ -26,15 +22,6 @@ const COMMAND_NAME = /^\/\p{L}/u
 // Lowercase, so a message opening with `$PATH` stays plain.
 const DOLLAR_SKILL_NAME = /^\$\p{Ll}/u
 const SKIPPED = new Set(['link', 'linkReference'])
-
-export function nativeChatInvocations(
-  agent: AgentType | null | undefined,
-  reported: readonly AgentSessionSlashCommand[] | undefined
-): NativeChatInvocations {
-  const skillPrefix = getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
-  const skills = sessionReportedSkills(reported ?? [], agent ?? undefined)
-  return { skillPrefix, skillTokens: new Set(skills.map(({ name }) => `${skillPrefix}${name}`)) }
-}
 
 function isInvocation(token: string, leads: boolean, known: NativeChatInvocations): boolean {
   return (

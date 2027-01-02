@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
