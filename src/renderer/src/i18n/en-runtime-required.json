@@ -84,6 +84,10 @@
       "versionUnreadable": "Orca could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
     }
   },
+  "agentPicker": {
+    "favoriteModel": "Add to favorites",
+    "unfavoriteModel": "Remove from favorites"
+  },
   "aiVault": {
     "childSessions_one": "{{count}} child session",
     "childSessions_other": "{{count}} child sessions",

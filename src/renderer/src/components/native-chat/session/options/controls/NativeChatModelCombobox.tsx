@@ -107,7 +107,10 @@ export function NativeChatModelCombobox({
     expanded: legacyExpanded
   })
   // Starred rows leave the catalog order for the pinned group, and top the results while searching.
-  const pinnedRows = searching ? [] : favoriteRows(choices, favorites.ids)
+  const pinnedRows = useMemo(
+    () => (searching ? [] : favoriteRows(choices, favorites.ids)),
+    [searching, choices, favorites.ids]
+  )
   const pinnedIds = useMemo(() => new Set(pinnedRows.map((choice) => choice.value)), [pinnedRows])
   const mainRows = searching
     ? favoritesFirst(sections.rows, favorites.ids)
