@@ -10,6 +10,9 @@ export async function followMovedChat(
   sessionId: string,
   target: RuntimeClientTarget
 ): Promise<'opened' | 'deleted' | 'failed'> {
+  // A bot's home is new there, and a window that doesn't know it yet would end on the start page.
+  const runtimeEnvironmentId = target.kind === 'environment' ? target.environmentId : null
+  await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId, withGroups: true })
   const mod = await import('@/lib/agent-session/open/activate-ai-vault-structured-session')
   const address = `orca_session_id:${sessionId}`
   const party = { address, terminalHandle: null, orcaSessionId: null }
