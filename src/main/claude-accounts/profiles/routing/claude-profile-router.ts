@@ -1,4 +1,5 @@
 import { checkSavedAccounts, checkCopiedAddress } from '../setup/claude-profile-copied-address'
+import { sharedAddressCheck } from './claude-profile-address-checks'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -7,18 +8,19 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedAccountUnavailable } from '../../../providers/accounts/workspace-account-pin'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import * as claudePin from './claude-profile-project-pin'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
@@ -69,7 +71,8 @@ export class ClaudeProfileRouter {
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private readonly checks = new Map<string, Promise<string>>()
-  private envResolved: boolean
+  /** False until the login shell's CLAUDE_CONFIG_DIR is known. */
+  shellEnvResolved: boolean
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -85,15 +88,15 @@ export class ClaudeProfileRouter {
     this.pointerPath = join(args.dataRoot, 'claude-profiles', 'selected-host')
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
-    this.envResolved = Boolean(args.env)
+    this.shellEnvResolved = Boolean(args.env)
     this.envReady = args.env
       ? Promise.resolve()
-      : resolveLoginShellEnvironment().then((env) => {
+      : resolveLoginShellEnvironment().then(async (env) => {
           this.env = env
-          this.envResolved = true
+          this.shellEnvResolved = true
           // Recompute routing using the resolved System default.
           try {
-            this.writePointer()
+            await this.writePointer()
           } catch (error) {
             console.warn('[claude-profile] Could not update the Claude account pointer:', error)
           }
@@ -105,24 +108,18 @@ export class ClaudeProfileRouter {
   }
 
   checkAddress(id: string): Promise<string> {
-    const existing = this.checks.get(id)
-    if (existing) {
-      return existing
-    }
-    const job = this.envReady
-      .then(() => {
+    return sharedAddressCheck(this.checks, id, () =>
+      this.envReady.then(() => {
         const { dataRoot, getSettings } = this.args
         const defaults = getSettings().agentDefaultEnv?.claude
         return checkCopiedAddress(this.describe(id), dataRoot, this.userHome, this.env, defaults)
       })
-      .catch(() => 'retry')
-    this.checks.set(id, job)
-    void job.then((status) => {
-      if (status !== 'done' && this.checks.get(id) === job) {
-        this.checks.delete(id)
-      }
-    })
-    return job
+    )
+  }
+
+  /** Registered from the start of an account's removal, so no pane publishes a live pointer then. */
+  get removalLock(): profileLifecycle.ClaudeProfileSetup['removalLock'] {
+    return this.setup.removalLock
   }
 
   get userHome(): string {
@@ -134,8 +131,13 @@ export class ClaudeProfileRouter {
     return account ? this.describe(account.id) : null
   }
 
-  private routedProfile(): ClaudeProfileDescriptor | null {
-    const profile = this.selectedProfile()
+  /** The pinned account when a launch has one, else the selection. */
+  launchProfile(pin?: string | null): ClaudeProfileDescriptor | null {
+    return pin ? claudePin.pinnedProfile(pin, (id) => this.describe(id)) : this.selectedProfile()
+  }
+
+  private routedProfile(pinnedAccountId?: string | null): ClaudeProfileDescriptor | null {
+    const profile = this.launchProfile(pinnedAccountId)
     return profile && !this.coveredBySystemDefault(profile.accountId) ? profile : null
   }
 
@@ -176,54 +178,54 @@ export class ClaudeProfileRouter {
 
   /** Never fall back from a missing folder: that would run the wrong account. `identity` names
    *  the selected route before its folder exists; launches and reads still check availability. */
-  routedHome(availability: 'checked' | 'identity' = 'checked'): string | null {
-    const home = this.routedProfile()?.home ?? null
+  routedHome(availability: 'checked' | 'identity' = 'checked', pin?: string | null): string | null {
+    const home = this.routedProfile(pin)?.home ?? null
     if (availability === 'checked' && home !== null && !isDirectory(home)) {
-      throw claudeProfileMissing()
+      throw pin ? pinnedAccountUnavailable('claude') : claudeProfileMissing()
     }
     return home
   }
 
   /** Publish the pointer before starting background setup. */
-  publish(): void {
-    if (!this.writePointer()) {
-      return
-    }
+  async publish(): Promise<void> {
+    const refreshed = this.writePointer()
+    await refreshed
     // Create missing or covered folders without a login so they can sign in separately.
-    const profile = this.selectedProfile()
+    const profile = refreshed && this.selectedProfile()
     if (profile) {
       this.setup.setUpInBackground(profile)
     }
   }
 
-  private writePointer(): boolean {
+  /** Also run by usage polls, so a System default login change reaches pinned panes' pointers.
+   *  Writes the selection pointer now and resolves once pinned ones are refreshed; null without
+   *  saved accounts. */
+  writePointer(): Promise<void> | null {
     if (this.args.getSettings().claudeManagedAccounts.length === 0) {
       rmSync(this.pointerPath, { force: true })
-      return false
+      return null
     }
-    const home = this.routedProfile()?.home ?? ''
-    // Avoid rewriting the pointer on every launch.
-    if (!existsSync(this.pointerPath) || readFileSync(this.pointerPath, 'utf8') !== home) {
-      mkdirSync(dirname(this.pointerPath), { recursive: true, mode: 0o700 })
-      writeFileAtomically(this.pointerPath, home, { mode: 0o600 })
-    }
-    return true
+    return claudePin.publishClaudePointers(this, this.removalLock, () =>
+      claudePin.writeClaudePointerFile(this.pointerPath, this.routedProfile()?.home ?? '')
+    )
   }
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
-  async prepareLaunch(): Promise<ClaudeRuntimeAuthPreparation> {
-    const selected = this.selectedProfile()
+  async prepareLaunch(target?: claudePin.AccountPinTarget): Promise<ClaudeRuntimeAuthPreparation> {
+    const pinned = await claudePin.resolvedLaunchPin(this, target, this.envReady)
+    const selected = this.launchProfile(pinned)
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
       await this.envReady
     }
     // Login changes since publication can change the route.
-    this.writePointer()
-    let profile = this.routedProfile()
+    await this.writePointer()
+    const pin = claudePin.revalidatedPin(this, pinned, this.removalLock)
+    let profile = this.routedProfile(pin)
     while (profile) {
       const id = profile.accountId
       const error = await this.prepareManagedLaunch(profile).catch((error: unknown) => error)
-      profile = this.routedProfile()
+      profile = this.routedProfile(pin)
       if (profile?.accountId === id) {
         if (error) {
           throw error
@@ -231,7 +233,7 @@ export class ClaudeProfileRouter {
         break
       }
     }
-    return this.preparation()
+    return this.preparation(pinned)
   }
 
   private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
@@ -241,6 +243,7 @@ export class ClaudeProfileRouter {
     return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
   }
 
+  /** Public so pinned launches can name an account's folder and its pointer. */
   accountHome(accountId: string): string {
     return this.describe(accountId).home
   }
@@ -281,6 +284,11 @@ export class ClaudeProfileRouter {
     return readUserClaudeConfigDir(this.env)
   }
 
+  /** Trimmed but unresolved: Claude Code keys its Keychain login on the literal spelling. */
+  userConfigDirAsSet(): string | undefined {
+    return readUserClaudeConfigDirAsSet(this.env)?.trim()
+  }
+
   private describe(accountId: string): ClaudeProfileDescriptor {
     return describeClaudeProfile(this.args.dataRoot, accountId, {
       executionHostId: 'local',
@@ -292,8 +300,8 @@ export class ClaudeProfileRouter {
     this.setup.resumeDeferredHooks()
   }
 
-  launchEnv(): ClaudeEnvPatch {
-    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
+  launchEnv(pinnedAccountId?: string | null, pointerPath = this.pointerPath): ClaudeEnvPatch {
+    return claudeHostLaunchEnv(pointerPath, this.routedHome('checked', pinnedAccountId))
   }
 
   /** A broken account selection must not prevent opening a terminal. */
@@ -304,29 +312,30 @@ export class ClaudeProfileRouter {
     }
     // Save the user's value so the shell function can restore it on System default.
     const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
+    const pin = claudePin.pinnedClaudePointer(this, target, this.pointerPath)
     const base: ClaudeEnvPatch = {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
+      [CLAUDE_PROFILE_POINTER_ENV]: pin.pointer,
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
+    if (!this.shellEnvResolved || pin.unavailable) {
       return base
     }
     try {
-      this.writePointer()
+      claudePin.refreshInBackground(this.writePointer())
       // Refresh without delaying terminal creation.
-      const profile = this.routedProfile()
+      const profile = this.routedProfile(pin.accountId)
       if (profile) {
         this.setup.setUpInBackground(profile)
       }
-      return { ...base, ...this.launchEnv() }
+      return { ...base, ...this.launchEnv(pin.accountId, pin.pointer) }
     } catch {
       return base
     }
   }
 
-  preparation(): ClaudeRuntimeAuthPreparation {
-    return claudeHostLaunchPreparation(this, this.routedProfile())
+  preparation(pinnedAccountId?: string | null): ClaudeRuntimeAuthPreparation {
+    return claudeHostLaunchPreparation(this, this.routedProfile(pinnedAccountId), pinnedAccountId)
   }
 
   /** Compare pre-routing terminals against the selection; null means no account is selected. */

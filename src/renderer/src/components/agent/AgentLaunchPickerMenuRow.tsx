@@ -24,6 +24,8 @@ import {
   type AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { projectAccountSaveKey } from './ProjectAccountRow'
 
 function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): NewTabAgentMenuRow {
   const executionHostId = entry.rows[0]?.executionHostId
@@ -64,7 +66,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
   setupDisabled,
   disabled,
   terminalBlocked,
-  runLaunch,
+  runLaunch: runPickedLaunch,
   shortcut,
   onSelectAgent,
   isDefault = false,
@@ -110,6 +112,10 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
       })
     : undefined
   const closeMenu = useDropdownMenuClose()
+  // An account pick still saving holds every launch, so the host never starts on the stored one.
+  const accountSaving =
+    useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
+  const runLaunch: AgentPickerMenuLaunch = (...args) => !accountSaving && runPickedLaunch(...args)
   const surface =
     initial?.surface ?? (mode === 'select' ? selected?.surface : undefined) ?? entry.defaultSurface
   const launchBlocked = mode !== 'select' && terminalBlocked && surface === 'terminal'

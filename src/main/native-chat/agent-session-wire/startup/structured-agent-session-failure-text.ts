@@ -54,6 +54,7 @@ const TYPED_START_REFUSALS = [
   'claudeAccountFolderMissing',
   'claudeAccountSetupFailed',
   'codexSystemHomeMissing',
+  'pinnedAccountUnavailable',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   'autoPermissionUnavailable',
@@ -74,9 +75,13 @@ function typedStartRefusal(
 }
 
 /** Pre-spawn reasons whose start failure is named by the reason itself, not inferred from the class. */
-function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefined {
-  return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
-    ? error.reason
+const NAMED_PRE_SPAWN_REFUSALS = ['codexSystemHomeMissing', 'pinnedAccountUnavailable'] as const
+
+function namedPreSpawnRefusal(
+  error: unknown
+): (typeof NAMED_PRE_SPAWN_REFUSALS)[number] | undefined {
+  return isAgentSessionPreSpawnError(error)
+    ? NAMED_PRE_SPAWN_REFUSALS.find((reason) => reason === error.reason)
     : undefined
 }
 

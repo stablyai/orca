@@ -19,6 +19,7 @@ import {
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
@@ -55,7 +56,10 @@ export function registerRepoUpdateHandler(
       if (!target) {
         return null
       }
+      const host = getRepoExecutionHostId(target)
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
+        // Judged at the write, after the kind change's await, so a removal meanwhile is caught.
+        assertRepoAccountPinUpdates(host, updates, store.getRepoForHost(target.id, host))
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }

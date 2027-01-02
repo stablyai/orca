@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
@@ -132,7 +133,8 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
         orchestrationProvenance: request.orchestrationProvenance,
         botOwner: request.botOwner,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
-        ...(request.comment !== undefined ? { comment: request.comment } : {})
+        ...(request.comment !== undefined ? { comment: request.comment } : {}),
+        ...pickAgentAccountPins(request)
       })
     )
   } catch (error) {

@@ -30,6 +30,7 @@ import {
 } from './worktree-meta-update-plan'
 import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import {
   runtimeTargetForWorkspaceOwner,
@@ -42,6 +43,12 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+
+/** Main's refusal text without Electron's invoke wrapper, so the dialog can show it. */
+function saveErrorText(err: unknown): string {
+  const message = errorMessage(err)
+  return unwrapIpcErrorMessage(message) || message
+}
 
 export function createUpdateWorktreeMeta(
   set: AppStoreSet,
@@ -147,7 +154,7 @@ export function createUpdateWorktreeMeta(
       }
       void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
       // Report failure so callers do not close on an undone save.
-      return { ok: false, error: errorMessage(err) }
+      return { ok: false, error: saveErrorText(err) }
     }
     return { ok: true }
   }
@@ -199,7 +206,8 @@ async function updateFolderMeta(
   try {
     // Rejected folder updates revert optimistic state; report failure or the dialog closes on an undone save.
     const updated = await get().updateFolderWorkspace(folderWorkspaceId, folderUpdates, {
-      executionHostId
+      executionHostId,
+      rethrow: true
     })
     return updated
       ? { ok: true }
@@ -212,7 +220,7 @@ async function updateFolderMeta(
         }
   } catch (err) {
     console.error('Failed to update folder workspace meta:', err)
-    return { ok: false, error: errorMessage(err) }
+    return { ok: false, error: saveErrorText(err) }
   }
 }
 

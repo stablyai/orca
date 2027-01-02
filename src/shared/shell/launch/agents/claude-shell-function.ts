@@ -9,7 +9,8 @@ import {
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
- * Missing/empty pointer restores the user's config; another pane override wins.
+ * Missing/empty pointer restores the user's config; another pane override wins. A pin's `pinned-*`
+ * pointer that is missing or cannot be read refuses, since a pin must not fall back to System default.
  * Create account homes without a login silently and unset CLAUDE_CODE_OAUTH_TOKEN on managed
  * profiles (via `env -u`, which clears readonly exports too) while preserving non-OAuth Anthropic
  * auth. Refuse nonabsolute pointers rather than run under the wrong account.
@@ -48,7 +49,8 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       command claude "$@"; return
     fi
     case "$__orca_claude_pointer" in '~/'*) __orca_claude_pointer="\${HOME:-}/\${__orca_claude_pointer#??}" ;; esac
-    __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null || :)"
+    __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null)" ||
+      case "\${__orca_claude_pointer##*[/\\\\]}" in pinned-*) __orca_claude_home=unreadable ;; esac
     if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
       __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
@@ -111,6 +113,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     end
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$ORCA_CLAUDE_PROFILE_POINTER")
     set -l profile (cat "$pointer" 2>/dev/null)
+    or begin; string match -q -- 'pinned-*' (string split -r -m1 / -- (string replace -a -- '\\\\' / "$pointer"))[-1]; and set profile unreadable; end
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
     if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
@@ -161,15 +164,17 @@ function Global:claude {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
         $pt = $env:ORCA_CLAUDE_PROFILE_POINTER
-        $ac = ''
-        if ([IO.File]::Exists($pt)) {
-            $ac = [IO.File]::ReadAllText($pt).TrimEnd()
-        }
         $u = $env:ORCA_CLAUDE_USER_CONFIG_DIR
         $ow = ("$u" -replace '/', '\\').TrimEnd('\\')
-        if (!$pt -or (
+        $ac = ''
+        $ov = !$pt -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
-            (!$ow -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $ow))) {
+            (!$ow -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $ow))
+        # A pin's missing pointer throws below rather than run System default.
+        if (!$ov -and ((Split-Path -Leaf $pt) -like 'pinned-*' -or [IO.File]::Exists($pt))) {
+            $ac = [IO.File]::ReadAllText($pt).TrimEnd()
+        }
+        if ($ov) {
         } elseif (!$ac) {
             Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ea 0
             if ($env:CLAUDE_CONFIG_DIR -and $u) { $env:CLAUDE_CONFIG_DIR = $u }

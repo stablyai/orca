@@ -1,10 +1,13 @@
+import type { WithAgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitPushTarget, WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 
-export type RequestedWorktreeMetadata = Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
+export type RequestedWorktreeMetadata = WithAgentAccountPinUpdates<
+  Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'>
+> & {
   pushTarget?: GitPushTarget | null
   baseRef?: string | null
   /** Paired Hand to bot owner stamp; verified against this store's installationId. */

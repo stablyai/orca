@@ -14,6 +14,10 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import {
+  writeClaudeProjectPointer,
+  type ClaudeProjectPinRouter
+} from './claude-profile-project-pin'
 
 /** Non-blocking mismatch check for active rate-limit fetches. */
 export async function isClaudeAccountFolderMismatchedAsync(
@@ -91,17 +95,21 @@ export function claudeHostLaunchEnv(
 }
 
 export function claudeHostLaunchPreparation(
-  router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'>,
-  profile: ClaudeProfileDescriptor | null
+  router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'> &
+    ClaudeProjectPinRouter,
+  profile: ClaudeProfileDescriptor | null,
+  pinnedAccountId?: string | null
 ): ClaudeRuntimeAuthPreparation {
-  const home = router.routedHome()
+  const home = router.routedHome('checked', pinnedAccountId)
+  const pointer = pinnedAccountId ? writeClaudeProjectPointer(router, pinnedAccountId) : undefined
   return {
     configDir: home ?? router.systemDefaultHome(),
     runtime: 'host',
     wslDistro: null,
     wslLinuxConfigDir: null,
-    envPatch: router.launchEnv(),
+    envPatch: router.launchEnv(pinnedAccountId, pointer),
     provenance: home ? `profile:${profile?.accountId}` : 'system',
+    ...(pinnedAccountId ? { pinnedAccountId } : {}),
     readingAccount: {
       accountId: home && profile ? profile.accountId : null,
       runtime: 'host',

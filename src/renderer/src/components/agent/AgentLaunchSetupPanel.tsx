@@ -1,3 +1,4 @@
+import { projectAccountSaveKey } from './ProjectAccountRow'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
@@ -31,6 +32,7 @@ import {
 import { CollapsePresence } from '@/components/ui/collapse'
 import { Command, CommandList, CommandGroup, CommandSeparator } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
 import { NativeChatSessionOptionWriteGroup } from '../native-chat/session/options/controls/NativeChatSessionOptionWriteGroup'
@@ -93,6 +95,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const { entry, draft, getDraft, disabled } = props
   const state = useAgentLaunchSetupState(entry, draft, disabled, props.effortDefault ?? true)
   useDemandSetupModelEfforts(entry, state.currentModel)
+  const accountSaving =
+    useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
   const editDraft = (edit: AgentPickerEdit) => {
     const current = getDraft()
     if (current) {
@@ -117,7 +121,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       onPick={pickModel}
       onUse={() => {
         const current = getDraft()
-        if (current) {
+        if (current && !accountSaving) {
           props.onUse({
             ...acceptAgentPickerArguments(entry, current),
             surface: offeredSurface(entry, draft.surface)

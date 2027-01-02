@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/workspace/status/workspace-status-warning'
 import { ownsHostReadMarks } from '../../../../bots/team-share/teammate-rules'
 import { defineMethod } from '../../core'
+import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 import { readWorkspaceAgents } from './agent-activity-methods'
 
 export const WORKTREE_SET_METHOD = defineMethod({
@@ -15,6 +16,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: WorktreeSet,
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
+    assertHostAccountPinUpdates(params)
     const readAt = Date.now()
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
@@ -80,6 +82,8 @@ export const WORKTREE_SET_METHOD = defineMethod({
           sparsePresetId: params.sparsePresetId,
           baseRef: params.baseRef,
           workspaceStatus,
+          claudeAccountId: params.claudeAccountId,
+          codexAccountId: params.codexAccountId,
           pushTarget: params.pushTarget,
           diffComments: params.diffComments,
           ...(params.diffCommentsBase !== undefined

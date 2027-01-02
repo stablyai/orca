@@ -25,6 +25,7 @@ import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
+import { selectTerminalCodexHome } from '../../../pty/host-env/codex-pin-unavailable-home'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -171,8 +172,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const account = await prepareDataAccount(args, expanded)
   const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
-  const selectLaunchCodexHome = async (): Promise<string | null> =>
-    (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
+  const selectLaunchCodexHome = (): Promise<string | null> =>
+    selectTerminalCodexHome(deps.getSelectedCodexHomePath, target, baseEnv, launchesCodex)
   const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
   const profileHome = customCodexProfileHome(args)
   const useCodexAccount = !args.preAdopted && !profileHome

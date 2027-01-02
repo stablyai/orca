@@ -30,6 +30,7 @@ import {
   type ProviderAccountStatusBarVisibilitySource
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
+import { installWorkspaceAccountPinStore } from './workspace-account-pin'
 
 export type { ProviderAccountStatusBarVisibilitySource }
 
@@ -69,6 +70,7 @@ export function createProviderAccountServices(
     return method === 'gemini-api-key' || method === 'agent-platform' ? method : undefined
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
+  installWorkspaceAccountPinStore(store)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
   const lifecycle: ConstructorParameters<typeof CodexAccountService>[3] = {
     ...options.codexAccountLifecycle,
@@ -171,6 +173,11 @@ export function createProviderAccountServices(
     rateLimits,
     store.getSettings()
   )
+  const refreshAfterSettingsChange = (label: string): void => {
+    void rateLimits.refresh().catch((error: unknown) => {
+      console.warn(`[rate-limits] Failed to refresh ${label} usage after a settings change:`, error)
+    })
+  }
   store.onSettingsChanged((updates, settings) => {
     reconcileAgentView(pendingAgentHookBirthProof(), settings)
     if (
@@ -212,12 +219,7 @@ export function createProviderAccountServices(
     )
     if ('opencodeSessionCookie' in updates || 'opencodeWorkspaceId' in updates) {
       rateLimits.invalidateOpenCodeGoCredentialState()
-      void rateLimits.refresh().catch((error: unknown) => {
-        console.warn(
-          '[rate-limits] Failed to refresh OpenCode Go usage after a settings change:',
-          error
-        )
-      })
+      refreshAfterSettingsChange('OpenCode Go')
     }
     // Clear quota data from the old MiniMax endpoint/group before the next poll.
     if (
@@ -226,12 +228,7 @@ export function createProviderAccountServices(
       'minimaxUsageModels' in updates
     ) {
       rateLimits.invalidateMiniMaxCredentialState()
-      void rateLimits.refresh().catch((error: unknown) => {
-        console.warn(
-          '[rate-limits] Failed to refresh MiniMax usage after a settings change:',
-          error
-        )
-      })
+      refreshAfterSettingsChange('MiniMax')
     }
     // Clear quota data from the old GLM Coding Plan site before the next poll.
     if ('zcodePlanSite' in updates) {
@@ -242,12 +239,7 @@ export function createProviderAccountServices(
           agentModelCatalogStore.clearAgentUnavailable('zcode', 'notSignedIn')
         })
         .catch(() => {})
-      void rateLimits.refresh().catch((error: unknown) => {
-        console.warn(
-          '[rate-limits] Failed to refresh GLM Coding Plan usage after a settings change:',
-          error
-        )
-      })
+      refreshAfterSettingsChange('GLM Coding Plan')
     }
   })
   rateLimits.setClaudeAuthPreparationResolver((target) =>

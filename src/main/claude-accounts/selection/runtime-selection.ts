@@ -1,3 +1,4 @@
+import type { AccountPinTarget } from '#shared/agent-accounts/agent-account-pin'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   resolveRuntimeSelection,
@@ -12,7 +13,7 @@ import {
   type HostAccountPickCause
 } from '../../../shared/agent-accounts/managed-account-types'
 
-export type ClaudeAccountSelectionTarget = {
+export type ClaudeAccountSelectionTarget = AccountPinTarget & {
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }

@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { assertFolderWorkspacePinUpdates } from '../../providers/accounts/workspace-account-pin'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
@@ -110,6 +111,9 @@ export function registerFolderWorkspaceHandlers(
         })
         assertFolderWorkspacePathUsable(status)
       }
+      // Same write contract as the runtime's, judged after the path check's await.
+      const current = store.getFolderWorkspace(args.folderWorkspaceId)
+      assertFolderWorkspacePinUpdates(current, store.getProjectGroups(), args.updates)
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {
         notifyReposChanged(mainWindow, {

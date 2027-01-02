@@ -1,3 +1,4 @@
+import { withLaunchAccountPin } from '../../../providers/accounts/workspace-account-pin'
 import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { customCliNamesClaudeFolder } from '../../../claude-accounts/runtime-auth/pane-launch-account'
@@ -110,7 +111,8 @@ export async function prepareRuntimePtySpawn(
   ctx.expectedWslDistro = target.expectedWslDistro
   ctx.gitBashAvailable = target.gitBashAvailable
   ctx.wslHoldReadAnchor = target.wslHoldReadAnchor
-  ctx.codexSelectionTarget = target.codexSelectionTarget
+  // A workspace, its project or the launch itself can pin the Claude or Codex account.
+  ctx.codexSelectionTarget = withLaunchAccountPin(target.codexSelectionTarget, args)
   const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
   if (!namesClaudeFolder) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)

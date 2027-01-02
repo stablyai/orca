@@ -1,3 +1,4 @@
+import { AGENT_ACCOUNT_ID_PATTERN } from '../../agent-accounts/agent-account-pin'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
@@ -24,6 +25,14 @@ import {
   OptionalTuiAgent,
   assertLinkedWorkItemSourceContextMatch
 } from './worktree-params'
+
+// Refused, not dropped: a lost pin would launch the new workspace on another account.
+const createAccountPin = () =>
+  z
+    .string()
+    .regex(AGENT_ACCOUNT_ID_PATTERN)
+    .nullish()
+    .transform((value) => value ?? undefined)
 
 export const WorktreeCreate = lazyZodSchema(() =>
   z
@@ -80,6 +89,9 @@ export const WorktreeCreate = lazyZodSchema(() =>
         })
         .optional(),
       workspaceStatus: OptionalString,
+      // Why: `--account` pins the new workspace before its first agent starts; older hosts strip it.
+      claudeAccountId: createAccountPin().optional(),
+      codexAccountId: createAccountPin().optional(),
       manualOrder: OptionalFiniteNumber,
       // Why: the client's "Nest Workspaces" choice; absent (older clients) keeps the host's own setting.
       nestWorkspaces: z.boolean().optional(),

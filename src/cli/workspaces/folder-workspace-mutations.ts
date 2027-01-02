@@ -1,3 +1,4 @@
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -77,20 +78,26 @@ export async function setIfFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
   selector: string,
-  json: boolean
+  json: boolean,
+  accountPin?: AgentAccountPinUpdates
 ): Promise<boolean> {
   const folderId = folderIdOfSelector(selector)
   if (folderId === undefined) {
     return false
   }
-  printResult(await setFolderWorkspace(client, flags, folderId), json, formatWorktreeShow)
+  printResult(
+    await setFolderWorkspace(client, flags, folderId, accountPin),
+    json,
+    formatWorktreeShow
+  )
   return true
 }
 
 async function setFolderWorkspace(
   client: RuntimeClient,
   flags: Flags,
-  folderId: string
+  folderId: string,
+  accountPin: AgentAccountPinUpdates | undefined
 ): Promise<RuntimeRpcSuccess<RpcResultByMethod['worktree.show']>> {
   const key = folderWorkspaceKey(folderId)
   const serverFlag = followUpServerFlag(flags)
@@ -125,7 +132,8 @@ async function setFolderWorkspace(
       ...(displayName !== undefined ? { name: displayName } : {}),
       ...(comment !== undefined ? { comment } : {}),
       ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-      ...(isUnread !== undefined ? { isUnread } : {})
+      ...(isUnread !== undefined ? { isUnread } : {}),
+      ...accountPin
     }
   })
   if (!updated.result.folderWorkspace) {

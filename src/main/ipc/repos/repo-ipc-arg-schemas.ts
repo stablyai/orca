@@ -1,6 +1,7 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { AGENT_ACCOUNT_ID_PATTERN } from '#shared/agent-accounts/agent-account-pin'
 import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-context-schema'
 import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
@@ -83,7 +84,10 @@ export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
         lastActivityAt: z.number().finite().optional(),
         diffComments: z.array(DiffCommentSchema).optional(),
         diffCommentsBase: z.array(DiffCommentSchema).optional(),
-        deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional()
+        deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
+        // Why: an own undefined or null returns the workspace to its project's account.
+        claudeAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional(),
+        codexAccountId: z.string().regex(AGENT_ACCOUNT_ID_PATTERN).nullable().optional()
       })
       .superRefine(assertFolderWorkspaceLinkedSourceContextMatch)
   })

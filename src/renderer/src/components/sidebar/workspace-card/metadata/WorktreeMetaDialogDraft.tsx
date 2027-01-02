@@ -24,11 +24,7 @@ import {
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import {
-  getWorktreeExecutionHostId,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -43,6 +39,13 @@ import {
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
+import { WorktreeAccountField } from './WorktreeAccountField'
+import {
+  agentAccountPinField,
+  pickAgentAccountPins,
+  changedAgentAccountPins,
+  type AgentAccountPins
+} from '#shared/agent-accounts/agent-account-pin'
 import { readUnnamedThreadName } from '../../threads/unified/shown-thread-name'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
@@ -74,23 +77,17 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         ? modalData.currentPR
         : null
   const suggestedReviewProvider = modalData.reviewProvider === 'gitlab' ? 'gitlab' : 'github'
-  const { worktree, isFolderWorkspace } = useWorktreeMetaWorkspace({
+  const { worktree, isFolderWorkspace, workspaceHostId } = useWorktreeMetaWorkspace({
     worktreeId,
     ownerRepoId,
     executionHostId
   })
   const repo = useAppStoreKeyWhen(
-    Boolean(worktree && !isFolderWorkspace),
+    Boolean(worktree && workspaceHostId && !isFolderWorkspace),
     'repos',
     (repos) =>
-      worktree && !isFolderWorkspace
-        ? (findIndexedRepoOwnerForHost(
-            repos,
-            worktree.repoId,
-            worktree.runtimeOwnerEnvironmentId
-              ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-              : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-          ) ?? undefined)
+      worktree && workspaceHostId && !isFolderWorkspace
+        ? (findIndexedRepoOwnerForHost(repos, worktree.repoId, workspaceHostId) ?? undefined)
         : undefined,
     undefined
   )
@@ -105,7 +102,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment
         : (worktree?.comment ?? ''),
-    items: getWorkspaceAttachments(worktree ?? {})
+    items: getWorkspaceAttachments(worktree ?? {}),
+    accountPins: pickAgentAccountPins(worktree)
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
   const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
@@ -113,6 +111,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
   const [items, setItems] = useState<WorkspaceAttachment[]>(initial.items)
+  const [accountPins, setAccountPins] = useState<AgentAccountPins>(initial.accountPins)
   const [notesOpen, setNotesOpen] = useState(
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
@@ -146,7 +145,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...attachmentEdits
+          ...attachmentEdits,
+          ...changedAgentAccountPins(initial.accountPins, accountPins)
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -296,6 +296,20 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
                 : 'github-issue'
             }
             disabled={saving}
+          />
+          <WorktreeAccountField
+            host={
+              worktree && workspaceHostId ? { hostId: workspaceHostId, path: worktree.path } : null
+            }
+            projectPins={repo}
+            value={accountPins}
+            disabled={saving}
+            onChange={(agent, accountId) =>
+              setAccountPins((current) => ({
+                ...current,
+                [agentAccountPinField(agent)]: accountId ?? undefined
+              }))
+            }
           />
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">

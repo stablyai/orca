@@ -29,6 +29,8 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
+import { assertRepoAccountPinUpdates } from '../../../providers/accounts/workspace-account-pin'
+import { hasAgentAccountPinUpdate } from '#shared/agent-accounts/agent-account-pin'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
@@ -84,10 +86,10 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
+      const previousMeta = store.peekWorktreeMetaForHost(target.id, target.hostId)
+      assertRepoAccountPinUpdates(target.hostId, sanitizedUpdates, previousMeta)
       const previousIsPinned =
-        sanitizedUpdates.isPinned !== undefined
-          ? (store.peekWorktreeMetaForHost(target.id, target.hostId)?.isPinned ?? false)
-          : undefined
+        sanitizedUpdates.isPinned !== undefined ? (previousMeta?.isPinned ?? false) : undefined
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
@@ -111,9 +113,10 @@ export function registerWorktreeMetadataHandlers(
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
       if (
         args.updates.displayName !== undefined ||
+        hasAgentAccountPinUpdate(args.updates) ||
         (previousIsPinned !== undefined && meta.isPinned !== previousIsPinned)
       ) {
-        // Remote clients need rename/pin pushes; per-click unread changes must remain event-free.
+        // Remote clients need rename and pin pushes; per-click unread changes must remain event-free.
         runtime.parts.events.notifyWorktreesChangedForRemoteClients(
           getRepoIdFromWorktreeId(args.worktreeId)
         )

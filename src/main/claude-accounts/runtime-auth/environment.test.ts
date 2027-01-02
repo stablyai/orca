@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import { applyClaudeEnvPatch, applyClaudeLaunchPreparation } from './environment'
 
 describe('applyClaudeEnvPatch', () => {
@@ -55,5 +56,22 @@ describe('applyClaudeLaunchPreparation', () => {
       applyClaudeLaunchPreparation(env, { provenance: 'system', envPatch: {} }, 'darwin')
     ).toEqual([])
     expect(env).toEqual(ambientAuth)
+  })
+
+  it('drops the OAuth token for a saved account pinned through System default, not for a System default pin', () => {
+    const pinned = { ...ambientAuth }
+    applyClaudeLaunchPreparation(
+      pinned,
+      { provenance: 'system', envPatch: {}, pinnedAccountId: 'acct-a' },
+      'darwin'
+    )
+    expect(pinned).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
+    const systemPin = { ...ambientAuth }
+    applyClaudeLaunchPreparation(
+      systemPin,
+      { provenance: 'system', envPatch: {}, pinnedAccountId: SYSTEM_DEFAULT_ACCOUNT_PIN },
+      'darwin'
+    )
+    expect(systemPin).toEqual(ambientAuth)
   })
 })

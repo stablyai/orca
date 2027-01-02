@@ -16,6 +16,7 @@ import { teardownStops } from '../workspaces/removal/owned-session-teardown-poli
 import { assertNoProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { releaseWorktreeCreatePreparationsForRepo } from '../../workspaces/creation/preparation/worktree-create-preparation-project-removal'
 import { beginProjectRemoval } from './removed-project-ledger'
+import { assertRepoAccountPinUpdates } from '../../providers/accounts/workspace-account-pin'
 
 const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 
@@ -107,6 +108,8 @@ export class RuntimeRepositorySettingsController {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
       const saved = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo)) ?? repo
+      // Judged at the write, after every await, so an account removed meanwhile is not saved.
+      assertRepoAccountPinUpdates(getRepoExecutionHostId(repo), updates, saved)
       const hookSettings = change
         ? {
             hookSettings: applyHookSettingsChange(

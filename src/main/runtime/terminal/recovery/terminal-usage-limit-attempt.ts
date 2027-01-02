@@ -24,6 +24,7 @@ import {
   type InFlightTerminalSwitch
 } from './terminal-usage-limit-join'
 import * as outcomes from './terminal-outcome-tracking'
+import { terminalPaneStaysOutcome } from './terminal-usage-limit-stays'
 import {
   isAgentPaneIdlePhase,
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as WAIT
@@ -63,6 +64,7 @@ export async function handleTerminalLimit(
   const terminal = adapter.terminal!
   const now = deps.now()
   const deadline = now + (deps.attemptTimeoutMs ?? WAIT)
+  const limitedPty = terminal.paneForKey?.(paneKey)?.pty
   const capture = deps.paneMover().capturePaneRestartWorker
   const initial = capture && terminal.paneForKey?.(paneKey)
   const worker = initial ? capture(initial) : undefined
@@ -99,15 +101,20 @@ export async function handleTerminalLimit(
     limit = { ...limit, refused: onward.originalCut.refused }
     onward = null
   }
-  const agy = adapter.provider === 'antigravity'
-  const session = pane.session?.id
-  if (
-    (agy && !session) ||
-    ((agy || isRestored) && session && row.providerSession && row.providerSession.id !== session)
-  ) {
-    return UNMOVED
+  // A pane restarted during the wait is not the one that reached the limit, so its account isn't spent.
+  const samePane =
+    !entry.superseded &&
+    deps.readHookRow(paneKey)?.stateStartedAt === entry.stateStartedAt &&
+    (!limitedPty ||
+      (limitedPty.ptyId === pane.pty.ptyId && limitedPty.incarnationId === pane.pty.incarnationId))
+  const spent = samePane ? { account, turnEndedAt: entry.turnEndedAt, now } : undefined
+  const spentLimit = pending && !pending.cause ? null : limit
+  const stays = terminalPaneStaysOutcome(adapter, row, pane, spentLimit, isRestored, spent)
+  if (stays) {
+    return stays
   }
   entry.resolvedAccount = true
+  const agy = adapter.provider === 'antigravity'
   const commandsRunning = row.state === 'working'
   const atRest = (phase = deps.phaseOf(paneKey)) => {
     if (!commandsRunning) {

@@ -15,6 +15,8 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { assertHostAccountPinUpdates } from '../../../../../../../providers/accounts/workspace-account-pin'
+import { assertWorkerAccountPinForAgent } from '../placement/worker-workspace-account-pin'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
@@ -94,6 +96,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported,
     listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
+  assertWorkerAccountPinForAgent(args.params, prepared.agent)
+  // A new worktree holds no pin yet, so it is judged as worktree creation is, before anything exists.
+  if (createsWorktree) {
+    assertHostAccountPinUpdates(args.params, {})
+  }
   // A resume runs the worker's recorded command, not the one in Settings.
   if (launchParams.inheritedLaunchPreferences && !args.reopensTerminal && prepared.agent) {
     terminalRefusal ??= agentCommandOverrideRefusal(

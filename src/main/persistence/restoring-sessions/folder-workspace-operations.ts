@@ -1,3 +1,5 @@
+import { assignAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
+import type { FolderWorkspaceUpdates } from './folder-workspace-updates'
 import {
   BACKGROUND_WORKSPACE_FIELDS,
   FOLDER_WORKSPACE_REMOVAL_DOMAINS,
@@ -21,7 +23,6 @@ import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
@@ -30,7 +31,6 @@ import {
 } from './folder-workspace-write-options'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
 import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
@@ -131,42 +131,12 @@ export class FolderWorkspacePersistenceOperations {
     return workspace
   }
 
-  updateFolderWorkspace(
-    id: string,
-    updates: Partial<
-      Pick<
-        FolderWorkspace,
-        | 'name'
-        | 'folderPath'
-        | 'linkedTask'
-        | 'linkedItems'
-        | 'linkedTaskSourceContext'
-        | 'comment'
-        | 'isArchived'
-        | 'isUnread'
-        | 'isPinned'
-        | 'sortOrder'
-        | 'manualOrder'
-        | 'workspaceStatus'
-        | 'createdWithAgent'
-        | 'pendingFirstAgentMessageRename'
-        | 'firstAgentMessageRenameError'
-        | 'lastActivityAt'
-        | 'smartTier'
-        | 'smartAt'
-        | 'lastTerminalUseAt'
-        | 'diffComments'
-        | 'externalConversations'
-        | 'botOwner'
-      >
-    > &
-      WorkspaceAttachmentMutation &
-      DiffCommentBaseMutation
-  ): FolderWorkspace | null {
+  updateFolderWorkspace(id: string, updates: FolderWorkspaceUpdates): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
       return null
     }
+    assignAgentAccountPins(workspace, updates)
     const { isUnread, isArchived, folderPath } = workspace
     const linkedUpdates = normalizeWorkspaceAttachmentUpdate(
       {

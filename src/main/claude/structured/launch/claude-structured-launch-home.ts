@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises'
+import type { AccountPinTarget } from '#shared/agent-accounts/agent-account-pin'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -8,13 +9,14 @@ import { resolveSessionFilePath } from '../../../native-chat/session-file-resolv
 import { joinClaudeProjectsPath } from '../../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 
-/** Follow the current account selection and pin its environment for this launch. */
+/** Follow the workspace's pin or the current selection and pin its environment for this launch. */
 export async function resolveClaudeStructuredLaunchHome(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  pinTarget?: AccountPinTarget
 ): Promise<string> {
-  return (await prepareClaudeLaunchAccount(router, env, recordHome)).home
+  return (await prepareClaudeLaunchAccount(router, env, recordHome, false, pinTarget)).home
 }
 
 /** Where the chat last ran; launches follow the selection, so it can differ from the record's home. */

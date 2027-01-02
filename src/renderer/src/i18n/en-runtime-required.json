@@ -2818,6 +2818,7 @@
         "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
         "notSignedIn": "{{agent}} is not signed in.",
         "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "pinnedAccountUnavailable": "The {{agent}} account pinned to this project or workspace was removed or its folder is missing. Choose another account or Active account in its settings.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
         "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",

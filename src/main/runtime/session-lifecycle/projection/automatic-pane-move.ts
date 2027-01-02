@@ -1,3 +1,4 @@
+import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
@@ -42,7 +43,14 @@ export type AutomaticPaneMoveResult =
   | { moved: true; ptyId?: string; followupAccepted?: Promise<boolean> }
   | {
       moved: false
-      reason: Refusal | 'disabled' | 'cannot_follow' | 'not_eligible' | 'kept_old_account' | 'error'
+      reason:
+        | Refusal
+        | 'disabled'
+        | 'cannot_follow'
+        | 'workspace_pinned'
+        | 'not_eligible'
+        | 'kept_old_account'
+        | 'error'
     }
 
 type MoveOptions = {
@@ -141,6 +149,10 @@ export class AutomaticPaneMover {
         )
         return { moved: false, reason: 'cannot_follow' }
       }
+      // A pinned workspace's pane restarts on its own account, so a switch never moves it.
+      if (workspaceRunsOwnAccount(provider, pane.pty)) {
+        return { moved: false, reason: 'workspace_pinned' }
+      }
       const account = terminal.paneAccount(pane)
       if (account === undefined || account === target || !atRest()) {
         return { moved: false, reason: 'not_eligible' }
@@ -174,10 +186,12 @@ export class AutomaticPaneMover {
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
       const sameLaunch = (current: RuntimePtyWorktreeRecord) =>
         current.incarnationId === incarnationId && current.launchToken === launchToken
+      // The workspace may be pinned while the move waits, so its stop rechecks the pin.
       const canMoveNow = () =>
         enabled() &&
         terminal.resumes &&
         sameAccount() &&
+        !workspaceRunsOwnAccount(provider, pane.pty) &&
         options?.isCurrent?.() !== false &&
         (deadline === undefined || now() < deadline) &&
         atRest()

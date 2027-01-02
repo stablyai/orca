@@ -7,6 +7,12 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure-copy'
 
 export const START_FAILURE_PIECES = {
+  pinnedAccountUnavailable: (values) =>
+    translate(
+      'components.native-chat.failureWords.pinnedAccountUnavailable',
+      COPY.pinnedAccountUnavailable,
+      values
+    ),
   wslOffline: (values) => wslBridgeOfflineRefusalText('project', values, translate),
   wslDriveOffline: (values) => wslBridgeOfflineRefusalText('drive', values, translate),
   wslDriveWorkspaceOffline: (values) =>

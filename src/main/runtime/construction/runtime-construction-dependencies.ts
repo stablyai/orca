@@ -1,5 +1,5 @@
+import type { StructuredCodexLaunchHomeInput } from '../agent-session/environment/structured-agent-account-home'
 import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server/panes/launch-authority'
-import type { TargetAccount } from '../agent-session/launch/structured-agent-account-route'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import type { paneAgentIdentity } from '../../agent-hooks/server/panes/pane-agent-identity'
 import type {
@@ -107,17 +107,12 @@ export type RuntimeConstructionDependencies = {
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
-  prepareCodexStructuredLaunch?: (input: {
-    targetAccount?: TargetAccount
-    onVerified?: (check: (path: string | null) => Promise<void>) => void
-    assertHome?: (home: string | null) => void | Promise<void>
-    reusePreparedLaunch?: boolean
-    launchEnv: NodeJS.ProcessEnv
-    pollWindowsSandboxMarker?: boolean
-  }) => string | null | Promise<string | null>
-  resolveCodexStructuredLaunchHome?: (input: {
-    launchEnv: NodeJS.ProcessEnv
-  }) => string | null | Promise<string | null>
+  prepareCodexStructuredLaunch?: (
+    input: StructuredCodexLaunchHomeInput
+  ) => string | null | Promise<string | null>
+  resolveCodexStructuredLaunchHome?: (
+    input: StructuredCodexLaunchHomeInput
+  ) => string | null | Promise<string | null>
   prepareCodexCatalogProbeHome?: (homePath: string) => boolean | void | Promise<boolean | void>
   buildAgentHookPtyEnv?: () => Record<string, string>
   getDesktopWindowStatus?: () => RuntimeDesktopWindowStatus

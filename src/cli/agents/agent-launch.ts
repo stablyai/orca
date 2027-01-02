@@ -1,3 +1,7 @@
+import {
+  readWorkspaceAccountPinFlag,
+  saveWorkspaceAccountPin
+} from '../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   callAgentLaunch,
@@ -299,9 +303,16 @@ async function launchCustomCli(args: {
 }
 
 export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
-  'agent launch': async ({ flags, client, cwd, json, rawArgs }) => {
+  'agent launch': async (ctx) => {
+    const { flags, client, cwd, json, rawArgs } = ctx
     const rawAgent = getRequiredStringFlag(flags, 'agent')
     if (!isTuiAgent(rawAgent)) {
+      if (flags.has('account')) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--account works with --agent claude or codex, not custom CLI or ACP agents. Nothing was changed.'
+        )
+      }
       const surface = readCliLaunchSurface(flags)
       if (client.isRemote && !flags.has('worktree')) {
         throw new RuntimeClientError(
@@ -377,6 +388,11 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const capabilities = await getAgentLaunchCapabilities(client)
+    // A replay neither saves nor sends the pin, so it must not need the account to still exist.
+    const accountPin =
+      capabilities && !launch.operationId
+        ? await readWorkspaceAccountPinFlag(ctx, launch.agent)
+        : undefined
     if (!capabilities) {
       if (launch.operationId) {
         throw new RuntimeClientError(
@@ -389,6 +405,10 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
         'This Orca host cannot start agents from the CLI. Update Orca on the execution host.'
       )
     }
+    const savesPin = Boolean(accountPin && !launch.operationId)
+    if (accountPin && savesPin) {
+      await saveWorkspaceAccountPin(client, worktree, accountPin)
+    }
     const result = await callAgentLaunch(
       client,
       launch,
@@ -398,7 +418,23 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       },
       capabilities,
       rawArgs
-    )
+    ).catch((error: unknown) => {
+      // The pin was its own request, so a failed launch leaves it saved; say so.
+      if (!savesPin || !(error instanceof Error)) {
+        throw error
+      }
+      const note = ` The workspace's --account choice was saved before the launch and stays in effect.`
+      if (error instanceof RuntimeRpcFailureError) {
+        // --json renders the response, so the note must reach it with the code and recovery data.
+        const { response } = error
+        throw new RuntimeRpcFailureError({
+          ...response,
+          error: { ...response.error, message: response.error.message + note }
+        })
+      }
+      error.message += note
+      throw error
+    })
     printResult(result, json, formatAgentLaunch)
   }
 }

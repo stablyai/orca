@@ -60,6 +60,11 @@ describe('LaunchHomePreparation.prepareWithHistory (WSL)', () => {
           preparedHomes.push(homePath)
         })
       },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an unpinned WSL launch only asks whether a pin applies.
+      pins: {
+        getPinnedHostAccount: vi.fn(() => null),
+        pinsHostSystemDefault: vi.fn(() => false)
+      } as unknown as ConstructorParameters<typeof LaunchHomePreparation>[0]['pins'],
       legacyWslDrains: {
         start: vi.fn(async () => {
           drainCalls += 1

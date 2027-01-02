@@ -192,6 +192,27 @@ function runManagedLaunchCheck(
       )
     )
     expect(readFileSync(envCalls, 'utf8')).toBe('env\n')
+
+    // 4) A pin's pointer that is missing or cannot be read refuses; the selection's runs System default
+    const runWith = (path: string) =>
+      spawnSync(shellPath, [...shellArgs, `${fnSource}\nclaude --ok`], {
+        env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: path },
+        encoding: 'utf8'
+      })
+    rmSync(captureFile, { force: true })
+    const unreadablePin = join(root, 'pinned-account-a')
+    mkdirSync(unreadablePin)
+    expect(runWith(unreadablePin).status).not.toBe(0)
+    expect(runWith(join(root, 'pinned-account-gone')).status).not.toBe(0)
+    expect(existsSync(captureFile)).toBe(false)
+    mkdirSync(join(root, 'unreadable-pointer'))
+    for (const selection of [join(root, 'unreadable-pointer'), join(root, 'absent', 'pointer')]) {
+      rmSync(captureFile, { force: true })
+      expect(runWith(selection).status).toBe(0)
+      expect(readFileSync(captureFile, 'utf8')).toBe(
+        ['CONFIG=<unset>', 'INJECTED=<unset>', 'OAUTH=<unset>', 'ARG=--ok', ''].join('\n')
+      )
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -36,6 +36,7 @@ export async function materializeClaudeConversationTranscript(input: {
   checkpoint?: ClaudeForkCheckpoint
   rewind?: true
   destinationDirectory?: string
+  existingRoot?: string
   title?: string
   signal?: AbortSignal
 }): Promise<ConversationCopy | null> {
@@ -56,6 +57,7 @@ export async function materializeClaudeConversationTranscript(input: {
     checkpoint: input.checkpoint,
     title: input.title,
     destinationDirectory,
+    ...(input.existingRoot ? { existingRoot: input.existingRoot } : {}),
     temporaryPath
   }
   // Rewind and copy are user actions; asking again is how a user retries after repeated crashes.

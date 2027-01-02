@@ -23,6 +23,7 @@ import {
   eligibleAccountSwitchCut
 } from './structured-agent-session-switch-verdicts'
 
+import { workspacePinsStamp } from '../../../providers/accounts/workspace-pinned-switch-cuts'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
   switchRuntimeCurrent,
@@ -198,7 +199,7 @@ export function createAccountSwitchController(
           }
           const candidateKeys = candidates.map((c) => switchVerdictCutKey(c.id, c.cut))
           const now = context.now()
-          const stamp = `${currentAfter}|${adapter.stateKey(now)}|${candidates
+          const stamp = `${currentAfter}|${adapter.stateKey(now)}${workspacePinsStamp(provider, candidates)}|${candidates
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`

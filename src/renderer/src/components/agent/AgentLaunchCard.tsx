@@ -8,7 +8,7 @@ import { getNativeChatSendShortcutKeys } from '@/lib/keyboard/native-chat-send-s
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { acceptAgentPickerArguments } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
@@ -23,6 +23,7 @@ import {
   nativeChatSendShortcut
 } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
+import { ProjectAccountRow, projectAccountSaveKey } from './ProjectAccountRow'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
@@ -142,7 +143,11 @@ export function AgentLaunchCard({
   )
   // The send key launches the default way; a Launch button names its own before it submits the prompt.
   const surface = useRef(entry.defaultSurface)
-  const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
+  // An account pick still saving holds every launch but keeps the prompt editable.
+  const accountSaving =
+    useAppStoreEntry('projectAccountPinSaves', projectAccountSaveKey(entry)) === 'saving'
+  const blocked = (next: AgentPickerSurface) =>
+    accountSaving || (next === 'terminal' && Boolean(terminalBlocked))
   const launch = (next: AgentPickerSurface): void => {
     if (locked || blocked(next)) {
       return
@@ -207,6 +212,7 @@ export function AgentLaunchCard({
           />
         </Suspense>
       </div>
+      <ProjectAccountRow entry={entry} disabled={locked} />
       <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
         <AgentLaunchModelButton
           {...{ entry, draft, getDraft, onDraftChange }}
@@ -215,7 +221,7 @@ export function AgentLaunchCard({
         />
         <AgentLaunchSurfaceButtons
           {...{ entry, terminalBlocked }}
-          disabled={locked}
+          disabled={locked || accountSaving}
           onLaunch={launch}
         />
       </div>

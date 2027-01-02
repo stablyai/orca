@@ -19,6 +19,7 @@ import type { ExternalWorktreeImportBase } from '../../worktree/visibility/exter
 import { sanitizeAgentWorkspaceTrustDecision } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
 import { normalizeGhAccountBinding } from '../../github/accounts/account-binding'
+import { normalizeRepoAgentAccountId } from '../../agent-accounts/agent-account-pin'
 import { normalizeJiraProjectReference } from '../../jira/jira-project-reference'
 import { normalizeRepoSourceControlAiOverrides } from '../../source-control/ai/settings/source-control-ai-repo-settings'
 import { normalizeDictationTerms } from '../../speech/dictation/dictation-dictionary'
@@ -44,6 +45,8 @@ type ClearedByNull =
   | 'hiddenAt'
   | 'ghAccount'
   | 'browserProfileId'
+  | 'claudeAccountId'
+  | 'codexAccountId'
 
 /** The fields of the `repo.update` contract; a new one there must be typed and checked here. */
 export type RepoUpdate = {
@@ -108,6 +111,8 @@ export const REPO_UPDATE_CHECKS = {
   issueSourcePreference: clearable(oneOf(ISSUE_SOURCE_PREFERENCES)),
   defaultJiraProject: dropUnless(normalizeJiraProjectReference),
   ghAccount: clearable(orNull((value) => normalizeGhAccountBinding(value) ?? undefined)),
+  claudeAccountId: dropUnless(normalizeRepoAgentAccountId),
+  codexAccountId: dropUnless(normalizeRepoAgentAccountId),
   forkSyncMode: dropUnless(oneOf(FORK_SYNC_MODES)),
   agentWorkspaceTrust: dropUnless(sanitizeAgentWorkspaceTrustDecision),
   externalWorktreeVisibility: clearable(orNull(oneOf(EXTERNAL_WORKTREE_VISIBILITIES))),

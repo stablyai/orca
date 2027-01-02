@@ -1,3 +1,4 @@
+import { pickAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
@@ -86,6 +87,7 @@ export function mergeWorktree(
       : {}),
     ...recordedFields(meta, ['baseRef', 'pushTarget', 'reviewLinkBranch', 'priorWorktreeIds']),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...pickAgentAccountPins(meta),
     diffComments: meta?.diffComments,
     mobileDiffReview: meta?.mobileDiffReview
   }

@@ -170,6 +170,9 @@ export type RepoSlice = {
   folderWorkspacePathStatuses: Record<string, FolderWorkspacePathStatusCacheEntry>
   /** Host-resolved floating workspace directory; null until the host has answered. */
   floatingWorkspacePath: string | null
+  /** Account pin saves by project host key; they outlive the picker, so its launch waits for them. */
+  projectAccountPinSaves: Record<string, 'saving' | 'failed'>
+  setProjectAccountPinSave: (key: string, save: 'saving' | 'failed' | null) => void
   setFloatingWorkspacePath: (path: string) => void
   activeRepoId: string | null
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
@@ -249,7 +252,8 @@ export type RepoSlice = {
   updateFolderWorkspace: (
     folderWorkspaceId: string,
     updates: FolderWorkspaceUpdates,
-    options?: { executionHostId?: ExecutionHostId }
+    /** `rethrow` passes the host's refusal on after reconciling, for callers that show it. */
+    options?: { executionHostId?: ExecutionHostId; rethrow?: boolean }
   ) => Promise<boolean>
   deleteFolderWorkspace: (
     folderWorkspaceId: string,

@@ -4,7 +4,7 @@ import { mainChain } from './claude-transcript-tail'
 import type { SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 
 import { publishClaudeConversationTranscript } from './claude-conversation-transcript-publication'
@@ -29,8 +29,24 @@ export type ClaudeConversationForkWork = {
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
   destinationDirectory: string
+  /** A folder the destination is created below but never recreates, such as a pinned account's
+   *  home that a concurrent removal may delete. */
+  existingRoot?: string
   temporaryPath: string
   title?: string
+}
+
+/** One level at a time without `recursive`, so a removed root fails instead of reappearing. */
+async function mkdirBelow(root: string, directory: string): Promise<void> {
+  let current = root
+  for (const segment of relative(root, directory).split(/[\\/]/).filter(Boolean)) {
+    current = join(current, segment)
+    await mkdir(current).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EEXIST') {
+        throw error
+      }
+    })
+  }
 }
 
 async function fork(input: ClaudeConversationForkWork) {
@@ -84,7 +100,9 @@ async function fork(input: ClaudeConversationForkWork) {
         if (!resumeCursor) {
           return
         }
-        await mkdir(input.destinationDirectory, { recursive: true })
+        await (input.existingRoot
+          ? mkdirBelow(input.existingRoot, input.destinationDirectory)
+          : mkdir(input.destinationDirectory, { recursive: true }))
         await publishClaudeConversationTranscript(
           input.temporaryPath,
           join(input.destinationDirectory, `${key.sessionId}.jsonl`),
