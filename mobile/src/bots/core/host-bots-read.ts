@@ -202,6 +202,24 @@ function readBotListing(response: RpcResponse, senders?: ReadonlySet<string>) {
   return missingSenders ? { ...reply.value, missingSenders } : reply.value
 }
 
+/** Keeps a server's complete list for `@` while it is away, if the server's own id is the one its computer lists. */
+function keepForMentions(
+  client: RpcClient,
+  key: string,
+  read: Extract<HostBotsRead, { kind: 'bots' }>,
+  installation: string | undefined,
+  relayed?: string
+): void {
+  const desktop = readViewBase(client).requestRoute?.(undefined)?.intermediary
+  const [pairedHostId, exec] = [pairedHostIdOfBotsKey(key), executionHostOfBotsKey(key)]
+  if (desktop && pairedHostId && exec && !read.incomplete) {
+    const listed = relayed ?? relayInstall(relayHostsFeed(desktop), exec)
+    if (listed && listed === installation) {
+      keepMentionBotListing(pairedHostId, exec, listed, read.bots)
+    }
+  }
+}
+
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
  *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
 export async function readHostBots(
@@ -303,12 +321,8 @@ export async function readHostBots(
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
-    // Kept for `@` while the server is away, once its own answers match the computer's list.
-    const desktop = readViewBase(client).requestRoute?.(undefined)?.intermediary
-    const listed = relay?.installationId ?? relayInstall(desktop && relayHostsFeed(desktop), exec)
-    const proven = listed === installation && statusReply._meta?.runtimeId === listRuntime
-    if (desktop && listed && proven && !read.incomplete) {
-      keepMentionBotListing(key.slice(0, key.indexOf('\n')), exec, listed, read.bots)
+    if (statusReply._meta?.runtimeId === listRuntime) {
+      keepForMentions(client, key, read, installation, relay?.installationId)
     }
     return read
   } catch {
