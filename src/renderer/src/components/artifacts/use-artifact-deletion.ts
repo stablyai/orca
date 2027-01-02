@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import type { ArtifactListItem } from '#shared/artifacts/artifacts'
+import { ARTIFACT_NOT_FOUND_CODE, type ArtifactListItem } from '#shared/artifacts/artifacts'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -59,6 +60,13 @@ async function deleteOneArtifact(
     }
     return 'deleted'
   } catch (deleteError) {
+    // Listed here but deleted elsewhere since.
+    if (
+      deleteError instanceof RuntimeRpcCallError &&
+      deleteError.code === ARTIFACT_NOT_FOUND_CODE
+    ) {
+      return requestedAccountIsCurrent() ? 'deleted' : 'stale'
+    }
     console.error('Failed to delete artifact:', deleteError)
     return 'failed'
   }

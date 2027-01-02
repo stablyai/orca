@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { ARTIFACT_NOT_FOUND_CODE } from '#shared/artifacts/artifacts'
 import type {
   ArtifactCloudOperation,
   ArtifactCloudOptions,
@@ -39,27 +40,42 @@ import {
   storedSessionAuthContext
 } from './artifact-cloud-auth-context'
 
+class ArtifactNotFoundError extends Error {
+  readonly code = ARTIFACT_NOT_FOUND_CODE
+  readonly data = {
+    nextSteps: ['Run `orca artifacts list` to see the ids of the artifacts in this account.']
+  }
+
+  constructor(id: string) {
+    super(`No artifact with id ${id} in the signed-in Orca account.`)
+    this.name = 'ArtifactNotFoundError'
+  }
+}
+
+/** False when the account has no such artifact. */
 async function deleteArtifactRequest(
   apiUrl: string,
   token: string,
   path: string,
   auth: ArtifactAuthContext,
   editToken?: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     await artifactRequest<void>(apiUrl, token, path, {
       method: 'DELETE',
       rateLimitReplay: auth.rateLimitReplay,
       ...(editToken ? { editToken } : {})
     })
+    return true
   } catch (error) {
     if (
       !(error instanceof OrcaCloudRequestError) ||
       error.statusCode !== 404 ||
-      error.errorCode !== 'artifact_not_found'
+      error.errorCode !== ARTIFACT_NOT_FOUND_CODE
     ) {
       throw error
     }
+    return false
   }
 }
 
@@ -193,7 +209,7 @@ export class ArtifactCloudService {
     return this.withAuth(options, (token, apiUrl, auth) =>
       this.publisher.runForSlug(id, auth, async () => {
         auth.assertCanSend()
-        await deleteArtifactRequest(apiUrl, token, `/${encodeURIComponent(id)}`, auth)
+        const found = await deleteArtifactRequest(apiUrl, token, `/${encodeURIComponent(id)}`, auth)
         await removeArtifactShareRecords(
           auth.profileId,
           this.userDataPath,
@@ -201,6 +217,10 @@ export class ArtifactCloudService {
           { slug: id },
           auth.assertCurrent
         )
+        // A mistyped id must not read as a public link taken down.
+        if (!found) {
+          throw new ArtifactNotFoundError(id)
+        }
       })
     )
   }
