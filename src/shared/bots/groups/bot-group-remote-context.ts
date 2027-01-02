@@ -26,6 +26,7 @@ export function remoteAnswerLines(message: BotGroupMessage, remoteKey: string | 
     const name = `${ask.name} (${ask.computer})`
     return [
       {
+        requestId: ask.requestId,
         author: { kind: 'bot' as const, id, name },
         text: sliceTailAtCodeUnitLimit(text, 16_000)
       }
