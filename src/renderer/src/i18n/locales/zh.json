@@ -24774,6 +24774,23 @@
         },
         "chatTab": {
           "newChat": "新聊天"
+        },
+        "copyChatToHost": {
+          "menu": "复制到主机",
+          "offline": "未连接",
+          "outdated": "请更新此主机上的 Orca",
+          "title": "将聊天复制到 {{host}}",
+          "notice": "仅复制对话，不包括文件或未提交的更改。原聊天保持不变。",
+          "workspace": "工作区",
+          "selectWorkspace": "选择工作区",
+          "searchWorkspaces": "搜索工作区…",
+          "noWorkspaces": "此主机上没有工作区。请先在该主机上添加项目。",
+          "cancel": "取消",
+          "copy": "复制",
+          "copying": "正在复制… {{percent}}%",
+          "copied": "已复制到 {{host}}。也可在该主机的会话历史中找到。",
+          "failed": "无法复制此聊天：{{reason}}",
+          "busy": "请等待本轮结束"
         }
       }
     },

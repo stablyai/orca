@@ -26243,6 +26243,23 @@
         },
         "chatTab": {
           "newChat": "Neuer Chat"
+        },
+        "copyChatToHost": {
+          "menu": "Auf anderen Host kopieren",
+          "offline": "Nicht verbunden",
+          "outdated": "Orca auf diesem Host aktualisieren",
+          "title": "Chat nach {{host}} kopieren",
+          "notice": "Nur die Unterhaltung wird kopiert, keine Dateien oder nicht committeten Änderungen. Der ursprüngliche Chat bleibt unverändert.",
+          "workspace": "Arbeitsbereich",
+          "selectWorkspace": "Arbeitsbereich auswählen",
+          "searchWorkspaces": "Arbeitsbereiche suchen…",
+          "noWorkspaces": "Auf diesem Host gibt es keine Arbeitsbereiche. Fügen Sie dort zuerst ein Projekt hinzu.",
+          "cancel": "Abbrechen",
+          "copy": "Kopieren",
+          "copying": "Wird kopiert… {{percent}} %",
+          "copied": "Nach {{host}} kopiert. Der Chat steht auch im Sitzungsverlauf dieses Hosts.",
+          "failed": "Chat konnte nicht kopiert werden: {{reason}}",
+          "busy": "Warten, bis der Durchlauf beendet ist"
         }
       }
     },

@@ -64,6 +64,9 @@ export const ProjectAddedDialog = lazy(
 export const NodeDistMirrorDialog = lazy(
   () => import('../../components/ssh-host-recovery/NodeDistMirrorDialog')
 )
+export const CopyChatToHostDialog = lazy(
+  () => import('../../components/tab-bar/session-actions/CopyChatToHostDialog')
+)
 export const NativeChatAccountUsageDialog = lazy(
   () => import('../../components/native-chat/usage/NativeChatAccountUsageDialog')
 )

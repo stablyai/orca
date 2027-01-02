@@ -3,6 +3,7 @@ import { captureThreadMenuTarget } from '../../threads/unified/thread-menu-targe
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TabReference } from '@/components/tab-bar/pane-actions/tab-reference'
+import type { NativeChatTabSession } from '@/components/tab-bar/session-actions/tab-session-history-switch'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 /** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
@@ -45,6 +46,23 @@ export function useAgentRowMenuTrigger(
         open
       })
   }
+}
+
+/** The chat behind an agent row, on any host; null for a terminal or sub-agent row. */
+export function resolveAgentRowMenuChat(
+  state: AppState,
+  worktreeId: string,
+  agent: Pick<DashboardAgentRow, 'paneKey' | 'rowSource'>
+): NativeChatTabSession | null {
+  if (agent.rowSource === 'subagent') {
+    return null
+  }
+  const chat = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(
+    agent.paneKey
+  )
+  return chat?.worktreeId === worktreeId
+    ? { sessionId: chat.entityId, agent: chat.agentSessionAgent }
+    : null
 }
 
 /** The tab behind an agent row, or null when the row has no tab of its own (a sub-agent) or it is gone. */

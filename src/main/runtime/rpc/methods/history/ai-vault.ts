@@ -13,6 +13,7 @@ import {
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
 import { defineMethod } from '../../core'
+import { AI_VAULT_CONVERSATION_TRANSFER_METHODS } from './ai-vault-conversation-transfer'
 import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
@@ -56,6 +57,7 @@ import { chatFolderNow } from '../../../../ai-vault/scope/moved-chat-folders'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const AI_VAULT_METHODS = [
+  ...AI_VAULT_CONVERSATION_TRANSFER_METHODS,
   defineMethod({
     name: 'aiVault.searchSessions',
     requires: ['sessionSearch'],

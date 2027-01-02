@@ -73,6 +73,36 @@ export class StructuredSessionResumeCheck {
     }
   }
 
+  /** Where a conversation copied from another machine must land for this workspace's resume. */
+  async resolveImportTarget(
+    worktreeSelector: string,
+    agent: StructuredAgentId
+  ): Promise<{ store: string; cwd: string }> {
+    const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
+    const resolveAccountHome = this.host.getAccountHomeResolver(agent, worktreeSelector, 'launch')
+    const location = await this.host.resolveLocation(worktreeSelector)
+    if (!transcriptImport || !resolveAccountHome || location.wslDistro !== null) {
+      throw agentSessionRefusalError('structured_agent_session_unsupported', {
+        reason: 'hostUnsupported'
+      })
+    }
+    await this.host.prepareHostAgentLaunch(agent)
+    const settings = this.host.requireStore().getSettings()
+    const store = transcriptImport.conversationStore({
+      accountHome: await resolveAccountHome({
+        launchEnv: this.host.getLaunchEnv(agent, settings),
+        location
+      }),
+      launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
+    })
+    if (!store) {
+      throw agentSessionRefusalError('structured_agent_session_unsupported', {
+        reason: 'hostUnsupported'
+      })
+    }
+    return { store, cwd: await this.host.resolveWorkspacePath(worktreeSelector) }
+  }
+
   /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
    *  the conversation. Finds the transcript as create does; anything else is left to create. */
   async assertFolder(

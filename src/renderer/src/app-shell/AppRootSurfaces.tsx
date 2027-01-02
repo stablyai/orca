@@ -58,6 +58,7 @@ import {
   AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
+  CopyChatToHostDialog,
   DeleteOldOrcaChatsDialog,
   DeleteWorktreeDialog,
   DiagramViewerModal,
@@ -199,6 +200,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'agent-session-history' ? (
           <ModalBoundary boundaryId="modal.agent-session-history" resetKey>
             <AiVaultSessionHistoryDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'copy-chat-to-host' ? (
+          <ModalBoundary boundaryId="modal.copy-chat-to-host" resetKey>
+            <CopyChatToHostDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'chat-account-usage' ? (

@@ -177,6 +177,13 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault/ai-vault-params'
 import {
+  AiVaultAppendConversationImportParams,
+  AiVaultBeginConversationImportParams,
+  AiVaultConversationImportIdParams,
+  AiVaultExportConversationParams,
+  AiVaultReadConversationExportParams
+} from './ai-vault/conversation-transfer-params'
+import {
   ArtifactsDeleteParams,
   ListOptions,
   MobileArtifactListParams,
@@ -1557,11 +1564,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSessionAttachment.uploadStream': AttachmentUploadIdParams,
   'agentTeams.prepareLaunch': AgentTeamsPrepareLaunch,
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
+  'aiVault.appendConversationImport': AiVaultAppendConversationImportParams,
+  'aiVault.beginConversationImport': AiVaultBeginConversationImportParams,
+  'aiVault.cancelConversationImport': AiVaultConversationImportIdParams,
+  'aiVault.commitConversationImport': AiVaultConversationImportIdParams,
   'aiVault.deleteSession': AiVaultDeleteSessionParams,
+  'aiVault.exportConversation': AiVaultExportConversationParams,
   'aiVault.listSessions': AiVaultListSessionsParams,
   'aiVault.prepareSessionHandoff': AiVaultPrepareSessionHandoffParams,
   'aiVault.prepareSessionHandoffPrompt': AiVaultPrepareSessionHandoffPromptParams,
   'aiVault.prepareSessionResume': AiVaultPrepareSessionResumeParams,
+  'aiVault.readConversationExport': AiVaultReadConversationExportParams,
   'aiVault.resolveSessionTitles': AiVaultSessionTitlesParams,
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
