@@ -189,10 +189,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           `Remote Dispatch ${params.dispatchId} no longer resolves to its exact process.`
         )
       }
+      const liveHandle = observation.terminalHandle ?? observation.terminal.handle
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.parts.host.getRuntimeId(),
-        terminal: await runtime.parts.queries.readTerminal(observation.terminal.handle, {
+        terminal: await runtime.parts.queries.readTerminal(liveHandle, {
           cursor: params.cursor,
           limit: params.limit
         })
@@ -253,10 +254,11 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           `Remote Dispatch ${params.dispatchId} no longer resolves to its exact process.`
         )
       }
+      const liveHandle = observation.terminalHandle ?? observation.terminal.handle
       const output = await readExactWorkerOutput({
         runtime,
         dispatchId: params.dispatchId,
-        terminalHandle: observation.terminal.handle,
+        terminalHandle: liveHandle,
         workerState: attachment.state,
         terminalStatus:
           observation.status === 'exited'

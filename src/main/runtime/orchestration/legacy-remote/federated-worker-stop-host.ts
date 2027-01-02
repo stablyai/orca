@@ -55,7 +55,7 @@ export async function stopRemoteAttachment(
       lastError: attachment.last_error
     }
   }
-  const { handle } = observation.terminal
+  const handle = observation.terminalHandle ?? observation.terminal.handle
   return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
     closeAttachedWorkerTerminal(runtime, params, handle, begun.created_at, turn)
   )
