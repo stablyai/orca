@@ -33,6 +33,7 @@ import type {
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
+import { projectItemTypeLabel } from '../cells/project-item-type-label'
 
 const PROJECT_FROZEN_COLUMN_HEADER_SURFACE_CLASS =
   '[background:color-mix(in_srgb,var(--background)_95%,var(--muted))]'
@@ -78,6 +79,7 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
+  const t = useTranslate()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   // Include the project id so colliding view ids cannot share view-local preferences.
   const scopeKey = `${table.project.id}:${table.selectedView.id}`
@@ -166,10 +168,16 @@ export default function ProjectViewList({
   }, [table, fields, sortOverride])
 
   const groups = useMemo(() => {
+    const itemTypeNames = {
+      ISSUE: projectItemTypeLabel(t, 'ISSUE'),
+      PULL_REQUEST: projectItemTypeLabel(t, 'PULL_REQUEST'),
+      DRAFT_ISSUE: projectItemTypeLabel(t, 'DRAFT_ISSUE'),
+      REDACTED: projectItemTypeLabel(t, 'REDACTED')
+    }
     // Sort before grouping because groupRows preserves input order within each bucket.
-    const sorted = sortRows(effectiveTable, effectiveTable.rows)
+    const sorted = sortRows(effectiveTable, effectiveTable.rows, itemTypeNames)
     return groupRows(effectiveTable, sorted)
-  }, [effectiveTable])
+  }, [effectiveTable, t])
 
   // Read from the sorted table so a saved sort on a removed column does not hide the real one.
   const firstSort = effectiveTable.selectedView.sortByFields[0]

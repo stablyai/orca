@@ -253,27 +253,33 @@ export function groupRowsByField(
 /** Orca's own Type column, which has no field on GitHub. */
 export const TYPE_FIELD_DATA_TYPE = '__TYPE__'
 
+export type ProjectItemTypeNames = Readonly<Record<GitHubProjectRow['itemType'], string>>
+
 // What the Type column shows for an item without an Issue Type.
-const ITEM_TYPE_NAMES: Record<GitHubProjectRow['itemType'], string> = {
+const ITEM_TYPE_NAMES: ProjectItemTypeNames = {
   ISSUE: 'Issue',
   PULL_REQUEST: 'PR',
   DRAFT_ISSUE: 'Draft',
   REDACTED: 'Restricted'
 }
 
-function typeColumnName(row: GitHubProjectRow): string {
-  return row.content.issueType?.name ?? ITEM_TYPE_NAMES[row.itemType]
+function typeColumnName(row: GitHubProjectRow, itemTypeNames: ProjectItemTypeNames): string {
+  return row.content.issueType?.name ?? itemTypeNames[row.itemType]
 }
 
 function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
   sort: GitHubProjectSort,
-  orderIndex: FieldOrderIndex
+  orderIndex: FieldOrderIndex,
+  itemTypeNames: ProjectItemTypeNames
 ): number {
   const field = sort.field
   if (field.dataType === TYPE_FIELD_DATA_TYPE) {
-    const cmp = compareDisplayName(typeColumnName(a), typeColumnName(b))
+    const cmp = compareDisplayName(
+      typeColumnName(a, itemTypeNames),
+      typeColumnName(b, itemTypeNames)
+    )
     return sort.direction === 'DESC' ? -cmp : cmp
   }
   const aContent = projectContentField(a.content, field.dataType)
@@ -334,7 +340,11 @@ function compareSort(
   return sort.direction === 'DESC' ? -cmp : cmp
 }
 
-export function sortRows(table: GitHubProjectTable, rows: GitHubProjectRow[]): GitHubProjectRow[] {
+export function sortRows(
+  table: GitHubProjectTable,
+  rows: GitHubProjectRow[],
+  itemTypeNames: ProjectItemTypeNames = ITEM_TYPE_NAMES
+): GitHubProjectRow[] {
   const sorts = table.selectedView.sortByFields.map((sort) => ({
     sort,
     orderIndex: createFieldOrderIndex(sort.field)
@@ -342,7 +352,7 @@ export function sortRows(table: GitHubProjectTable, rows: GitHubProjectRow[]): G
   const out = [...rows]
   out.sort((a, b) => {
     for (const { sort, orderIndex } of sorts) {
-      const cmp = compareSort(a, b, sort, orderIndex)
+      const cmp = compareSort(a, b, sort, orderIndex, itemTypeNames)
       if (cmp !== 0) {
         return cmp
       }
