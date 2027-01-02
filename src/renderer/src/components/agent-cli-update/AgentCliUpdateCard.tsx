@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
 import {
@@ -9,18 +9,13 @@ import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
 } from '../status-bar/updates/AgentCliUpdateList'
-import {
-  agentCliUpdateCardWait,
-  agentCliUpdateOfferKey,
-  dismissAgentCliUpdateCardOffer,
-  readAgentCliUpdateCardMemory,
-  subscribeAgentCliUpdateCardMemory,
-  type AgentCliUpdateCardMemory
-} from './agent-cli-update-card-offer'
+import { agentCliUpdateOfferKey } from './agent-cli-update-card-offer'
 import {
   agentCliUpdateRowKey,
   agentCliUpdateRowsByKey,
-  rowFor,
+  retryableRow,
+  runTargets,
+  runView,
   targetPhase,
   type RunTarget
 } from './agent-cli-update-card-run'
@@ -29,10 +24,11 @@ import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdateGroups } from './use-agent-cli-update-groups'
+import { useAgentCliUpdateOffer } from './use-agent-cli-update-offer'
+import { useFadingClose } from './use-fading-close'
 
 // Same pause as Orca's "you're up to date" card before it leaves on its own.
 const DONE_HIDE_MS = 3000
-const EXIT_MS = 150
 
 /** An Update all run, with the releases its offer showed; only those count as seen when it closes. */
 type RunSession = { targets: readonly RunTarget[]; shownKeys: readonly string[] }
@@ -45,85 +41,28 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   // A row Orca can only explain stays in the status bar list; a popup would offer nothing to do.
   const rows = useMemo(() => allRows.filter((row) => !row.update?.message), [allRows])
   const offerKeys = useMemo(() => rows.flatMap((row) => agentCliUpdateOfferKey(row) ?? []), [rows])
-  const [memory, setMemory] = useState<AgentCliUpdateCardMemory>(readAgentCliUpdateCardMemory)
-  const [clock, setClock] = useState(() => Date.now())
+  const { wait, dismissOffer } = useAgentCliUpdateOffer(offerKeys)
   const [session, setSession] = useState<RunSession | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const [exiting, setExiting] = useState(false)
-  const exitTimer = useRef<number | null>(null)
 
   const rowsByKey = useMemo(() => agentCliUpdateRowsByKey(allRows), [allRows])
-  const wait = useMemo(
-    () => agentCliUpdateCardWait(offerKeys, memory, clock),
-    [offerKeys, memory, clock]
-  )
   const targets = session?.targets ?? []
   const phases = targets.map((target) => targetPhase(target, rowsByKey))
-  const view =
-    session === null
-      ? 'offer'
-      : phases.includes('running') || phases.includes('queued')
-        ? 'updating'
-        : phases.includes('failed')
-          ? 'failed'
-          : 'done'
+  const view = session === null ? 'offer' : runView(phases)
   const offerRows = rows.filter((row) => row.update !== null)
   const offerDue = view === 'offer' && offerRows.length > 0 && wait === 0
   const offerTurn = useCornerCardTurn('agent-cli-update', offerDue)
   const visible = view !== 'offer' || offerTurn
 
-  // Sync dismissal memory written in another window so acting there clears this card immediately.
-  useEffect(
-    () =>
-      subscribeAgentCliUpdateCardMemory((next) => {
-        setMemory(next)
-        setClock(Date.now())
-      }),
-    []
-  )
-
-  // Wakes the card once its daily wait is over; reads the real clock in case `clock` went stale.
-  useEffect(() => {
-    if (wait === null || wait === 0) {
-      return
-    }
-    const timer = window.setTimeout(
-      () => setClock(Date.now()),
-      agentCliUpdateCardWait(offerKeys, memory, Date.now()) ?? 0
-    )
-    return () => window.clearTimeout(timer)
-  }, [wait, offerKeys, memory])
-
-  const close = useCallback(
+  const finishClose = useCallback(
     (shownKeys: readonly string[]): void => {
-      const finish = (): void => {
-        exitTimer.current = null
-        const next = dismissAgentCliUpdateCardOffer(shownKeys)
-        setMemory(next)
-        setClock(next.closedAt)
-        setSession(null)
-        setDetailsOpen(false)
-        setExiting(false)
-      }
-      if (prefersReducedMotion) {
-        finish()
-        return
-      }
-      if (exitTimer.current === null) {
-        setExiting(true)
-        exitTimer.current = window.setTimeout(finish, EXIT_MS)
-      }
+      dismissOffer(shownKeys)
+      setSession(null)
+      setDetailsOpen(false)
     },
-    [prefersReducedMotion]
+    [dismissOffer]
   )
-  useEffect(
-    () => () => {
-      if (exitTimer.current !== null) {
-        window.clearTimeout(exitTimer.current)
-      }
-    },
-    []
-  )
+  const { exiting, close } = useFadingClose(finishClose, prefersReducedMotion)
 
   const sessionShownKeys = session?.shownKeys
   useEffect(() => {
@@ -140,31 +79,16 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
-    const next = dismissAgentCliUpdateCardOffer(offerKeys)
-    setMemory(next)
-    setClock(next.closedAt)
+    dismissOffer(offerKeys)
     setSession({
       shownKeys: offerKeys,
-      targets: startable.flatMap((row) =>
-        row.update
-          ? [
-              {
-                hostKey: row.hostKey,
-                hostLabel: hostLabels.get(row.hostKey) ?? null,
-                agent: row.agent,
-                from: row.update.installedVersion,
-                to: row.update.latestVersion
-              }
-            ]
-          : []
-      )
+      targets: runTargets(startable, hostLabels)
     })
     startable.forEach(runAgentCliUpdateRow)
   }
   const retry = (target: RunTarget): void => {
-    const row = rowFor(target, rowsByKey)
-    // A target whose install turned unwritable since it started has nothing to retry.
-    if (row && !row.update?.message) {
+    const row = retryableRow(target, rowsByKey)
+    if (row) {
       runAgentCliUpdateRow(row)
     }
   }
@@ -235,8 +159,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
         failed={phases.filter((phase) => phase === 'failed').length}
         retryable={
           targets.filter(
-            (target, index) =>
-              phases[index] === 'failed' && !rowFor(target, rowsByKey)?.update?.message
+            (target, index) => phases[index] === 'failed' && retryableRow(target, rowsByKey)
           ).length
         }
         canUpdate={startable.length > 0}
