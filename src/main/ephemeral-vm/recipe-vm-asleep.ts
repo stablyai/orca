@@ -38,7 +38,7 @@ function isVmAsleep(vm: EphemeralVmRuntimeRecord & { workspaceId: string }): boo
 
 /** Whether the server behind this environment is a recipe VM that is asleep. Never throws: an
  *  unknown environment or unreadable VM record must not strand a server that may be up. */
-export async function prepareRecipeVmEnvironmentSleepCheck(
+async function prepareRecipeVmEnvironmentSleepCheck(
   userDataPath: string,
   environmentId: string
 ): Promise<() => boolean> {

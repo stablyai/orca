@@ -11,7 +11,11 @@ import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  WSL_MOVE_OPEN_TERMINAL_NAME_MAX,
+  WSL_MOVE_OPEN_TERMINALS_MAX,
+  type WslMoveOrchestratorRecord
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
@@ -57,6 +61,14 @@ function namesDistro(value: unknown): boolean {
   return typeof distro === 'string' && distro.length > 0
 }
 
+const openTerminalsSchema = lazyZodSchema(() =>
+  z
+    .array(z.string().max(WSL_MOVE_OPEN_TERMINAL_NAME_MAX))
+    .max(WSL_MOVE_OPEN_TERMINALS_MAX)
+    .optional()
+    .catch(undefined)
+)
+
 const stateSchema = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('idle') }),
@@ -80,6 +92,8 @@ const stateSchema = lazyZodSchema(() =>
       retries: z.number().int().nonnegative().optional().catch(undefined),
       error: z.string().max(2_000).optional().catch(undefined),
       detail: z.string().max(200).optional().catch(undefined),
+      openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined),
       hostSetup: z.literal(true).optional().catch(undefined)
     }),
     z.object({
@@ -88,7 +102,9 @@ const stateSchema = lazyZodSchema(() =>
       until: z.number().optional(),
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
       stateLost: z.literal(true).optional(),
-      conflictPath: z.string().max(4_096).optional().catch(undefined)
+      conflictPath: z.string().max(4_096).optional().catch(undefined),
+      openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),

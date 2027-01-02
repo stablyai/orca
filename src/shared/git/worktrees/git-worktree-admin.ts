@@ -37,7 +37,8 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
   return platform === 'win32' ? path.win32 : path.posix
 }
 
-function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
+/** Equal for every spelling of one path on this host. */
+export function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
   const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { StyleSheet, View, type RefreshControlProps, type ViewStyle } from 'react-native'
+import { StyleSheet, View, type RefreshControlProps } from 'react-native'
 import { Hourglass, LoaderCircle } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion.web'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { UNDER_BAR } from '../nav-bar/list-under-bar.web'
 import { PULL_HOLD, PULL_SPINNER_SIZE } from './page-pull-motion'
 import { attachPullToRefresh, type PullToRefreshProps } from './page-pull-to-refresh'
 
@@ -82,7 +81,7 @@ export function RefreshControl({
   return (
     <View ref={setRoot} style={style} {...rest}>
       {children}
-      <View ref={setIndicator} aria-hidden style={[styles.indicator, BELOW_BAR]}>
+      <View ref={setIndicator} aria-hidden style={styles.indicator}>
         <View ref={setGlyph}>
           <Glyph size={PULL_SPINNER_SIZE} color={color} strokeWidth={2} />
         </View>
@@ -90,9 +89,6 @@ export function RefreshControl({
     </View>
   )
 }
-
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes var() through as CSS; ViewStyle only names numbers and percentages.
-const BELOW_BAR = { top: `var(${UNDER_BAR}, 0px)` } as unknown as ViewStyle
 
 const styles = StyleSheet.create({
   indicator: {

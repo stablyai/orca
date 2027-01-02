@@ -63,6 +63,12 @@ function matchesSearchKey(actionId: KeybindingActionId, bindingKey: string, quer
   )
 }
 
+/** True for a modifier plus a key (`ctrl+a`), which only conflict identity should match; not `+` or `+a`. */
+export function isWholeChordSearch(rawQuery: string, platform: NodeJS.Platform): boolean {
+  const chord = parseKeybinding(spellQueryForParser(rawQuery, platform))
+  return chord !== null && (chord.mod || chord.meta || chord.control || chord.alt || chord.shift)
+}
+
 /**
  * Finds the actions whose bindings a typed key query names: a whole chord (`shift+cmd+r`)
  * by conflict identity, otherwise its modifier names (`shift`, `cmd+sh`) in any order.

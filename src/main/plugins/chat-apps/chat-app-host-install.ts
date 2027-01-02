@@ -30,6 +30,7 @@ export type ChatAppConnectInput = ChatAppSignInInput & { replaceUnreadable?: tru
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
   /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
   forgetBot: (botId: string) => Promise<void>
+  leaveBot: (botId: string) => void
   /** What speaks against a login, or null; for while the saved ones cannot be read. */
   checkLogin: (
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
@@ -170,6 +171,7 @@ export function installChatAppHost(options: {
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
+    leaveBot: (botId) => running?.leaveBot(botId),
     checkLogin: async (input, listedAs) =>
       (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
     signIns,

@@ -82,6 +82,8 @@ export type BrowserTabPageState = {
   faviconUrl?: string | null
   canGoBack?: boolean
   canGoForward?: boolean
+  /** Only in-page commits report whether the active history index stayed put. */
+  replacedEntry?: boolean
   loadError?: BrowserLoadError | null
 }
 
@@ -302,7 +304,7 @@ export type BrowserSlice = {
     label: string,
     hostId?: ExecutionHostId
   ) => Promise<BrowserSessionProfile | null>
-  deleteBrowserSessionProfile: (profileId: string) => Promise<boolean>
+  deleteBrowserSessionProfile: (profileId: string, hostId?: ExecutionHostId) => Promise<boolean>
   /** A repo's or workspace's own local profile, at once; a placeholder until main first creates it. */
   ensureManagedBrowserSessionProfile: (
     owner: ManagedBrowserProfileOwner,

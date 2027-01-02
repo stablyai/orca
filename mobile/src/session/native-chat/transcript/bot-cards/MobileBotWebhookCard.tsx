@@ -10,7 +10,7 @@ import {
 } from '#shared/bots/connectors/webhook-card-view'
 import type { WebhookAdapterId } from '#shared/connector-webhook-contract'
 import type { NativeChatBotCardValues } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
-import { webhookCardFallbackText } from '#shared/webhook-card-fallback'
+import { webhookCardFallbackText } from '#shared/bots/connectors/webhook-card-fallback'
 import { BOT_CATALOG_CHANGE_KINDS, BOT_CHANGE_KINDS } from '#shared/bots/core/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useHostBotById } from '../../../../bots/core/host-bot-store'

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { LarkRegion } from '#shared/connector-bot-lark-contract'
-import { pollLarkQrSession, startLarkQrSession } from './lark-setup-service'
+import { larkAppKey, type LarkRegion } from '#shared/connector-bot-lark-contract'
+import { pollLarkQrSession, saveAndConnectLarkApp, startLarkQrSession } from './lark-setup-service'
 
 const wire = vi.hoisted(() => {
   const asked: string[] = []
@@ -10,13 +10,13 @@ const wire = vi.hoisted(() => {
 vi.mock('../network/main-session-fetch', () => ({
   mainSessionFetch: async (address: string, init: RequestInit) => {
     const { host, pathname } = new URL(address)
+    wire.redirects.add(init.redirect)
     if (pathname !== '/oauth/v1/app/registration') {
       wire.asked.push(
         `${host}${String(init.body).includes('app-secret') ? ' gets the secret' : ''}`
       )
       return Response.json({ code: 10014, msg: 'refused by the test' })
     }
-    wire.redirects.add(init.redirect)
     const action = new URLSearchParams(String(init.body)).get('action')
     wire.asked.push(`${host} ${action}`)
     if (action !== 'poll') {
@@ -41,6 +41,18 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+it("sends the secret of a company's own server only there", async () => {
+  const result = await saveAndConnectLarkApp(null, async () => {}, {
+    appId: larkAppKey(LOGIN.client_id, 'open.feishu.example.com'),
+    appSecret: LOGIN.client_secret,
+    botId: 'bot-1',
+    region: 'feishu'
+  })
+  expect(result).toEqual({ status: 'auth_error', error: 'invalid_credentials' })
+  expect(wire.asked).toEqual(['open.feishu.example.com gets the secret'])
+  expect(wire.redirects).toEqual(new Set(['error']))
+})
 
 /** What Orca asks and what the window hears, from the first look after the scan on. */
 async function scan(region: LarkRegion, polls: [number, object][]) {
@@ -120,6 +132,8 @@ it('sends the app secret only to the server of the side that the person is on', 
       ],
       [feishu, lark]
     ],
+    // An App ID can't name a server.
+    ['feishu', [[200, { ...LOGIN, client_id: `${LOGIN.client_id}@elsewhere.example` }]], [feishu]],
     // Not a login, though it looks like one.
     ['feishu', [[500, LOGIN]], [feishu]],
     ['feishu', [[200, { ...LOGIN, code: 10014 }]], [feishu]],

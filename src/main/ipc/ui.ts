@@ -9,6 +9,7 @@ import {
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
+  keepOwnPluginPages,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
   snapshotWindowChromeUIState,
@@ -147,7 +148,8 @@ export function registerUIHandlers(
                   : ownValue(rawSharedUI, k)
             : rawSharedUI
         )
-        const { perWindow, shared } = partitionSecondaryUIUpdates(admitted)
+        const { perWindow, shared: sent } = partitionSecondaryUIUpdates(admitted)
+        const shared = { ...sent, ...keepOwnPluginPages(sent, rawSharedUI) }
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
           if (!existingWindowUI) {

@@ -3,7 +3,8 @@ import {
   GRAB_EXECUTION_REQUEST,
   GRAB_EXECUTION_REPORT,
   type GrabExecutionRequest,
-  type GrabExecutionResult
+  type GrabExecutionResult,
+  type GrabOverlayAction
 } from '#shared/browser/element-grab/grab-execution-protocol'
 import {
   createBrowserGuestPickerAuthority,
@@ -11,12 +12,21 @@ import {
 } from './browser-guest-picker-authority'
 import { waitForGuestPaint } from './browser-guest-paint'
 
+type ExecuteRequest = Extract<GrabExecutionRequest, { kind: 'execute' }>
 type Control = (action: string, value?: unknown) => unknown
 type Overlay = { id: string; control: Control; host: Element | null }
+type ArmedOverlay = Awaited<ReturnType<BrowserGuestPickerAuthority['observeArm']>>
 type HeldPick = { id: string; control: Control; overlayId: string | null; element: Element | null }
 
 const asControl = (value: unknown): Control | null =>
   typeof value === 'function' ? (action, argument) => value(action, argument) : null
+
+const isCancelledPick = (value: unknown): boolean =>
+  typeof value === 'object' &&
+  value !== null &&
+  '__orcaCancelled' in value &&
+  value.__orcaCancelled === true &&
+  !('__orcaPreserveOverlay' in value && value.__orcaPreserveOverlay === true)
 
 /**
  * Captured functions stay private to this document's preload, never in a page bridge or IPC payload.
@@ -86,10 +96,52 @@ export function installBrowserGuestExecution(
     // Also covers a host no arm could attribute to itself (moved, or never observed).
     return authority.noOverlayHost()
   }
-  const execute = (request: Extract<GrabExecutionRequest, { kind: 'execute' }>) =>
+  const execute = (request: ExecuteRequest) =>
     request.worldId === 0
       ? frame.executeJavaScript(request.code)
       : frame.executeJavaScriptInIsolatedWorld(request.worldId, [{ code: request.code }])
+  const tearDownLiveOverlay = (): boolean => {
+    retireNativePolicy()
+    if (!overlay) {
+      return true
+    }
+    const removed = tearDown(overlay)
+    setOverlay(null)
+    return removed
+  }
+  const answerUnarmed = ({ action }: GrabOverlayAction): unknown => {
+    if (action === 'awaitClick') {
+      throw new Error('Grab not armed')
+    }
+    return action === 'extractHover' || action === 'navigateDom' ? null : true
+  }
+  const actOnOverlay = (target: Overlay, request: GrabOverlayAction): unknown => {
+    if (request.action === 'navigateDom') {
+      authority?.navigate(request.argument, target.host)
+    }
+    return target.control(request.action, 'argument' in request ? request.argument : undefined)
+  }
+  /** False when the overlay was retired while it armed, or left no host this preload can watch. */
+  const acceptArm = (id: string, armed: ArmedOverlay): boolean => {
+    const control = armed.ok ? asControl(armed.value) : null
+    const host = armed.ok ? armed.host : null
+    if (!control || retiredOverlay === id || (authority && !host)) {
+      // A failed arm keeps every host it added under this preload's watch, so a later clean
+      // stays negative until each one is verifiably detached, whatever its teardown claims.
+      retireHosts(control ? { id, control, host } : null, armed.added)
+      if (!control) {
+        throw new Error('Missing overlay control')
+      }
+      return false
+    }
+    // The replacement is live first: a throwing teardown of the old picker must not lose its control.
+    const previous = overlay
+    setOverlay({ id, control, host })
+    if (previous) {
+      retireHosts(previous, previous.host ? [previous.host] : [])
+    }
+    return true
+  }
   port.on(GRAB_EXECUTION_REQUEST, (request) => {
     if (request.kind === 'hello') {
       const cached = [...completed.values()].find((item) => item.id === request.id)
@@ -136,12 +188,7 @@ export function installBrowserGuestExecution(
       try {
         let value: unknown
         if (request.clean) {
-          retireNativePolicy()
-          let removed = true
-          if (overlay) {
-            removed = tearDown(overlay)
-            setOverlay(null)
-          }
+          const removed = tearDownLiveOverlay()
           const painted = await waitForGuestPaint()
           // Positive only when the owned overlay is verifiably gone from this document.
           value = removed && ownedHostsRemoved() && painted
@@ -151,58 +198,21 @@ export function installBrowserGuestExecution(
             return
           }
         } else if (request.overlayAction) {
-          const { action } = request.overlayAction
-          if (!selectedOverlay) {
-            if (action === 'awaitClick') {
-              throw new Error('Grab not armed')
-            }
-            value = action === 'extractHover' || action === 'navigateDom' ? null : true
-          } else {
-            const argument =
-              'argument' in request.overlayAction ? request.overlayAction.argument : undefined
-            if (request.overlayAction.action === 'navigateDom') {
-              authority?.navigate(request.overlayAction.argument, selectedOverlay.host)
-            }
-            value = await selectedOverlay.control(action, argument)
-          }
+          value = selectedOverlay
+            ? await actOnOverlay(selectedOverlay, request.overlayAction)
+            : answerUnarmed(request.overlayAction)
         } else if (request.overlayControl) {
-          const armed = authority
+          const armed: ArmedOverlay = authority
             ? await authority.observeArm(() => execute(request))
-            : { ok: true as const, value: await execute(request), host: null, added: [] }
-          const control = armed.ok ? asControl(armed.value) : null
-          const host = armed.ok ? armed.host : null
-          if (!control || retiredOverlay === request.id || (authority && !host)) {
-            // A failed arm keeps every host it added under this preload's watch, so a later clean
-            // stays negative until each one is verifiably detached, whatever its teardown claims.
-            retireHosts(control ? { id: request.id, control, host } : null, armed.added)
-            if (!control) {
-              throw new Error('Missing overlay control')
-            }
-            value = false
-          } else {
-            // The replacement is live first: a throwing teardown of the old picker must not lose its control.
-            const previous = overlay
-            setOverlay({ id: request.id, control, host })
-            if (previous) {
-              retireHosts(previous, previous.host ? [previous.host] : [])
-            }
-            value = true
-          }
+            : { ok: true, value: await execute(request), host: null, added: [] }
+          value = acceptArm(request.id, armed)
         } else {
           value = await execute(request)
         }
         if (request.capturePick && typeof value === 'function') {
           value = capturePick(request.id, request.capturePick, asControl(value), selectedOverlay)
         }
-        if (
-          request.capturePick &&
-          value &&
-          typeof value === 'object' &&
-          '__orcaCancelled' in value &&
-          value.__orcaCancelled === true &&
-          !('__orcaPreserveOverlay' in value && value.__orcaPreserveOverlay === true) &&
-          overlay === selectedOverlay
-        ) {
+        if (request.capturePick && isCancelledPick(value) && overlay === selectedOverlay) {
           retireNativePolicy()
         }
         answer({ ok: true, value })
@@ -270,9 +280,7 @@ export function installBrowserGuestExecution(
     }
 
     /** Undefined when this function already answered. */
-    async function runPickOperation(
-      pickRequest: Extract<GrabExecutionRequest, { kind: 'execute' }>
-    ): Promise<unknown> {
+    async function runPickOperation(pickRequest: ExecuteRequest): Promise<unknown> {
       const operation = pickRequest.pick
       const pick = Object.values(picks).find((item) => item?.id === operation?.selectionId)
       if (!operation || !pick) {

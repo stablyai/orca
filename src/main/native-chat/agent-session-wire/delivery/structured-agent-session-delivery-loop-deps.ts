@@ -1,4 +1,7 @@
-import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import {
+  structuredAgentSessionChildOwesWakeUp,
+  type OutgrownAccountSwitchOutcome
+} from '../recovery/structured-agent-session-outgrown-child'
 import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -11,6 +14,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { asksRefusedModel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -47,7 +51,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     sessionId: string,
     continuingId?: string,
     next?: AgentJournalSubmission
-  ) => Promise<unknown>
+  ) => Promise<OutgrownAccountSwitchOutcome>
+  waitForIngress: (sessionId: string) => Promise<boolean>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
   childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
@@ -89,6 +94,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   readWork: (sessionId: string) => JournalWorkReader
   /** Publish row-free changes in current work. */
   workChanged: (sessionId: string) => void
+  handoverBegan: (sessionId: string, send: AgentJournalSubmission) => void
   holdClosedInput: (
     sessionId: string,
     clientMessageId: string,
@@ -152,6 +158,29 @@ export function launchToolsRefreshDue(
   }
 }
 
+/** An agent that refused this model makes way for a newer one once its work is done and a kept one's output is saved. */
+export async function refusedCliRefresh(
+  { adapter, sessions }: Pick<StructuredAgentSessionDeliveryLoopDeps, 'adapter' | 'sessions'>,
+  sessionId: string,
+  options: AgentJournalSubmission['options'],
+  owesWork: () => Promise<boolean>
+): Promise<LaunchToolsRefresh> {
+  const { child, params } = sessions.get(sessionId) ?? {}
+  if (!child || !params || child.close || !asksRefusedModel(child.refusedModels, options)) {
+    return 'not-due'
+  }
+  const chat = { sessionId, provider: params.provider }
+  const newer = await adapter.newerCliInstalled?.(chat, { version: child.refusedCliVersion })
+  if (!newer || (newer === 'unknown' && (await owesWork()))) {
+    return 'not-due'
+  }
+  if (adapter.pendingReplay?.(sessionId)) {
+    return 'pending'
+  }
+  const kept = await adapter.keptLaunchOutgrown?.(sessionId, true, owesWork)
+  return kept === 'pending' || kept === false || (await owesWork()) ? 'pending' : 'due'
+}
+
 /** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
 export async function launchRefreshDue(
   deps: Pick<
@@ -159,21 +188,23 @@ export async function launchRefreshDue(
     'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
   >,
   sessionId: string,
-  continuingId: string
+  continuingId: string,
+  options: AgentJournalSubmission['options']
 ): Promise<LaunchToolsRefresh> {
   const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
   if (tools !== 'not-due') {
     return tools
   }
+  const owes = async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  const refused = await refusedCliRefresh(deps, sessionId, options, owes)
+  if (refused !== 'not-due') {
+    return refused
+  }
   const child = deps.sessions.get(sessionId)?.child
   if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
     return 'not-due'
   }
-  const outdated = await deps.adapter.requiresCliUpgradeRestart(
-    sessionId,
-    child.fence,
-    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
-  )
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(sessionId, child.fence, owes)
   return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
 }
 

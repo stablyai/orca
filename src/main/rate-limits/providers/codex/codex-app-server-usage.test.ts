@@ -1,10 +1,12 @@
 import type * as FsPromises from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn, wslHome } = vi.hoisted(() => ({
+const { httpFetch, proxiedFetch, spawn, wslHome } = vi.hoisted(() => ({
   httpFetch: vi.fn(),
+  proxiedFetch: vi.fn(),
   spawn: vi.fn(),
   wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
 }))
@@ -25,7 +27,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         : fs.readFile(path, encoding)
   }
 })
-vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
+vi.mock('../../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: httpFetch, fetchThroughProxy: proxiedFetch })
+}))
 vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () => ({
   spawnProcessOnWorkerThread: spawn
 }))
@@ -46,7 +50,8 @@ import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-
 import {
   chatgptAuth,
   createCodexTestHomeTracker,
-  createFakeAppServerChild
+  createFakeAppServerChild,
+  failingUsageRpcChild
 } from './codex-app-server-usage.test-fixture'
 
 const { homeWithAuth, cleanup } = createCodexTestHomeTracker('codex-appserver-')
@@ -66,6 +71,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
+  proxiedFetch.mockReset()
 })
 
 describe('Codex reset credit redemption via app-server first', () => {
@@ -131,4 +137,100 @@ it('never sends a login unattended when its config names another endpoint', asyn
   expect(await read('chatgpt_base_url = "https://gateway.example.test/api"')).toBe(0)
   expect(await read('')).toBe(1)
   expect(spawn).not.toHaveBeenCalled()
+})
+
+it.each([
+  {
+    name: 'usage read',
+    agentProxy: 'http://127.0.0.1:7890',
+    requestProxy: 'http://127.0.0.1:7890',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      fetchCodexRateLimits(options)
+  },
+  {
+    name: 'usage read over socks5h',
+    agentProxy: 'socks5h://127.0.0.1:7890',
+    requestProxy: 'socks5://127.0.0.1:7890',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      fetchCodexRateLimits(options)
+  },
+  {
+    name: 'reset redemption',
+    agentProxy: 'http://127.0.0.1:7890',
+    requestProxy: 'http://127.0.0.1:7890',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      consumeCodexRateLimitResetCredit({ ...options, idempotencyKey: 'key-agent-proxy' }).catch(
+        () => null
+      )
+  }
+])(
+  'never sends a login past the Codex agent proxy when it is down: $name',
+  async ({ agentProxy, requestProxy, send }) => {
+    spawn.mockImplementation(() =>
+      createFakeAppServerChild((req, emitStdout) => {
+        emitStdout(
+          JSON.stringify(
+            req.method === 'initialize'
+              ? { id: req.id, result: {} }
+              : { id: req.id, error: { code: -32601, message: 'Method not found' } }
+          )
+        )
+      })
+    )
+    proxiedFetch.mockRejectedValue(new TypeError('net::ERR_PROXY_CONNECTION_FAILED'))
+    await send({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+      networkProxySettings: {
+        httpProxyUrl: 'http://app-wide.test:8080',
+        agentDefaultEnv: {
+          codex: {
+            HTTPS_PROXY: agentProxy,
+            NO_PROXY: 'localhost,127.0.0.1',
+            CODEX_CA_CERTIFICATE: '~/agent-ca.pem'
+          }
+        }
+      }
+    })
+    expect(spawn.mock.calls[0]?.[0].env).toMatchObject({
+      HTTPS_PROXY: agentProxy,
+      https_proxy: agentProxy,
+      CODEX_CA_CERTIFICATE: `${homedir()}/agent-ca.pem`
+    })
+    expect(proxiedFetch.mock.calls[0]?.[0]).toEqual({
+      httpProxyUrl: requestProxy,
+      httpProxyBypassRules: 'localhost;127.0.0.1'
+    })
+    expect(httpFetch).not.toHaveBeenCalled()
+  }
+)
+
+it('marks an app-server 429 usage reply as rate-limited with short copy when direct HTTP gives nothing', async () => {
+  httpFetch.mockResolvedValue(new Response('{}', { status: 500 }))
+  const readRpcError = async (message: string) => {
+    spawn.mockImplementationOnce(() => failingUsageRpcChild(message))
+    const home = homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+    return fetchCodexRateLimits({ codexHomePath: home })
+  }
+
+  const upstream429 = await readRpcError(
+    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 429 Too Many Requests; content-type=application/json; body={"detail":"slow down"}'
+  )
+  expect(upstream429).toMatchObject({
+    status: 'error',
+    error: 'Codex usage is temporarily rate limited.',
+    usageMetadata: { failureKind: 'rate-limited' }
+  })
+
+  const gateway429 = await readRpcError('Gateway usage request failed (HTTP 429)')
+  expect(gateway429).toMatchObject({
+    status: 'error',
+    error: 'Codex usage is temporarily rate limited.',
+    usageMetadata: { failureKind: 'rate-limited' }
+  })
+
+  const bodyMentions429 = await readRpcError(
+    'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 500 Internal Server Error; content-type=text/plain; body=upstream 429'
+  )
+  expect(bodyMentions429.usageMetadata?.failureKind).toBeUndefined()
+  expect(bodyMentions429.error).toContain('500 Internal Server Error')
 })

@@ -127,36 +127,94 @@ function readOwner(path: string): AccessOwner | undefined {
   throw new ProfileStateAccessError(`Profile state ownership is malformed: ${path}`)
 }
 
+/** What an owner record says about the computer and boot it was written on, against this one. */
+type OwnerOrigin = {
+  sameHost: boolean
+  /** macOS changes its own host name, so its hardware UUID identifies it. */
+  renamedMac: boolean
+  samePlatform: boolean
+  /** Neither this nor `otherBoot` when one of the two boots is unknown; likewise for the machine. */
+  sameBoot: boolean
+  otherBoot: boolean
+  sameMachine: boolean
+  otherMachine: boolean
+}
+
+function compareOwnerOrigin(
+  owner: AccessOwner,
+  current: { boot: string | null; machine: string | null; host: string }
+): OwnerOrigin {
+  const sameHost =
+    process.platform === 'win32'
+      ? owner.host.toLowerCase() === current.host.toLowerCase()
+      : owner.host === current.host
+  const bootsKnown = Boolean(owner.bootIdentity && current.boot)
+  const machinesKnown = Boolean(owner.machineIdentity && current.machine)
+  return {
+    sameHost,
+    renamedMac: process.platform === 'darwin' && !sameHost,
+    samePlatform: owner.platform === process.platform,
+    sameBoot: bootsKnown && owner.bootIdentity === current.boot,
+    otherBoot: bootsKnown && owner.bootIdentity !== current.boot,
+    sameMachine: machinesKnown && owner.machineIdentity === current.machine,
+    otherMachine: machinesKnown && owner.machineIdentity !== current.machine
+  }
+}
+
+/** Whether a PID from the record means the same process here. */
+function ownerPidIsComparable(origin: OwnerOrigin): boolean {
+  if (!origin.samePlatform) {
+    return false
+  }
+  // Windows has no boot UUID to verify a renamed host.
+  if (!origin.sameHost && (process.platform === 'win32' || !origin.sameBoot)) {
+    return false
+  }
+  return origin.sameBoot || !origin.otherMachine
+}
+
+function ownerStartIsComparable(owner: AccessOwner, origin: OwnerOrigin): boolean {
+  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
+  return (
+    origin.sameBoot ||
+    (process.platform === 'win32' &&
+      origin.sameHost &&
+      (origin.sameMachine || owner.machineIdentity == null))
+  )
+}
+
+/** False as well when the two starts were read from different clocks. */
+function startedAtAnotherTime(actualStart: string, recordedStart: string): boolean {
+  const [actualClock, actualTime] = actualStart.split(':')
+  const [recordedClock, recordedTime] = recordedStart.split(':')
+  if (actualClock !== recordedClock) {
+    return false
+  }
+  return actualClock === 'darwin-utc-start-ms'
+    ? !startTimesWithinTolerance(Number(actualTime), Number(recordedTime), START_TIME_TOLERANCE_MS)
+    : actualStart !== recordedStart
+}
+
+/** True only with proof that the owner's process is gone; anything unclear counts as running. */
 function ownerExited(owner: AccessOwner, path: string): boolean {
-  const currentBoot = profileStateAccessBootIdentity()
-  const currentMachine = profileStateAccessMachineIdentity()
-  const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
-  const sameMachine = Boolean(owner.machineIdentity && owner.machineIdentity === currentMachine)
-  const win32 = process.platform === 'win32'
-  const host = hostname()
-  const sameHost = win32 ? owner.host.toLowerCase() === host.toLowerCase() : owner.host === host
-  // macOS changes its own host name, so its hardware UUID identifies it.
-  const renamedMac = process.platform === 'darwin' && !sameHost
+  const origin = compareOwnerOrigin(owner, {
+    boot: profileStateAccessBootIdentity(),
+    machine: profileStateAccessMachineIdentity(),
+    host: hostname()
+  })
   if (
-    (sameHost || renamedMac) &&
-    owner.platform === process.platform &&
-    sameMachine &&
-    owner.bootIdentity &&
-    currentBoot &&
-    !sameBoot
+    (origin.sameHost || origin.renamedMac) &&
+    origin.samePlatform &&
+    origin.sameMachine &&
+    origin.otherBoot
   ) {
     // Clones repeat the machine identity; only a record older than this boot is this machine's.
     return !profileStateAccessWrittenThisBoot(
       path,
-      renamedMac ? Date.now() - uptime() * 1000 : undefined
+      origin.renamedMac ? Date.now() - uptime() * 1000 : undefined
     )
   }
-  // Windows has no boot UUID to verify a renamed host.
-  if (
-    (!sameHost && (win32 || !sameBoot)) ||
-    owner.platform !== process.platform ||
-    (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
-  ) {
+  if (!ownerPidIsComparable(origin)) {
     return false
   }
   // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
@@ -172,23 +230,11 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
     return signal === 'missing'
   }
   const recordedStart = owner.processStartIdentity
-  // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
-  const canCompareStart =
-    sameBoot || (win32 && sameHost && (sameMachine || owner.machineIdentity == null))
-  const actualStart =
-    !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
-  return (
-    actualStart !== null &&
-    recordedStart != null &&
-    actualStart.split(':')[0] === recordedStart.split(':')[0] &&
-    (actualStart.startsWith('darwin-utc-start-ms:')
-      ? !startTimesWithinTolerance(
-          Number(actualStart.split(':')[1]),
-          Number(recordedStart.split(':')[1]),
-          START_TIME_TOLERANCE_MS
-        )
-      : actualStart !== recordedStart)
-  )
+  if (!ownerStartIsComparable(owner, origin) || recordedStart == null) {
+    return false
+  }
+  const actualStart = profileStateAccessProcessIdentity(owner.pid)
+  return actualStart !== null && startedAtAnotherTime(actualStart, recordedStart)
 }
 
 function removeOwnerEntry(path: string): void {

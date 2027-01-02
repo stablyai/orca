@@ -1,3 +1,5 @@
+import { isOthersBot } from '@/lib/bots/others-bot'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
 import { Activity, memo, useCallback, useMemo, useState } from 'react'
 import { NativeChatView } from '@/components/native-chat/lazy-native-chat-view'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -372,9 +374,10 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
   isTerminalViewActive: boolean
 }): React.JSX.Element {
   const selectEntries = useMemo(() => createNativeChatSurfaceEntriesSelector(), [])
-  const shownEntries = useAppStore((state) =>
-    selectEntries(state, activeWorktreeId, isTerminalViewActive)
-  )
+  // While a bot is still another owner's, its home says only that (TerminalWorktreeSplitSurface).
+  const bot = useAgentOfHome(activeWorktreeId)
+  const isShown = isTerminalViewActive && !(bot && isOthersBot(bot))
+  const shownEntries = useAppStore((state) => selectEntries(state, activeWorktreeId, isShown))
 
   const [heldSlots, setHeldSlots] = useState<{
     entries: readonly ShownNativeChatSurfaceEntry[]

@@ -19,6 +19,7 @@ import {
   approvalJournalDescription,
   approvalJournalOptionLabel,
   approvalJournalTitle,
+  isCommandApproval,
   type NativeChatApprovalJournalSay
 } from './approvals/native-chat-approval-journal-copy'
 
@@ -27,6 +28,8 @@ export type ChatApproval = {
   displayName?: string
   /** The tool the agent asks to run, when its provider names it. */
   toolName?: string
+  /** True when the approval asks to run a command, preserved across title translation. */
+  isCommand?: boolean
   description?: string
   decisionReason?: string
   blockedPath?: string
@@ -50,6 +53,7 @@ export function chatApprovalFromJournal(
     title: approvalJournalTitle(body, say),
     ...(body.displayName ? { displayName: body.displayName } : {}),
     ...(body.toolName ? { toolName: body.toolName } : {}),
+    isCommand: isCommandApproval(body),
     ...(description ? { description } : {}),
     ...(body.decisionReason ? { decisionReason: body.decisionReason } : {}),
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
@@ -150,6 +154,9 @@ export function parseApprovalFromStatus(
   }
   return {
     title: say('title', { value0: envelope.tool }),
+    ...(isCommandApproval({ title: envelope.tool, toolName: envelope.tool })
+      ? { isCommand: true as const }
+      : {}),
     detail: envelope.summary,
     options: [
       { label: say('allow'), send: envelope.allowSend },

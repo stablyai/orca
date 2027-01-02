@@ -20,82 +20,39 @@ import { appStoreActions } from '@/store/actions'
 // The card's height with a long reason under Details, plus its gap to the icon and the window edge.
 const EXPANDED_CARD_ROOM = 248
 
-export function RepoScanUnavailableBadge({
-  repo,
-  failure
-}: {
-  repo: Repo
-  failure: RepoScanFailure
-}): React.JSX.Element {
-  const t = useTranslate()
-  const fetchWorktrees = appStoreActions.fetchWorktrees
-  const [pending, setPending] = React.useState(false)
-  const [open, setOpen] = React.useState(false)
-  const [detailsOpen, setDetailsOpen] = React.useState(false)
-  const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
-  // Counts copies in the feedback window, so each copy changes the announced text and is read again.
-  const [copyCount, showCopyCount] = useCopyFeedbackState(0)
-  // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
-  const copySequenceRef = React.useRef(0)
-  const copied = copyCount > 0
-  const triggerRef = React.useRef<HTMLButtonElement>(null)
-  const cardRef = React.useRef<HTMLDivElement>(null)
-  // Set while focus returns to the icon, so that focus does not reopen the card it just left.
-  const returningFocusRef = React.useRef(false)
-  const escapingRef = React.useRef(false)
-  const detailsId = React.useId()
-  const title = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.title',
-    'Worktree scan failed for {{value0}}',
-    { value0: repo.displayName }
-  )
-  const retryLabel = t('auto.components.sidebar.RepoScanUnavailableIndicator.retry', 'Retry scan')
-  const cardTitle = t(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.cardTitle',
-    "Couldn't scan worktrees"
-  )
-  const { executionHostId, isLocalMac, kind: failureKind, reason } = failure
-  const causeByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
-    'xcode-license': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.xcodeLicenseCause',
-      'Accept the Xcode license to run Git.'
-    ),
-    'developer-tools': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.developerToolsCause',
-      'Apple developer tools are missing.'
-    ),
-    'architecture-mismatch': t(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.architectureMismatchCause',
-      "Git doesn't match this host's CPU."
-    )
-  }
-  const cause = causeByKind[failureKind]
-  const diagnosticText = [
+/** The text that Copy details puts on the clipboard. */
+function scanDiagnostics(
+  repo: Repo,
+  { executionHostId, isLocalMac, reason }: RepoScanFailure
+): string {
+  return [
     `Repository: ${repo.displayName}`,
     ...(isLocalMac
       ? [`Path: ${repo.path}`, 'Client platform: macOS']
       : [`Execution host: ${executionHostId}`]),
     `Failure: ${reason}`
   ].join('\n')
+}
 
-  const copyDiagnostics = async (): Promise<void> => {
-    const copied = await copyClipboardText({
-      text: diagnosticText,
-      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
-    })
-    if (copied) {
-      copySequenceRef.current += 1
-      showCopyCount(copySequenceRef.current)
-    }
-  }
+/** Why: a card that fits below only until Details opens would jump above the icon, out from under the
+ *  pointer, and close. This picks the side with room for both up front. */
+function sideWithRoom(trigger: HTMLElement | null): 'top' | 'bottom' {
+  const icon = trigger?.getBoundingClientRect()
+  const roomBelow = window.innerHeight - (icon?.bottom ?? 0)
+  const roomAbove = icon?.top ?? 0
+  return roomBelow < EXPANDED_CARD_ROOM && roomAbove > roomBelow ? 'top' : 'bottom'
+}
 
-  const retry = (): void => {
-    if (pending) {
-      return
-    }
-    setPending(true)
-    void fetchWorktrees(repo.id, { executionHostId }).finally(() => setPending(false))
-  }
+/** When the card opens and closes, and where the focus goes between it and its icon. */
+function useScanFailureCard() {
+  const [open, setOpen] = React.useState(false)
+  const [detailsOpen, setDetailsOpen] = React.useState(false)
+  const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const cardRef = React.useRef<HTMLDivElement>(null)
+  // Set while focus returns to the icon, so that focus does not reopen the card it just left.
+  const returningFocusRef = React.useRef(false)
+  const escapingRef = React.useRef(false)
 
   const returnFocusToTrigger = (): void => {
     returningFocusRef.current = true
@@ -123,12 +80,7 @@ export function RepoScanUnavailableBadge({
       returnFocusToTrigger()
     }
     if (next) {
-      // Why: a card that fits below only until Details opens would jump above the icon, out from
-      // under the pointer, and close. Pick the side with room for both up front.
-      const icon = triggerRef.current?.getBoundingClientRect()
-      const roomBelow = window.innerHeight - (icon?.bottom ?? 0)
-      const roomAbove = icon?.top ?? 0
-      setSide(roomBelow < EXPANDED_CARD_ROOM && roomAbove > roomBelow ? 'top' : 'bottom')
+      setSide(sideWithRoom(triggerRef.current))
       setOpen(true)
     } else {
       closeCard()
@@ -152,6 +104,97 @@ export function RepoScanUnavailableBadge({
       // Tab continues from the icon to whatever follows it in the sidebar, and the card closes.
       returnFocusToTrigger()
     }
+  }
+
+  return {
+    open,
+    side,
+    detailsOpen,
+    setDetailsOpen,
+    triggerRef,
+    cardRef,
+    escapingRef,
+    returningFocusRef,
+    closeCard,
+    handleOpenChange,
+    handleCardKeyDown
+  }
+}
+
+export function RepoScanUnavailableBadge({
+  repo,
+  failure
+}: {
+  repo: Repo
+  failure: RepoScanFailure
+}): React.JSX.Element {
+  const t = useTranslate()
+  const fetchWorktrees = appStoreActions.fetchWorktrees
+  const [pending, setPending] = React.useState(false)
+  // Counts copies in the feedback window, so each copy changes the announced text and is read again.
+  const [copyCount, showCopyCount] = useCopyFeedbackState(0)
+  // A ref, not render state: copies whose clipboard writes overlap must still get distinct counts.
+  const copySequenceRef = React.useRef(0)
+  const copied = copyCount > 0
+  const {
+    open,
+    side,
+    detailsOpen,
+    setDetailsOpen,
+    triggerRef,
+    cardRef,
+    escapingRef,
+    returningFocusRef,
+    closeCard,
+    handleOpenChange,
+    handleCardKeyDown
+  } = useScanFailureCard()
+  const detailsId = React.useId()
+  const title = t(
+    'auto.components.sidebar.RepoScanUnavailableIndicator.title',
+    'Worktree scan failed for {{value0}}',
+    { value0: repo.displayName }
+  )
+  const retryLabel = t('auto.components.sidebar.RepoScanUnavailableIndicator.retry', 'Retry scan')
+  const cardTitle = t(
+    'auto.components.sidebar.RepoScanUnavailableIndicator.cardTitle',
+    "Couldn't scan worktrees"
+  )
+  const { executionHostId, kind: failureKind, reason } = failure
+  const causeByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
+    'xcode-license': t(
+      'auto.components.sidebar.RepoScanUnavailableIndicator.xcodeLicenseCause',
+      'Accept the Xcode license to run Git.'
+    ),
+    'developer-tools': t(
+      'auto.components.sidebar.RepoScanUnavailableIndicator.developerToolsCause',
+      'Apple developer tools are missing.'
+    ),
+    'architecture-mismatch': t(
+      'auto.components.sidebar.RepoScanUnavailableIndicator.architectureMismatchCause',
+      "Git doesn't match this host's CPU."
+    )
+  }
+  const cause = causeByKind[failureKind]
+  const diagnosticText = scanDiagnostics(repo, failure)
+
+  const copyDiagnostics = async (): Promise<void> => {
+    const copied = await copyClipboardText({
+      text: diagnosticText,
+      failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+    })
+    if (copied) {
+      copySequenceRef.current += 1
+      showCopyCount(copySequenceRef.current)
+    }
+  }
+
+  const retry = (): void => {
+    if (pending) {
+      return
+    }
+    setPending(true)
+    void fetchWorktrees(repo.id, { executionHostId }).finally(() => setPending(false))
   }
 
   return (
