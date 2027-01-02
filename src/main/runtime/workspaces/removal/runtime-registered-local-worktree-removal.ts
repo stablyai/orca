@@ -270,7 +270,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 
   const background = removesInBackground(canonicalPath, localOptions)
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const gate = await args.acquireWatcherRemoval(canonicalPath)
+    const gate = prepared.restoreLinksOnRefusal(await args.acquireWatcherRemoval(canonicalPath))
     let accepted = false
     try {
       await prepared.verifyUnlocked()

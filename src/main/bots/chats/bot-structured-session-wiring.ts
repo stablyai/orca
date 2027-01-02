@@ -81,7 +81,7 @@ export function botStructuredSessionWiring(
         BotWorkChoiceDefaults
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
-    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome' | 'homeCleared'>
+    bots: Pick<BotController, 'endFirstRun' | 'memory' | 'soul' | 'setHome' | 'homeCleared'>
     /** The bot's chats as a turn end reads them. */
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
@@ -190,7 +190,7 @@ export function botStructuredSessionWiring(
     deps.chats,
     (sessionId, message) =>
       deps.work.turnNote(sessionId, message, (botId) => rulesOwner(botId)?.choices),
-    deps.bots.memory,
+    deps.bots,
     {
       projects: (botId) => {
         const bot = botById(botId)
