@@ -28,6 +28,7 @@ export const ORCAD_MIGRATION_PATH_FIELDS: readonly {
   { at: 'repositories[].importedExternalWorktreePaths[]', kind: 'absolute' },
   { at: 'repositories[].forgottenWorktreePaths[]', kind: 'absolute' },
   { at: 'repositories[].symlinkPaths[]', kind: 'relative' },
+  { at: 'repositories[].markdownExcludedPaths[]', kind: 'relative' },
   { at: 'repositories[].customWorktreeVisibilitySources[].rootPath', kind: 'absolute' },
   { at: 'projectGroups[].parentPath', kind: 'absolute' },
   { at: 'folderWorkspaces[].folderPath', kind: 'absolute' },

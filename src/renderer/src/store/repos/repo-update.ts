@@ -145,6 +145,14 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
+          // A host from before Markdown exclusions drops the field and still answers with its row.
+          if (
+            sanitizedUpdates.markdownExcludedPaths !== undefined &&
+            JSON.stringify(updatedRepo?.markdownExcludedPaths ?? []) !==
+              JSON.stringify(sanitizedUpdates.markdownExcludedPaths)
+          ) {
+            return false
+          }
           set((s) => {
             const nextRepos = s.repos.map((r) => {
               const matchesOwner = ownerHasExplicitHost

@@ -216,7 +216,7 @@ export function createLocalFilesystemProvider(
       const [
         { assertBundledRipgrepRootDistroRunning },
         { listMarkdownDocuments },
-        { getLocalGitOptionsForRegisteredWorktree }
+        { getLocalMarkdownListingOptionsForRegisteredWorktree }
       ] = await Promise.all([
         import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
         import('../../filesystem/search/markdown-documents'),
@@ -225,7 +225,7 @@ export function createLocalFilesystemProvider(
       await assertBundledRipgrepRootDistroRunning(rootPath, store)
       return listMarkdownDocuments(
         rootPath,
-        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
+        getLocalMarkdownListingOptionsForRegisteredWorktree(store, rootPath, rootPath)
       )
     }
   }

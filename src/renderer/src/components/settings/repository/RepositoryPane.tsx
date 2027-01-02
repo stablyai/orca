@@ -37,6 +37,10 @@ import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
+import {
+  RepositoryMarkdownListingSection,
+  getRepositoryMarkdownListingSearchEntry
+} from './RepositoryMarkdownListingSection'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WSL_DISTROS: string[] = []
@@ -253,6 +257,15 @@ export function RepositoryPane({
     matchesSettingsSearch(searchQuery, [getRepositoryFormatterSearchEntry(t)]) ? (
       <RepositoryFormatterSection
         key={`formatter-${repo.id}-${selectedHostId}`}
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
+    ) : null,
+    forceFullPaneForRepoMatch ||
+    matchesSettingsSearch(searchQuery, [getRepositoryMarkdownListingSearchEntry(t)]) ? (
+      <RepositoryMarkdownListingSection
+        key={`markdown-listing-${repo.id}-${selectedHostId}`}
         repo={repo}
         updateRepo={updateSelectedRepo}
         forceVisible={forceFullPaneForRepoMatch}

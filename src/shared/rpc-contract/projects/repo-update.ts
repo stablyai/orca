@@ -125,6 +125,7 @@ export const REPO_UPDATE_CHECKS = {
   browserProfileId: clearable(
     orNull((value) => (typeof value === 'string' && value.trim() ? value : undefined))
   ),
+  markdownExcludedPaths: dropUnless(stringList),
   projectGroupOrder: null,
   sourceControlAi: clearable(orNull(normalizeRepoSourceControlAiOverrides)),
   workspaceCleanupPolicy: null

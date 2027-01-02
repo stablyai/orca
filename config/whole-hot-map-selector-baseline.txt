@@ -118,7 +118,7 @@
 1 src/renderer/src/components/editor/loading/when-floating-workspace-path-resolved.ts:wildcard
 1 src/renderer/src/components/editor/markdown-preview/surface/use-document-image-runtime-context.ts:wildcard
 2 src/renderer/src/components/editor/markdown-preview/surface/use-markdown-preview-source-foundation.ts:wildcard
-2 src/renderer/src/components/editor/markdown/documents/useMarkdownDocuments.ts:wildcard
+1 src/renderer/src/components/editor/markdown/documents/useMarkdownDocuments.ts:wildcard
 1 src/renderer/src/components/editor/markdown/navigation/usePendingMarkdownAnchor.ts:wildcard
 2 src/renderer/src/components/editor/model-lifetime/buffer-text/editor-new-model-line-ending.ts:wildcard
 1 src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts:wildcard

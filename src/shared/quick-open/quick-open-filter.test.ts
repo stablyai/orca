@@ -7,6 +7,7 @@ import { bundledRipgrepCommand } from '../../main/ripgrep/bundled-ripgrep-path'
 import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen,
+  normalizeExcludePathPrefixes,
   normalizeQuickOpenRgLine,
   shouldExcludeQuickOpenRelPath
 } from './quick-open-filter'
@@ -20,6 +21,30 @@ describe('buildExcludePathPrefixes', () => {
         '/home/u/repo/../outside'
       ])
     ).toEqual(['..env', '..workspace/app'])
+  })
+})
+
+describe('normalizeExcludePathPrefixes', () => {
+  it('normalizes separators, deduplicates, drops blank, parent-segment, drive-absolute and UNC entries, and gives the same answer twice', () => {
+    const once = normalizeExcludePathPrefixes([
+      './vendor/',
+      'vendor\\sub',
+      '/docs//archive',
+      'docs/./archive',
+      '../outside',
+      'C:\\abs\\x',
+      '\\\\server\\share',
+      '  ',
+      'vendor',
+      42,
+      '/C:/x',
+      './ lead',
+      'a\0b',
+      'two\nlines'
+    ])
+    expect(once).toEqual(['vendor', 'vendor/sub', 'docs/archive'])
+    expect(normalizeExcludePathPrefixes(once)).toEqual(['vendor', 'vendor/sub', 'docs/archive'])
+    expect(normalizeExcludePathPrefixes(['/C:/x', './ lead', 'vendor'])).toEqual(['vendor'])
   })
 })
 
