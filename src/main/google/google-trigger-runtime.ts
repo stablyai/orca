@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { isGoogleTrigger } from '#shared/automation-google-triggers'
 import type { AutomationService } from '../automations/automation-service'
 import type { Store } from '../persistence/loading-store/store'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
 import { googleTriggerStatePath } from './google-trigger-state-path'
@@ -25,7 +26,7 @@ function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>)
 
 export function bindGoogleTriggersToAutomations(
   service: Pick<AutomationService, 'onTick' | 'stop'>,
-  store: Pick<Store, 'listAutomations' | 'getBots'>,
+  store: Pick<Store, 'listAutomations' | 'getBots'> & StorePartsPick<{ bots: 'getOurBots' }>,
   runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'runForEvent'> } } }
 ): void {
   let checker: GoogleTriggerChecker | null = null
@@ -52,7 +53,7 @@ export function bindGoogleTriggersToAutomations(
           ]) => {
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
-              bots: () => store.getBots(),
+              bots: () => store.parts.bots.getOurBots(),
               accounts: async () =>
                 (await listGoogleAccountsIfReadable())?.map((entry) =>
                   'record' in entry && entry.record.status === 'connected'

@@ -76,7 +76,12 @@ export type AccountBoundLinks = {
    *  given to the new account, it rests. The answer takes that back, for a sign-in that failed. */
   takeOver?: {
     bots: () => { id: string; name: string }[]
-    begin: (old: { accountId: string; name: string; orgId: string }) => Promise<() => Promise<void>>
+    begin: (old: {
+      accountId: string
+      name: string
+      orgId: string
+      to: string
+    }) => Promise<() => Promise<void>>
   }
 }
 
@@ -172,13 +177,17 @@ export class OrcaAccountService {
 
   /** Whoever signs in next takes over the bots here that were the team `orgId`'s. Answers what follows that
    *  sign-in: the cloud gives the bots only to somebody whose Orca acts for that team. */
-  private async takeOver(orgId: string): Promise<(connected: boolean) => Promise<void>> {
+  private async takeOver(
+    orgId: string,
+    to: string
+  ): Promise<(connected: boolean) => Promise<void>> {
     const { previous, links } = this.signInContext()
     const accountId = links?.ownerUserIds[0]
     const name = this.getAuthStatus().cloud?.displayName?.trim() || previous?.email || ''
-    const undo = accountId
-      ? await this.accountBoundLinks?.takeOver?.begin({ accountId, name, orgId })
-      : undefined
+    const undo =
+      accountId && accountId !== to
+        ? await this.accountBoundLinks?.takeOver?.begin({ accountId, name, orgId, to })
+        : undefined
     return async (connected) => {
       if (!connected) {
         await undo?.()
@@ -196,8 +205,8 @@ export class OrcaAccountService {
       this.mayCommit,
       {
         move: this.signInContext().links ? await this.signInMove() : undefined,
-        takeOver: async (orgId) => {
-          after.push(await this.takeOver(orgId))
+        takeOver: async (orgId, to) => {
+          after.push(await this.takeOver(orgId, to))
         }
       }
     )
@@ -221,19 +230,19 @@ export class OrcaAccountService {
     > = {},
     takeOverFor?: string
   ): Promise<ConnectCurrentOrcaProfileResult> {
-    const afterSignIn = takeOverFor ? await this.takeOver(takeOverFor) : undefined
+    const after: ((connected: boolean) => Promise<void>)[] = []
     const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
       ...guards,
-      mayCommit: this.mayCommit
-    }).catch(async (error: unknown) => {
-      await afterSignIn?.(false)
-      throw error
+      mayCommit: this.mayCommit,
+      ...(takeOverFor
+        ? { beforeCommit: async (to) => void after.push(await this.takeOver(takeOverFor, to)) }
+        : {})
     })
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     }
-    await afterSignIn?.(result.status === 'connected')
+    await after[0]?.(result.status === 'connected')
     return result
   }
 

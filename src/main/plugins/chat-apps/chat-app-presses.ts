@@ -1,4 +1,4 @@
-import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ChatPress, ChatPressed } from '#shared/plugins/workers/plugin-chat-protocol'
 import { localSenderRole, refusedText } from '../../local-connectors/sender-role'
@@ -74,7 +74,7 @@ export class ChatAppPresses {
       return isStop(press) ? NOT_STOPPED : { note: UNSURE }
     }
     if (this.deps.turnsAway?.(account.botId)) {
-      return { note: BOT_IS_MOVING }
+      return { note: BOT_IS_UNAVAILABLE }
     }
     const live = outbox.connectionOf(account.id)
     const roleOnList = () => {

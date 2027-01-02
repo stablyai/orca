@@ -71,7 +71,7 @@ export async function connectCurrentOrcaProfile(
    *  sign-in of whoever takes them over for the team `orgId`. */
   bots?: {
     move: ServerSignInMoveContext | undefined
-    takeOver: (orgId: string) => Promise<void>
+    takeOver: (orgId: string, nextUserId: string) => Promise<void>
   }
 ): Promise<ConnectCurrentOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
@@ -109,13 +109,11 @@ export async function connectCurrentOrcaProfile(
       onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link)
     })
     respondToBrowser = code.respond
+    const { takeOverFor } = code
     // The browser came back, so its link is spent.
     setOrcaCloudSignInLink(attempt, null)
     if (connectAttempts.isCloudConnectAttemptSuperseded(attempt)) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
-    }
-    if (code.takeOverFor) {
-      await bots?.takeOver(code.takeOverFor)
     }
     const exchange = await exchangeOrcaCloudAuthCode(configState.config, {
       ...code,
@@ -129,7 +127,12 @@ export async function connectCurrentOrcaProfile(
       userDataPath,
       attempt,
       exchange,
-      guards: { mayCommit }
+      guards: {
+        mayCommit,
+        ...(takeOverFor && bots
+          ? { beforeCommit: (nextUserId) => bots.takeOver(takeOverFor, nextUserId) }
+          : {})
+      }
     })
     if (outcome.status === 'cancelled') {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })

@@ -53,6 +53,8 @@ export type CloudSessionCommitGuards = {
   requireSealedStorage?: boolean
   /** A reason this account may not replace the current one (for example, links it does not own). */
   mayCommit?: (transition: CloudAccountTransition) => string | null
+  /** Saves what has to be on disk before `nextUserId` is the account; asked before `mayCommit`. */
+  beforeCommit?: (nextUserId: string) => Promise<void>
   /** The link epoch when the sign-in began; a sign-out or another sign-in since then cancels it. */
   expectedLinkEpoch?: number
 }
@@ -152,6 +154,10 @@ async function installExchangedSession(
       if (stored.status === 'unreadable') {
         return { status: 'refused', error: stored.error }
       }
+    }
+    await guards.beforeCommit?.(exchange.cloud.userId)
+    if (cancelled()) {
+      return { status: 'cancelled' }
     }
     const checkLinks = () =>
       guards.mayCommit?.({

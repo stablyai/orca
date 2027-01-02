@@ -19,6 +19,8 @@ export type ConnectorCloudOptions = {
   onStatusChanged?: () => void
   /** The signed-in account is another one, or none: setups in flight belong to the old one. */
   onAccountSwitched?: () => void
+  /** A sign-in, also as the same account, or another active team. */
+  onAccountChanged?: () => void
   fetchImpl?: typeof globalThis.fetch
   /** The journal's reply outbox; null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null
