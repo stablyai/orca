@@ -1,5 +1,6 @@
 import { useNativeChatViewDisconnect } from '../../pane/ownership/use-native-chat-view-disconnect'
 import { useNativeChatReaderReturn } from './use-native-chat-reader-return'
+import { useNativeChatFocusScroll } from './use-native-chat-focus-scroll'
 import { useNativeChatTranscriptResize } from './use-native-chat-transcript-resize'
 import { useNativeChatForwardedScroll } from './use-native-chat-forwarded-scroll'
 
@@ -105,6 +106,8 @@ export function useNativeChatTranscriptScroll({
     holdPlace()
   }, [onLeaveEnd, holdPlace])
 
+  useNativeChatFocusScroll(scrollRef, previousGeometryRef, leaveEnd)
+
   const {
     clearForwardedScroll,
     observeForwardedMovement,
@@ -186,6 +189,7 @@ export function useNativeChatTranscriptScroll({
         settling
       })
       if (readerMoved(programmatic, settling, previous, geometry)) {
+        clampedTop.current = null
         readerNavigationRef.current = Symbol()
       }
       if (wasFollowing && !followingRef.current) {
