@@ -233,11 +233,22 @@ describe('terminal path helpers', () => {
     for (const path of [
       'C:\\Users\\dev\\Screenshot (12).png',
       'docs/report (final draft).pdf',
-      '/srv/My App (old copy)/a.ts'
+      '/srv/My App (old copy)/a.ts',
+      '/work/Plan (v*)/note.md',
+      '/work/Plan (v*)/',
+      'docs/Plan (v?)/note.md',
+      'docs\\Plan (v?)\\note.md',
+      '/work/My Plan (v*)/Sub Folder/note.md'
     ]) {
       expect(paths(path)).toContain(path)
     }
-    for (const remark of ['/tmp/app.js (12 kB) /tmp/b (see c). Then', './a.go:12: (*T).Errorf']) {
+    for (const remark of [
+      '/tmp/app.js (12 kB) /tmp/b (see c). Then',
+      './a.go:12: (*T).Errorf',
+      '/tmp/a (*.js).map',
+      './a.go:12: (a * b)/2',
+      'docs/Plan (v?)/'
+    ]) {
       expect(paths(remark).filter((path) => path.includes(' '))).toEqual([])
     }
   })

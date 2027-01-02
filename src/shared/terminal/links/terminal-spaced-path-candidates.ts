@@ -18,8 +18,9 @@ import type { ParsedTerminalFileLink } from './terminal-links'
 const MAX_SPACED_PATH_WORDS = 10
 // Why: the path regex stops at `#&=!`, which spaced folder names (`C# Projects`) may contain.
 const PATH_WORD_CONTINUATION_REGEX = /[^\s()[\]{}'",;<>|`]*/y
-// A part in parentheses counts only before a separator or an extension: `(x86)\`, `(1).png`.
-const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()*?\r\n]*\)(?=[\\/]|\.\w))+)/y
+// A part in parentheses counts before a separator or extension (`(x86)\`, `(1).png`); only folder segments allow `*`/`?` without spaces (`(v*)/`).
+const SPACED_PATH_WORD_REGEX =
+  / ((?:[^\s()[\]{}'",;<>|`]|\([^()*?\r\n]*\)(?=[\\/]|\.\w)|\([^()\s*?]*[*?][^()\s]*\)(?=[\\/]))+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255

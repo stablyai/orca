@@ -126,4 +126,31 @@ describe('resolveNativeChatFileLink', () => {
       line: null
     })
   })
+
+  it('links full paths through wildcard-parenthesized folders in prose and falls back to an existing prefix', () => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const linkText = (value: string, ...files: string[]) => {
+      const tree: Node = { type: 'root', children: [{ type: 'text', value }] }
+      linkNativeChatFilePaths(tree, ({ pathText }) => files.includes(pathText))
+      const links = (tree.children ?? []).filter(({ type }) => type === 'link')
+      return links.map((node) => ({
+        text: node.children?.[0]?.value,
+        target: resolveNativeChatFileLink(node.url ?? '', {
+          worktreeId: 'w',
+          worktreePath: '/src',
+          runtimeEnvironmentId: null
+        })?.absolutePath
+      }))
+    }
+
+    expect(
+      linkText('see /work/Plan (v*)/note.md here', '/work/Plan', '/work/Plan (v*)/note.md')
+    ).toEqual([{ text: '/work/Plan (v*)/note.md', target: '/work/Plan (v*)/note.md' }])
+    expect(linkText('see docs/Plan (v?)/note.md here', 'docs/Plan (v?)/note.md')).toEqual([
+      { text: 'docs/Plan (v?)/note.md', target: '/src/docs/Plan (v?)/note.md' }
+    ])
+    expect(linkText('see /work/Plan (v*)/note.md here', '/work/Plan')).toEqual([
+      { text: '/work/Plan', target: '/work/Plan' }
+    ])
+  })
 })
