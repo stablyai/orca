@@ -13,6 +13,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
+import { withoutPartialClaudeUsage } from './moved-run-usage'
 
 /**
  * A chat run's record names the agent it ran on, which its automation (or bot) may have switched
@@ -165,7 +166,7 @@ export async function writeAutomationRunUsage(input: {
       status: run.status,
       workspaceId: run.workspaceId,
       terminalSessionId: run.terminalSessionId,
-      usage,
+      usage: withoutPartialClaudeUsage(run, usage, input.claudeChatTurn),
       error: run.error
     })
   } catch (error) {
