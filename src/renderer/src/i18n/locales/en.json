@@ -22869,6 +22869,7 @@
           "shareAndCopy": "Share as artifact and copy public link"
         },
         "artifact-publish-flow": {
+          "sharingStillOn": "Artifact sharing is still on. Turn it off in Settings → Sharing → Artifacts.",
           "9a078a0c65": "Artifact sharing is unavailable",
           "bba20daa6d": "Sign in to Orca and try again.",
           "54b1805328": "Could not share artifact",

@@ -22293,6 +22293,7 @@
           "shareAndCopy": "Compartilhar como artefato e copiar link público"
         },
         "artifact-publish-flow": {
+          "sharingStillOn": "O compartilhamento de artefatos continua ativado. Desative-o em Configurações → Compartilhamento → Artefatos.",
           "9a078a0c65": "O compartilhamento de artefatos não está disponível",
           "bba20daa6d": "Entre no Orca e tente novamente.",
           "54b1805328": "Não foi possível compartilhar o artefato",

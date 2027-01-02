@@ -21458,6 +21458,7 @@
           "shareAndCopy": "分享为产物并复制公开链接"
         },
         "artifact-publish-flow": {
+          "sharingStillOn": "产物分享仍处于开启状态。请前往“设置 → 共享 → 产物”关闭。",
           "9a078a0c65": "产物分享不可用",
           "bba20daa6d": "请登录 Orca 后重试",
           "54b1805328": "无法分享产物",

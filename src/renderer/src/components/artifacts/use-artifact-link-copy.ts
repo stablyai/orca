@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import { copyArtifactLink } from './artifact-link-actions'
 
 const COPIED_FEEDBACK_MS = 1_500
 
-export function useArtifactLinkCopy(): {
+export function useArtifactLinkCopy(shareVisit: RefObject<number>): {
   copied: boolean
   copyLink: (shareUrl: string) => Promise<void>
   markCopied: () => void
+  resetCopied: () => void
 } {
   const [copiedAt, setCopiedAt] = useState<number | null>(null)
+  const resetCopied = useCallback(() => setCopiedAt(null), [])
   const markCopied = (): void => setCopiedAt(performance.now())
 
   useEffect(() => {
@@ -22,10 +24,13 @@ export function useArtifactLinkCopy(): {
   return {
     copied: copiedAt !== null,
     copyLink: async (shareUrl) => {
-      if (await copyArtifactLink(shareUrl, { showSuccessToast: false })) {
+      const visit = shareVisit.current
+      const copied = await copyArtifactLink(shareUrl, { showSuccessToast: false })
+      if (copied && shareVisit.current === visit) {
         markCopied()
       }
     },
-    markCopied
+    markCopied,
+    resetCopied
   }
 }

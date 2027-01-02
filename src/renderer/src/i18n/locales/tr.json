@@ -22855,6 +22855,7 @@
           "shareAndCopy": "Artifact olarak paylaş ve herkese açık bağlantıyı kopyala"
         },
         "artifact-publish-flow": {
+          "sharingStillOn": "Artifact paylaşımı hâlâ açık. Ayarlar → Paylaşım → Artifact’ler bölümünden kapatın.",
           "9a078a0c65": "Artifact paylaşımı kullanılamıyor",
           "bba20daa6d": "Orca'da oturum açın ve tekrar deneyin.",
           "54b1805328": "Artifact paylaşılamadı",

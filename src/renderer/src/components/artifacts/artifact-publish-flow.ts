@@ -121,12 +121,18 @@ export async function publishArtifactFromSurface(
     }
     await rollbackAtStart
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      uploadStarted = true
-      onUploadingChange(true)
+      if (isAbandoned()) {
+        return null
+      }
       if (shouldTurnOnSharing && useAppStore.getState().settings?.artifactSharingEnabled !== true) {
         sharingTurnedOnForShare = true
         await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
+        if (isAbandoned()) {
+          return null
+        }
       }
+      uploadStarted = true
+      onUploadingChange(true)
       // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
       const clipboardIsOurs = beginAsyncClipboardCopy()
       const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
@@ -223,6 +229,12 @@ async function turnSharingBackOff(): Promise<void> {
     .updateSettingsOrThrow({ artifactSharingEnabled: false })
     .catch((error) => {
       console.error('Failed to turn artifact sharing back off:', error)
+      toast.error(
+        translate(
+          'auto.components.artifacts.artifact-publish-flow.sharingStillOn',
+          'Artifact sharing is still on. Turn it off in Settings → Sharing → Artifacts.'
+        )
+      )
     })
     .finally(() => {
       pendingSharingRollback = null

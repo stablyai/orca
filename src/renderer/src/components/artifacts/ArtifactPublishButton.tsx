@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -66,19 +66,21 @@ function ArtifactShareControl({
   // A read whose notice the sharer has to see before it goes out.
   const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
   const shareVisit = useRef(0)
-  useEffect(() => {
+  const { copied, copyLink, markCopied, resetCopied } = useArtifactLinkCopy(shareVisit)
+  useLayoutEffect(() => {
     if (!open) {
       return
     }
     // Only leaving ends a visit: the click that opens the popover also starts the share.
     return () => {
       shareVisit.current += 1
+      resetCopied()
       setSharing(false)
       setUploading(false)
       setLastShare(null)
       setHeld(null)
     }
-  }, [open])
+  }, [open, resetCopied])
   const popoverContentRef = useRef<HTMLDivElement>(null)
   const {
     signedIn,
@@ -92,7 +94,6 @@ function ArtifactShareControl({
     accountKey
   } = useArtifactSharingAccess()
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
-  const { copied, copyLink, markCopied } = useArtifactLinkCopy()
 
   const publishedLinkLookup = usePublishedArtifactLink({ sourceKey, lookupKey, open })
   const { status: lookupStatus, shareUrl: publishedLink } = publishedLinkLookup

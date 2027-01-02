@@ -22855,6 +22855,7 @@
           "shareAndCopy": "Als Artefakt teilen und öffentlichen Link kopieren"
         },
         "artifact-publish-flow": {
+          "sharingStillOn": "Das Teilen von Artefakten ist weiterhin aktiviert. Deaktiviere es unter Einstellungen → Freigaben → Artefakte.",
           "9a078a0c65": "Teilen von Artefakten ist nicht verfügbar",
           "bba20daa6d": "Bei Orca anmelden und erneut versuchen.",
           "54b1805328": "Artefakt konnte nicht geteilt werden",
