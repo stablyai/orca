@@ -51,8 +51,10 @@ import {
 import { AcpAgentExitedError } from '../transport/acp-errors'
 import { acpListingFailure, signedOutAsUnavailable } from './acp-listing-signed-out'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
+import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 
 type AcpListingConnect<C> = (
   launch: ProviderProcessLaunch,
@@ -66,6 +68,73 @@ export type AcpModelCatalogProbeDeps = Omit<AcpLaunchInvocationDeps, 'resolveEnv
   connectSession?: AcpListingConnect<AcpModelCatalogSessionConnection>
   runListing?: typeof runAgentModelCatalogListing
   discardExitWaitMs?: number
+}
+
+async function readCommandModelListing(input: {
+  listing: discoveryPolicy.AcpCommandModelDiscovery
+  spec: AcpLaunchSpec
+  command: string
+  prefixArgs: readonly string[]
+  cwd: string
+  workspace: string
+  env: Readonly<Record<string, string>>
+  envToDelete?: readonly string[]
+  antigravityChatAuth?: AntigravityChatAuthConfig
+  dataDirectory: string
+  configInput: discoveryPolicy.AcpModelConfigInput
+  runListing?: AcpModelCatalogProbeDeps['runListing']
+  signal?: AbortSignal
+  assertCurrent: () => void
+}) {
+  const { listing, spec } = input
+  const folder = listing.createListingFolder
+    ? await listing.createListingFolder(input.dataDirectory, {
+        env: input.env,
+        ...(input.antigravityChatAuth ? { antigravityChatAuth: input.antigravityChatAuth } : {})
+      })
+    : null
+  let models: AgentSessionModelOption[]
+  try {
+    const stdout = await (input.runListing ?? runAgentModelCatalogListing)(
+      {
+        command: input.command,
+        args: [...input.prefixArgs, ...listing.args],
+        cwd: input.workspace || input.cwd,
+        env: {
+          ...input.env,
+          ...(folder && listing.envInListingFolder?.(folder.path))
+        },
+        envToDelete: input.envToDelete
+      },
+      { site: `${spec.agent}-model-catalog-probe`, signal: input.signal, timeoutMs: null }
+    )
+    input.assertCurrent()
+    models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
+      listing.parse(
+        withoutLeadingTerminalEscapes(stdout),
+        listing.usesConfigFiles ? input.configInput : undefined
+      ),
+      spec.modelConfigEfforts,
+      input.configInput
+    )
+  } finally {
+    await folder?.remove()
+  }
+  let configured: { model?: string; effort?: string } | undefined
+  if (listing.listingNamesConfiguredModel) {
+    const named = models.find((model) => model.isDefault)?.id
+    configured = named ? { model: named } : {}
+  } else if (spec.configuredModel) {
+    configured =
+      acpConfiguredSelection(
+        spec.dialect,
+        await spec.configuredModel(input.env, input.antigravityChatAuth),
+        undefined,
+        models
+      ) ?? {}
+  }
+  input.assertCurrent()
+  return { models, configured }
 }
 
 /** Uses the same binary, account and scrubbed environment as chats. */
@@ -144,7 +213,8 @@ export function createAcpModelCatalogProbe(
         )
         const coverage = discoveryPolicy.acpListingCoverage(listing, release.version)
         const gate = await enterAcpListingGate(spec.launchGate, signal, accountHome)
-        let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
+        let models: AgentSessionModelOption[] = []
+        let attemptedModels: string[] | undefined
         let configured: { model?: string; effort?: string } | undefined
         const authSnapshot = resolved.authSnapshot ?? spec.captureAuthSnapshot?.(resolved)
         try {
@@ -169,26 +239,33 @@ export function createAcpModelCatalogProbe(
               : undefined
           const connectAcp = (target: ProviderProcessLaunch, opts: AcpAgentConnectionOptions) =>
             createAcpAgentConnection(target, opts, modelCatalogWorkerSpawner())
-          if (listing.kind === 'command') {
-            const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
-              {
-                command,
-                args: [...prefixArgs, ...listing.args],
-                cwd: workspace || cwd,
-                env,
-                envToDelete
-              },
-              { site: `${spec.agent}-model-catalog-probe`, signal: gate.signal, timeoutMs: null }
-            )
-            current()
-            models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
-              listing.parse(
-                withoutLeadingTerminalEscapes(stdout),
-                listing.usesConfigFiles ? configInput : undefined
-              ),
-              spec.modelConfigEfforts,
-              configInput
-            )
+          const commandListing =
+            listing.kind === 'command'
+              ? listing
+              : listing.kind === 'session'
+                ? listing.sessionFreeModelListing
+                : undefined
+          if (commandListing) {
+            const listed = await readCommandModelListing({
+              listing: commandListing,
+              spec,
+              command,
+              prefixArgs,
+              cwd,
+              workspace,
+              env,
+              envToDelete,
+              ...(resolved.antigravityChatAuth
+                ? { antigravityChatAuth: resolved.antigravityChatAuth }
+                : {}),
+              dataDirectory: deps.dataDirectory,
+              configInput,
+              runListing: deps.runListing,
+              signal: gate.signal,
+              assertCurrent: current
+            })
+            models = listed.models
+            configured = listed.configured
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,
@@ -294,7 +371,7 @@ export function createAcpModelCatalogProbe(
             if (result.offlineFallback) {
               coverage.offlineFallback = true
             }
-          } else {
+          } else if (listing.kind === 'initialize') {
             models = await runAgentModelCatalogSession(
               () => gate.retain((deps.connect ?? connectAcp)(launch, connectionOptions)),
               async (connection) => {

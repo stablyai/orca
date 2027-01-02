@@ -8,6 +8,8 @@ import {
 } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-auth-method'
 import { readAntigravityConfiguredModel } from '../../../antigravity/orca-home/antigravity-cli-settings'
+import { matchListedModel } from '../../../native-chat/agent-model-catalog/listed-model-match'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 
@@ -25,39 +27,68 @@ async function terminalModelCatalog({ parts }: OrcaRuntimeService, resolveTarget
     : undefined
 }
 
-/** A timeout (null) and an inapplicable listing (undefined) both leave the built-in list in charge. */
-export async function readAntigravityListedEfforts(
+export type AntigravityLaunchListing = {
+  /** Undefined when the host cannot tell whether the model is listed. */
+  modelListed?: boolean
+  /** A timeout (null) and an inapplicable listing (undefined) both leave the built-in list in charge. */
+  listedEfforts?: readonly string[] | null
+}
+
+export function antigravityUnlistedModelMessage(model: string): string {
+  return `Antigravity cannot launch model ${model} because the installed agy does not list it. Run \`agy models\` and choose a model ID it reports.`
+}
+
+export function antigravityLaunchModelIsListed(
+  model: string,
+  models: readonly AgentSessionModelOption[]
+): boolean {
+  return matchListedModel('antigravity', model, models) !== null
+}
+
+export async function readAntigravityLaunchListing(
   runtime: OrcaRuntimeService,
   params: { agent?: string; model?: string; effort?: string; terminal?: string },
   resolveTarget: ResolveTarget
-): Promise<readonly string[] | null | undefined> {
+): Promise<AntigravityLaunchListing> {
   const { agent, model, effort } = params
-  if (agent !== 'antigravity' || !model || !effort || params.terminal) {
-    return undefined
+  if (agent !== 'antigravity' || !model || params.terminal) {
+    return {}
   }
   try {
     const catalog = await terminalModelCatalog(runtime, resolveTarget)
     const waiting = { waitForListing: true, deadline: Date.now() + LISTING_WAIT_MS }
-    const read = async (options: { savedOnly?: true; relist?: true } | typeof waiting) => {
+    const read = async (
+      options: { savedOnly?: true; relist?: true } | typeof waiting
+    ): Promise<AntigravityLaunchListing> => {
       const listing = await catalog?.read({ agent, progress: false, ...options })
       if (listing?.waitExpired) {
-        return ANTIGRAVITY_EFFORT_LEVELS.some((level) => level === effort) ? null : undefined
+        return effort && ANTIGRAVITY_EFFORT_LEVELS.some((level) => level === effort)
+          ? { listedEfforts: null }
+          : {}
       }
       return !listing ||
         listing.origin === 'unknown' ||
         listing.unavailable ||
         listing.listingInProgress
-        ? undefined
-        : antigravityListedEfforts(listing.models, model)
+        ? {}
+        : {
+            modelListed: antigravityLaunchModelIsListed(model, listing.models),
+            ...(effort ? { listedEfforts: antigravityListedEfforts(listing.models, model) } : {})
+          }
     }
-    // An effort the built-in list accepts starts today without a listing, so it never waits for one.
-    const needsListing = 'refusal' in checkAgentLaunchModelPreferences({ agent, model, effort })
-    const listed = await read(needsListing ? waiting : { savedOnly: true })
+    // An effort the built-in list accepts needs no listing unless the model itself is unconfirmed.
+    const needsEffortListing = Boolean(
+      effort && 'refusal' in checkAgentLaunchModelPreferences({ agent, model, effort })
+    )
+    const saved = await read({ savedOnly: true })
+    const confirmed =
+      saved.modelListed === true &&
+      (!needsEffortListing || (effort !== undefined && saved.listedEfforts?.includes(effort)))
     // Antigravity listings never expire, so an old one must not refuse a pair the account now has.
-    return listed && !listed.includes(effort) ? await read({ ...waiting, relist: true }) : listed
+    return confirmed ? saved : await read({ ...waiting, relist: true })
   } catch {
     // The start itself reports a bad target; an unread listing only leaves the built-in list.
-    return undefined
+    return {}
   }
 }
 

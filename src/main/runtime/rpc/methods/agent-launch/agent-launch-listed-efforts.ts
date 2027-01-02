@@ -1,22 +1,25 @@
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
 import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
-import { readAntigravityListedEfforts } from '../../../agent-session/model-catalog/antigravity-listed-efforts'
+import {
+  antigravityUnlistedModelMessage,
+  readAntigravityLaunchListing
+} from '../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
 
-/** The CLI leaves an Antigravity effort's check to this host; refuses one its listing does not admit. */
+/** Refuses an Antigravity model or effort the installed CLI does not expose. */
 export async function admitLaunchListedEfforts(
   { agent, target, sessionOptions, reuseTerminal }: AgentLaunchParams,
   runtime: OrcaRuntimeService
 ): Promise<readonly string[] | undefined> {
   const { model, effort } = sessionOptions ?? {}
-  if (agent !== 'antigravity' || !model || !effort || reuseTerminal) {
+  if (agent !== 'antigravity' || !model || reuseTerminal) {
     return undefined
   }
-  const listedEfforts = await readAntigravityListedEfforts(
+  const listing = await readAntigravityLaunchListing(
     runtime,
-    { agent, model, effort },
+    { agent, model, ...(effort ? { effort } : {}) },
     async () =>
       target.kind === 'existing'
         ? { worktree: target.worktree }
@@ -24,6 +27,13 @@ export async function admitLaunchListedEfforts(
           ? { repo: worktreeCreateRepoSelector(target.create) }
           : {}
   )
+  if (listing.modelListed === false) {
+    throw new OrchestrationError('invalid_argument', antigravityUnlistedModelMessage(model))
+  }
+  if (!effort) {
+    return undefined
+  }
+  const { listedEfforts } = listing
   const checked = checkAgentLaunchModelPreferences({ agent, model, effort, listedEfforts })
   if ('refusal' in checked) {
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)

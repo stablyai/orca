@@ -113,11 +113,15 @@ function scrubAgyHostEnvironment(
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
-  args: ({ fullAccess, additionalDirs = [] }) => [
+  args: ({ fullAccess, additionalDirs = [], model }) => [
     'acp',
+    ...(model ? ['--model', model] : []),
     ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
     ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
   ],
+  // The ACP model selector is the CLI's stale connection-time view; its launch flag uses the same
+  // account catalog as `agy models`.
+  launchesWithModel: true,
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),

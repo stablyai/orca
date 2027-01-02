@@ -22,6 +22,9 @@ import * as fileCredentials from '../credentials/native-file-credentials'
 import * as linuxCredentials from '../credentials/native-linux-credentials'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } from './antigravity-host-acp'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { parseAgyInstalledModels } from './agy-session-model-discovery'
+import { antigravityLaunchModelIsListed } from '../../runtime/agent-session/model-catalog/antigravity-listed-efforts'
 
 vi.mock('../login/agy-credential-presence', () => ({
   agyCredentialPresence: async (home: string) =>
@@ -43,6 +46,49 @@ afterEach(() => {
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('lists the installed agy catalog instead of the disposable ACP session list', () => {
+  const listing = ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery
+  expect(listing.kind).toBe('session')
+  if (listing.kind !== 'session') {
+    return
+  }
+  expect(listing.sessionFreeModelListing?.args).toEqual(['--output-format', 'json', 'models'])
+  const models = parseAgyInstalledModels(
+    JSON.stringify({
+      command: {
+        data: {
+          models: [
+            { id: 'gemini-helium-high', label: 'Gemini Helium (High)' },
+            { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)' }
+          ]
+        }
+      }
+    })
+  )
+  expect(models).toEqual([
+    { id: 'gemini-helium-high', label: 'Gemini Helium (High)', isDefault: false, efforts: [] },
+    {
+      id: 'gemini-4-hydrogen-high',
+      label: 'Gemini 4 Hydrogen (High)',
+      isDefault: false,
+      efforts: []
+    }
+  ])
+  expect(antigravityLaunchModelIsListed('gemini-helium-high', models)).toBe(true)
+  expect(antigravityLaunchModelIsListed('gemini-missing-high', models)).toBe(false)
+})
+
+it('passes a selected chat model on the agy launch line', () => {
+  expect(ANTIGRAVITY_LAUNCH_SPEC.launchesWithModel).toBe(true)
+  expect(
+    ANTIGRAVITY_LAUNCH_SPEC.args({
+      fullAccess: false,
+      pluginDirs: [],
+      model: 'gemini-helium-high'
+    })
+  ).toEqual(['acp', '--model', 'gemini-helium-high'])
 })
 
 function fakeHost() {

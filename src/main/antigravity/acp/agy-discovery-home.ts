@@ -207,3 +207,23 @@ export async function agyDiscoveryHomeArgs(
   }
   return ['--gemini-dir', home, '--app-data-dir', appData]
 }
+
+/** A private HOME whose `.gemini` is the same login/config view as the session probe. */
+export async function prepareAgyInstalledModelsHome(
+  folder: string,
+  sourceHome: string | undefined,
+  options?: Parameters<typeof agyDiscoveryHomeArgs>[2]
+): Promise<void> {
+  await agyDiscoveryHomeArgs(folder, sourceHome, options)
+  const home = join(folder, 'agy-home')
+  const appData =
+    !sourceHome || basename(sourceHome) === '.gemini' ? 'antigravity-cli' : ANTIGRAVITY_ACP_HOME
+  if (appData !== 'antigravity-cli') {
+    await symlink(
+      join(home, appData),
+      join(home, 'antigravity-cli'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+  }
+  await symlink(home, join(folder, '.gemini'), process.platform === 'win32' ? 'junction' : 'dir')
+}

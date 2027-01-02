@@ -15,7 +15,11 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
-import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
+import {
+  antigravityUnlistedModelMessage,
+  readAntigravityLaunchListing,
+  type AntigravityLaunchListing
+} from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -85,6 +89,15 @@ export async function resolveLocalWorkerStartLaunch(args: {
       }
     }
   }
+  const launchListing: AntigravityLaunchListing = args.reopensTerminal
+    ? {}
+    : await readAntigravityLaunchListing(runtime, launchParams, resolveTarget)
+  if (launchListing.modelListed === false) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      antigravityUnlistedModelMessage(launchParams.model ?? '')
+    )
+  }
   const prepared = await prepareLocalWorkerStart({
     params: resumeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
@@ -92,7 +105,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: launchListing.listedEfforts
   })
   // A resume runs the worker's recorded command, not the one in Settings.
   if (launchParams.inheritedLaunchPreferences && !args.reopensTerminal && prepared.agent) {

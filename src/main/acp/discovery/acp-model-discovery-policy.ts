@@ -108,6 +108,31 @@ export function applyConfigModelEfforts(
 }
 
 /** Model discovery never authenticates interactively. */
+export type AcpCommandModelDiscovery = {
+  kind: 'command'
+  args: readonly string[]
+  usesConfigFiles?: true
+  parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
+  listingNamesConfiguredModel: boolean
+  /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
+  supportsVersion?(version: string): boolean
+  /** `true` lists in the chat's folder; the private form lists once per account. */
+  otherReleasesListInSession?:
+    | true
+    | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder' | 'signInMayComeFromProject'> & {
+        inPrivateFolder: true
+        supportsVersion(version: string): boolean
+      })
+  createListingFolder?(
+    dataDirectory: string,
+    input: {
+      env: Readonly<Record<string, string>>
+      antigravityChatAuth?: AntigravityChatAuthConfig
+    }
+  ): Promise<{ path: string; remove(): Promise<void> }>
+  envInListingFolder?(folder: string): Record<string, string>
+}
+
 export type AcpModelDiscovery =
   | {
       kind: 'initialize'
@@ -121,22 +146,7 @@ export type AcpModelDiscovery =
       /** The agent answered with built-in rows because it couldn't reach its model server. */
       isOfflineFallback?(initialized: InitializeResponse): boolean
     }
-  | {
-      kind: 'command'
-      args: readonly string[]
-      usesConfigFiles?: true
-      parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
-      listingNamesConfiguredModel: boolean
-      /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
-      supportsVersion?(version: string): boolean
-      /** `true` lists in the chat's folder; the private form lists once per account. */
-      otherReleasesListInSession?:
-        | true
-        | (Pick<AcpSessionModelDiscovery, 'envInSessionFolder' | 'signInMayComeFromProject'> & {
-            inPrivateFolder: true
-            supportsVersion(version: string): boolean
-          })
-    }
+  | AcpCommandModelDiscovery
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
 
@@ -144,6 +154,8 @@ export type AcpModelDiscovery =
 export type AcpSessionModelDiscovery = {
   kind: 'session'
   listingNamesConfiguredModel: boolean
+  /** The installed CLI can list the account's models without opening a disposable session. */
+  sessionFreeModelListing?: AcpCommandModelDiscovery
   /** Opening a session and selecting models leave no history until the first prompt. */
   persistsOnPrompt?: true
   /** Providers that copy account data into a listing own its temporary storage and cleanup. */
