@@ -1,3 +1,8 @@
+import {
+  acpCommandName,
+  acpSteerCommandText
+} from '#shared/agent-session/requests/acp-command-text'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import type { JournalQueuePicks } from './submissions/journal-domain-submission-consume'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -5,6 +10,31 @@ import type { StructuredMessageSteeringInputs } from '../../../shared/agent-sess
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalCurrentWorkAuthority } from './status/journal-observer-read'
 import type { JournalSqlFailure } from './journal-sql-failure'
+
+export type AcpSteerState = {
+  mode: 'write' | 'wait' | 'cancel'
+  interruptCancels: boolean
+  steerCommandOnly?: boolean
+  waitCommands?: readonly string[]
+  preferMessageId?: string
+}
+
+export type AcpCancelSteer = { messageId?: string; automaticMail?: true }
+
+export function acpSteerCardDisposition(
+  state: AcpSteerState,
+  body: AgentJournalMessageItem
+): 'write' | 'wait' | 'cancel' {
+  const mail = orchestrationMailNotice(body.from) !== null
+  const cancels = !mail && body.from !== undefined && state.interruptCancels
+  if (cancels || (state.steerCommandOnly && !acpSteerCommandText(body))) {
+    return 'cancel'
+  }
+  const block =
+    !mail && state.waitCommands?.length ? body.blocks.find((b) => b.type === 'text') : null
+  const name = block && acpCommandName({ ...body, blocks: [block] })
+  return name && state.waitCommands?.includes(name) ? 'wait' : state.mode
+}
 
 /** Only external owner observations cross the port; SQL derives work and card eligibility. */
 export type JournalAutomaticSelection = {
@@ -30,6 +60,7 @@ export type JournalAutomaticSelection = {
   cardPicksApply?: true
   /** Switching is released: the chat's agent, and once asked, whether it owes work. */
   picks?: JournalQueuePicks
+  acpSteer?: AcpSteerState
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */
@@ -49,6 +80,7 @@ export type JournalAutomaticSubmissionFacts = {
 
 export type JournalAutomaticSubmissionResult =
   | { kind: 'waiting' }
+  | { kind: 'cancel-steer'; messageId?: string; automaticMail?: true }
   | { kind: 'needs-custody'; source: AgentMessageSource }
   | { kind: 'needs-owed-work' }
   | { kind: 'withdrawn'; messageId: string }

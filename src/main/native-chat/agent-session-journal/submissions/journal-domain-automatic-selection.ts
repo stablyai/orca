@@ -37,7 +37,7 @@ export function selectJournalAutomaticSubmission(
     scope,
     selection.authority,
     now,
-    facts,
+    selection.acpSteer ? { ...facts, acpSteer: selection.acpSteer } : facts,
     true,
     undefined,
     Boolean(

@@ -1,3 +1,8 @@
+import {
+  acpSteerCardDisposition,
+  type AcpCancelSteer,
+  type AcpSteerState
+} from '../journal-automatic-submission'
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from '../database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -58,6 +63,7 @@ type JournalDomainQueueSelection = {
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it; any card goes past waiting mail. */
   picks?: JournalQueuePicks
+  acpSteer?: AcpSteerState
 }
 
 export type JournalQueuePicks = {
@@ -78,6 +84,7 @@ export type JournalDomainQueuePick =
       card: QueuedMessageRow | null
       owed?: QueuedMessageOwed
       failureHeld?: true
+      cancelSteer?: AcpCancelSteer
     }
   | { kind: 'needs-custody'; source: AgentMessageSource }
   /** A card picked for another agent comes next: the host says whether the chat owes work. */
@@ -131,6 +138,45 @@ function cardPauseDisposition(
   return savedSwitch.owes ? 'held' : 'ready'
 }
 
+function createAcpQueueFilter(sessionId: string, steer: boolean, acp?: AcpSteerState) {
+  let pastWaiting = false
+  let lastCancel = false
+  let cancelSteer: AcpCancelSteer | undefined
+  let firstIdle: { card: QueuedMessageRow; owed?: QueuedMessageOwed } | undefined
+  return {
+    skip(body: QueuedMessageRow['body']) {
+      const d = steer && acp ? acpSteerCardDisposition(acp, body) : null
+      lastCancel = d === 'cancel'
+      return Boolean(d && !lastCancel && (d === 'wait' || pastWaiting) && (pastWaiting = true))
+    },
+    defer(card: QueuedMessageRow, owed: QueuedMessageOwed | undefined, mail: boolean) {
+      if (owed === 'stale') {
+        return false
+      }
+      if (lastCancel) {
+        cancelSteer ??=
+          mail && card.deliveryMode !== 'steer'
+            ? { messageId: card.messageId, automaticMail: true }
+            : {}
+        return (pastWaiting = true)
+      }
+      const skipIdle =
+        !steer && acp && card.deliveryMode !== 'steer' && card.messageId !== acp.preferMessageId
+      if (skipIdle) {
+        firstIdle ??= {
+          card: { ...card, fingerprint: agentSessionSendBodyFingerprint(sessionId, card.body) },
+          owed
+        }
+      }
+      return Boolean(skipIdle)
+    },
+    finish: (): JournalDomainQueuePick =>
+      firstIdle
+        ? { kind: 'selected', ...firstIdle }
+        : { kind: 'selected', card: null, ...(cancelSteer && { cancelSteer }) }
+  }
+}
+
 /** Current ordered cards and exact edit holds are selected on one snapshot, a bounded page at a time. */
 export function nextJournalDomainQueueCard(
   db: Database.Database,
@@ -149,6 +195,7 @@ export function nextJournalDomainQueueCard(
   let pastQueueBarrier = false
   /** An earlier boundary-eligible follow-up is waiting for the model-step boundary; later mail waits behind it. */
   let pastBoundaryQueuedCard = false
+  const acp = createAcpQueueFilter(target.sessionId, steer, selection.acpSteer)
   for (;;) {
     const rows = db
       .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
@@ -176,7 +223,7 @@ export function nextJournalDomainQueueCard(
         ...(after ? [after.position, after.messageId] : [])
       )
     if (rows.length === 0) {
-      return { kind: 'selected', card: null }
+      return acp.finish()
     }
     const context = readJournalDomainQueuePauseContext(
       db,
@@ -202,7 +249,7 @@ export function nextJournalDomainQueueCard(
         continue
       }
       if (automatic && row.edit_held) {
-        return { kind: 'selected', card: null }
+        return acp.finish()
       }
       const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
       after = { position: card.position, messageId: card.messageId }
@@ -281,6 +328,9 @@ export function nextJournalDomainQueueCard(
       if (pastUnavailableMail && mail) {
         continue
       }
+      if (acp.skip(card.body)) {
+        continue
+      }
       let owed: QueuedMessageOwed | undefined
       const { from } = card.body
       if (isOrchestrationMessage(from)) {
@@ -297,6 +347,9 @@ export function nextJournalDomainQueueCard(
           continue
         }
       }
+      if (acp.defer(card, owed, mail !== null)) {
+        continue
+      }
       return {
         kind: 'selected',
         card: {
@@ -307,7 +360,7 @@ export function nextJournalDomainQueueCard(
       }
     }
     if (rows.length < 64) {
-      return { kind: 'selected', card: null }
+      return acp.finish()
     }
   }
 }

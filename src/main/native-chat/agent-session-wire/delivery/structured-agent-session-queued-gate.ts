@@ -1,3 +1,4 @@
+import { acpSteerCardDisposition } from '../../agent-session-journal/journal-automatic-submission'
 import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
@@ -147,6 +148,7 @@ export function canSteerStructuredQueuedMessage(
   card: QueuedMessageRow,
   effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
 ): boolean {
+  const acpSteer = input.record ? input.adapter.acpSteerState?.(input.record.sessionId) : undefined
   return Boolean(
     input.record &&
     input.work &&
@@ -154,6 +156,7 @@ export function canSteerStructuredQueuedMessage(
       card.steerIntoTurnItemId === input.work.activeTurn()?.item.itemId) &&
     input.child &&
     structuredAgentSessionChildAcceptsInput({ ...input, current: true }) &&
+    (!acpSteer || acpSteerCardDisposition(acpSteer, card.body) === 'write') &&
     !codexTurnOptionsDiffer(input.record, effectiveOptions, input.child, input.adapter)
   )
 }

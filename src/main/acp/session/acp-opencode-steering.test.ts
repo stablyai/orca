@@ -138,8 +138,14 @@ it('holds a slash command for the next prompt while plain text joins the running
   await vi.waitFor(() => expect(adapter.steeringMode?.(HOST_TEST_SESSION)).toBe('inject'))
 
   await send('/review src')
-  await vi.waitFor(() => expect(adapter.steeringMode?.(HOST_TEST_SESSION)).toBe('queue'))
+  await vi.waitFor(async () => {
+    const page = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    expect(page.ok && page.page.queuedMessages).toMatchObject([
+      { state: 'waiting', body: { blocks: [{ type: 'text', text: '/review src' }] } }
+    ])
+  })
   expect(exchanged()).toHaveLength(2)
+  expect(await rig.journal().reads.pendingSubmissions()).toHaveLength(0)
 
   agent.reply(first, { stopReason: 'end_turn' })
   const next = await frame(2)

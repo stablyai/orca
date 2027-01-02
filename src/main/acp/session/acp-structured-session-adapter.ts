@@ -333,6 +333,22 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   queueBoundaryState = (id: string) =>
     this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
 
+  acpSteerState = (id: string) => {
+    const s = this.session(id)
+    if (!childState.isAcpReadySession(s)) {
+      return undefined
+    }
+    const cmds = s.options.dialect.sessionSteering?.injectsCommandsAsText
+      ? s.options.readCommands()?.map(({ name }) => name)
+      : undefined
+    return s.turns.steerState(this.dispatchGates.preparing(s), s.options.hasSteerCommand, cmds)
+  }
+
+  cancelTurnForSteer: NonNullable<SessionAdapter['cancelTurnForSteer']> = (id, options) => {
+    const s = this.session(id)
+    return childState.isAcpReadySession(s) ? s.turns.requestHostSteerCancel(options) : undefined
+  }
+
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
   reconcileStaleChildWork = (id: string) =>

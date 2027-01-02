@@ -1,3 +1,7 @@
+import type {
+  AcpCancelSteer,
+  AcpSteerState
+} from '../../agent-session-journal/journal-automatic-submission'
 import type { OfferedDispatchOutcome } from '../delivery/structured-agent-session-input-admission'
 import type {
   AgentJournalMcpApp,
@@ -277,6 +281,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */
   queueBoundaryState?(sessionId: string): 'drain' | 'hold' | undefined
+  acpSteerState?(sessionId: string): AcpSteerState | undefined
+  cancelTurnForSteer?(sessionId: string, options?: AcpCancelSteer): void
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string

@@ -1,5 +1,6 @@
 // Steers wait for cancellation, inject via extension, or overlap on dialects that yield in place.
 
+import type { AcpSteerState } from '../../native-chat/agent-session-journal/journal-automatic-submission'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
@@ -43,6 +44,8 @@ export class AcpStructuredTurns {
   private ended = false
   private stopAt: number | null = null
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
+  private hostSteerCancel = false
+  private hostCancelMessageId: string | undefined
   private preparingSteers = 0
   private withdrawals = 0
   /** A prompt ended while a steer was held; reported once nothing waits. */
@@ -52,7 +55,7 @@ export class AcpStructuredTurns {
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
     this.steerCancel = new AcpSteerCancel(
       deps,
-      () => this.holdsSteers(),
+      () => this.holdsSteers() || this.hostSteerCancel,
       () => this.compaction.abort()
     )
     this.steers = new AcpPendingSteers(deps, {
@@ -86,13 +89,14 @@ export class AcpStructuredTurns {
       isEnded: () => this.ended,
       stopCancel: () => this.stopCancel,
       isPreparingSteers: () => this.preparingSteers > 0,
-      holdsSteers: () => this.holdsSteers(),
+      holdsSteers: () => this.holdsSteers() || this.hostSteerCancel,
       markEnded: () => {
         this.ended = true
       },
       clearStop: () => {
         this.stopAt = null
         this.stopCancel = null
+        this.hostSteerCancel = false
       },
       advanceSteers: () => this.steers.advance(),
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
@@ -112,7 +116,7 @@ export class AcpStructuredTurns {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
-    if (deps.steering ?? deps.dialect?.sessionSteering) {
+    if (deps.steering ?? deps.dialect?.sessionSteering ?? deps.dialect?.steerCommand) {
       deps.lane.onTurnOpened(() => this.steers.turnOpened())
     }
   }
@@ -236,8 +240,51 @@ export class AcpStructuredTurns {
     return this.stopAt
   }
 
+  steerState(
+    preparing: boolean,
+    hasCommand: boolean,
+    waitCommands?: readonly string[]
+  ): AcpSteerState {
+    if (this.startsPromptNow) {
+      return { mode: 'write', interruptCancels: false, preferMessageId: this.hostCancelMessageId }
+    }
+    const { dialect, steering, steeringUnconfirmed: unconfirmed } = this.deps
+    if (dialect?.promptSteers) {
+      return {
+        mode: !preparing && this.takesPromptSteer ? 'write' : 'wait',
+        interruptCancels: false
+      }
+    }
+    const active = this.flight.active
+    const open =
+      active &&
+      this.acceptsRequests &&
+      this.deps.lane.promptTurnIdentity(active.send.clientMessageId)
+    const write = !this.ended && !unconfirmed && !preparing && !this.holdsSteers() && Boolean(open)
+    return {
+      mode: !steering && !unconfirmed && !hasCommand ? 'cancel' : write ? 'write' : 'wait',
+      interruptCancels: true,
+      steerCommandOnly: hasCommand && !steering && !unconfirmed,
+      waitCommands
+    }
+  }
+
+  requestHostSteerCancel(options?: { messageId?: string; automaticMail?: true }): void {
+    const busy = options?.automaticMail && this.deps.dialect?.inputWait && !this.inputWait.waiting
+    if (this.ended || !this.running || this.steerCancel.is('recycling') || busy) {
+      return
+    }
+    this.hostSteerCancel = true
+    if (options?.automaticMail && options.messageId) {
+      this.hostCancelMessageId ??= options.messageId
+    }
+    this.flight.cancelForSteer()
+  }
+
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
+    this.hostSteerCancel = false
+    this.hostCancelMessageId = undefined
     this.flight.queueBoundary.clear()
     this.compaction.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
@@ -291,6 +338,9 @@ export class AcpStructuredTurns {
       if (!this.ended && !this.steerCancel.is('recycling')) {
         this.steers.advance()
         this.flight.queueBoundary.sync()
+        if (this.running && !this.holdsSteers()) {
+          this.deps.onQueueBoundary?.()
+        }
       }
       this.notifyIdle()
     }
@@ -307,6 +357,7 @@ export class AcpStructuredTurns {
     }
     this.steers.unsettled.add(send.clientMessageId)
     if (this.startsPromptNow) {
+      this.hostCancelMessageId = undefined
       this.flight.start(send)
       return
     }
@@ -358,6 +409,8 @@ export class AcpStructuredTurns {
     this.flight.joined = []
     this.stopAt = null
     this.stopCancel = null
+    this.hostSteerCancel = false
+    this.hostCancelMessageId = undefined
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)
     this.notifyIdle()
   }
@@ -381,9 +434,12 @@ export class AcpStructuredTurns {
   private notifyIdle = (promptsDone = false): void => {
     this.idleWaiters.wake()
     this.promptsDone ||= promptsDone
-    if (this.promptsDone && !this.running && !this.holdsSteers() && !this.ended) {
-      this.promptsDone = false
-      this.deps.onPromptsDone?.()
+    if (!this.ended && !this.holdsSteers() && (!this.running || this.takesPromptSteer)) {
+      if (!this.running && this.promptsDone) {
+        this.promptsDone = false
+        this.deps.onPromptsDone?.()
+      }
+      this.deps.onQueueBoundary?.()
     }
   }
 }

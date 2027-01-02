@@ -184,6 +184,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   takesMailNow = (id: string) => !!this.live(id)?.takesMailNow?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
+  acpSteerState = (id: string) => this.live(id)?.acpSteerState?.(id)
+  cancelTurnForSteer: NonNullable<Adapter['cancelTurnForSteer']> = (id, opts) =>
+    this.live(id)?.cancelTurnForSteer?.(id, opts)
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
     this.live(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
   capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>

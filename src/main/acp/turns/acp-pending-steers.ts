@@ -125,7 +125,7 @@ export class AcpPendingSteers {
     this.deps.steering = steering
     this.deps.steeringUnconfirmed = false
     this.advance()
-    if (steering && this.turns.busy()) {
+    if (this.turns.busy()) {
       // Mail the host kept for the turn's end can join it now.
       this.deps.onQueueBoundary?.()
     }
@@ -133,8 +133,12 @@ export class AcpPendingSteers {
 
   /** The opened turn may be the one a held steer waited to join. */
   turnOpened(): void {
-    if (this.deps.steering && this.held && this.turns.joinableTurn()) {
-      this.advance()
+    if ((this.deps.steering || this.deps.dialect?.steerCommand) && this.turns.joinableTurn()) {
+      if (this.held) {
+        this.advance()
+      } else {
+        this.deps.onQueueBoundary?.()
+      }
     }
   }
 
@@ -323,6 +327,9 @@ export class AcpPendingSteers {
     }
     this.advance()
     this.turns.onSettled()
+    if (!this.ended && !this.held) {
+      this.deps.onQueueBoundary?.()
+    }
   }
 
   private armPromptRequiredCancel(entry: Steer, delay = ACP_PROMPT_REQUIRED_GRACE_MS): void {

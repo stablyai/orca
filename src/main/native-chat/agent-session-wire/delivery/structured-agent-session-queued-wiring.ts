@@ -64,6 +64,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
+    cancelTurnForSteer: (id, opts) => context().deps.adapter.cancelTurnForSteer?.(id, opts),
     publishLeftOut: (sessionId) => context().publishLeftOut?.(sessionId),
     keptAgentPending,
     restartContinued: () => restartContinued,
@@ -89,6 +90,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         record && isBotGroupMemberSession(sessionId)
           ? ctx.deps.resolveDefaultTargetSelection?.(record)?.agent
           : undefined
+      const acpSteer = ctx.deps.adapter.acpSteerState?.(sessionId)
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.
@@ -102,6 +104,7 @@ export function wireStructuredAgentSessionQueuedMessages(
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
+        ...(acpSteer ? { acpSteer } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider, saved } } : {})
       }

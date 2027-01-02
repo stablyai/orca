@@ -386,4 +386,36 @@ describe('ACP orchestration mail steering', () => {
     await chat.request(CANCEL)
     expect(chat.methods()).toEqual([PROMPT, CANCEL])
   })
+
+  it('keeps an unwritten cancel-to-steer message as a waiting card until its prompt writes', async () => {
+    const chat = await openChat(undefined, 'cursor')
+    expect(await chat.rig.send('Queued normal.', 'queue-if-active').result).toMatchObject({
+      ok: true
+    })
+    const steer = await chat.rig.send('Urgent steer.').result
+    expect(steer).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    expect(chat.methods()).toEqual([PROMPT, CANCEL])
+    // Still unwritten while the running turn cancels: no handed-over submission, stays a waiting card.
+    expect(await chat.rig.journal().reads.pendingSubmissions()).toHaveLength(0)
+    const page = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    expect(page.ok && page.page.queuedMessages?.map((card) => card.state)).toEqual([
+      'waiting',
+      'waiting'
+    ])
+    // Once the cancelled turn ends, the waiting steer still runs ahead of the earlier queued message.
+    await chat.finish('cancelled')
+    const next = await chat.request(PROMPT, 1)
+    expect(next.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Urgent steer.' }]
+    })
+    chat.agent.reply(next, { stopReason: 'end_turn' })
+    const queued = await chat.request(PROMPT, 2)
+    expect(queued.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Queued normal.' }]
+    })
+    chat.agent.reply(queued, { stopReason: 'end_turn' })
+  })
 })

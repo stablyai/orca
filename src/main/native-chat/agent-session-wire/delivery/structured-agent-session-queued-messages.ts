@@ -16,6 +16,7 @@ import type {
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type {
+  AcpCancelSteer,
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
@@ -48,6 +49,7 @@ type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  cancelTurnForSteer?: (sessionId: string, options?: AcpCancelSteer) => void
   /** A check ended: mail left out of the published queue while it ran is due. */
   publishLeftOut?: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
@@ -242,6 +244,10 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return
       }
       throw refused?.error ?? new Error('queued message was not admitted')
+    }
+    if (result.kind === 'cancel-steer') {
+      this.deps.cancelTurnForSteer?.(sessionId, result)
+      return false
     }
     if (result.kind === 'claimed') {
       markAutomaticRelease(journal, result.clientMessageId)

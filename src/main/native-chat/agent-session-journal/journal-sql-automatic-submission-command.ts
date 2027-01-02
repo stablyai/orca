@@ -70,17 +70,22 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  if (
-    !card ||
-    (steer &&
-      (!selection.child?.ready ||
-        selection.child.closing ||
-        selection.child.stopping ||
-        selected.command ||
-        selection.child.fence !== operation.fence ||
-        selection.authority.child?.fence !== selection.child.fence))
-  ) {
-    return empty({ kind: 'waiting' })
+  const ready =
+    !steer ||
+    Boolean(
+      selection.child?.ready &&
+      !selection.child.closing &&
+      !selection.child.stopping &&
+      !selected.command &&
+      selection.child.fence === operation.fence &&
+      selection.authority.child?.fence === selection.child.fence
+    )
+  if (!card || !ready) {
+    return empty(
+      !card && ready && selected.cancelSteer
+        ? { kind: 'cancel-steer', ...selected.cancelSteer }
+        : { kind: 'waiting' }
+    )
   }
   // Read with the card in this one transaction, never captured before it: a pick lands wholly
   // before the claim, which runs on it, or after, for the next message.

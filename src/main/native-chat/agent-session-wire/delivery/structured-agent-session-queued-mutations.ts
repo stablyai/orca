@@ -1,6 +1,7 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
+import { acpSteerCardDisposition } from '../../agent-session-journal/journal-automatic-submission'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -100,6 +101,7 @@ export async function sendQueuedStructuredAgentMessage(
   const operationId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
+  let cancelAcpForSteer = false
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields,
@@ -182,6 +184,15 @@ export async function sendQueuedStructuredAgentMessage(
       }
       if (prepared.kind === 'wait') {
         interruptTurnId = prepared.interruptTurnId
+        const same =
+          !sent.steerIntoTurnItemId || sent.steerIntoTurnItemId === work.activeTurn()?.item.itemId
+        const acpSteer =
+          same && !queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
+            ? context.deps.adapter.acpSteerState?.(ctx.sessionId)
+            : undefined
+        cancelAcpForSteer = acpSteer
+          ? acpSteerCardDisposition(acpSteer, sent.body) === 'cancel'
+          : false
         return {
           ok: true,
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
@@ -263,6 +274,9 @@ export async function sendQueuedStructuredAgentMessage(
   const result = await mutateQueued(context, caller, envelope, plan)
   // Outside the lane, once the card is marked: the turn's end is written on that lane.
   queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
+  if (result.ok && cancelAcpForSteer) {
+    context.deps.adapter.cancelTurnForSteer?.(envelope.sessionId)
+  }
   return result
 }
 

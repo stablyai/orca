@@ -13,6 +13,7 @@ import {
 } from '../submissions/journal-domain-submission-consume'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlQueueFacts } from '../store/journal-sql-queued-messages'
+import type { AcpSteerState } from '../journal-automatic-submission'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
@@ -100,7 +101,7 @@ export function selectJournalEligibleQueueCard(
   scope: JournalSqlScope,
   authority: JournalCurrentWorkAuthority,
   now: number,
-  facts: JournalSqlQueueFacts,
+  facts: JournalSqlQueueFacts & { acpSteer?: AcpSteerState },
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
   childAcceptsInput = true,
