@@ -1020,8 +1020,8 @@
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
-      "reached": "{{agent}} 已达到使用上限",
-      "reachedNamed": "{{agent}} 已达到{{window}}上限",
+      "reached": "{{agent}} 已达到使用上限。",
+      "reachedNamed": "{{agent}} 已达到{{window}}上限。",
       "theAgent": "智能体",
       "windowCredits": "额外用量",
       "windowSession": "会话",
@@ -1890,6 +1890,12 @@
       "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
       "downloadShort": "下载 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "恢复 {{bot}} 之前，它不会接收消息。",
+      "unpaired": "{{host}} 不再接受此手机。",
+      "savedAt": "聊天内容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -4660,7 +4666,9 @@
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
       "items": "事项",
-      "tabsAndFiles": "标签页和文件"
+      "tabsAndFiles": "标签页和文件",
+      "notPaired": "未配对",
+      "limitReached": "已达上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",
@@ -10086,7 +10094,7 @@
       "turnOnShort": "启用"
     },
     "google": {
-      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
+      "cleanupUnconfirmed": "已删除 bot。主机上可能仍保留部分 Google 设置数据。",
       "isOn": "{{name}} 已启用 Google",
       "continuesInChat": "Google 的设置会在 {{name}} 的聊天中继续",
       "file": {

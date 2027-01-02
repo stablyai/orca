@@ -56,17 +56,40 @@ export type StreamedReply = {
   /** The pane's own rows, which the transcript below was projected from. */
   items: readonly AgentJournalRenderItem[]
   transcript: Transcript
+  rows: (items: readonly AgentJournalRenderItem[]) => readonly AgentJournalRenderItem[]
   project: (items: readonly AgentJournalRenderItem[]) => Transcript
 }
 
+/** For a reader that never shows reply text. */
+export const holdsEveryReply = (): boolean => true
+
+// Anything more than text reaches the pane first, which then passes its own rows down.
+function runsAhead({ items }: StreamedReply, live: readonly AgentJournalRenderItem[]): boolean {
+  return live !== items && rowsBesideStreamedText(live) === rowsBesideStreamedText(items)
+}
+
 function streamedTranscript(
-  { items, project, transcript }: StreamedReply,
+  reply: StreamedReply,
   live: readonly AgentJournalRenderItem[]
 ): Transcript {
-  // Anything more than text reaches the pane first, which then passes its own rows down.
-  return live === items || rowsBesideStreamedText(live) !== rowsBesideStreamedText(items)
-    ? transcript
-    : project(live)
+  return runsAhead(reply, live) ? reply.project(live) : reply.transcript
+}
+
+/** What `read` makes of the pane's rows with the newest reply text. More than text waits for the
+ *  next `reply`, which may come late, so what was last read stays until then. */
+export function createStreamedRowsReader<T>(
+  reply: StreamedReply,
+  read: (rows: readonly AgentJournalRenderItem[]) => T
+): () => T {
+  let last: { live: readonly AgentJournalRenderItem[]; value: T } | null = null
+  return () => {
+    const live = reply.owner.getSnapshot().state.items
+    const ahead = last?.live !== live && runsAhead(reply, live)
+    if (!last || ahead) {
+      last = { live, value: read(ahead ? reply.rows(live) : reply.transcript.journalItems) }
+    }
+    return last.value
+  }
 }
 
 /** The transcript as of now, for a press that reads a reply's words. */

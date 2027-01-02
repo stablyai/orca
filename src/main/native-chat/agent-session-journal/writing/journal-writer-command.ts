@@ -24,6 +24,7 @@ import type {
   JournalShutdownCutInput,
   JournalCommandSettlementInput,
   JournalCommandOpenInput,
+  JournalHandoverClaimInput,
   JournalHandoverInput,
   JournalSubmissionConsume,
   JournalSubmissionInput,
@@ -140,7 +141,7 @@ type JournalWriterInputOperation =
   | { kind: 'shutdown-cut'; input: JournalShutdownCutInput }
   | { kind: 'command-settle'; input: JournalCommandSettlementInput }
   | { kind: 'command-open'; input: JournalCommandOpenInput }
-  | { kind: 'handover'; input: JournalHandoverInput }
+  | { kind: 'handover'; input: JournalHandoverInput | JournalHandoverClaimInput }
   | {
       kind: 'queue-insert'
       input: {

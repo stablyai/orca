@@ -38,6 +38,7 @@ import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-nativ
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
 import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
@@ -69,6 +70,7 @@ export type MobileNativeChatOverlayProps = {
   inputLockReason: MobileNativeChatInputLockReason | null
   sendErrorMessage: string | null
   onClearSendError: () => void
+  failedSend: MobileNativeChatFailedSend
   /** Stable host/worktree/tab identity for accepted-send completion fencing. */
   sendSurfaceId: string
   sessionId: string | null
@@ -112,6 +114,7 @@ export function MobileNativeChatOverlayContent({
   inputLockReason,
   sendErrorMessage,
   onClearSendError,
+  failedSend,
   sendSurfaceId,
   sessionId,
   getSendCompletionGeneration,
@@ -401,6 +404,7 @@ export function MobileNativeChatOverlayContent({
                       }
                       onDismissSendError={continueFailed ? continuation?.dismissFailure : undefined}
                       onClearSendError={onClearSendError}
+                      failedSend={failedSend}
                       {...mentionFiles}
                       skillDiscovery={controller.nativeChatSkills}
                       onNeedSkills={controller.loadNativeChatSkills}

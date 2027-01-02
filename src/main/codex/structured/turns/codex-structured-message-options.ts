@@ -1,3 +1,7 @@
+import {
+  MAX_INPUT_PREPARATION_PASSES,
+  refuseUnstableInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
@@ -90,7 +94,7 @@ function withPickedSkillRefresh(
   let budget = 3_000
   let attempted: number | undefined
   return async (enqueue, signal, kind) => {
-    for (;;) {
+    for (let attempt = 0; attempt < MAX_INPUT_PREPARATION_PASSES; attempt += 1) {
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
         const picks = (body ?? input.body).skills
@@ -135,6 +139,7 @@ function withPickedSkillRefresh(
       )
       budget -= performance.now() - start
     }
+    refuseUnstableInput()
   }
 }
 
