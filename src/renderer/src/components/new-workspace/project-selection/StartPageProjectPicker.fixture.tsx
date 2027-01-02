@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { loadRendererUiLanguage, i18n } from '@/i18n/i18n'
 import { useIntlLocale } from '@/i18n/use-translate'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -37,6 +38,7 @@ const options = repos.map((repo): NewWorkspaceProjectOption => ({
 
 function Preview(): React.JSX.Element {
   const locale = useIntlLocale()
+  const [value, setValue] = useState<string | null>('repo-0')
   return (
     <div className="h-[620px]">
       <StartPageProjectPicker
@@ -44,14 +46,15 @@ function Preview(): React.JSX.Element {
         key={locale}
         scope="fixture"
         disabled={false}
-        chatSelected={false}
-        onChat={() => {}}
+        chatSelected={value === null}
+        onChat={() => setValue(null)}
         options={options}
         projects={{ ranked: options, recentIds: options.slice(0, 9).map(({ id }) => id) }}
-        value="repo-0"
-        onValueChange={() => {}}
+        value={value}
+        onValueChange={setValue}
         onAddProject={() => {}}
         onManageProjects={() => {}}
+        onManageProject={() => {}}
       />
     </div>
   )
@@ -74,3 +77,13 @@ function openMenu(uiLanguage: 'en' | 'zh', pinnedProjectIds: string[] = []) {
 export const openChinese = openMenu('zh')
 export const openEnglish = openMenu('en')
 export const openPinned = openMenu('en', ['repo-5', 'repo-2'])
+
+export const chips = defineFixture({
+  width: 700,
+  store: { settings: createGlobalSettingsFixture(), repos, pinnedProjectIds: ['repo-5', 'repo-7'] },
+  render: () => (
+    <div className="pt-16">
+      <Preview />
+    </div>
+  )
+})
