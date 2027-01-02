@@ -2061,6 +2061,12 @@
       "download": "Descarga única de {{size}} MB. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadNoSize": "Descarga única. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadShort": "Descarga de {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} no recibe mensajes hasta que lo reanudes.",
+      "unpaired": "{{host}} ya no acepta este teléfono.",
+      "savedAt": "Chat actualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4901,7 +4907,9 @@
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
       "items": "Elementos",
-      "tabsAndFiles": "Pestañas y archivos"
+      "tabsAndFiles": "Pestañas y archivos",
+      "notPaired": "Sin emparejar",
+      "limitReached": "Límite alcanzado"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -6853,7 +6861,8 @@
       "connectLinear": "Conectar Linear",
       "source": "Crear en",
       "linearTeamsEmpty": "No se encontraron equipos de Linear. Comprueba la conexión con Linear en tu ordenador.",
-      "linearTeamsFailed": "No se pudieron cargar los equipos de Linear."
+      "linearTeamsFailed": "No se pudieron cargar los equipos de Linear.",
+      "draftLoadFailed": "No se pudo cargar tu borrador"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal en blanco"
@@ -10856,6 +10865,18 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
       "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+    },
+    "people": {
+      "title": "Personas",
+      "admin": "Administrador",
+      "member": "Miembro",
+      "declined": "Rechazado",
+      "emailNotSent": "Correo no enviado",
+      "invited": "Invitado"
+    },
+    "member": {
+      "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
+      "adminOnly": "Solo un administrador puede hacer esto."
     }
   },
   "hostMutation": {

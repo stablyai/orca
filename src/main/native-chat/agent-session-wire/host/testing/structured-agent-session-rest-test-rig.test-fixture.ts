@@ -1,3 +1,4 @@
+import { standInDispatch } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,7 +44,7 @@ type RestTestAdapter = {
   open: StructuredAgentSessionAdapter['open']
   acquire: Mock<StructuredAgentSessionAdapter['acquire']>
   closeSession: Mock<NonNullable<StructuredAgentSessionAdapter['closeSession']>>
-  dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
+  dispatch: Mock<Parameters<typeof standInDispatch>[0]>
   acknowledgeSessionRelease: Mock<
     NonNullable<StructuredAgentSessionAdapter['acknowledgeSessionRelease']>
   >
@@ -157,6 +158,7 @@ export async function createRestTestRig(
       store,
       adapter: starts.wrap({
         ...adapter,
+        dispatch: standInDispatch(adapter.dispatch),
         releaseAcquisition: vi.fn(async () => true),
         cancelTurn: async () => ({ cancelled: true }),
         answerPrompt: async ({ commit }) => commit(),

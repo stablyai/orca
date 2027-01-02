@@ -56,6 +56,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Line endings** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
 - **Preview tabs** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
 - **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all** keeps its own collapsed layout.
+- **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 
 ## Appearance
 
@@ -63,7 +64,6 @@ If you go back to an Orca version without the settings file, it starts from your
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - **UI zoom** — under **Appearance → Interface**, adjust the desktop app’s UI scale.
 - **Interface font** — font family for the UI.
-- **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
 - Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, and workspace disk scans). With paired servers, its Resources view opens with CPU and memory for each machine; select a machine to see its workspaces and processes.
 - **Usage percentages** — show provider limits as **Used** or **Remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
@@ -176,7 +176,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Dictation** — requires microphone permission (macOS may open Privacy & Security). When no usable model is selected, Voice suggests an on-device model for your language; **Set up** selects and downloads it, requests microphone access, and enables dictation. Existing local model downloads may need an update; start it from Voice settings or the dictation pill before relying on offline dictation.
 - **Microphone** — pick which input device dictation uses. Defaults to the system mic; choose a specific device (for example a headset) when you do not want the OS default. If the chosen mic is unplugged or missing, Orca falls back to the system default and shows a non-blocking notice.
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
-- **Stop after silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
+- **Stop after silence** — choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
 - **Language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
 - **Speech model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
@@ -295,7 +295,7 @@ A missing line means the default.
 | `terminal.paddingY`                 | Pixels above and below                             | `4`                            |
 | `terminal.darkDividerColor`         | Color                                              | `"#3f3f46"`                    |
 | `terminal.lightDividerColor`        | Color                                              | `"#d4d4d8"`                    |
-| `terminal.animateSplits`            | `true`, `false`                                    | `false`                        |
+| `terminal.animateSplits`            | `true`, `false`                                    | `true`                         |
 | `terminal.equalizeSplits`           | `true`, `false`                                    | `true`                         |
 | `terminal.dividerThickness`         | 1–32 pixels                                        | `3`                            |
 | `terminal.activePaneOpacity`        | 0–1                                                | `1`                            |

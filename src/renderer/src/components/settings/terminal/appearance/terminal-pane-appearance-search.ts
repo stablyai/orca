@@ -53,13 +53,10 @@ export const getTerminalEqualizeSplitsEntry = createLocalizedCatalog(() => ({
 }))
 
 export const getTerminalAnimateSplitsEntry = createLocalizedCatalog(() => ({
-  title: translate(
-    'components.settings.TerminalInteraction.animateSplits',
-    'Animate terminal splits'
-  ),
+  title: translate('components.settings.TerminalInteraction.animateSplits', 'Animate pane changes'),
   description: translate(
     'components.settings.TerminalInteraction.animateSplitsDescription',
-    'Smoothly resize panes when you split or close a terminal.'
+    'Smoothly resize panes when you split, expand or restore them, or close a terminal.'
   ),
   keywords: searchKeywords([
     [

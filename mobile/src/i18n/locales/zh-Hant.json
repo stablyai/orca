@@ -1929,6 +1929,12 @@
       "download": "只需下載一次，共 {{size}} MB。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadNoSize": "只需下載一次。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadShort": "下載 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "繼續 {{bot}} 之前，它不會接收訊息。",
+      "unpaired": "{{host}} 不再接受這支手機。",
+      "savedAt": "聊天內容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -4699,7 +4705,9 @@
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
       "items": "項目",
-      "tabsAndFiles": "分頁與檔案"
+      "tabsAndFiles": "分頁與檔案",
+      "notPaired": "未配對",
+      "limitReached": "已達上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -6615,7 +6623,8 @@
       "connectLinear": "連線 Linear",
       "source": "建立於",
       "linearTeamsFailed": "無法載入 Linear 團隊。",
-      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。"
+      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。",
+      "draftLoadFailed": "無法載入草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
@@ -10374,7 +10383,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
-      "cleanupUnconfirmed": "已刪除機器人。主機上可能仍保留部分 Google 設定資料。",
+      "cleanupUnconfirmed": "已刪除 bot。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {
@@ -10570,6 +10579,18 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+    },
+    "people": {
+      "title": "人員",
+      "admin": "管理員",
+      "member": "成員",
+      "declined": "已拒絕",
+      "emailNotSent": "未寄出電子郵件",
+      "invited": "已邀請"
+    },
+    "member": {
+      "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
+      "adminOnly": "只有管理員可以執行此操作。"
     }
   },
   "hostMutation": {

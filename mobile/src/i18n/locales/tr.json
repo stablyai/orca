@@ -1933,6 +1933,12 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "paused": "{{bot}}, siz devam ettirene kadar mesaj almaz.",
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4695,7 +4701,9 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi",
+      "limitReached": "Sınıra ulaşıldı"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
@@ -6524,7 +6532,8 @@
       "connectLinear": "Linear’ı bağla",
       "source": "Oluşturulacak yer",
       "linearTeamsEmpty": "Linear takımı bulunamadı. Bilgisayarınızdaki Linear bağlantısını kontrol edin.",
-      "linearTeamsFailed": "Linear takımları yüklenemedi."
+      "linearTeamsFailed": "Linear takımları yüklenemedi.",
+      "draftLoadFailed": "Taslağınız yüklenemedi"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -10442,6 +10451,18 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "people": {
+      "title": "Kişiler",
+      "admin": "Yönetici",
+      "member": "Üye",
+      "declined": "Reddedildi",
+      "emailNotSent": "E-posta gönderilmedi",
+      "invited": "Davet edildi"
+    },
+    "member": {
+      "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
+      "adminOnly": "Bunu yalnızca bir yönetici yapabilir."
     }
   },
   "sidebar": {

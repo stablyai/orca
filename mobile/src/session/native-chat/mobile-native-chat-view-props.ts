@@ -21,7 +21,9 @@ import type {
 import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
-import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
+import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
+import type { MobileNativeChatAgentNotice } from './status/mobile-native-chat-agent-presence-copy'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
@@ -96,14 +98,15 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     isAttaching?: boolean
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
-    hostOutage?: ComponentProps<typeof MobileNativeChatInputLockStatus>['hostOutage']
+    hostOutage?: MobileNativeChatHostOutage | null
     /** The terminal chat's agent has exited, whatever else holds the input. */
     agentExited?: boolean
     /** What became of a terminal chat's agent: exited, or back after an exit. */
-    agentNotice?: ComponentProps<typeof MobileNativeChatInputLockStatus>['agentNotice']
+    agentNotice?: MobileNativeChatAgentNotice | null
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void
+    failedSend?: MobileNativeChatFailedSend
     /** Present for an error that stays until dismissed, such as a failed Continue. */
     onDismissSendError?: () => void
     filePaths?: string[]

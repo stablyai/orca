@@ -64,7 +64,7 @@ export type NativeChatGlobalSettings = {
   nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
-  /** The chat header's Open a copy in terminal button; off for new profiles, on for older ones. */
+  /** The chat header's Open a copy in terminal button is pinned. */
   nativeChatContinueInTerminalButton?: boolean
 }
 
