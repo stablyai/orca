@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { botTargetPatch } from './automation-bot-save'
-import { buildDraftPrecheck, draftEdits } from './automation-draft-model'
+import { buildDraftPrecheck, changedSavedPrompt, draftEdits } from './automation-draft-model'
 
 const draftAtOpen: AutomationDraft = {
   name: 'Nightly checks',
@@ -24,6 +24,16 @@ const draftAtOpen: AutomationDraft = {
   missedRunGraceMinutes: '720',
   scheduleWarning: null
 }
+
+it('offers a prompt saved meanwhile only when saving the draft would replace it', () => {
+  const typed = { ...draftAtOpen, prompt: 'Run checks, then lint' }
+  const savedMeanwhile = { prompt: 'Run all checks' }
+
+  expect(changedSavedPrompt(typed, draftAtOpen, savedMeanwhile)).toBe('Run all checks')
+  expect(changedSavedPrompt(draftAtOpen, draftAtOpen, savedMeanwhile)).toBeNull()
+  expect(changedSavedPrompt(typed, draftAtOpen, { prompt: 'Run checks' })).toBeNull()
+  expect(changedSavedPrompt(typed, draftAtOpen, { prompt: typed.prompt })).toBeNull()
+})
 
 describe('draftEdits', () => {
   it('ignores schedule fields the current preset does not use', () => {

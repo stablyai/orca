@@ -31775,7 +31775,9 @@
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
       "sessionInChat": "Continues the chat",
-      "agentSameAsBot": "Same as {{name}}"
+      "agentSameAsBot": "Same as {{name}}",
+      "changedSinceTyped": "The saved text has changed since you typed this. Saving replaces it.",
+      "useStoredText": "Use the saved text"
     },
     "results": {
       "ownerDm": "Your DM",

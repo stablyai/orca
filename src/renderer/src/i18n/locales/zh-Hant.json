@@ -31659,7 +31659,9 @@
       "agentInChat": "此聊天的代理程式",
       "agentInChatHelp": "在聊天中執行時，會由該聊天的代理程式接續進行。",
       "agentSameAsBot": "與 {{name}} 相同",
-      "sessionInChat": "延續此聊天"
+      "sessionInChat": "延續此聊天",
+      "changedSinceTyped": "你輸入之後，已儲存的文字已變更。儲存會將其取代。",
+      "useStoredText": "使用已儲存的文字"
     },
     "results": {
       "ownerDm": "你的私訊",

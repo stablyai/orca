@@ -31701,7 +31701,9 @@
       "agentInChat": "このチャットの Agent",
       "agentInChatHelp": "チャットでの実行は、そのチャットの Agent で続行されます。",
       "agentSameAsBot": "{{name}} と同じ",
-      "sessionInChat": "このチャットを続行"
+      "sessionInChat": "このチャットを続行",
+      "changedSinceTyped": "入力後に、保存済みのテキストが変更されました。保存すると置き換えられます。",
+      "useStoredText": "保存済みのテキストを使う"
     },
     "results": {
       "ownerDm": "あなたへの DM",

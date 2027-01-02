@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { AutomationEditorDialog } from './authoring/AutomationEditorDialog'
+import { changedSavedPrompt } from './authoring/automation-draft-model'
 import { getAutomationAuthorityTarget } from './hosts/automation-host-client'
 import { automationEditorBots } from './listing/automation-list-bot-host'
 import type { AutomationsPageController } from './use-automations-page-controller'
@@ -43,6 +44,11 @@ export function AutomationsPageEditorDialog({
   const editingBotId = draft.bot?.botId
   const { hostCatalog } = list
   const { desktopAliasEnvironmentId } = hostCatalog
+  const savedPrompt = changedSavedPrompt(
+    draft,
+    local.draftAtOpen,
+    list.visibleRows.find((row) => row.key === local.editingRowKey)?.automation
+  )
   const ownerHostId =
     editingAutomationId !== null && draft.bot
       ? getRuntimeTargetHostId(destinationForm.automationDialogTarget)
@@ -109,6 +115,15 @@ export function AutomationsPageEditorDialog({
         }
       }}
       onDraftChange={editorActions.handleDraftChange}
+      onUseSavedPrompt={
+        savedPrompt === null
+          ? undefined
+          : () => {
+              // The form starts from that text now, so a save sends only what is typed after this.
+              local.setDraftAtOpen((opened) => opened && { ...opened, prompt: savedPrompt })
+              editorActions.handleDraftChange((current) => ({ ...current, prompt: savedPrompt }))
+            }
+      }
       onSetupDecisionTouched={setup.markSetupDecisionTouched}
       onApplyTemplate={draftEffects.applyTemplateToDraft}
       onSave={() => void saveAutomation()}

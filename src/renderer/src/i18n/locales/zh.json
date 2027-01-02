@@ -31619,7 +31619,9 @@
       "agentInChat": "此聊天的智能体",
       "agentInChatHelp": "在聊天中的运行会沿用该聊天的智能体",
       "agentSameAsBot": "与 {{name}} 相同",
-      "sessionInChat": "继续当前聊天"
+      "sessionInChat": "继续当前聊天",
+      "changedSinceTyped": "你输入之后，已保存的文本发生了更改。保存会将其替换。",
+      "useStoredText": "使用已保存的文本"
     },
     "results": {
       "ownerDm": "你的私信",

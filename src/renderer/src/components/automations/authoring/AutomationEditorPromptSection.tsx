@@ -16,6 +16,7 @@ type AutomationEditorPromptSectionProps = {
   invalid: boolean
   draft: AutomationDraft
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
+  onUseSavedPrompt?: () => void
   onDismiss: () => void
 }
 
@@ -25,6 +26,7 @@ export function AutomationEditorPromptSection({
   invalid,
   draft,
   onDraftChange,
+  onUseSavedPrompt,
   onDismiss
 }: AutomationEditorPromptSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -104,6 +106,22 @@ export function AutomationEditorPromptSection({
         onDismiss={onDismiss}
       />
       {promptError.hint}
+      {onUseSavedPrompt ? (
+        <div
+          role="status"
+          className="mt-2 flex items-center gap-2 text-xs text-status-warning-text"
+        >
+          <span className="min-w-0 flex-1">
+            {t(
+              'automations.botTarget.changedSinceTyped',
+              'The saved text has changed since you typed this. Saving replaces it.'
+            )}
+          </span>
+          <Button type="button" variant="outline" size="xs" onClick={onUseSavedPrompt}>
+            {t('automations.botTarget.useStoredText', 'Use the saved text')}
+          </Button>
+        </div>
+      ) : null}
       <p className="mt-2 text-xs text-muted-foreground">
         {t(
           'auto.components.automations.AutomationEditorDialog.827b25a81e',
