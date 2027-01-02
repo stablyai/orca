@@ -36,7 +36,7 @@ export function HeldShortcutBadge({
         !shown && 'opacity-0'
       )}
     >
-      {rest.join('')}
+      <ShortcutKeyCombo keys={rest} size="badge" />
     </span>
   ) : null
 }

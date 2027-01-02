@@ -78,7 +78,7 @@ function navigateProjectRow(event: React.KeyboardEvent<HTMLFieldSetElement>, sta
   }
   const buttons = Array.from(
     currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled:not([data-project-pin])')
-  )
+  ).filter((button) => !button.closest('[inert]'))
   const index = buttons.indexOf(target)
   let next: HTMLButtonElement | undefined
   if (key === 'ArrowRight') {

@@ -40,9 +40,13 @@ export function placeProjectPin(
   id: string,
   index: number
 ): string[] {
-  const rest = pinnedIds.filter((pinned) => pinned !== id)
+  if (pinnedIds.includes(id)) {
+    const order = otherShownPins.toSpliced(index, 0, id)
+    let shown = 0
+    return pinnedIds.map((pinned) => (order.includes(pinned) ? order[shown++] : pinned))
+  }
   const next = otherShownPins[index]
   const last = otherShownPins.at(-1)
-  const at = next ? rest.indexOf(next) : last ? rest.indexOf(last) + 1 : 0
-  return rest.toSpliced(at, 0, id)
+  const at = next ? pinnedIds.indexOf(next) : last ? pinnedIds.indexOf(last) + 1 : 0
+  return pinnedIds.toSpliced(at, 0, id)
 }

@@ -28,8 +28,8 @@ type ShortcutKeyComboProps = {
   separatorClassName?: string
   // Override cap colors when chips sit on a non-default surface (e.g. a filled primary card).
   keyCapClassName?: string
-  /** Small separate caps for compact labels, or a single chip for the whole chord. */
-  size?: 'default' | 'compact' | 'chip' | 'settings'
+  /** Small separate caps for compact labels, a single chip for the whole chord, or bare keys inside a badge. */
+  size?: 'default' | 'compact' | 'chip' | 'badge' | 'settings'
   /** A faint tint of the surface's own text color instead of a secondary cap. Defaults to on in inverted surfaces. */
   onFill?: boolean
   renderKey?: (key: string) => React.ReactNode
@@ -51,7 +51,8 @@ export function ShortcutKeyCombo({
   const isMac = navigator.userAgent.includes('Mac')
   const invertedSurface = useInvertedSurface()
   const filled = onFill ?? invertedSurface
-  const chip = size === 'chip'
+  const badge = size === 'badge'
+  const chip = size === 'chip' || badge
   const settings = size === 'settings'
 
   return (
@@ -60,6 +61,7 @@ export function ShortcutKeyCombo({
         'inline-flex items-center gap-1',
         settings && 'flex-wrap justify-end @max-[240px]/shortcut-row:gap-0.5',
         chip && 'shrink-0 gap-0.5 rounded bg-foreground/5 px-1 text-muted-foreground',
+        badge && 'bg-transparent px-0',
         className
       )}
       title={
@@ -80,6 +82,7 @@ export function ShortcutKeyCombo({
               (chip || size === 'compact') && 'min-w-0 px-1 py-0 text-2xs shadow-none',
               filled && 'border-0 bg-current/15 text-current shadow-none',
               chip && 'border-0 bg-transparent px-0 font-normal',
+              badge && 'leading-none font-medium text-foreground',
               keyCapClassName
             )}
           />
