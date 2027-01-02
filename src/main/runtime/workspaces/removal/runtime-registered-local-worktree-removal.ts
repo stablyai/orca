@@ -1,3 +1,5 @@
+import { open, type FileHandle } from 'node:fs/promises'
+import { join } from 'node:path'
 import { track } from '../../../telemetry/client'
 import { resolveUnattendedArchiveHook } from '../../../workspace-hooks/created-worktree-setup-trust'
 import { isFolderRepo } from '#shared/repository/repo-kind'
@@ -144,6 +146,8 @@ async function runRemovalArchive(args: RegisteredRemoval) {
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookRan = false
+  let heldMarker: FileHandle | undefined
+  const close = async () => heldMarker?.close().catch(() => {})
   const hostId = getRepoExecutionHostId(repo)
   const skipReason = args.autoArchive && resolveUnattendedArchiveHook(repo, archiveFile, args.store)
   const fields: CallerStopAcceptedFields = skipReason
@@ -213,6 +217,10 @@ async function runRemovalArchive(args: RegisteredRemoval) {
         }
       }
       const revoked = new Error('Archive approval revoked')
+      if (process.platform !== 'win32') {
+        // While open, its inode cannot pass to a checkout the script puts here.
+        heldMarker = await open(join(canonicalPath, '.git')).catch(() => undefined)
+      }
       archiveHookOverride = await runRegisteredArchiveHook({
         registeredWorktree,
         repo,
@@ -250,6 +258,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
         if (error === revoked) {
           return undefined
         }
+        await close()
         if (args.keepUncommittedChanges && error instanceof WorktreeArchiveHookFailedError) {
           await rememberFailedScriptChanges(unshownCheck)
         }
@@ -270,7 +279,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
     fields.archiveHookOverride = archiveHookOverride
   }
   const refresh = run && !!hooks?.scripts.archive
-  return { attempted, refresh, assertCompanionsClean, unshownCheck, fields, archiveHookRan }
+  return { attempted, refresh, assertCompanionsClean, unshownCheck, fields, archiveHookRan, close }
 }
 
 async function acceptRuntimeRegisteredLocalWorktreeRemoval(
@@ -286,7 +295,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(
     }
     throw error
   }
-  return finishAfterArchive(args, archive, report).catch(report)
+  return finishAfterArchive(args, archive, report).catch(report).finally(archive.close)
 }
 
 async function finishAfterArchive(
@@ -328,6 +337,7 @@ async function finishAfterArchive(
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
     canSkipLocked: !attempted
   })
+  await archive.close()
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
   const settledArchiveFields = {
     ...fields,

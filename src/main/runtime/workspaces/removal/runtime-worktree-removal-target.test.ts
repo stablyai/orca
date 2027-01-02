@@ -13,6 +13,7 @@ import {
   open,
   readFile,
   readdir,
+  readlink,
   realpath,
   rm,
   symlink,
@@ -577,25 +578,18 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
   }
 })
 
-it.each([
-  ['approved', 'ran'],
-  ['always', 'ran'],
-  ['protected', 'ran'],
-  ['local-only', 'ran'],
-  ['unapproved', 'not-approved'],
-  ['run-both', 'not-approved'],
-  ['changed', 'changed-since-approval'],
-  ['unreadable', 'unreadable'],
-  ['edited', 'settings-changed'],
-  ['revoked', 'not-approved'],
-  ['dirty', 'refused'],
-  ['late', 'refused'],
-  ['shutdown', 'blocked'],
-  ['pipe', 'blocked'],
-  ['record', 'blocked'],
-  ['timeout', 'failed'],
-  ['failure', 'failed']
-])('automatic Git archive with %s trust or script', async (mode, outcome) => {
+const automaticModes = Object.entries({
+  ran: ['approved', 'always', 'protected', 'local-only'],
+  blocked: ['shutdown', 'pipe', 'record'],
+  refused: ['dirty', 'late'],
+  failed: ['timeout', 'failure'],
+  unreadable: ['unreadable'],
+  'not-approved': ['unapproved', 'run-both', 'revoked'],
+  'changed-since-approval': ['changed'],
+  'settings-changed': ['edited']
+}).flatMap(([outcome, modes]) => modes.map((mode) => [mode, outcome]))
+
+it.each(automaticModes)('automatic Git archive with %s trust or script', async (mode, outcome) => {
   if (
     (['timeout', 'protected'].includes(mode) && process.platform === 'win32') ||
     (['record', 'protected'].includes(mode) && process.getuid?.() === 0) ||
@@ -603,14 +597,20 @@ it.each([
   ) {
     return
   }
-  if (mode === 'timeout' || mode === 'pipe') {
-    const run = hookRunner.runHook
-    vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
-      (name, cwd, repo, root, runtime, options) =>
-        run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 3000 })
-    )
-  }
   const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  const openMarkers = async () => {
+    const fds = await readdir('/proc/self/fd').catch(() => [])
+    const files = fds.map((fd) => readlink(`/proc/self/fd/${fd}`).catch(() => ''))
+    const open = await Promise.all(files)
+    return open.filter((file) => file.startsWith(scratch) && /\/\.git( \(deleted\))?$/.test(file))
+  }
+  const run = hookRunner.runHook
+  const slow = mode === 'timeout' || mode === 'pipe' ? { timeoutMs: 3000 } : {}
+  const hook = vi.spyOn(hookRunner, 'runHook')
+  hook.mockImplementation(async (name, cwd, repo, root, runtime, options) => {
+    expect(await openMarkers()).toHaveLength(process.platform === 'linux' ? 1 : 0)
+    return run(name, cwd, repo, root, runtime, { ...options, ...slow })
+  })
   const records = join(scratch, 'records')
   await mkdir(records)
   await loadWorktreeRemovalRecords(records)
@@ -739,7 +739,7 @@ it.each([
       const acquire = vi
         .spyOn(worktreeRemovalLifetime, 'acquirePreparation')
         .mockImplementation(() => lifetime.acquirePreparation())
-      const hook = vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(async () => {
+      hook.mockImplementationOnce(async () => {
         await lifetime.close()
         return { success: true, output: '' }
       })
@@ -750,7 +750,6 @@ it.each([
         })
         expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
       } finally {
-        hook.mockRestore()
         acquire.mockRestore()
       }
       return
@@ -824,6 +823,8 @@ it.each([
       }
     }
   } finally {
+    hook.mockRestore()
+    expect(await openMarkers()).toEqual([])
     await chmod(join(path, 'data'), 0o755).catch(() => {})
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
