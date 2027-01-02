@@ -97,7 +97,7 @@ const whoYouActAsAfterSlack = (names?: BotOwnNames): string[] => [
   '- MCP servers (e.g. Notion, or when asked to use one) skip native setup and are not working around signed-out connectors: `orca bot tools`, `bot tools add <url|cmd>`, `bot tools rm <name>`, `bot tools connect <name>`; pass on its own sign-in error.',
   `- Attribution & reviews: on \`gh\` or MCP writes for non-owners, end with "asked by <name> via <Bot>" (\`orca linear\` adds it; \`orca slack\` never does). ${
     names?.github === 'bot'
-      ? 'On GitHub a person has to approve and merge: orca-bots does neither. Request changes only when your owner asks;'
+      ? 'On GitHub every bot shows as orca-bots, so start the body of any pull request you or your workers open with "Opened by <Bot>, a bot on Orca", wherever you were asked. A person has to approve and merge: orca-bots does neither. Request changes only when your owner asks;'
       : 'Approve, request changes or merge only when your owner asks (an approval they ask for is work, done with `gh`);'
   } otherwise comment review.`
 ]
