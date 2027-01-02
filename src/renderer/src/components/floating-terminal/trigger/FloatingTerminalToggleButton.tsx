@@ -7,6 +7,7 @@ import {
   useFloatingWorkspaceShortcutLabel,
   withShortcutHint
 } from '@/lib/keyboard/with-shortcut-hint'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
 import {
@@ -205,7 +206,13 @@ export function FloatingTerminalToggleButton({
     <FloatingTerminalIconContextMenu
       currentLocation="floating-button"
       // Keep the toggle above the panel so overlapping areas remain clickable.
-      className="fixed z-[46]"
+      className={cn(
+        'fixed z-[46] transition-opacity',
+        // Parked over terminal output, so let the text through until someone reaches for it.
+        !open &&
+          !showAttentionDot &&
+          'opacity-45 hover:opacity-100 has-[:focus-visible]:opacity-100 active:opacity-100'
+      )}
       style={{ left: shown.left, top: shown.top }}
     >
       <Tooltip>
