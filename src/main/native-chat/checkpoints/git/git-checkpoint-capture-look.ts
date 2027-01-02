@@ -54,7 +54,8 @@ export function probeCheckpoint(
       `${checkpointRef}^{commit}`,
       `${checkpointRef}^{tree}`,
       `${checkpointRef}^1`,
-      'HEAD^{commit}'
+      'HEAD^{commit}',
+      'HEAD^{tree}'
     ],
     { allowNonZeroExit: true }
   )

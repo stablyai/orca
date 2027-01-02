@@ -271,14 +271,13 @@ export async function isCaptureIndexUnchanged(input: {
           env
         })
         look.dirty.lfsPaths.catch(() => {})
-      }
-      if (!lookDiffersFromHead(status.stdout, new Set())) {
+      } else if (!lookDiffersFromHead(status.stdout, new Set())) {
         look.clean = resolveCleanHead(input.target, look.config)
         look.clean.catch(() => {})
       }
       const lfsDirty = await listLfsFilteredPaths(topTarget, worktreeDirty, lfsFilters)
       if (worktreeDirty.some((entryPath) => !lfsDirty.has(entryPath))) {
-        look.differsFromHead = lookDiffersFromHead(status.stdout, lfsDirty)
+        look.differsFromHead = Boolean(look.dirty) || lookDiffersFromHead(status.stdout, lfsDirty)
         return false
       }
     }

@@ -51,17 +51,27 @@ export async function copyGitCheckpointRefIfUnchanged(
   }
   look.config = config
   const lines = resolved.stdout.split(/\r?\n/)
-  if (resolved.exitCode !== 0 || lines.length !== 9 || lines[0]!.startsWith('--path-format')) {
+  if (resolved.exitCode !== 0 || lines.length !== 10 || lines[0]!.startsWith('--path-format')) {
     return false
   }
-  const [gitCommonDir, topLevel, prefix = '', indexPath, commit, tree, head, currentHead] = lines
-  if (!gitCommonDir || !topLevel || !commit || !tree || !head || !currentHead) {
+  const [
+    gitCommonDir,
+    topLevel,
+    prefix = '',
+    indexPath,
+    commit,
+    tree,
+    head,
+    currentHead,
+    headTree
+  ] = lines
+  if (!gitCommonDir || !topLevel || !commit || !tree || !head || !currentHead || !headTree) {
     return false
   }
   if (await isWorkspaceIgnored(target, prefix)) {
     return false
   }
-  const known = { gitCommonDir, indexPath, topLevel, prefix, head: currentHead }
+  const known = { gitCommonDir, indexPath, topLevel, prefix, head: currentHead, headTree }
   look.repository = { ...known, headExists: true }
   const unchanged = await isCaptureIndexUnchanged({
     target,

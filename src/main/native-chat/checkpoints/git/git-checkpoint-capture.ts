@@ -134,7 +134,7 @@ async function captureOnce(
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
   const look = options.look ?? {}
-  const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
+  const { gitCommonDir, indexPath, topLevel, prefix, headExists, head, headTree } =
     look.repository ?? (await resolveCaptureRepository(rawTarget))
   const token = randomUUID()
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
@@ -266,8 +266,16 @@ async function captureOnce(
       previousTree !== undefined &&
       attributesChangedBetweenTrees({ target, previousTree, tree: treeOid, env: commitEnv })
     void Promise.resolve(stale).catch(() => {})
+    // Avoid saving a kept index for a clean HEAD tree when the clean-tree check was skipped.
+    const skipCleanIndexSave =
+      Boolean(look.differsFromHead) &&
+      !autocrlfActive &&
+      !options.indexOnly &&
+      headTree !== undefined &&
+      treeOid === headTree
     const keptIndex =
       captureIndex !== undefined &&
+      !skipCleanIndexSave &&
       // Without commits, an index is only worth keeping once a capture ran out of time.
       (headExists || options.indexOnly || previousTree !== undefined) &&
       (await link(tempIndexPath, keptIndexPath).then(

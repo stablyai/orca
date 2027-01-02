@@ -596,6 +596,8 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     const look: CaptureLook = {}
     expect(await copyGitCheckpointRefIfUnchanged(target, first, second, true, look)).toBe(false)
     expect(look.dirty?.entries.map((entry) => entry.relFromTop)).toEqual(['x'])
+    expect(look.clean).toBeUndefined()
+    expect(look.differsFromHead).toBe(true)
     await rename(path.join(repo, 'x'), path.join(repo, 'y'))
     await captureGitCheckpoint(target, second, { look })
 

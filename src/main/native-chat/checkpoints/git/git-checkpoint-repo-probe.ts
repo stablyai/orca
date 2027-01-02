@@ -126,6 +126,7 @@ export type CaptureRepositoryInfo = {
   prefix: string
   headExists: boolean
   head: string | undefined
+  headTree?: string
 }
 
 /** Git 2.25+ safe repository inspection; falls back cleanly when --path-format=absolute is absent. */
