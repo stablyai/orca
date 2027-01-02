@@ -11,9 +11,9 @@ import type {
 } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { agentPromptRidesLaunchCommand } from '#shared/agent-launch/startup/tui-agent-startup'
 
-import type { CreatedSurface } from './agent-launch-executor'
 import type { AgentLaunchSurfaceExecution } from './agent-launch-execution'
 import type { AgentLaunchStructuredSurface } from './agent-launch-surface-factories'
+import { combineLaunchWarnings } from './agent-launch-warnings'
 
 function structuredLaunchSubmitText(intent: Pick<AgentLaunchIntent, 'prompt'>): string | undefined {
   return intent.prompt?.delivery === 'submit' && intent.prompt.text.trim().length > 0
@@ -68,20 +68,32 @@ export function settledAtCreation(
   return intent.prompt?.delivery === 'submit' ? UNCONFIRMED : NOT_DELIVERED
 }
 
-export async function settleLaunchPromptDisposal(
+/** What the caller learns once its new terminal settled: its prompt's outcome, and why no agent started there. */
+export async function settleTerminalLaunch(
   execution: AgentLaunchSurfaceExecution,
-  created: CreatedSurface
-): Promise<AgentLaunchPromptDisposal> {
-  if (created.structured) {
-    return settledAtCreation(execution.intent, created)
-  }
-  if (created.promptRodeLaunchCommand) {
-    return HANDED_TO_TERMINAL
-  }
-  return deliverTerminalLaunchPrompt(execution, created.outcome.handle, {
-    freshLaunch: true,
-    terminalCreation: created.terminalCreation
-  })
+  surface: AgentLaunchResult,
+  created: { promptRodeLaunchCommand?: boolean; terminalCreation?: RuntimeTerminalCreate }
+): Promise<Pick<AgentLaunchResult, 'prompt' | 'warning'>> {
+  const { intent, surfaces, signal } = execution
+  const { handle } = surface.outcome
+  const { terminalCreation } = created
+  const [disposal, failedStart] = await Promise.all([
+    created.promptRodeLaunchCommand
+      ? HANDED_TO_TERMINAL
+      : deliverTerminalLaunchPrompt(execution, handle, { freshLaunch: true, terminalCreation }),
+    surfaces.readFailedStart?.({
+      handle,
+      agent: intent.agent,
+      terminalCreation,
+      ...(signal ? { signal } : {})
+    })
+  ])
+  return failedStart
+    ? {
+        ...promptReceipt(intent, NOT_DELIVERED),
+        warning: combineLaunchWarnings(surface.warning, failedStart)
+      }
+    : promptReceipt(intent, disposal)
 }
 
 /** PTY writes prove handoff, not consumption; drafts remain undelivered because acceptance is unobservable. */

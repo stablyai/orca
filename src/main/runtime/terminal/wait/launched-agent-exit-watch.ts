@@ -75,9 +75,10 @@ export function failOnLaunchedAgentExit<T>(
   ptyId: string,
   agent: TuiAgent,
   signal: AbortSignal | undefined,
-  wait: (signal: AbortSignal) => Promise<T>
+  wait: (signal: AbortSignal, commandStarted: Promise<void>) => Promise<T>
 ): Promise<T> {
   const stop = new AbortController()
+  const started = Promise.withResolvers<void>()
   let unsubscribe = (): void => {}
   return new Promise<T>((resolve, reject) => {
     let commandStarted = false
@@ -109,10 +110,14 @@ export function failOnLaunchedAgentExit<T>(
       () => {
         commandStarted = true
         marks += 1
+        started.resolve()
       }
     )
     unsubscribe = runtime.parts.output.subscribeToTerminalData(ptyId, scanner.scan)
-    wait(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal).then(resolve, reject)
+    wait(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal, started.promise).then(
+      resolve,
+      reject
+    )
     // The launch can have ended before this wait began.
     const replay = runtime.parts.output.readRecentTerminalOutput(ptyId)
     if (replay) {
