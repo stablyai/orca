@@ -115,6 +115,25 @@ export class BotsDbWorkerClient {
     this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
   }
 
+  private itemWriteFor(store: BotsDbStoreName, path: string, op: string): ItemWrite | undefined {
+    return store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
+      ? this.prepareItemWrite?.(path)
+      : undefined
+  }
+
+  private publishItems(path: string, write?: ItemWrite, committed?: BotItemCommitted[]): void {
+    if (!write || !committed) {
+      return
+    }
+    for (const item of committed) {
+      try {
+        this.onItemsCommitted?.(path, item, write)
+      } catch {
+        console.warn('[bots] Could not publish committed item event')
+      }
+    }
+  }
+
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(
     store: BotsDbStoreName,
@@ -143,10 +162,7 @@ export class BotsDbWorkerClient {
     }
     let response: BotsDbWorkerResponse | undefined
     try {
-      write =
-        store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
-          ? this.prepareItemWrite?.(path)
-          : undefined
+      write = this.itemWriteFor(store, path, op)
       if (
         this.readQueue &&
         inodeKey &&
@@ -204,15 +220,7 @@ export class BotsDbWorkerClient {
       }
     }
     if (response.ok) {
-      for (const item of response.committed ?? []) {
-        try {
-          if (write) {
-            this.onItemsCommitted?.(path, item, write)
-          }
-        } catch {
-          console.warn('[bots] Could not publish committed item event')
-        }
-      }
+      this.publishItems(path, write, response.committed)
       if (response.pendingWaitingAsks?.length && !this.queue.isBusy) {
         this.scheduleKeepWaitingAsks(path, inodeKey, response.pendingWaitingAsks)
       }
@@ -251,7 +259,6 @@ export class BotsDbWorkerClient {
       })
   }
 
-  /** The items store in `path`, every call answered by the worker. */
   reminders(path: string): ReminderRemote {
     const remote = Object.fromEntries(
       REMINDER_OPS.map((op) => [op, (...args: unknown[]) => this.call('reminders', path, op, args)])
@@ -260,6 +267,7 @@ export class BotsDbWorkerClient {
     return remote as unknown as ReminderRemote
   }
 
+  /** The items store in `path`, every call answered by the worker. */
   items(path: string, around: BotItemsCallWrap = (_op, run) => run()): BotItemsRemote {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
