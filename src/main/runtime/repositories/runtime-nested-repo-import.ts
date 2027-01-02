@@ -28,6 +28,7 @@ import {
 } from '../../project-groups/nested-import-queue'
 import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
+import { relistHiddenProject } from '../../persistence/tracking-repos/relist-hidden-project'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 
@@ -208,6 +209,7 @@ export class RuntimeNestedRepoImport {
         const found = known ?? findExisting('git')
         const existing = found && keepProjectRow(store, found)
         if (existing) {
+          relistHiddenProject(store, existing)
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)

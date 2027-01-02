@@ -3,6 +3,7 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '#shared/repository/repo-kind'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -47,13 +48,16 @@ export function createRepoAddActions(
             ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
+        // The host shows a hidden project again, so to the user this add is its first.
+        const hiddenBefore = new Set(get().repos.filter(isRepoHidden).map(getRepoHostIdentity))
         let repo: Repo
         try {
           if (target.kind === 'local') {
             const result = await window.api.repos.add({
               path,
               kind,
-              ...(displayName ? { displayName } : {})
+              ...(displayName ? { displayName } : {}),
+              ...(options?.hidden ? { hidden: true } : {})
             })
             if ('error' in result) {
               throw new Error(result.error)
@@ -74,6 +78,7 @@ export function createRepoAddActions(
                     path,
                     kind,
                     ...(displayName ? { displayName } : {}),
+                    ...(options?.hidden ? { hidden: true } : {}),
                     ...(kind === 'folder' && options?.allowWindowsDrive
                       ? { allowWindowsDrive: true }
                       : {})
@@ -150,7 +155,10 @@ export function createRepoAddActions(
             folderWorkspacePathStatuses: {}
           }
         })
-        if (alreadyAdded) {
+        if (options?.hidden) {
+          return repo
+        }
+        if (alreadyAdded && !hiddenBefore.has(repoIdentity)) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName
           })

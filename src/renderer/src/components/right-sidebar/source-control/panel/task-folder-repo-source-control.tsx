@@ -289,7 +289,8 @@ function TaskFolderCompanion({
     }
     const request = canRegister
       ? appStoreActions.addRepoPath(selected.sourcePath, 'git', {
-          runtimeEnvironmentId: taskRuntimeEnvId ?? null
+          runtimeEnvironmentId: taskRuntimeEnvId ?? null,
+          hidden: true
         })
       : targetRepoId
         ? appStoreActions.fetchWorktrees(targetRepoId, {

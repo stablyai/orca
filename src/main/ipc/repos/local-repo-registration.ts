@@ -13,6 +13,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
+import { relistHiddenProject } from '../../persistence/tracking-repos/relist-hidden-project'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -26,9 +27,11 @@ export async function addLocalRepoFromPath(
   requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean }
+  options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean; hidden?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
+  const relist = (repo: Repo): Repo =>
+    (options?.hidden ? null : relistHiddenProject(store, repo)) ?? repo
   let admitted: ProjectFolderAdmission
   try {
     admitted = await admitProjectFolder(store, withoutWin32Namespace(requestedPath))
@@ -36,7 +39,7 @@ export async function addLocalRepoFromPath(
     return { error: errorMessage(error) }
   }
   if (admitted.saved) {
-    return { repo: admitted.saved, alreadyExisted: true }
+    return { repo: relist(admitted.saved), alreadyExisted: true }
   }
   const path = admitted.folder
   if (repoKind === 'git') {
@@ -56,10 +59,13 @@ export async function addLocalRepoFromPath(
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
   const reopen = repoKind === 'folder' && !options?.preserveExistingKind
-  const reuse = async (repo: Repo) => ({
-    repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
-    alreadyExisted: true
-  })
+  const reuse = async (existingRepo: Repo) => {
+    const repo = relist(existingRepo)
+    return {
+      repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
+      alreadyExisted: true
+    }
+  }
   const existing = store
     .getRepos()
     .find(
@@ -80,7 +86,7 @@ export async function addLocalRepoFromPath(
           normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
-      return { repo: existingAfterRootResolve, alreadyExisted: true }
+      return reuse(existingAfterRootResolve)
     }
   }
   const existingAtRealPath =
@@ -95,7 +101,7 @@ export async function addLocalRepoFromPath(
     .getRepos()
     .find((repo) => isRepoOnCatalogHost(repo) && isMainCheckout(repo))
   if (trackedMainRepo) {
-    return { repo: trackedMainRepo, alreadyExisted: true }
+    return reuse(trackedMainRepo)
   }
 
   // repos:add passes no keepFolderKind: the plugin file-open fallback registers folders through it without a choice.
@@ -127,7 +133,8 @@ export async function addLocalRepoFromPath(
       kind: repoKind,
       detected
     }),
-    ...(keep ? { keepFolderKind: true as const } : {})
+    ...(keep ? { keepFolderKind: true as const } : {}),
+    ...(options?.hidden ? { hiddenAt: Date.now() } : {})
   }
 
   store.addRepo(repo)

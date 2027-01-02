@@ -125,7 +125,9 @@ export const REPO_METHODS = [
             params.kind,
             undefined,
             params.displayName,
-            params.allowWindowsDrive === true ? { allowWindowsDrive: true } : undefined
+            params.allowWindowsDrive || params.hidden
+              ? { allowWindowsDrive: params.allowWindowsDrive, hidden: params.hidden }
+              : undefined
           ),
           context
         )

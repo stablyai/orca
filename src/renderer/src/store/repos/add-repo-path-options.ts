@@ -15,6 +15,8 @@ export type AddRepoPathOptions = {
   onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
   /** The user chose an agents-only folder on a WSL host's Windows drive; only a folder add sends it. */
   allowWindowsDrive?: boolean
+  /** Not the user's add: a new repo stays out of the sidebar, and nothing is announced. */
+  hidden?: boolean
   /** Called only when this machine confirms the add created the project, not returned a saved one. */
   onProjectCreated?: () => void
 }

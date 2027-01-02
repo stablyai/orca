@@ -27,9 +27,14 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     listWslMoved: async () => [],
     // WSL hosts are a desktop's own; a paired web client lists its one runtime live.
     listHostCatalogSnapshots: async () => ({}),
-    add: async ({ path, kind, displayName }) => {
+    add: async ({ path, kind, displayName, hidden }) => {
       invalidateRuntimeWorktreeCaches()
-      const owned = await callRuntimeResultWithOwner('repo.add', { path, kind, displayName })
+      const owned = await callRuntimeResultWithOwner('repo.add', {
+        path,
+        kind,
+        displayName,
+        hidden
+      })
       return withRuntimeRepoMutationOwner(owned.result, owned.hostId)
     },
     // Why: host-scoped forget targets a desktop-owned SSH host; a paired web client has one runtime and no ghost-host state.

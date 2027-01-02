@@ -21,6 +21,7 @@ import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
+import { relistHiddenProject } from '../persistence/tracking-repos/relist-hidden-project'
 import type { ProjectFolderAdmission } from '../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
@@ -32,7 +33,7 @@ async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity |
   return canonicalKey ? { canonicalKey, remoteName: 'origin', remoteUrl } : undefined
 }
 
-type NestedMultiRepoImportStore = Pick<Store, 'getRepos' | 'addRepo'> &
+type NestedMultiRepoImportStore = Pick<Store, 'getRepos' | 'addRepo' | 'updateRepo'> &
   Partial<Pick<Store, 'getProjectHostSetups' | 'getProjects' | 'updateProject'>>
 
 /**
@@ -173,6 +174,9 @@ export async function importNestedAsMultiRepoProject(args: {
   // Another add of the same project can finish during detection.
   const foundAnchor = knownAnchor ?? findAnchor('folder')
   const existingAnchor = foundAnchor && keepProjectRow(store, foundAnchor)
+  if (existingAnchor) {
+    relistHiddenProject(store, existingAnchor)
+  }
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
