@@ -51,6 +51,7 @@ export function useAddRepoServerPathFlow({
   addNonGitFolder,
   folderHandoff,
   activeRuntimeEnvironmentId,
+  projectGroupId,
   closeModal,
   fetchWorktrees,
   getNestedRepoRuntimeKind,
@@ -71,6 +72,7 @@ export function useAddRepoServerPathFlow({
   folderHandoff?: FolderHandoff
   addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
   activeRuntimeEnvironmentId: string | null
+  projectGroupId?: string
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
   getNestedRepoRuntimeKind: (connectionId: string | null) => NestedRepoTelemetryRuntimeKind
@@ -217,6 +219,7 @@ export function useAddRepoServerPathFlow({
           )
           const options: AddRepoPathOptions = {
             runtimeEnvironmentId: activeRuntimeEnvironmentId,
+            projectGroupId,
             onNonGitFolder: folderConfirmation(() => gen === serverAddGenRef.current),
             onWindowsDriveRefusal: (refusal) => {
               if (gen === serverAddGenRef.current) {
@@ -265,6 +268,7 @@ export function useAddRepoServerPathFlow({
       getNestedRepoRuntimeKind,
       onGitRepoReady,
       onWindowsDriveRefusal,
+      projectGroupId,
       scanNestedRepos,
       serverPath,
       setActiveNestedScanId,

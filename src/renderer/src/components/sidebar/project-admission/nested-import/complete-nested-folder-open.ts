@@ -23,6 +23,7 @@ export async function completeNestedFolderOpen(args: {
   owner: CapturedRuntimeOwner
   /** User-entered project name; falls back to the host's basename naming when absent. */
   displayName?: string
+  projectGroupId?: string
   folderHandoff?: FolderHandoff
   closeModal: () => void
   /** Settles the add that opened this review; must run before close resets it with null. */
@@ -38,6 +39,7 @@ export async function completeNestedFolderOpen(args: {
         folderPath: args.scan.selectedPath,
         connectionId: args.connectionId,
         runtimeEnvironmentId: args.owner,
+        projectGroupId: args.projectGroupId,
         ...(args.displayName ? { displayName: args.displayName } : {})
       })
       return
@@ -45,6 +47,7 @@ export async function completeNestedFolderOpen(args: {
     const repo = await appStoreActions.addNonGitFolder(args.scan.selectedPath, {
       runtimeEnvironmentId: args.owner ?? null,
       activateFolder: !args.folderHandoff,
+      projectGroupId: args.projectGroupId,
       ...(args.displayName ? { displayName: args.displayName } : {})
     })
     if (args.generation !== args.currentGeneration()) {

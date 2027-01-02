@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { joinAddedProjectToGroup } from '@/store/project-groups/join-added-project-group'
 import {
   resolveDismissedOnboardingFolderAgentLaunch,
   revealOnboardingFolderWithAgentLaunch
@@ -100,6 +101,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
   const runtimeEnvironmentId =
     typeof modalData.runtimeEnvironmentId === 'string' ? modalData.runtimeEnvironmentId : ''
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName.trim() : ''
+  const projectGroupId =
+    typeof modalData.projectGroupId === 'string' ? modalData.projectGroupId : undefined
   const runtimeEnvironmentName =
     runtimeEnvironmentId &&
     (runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name ||
@@ -133,6 +136,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
             remotePath: folderPath,
             displayName
           })
+          await joinAddedProjectToGroup(useAppStore.getState, repo, projectGroupId)
           const hadProjectBeforeAdd = stateBeforeAdd.repos.length > 0
           const onboardingBeforeAdd = await markOnboardingProjectAdded('addedFolder')
           await appStoreActions.fetchWorktrees(repo.id, ownerOptions)
@@ -176,6 +180,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
       const added = addNonGitFolder(folderPath, {
         runtimeEnvironmentId: runtimeEnvironmentId || null,
         activateFolder: !folderHandoff,
+        projectGroupId,
         ...(displayName ? { displayName } : {})
       })
       reportNonGitFolderAdd(modalData, added)
@@ -199,6 +204,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog({
     folderHandoff,
     connectionId,
     runtimeEnvironmentId,
+    projectGroupId,
     modalData
   ])
 

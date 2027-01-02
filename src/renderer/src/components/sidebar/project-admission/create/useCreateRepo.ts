@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { joinAddedProjectToGroup } from '@/store/project-groups/join-added-project-group'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
@@ -43,6 +44,7 @@ export function useCreateRepo(
     folderHandoff?: FolderHandoff
     hostId?: string | null
     runtimeEnvironmentId?: string | null
+    projectGroupId?: string
     onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal, kind: 'git' | 'folder') => void
   } = {}
 ) {
@@ -167,6 +169,7 @@ export function useCreateRepo(
             runtimeEnvironmentId: options.runtimeEnvironmentId
           }
         )
+        await joinAddedProjectToGroup(useAppStore.getState, repo, options.projectGroupId)
         // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
         if (wasDeduped) {
           toast.info(
@@ -245,6 +248,7 @@ export function useCreateRepo(
       onGitRepoReady,
       onWindowsDriveRefusal,
       options.hostId,
+      options.projectGroupId,
       options.runtimeEnvironmentId
     ]
   )

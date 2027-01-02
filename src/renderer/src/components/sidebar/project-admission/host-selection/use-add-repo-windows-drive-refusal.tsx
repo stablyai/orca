@@ -21,6 +21,7 @@ type RefusedAction = 'add' | 'create'
 export function useAddRepoWindowsDriveRefusal({
   isOpen,
   selectedHostId,
+  projectGroupId,
   selectHost,
   addLocalPath,
   createStep,
@@ -28,6 +29,7 @@ export function useAddRepoWindowsDriveRefusal({
 }: {
   isOpen: boolean
   selectedHostId: ExecutionHostId | null
+  projectGroupId?: string
   selectHost: (hostId: ExecutionHostId) => Promise<boolean>
   addLocalPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
   /** A refused create reopens the create step on this computer with the parent folder filled in. */
@@ -121,6 +123,7 @@ export function useAddRepoWindowsDriveRefusal({
   // Only an add, never a create: creating on a Windows drive goes through this computer instead of WSL 9P.
   const addForAgents = useWslHostWindowsDriveFolderAdd({
     selectedHostId: isOpen && action === 'add' ? selectedHostId : null,
+    projectGroupId,
     onRefused: (refusal) => setShown({ refusal, action: 'add', hostId: selectedHostId }),
     onAdded: closeForFolderHandoff
   })

@@ -51,6 +51,8 @@ export function useAddRepoDialogModalPaths(
   droppedHostPath: DroppedHostPath | null
   preferredHostId: ExecutionHostId | null
   entryRequest: AddRepoDialogEntryRequest | null
+  /** Set when a project group's header opened the dialog. */
+  projectGroupId: string | undefined
 } {
   const droppedLocalPath = useAppStoreKey('modalData', (modalData) =>
     !hosted && typeof modalData.droppedLocalPath === 'string' ? modalData.droppedLocalPath : ''
@@ -66,6 +68,13 @@ export function useAddRepoDialogModalPaths(
   )
   const storeEntryRequestData = useAppStoreKey('modalData', (modalData) =>
     hosted ? undefined : modalData.entryRequest
+  )
+  const projectGroupId = useAppStoreKey('modalData', (modalData) =>
+    !hosted && typeof modalData.projectGroupId === 'string' ? modalData.projectGroupId : undefined
+  )
+  // A group only takes projects saved on its own host.
+  const projectGroupHostId = useAppStoreKey('modalData', (modalData) =>
+    !hosted && isExecutionHostId(modalData.projectGroupHostId) ? modalData.projectGroupHostId : null
   )
   const entryRequest = useMemo(
     () => (hosted ? (hostedEntryRequest ?? null) : readModalEntryRequest(storeEntryRequestData)),
@@ -84,8 +93,10 @@ export function useAddRepoDialogModalPaths(
     preferredHostId: addRepoDialogPreferredHostId({
       entryRequest,
       droppedHostPath,
-      droppedLocalPath: localPath
+      droppedLocalPath: localPath,
+      projectGroupHostId
     }),
-    entryRequest
+    entryRequest,
+    projectGroupId
   }
 }

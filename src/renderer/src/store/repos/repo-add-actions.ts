@@ -18,6 +18,7 @@ import type { RepoSlice } from './repo-state'
 import { ERROR_TOAST_DURATION } from './repo-state'
 import { fetchRuntimeAddProjectPathStatus, getRuntimeEnvironmentDisplayName } from './owner-routing'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
+import { joinAddedProjectToGroup } from '../project-groups/join-added-project-group'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { warnIfProjectKnownInAnotherProfile } from '../projects/project-profile-presence'
 import { warnIfProjectCrossesWslFilesystemBoundary } from '../projects/project-wsl-filesystem-boundary-advisory'
@@ -116,6 +117,7 @@ export function createRepoAddActions(
           const folder = {
             folderPath: path,
             ...(displayName ? { displayName } : {}),
+            ...(options?.projectGroupId ? { projectGroupId: options.projectGroupId } : {}),
             ...(target.kind === 'environment' ? { runtimeEnvironmentId: target.environmentId } : {})
           }
           if (options?.onNonGitFolder) {
@@ -150,6 +152,7 @@ export function createRepoAddActions(
             folderWorkspacePathStatuses: {}
           }
         })
+        await joinAddedProjectToGroup(get, repo, options?.projectGroupId)
         if (alreadyAdded) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName

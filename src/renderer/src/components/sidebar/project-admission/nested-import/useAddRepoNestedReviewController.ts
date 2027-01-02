@@ -16,6 +16,7 @@ export function useAddRepoNestedReviewController({
   fetchWorktrees,
   importNestedRepos,
   onGitRepoReady,
+  projectGroupId,
   setIsAdding,
   setStep,
   reviewRuntimeEnvironmentId
@@ -43,6 +44,7 @@ export function useAddRepoNestedReviewController({
     source: AddRepoExistingWorkspaceSource,
     executionHostId?: ExecutionHostId
   ) => Promise<void>
+  projectGroupId?: string
   setIsAdding: (isAdding: boolean) => void
   setStep: Dispatch<SetStateAction<AddRepoDialogStep>>
 }): ReturnType<typeof useAddRepoNestedReviewState> &
@@ -65,6 +67,7 @@ export function useAddRepoNestedReviewController({
     fetchWorktrees,
     importNestedRepos,
     onGitRepoReady,
+    projectGroupId,
     setIsAdding,
     nestedAttemptId: review.nestedAttemptId,
     nestedScan: review.nestedScan,

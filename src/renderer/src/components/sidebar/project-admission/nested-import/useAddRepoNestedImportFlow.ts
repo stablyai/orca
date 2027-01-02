@@ -2,6 +2,11 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStore } from '@/store/index'
+import { joinAddedProjectToGroup } from '@/store/project-groups/join-added-project-group'
+import {
+  getRepoExecutionHostId,
+  getRepoSshConnectionId
+} from '#shared/execution-host/execution-host'
 import { getSelectedNestedRepoPathsInScanOrder } from '@/lib/workspace/creation/nested-repo-selected-paths'
 import {
   buildNestedRepoImportActionTelemetry,
@@ -46,6 +51,7 @@ export function useAddRepoNestedImportFlow({
   importNestedRepos,
   getNestedRepoRuntimeKind,
   onGitRepoReady,
+  projectGroupId,
   setIsAdding,
   takeNestedProjectReporter
 }: {
@@ -64,6 +70,7 @@ export function useAddRepoNestedImportFlow({
   importNestedRepos: RepoSlice['importNestedRepos']
   getNestedRepoRuntimeKind: (connectionId: string | null) => NestedRepoTelemetryRuntimeKind
   onGitRepoReady: CompleteGitRepoAdd
+  projectGroupId?: string
   setIsAdding: (isAdding: boolean) => void
   takeNestedProjectReporter: () => NestedProjectReporter | null
 }): {
@@ -181,6 +188,17 @@ export function useAddRepoNestedImportFlow({
             }
             const owner = worktreeRefreshOptions(nestedRuntimeEnvironmentId, nestedConnectionId)
             for (const projectId of importedRepoIds) {
+              const added = useAppStore
+                .getState()
+                .repos.find(
+                  (repo) =>
+                    repo.id === projectId &&
+                    getRepoExecutionHostId(repo) === owner.executionHostId &&
+                    getRepoSshConnectionId(repo) === nestedConnectionId
+                )
+              if (added) {
+                await joinAddedProjectToGroup(useAppStore.getState, added, projectGroupId)
+              }
               await fetchWorktrees(projectId, owner)
             }
             if (gen !== nestedImportGenRef.current) {
@@ -250,6 +268,7 @@ export function useAddRepoNestedImportFlow({
       nestedSelectedPaths,
       getNestedRepoRuntimeKind,
       onGitRepoReady,
+      projectGroupId,
       setIsAdding,
       takeNestedProjectReporter
     ]
@@ -276,6 +295,7 @@ export function useAddRepoNestedImportFlow({
       owner: nestedRuntimeEnvironmentId,
       ...(displayName ? { displayName } : {}),
       closeModal,
+      projectGroupId,
       folderHandoff,
       reportProject: (repo) => takeNestedProjectReporter()?.({ repo }),
       setIsAdding
@@ -291,6 +311,7 @@ export function useAddRepoNestedImportFlow({
     nestedRuntimeEnvironmentId,
     nestedScan,
     nestedSelectedPaths.size,
+    projectGroupId,
     setIsAdding,
     takeNestedProjectReporter
   ])

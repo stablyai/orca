@@ -7,8 +7,11 @@ export type AddRepoPathOptions = {
     folderPath: string
     runtimeEnvironmentId?: string
     displayName?: string
+    projectGroupId?: string
   }) => void
   runtimeEnvironmentId?: string | null
+  /** The group whose header started this add; the project joins it unless it already has one. */
+  projectGroupId?: string
   /** Overrides the host's basename naming for the new project. */
   displayName?: string
   /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
