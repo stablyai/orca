@@ -2,7 +2,7 @@ import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { focusLeftView } from '../../save/flush/editor-stale-view-edit'
-import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
+import type { IpynbCell, ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { hasIpynbSourceDraft } from './useIpynbDocumentEditing'
 
@@ -25,6 +25,9 @@ export function retainedIpynbEditingCell(
     : null
 }
 
+const sameCellText = (a?: IpynbCell, b?: IpynbCell): boolean =>
+  a?.kind === b?.kind && a?.source === b?.source
+
 /** Keeps the open editor with its cell when another program moves a cell that has no id. */
 export function followIpynbEditingCell(
   editing: IpynbEditingCell | null,
@@ -38,14 +41,17 @@ export function followIpynbEditingCell(
     return editing
   }
   const positionsOfText = ({ cells }: ParsedIpynb): number[] =>
-    cells.flatMap((cell, at) =>
-      cell.kind === edited.kind && cell.source === edited.source ? [at] : []
-    )
+    cells.flatMap((cell, at) => (sameCellText(cell, edited) ? [at] : []))
   const before = positionsOfText(earlier)
   const after = positionsOfText(latest)
   if (before.length !== after.length) {
-    // Why: with as many cells as before, this one was rewritten in place; otherwise it may be gone.
-    return latest.cells.length === earlier.cells.length ? editing : null
+    const grownBy = latest.cells.length - earlier.cells.length
+    const unchangedAbove = earlier.cells
+      .slice(0, index)
+      .every((cell, at) => sameCellText(cell, latest.cells[at]))
+    // Why: the next cell moving up into this position means this one was removed.
+    const stillHere = grownBy > 0 || !sameCellText(latest.cells[index], earlier.cells[index + 1])
+    return grownBy === 0 || (unchangedAbove && stillHere) ? editing : null
   }
   const at = after[before.indexOf(index)]
   return at === index ? editing : { key: getIpynbCellKey(latest.cells[at], at), viewState }
