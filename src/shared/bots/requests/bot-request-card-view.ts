@@ -19,16 +19,16 @@ export function sentRequestHeading(purpose: BotRequestCard['purpose']): 'asked' 
   return purpose === 'question' ? 'asked' : 'handedTo'
 }
 
-type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
+export type BotRequestCardDot = 'done' | 'interrupted' | 'permission' | 'working'
 
-type BotRequestCardView = {
+export type BotRequestCardView = {
   heading: string
   /** The subject when sent, else why Orca didn't send it. */
   line: string
   /** Sent: the bot's name opens the chat it went to. */
   sent: boolean
   dot: BotRequestCardDot | null
-  /** On the row's mark: failed when not sent, running while the asked bot works. */
+  /** On the row's mark: failed when not sent, running while an answer may still come. */
   badge: 'running' | 'failed' | null
   /** The answer, which the card opens to show. */
   answer: string | null
@@ -84,7 +84,7 @@ export function botRequestCardView(
     line,
     sent,
     dot,
-    badge: !sent ? 'failed' : dot === 'working' ? 'running' : null,
+    badge: !sent ? 'failed' : dot === 'working' || dot === 'permission' ? 'running' : null,
     answer,
     copyText: [card.subject, answer].filter(Boolean).join('\n\n')
   }

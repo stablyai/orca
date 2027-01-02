@@ -3,9 +3,10 @@ import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
 import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
-import { hostBotsKey } from './core/host-bots-read'
+import { botHomeWorktreeId, hostBotsKey } from './core/host-bots-read'
 import { botErrorText } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
+import { useAppActive } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
@@ -19,6 +20,7 @@ import { useHostProtocolGates } from '../components/host-connection/host-protoco
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { ItemsIcon } from '../components/icons/ItemsIcons'
+import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
@@ -26,6 +28,8 @@ import {
   BOTS_ITEMS_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
+import { MobileBotGroupStartFailures } from './MobileBotGroupStartFailures'
+import { useNativeChatFontScale } from '../session/native-chat/preferences/native-chat-text-settings'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
 import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
@@ -41,6 +45,7 @@ import { botGroupNavFaces } from './bot-group-nav-faces'
 import { MobileBotGroupRoomWait } from './MobileBotGroupRoomWait'
 import { useBotGroupRoomFaces } from './use-bot-group-room-faces'
 import type { PendingBotGroupPost } from './bot-group-pending-posts'
+import { useMobileBotGroupRead } from './use-mobile-bot-group-read'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -51,6 +56,7 @@ import { ModelPill } from '../session/native-chat/input/session-options/MobileNa
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
 import { MobileNativeChatRidingColumn } from '../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { useCalmOnline } from '../transport/connection/calm-connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
@@ -118,6 +124,7 @@ export function MobileBotGroupRoom({
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
+  const noticeScale = useNativeChatFontScale()
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -135,7 +142,7 @@ export function MobileBotGroupRoom({
   const roomId = threads.threadId ?? groupId
   const composerDraft = useMobileBotGroupDraft(hostId, groupId, roomId, executionHost)
   const { text: draft, edit: setDraft } = composerDraft
-  const roomError = useMobileBotGroupRoomError()
+  const roomError = useMobileBotGroupRoomError(roomId)
   const { setError } = roomError
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
   const { startThread, startingThread } = useStartBotGroupThread(
@@ -144,22 +151,28 @@ export function MobileBotGroupRoom({
     threads.openRoom,
     setError
   )
+  const steady = useCalmOnline(connected, client)
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
+  const { loaded, working, prompts, startFailures, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const [endMark, setEndMark] = useState<HostInstance | null>(null)
+  // Back in the app, the room is read again before its posts count as seen.
+  const inFront = useAppActive() && visible && connected
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
     threads.threadId,
-    visible && connected,
+    inFront,
     roomError.setTranscriptReadError
   )
   const { data, apply, bots, readers, loadEarlier, timeline } = transcript
   // The list's copy stands in until a room has been read.
   const anyRoomGroup = transcript.group ?? listed?.group
+  const homeId = anyRoomGroup && botHomeWorktreeId(anyRoomGroup)
+  const roomShown = inFront && transcript.loaded && !itemsOpen
+  useMobileBotGroupRead(client, homeId, data?.messages, roomShown)
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
@@ -260,42 +273,44 @@ export function MobileBotGroupRoom({
           connected={connected}
         />
       ))}
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('bots.groups.back', 'Back')}
-            onPress={dictation.back}
-          />
-        }
-        title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
-        {...botGroupNavFaces(faces, workingCount, t)}
-        trailing={
-          <>
-            {itemsOnPhone ? (
-              <NavBarButton
-                icon={ItemsIcon}
-                active={itemsOpen}
-                accessibilityLabel={t('session.header.items', 'Items')}
-                onPress={() => setItemsOpen(true)}
-              />
-            ) : null}
+      <KeyboardYieldingHeader column={columnRef}>
+        <NavBar
+          leading={
             <NavBarButton
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
-              onPress={() => setMenu('actions')}
+              icon={ChevronLeft}
+              accessibilityLabel={t('bots.groups.back', 'Back')}
+              onPress={dictation.back}
             />
-          </>
-        }
-      />
-      {anyRoomGroup?.threads?.length || threads.threadId ? (
-        <MobileBotGroupRoomBar
-          group={anyRoomGroup ?? { name: '', threads: [] }}
-          threads={threads}
-          createDisabled={!connected || startingThread}
-          onNewThread={() => void startThread()}
+          }
+          title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
+          {...botGroupNavFaces(faces, workingCount, t)}
+          trailing={
+            <>
+              {itemsOnPhone ? (
+                <NavBarButton
+                  icon={ItemsIcon}
+                  active={itemsOpen}
+                  accessibilityLabel={t('session.header.items', 'Items')}
+                  onPress={() => setItemsOpen(true)}
+                />
+              ) : null}
+              <NavBarButton
+                icon={Ellipsis}
+                accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
+                onPress={() => setMenu('actions')}
+              />
+            </>
+          }
         />
-      ) : null}
+        {anyRoomGroup?.threads?.length || threads.threadId ? (
+          <MobileBotGroupRoomBar
+            group={anyRoomGroup ?? { name: '', threads: [] }}
+            threads={threads}
+            createDisabled={!steady || startingThread}
+            onNewThread={() => void startThread()}
+          />
+        ) : null}
+      </KeyboardYieldingHeader>
       <MobileNativeChatRidingColumn
         columnRef={columnRef}
         keyboardLift={keyboardLift}
@@ -320,6 +335,7 @@ export function MobileBotGroupRoom({
                   message={message}
                   pending={pending.find((post) => post.id === message.id)}
                   pendingActions={pendingActions}
+                  waitsFor={connected ? null : hostName}
                   client={client}
                   hostKey={hostBotsKey(hostId, executionHost)}
                   visible={visible && connected}
@@ -343,7 +359,8 @@ export function MobileBotGroupRoom({
         )}
         {group ? (
           <MobileBotGroupApprovalDock
-            {...{ group, bots, sessions: prompts, composer }}
+            {...{ group, bots, sessions: prompts, composer, keyboardLift }}
+            floor={insets.bottom}
             onShownSession={setShownPromptId}
           />
         ) : null}
@@ -352,6 +369,20 @@ export function MobileBotGroupRoom({
           waitingText=""
           hostOutage={(itemsOpen && itemsOnPhone) || !data ? null : outage}
         />
+        {data ? (
+          <MobileBotGroupStartFailures
+            members={readers.map(({ sessionId, agent }) => ({
+              sessionId,
+              agent,
+              name: bots.find(
+                (bot) =>
+                  bot.id === group?.members.find((member) => member.sessionId === sessionId)?.botId
+              )?.name
+            }))}
+            failures={startFailures}
+            fontScale={noticeScale}
+          />
+        ) : null}
         <MobileNativeChatSendErrorBanner
           message={roomError.message}
           onDismiss={() => setError(null)}
@@ -370,7 +401,7 @@ export function MobileBotGroupRoom({
               'bots.groups.composerPlaceholder',
               'Message the group, @ to mention a bot'
             )}
-            disabled={!connected}
+            disabled={!steady}
             onAttachImage={attachPhotos}
             {...{ attachments: [...photos.images], imageSource }}
             onRemoveAttachment={photos.remove}
@@ -383,7 +414,7 @@ export function MobileBotGroupRoom({
                   primary={repliesLabel}
                   warning={false}
                   accessibleName={repliesLabel}
-                  disabled={!group || !connected}
+                  disabled={!group || !steady}
                   onPress={() => {
                     setMenu('replies')
                     // The tap kept the field focused, so the sheet closes the keyboard itself.
@@ -406,12 +437,12 @@ export function MobileBotGroupRoom({
             renderIcon: () => (
               <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
             ),
-            disabled: !connected || startingThread,
+            disabled: !steady || startingThread,
             onPress: () => void startThread()
           },
           closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
           onManageMembers: () => setMenu('members'),
-          onDelete: group && connected ? () => setMenu('delete') : null
+          onDelete: group && steady ? () => setMenu('delete') : null
         })}
         onClose={() => setMenu(null)}
       />
@@ -419,7 +450,6 @@ export function MobileBotGroupRoom({
         <MobileBotGroupRepliesSheet
           visible={menu === 'replies'}
           group={group}
-          threadId={threads.threadId}
           bots={bots}
           client={client}
           apply={apply}
@@ -458,7 +488,7 @@ export function MobileBotGroupRoom({
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
           place={place}
-          key={`${group.id}:${group.revision}`}
+          key={group.id}
           group={group}
           bots={bots}
           client={client}

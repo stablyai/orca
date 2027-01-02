@@ -158,7 +158,7 @@ export async function runExternalChromiumCommandTrackingFrame(
   }
 }
 
-export function updateExternalChromiumChildFrameScope(
+function updateExternalChromiumChildFrameScope(
   scopedPages: Set<string>,
   agentPageId: string,
   command: readonly string[],

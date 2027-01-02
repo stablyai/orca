@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { FileClock, Trash2 } from 'lucide-react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { RisenSheetRows, useHoldTaps } from '../../../components/bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
+import { useHoldTaps } from '../../../components/bottom-drawer/second-tap-guard'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -281,7 +282,7 @@ function HistoryMultilineConfirm({
           )}
         </Text>
       ) : null}
-      <RisenSheetRows style={styles.confirmActions}>
+      <ReadFirst style={styles.confirmActions}>
         <SheetPrimaryButton
           label={t('session.terminalHistory.multilineConfirmAction', 'Send anyway')}
           disabled={!canSend}
@@ -291,7 +292,7 @@ function HistoryMultilineConfirm({
           }}
         />
         <SheetSecondaryButton label={t('common.cancel', 'Cancel')} onPress={cancel} />
-      </RisenSheetRows>
+      </ReadFirst>
     </View>
   )
 }
@@ -312,7 +313,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   previewBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     padding: spacing.md
   },
   previewScroll: {

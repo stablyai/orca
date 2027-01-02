@@ -1,4 +1,4 @@
-// The page asks the WebView, which reports the phone's own language list; expo-localization stays out of the page bundle.
+// The WebView's region can differ from the phone's, so the shell uses its own locale; older shells use this one.
 export function phoneSpeechLocale(): string | undefined {
   return globalThis.navigator?.languages?.[0] ?? globalThis.navigator?.language
 }

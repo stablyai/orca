@@ -154,7 +154,7 @@ export const createPullRequestActions = (
     prRequestGenerations.set(cacheKey, generation)
 
     const controller = new AbortController()
-    const request = startPullRequestLookup({
+    const lookup: Parameters<typeof startPullRequestLookup>[0] = {
       set,
       get,
       repoPath,
@@ -173,7 +173,9 @@ export const createPullRequestActions = (
       requestStartedAt,
       requestStartedHostedReviewEntry,
       requestStartedPRRefreshToken
-    })
+    }
+    // Why: a lookup skipped for a stopped WSL host ends at once; registered first, its cleanup finds it.
+    const request = Promise.resolve().then(() => startPullRequestLookup(lookup))
 
     const inflight: InflightPR = {
       promise: request,

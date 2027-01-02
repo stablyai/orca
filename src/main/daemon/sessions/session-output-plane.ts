@@ -32,7 +32,7 @@ export type AttachedClient = {
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
-export type SessionOutputPlaneOptions = {
+type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined
@@ -116,6 +116,7 @@ export class SessionOutputPlane {
       pendingOutputSeq: this.pendingOutput.seq,
       pendingOutputOverflowed: this.pendingOutput.overflowed,
       pendingOutputClearSeq: this.pendingOutput.lastClearSeq,
+      pendingOutputParts: this.pendingOutput.overflowParts,
       historySeeded: this.historySeeded,
       historySeedShellPosition: this.historySeedShellPosition
     })

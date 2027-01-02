@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
-import { useQueryClient } from '@tanstack/react-query'
+import { CancelledError, useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
@@ -109,7 +109,7 @@ async function readAgentHistory(
 
 // Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
-function agentHistoryQuery(
+export function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
   startRevision: (scope: AiVaultScope) => number
@@ -239,8 +239,11 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       await readHostQueryLive(queryClient, forced, { hostId, client }, target, input, {
         replace: true
       })
-    } catch {
-      // The query keeps its rows and records the error.
+    } catch (failure) {
+      // The query keeps its rows; a newer read replacing this one is no failure.
+      if (!(failure instanceof CancelledError)) {
+        throw failure
+      }
     } finally {
       setRefreshing(false)
     }

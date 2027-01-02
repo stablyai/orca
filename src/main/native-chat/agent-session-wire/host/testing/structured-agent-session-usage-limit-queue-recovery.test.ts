@@ -1,3 +1,6 @@
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -19,7 +22,10 @@ import {
   eventually,
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   completeContinue,
   LIMITED,
@@ -67,6 +73,37 @@ it('resumes on fresh quota after a relaunch and delivers the mail held behind th
   await completeContinue({ current, journal, fence }, id, NOW + 20_000)
   await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
 })
+
+it.each(['codex', 'claude'] as const)(
+  'keeps a %s message written behind the turn in order when the limit reaches the host first',
+  async (agent) => {
+    const current = await createQueuedMessageTestRig(agent === 'claude' ? { agent } : {})
+    onTestFinished(() => current.dispose())
+    const working = await current.workingSend()
+    await current.settleAccepted(working, 'limited')
+    const { journal } = await current.host.conversation(SESSION)
+    const turn = {
+      fence: current.store.getRecord(SESSION)!.lease.runtimeFence,
+      name: 'limited',
+      userItemId: agentJournalSubmissionKey(working)
+    }
+    await appendRunningTurn(journal, turn)
+    const waiting = { writtenBehindTurn: true as const }
+    const first = current.send('first', 'queue-if-active', waiting)
+    expect(await first.result).toMatchObject({ ok: true, value: { queued: {} } })
+    await appendUsageLimitedTurn(journal, { ...turn, resetsAt: RESET })
+
+    const second = current.send('second', 'queue-if-active', waiting)
+    expect(await second.result).toMatchObject({ ok: true, value: { queued: {} } })
+    expect((await current.drafts()).map(({ messageId }) => messageId)).toEqual([
+      first.id,
+      second.id
+    ])
+
+    const typedAfter = current.send('typed after the limit', 'queue-if-active')
+    expect(await typedAfter.result).toMatchObject({ ok: true, value: { submission: {} } })
+  }
+)
 
 it('refuses every queued send before the reset, then one Send frees the rest', async () => {
   const chat = await relaunchedChat()
@@ -586,3 +623,91 @@ it('refuses a continue when startup proves a new launch before the journal accep
   expect(store.getRecord(SESSION)?.launchedAccount?.fence).toBe(fence)
   expect(await journal.reads.submission(attempted!)).toBeUndefined()
 }, 90_000)
+
+it.each(['off', 'cancelled', 'enabled'])(
+  'holds Antigravity mail until Continue succeeds (auto-continue %s)',
+  async (mode) => {
+    let clock = NOW
+    const resetsAt = NOW + 4 * 86_400_000
+    const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+    const current = await createQueuedMessageTestRig({
+      now: () => clock,
+      accountKey: () => 'a',
+      acquiredAccountHome: () => home,
+      attach: {
+        provider: 'antigravity',
+        agent: 'antigravity',
+        accountHome: home,
+        providerHandle: undefined
+      },
+      hostDeps: {
+        agents: structuredAgentsDeclaringNothing([
+          acpStructuredAgentDefinition(acpLaunchSpecFor('antigravity')!)
+        ]),
+        launchAccountHome: async () => home
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => mode !== 'off',
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        launchAccountId: () => 'a',
+        savedAntigravityUsage: () => ({
+          provider: 'antigravity',
+          status: 'ok',
+          error: null,
+          updatedAt: NOW + 60_000,
+          session: null,
+          weekly: null,
+          buckets: ['gemini', '3p'].map((group) => ({
+            id: `${group}-weekly`,
+            name: group,
+            usedPercent: 50,
+            resetsAt,
+            windowMinutes: 10080,
+            resetDescription: null
+          }))
+        })
+      }
+    })
+    onTestFinished(() => current.dispose())
+    const { host, store } = current
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence: fence(), resetsAt })
+    const cut = (await journal.reads.usageLimitCut())!
+    const controller = host.usageLimitContinue
+    if (mode === 'cancelled') {
+      await controller.cancel({ sessionId: SESSION, turnItemId: cut.turnItemId, resetsAt })
+    }
+    const mail = await current.send('waiting mail', 'queue-if-active', {
+      internal: true,
+      from: { kind: 'agent', senders: [], orchestration: null }
+    }).result
+    if (!mail.ok || !('queued' in mail.value)) {
+      throw new Error('Expected waiting mail')
+    }
+    const card = mail.value.queued.messageId
+    clock += 120_000
+    await controller.tick()
+    const state = controller.readState(SESSION, cut)
+    expect.soft(state?.continueAt ?? state?.resetsAt).toBe(resetsAt)
+    clock += 30_000
+    await controller.tick()
+    expect(journal.queuedMessages.releasedMailTurn).toBeUndefined()
+    expect(await current.handoff(card)).toBeUndefined()
+    const pending = await journal.reads.pendingSubmissions()
+    if (mode !== 'enabled') {
+      expect(pending).toEqual([])
+      return
+    }
+    expect(pending).toHaveLength(1)
+    const id = pending[0]!.clientMessageId
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    await completeContinue({ current, journal, fence }, id, clock)
+    await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  }
+)

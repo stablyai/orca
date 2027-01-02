@@ -12,6 +12,7 @@ export type LarkReplyDrainerDeps = {
   getClient: (appId: string) => LarkRestClient | null
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
+  getBotIdForApp?: (appId: string) => string | undefined
   getInstallationId?: (appId: string) => string | undefined
   replyJournal?: () => ConnectorReplyJournal | null
   replyInThreadDisabled: Set<string>

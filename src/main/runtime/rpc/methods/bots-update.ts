@@ -9,9 +9,15 @@ import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
+import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import {
+  NOT_FOR_AGENTS,
+  NOT_FOR_AGENTS_REFUSAL,
+  refuseTeammateBotUpdate
+} from '../../../bots/team-share/teammate-bot-update'
 import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
@@ -32,7 +38,8 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
-  const isTeammate = Boolean(botShareScopeOf(context))
+  const share = botShareScopeOf(context)
+  const isTeammate = share !== null
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -50,37 +57,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (
-    u.members !== undefined ||
-    u.addMembers !== undefined ||
-    u.removeMember !== undefined ||
-    u.removeMembers !== undefined ||
-    u.permissionMode !== undefined ||
-    u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined ||
-    u.skillProjects !== undefined
-  ) {
-    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
-    ownerOnly(context, refusal)
-    // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
+  if (NOT_FOR_AGENTS.some((field) => u[field] !== undefined)) {
+    ownerOnly(context, NOT_FOR_AGENTS_REFUSAL)
   }
-  if (
-    isTeammate &&
-    (u.slack !== undefined ||
-      u.slackApps !== undefined ||
-      u.linear !== undefined ||
-      u.linearWorkspaces !== undefined ||
-      u.github !== undefined ||
-      u.discordServers !== undefined ||
-      u.telegramBots !== undefined ||
-      u.larkApps !== undefined)
-  ) {
-    throw new InvalidArgumentError(
-      'Only the owner can change connector bindings through bots.update.'
-    )
+  if (share) {
+    refuseTeammateBotUpdate(share, u)
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
@@ -123,6 +104,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     return normalized
   })
   const bot = await updatePromise.catch(sw.onFail)
+  if (u.paused === true) {
+    // At once, so it comes ahead of work begun after a Resume. Not awaited: a bot pausing itself
+    // hears its answer, and a slow Stop shows in its own chat.
+    void stopPausedBot(context.runtime, bot)
+  }
   const agentChanged = prior.setup !== null && prior.setup.agent !== bot.agent
   const launchChanged =
     prior.setup !== null &&

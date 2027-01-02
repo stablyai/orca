@@ -5,23 +5,27 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from '
 import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { customChatChoice } from '@/components/agent/picker-catalog/custom-chat-picker'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
-import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
+import type { AgentPickerRailVariant } from '@/components/agent/launch-picker/AgentPickerAgentRail'
 import {
   agentLaunchSetupState,
   agentLaunchSetupSummaryParts
 } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
-import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
+import { useChatAgentPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
-import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentMenuRowTooOld,
+  type NewTabAgentMenuRow
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
@@ -45,7 +49,6 @@ import {
   type BotHostPermissionState
 } from '../settings-view/use-bot-new-chat-permission'
 import { botAgentPermissionSupport } from '../bot-agent-permission-support'
-import { botAgentLabel } from '../core/bot-presentation'
 import type { BotPermissionIntent } from '../settings-view/use-bot-agent-setup'
 
 export type BotAgentSetup = {
@@ -176,6 +179,7 @@ function useBotAgentPickerEntries({
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
         arguments: '',
+        ownProviders: true,
         keptSetup: withPermission
           ? {
               permissions,
@@ -291,6 +295,56 @@ function BotAgentLaunchPickerWithPermission(props: BotAgentLaunchPickerProps): R
   )
 }
 
+function customBotChoice(
+  agent: BotAgent,
+  row: Extract<NewTabAgentMenuRow, { kind: 'chat' }> | undefined,
+  saved: AgentPickerEntry['catalog'] | undefined,
+  checked: boolean,
+  carried: AgentChatPermissionMode | undefined,
+  { value, hostId, onChange }: Pick<BotAgentLaunchPickerProps, 'value' | 'hostId' | 'onChange'>
+) {
+  const label = row?.displayName ?? agent
+  const launch = checked ? value.launch : undefined
+  const catalog = saved && keptSetupCatalog(agent, saved)
+  const choose = (next?: BotLaunch, modelLabel?: string) => {
+    const permissionMode = permissionOn(
+      agent,
+      value.agent === agent ? value.permissionMode : carried,
+      hostId
+    )
+    onChange(
+      {
+        agent,
+        ...(next ? { launch: next } : {}),
+        ...(permissionMode ? { permissionMode } : {})
+      },
+      undefined,
+      modelLabel
+    )
+  }
+  return customChatChoice({
+    agent,
+    label,
+    checked,
+    catalog,
+    executionHostId: row?.executionHostId ?? hostId,
+    onSelect: () => choose(value.agent === agent ? value.launch : undefined),
+    selectAgent: () => choose(),
+    model: launch?.model,
+    effort: launch?.options?.effort,
+    onPick: (picked, effort) => {
+      const { effort: _old, ...other } = launch?.model === picked.id ? (launch.options ?? {}) : {}
+      choose(
+        botLaunchFromChoices({
+          model: picked.id,
+          options: effort ? { ...other, effort } : other
+        }),
+        picked.label
+      )
+    }
+  })
+}
+
 function BotAgentLaunchPickerInner({
   model,
   choices,
@@ -331,11 +385,23 @@ function BotAgentLaunchPickerInner({
   const menuOpen = controlledMenuOpen ?? uncontrolledMenuOpen
   const setMenuOpen = onMenuOpenChange ?? setUncontrolledMenuOpen
   const [catalogAgent, setCatalogAgent] = useState<AgentPickerEntry['agent']>()
-  const observed = useAgentLaunchPickerInventory(
+  const customAgents = choices.filter((agent) => !isTuiAgent(agent))
+  // A bot can keep an agent this host hasn't offered (or hasn't loaded yet).
+  const offered = new Map<string, Extract<NewTabAgentMenuRow, { kind: 'chat' }>>()
+  if (model.state === 'settled') {
+    for (const row of model.rows) {
+      if (row.kind === 'chat' && row.custom && !row.setup) {
+        offered.set(row.agent, row)
+      }
+    }
+  }
+  const { entries: observed, customModels } = useChatAgentPickerInventory(
     worktreeId,
     model,
     menuOpen,
-    catalogAgent ?? (isTuiAgent(value.agent) ? value.agent : undefined)
+    value.agent,
+    customAgents.filter((agent) => offered.has(agent)),
+    catalogAgent
   )
   const { entries, draftForEntry } = useBotAgentPickerEntries({
     observed,
@@ -402,29 +468,21 @@ function BotAgentLaunchPickerInner({
         onSelect: inherit.onChoose
       }
     : undefined
-  const customAgentChoices = choices
-    .filter((agent) => !isTuiAgent(agent))
-    .map((agent) => {
-      const label = botAgentLabel(agent)
-      return {
-        id: `custom:${agent}`,
-        label,
-        icon: <AgentIcon agent={agent} label={label} size={14} />,
-        checked: !inherit?.chosen && !chatDefaultChosen && value.agent === agent,
-        matches: (query: string) => {
-          const q = query.trim().toLowerCase()
-          return label.toLowerCase().includes(q) || agent.toLowerCase().includes(q)
-        },
-        onSelect: () => {
-          const permissionMode = permissionOn(agent, carried, hostId)
-          onChange({
-            agent,
-            ...(value.agent === agent && value.launch ? { launch: value.launch } : {}),
-            ...(permissionMode ? { permissionMode } : {})
-          })
-        }
-      }
-    })
+  const customAgentChoices = customAgents.map((agent) =>
+    customBotChoice(
+      agent,
+      offered.get(agent),
+      customModels.get(agent),
+      !inherit?.chosen && !chatDefaultChosen && value.agent === agent,
+      carried,
+      { value, hostId, onChange }
+    )
+  )
+  const custom = customAgentChoices.find((choice) => choice.checked)
+  const chosen = custom?.customChat?.models.find((item) => item.id === value.launch?.model)
+  const level = value.launch?.options?.effort
+  const levelLabel =
+    chosen && structuredModelEfforts(chosen).find((option) => option.value === level)?.label
   const pickerChoices = [chatDefaultChoice, ...customAgentChoices, extraChoice].filter(
     (choice) => choice !== undefined
   )
@@ -435,6 +493,15 @@ function BotAgentLaunchPickerInner({
         variant={variant}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
+        {...(custom
+          ? {
+              triggerLabel: custom.label,
+              triggerIcon: custom.icon,
+              triggerDetail: [chosen?.label ?? value.launch?.model, levelLabel ?? level]
+                .filter(Boolean)
+                .join(' · ')
+            }
+          : {})}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}
         {...(inherit?.chosen
           ? {

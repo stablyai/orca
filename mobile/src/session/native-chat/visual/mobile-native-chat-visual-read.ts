@@ -22,7 +22,7 @@ export function useMobileNativeChatVisualSource(
   return useMemo(() => (client && sessionId ? { client, sessionId } : null), [client, sessionId])
 }
 
-export type MobileNativeChatVisualRead =
+type MobileNativeChatVisualRead =
   | {
       kind: 'ready'
       html: string
@@ -164,6 +164,9 @@ function imageCall(source: MobileNativeChatVisualSource): NativeChatVisualImageC
       isMobileMethodUnavailableError(response.error.code, response.error.message)
     ) {
       return 'unsupported'
+    }
+    if (params.literalAmpersands && !response.ok && response.error.code === 'invalid_argument') {
+      return { ok: false, error: response.error.code }
     }
     return nativeChatVisualImageRead.interpret(response) ?? 'unreachable'
   }

@@ -84,6 +84,10 @@ export const NativeChatImageReference = Node.create({
 
 export const NativeChatBotMention = Node.create({
   ...botMentionSpec,
+  addAttributes: () => ({
+    ...botMentionSpec.addAttributes(),
+    pickedOnHost: { default: null, rendered: false }
+  }),
   addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill)
 })
 
@@ -96,6 +100,21 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
+// Keep the launch host with picked and pasted pills through undo and draft restore, off the wire.
+export function promptMentionContent(text: string, pickedOnHost?: string | null): JSONContent {
+  const doc = promptTextContent(text)
+  if (pickedOnHost && text.includes('[Bot: ')) {
+    for (const block of doc.content ?? []) {
+      for (const part of block.content ?? []) {
+        if (part.type === botMentionSpec.name) {
+          part.attrs = { ...part.attrs, pickedOnHost }
+        }
+      }
+    }
+  }
+  return doc
+}
+
 /** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and whitespace. A bot's
  *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
@@ -104,7 +123,8 @@ export function insertPromptMention(
   to: number,
   token: string,
   agent?: OrchestrationAgentReference,
-  lead = ''
+  lead = '',
+  pickedOnHost?: string | null
 ): void {
   // Mid-IME the composition owns the field: editing under it garbles the composed text. The
   // composer drops a pick made then, as it always has (its own write also defers to the IME).
@@ -113,7 +133,7 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(lead + spacedMention(token)).content ?? []
+  const [line] = promptMentionContent(lead + spacedMention(token), pickedOnHost).content ?? []
   const content = agent
     ? [
         ...(lead ? [{ type: 'text', text: lead }] : []),

@@ -43,6 +43,25 @@ export function captureAgentModelCatalogRead(
   }
 }
 
+/** Only a new request can safely reacquire the selected account and workspace. */
+export function interruptedAgentModelCatalogRead(
+  operation: AgentModelCatalogReadOperation,
+  invalidated?: AbortSignal,
+  deadline = operation.deadline
+) {
+  if (
+    operation.signal.aborted ||
+    (!invalidated?.aborted && operation.current({ ignoreDeadline: true }))
+  ) {
+    return
+  }
+  return {
+    origin: 'unknown' as const,
+    listingInProgress: true as const,
+    ...(deadline !== undefined && Date.now() >= deadline ? { waitExpired: true as const } : {})
+  }
+}
+
 /** Reuse the existing bounded operation while the host, rather than the core, acquires scope. */
 export async function withinAgentModelCatalogRead<T>(
   operation: AgentModelCatalogReadOperation,

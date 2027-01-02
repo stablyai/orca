@@ -55,7 +55,7 @@ export async function prepareProviderRelaySpawn(
 }
 
 /** What the daemon is asked to spawn for a chat's agent; null where it can't relay. */
-export function providerRelaySpawnSpec(
+function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
@@ -66,8 +66,8 @@ export function providerRelaySpawnSpec(
   }: { inheritedEnv?: Record<string, string>; keep?: unknown; exclusive?: true } = {}
 ): ProviderRelaySpawnSpec | null {
   const identity = client.getDaemonIdentity()
-  // A daemon kept from another bundle relays too, when it speaks the relay protocol. Without kept
-  // state a reattach would have nothing to restore, so such a launch goes as today.
+  // A daemon kept from another bundle relays too, when it speaks the relay protocol. If it cannot
+  // keep the state a launch asks for, a reattach could restore nothing, so that launch is not relayed.
   const missing = missingProviderRelayCapability(identity, keep !== undefined)
   if (!identity || missing) {
     traceProviderRelayCapabilityFallback(identity, missing ?? 'providerRelay')

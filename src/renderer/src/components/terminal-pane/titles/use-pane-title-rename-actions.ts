@@ -1,11 +1,12 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useEffectEvent } from 'react'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function usePaneTitleRenameActions({
   titles,
   rename,
-  titleActions
-}: Pick<TerminalPaneGroups, 'titles' | 'rename' | 'titleActions'>) {
+  titleActions,
+  tabSurface
+}: Pick<TerminalPaneGroups, 'titles' | 'rename' | 'titleActions' | 'tabSurface'>) {
   const { paneTitlesRef } = titles
   const {
     renamingPaneId,
@@ -52,6 +53,14 @@ export function usePaneTitleRenameActions({
     renameSubmittedRef,
     setRenamingPaneId
   ])
+  // A jump to another tab or workspace removes the field without a click elsewhere.
+  const { isRendererVisible } = tabSurface
+  const submitRenameOnHide = useEffectEvent(handleRenameSubmit)
+  useEffect(() => {
+    if (!isRendererVisible) {
+      submitRenameOnHide()
+    }
+  }, [isRendererVisible])
   const handleRenameCancel = useCallback(() => {
     renameSubmittedRef.current = true
     closeRenameSession()

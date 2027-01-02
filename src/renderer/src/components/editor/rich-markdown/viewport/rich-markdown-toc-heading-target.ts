@@ -30,6 +30,8 @@ function matchingTitle(value: string): string {
     splitMarkdownDocLinkText(value)
       .map((part) => (part.type === 'text' ? part.value : part.label))
       .join('')
+      // An underline is `++text++` in the TOC title and <u> here; order still tells `C` from `C++`.
+      .replaceAll('+', '')
   )
 }
 

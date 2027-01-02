@@ -6,6 +6,8 @@ const COPY: Record<string, (t: Translate) => string> = {
   [EN.targetReplaced]: (t) => t('automations.orphanIssues.targetReplaced', EN.targetReplaced),
   [EN.scheduledElsewhere]: (t) =>
     t('automations.orphanIssues.scheduledElsewhere', EN.scheduledElsewhere),
+  [EN.workspaceOnPairedServer]: (t) =>
+    t('automations.orphanIssues.workspaceOnPairedServer', EN.workspaceOnPairedServer),
   [EN.projectMissing]: (t) => t('automations.orphanIssues.projectMissing', EN.projectMissing),
   [EN.projectUnverified]: (t) =>
     t('automations.orphanIssues.projectUnverified', EN.projectUnverified),

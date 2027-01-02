@@ -14,7 +14,10 @@ export const AgentCardSchema = lazyZodSchema(() =>
       mascot: CardId.optional(),
       color: CardId.optional(),
       outfit: CardId.optional(),
-      services: z.array(CardId).max(8).optional()
+      services: z.array(CardId).max(8).optional(),
+      // Shared with a whole team too, by a computer that shows its Members their own chats alone. Absent
+      // from any other, and from a cloud that doesn't pass it on: then everyone counts as seeing them all.
+      membersSeeOwnChats: z.literal(true).optional().catch(undefined)
     })
     .optional()
     .catch(undefined)

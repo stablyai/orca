@@ -39,6 +39,7 @@ import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
 } from '#shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+import { AiVaultSessionMovedToSchema } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
 import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
@@ -46,6 +47,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
   z.object({
     useRealCodexHome: z.boolean(),
+    chatFolder: z.object({ movedTo: AiVaultSessionMovedToSchema }).optional(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),
     installedAgentCommand: z.string().optional(),
@@ -205,6 +207,10 @@ export async function prepareRuntimeAiVaultSessionResume(
     copying ? { observeOnly: true } : { wake: true, personAsked: true }
   )
   if (response.ok !== true) {
+    // An older host doesn't know the question; the row stands as it is.
+    if ('chatFolder' in args && response.error.code === 'invalid_argument') {
+      return { useRealCodexHome: false }
+    }
     throw new Error(response.error.message)
   }
   const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)

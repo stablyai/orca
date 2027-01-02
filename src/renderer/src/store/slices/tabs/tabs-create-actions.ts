@@ -74,6 +74,7 @@ export function createTabsCreateActions(
 
         let nextTabs = existingTabs
         let nextOrder = dedupeTabOrder(group.tabOrder)
+        let replacedTabId: string | undefined
         if (init?.isPreview) {
           const existingPreview = replaceablePreviewTab(current, existingTabs, group.id, (tab) =>
             canReplacePreviewContentType(contentType, tab.contentType)
@@ -82,6 +83,7 @@ export function createTabsCreateActions(
             if (isEditorTabContentType(existingPreview.contentType)) {
               replacedEditorId = existingPreview.entityId
             }
+            replacedTabId = existingPreview.id
             nextTabs = existingTabs.filter((tab) => tab.id !== existingPreview.id)
             nextOrder = nextOrder.filter((tabId) => tabId !== existingPreview.id)
           }
@@ -134,7 +136,9 @@ export function createTabsCreateActions(
         }
 
         const nextActiveTabId =
-          shouldActivate || init?.showInGroup ? created.id : (group.activeTabId ?? created.id)
+          shouldActivate || init?.showInGroup || group.activeTabId === replacedTabId
+            ? created.id
+            : (group.activeTabId ?? created.id)
         const sanitizedRecent = sanitizeRecentTabIds(group.recentTabIds, nextOrder)
         // Automation-created browsers paint without stealing the visible group selection.
         const nextRecent = shouldActivate

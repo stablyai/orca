@@ -54,6 +54,8 @@ import {
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
 const MAX_RETAINED_SESSION_STATES = 32
+// One array, so a render never reads as a new queue.
+const EMPTY_QUEUE: AgentSessionQueuedMessage[] = []
 
 export function useMobileStructuredAgentState(
   args: {
@@ -74,6 +76,7 @@ export function useMobileStructuredAgentState(
   queuePause: AgentSessionQueuePause | null
   olderPages: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
+  retryRead: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
   promptSuggestion: string | null
@@ -113,6 +116,7 @@ export function useMobileStructuredAgentState(
     stateRef.current = state
   }, [state])
 
+  const [retries, setRetries] = useState(0)
   const apply = useCallback(
     (action: StructuredAgentSessionAction) => {
       if (!sessionKey) {
@@ -231,12 +235,15 @@ export function useMobileStructuredAgentState(
     connected,
     enabled,
     readingStore,
+    retries,
     sessionId,
     sessionKey,
     showsPromptSuggestions,
     supersede,
     textPace
   ])
+
+  const retryRead = useCallback(() => setRetries((count) => count + 1), [])
 
   const loadEarlier = useCallback(
     (maxPages?: number) => {
@@ -320,7 +327,8 @@ export function useMobileStructuredAgentState(
   useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
-  const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])
+  const queuedMessages =
+    state.queuedMessages === undefined ? null : (state.queuedMessages ?? EMPTY_QUEUE)
   const savedAt = unconfirmedStructuredStateSavedAt(state)
   return {
     state,
@@ -329,6 +337,7 @@ export function useMobileStructuredAgentState(
     queuePause: state.queuePause ?? null,
     olderPages,
     loadEarlier,
+    retryRead,
     savedAt,
     promptSuggestion: liveStructuredPromptSuggestion(
       state,

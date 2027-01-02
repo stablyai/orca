@@ -8,17 +8,13 @@ import {
   trackBunAotStartupDiagnostic,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
-import {
-  clearUnprovenScannerStart,
-  recordUnprovenScannerStart,
-  setScannerHeldOnNode
-} from './bun-aot-scanner-slow-start'
+import { clearUnprovenStart, recordUnprovenStart, setScannerHeldOnNode } from './bun-aot-slow-start'
 import { errorMessage } from '#shared/errors/error-message'
 
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 export const FALLBACK_CIRCUIT_BREAKER_WINDOW_MS = 10 * 60_000
 
-export type BunAotCircuitBreakerOutcome = {
+type BunAotCircuitBreakerOutcome = {
   tripped: boolean
   /** The scanner was only slow, so it alone leaves Bun for this session. */
   scannerSlow?: boolean
@@ -123,7 +119,7 @@ export function bindBunAotCircuitBreakerObservers(options: {
       return
     }
     if (role === 'scanner' && options.breaker.hasUnprovenScannerStart()) {
-      void clearUnprovenScannerStart(options.userDataPath, options.appVersion)
+      void clearUnprovenStart(options.userDataPath, options.appVersion, 'scanner')
     }
     options.breaker.recordSuccess(role)
   })
@@ -137,7 +133,7 @@ export function bindBunAotCircuitBreakerObservers(options: {
     } else if (outcome.scannerSlow) {
       setScannerHeldOnNode(true)
       if (!options.breaker.isScannerProven()) {
-        void recordUnprovenScannerStart(options.userDataPath, options.appVersion)
+        void recordUnprovenStart(options.userDataPath, options.appVersion, 'scanner')
       }
     }
   })

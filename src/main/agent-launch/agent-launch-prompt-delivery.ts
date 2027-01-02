@@ -113,7 +113,7 @@ function launchSubmitText(intent: AgentLaunchIntent): string | undefined {
 }
 
 /** Offer argv prompts; only the surface building the typed line can confirm that they fit. */
-export function argvLaunchPrompt(intent: AgentLaunchIntent): string | undefined {
+function argvLaunchPrompt(intent: AgentLaunchIntent): string | undefined {
   const text = launchSubmitText(intent)
   return text && agentPromptRidesLaunchCommand(intent.agent) ? text : undefined
 }

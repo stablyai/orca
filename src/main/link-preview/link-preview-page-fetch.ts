@@ -29,7 +29,7 @@ export type LinkPreviewResource = {
   metadata?: LinkPreviewPageMetadata | null
 }
 
-export type LinkPreviewResourceRequest = {
+type LinkPreviewResourceRequest = {
   /** A page keeps what it read up to the cap or `</head>`; an image over the cap is dropped. */
   kind: 'page' | 'image'
   mimeTypes: ReadonlySet<string>

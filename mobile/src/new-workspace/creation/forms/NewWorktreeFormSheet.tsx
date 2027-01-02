@@ -12,7 +12,7 @@ import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
-import { AddProjectView, addProjectViewBusy } from '../../../project-admission/AddProjectView'
+import { AddProjectView, addProjectViewHeld } from '../../../project-admission/AddProjectView'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
@@ -21,7 +21,6 @@ import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { LauncherMachineLabel } from '../../launcher/LauncherWhereRow'
 import { useLauncherOpenHeight, WHERE_ROW_HEIGHT } from '../../launcher/use-launcher-text-lines'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { useJustUncovered } from '../../../components/bottom-drawer/second-tap-guard'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 
@@ -60,9 +59,6 @@ export function NewWorktreeFormSheet(props: {
   children: (below: ReactNode) => ReactNode
 }) {
   const frame = useLauncherFrame()
-  const justUncovered = useJustUncovered(
-    props.menuOpen || !!frame?.machine?.open || !props.interactive
-  )
   return (
     <BottomDrawer
       visible={props.visible}
@@ -73,8 +69,10 @@ export function NewWorktreeFormSheet(props: {
         !frame?.machine?.switching &&
         !props.sendingTask &&
         !props.listening &&
-        !justUncovered &&
-        !(props.addFlow && addProjectViewBusy(props.addFlow))
+        !props.menuOpen &&
+        !frame?.machine?.open &&
+        props.interactive &&
+        !(props.addFlow && addProjectViewHeld(props.addFlow))
       }
     >
       {props.addFlow ? (

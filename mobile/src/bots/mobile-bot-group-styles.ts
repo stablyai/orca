@@ -25,7 +25,6 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
   // The waiting card's 16 pt side inset; a long name gives way to its status.
   // As the chat caps its card: the conversation stays in view and a tall card scrolls inside.
   dock: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  dockAnswering: { maxHeight: '100%' },
   dockCard: { flexShrink: 1, minHeight: 0 },
   waitingLine: {
     flexDirection: 'row',
@@ -46,7 +45,7 @@ export const groupStylesSheet = themedStyleSheet((colors) => ({
     marginLeft: -5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.control
+    borderRadius: radii.button
   },
   turnNotice: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   metaPressed: { backgroundColor: colors.bgRaised },

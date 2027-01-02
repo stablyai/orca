@@ -8,16 +8,19 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { connectorTripErrorMessage } from '@/components/bots/connectors/connector-trip-copy'
 import { useHostBots } from '@/lib/bot-catalog'
 import { connectorLinksCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
-import { refreshBotLinear } from '@/lib/bot-linear-state'
-import { refreshHostBotTeams } from '@/lib/bot-teams-state'
+import { refreshBotDiscord, useBotDiscord } from '@/lib/bots/connectors/bot-discord-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { refreshBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import { refreshHostBotTeams } from '@/lib/bots/connectors/bot-teams-state'
 import {
   cancelConnectorConnect,
   startConnectorConnect,
   useConnectorConnect
-} from '@/lib/connector-connect-state'
-import { refreshConnectorLinks, useConnectorLinks } from '@/lib/connector-links-state'
+} from '@/lib/bots/connectors/connector-connect-state'
+import {
+  refreshConnectorLinks,
+  useConnectorLinks
+} from '@/lib/bots/connectors/connector-links-state'
 import { BOT_DISCORD_OFF } from '#shared/connector-bot-discord-contract'
 import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
 import {

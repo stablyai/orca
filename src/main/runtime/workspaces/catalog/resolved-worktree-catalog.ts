@@ -142,6 +142,11 @@ export class ResolvedWorktreeCatalog {
     return { worktrees, platformByRepoId }
   }
 
+  /** Counts every change to the listed workspaces; a snapshot whose scan it moved past may be stale. */
+  revision(): number {
+    return this.cache.generation + getWorktreeScanMutationRevision()
+  }
+
   isCurrent(): boolean {
     return this.cache.isCurrent(getWorktreeScanMutationRevision())
   }

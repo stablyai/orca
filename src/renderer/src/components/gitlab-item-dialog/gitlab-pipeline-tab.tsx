@@ -64,7 +64,8 @@ export function GitLabPipelineTab({ item, state, pipelineActions }: Props) {
             <div className="space-y-1">
               {details.pipelineJobs.map((job) => (
                 <PipelineJobRow
-                  key={job.id}
+                  // Every trigger job has id 0.
+                  key={job.id || `trigger-${job.pipelineId}-${job.name}`}
                   job={job}
                   expanded={expandedJobId === job.id}
                   traceState={jobTraceById[job.id]}

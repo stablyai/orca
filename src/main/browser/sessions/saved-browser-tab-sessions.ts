@@ -2,7 +2,7 @@ import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-t
 import { isLocalExecutionHost, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-type SavedBrowserSessionsSource = {
+export type SavedBrowserSessionsSource = {
   getWorkspaceSessionHostIds(): readonly ExecutionHostId[]
   getWorkspaceSession(
     hostId?: string | null

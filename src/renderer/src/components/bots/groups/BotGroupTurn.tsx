@@ -12,6 +12,7 @@ import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/Na
 import type { NativeChatTranscriptRowContext } from '../../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtualization/NativeChatTranscriptItems'
 import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
+import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
 import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
@@ -34,10 +35,12 @@ import {
 } from '../../../../../shared/bots/groups/bot-group'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { nativeChatTurnDiffs } from '#shared/native-chat/tools/native-chat-turn-diffs'
-import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
-import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import {
+  botGroupRefusalParts,
+  botGroupTurnRefusal
+} from '#shared/bots/groups/bot-group-refused-turn'
+import { agentSessionFailureStatedByRow } from '#shared/agent-session/failures/agent-session-visible-failures'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -96,17 +99,21 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
   const { operationId } = display.turn
   const queued = session?.queuedMessages.holds(operationId)
+  const submission = readTurn?.readOperation(operationId).submission
+  const refused = session
+    ? botGroupTurnRefusal(operationId, submission, session.queuedMessages)
+    : null
   return (
     <BotGroupTurnContent
       {...props}
       {...display}
       submissions={session?.submissions ?? noItems}
+      submission={submission}
       queued={queued}
-      sendsAgain={
-        queued &&
-        !session?.queuedMessages.cards.some(
-          (card) => card.messageId === operationId && queuedMessageCardNeedsAttention(card)
-        )
+      refused={refused}
+      refusalInComposer={
+        refused !== null &&
+        agentSessionFailureStatedByRow(refused.rejection, session?.startFailureFacts ?? noItems)
       }
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
@@ -124,8 +131,10 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   openerKeepsTurn,
   workingElsewhere,
   submissions,
+  submission,
   queued,
-  sendsAgain,
+  refused,
+  refusalInComposer,
   roster,
   actionablePromptIds,
   onStop,
@@ -139,9 +148,11 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
 }: BotGroupTurnProps &
   ReturnType<typeof readBotGroupDisplayTurn> & {
     submissions: BotGroupSession['submissions']
+    submission: BotGroupSession['submissions'][number] | undefined
     queued?: boolean
-    /** Orca sends the queued message by itself, so an attempt it refused is not the outcome. */
-    sendsAgain?: boolean
+    refused: BotGroupSession['submissions'][number] | null
+    /** The composer says why the bot could not start, so its turns only say they did not. */
+    refusalInComposer: boolean
     roster?: BotGroupSession['subagentRoster']
     actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
   }): React.JSX.Element | null {
@@ -175,20 +186,18 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
   const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
-  // Each new attempt of a queued message comes after the refused one.
-  const submission = submissions.findLast(
-    (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
-  )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
-  const rejected = submission?.dispatchState === 'rejected' && !sendsAgain ? submission : null
-  const rejection =
-    (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (rejected?.reason &&
-    readWholeAgentSessionFailureFact(rejected.rejection)?.kind === 'commandUnavailable'
-      ? commandUnavailableText(rejected.reason, sayAgentSessionFailureTranslated)
-      : rejected?.reason)
-  const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
+  const notStarted = refused !== null || turn.error !== undefined
+  const refusalText =
+    turn.error !== undefined
+      ? botCodedText(turn.error, turn.failure, t)
+      : refused && !refusalInComposer
+        ? agentSessionWriteNoticeText(
+            botGroupRefusalParts(refused, structuredAgentLabel(turn.agent))
+          )
+        : null
+  const savedStatus = !settledLifecycle && !notStarted ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
     () =>
@@ -220,10 +229,14 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [lifecycle, savedStatus, settledLifecycle]
   )
   const projection = useMemo(() => desktopStructuredTranscript.transcript(items), [items])
+  const transcriptRows = useMemo(
+    () => withLatestBotGroupReconnects(projection.messages, items, turn.agent),
+    [projection.messages, items, turn.agent]
+  )
   const project = useMemo(() => createNativeChatMessageListProjection(), [])
   const projected = useMemo(
-    () => project(projection.messages, { items, submissions }),
-    [project, projection.messages, items, submissions]
+    () => project(transcriptRows, { items, submissions }),
+    [project, transcriptRows, items, submissions]
   )
   const messages = useMemo(
     () =>
@@ -351,7 +364,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     onRevealDiff: () => {},
     actionablePromptIds
   }
-  const waiting = !finished && !lifecycle && !rejection
+  const waiting = !finished && !lifecycle && !notStarted
   const membershipEnded = !finished && turn.revoked && lifecycle?.state !== 'completed'
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
@@ -363,13 +376,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           : submission?.handoverRecorded && !submission.handedOverAt
             ? t('components.native-chat.queuedMessages.queued', 'Queued')
             : t('bots.groups.starting', 'Starting…')
-      : rejection
+      : notStarted
         ? t('bots.groups.notStarted', 'Not started')
         : savedEnded
           ? t('components.agentChildRow.ended', 'Ended')
           : undefined
   const noReplyKind =
-    (!settledLifecycle || turn.continuedBy !== undefined) && !rejection && messages.length === 0
+    (!settledLifecycle || turn.continuedBy !== undefined) && !notStarted && messages.length === 0
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
@@ -406,7 +419,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             {...status}
             pendingLabel={pendingLabel}
             workedSeconds={
-              membershipEnded || waiting || rejection || savedEnded ? 0 : status.workedSeconds
+              membershipEnded || waiting || notStarted || savedEnded ? 0 : status.workedSeconds
             }
             expanded={expanded}
             onToggleExpanded={
@@ -414,7 +427,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             }
             actions={
               <>
-                {!turn.revoked && !rejection && (working || waiting) ? (
+                {!turn.revoked && !notStarted && (working || waiting) ? (
                   <Button
                     variant="ghost"
                     size="icon-xs"
@@ -439,9 +452,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               </>
             }
           />
-          {rejection ? (
+          {refusalText ? (
             <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
-              {rejection}
+              {refusalText}
             </p>
           ) : null}
           {noReplyLabel ? (

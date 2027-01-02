@@ -26,6 +26,7 @@ import {
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
+import { normalizeMarkdownDefaultViewMode } from '#shared/editor/markdown/markdown-default-view-mode'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createMarkdownPreviewActions(
@@ -40,19 +41,32 @@ export function createMarkdownPreviewActions(
 > {
   return {
     openNewMarkdownInActiveWorkspace: async (groupId, options) => {
+      const skipTemplateSelection =
+        normalizeMarkdownDefaultViewMode(get().settings?.markdownDefaultViewMode) === 'rich'
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
         async (context) => {
-          const { createUntitledMarkdownFileWithTemplateSelection } = await loadChunkWithRetry(
+          const mod = await loadChunkWithRetry(
             () => import('@/lib/editor/file-operations/create-untitled-markdown'),
             { reloadKey: 'markdown-preview-actions', canRecover: () => false }
           )
-          return createUntitledMarkdownFileWithTemplateSelection(
+          const base = [
             context.worktreePath,
             context.worktreeId,
             context.connectionId,
-            context.target,
+            context.target
+          ] as const
+          if (skipTemplateSelection) {
+            return options?.isCurrentRequest?.() === false
+              ? null
+              : mod.createUntitledMarkdownFile(...base, {
+                  ...context,
+                  isCurrentRequest: options?.isCurrentRequest
+                })
+          }
+          return mod.createUntitledMarkdownFileWithTemplateSelection(
+            ...base,
             context.operationProvenance,
             context.expectedSshConnectionGeneration,
             context.expectedSshTargetId,

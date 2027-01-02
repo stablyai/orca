@@ -53,12 +53,15 @@ export function useMcpServerActions(args: {
   applyServer: (server: PhoneMcpServer | null, removedId?: string) => void
   applyAgentFiles: (agentFiles: PhoneMcpServerList['agentFiles']) => void
   showToast: (message: string, action?: McpToastAction) => void
+  showFailure: (message: string) => void
   t: Translate
 }) {
-  const { client, list, applyServer, applyAgentFiles, showToast, t } = args
+  const { client, list, applyServer, applyAgentFiles, showToast, showFailure, t } = args
   const [confirm, setConfirm] = useState<McpConfirm | null>(null)
   const { valueOf, flip } = useOptimisticSwitches()
 
+  // A burst of changes that fail alike, as when the connection drops, says so once.
+  const failed = useRef({ text: '', at: 0 })
   const run = useCallback(
     async <T>(work: (client: RpcClient) => Promise<T>): Promise<T | null> => {
       if (!client) {
@@ -67,12 +70,17 @@ export function useMcpServerActions(args: {
       try {
         return await work(client)
       } catch (error) {
-        triggerError()
-        showToast(toolChangeErrorText(error))
+        const text = toolChangeErrorText(error)
+        const again = failed.current.text === text && Date.now() - failed.current.at < 1_000
+        failed.current = { text, at: Date.now() }
+        if (!again) {
+          triggerError()
+          showFailure(text)
+        }
         return null
       }
     },
-    [client, showToast]
+    [client, showFailure]
   )
 
   /** "Applies to new sessions", with Restart when idle terminals still run the old list. */
@@ -186,23 +194,22 @@ export function useMcpServerActions(args: {
     [flipAgents, list, t]
   )
 
-  // Writes go one at a time in the order they were made; a tap's names the choice it edited
-  // (`base`), so the host keeps what another client saved meanwhile. If an earlier write in the
-  // same burst fails, later writes built on its draft stop instead of chaining onto a swallowed error.
-  const workspaceWrites = useRef<{ tail: Promise<boolean>; pending: number }>({
-    tail: Promise.resolve(true),
-    pending: 0
-  })
+  // Each tap edits a server's previous draft (`base`). Only that server's edits depend on it.
+  const workspaceWrites = useRef(new Map<string, { tail: Promise<boolean>; pending: number }>())
   const setWorkspaces = useCallback(
     (
       server: PhoneMcpServer,
       workspaces: PhoneMcpWorkspaces,
       base?: PhoneMcpWorkspaces
     ): Promise<void> => {
-      const queue = workspaceWrites.current
-      const prior = queue.pending === 0 ? Promise.resolve(true) : queue.tail
+      const queues = workspaceWrites.current
+      let queue = queues.get(server.id)
+      if (!queue) {
+        queue = { tail: Promise.resolve(true), pending: 0 }
+        queues.set(server.id, queue)
+      }
       queue.pending += 1
-      const write = prior
+      const write = queue.tail
         .then((prevOk): Promise<boolean> =>
           prevOk
             ? change(async (live) =>
@@ -218,6 +225,9 @@ export function useMcpServerActions(args: {
         )
         .finally(() => {
           queue.pending -= 1
+          if (queue.pending === 0) {
+            queues.delete(server.id)
+          }
         })
       queue.tail = write
       return write.then(() => undefined)

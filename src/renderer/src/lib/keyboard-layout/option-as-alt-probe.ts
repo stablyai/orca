@@ -21,7 +21,7 @@ type KeyboardLayoutChangeSubscriber = (
   callback: (event?: KeyboardLayoutChangeEvent) => void
 ) => () => void
 
-export type OptionAsAltProbe = {
+type OptionAsAltProbe = {
   /** Start unknown until the first probe settles; notify on category changes. */
   getCurrent: () => DetectedLayoutCategory
   subscribe: (listener: Listener) => () => void
@@ -84,7 +84,7 @@ function defaultInputSourceIdReader(): InputSourceIdReader {
   }
 }
 
-export function createOptionAsAltProbe(
+function createOptionAsAltProbe(
   win: Window = window,
   options: CreateProbeOptions = {}
 ): OptionAsAltProbe {

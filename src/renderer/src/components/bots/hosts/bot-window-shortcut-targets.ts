@@ -4,7 +4,7 @@ import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ow
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { readBots } from '@/lib/bot-catalog'
 import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
-import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
+import { withKeptBotHomes } from '@/lib/bots/hosts/bot-host-kept-homes'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'

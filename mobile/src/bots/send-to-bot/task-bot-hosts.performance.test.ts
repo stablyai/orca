@@ -30,6 +30,7 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
 }))
+vi.mock('../../components/bottom-drawer/sheet-top-fade', () => ({ SheetTopFade: 'Fade' }))
 vi.mock('../../components/bottom-drawer/keyed-bottom-drawer', () => ({ KeyedBottomDrawer: 'D' }))
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'Input' }))
 vi.mock('../../components/icons/TaskProviderLogo', () => ({ TaskProviderLogo: 'Logo' }))
@@ -137,17 +138,14 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     result = useTaskBotHosts({ ...source, desktopClient: client }, options)
     return null
   }
-  function project(itemType: string) {
+  function project() {
     query.notifyManager.setScheduler(queueMicrotask)
     onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
-    const projectRowItem = { itemType, content: itemType === 'ISSUE' ? issue.task : {} }
-    const model = { ...source, desktopClient: client, actionItem: null }
-    const projectRow = { closeProjectRow: () => undefined, projectRowItem }
+    const model = { ...source, desktopClient: client, actionItem: issue }
     return open(function Project() {
       renders++
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes only the model fields read by useSendTaskToBot.
-      const [screen, row] = [model, projectRow] as unknown as Parameters<typeof useSendTaskToBot>
-      picker = useSendTaskToBot(screen, row)
+      picker = useSendTaskToBot(model as unknown as Parameters<typeof useSendTaskToBot>[0])
       const drawer: ReactElement<Drawer> = picker.drawer
       const { sheet: target, children } = drawer.props
       sheet = target && children(target)
@@ -179,7 +177,7 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
       }
     },
     async showLocal(length: number) {
-      onTestFinished(project('ISSUE'))
+      onTestFinished(project())
       await this.release()
       const bots: PhoneBot[] = Array.from({ length }, (_, i) => ({ ...triage, id: String(i) }))
       act(() => publishHostBots(`${id}\nlocal`, { bots, hideBotCreated: false }))
@@ -256,7 +254,7 @@ for (const size of [10, 100]) {
       churn += Number(!k)
       return () => ((churn += Number(!k)), off())
     })
-    onTestFinished(page.project('ISSUE'))
+    onTestFinished(page.project())
     await page.release()
     await page.show()
     const host = `runtime:${size - 1}` as const
@@ -333,16 +331,6 @@ for (const size of [10, 100]) {
       expect.soft([sheets, maps, changes], phase).toEqual([0, 0, 0])
       const bodies = phase === 'equal' ? 0 : phase === 'toggle' ? size * 1.5 : size
       expect.soft(projections, phase).toBe(bodies)
-    }
-  })
-  it.each(['DRAFT_ISSUE', 'REDACTED'])(`skips %s at ${size}`, async (type) => {
-    const page = detail(size, `${type}${size}`)
-    for (const row of [type, 'ISSUE']) {
-      const close = page.project(row)
-      await page.release()
-      close()
-      const calls = row === type ? 0 : size + 1
-      expect.soft([page.probes.length, page.lists.length]).toEqual([calls, calls])
     }
   })
   it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {

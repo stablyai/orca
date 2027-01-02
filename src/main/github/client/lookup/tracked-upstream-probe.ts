@@ -120,7 +120,7 @@ export async function probeTrackedUpstreamSnapshot(
   }
 }
 
-export async function probeRawTrackedUpstreamBranches(
+async function probeRawTrackedUpstreamBranches(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions &

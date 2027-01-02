@@ -125,6 +125,8 @@ type JournalWriterInputOperation =
       fence: number
       /** Switching is released, so a card picked for another agent can't join the batch. */
       picksApply?: true
+      /** The host asked about every teammate's message in it; without, one stops the batch. */
+      teammatesMayRun?: true
     }
   | { kind: 'edit-lease'; operation: JournalDomainEditLeaseOperation }
   | {

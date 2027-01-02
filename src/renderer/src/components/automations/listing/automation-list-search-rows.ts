@@ -1,8 +1,15 @@
 import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
 import type { Automation } from '#shared/automations/automation-definition'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import type { Repo } from '#shared/repository/repo-types'
 import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
-import type { AutomationListRow } from './automation-list-row-identity'
+import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
+import {
+  automationProjectName,
+  automationRepoForRow,
+  type AutomationListRow
+} from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import {
   automationListSearchIndexMatches,
@@ -14,6 +21,8 @@ import {
 } from './automation-list-search'
 import { getExternalProviderLabel } from '../external/external-automation-display'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
+
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 /** Row identity is the authority-qualified row key / external key, so reorders invalidate the index. */
 export type AutomationListSearchRowSource = {
@@ -32,6 +41,7 @@ export type AutomationWorkspaceNameLookup = ReadonlyMap<string, { displayName?: 
 type AutomationSearchRowContext = {
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }
 
 function buildAutomationWorkspaceSearchText(
@@ -53,11 +63,18 @@ export function buildAutomationSearchFields(
   context: AutomationSearchRowContext
 ): AutomationListSearchFields {
   const { automation } = row
-  const repo = context.repoMap.get(getAutomationRunRepoId(automation))
+  // The same project ID can belong to several hosts. Resolve it as the Project cell does.
+  const candidates = getRepoRowsBehindMap(context.repoMap, getAutomationRunRepoId(automation))
+  const repo = automationRepoForRow(row, candidates)
   return {
     name: automation.name,
     project: buildAutomationProjectSearchText({
-      displayName: repo?.displayName,
+      displayName: automationProjectName(
+        automation,
+        repo,
+        context.repoMap,
+        !!context.needsMigration?.(row)
+      ),
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
@@ -117,10 +134,12 @@ export function matchAutomationListSearchRowKeys(
   activeQuery: string
 ): string[] {
   // Why: project paths and workspace names macOS stores decomposed (NFD) must match a composed query.
-  const query = toComposedSearchQuery(activeQuery)
+  const words = activeQuery
+    .split(SEARCH_WORD_SEPARATOR)
+    .map((word) => toComposedSearchQuery(foldLatinAccents(foldSearchText(word))))
   const keys: string[] = []
   for (const row of rows) {
-    if (automationListSearchIndexMatches(row.index, query)) {
+    if (words.every((word) => automationListSearchIndexMatches(row.index, word))) {
       keys.push(row.key)
     }
   }

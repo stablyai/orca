@@ -16,7 +16,7 @@ export {
   botGroupSendOperation,
   botGroupTurnItems,
   createBotGroupJournalIndexer,
-  type BotGroupLiveReader,
+  type BotGroupSessionTurnReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
