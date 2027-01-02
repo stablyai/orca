@@ -4,15 +4,23 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
+  WORKSPACE_CLEANUP_KEEP_WHEN_VALUES,
+  WORKSPACE_CLEANUP_POLICY_MAX_DAYS,
+  WORKSPACE_CLEANUP_POLICY_MIN_DAYS,
   readHostWorkspaceCleanupRules,
   serializeWorkspaceCleanupRulesForHost,
+  type WorkspaceCleanupKeepWhen,
   type WorkspaceCleanupRules
 } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult
 } from '#shared/workspace-cleanup/workspace-cleanup-run'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -36,6 +44,9 @@ const RULE_ENTRIES = [
   ['automation-runs', 'automationRuns'],
   ['orchestration-workers', 'orchestrationWorkers']
 ] as const
+
+const RULES_USAGE = RULE_ENTRIES.map(([name]) => name).join(', ')
+const KEEP_WHEN_USAGE = WORKSPACE_CLEANUP_KEEP_WHEN_VALUES.join(', ')
 
 function formatRules(rules: WorkspaceCleanupRules, supportsBot: boolean): string {
   const rows = RULE_ENTRIES.map(([name, key]) => {
@@ -61,6 +72,23 @@ function readRulesHint(flags: Map<string, string | boolean>): string {
     return `\`${cmd} --environment ${quoteCliCommandArgument(env)}\``
   }
   return flags.has('pairing-code') ? `\`${cmd}\` on the same paired host` : `\`${cmd}\``
+}
+
+function readKeepWhenFlag(
+  flags: Map<string, string | boolean>
+): WorkspaceCleanupKeepWhen | undefined {
+  const value = getPresentStringFlag(flags, 'keep-when')
+  if (value === undefined) {
+    return undefined
+  }
+  const matched = WORKSPACE_CLEANUP_KEEP_WHEN_VALUES.find((candidate) => candidate === value)
+  if (!matched) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--keep-when must be one of: ${KEEP_WHEN_USAGE}`
+    )
+  }
+  return matched
 }
 
 async function callRuleRpc<Method extends 'settings.get' | 'workspaceCleanup.applyRules'>(
@@ -111,28 +139,93 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'workspace cleanup rules set': async ({ client, flags, json }) => {
-    const rule = getRequiredStringFlag(flags, 'rule')
-    const entry = RULE_ENTRIES.find(([name]) => name === rule)
-    if (!entry) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `--rule must be one of: ${RULE_ENTRIES.map(([name]) => name).join(', ')}`
-      )
+    const rule = getPresentStringFlag(flags, 'rule')
+    const entry = rule === undefined ? undefined : RULE_ENTRIES.find(([name]) => name === rule)
+    if (rule !== undefined && !entry) {
+      throw new RuntimeClientError('invalid_argument', `--rule must be one of: ${RULES_USAGE}`)
     }
-    if (flags.has('on') === flags.has('off') || (flags.get('on') ?? flags.get('off')) !== true) {
+    const hasOn = flags.has('on')
+    const hasOff = flags.has('off')
+    if (
+      (hasOn && hasOff) ||
+      ((hasOn || hasOff) && (flags.get('on') ?? flags.get('off')) !== true)
+    ) {
       throw new RuntimeClientError('invalid_argument', 'Pass exactly one bare --on or --off.')
     }
-    const enabled = flags.has('on')
+    const enabled = hasOn ? true : hasOff ? false : undefined
+    const rawAfterDays = getPresentStringFlag(flags, 'after-days')
+    const afterDays =
+      rawAfterDays === undefined ? undefined : getOptionalPositiveIntegerFlag(flags, 'after-days')
+    const keepWhen = readKeepWhenFlag(flags)
+    if (enabled !== undefined && !entry) {
+      throw new RuntimeClientError('invalid_argument', '--on or --off requires --rule.')
+    }
+    if (afterDays !== undefined) {
+      if (!entry) {
+        throw new RuntimeClientError('invalid_argument', '--after-days requires --rule.')
+      }
+      if (entry[1] !== 'unchanged' && entry[1] !== 'inactive') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `${entry[0]} has no age; --after-days applies only to unchanged and inactive.`
+        )
+      }
+      if (
+        afterDays < WORKSPACE_CLEANUP_POLICY_MIN_DAYS ||
+        afterDays > WORKSPACE_CLEANUP_POLICY_MAX_DAYS
+      ) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `--after-days must be between ${WORKSPACE_CLEANUP_POLICY_MIN_DAYS} and ${WORKSPACE_CLEANUP_POLICY_MAX_DAYS}.`
+        )
+      }
+    }
+    if (enabled === undefined && afterDays === undefined && keepWhen === undefined) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Nothing to change. Pass --on/--off, --after-days, or --keep-when.'
+      )
+    }
     const { snapshot, parsed } = await readSnapshot(client)
-    if (rule === 'bot-workspaces' && !parsed.supportsBotWorkspaces) {
+    if (entry?.[0] === 'bot-workspaces' && !parsed.supportsBotWorkspaces) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca host does not support the bot-workspaces cleanup rule yet. Update Orca on that host.'
       )
     }
-    const nextRules: WorkspaceCleanupRules = {
-      ...parsed.rules,
-      [entry[1]]: { ...parsed.rules[entry[1]], enabled }
+    const nextRules: WorkspaceCleanupRules = { ...parsed.rules }
+    if (keepWhen !== undefined) {
+      nextRules.keepWhen = keepWhen
+    }
+    if (entry) {
+      const withEnabled = <T extends { enabled: boolean }>(rule: T): T => ({
+        ...rule,
+        ...(enabled !== undefined ? { enabled } : {})
+      })
+      const withAge = <T extends { enabled: boolean; afterDays: number }>(rule: T): T => ({
+        ...withEnabled(rule),
+        ...(afterDays !== undefined ? { afterDays } : {})
+      })
+      switch (entry[1]) {
+        case 'unchanged':
+          nextRules.unchanged = withAge(nextRules.unchanged)
+          break
+        case 'inactive':
+          nextRules.inactive = withAge(nextRules.inactive)
+          break
+        case 'merged':
+          nextRules.merged = withEnabled(nextRules.merged)
+          break
+        case 'botWorkspaces':
+          nextRules.botWorkspaces = withEnabled(nextRules.botWorkspaces)
+          break
+        case 'automationRuns':
+          nextRules.automationRuns = withEnabled(nextRules.automationRuns)
+          break
+        case 'orchestrationWorkers':
+          nextRules.orchestrationWorkers = withEnabled(nextRules.orchestrationWorkers)
+          break
+      }
     }
     const runtimeId = snapshot._meta.runtimeId
     const worktreeIds: string[] = []
@@ -192,11 +285,34 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
         `Could not confirm whether the host saved the cleanup rule change. Read ${readRulesHint(flags)} before retrying.`
       )
     }
-    printResult({ ...response, result: { rule, enabled, rules: params.rules } }, json, () =>
-      [
-        `Saved ${rule}: ${enabled ? 'on' : 'off'}.`,
-        formatRules(nextRules, parsed.supportsBotWorkspaces)
-      ].join('\n')
+    const changes: string[] = []
+    if (entry) {
+      if (enabled !== undefined) {
+        changes.push(`${enabled ? 'Enabled' : 'Disabled'} ${entry[0]}`)
+      }
+      if (afterDays !== undefined) {
+        changes.push(`set ${entry[0]} age to ${afterDays} day(s)`)
+      }
+    }
+    if (keepWhen !== undefined) {
+      changes.push(`set keep-when to ${keepWhen}`)
+    }
+    printResult(
+      {
+        ...response,
+        result: {
+          ...(entry ? { rule: entry[0], enabled: nextRules[entry[1]].enabled } : {}),
+          ...(afterDays !== undefined ? { afterDays } : {}),
+          ...(keepWhen !== undefined ? { keepWhen } : {}),
+          rules: params.rules
+        }
+      },
+      json,
+      () =>
+        [
+          `Saved: ${changes.join('; ')}.`,
+          formatRules(nextRules, parsed.supportsBotWorkspaces)
+        ].join('\n')
     )
   }
 }

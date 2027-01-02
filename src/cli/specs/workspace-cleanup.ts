@@ -29,21 +29,25 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['workspace', 'cleanup', 'rules', 'set'],
     destructive: true,
-    summary: 'Turn one host-wide automatic cleanup rule on or off',
-    usage: 'orca workspace cleanup rules set --rule <rule> --on|--off [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'rule', 'on', 'off'],
+    summary: 'Change a host-wide automatic cleanup rule, its age, or the keep rule',
+    usage:
+      'orca workspace cleanup rules set [--rule <rule> --on|--off] [--rule <rule> --after-days <n>] [--keep-when <uncommitted|any-local-files>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'rule', 'on', 'off', 'after-days', 'keep-when'],
     booleanFlags: ['on', 'off'],
     notes: [
       USER_ASKED_NOTE,
       HOST_NOTE,
       'Rules: bot-workspaces, merged, unchanged, inactive, automation-runs, orchestration-workers. Pass exactly one bare --on or --off.',
-      'Changes only the selected enabled flag; keeps age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
+      'Pass at least one of --on/--off, --after-days or --keep-when. --on/--off and --after-days require --rule; --after-days accepts 1-3650 and applies only to the unchanged and inactive rules. --keep-when accepts uncommitted or any-local-files.',
+      'Changes only the selected fields; keeps other flags, age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
       'Saving may schedule automatic cleanup under the enabled rules. Saving does not immediately remove a selection, and turning a rule off does not undo removals or cancel an already-running deletion.',
       'Refuses to save if the target host or its cleanup rules changed after reading them, or if a cleanup pass blocks saving. If a request is not saved or times out, read the rules again before retrying.'
     ],
     examples: [
       'orca workspace cleanup rules set --rule bot-workspaces --off',
-      'orca workspace cleanup rules set --rule merged --on --environment server --json'
+      'orca workspace cleanup rules set --rule merged --on --environment server --json',
+      'orca workspace cleanup rules set --rule inactive --after-days 14',
+      'orca workspace cleanup rules set --keep-when any-local-files'
     ]
   },
   {
