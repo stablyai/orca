@@ -1,3 +1,4 @@
+import { isOutdatedMovePage } from './backend-wsl-move-windows'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
@@ -57,6 +58,9 @@ export function createBackendShutdownCheckpointService(
         latestByWindow.size === 0 &&
         !closedWindowFailed
       ) {
+        return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
+      }
+      if (isOutdatedMovePage(writer?.webContentsId)) {
         return { staged: { ok: true }, durable: Promise.resolve({ ok: true }) }
       }
       const windowKey = senderWindowKey ?? writer?.windowKey ?? MAIN_WINDOW_KEY
