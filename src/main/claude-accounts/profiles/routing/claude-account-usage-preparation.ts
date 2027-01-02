@@ -73,7 +73,8 @@ export function claudeAccountUsagePreparation(
     configDir: home,
     envPatch: { CLAUDE_CONFIG_DIR: home },
     provenance: `profile:${accountId}`,
-    readingAccount: { accountId, runtime: 'host', wslDistro: null }
+    readingAccount: { accountId, runtime: 'host', wslDistro: null },
+    ...(saved?.setupTokenAddedAt && { setupTokenAddedAt: saved.setupTokenAddedAt })
   }
 }
 
@@ -91,10 +92,14 @@ export function claudeHostLaunchEnv(
 }
 
 export function claudeHostLaunchPreparation(
-  router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'>,
+  router: Pick<
+    ClaudeProfileRouter,
+    'routedHome' | 'systemDefaultHome' | 'launchEnv' | 'savedAccount'
+  >,
   profile: ClaudeProfileDescriptor | null
 ): ClaudeRuntimeAuthPreparation {
   const home = router.routedHome()
+  const saved = home && profile ? router.savedAccount(profile.accountId) : undefined
   return {
     configDir: home ?? router.systemDefaultHome(),
     runtime: 'host',
@@ -106,6 +111,7 @@ export function claudeHostLaunchPreparation(
       accountId: home && profile ? profile.accountId : null,
       runtime: 'host',
       wslDistro: null
-    }
+    },
+    ...(saved?.setupTokenAddedAt && { setupTokenAddedAt: saved.setupTokenAddedAt })
   }
 }

@@ -1,3 +1,4 @@
+import { CLAUDE_NOTICE_FAILURE_KINDS } from './claude-notice-failure-kinds'
 import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
@@ -136,11 +137,11 @@ export function getProviderUsageStatusLabel(
       case 'cli-unavailable':
       case 'no-subscription':
       case 'usage-unavailable':
+      case 'missing-scope':
         return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
       // Why: the host reports this only for a selected account whose own profile has no login.
       case 'missing-credentials':
         return t('accounts.claude.usageSignInLabel', 'Sign in again')
-      case 'missing-scope':
       case 'network':
       case 'parse':
       case 'rate-limited':
@@ -180,15 +181,6 @@ export function getProviderUsageStatusLabel(
   }
   return t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
 }
-
-// Why: Claude labels these "Usage unavailable", "Refreshing sign-in" or "Waiting for Claude session"; none needs the user.
-const CLAUDE_NOTICE_FAILURE_KINDS: ReadonlySet<string> = new Set([
-  'cli-unavailable',
-  'usage-unavailable',
-  'deferred-by-live-session',
-  'refreshable-credentials-without-token',
-  'delegated-refresh-required'
-])
 
 /** Not a failure (not set up, unavailable, no subscription, still resolving): the chip shows "--", not the alert. */
 export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {

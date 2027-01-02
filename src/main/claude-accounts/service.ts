@@ -198,6 +198,10 @@ export class ClaudeAccountService {
     return this.mutateAccounts(() => this.registration.finish(signIn))
   }
 
+  addSetupTokenAccount(label: string, token: string): Promise<ClaudeRateLimitAccountsState> {
+    return this.mutateAccounts(() => this.registration.addSetupToken(label, token))
+  }
+
   /** Preserve saved accounts when cancelling sign-in. */
   cancelSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
     return this.serializeMutation(() => this.registration.cancel(signIn))

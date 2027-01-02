@@ -1,5 +1,9 @@
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { CLAUDE_SETUP_TOKEN_RENEW_MESSAGE } from '#shared/agent-accounts/claude/claude-setup-token'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
+import { hasClaudeSetupToken } from '../sign-in/claude-setup-token-settings'
 import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 
@@ -68,7 +72,7 @@ export function claudeSelectionApplier(
 }
 
 /** The read usage already makes for this account; an unreadable store is no answer. */
-export async function accountHoldsNoLogin(home: string): Promise<boolean> {
+async function accountHoldsNoLogin(home: string): Promise<boolean> {
   if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
     return false
   }
@@ -83,4 +87,17 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
     !login.hasRefreshableCredentials ||
     (login.refreshTokenExpiresAt !== undefined && login.refreshTokenExpiresAt <= now)
   return accessExpired && refreshExpired && !login.unavailable
+}
+
+/** Why this account cannot take new launches, or null when it can. */
+export async function claudeAccountSelectRefusal(
+  account: ClaudeManagedAccountSummary
+): Promise<string | null> {
+  const { needsSignIn, home, runsOnSystemDefault, setupTokenAddedAt } = account
+  if (setupTokenAddedAt) {
+    return home && (await hasClaudeSetupToken(home)) ? null : CLAUDE_SETUP_TOKEN_RENEW_MESSAGE
+  }
+  return needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))
+    ? CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+    : null
 }

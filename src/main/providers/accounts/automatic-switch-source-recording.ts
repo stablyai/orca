@@ -55,7 +55,13 @@ export function sameAccountLogin(a?: MA, b?: MA): boolean {
   if ('managedHomePath' in a && 'managedHomePath' in b) {
     return cxKey(a) === cxKey(b) && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()
   }
-  return !('managedHomePath' in a || 'managedHomePath' in b) && isSameClaudeLogin(a, b)
+  if ('managedHomePath' in a || 'managedHomePath' in b) {
+    return false
+  }
+  // A label proves no login, so only the same saved token counts; a replaced one starts fresh.
+  return a.setupTokenAddedAt || b.setupTokenAddedAt
+    ? a.id === b.id && a.setupTokenAddedAt === b.setupTokenAddedAt
+    : isSameClaudeLogin(a, b)
 }
 
 /** Resolves a verified cooldown key for a Claude/Codex cut independently of current selection. */

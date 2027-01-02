@@ -125,6 +125,7 @@ const CALLERS_32: RpcMethodCallers = {
 // Why: a call is admitted by name before its lazy method loads, so the declarations are read from here.
 export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = {
   'accounts.addClaudeFromConfigDir': CALLERS_0,
+  'accounts.addClaudeSetupToken': CALLERS_0,
   'accounts.addCodexFromHome': CALLERS_0,
   'accounts.addDataFromHome': CALLERS_0,
   'accounts.antigravityAddCurrent': CALLERS_0,

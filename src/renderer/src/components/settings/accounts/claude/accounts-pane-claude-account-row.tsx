@@ -162,7 +162,7 @@ export function renderClaudeAccountRow(
             onRename: () => setRenameTarget(renameTargetFor('claude', account, accountRuntimeView))
           }}
           signInAgain={
-            needsSignIn
+            needsSignIn || account.setupTokenAddedAt
               ? undefined
               : {
                   label: t('accounts.codex.signInAgain', 'Sign in again'),
@@ -172,7 +172,7 @@ export function renderClaudeAccountRow(
                 }
           }
           copySignInLink={
-            canOfferClaudeSignInLink(accountRuntimeView.runtime)
+            !account.setupTokenAddedAt && canOfferClaudeSignInLink(accountRuntimeView.runtime)
               ? {
                   disabled: isRemoteAccountScope || isBusy,
                   onCopyLink: () => reauthenticateClaudeAccount(account, model, true)

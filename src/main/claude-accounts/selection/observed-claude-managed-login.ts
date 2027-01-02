@@ -21,6 +21,10 @@ export function isClaudeFolderLoginForAccount(
   account: ClaudeManagedAccount,
   login: ClaudeFolderLogin
 ): boolean {
+  // Its setup token outranks whatever login the folder holds.
+  if (account.setupTokenAddedAt) {
+    return true
+  }
   if (!isSameClaudeLogin(account, login)) {
     return false
   }
@@ -102,6 +106,7 @@ export function savedClaudeManagedAccountSummary(
     organizationName: account.organizationName ?? null,
     createdAt: account.createdAt,
     updatedAt: account.updatedAt,
-    lastAuthenticatedAt: account.lastAuthenticatedAt
+    lastAuthenticatedAt: account.lastAuthenticatedAt,
+    ...(account.setupTokenAddedAt ? { setupTokenAddedAt: account.setupTokenAddedAt } : {})
   }
 }

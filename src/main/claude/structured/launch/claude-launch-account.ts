@@ -119,6 +119,9 @@ async function claudeTargetId(
     return saved
   }
   const saved = requireSaved()
+  if (saved.setupTokenAddedAt) {
+    return { accountId }
+  }
   const selected = router.selectedProfile()?.accountId
   const read = async (dir: string | null) => {
     const observe = async () =>

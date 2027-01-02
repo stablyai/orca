@@ -59,10 +59,16 @@ export async function readClaudeStateObjectAsync(
   return { kind: 'parsed', value: null }
 }
 
-type ClaudeLoginIdentity = Pick<ClaudeManagedAccount, 'email' | 'organizationUuid' | 'claudeUser'>
+type ClaudeLoginIdentity = Pick<
+  ClaudeManagedAccount,
+  'email' | 'organizationUuid' | 'claudeUser' | 'setupTokenAddedAt'
+>
 
-/** Claude's own IDs decide when both sides have them. Otherwise missing organization IDs permit an email-only match. */
+/** Claude's own IDs decide when both sides have them. Otherwise missing organization IDs permit an email-only match. A setup token's label never matches. */
 export function isSameClaudeLogin(left: ClaudeLoginIdentity, right: ClaudeLoginIdentity): boolean {
+  if (left.setupTokenAddedAt || right.setupTokenAddedAt) {
+    return false
+  }
   if (left.claudeUser && right.claudeUser) {
     return isDeepStrictEqual(left.claudeUser, right.claudeUser)
   }

@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  CLAUDE_SETUP_TOKEN_LABEL_MAX_LENGTH,
+  CLAUDE_SETUP_TOKEN_MAX_LENGTH
+} from '../../agent-accounts/claude/claude-setup-token'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -189,6 +193,15 @@ export const BeginClaudeSignInParams = lazyZodSchema(() =>
 
 export const FinishClaudeSignInParams = lazyZodSchema(() =>
   z.object({ accountId: z.string().min(1), ...claudeSignInTarget() }).strict()
+)
+
+export const AddClaudeSetupTokenParams = lazyZodSchema(() =>
+  z
+    .object({
+      label: z.string().trim().min(1).max(CLAUDE_SETUP_TOKEN_LABEL_MAX_LENGTH),
+      token: z.string().trim().min(1).max(CLAUDE_SETUP_TOKEN_MAX_LENGTH)
+    })
+    .strict()
 )
 
 export const HostAccountSignInStartParams = lazyZodSchema(() =>

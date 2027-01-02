@@ -5,11 +5,13 @@ export type ClaudeAccountIdentity = {
   organizationUuid?: string | null
   managedAuthRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
+  setupTokenAddedAt?: number
 }
 
 export function claudeAccountIdentityKey(account: ClaudeAccountIdentity): string | null {
   const email = account.email?.trim().toLowerCase()
-  if (!email) {
+  // A setup-token account's email is a label, which proves no identity.
+  if (!email || account.setupTokenAddedAt) {
     return null
   }
   return JSON.stringify([

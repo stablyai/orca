@@ -39,6 +39,7 @@ type AccountsSnapshot = {
 }
 
 export type AccountRpcResults = {
+  'accounts.addClaudeSetupToken': ClaudeRateLimitAccountsState
   'accounts.addCodexFromHome': CodexRateLimitAccountsState
   'accounts.addDataFromHome': ManagedDataAccountsState
   'accounts.antigravityAddCurrent': AntigravityAccountState
