@@ -335,6 +335,19 @@ export const speechApi = {
     return coreIpc.invoke('speech:cancelDictation', sessionId)
   },
   setScreenAwake: (recording: boolean): void => ipcRenderer.send('speech:screenAwake', recording),
+  // Main-owned in both core-owner modes, so the files land on this computer.
+  saveDictationRecording: (chunks: Float32Array[], text: string): Promise<void> => {
+    // A byte view preserves sample bytes across the contextBridge/IPC boundary.
+    const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0))
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength), offset)
+      offset += chunk.byteLength
+    }
+    return ipcRenderer.invoke('dictationRecordings:save', bytes, text)
+  },
+  openDictationRecordings: (): Promise<void> =>
+    ipcRenderer.invoke('dictationRecordings:openFolder'),
   cleanUpDictation: (
     text: string,
     context: DictationContext | undefined,

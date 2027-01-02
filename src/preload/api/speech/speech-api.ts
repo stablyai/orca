@@ -48,6 +48,9 @@ export type SpeechApi = {
     requestId: string
   ) => Promise<DictationCleanupResult>
   cancelDictationCleanup?: (requestId: string) => Promise<void>
+  /** Saves 16 kHz mono audio and its text on this computer. Settings hides it in the paired web client. */
+  saveDictationRecording: (chunks: Float32Array[], text: string) => Promise<void>
+  openDictationRecordings: () => Promise<void>
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void) => () => void
   onSpeechPending: (callback: (data: SpeechPendingEvent) => void) => () => void

@@ -12,6 +12,7 @@ import {
   type DictationKeptRecording
 } from './dictation-kept-recording'
 import { useDictationRetry } from './use-dictation-retry'
+import { keepDictationRecording } from './keep-dictation-recording'
 import { useDictationControls } from './use-dictation-controls'
 import { useDictationQueuedSend } from './use-dictation-queued-send'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
@@ -149,6 +150,7 @@ export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => v
         stopped && !preview && !captureInterrupted.current && sessionRef.current.heardFinalText
       )
       if (sessionRef.current.run === run) {
+        keepDictationRecording(keptRef.current)
         dispatch({ type: 'ended' })
       }
     },

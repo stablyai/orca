@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export const VOICE_SETTING_ANCHORS = {
   mode: 'voice-dictation-mode',
@@ -161,6 +162,23 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.voice.pane.search.silenceStopKeyword', 'silence']
     ])
   },
+  // A paired browser has no such row.
+  ...(isWebClientLocation()
+    ? []
+    : [
+        {
+          title: translate('components.settings.voice.keepRecordings.label', 'Keep recordings'),
+          description: translate(
+            'components.settings.voice.keepRecordings.description',
+            "Saves each dictation's audio and text on this computer until you delete them."
+          ),
+          keywords: searchKeywords([
+            ['auto.components.settings.voice.pane.search.7640ed9848', 'voice'],
+            ['auto.components.settings.voice.pane.search.089d31a45b', 'dictation'],
+            ['components.settings.voice.keepRecordings.searchKeyword', 'audio']
+          ])
+        }
+      ]),
   {
     title: translate(
       'auto.components.settings.voice.pane.search.keepLoadedTitle',
