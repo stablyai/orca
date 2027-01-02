@@ -130,7 +130,7 @@ export function useSourceControlSelection({
   }
 
   const handleSelect = useCallback(
-    (e: React.MouseEvent, key: string, entry: GitStatusEntry) => {
+    (e: SourceControlRowOpenEvent, key: string, entry: GitStatusEntry) => {
       if (shouldOpenAsSplitRef.current?.(e)) {
         setSelectedKeys((prev) => (prev.size > 0 ? new Set() : prev))
         setAnchorKey(null)

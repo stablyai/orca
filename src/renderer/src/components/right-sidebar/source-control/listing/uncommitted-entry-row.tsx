@@ -119,6 +119,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
         data-testid="source-control-entry"
         data-source-control-path={entry.path}
         data-source-control-area={entry.area}
+        data-source-control-preview-key={submoduleExpansion ? undefined : entryKey}
         // Open-file accents outrank bulk selection so the active file stays identifiable.
         data-current={isOpenFile ? 'true' : undefined}
         className={cn(

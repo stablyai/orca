@@ -1,3 +1,7 @@
+import {
+  SourceControlRevealContext,
+  useSourceControlFileNavigation
+} from '../listing/use-file-navigation'
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
 import {
@@ -27,6 +31,7 @@ import { canUnstageStatusEntry } from '#shared/source-control/listing/source-con
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
+  const { listProps, revealKey } = useSourceControlFileNavigation(model)
   const {
     activeWorktreeId,
     branchLineTotal,
@@ -215,6 +220,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
         </Collapse>
 
         <div
+          {...listProps}
           ref={setFileListScrollElement}
           className={cn(
             // Focused controls after the sticky file-list header scroll clear of it. Sections stay
@@ -230,7 +236,9 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
           />
-          <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+          <SourceControlRevealContext.Provider value={revealKey}>
+            <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
+          </SourceControlRevealContext.Provider>
         </div>
 
         <Collapse open={selectedKeys.size > 0} className="shrink-0">

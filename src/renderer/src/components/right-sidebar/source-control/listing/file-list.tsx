@@ -1,4 +1,4 @@
-import { createContext, useCallback, useMemo } from 'react'
+import { createContext, useCallback, useContext, useMemo } from 'react'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -8,6 +8,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStateView, useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { SourceControlRevealContext } from './use-file-navigation'
 
 export const FileOwnerContext =
   createContext<ReturnType<typeof getWorkspaceFileRevealOwner>>('unresolved')
@@ -29,6 +30,7 @@ export function SourceControlFileList<TRow>({
       }),
     [connectionId, worktreeId]
   )
+  const revealKey = useContext(SourceControlRevealContext)
   const view = useAppStateView()
   const active = useAppStateViewActive()
   // Paused folders still expose live getState(). Keep the owner from the start of the pause.
@@ -44,7 +46,7 @@ export function SourceControlFileList<TRow>({
   )
   return (
     <FileOwnerContext.Provider value={owner}>
-      <VirtualizedList {...list} />
+      <VirtualizedList {...list} activeRowKey={revealKey} revealActiveRowOnKeyChangeOnly />
     </FileOwnerContext.Provider>
   )
 }
