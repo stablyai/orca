@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { runWorkItemBodyUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { useAppStore } from '@/store'
 import {
   getTaskPageGitHubPendingCreatedIssue,
@@ -36,7 +37,7 @@ function workItem(number: number, updatedAt: string): GitHubWorkItem {
   }
 }
 
-function registerCreated(item: GitHubWorkItem, query = 'is:issue is:open'): void {
+function registerCreated(item: GitHubWorkItem, query = 'is:issue is:open', body = ''): void {
   setTaskPageGitHubMutationQueryKey(QUERY)
   setTaskPageGitHubPendingCreatedIssue({
     itemKey: taskPageGitHubItemKey(item.repoId, item.id),
@@ -44,12 +45,13 @@ function registerCreated(item: GitHubWorkItem, query = 'is:issue is:open'): void
     itemId: item.id,
     queryKey: QUERY,
     item,
-    filter: { query, identityLogin: 'alice', body: '' },
+    filter: { query, identityLogin: 'alice', body },
     createdAt: Date.now()
   })
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   useAppStore.setState({ repos: [] })
   vi.useRealTimers()
   // Query-key churn is the registry's clear point; move it to forget every entry.
@@ -157,6 +159,46 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(refresh()).toEqual(['issue:28', 'issue:20'])
     cache.operation(created, binding, change)(true)
     expect(refresh()).toEqual(['issue:20'])
+  })
+
+  it('follows the description each successful save leaves on the issue', async () => {
+    const created = workItem(29, '2026-01-03T00:00:00Z')
+    registerCreated(created, 'is:issue is:open flicker', 'The flicker')
+    const updateIssue = vi.fn()
+    vi.stubGlobal('window', { api: { gh: { updateIssue } } })
+    const save = (body: string) =>
+      runWorkItemBodyUpdate({
+        item: created,
+        repoPath: '/r',
+        projectOrigin: undefined,
+        body,
+        edit: {},
+        parsedSlug: { owner: 'o', repo: 'r' }
+      })
+    const refresh = (): string[] =>
+      materializeTaskPageItemList({
+        networkItems: [],
+        previousItems: [created],
+        queryKey: QUERY,
+        pageIndex: 0
+      }).map((row) => row.id)
+
+    updateIssue.mockResolvedValueOnce({ ok: false, error: 'refused' })
+    await expect(save('The blink')).rejects.toThrow('refused')
+    expect(refresh()).toEqual(['issue:29'])
+
+    updateIssue.mockResolvedValueOnce({ ok: true })
+    await save('The blink')
+    expect(refresh()).toEqual([])
+
+    updateIssue.mockResolvedValueOnce({ ok: true })
+    await save('The flicker again')
+    expect(refresh()).toEqual(['issue:29'])
+
+    // GitHub can hold more than was typed: the save keeps what others wrote.
+    updateIssue.mockResolvedValueOnce({ ok: true, body: 'The blink, a flicker' })
+    await save('The blink')
+    expect(refresh()).toEqual(['issue:29'])
   })
 
   it('keeps cross-repo recency order with the created row on top when every row carries createdAt', () => {

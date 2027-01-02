@@ -261,6 +261,17 @@ export function setTaskPageGitHubPendingCreatedIssue(entry: PendingCreatedIssueE
   pendingCreatedIssueByKey.set(entry.itemKey, entry)
   notifyTaskPageGitHubMutationRegistry()
 }
+/** Task rows carry no description, so a saved one updates the copy the filter check reads. */
+export function setTaskPageGitHubCreatedIssueBody(
+  repoId: string,
+  itemId: string,
+  body: string
+): void {
+  const entry = getTaskPageGitHubPendingCreatedIssue(repoId, itemId)
+  if (entry) {
+    entry.filter = { ...entry.filter, body }
+  }
+}
 /** Self-contained decision record for the created-row retention chain (#98799); versioned so past logs keep parsing. */
 export function logTaskPageGitHubCreatedIssue(record: {
   repoId: string

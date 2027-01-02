@@ -1,6 +1,7 @@
 import { getGitHubMutationTarget } from './github-work-item-mutation-target'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { useAppStore } from '@/store'
+import { setTaskPageGitHubCreatedIssueBody } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import {
@@ -172,7 +173,7 @@ export async function runWorkItemBodyUpdate(args: {
     return savedDescription(res)
   }
 
-  return runIssueUpdate({
+  const saved = await runIssueUpdate({
     repoPath: args.repoPath,
     repoId: args.item.repoId,
     sourceContext: args.sourceContext,
@@ -181,6 +182,8 @@ export async function runWorkItemBodyUpdate(args: {
     number: args.item.number,
     updates: { body: args.body, ...args.edit }
   })
+  setTaskPageGitHubCreatedIssueBody(args.item.repoId, args.item.id, saved?.body ?? args.body)
+  return saved
 }
 
 export async function runPullRequestStateUpdate(args: {
