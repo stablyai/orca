@@ -1,7 +1,27 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  setAppEnvironment,
+  type AppEnvironment
+} from '#shared/app-lifecycle/app-environment'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import {
+  commitBotToolOAuth,
+  newBotToolCredentialId,
+  readBotToolOAuth,
+  useBotToolCredentialsRoot
+} from '../bots/tools/bot-tool-credentials'
+import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
+import { readHostEntries } from '../mcp-servers/mcp-host-list'
+import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
+import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
+import { applyPluginEnablement } from './activation/plugin-enablement'
+import { installPluginMcpServerSync } from './contributions/plugin-mcp-server-sync'
+import { discoverPlugins, isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
@@ -32,6 +52,15 @@ vi.mock('./artifacts/plugin-declarative-content-integrity', async (importOrigina
     }
   }
 })
+
+// Each refresh is explicit here, so no watcher process starts for the development folders.
+vi.mock('./development/plugin-dev-watcher', () => ({
+  PluginDevWatcher: class {
+    start() {}
+    dispose() {}
+    checkRootBindings = async () => null
+  }
+}))
 
 const roots: string[] = []
 
@@ -285,5 +314,154 @@ describe('PluginService refresh approval continuity', () => {
       await refreshing
       await service.dispose()
     }
+  })
+})
+
+describe('MCP servers of a development plugin whose folder breaks', () => {
+  let environment: AppEnvironment
+  let userDataPath: string
+  let service: PluginService
+  let stopSync: () => void
+  let devPaths: string[]
+  let disabled: string[]
+  let consents: Record<string, string>
+  let onWrite: () => void
+
+  const folderOf = (id: string) => join(userDataPath, 'dev', id)
+  const urlOf = (id: string) => `https://mcp.example.com/${id}`
+  const breakManifest = (id: string) =>
+    writeFile(join(folderOf(id), 'orca-plugin.json'), '{ "manifestVersion": 1 "id": "half-saved"')
+  const nextWrite = () => new Promise<void>((resolve) => (onWrite = resolve))
+
+  /** A signed-in server with Codex turned off, as the list holds it for plugin `id`. */
+  async function addServer(id: string): Promise<void> {
+    const credential = newBotToolCredentialId()
+    const plugin = { key: `samples.${id}`, server: id, name: id }
+    const server = { name: id, url: urlOf(id), credential }
+    await changeBotToolEntries(mcpHostListFolder(), (entries) => [
+      ...entries,
+      { server, extras: { plugin, agentsOff: ['codex'] } }
+    ])
+    commitBotToolOAuth(mcpHostListFolder(), credential, () => ({
+      url: urlOf(id),
+      grant: 0,
+      record: { resource: urlOf(id), tokens: { access_token: 'made-up', token_type: 'Bearer' } }
+    }))
+  }
+
+  async function addApprovedPlugin(id: string): Promise<void> {
+    await mkdir(folderOf(id), { recursive: true })
+    const manifest = {
+      manifestVersion: 1,
+      id,
+      publisher: 'samples',
+      name: id,
+      version: '1.0.0',
+      engines: { orca: '>=1.0.0' },
+      pluginApi: 1,
+      contributes: { mcpServers: [{ name: id, url: urlOf(id) }] }
+    }
+    await writeFile(join(folderOf(id), 'orca-plugin.json'), JSON.stringify(manifest))
+    const [plugin] = await discoverPlugins({
+      pluginsDir: join(userDataPath, 'plugins'),
+      devPluginPaths: [folderOf(id)],
+      hostVersion: '1.4.0',
+      requiredPluginKeys: []
+    })
+    if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
+      throw new Error(`${id} did not load`)
+    }
+    devPaths.push(folderOf(id))
+    consents[plugin.pluginKey] = plugin.consentFingerprint
+    await addServer(id)
+  }
+
+  async function servers() {
+    const { entries } = await readHostEntries(mcpHostListFolder())
+    return entries.map(({ server, extras }) => ({
+      name: server.name,
+      agentsOff: extras.agentsOff,
+      token:
+        'credential' in server && server.credential
+          ? readBotToolOAuth(mcpHostListFolder(), server.credential)?.record.tokens?.access_token
+          : undefined
+    }))
+  }
+
+  beforeEach(async () => {
+    userDataPath = await createUserDataPath()
+    environment = getAppEnvironment()
+    setAppEnvironment({ ...environment, getPath: () => userDataPath })
+    initOrcaProfilePaths()
+    useBotToolCredentialsRoot(join(userDataPath, 'credentials'))
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      encryptString: (text) => Buffer.from(text, 'utf8'),
+      decryptString: (cipher) => cipher.toString('utf8'),
+      describeProtectionGap: () => null
+    })
+    devPaths = []
+    disabled = []
+    consents = {}
+    onWrite = () => {}
+    service = createService(userDataPath, {
+      getDevPluginPaths: () => [...devPaths],
+      getDisabledPlugins: () => [...disabled],
+      getPluginConsents: () => ({ ...consents })
+    })
+    stopSync = installPluginMcpServerSync(service, () => onWrite())
+  })
+
+  afterEach(async () => {
+    stopSync()
+    await service.dispose()
+    useBotToolCredentialsRoot(null)
+    _resetSecretStoreForTests()
+    setAppEnvironment(environment)
+    initOrcaProfilePaths()
+  })
+
+  it('keeps the sign-in and switches, but drops the server of a broken folder on unload', async () => {
+    await addApprovedPlugin('alpha')
+    await addApprovedPlugin('bravo')
+    // A damaged installed copy must not hold what the development folder signed in to.
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    await service.initialize()
+
+    const written = nextWrite()
+    await breakManifest('alpha')
+    await breakManifest('bravo')
+    await service.refresh()
+    devPaths = [folderOf('alpha')]
+    await service.refresh()
+    await written
+
+    expect(await servers()).toEqual([{ name: 'alpha', agentsOff: ['codex'], token: 'made-up' }])
+  })
+
+  it('keeps them when the folder is already broken at startup, until the plugin is disabled', async () => {
+    await addApprovedPlugin('alpha')
+    await addServer('unapproved')
+    await breakManifest('alpha')
+    const started = nextWrite()
+    await service.initialize()
+    await started
+    expect(await servers()).toEqual([{ name: 'alpha', agentsOff: ['codex'], token: 'made-up' }])
+
+    const written = nextWrite()
+    await applyPluginEnablement({
+      store: {
+        getSettings: () => ({ ...getDefaultSettings(userDataPath), disabledPlugins: disabled }),
+        updateSettings: (updates) => {
+          disabled = updates.disabledPlugins ?? disabled
+          return { ...getDefaultSettings(userDataPath), disabledPlugins: disabled }
+        }
+      },
+      pluginService: service,
+      pluginKey: 'samples.alpha',
+      enabled: false
+    })
+    await written
+    expect(await servers()).toEqual([])
   })
 })
