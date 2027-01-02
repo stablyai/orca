@@ -29,6 +29,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       name,
       ...(active ? [`active ${active}`] : []),
       ...(chat.self ? ['(this chat)'] : []),
+      ...(chat.openTab === false ? ['(no open tab)'] : []),
       ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])
     ].join('  '),
     ...(asked ? [`  last asked: ${asked}`] : []),
