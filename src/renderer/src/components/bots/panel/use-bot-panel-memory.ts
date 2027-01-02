@@ -5,8 +5,10 @@ import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 
 import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
@@ -41,6 +43,7 @@ function rememberClosed(botId: string, closed: boolean): void {
 type BotPanelFrame = {
   botId: string | null
   open: boolean
+  pluginVisible: boolean
   tab: ActiveRightSidebarTab
   routeRequestId: number
 }
@@ -75,7 +78,8 @@ function botPanelStep(
   if (current.botId !== previous.botId) {
     const before = beforeBots ?? previous.open
     const wanted = !closedBots.has(current.botId)
-    return requested || wanted === current.open
+    // Keep the window’s active plugin open without changing the bot’s saved preference.
+    return requested || previous.pluginVisible || wanted === current.open
       ? { beforeBots: before }
       : { open: wanted, beforeBots: before }
   }
@@ -115,17 +119,29 @@ export function useBotPanelMemory(): void {
     selectPendingCreationShown(s) ? null : s.activeWorktreeId
   )
   const bot = useBotForWorkspace(workspaceId, hostId)
+  const pendingBot = useSharedBotPendingBot()
   useResetOtherBotConnectorPage(bot)
   // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
   const botId = isTabWindow() ? null : (bot?.id ?? null)
   const open = useAppStoreKey('rightSidebarOpen')
   const tab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
-  const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId })
+  const pluginTab = useAppStoreKey(
+    'rightSidebarEffectiveTab',
+    (shown) => shown !== null && isPluginPanelTabKey(shown)
+  )
+  const pluginVisible = !!workspaceId && open && !pendingBot && pluginTab
+  const last = useRef<BotPanelFrame>({
+    botId: null,
+    open,
+    tab,
+    routeRequestId,
+    pluginVisible: false
+  })
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
-    const current = { botId, open, tab, routeRequestId }
+    const current = { botId, open, tab, routeRequestId, pluginVisible }
     const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
       useAppStore.getState()
     const step = botPanelStep(last.current, current, beforeBots, readClosed())
@@ -148,5 +164,5 @@ export function useBotPanelMemory(): void {
         ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
       })
     }
-  }, [botId, open, tab, routeRequestId])
+  }, [botId, open, tab, routeRequestId, pluginVisible])
 }

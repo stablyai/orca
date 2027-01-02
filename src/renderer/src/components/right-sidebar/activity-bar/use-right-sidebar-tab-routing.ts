@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
@@ -45,7 +45,8 @@ export function useRightSidebarTabSelection(
     isGroupHome
   }: RightSidebarActivityItems,
   lastRequestId = seenRouteRequestId,
-  folderFallback?: ActiveRightSidebarTab
+  folderFallback?: ActiveRightSidebarTab,
+  visiblePlugin?: ActiveRightSidebarTab
 ) {
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
@@ -62,9 +63,18 @@ export function useRightSidebarTabSelection(
     (!routeWorktreeId || physicalWorkspaceOf(routeWorktreeId) === folderTabMemoryKey)
       ? normalizedActiveTab
       : null
+  // Keep the plugin that was visible on the way into a bot. A new route still wins.
+  const keepPlugin =
+    !requestedFolderTab &&
+    showsHomeTab &&
+    !isGroupHome &&
+    visiblePlugin !== undefined &&
+    visibleItems.some((item) => item.id === visiblePlugin)
   const choice = requestedFolderTab ?? remembered ?? null
   // A slow group catalog can first show the folder's stored plugin as a plain folder tab.
-  const rememberedFolderTab = choice ?? (isGroupHome ? undefined : folderFallback)
+  const rememberedFolderTab = keepPlugin
+    ? visiblePlugin
+    : (choice ?? (isGroupHome ? undefined : folderFallback))
   const folderCovered = folderTabMemoryKey !== activeFolderWorkspaceKey
   const effectiveTab = resolveRightSidebarEffectiveTab({
     normalizedActiveTab,
@@ -84,17 +94,20 @@ export function useRightSidebarTabSelection(
     normalizedActiveTab,
     rightSidebarTab,
     rightSidebarRouteRequestId,
-    choice
+    choice,
+    keepPlugin
   }
 }
 
 export function useRightSidebarTabRouting(
-  items: RightSidebarActivityItems
+  items: RightSidebarActivityItems,
+  showPanels: boolean
 ): RightSidebarTabRouting {
   const { activeFolderWorkspaceKey, folderTabMemoryKey, pluginSystemEnabled, pluginFetchStatus } =
     items
   // The last shown tab per folder for this mount, used when the folder has no explicit choice.
   const folderFallbacks = useRef<Record<string, ActiveRightSidebarTab>>({})
+  const [visiblePlugin, setVisiblePlugin] = useState<ActiveRightSidebarTab>()
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
   const {
     effectiveTab,
@@ -102,12 +115,19 @@ export function useRightSidebarTabRouting(
     normalizedActiveTab,
     rightSidebarTab,
     rightSidebarRouteRequestId,
-    choice
+    choice,
+    keepPlugin
   } = useRightSidebarTabSelection(
     items,
     lastRightSidebarRouteRequestIdRef.current,
-    folderTabMemoryKey ? folderFallbacks.current[folderTabMemoryKey] : undefined
+    folderTabMemoryKey ? folderFallbacks.current[folderTabMemoryKey] : undefined,
+    visiblePlugin
   )
+  const shownPlugin =
+    showPanels && !awaitsWorkspace && isPluginPanelTabKey(effectiveTab) ? effectiveTab : undefined
+  if (visiblePlugin !== shownPlugin) {
+    setVisiblePlugin(shownPlugin)
+  }
   const panelTab = useAppStoreFields(PANEL_TAB_FIELDS, (s) => {
     if (!awaitsWorkspace) {
       return effectiveTab
@@ -141,7 +161,8 @@ export function useRightSidebarTabRouting(
   }, [rightSidebarRouteRequestId])
 
   useEffect(() => {
-    if (!folderTabMemoryKey) {
+    // A panel carried over from the previous workspace is not the bot's saved tab.
+    if (!folderTabMemoryKey || keepPlugin) {
       return
     }
     const folderCovered = folderTabMemoryKey !== activeFolderWorkspaceKey
@@ -164,6 +185,7 @@ export function useRightSidebarTabRouting(
     folderTabMemoryKey,
     effectiveTab,
     choice,
+    keepPlugin,
     pluginSystemEnabled,
     pluginFetchStatus
   ])

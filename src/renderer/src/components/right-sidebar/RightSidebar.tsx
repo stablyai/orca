@@ -97,8 +97,10 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
-  const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } =
-    useRightSidebarTabRouting(items)
+  const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } = useRightSidebarTabRouting(
+    items,
+    rightSidebarOpen && !pendingBot
+  )
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
