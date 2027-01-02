@@ -11,6 +11,7 @@ export type GiteaRequestOptions = {
   allowNotFound?: true | 'api'
   /** Credentials the caller already read; omitted, they are read here. */
   authConfig?: GiteaAuthConfig
+  onResponse?: (response: Response) => void
 }
 
 function apiUrl(
@@ -42,6 +43,7 @@ async function requestJsonResponseAtBase<T>(
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
+    options.onResponse?.(response)
     if (!response.ok) {
       // Older servers return a router 404 for the missing exact-lookup route.
       if (
