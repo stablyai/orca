@@ -207,22 +207,104 @@ export function resolveMobileNativeChatWindow(
   return { first, last }
 }
 
+type RowBoxNode = ReturnType<MobileNativeChatScrollNode['querySelector']>
+
+type LoadedRowsWindow = {
+  first: number
+  last: number
+  opening: number
+  rows: readonly NativeChatMessage[]
+  keys: readonly string[]
+  indexOf: ReadonlyMap<string, number>
+  rowHeights: RowHeightsState
+  resolveRow?: ResolveRowDisclosure
+}
+
+/** The rows that cover `fromPx` to `toPx` below the drawn ones, for a view that jumped past them. */
+function windowAfterJumpBelow(
+  cur: LoadedRowsWindow,
+  resolverId: number,
+  fromPx: number,
+  toPx: number
+): { nextFirst: number; nextLast: number } {
+  const { rows, keys, rowHeights, resolveRow } = cur
+  const fallback = fallbackRowHeight(rowHeights)
+  let nextFirst: number | undefined
+  let cursor = cur.last
+  for (let acc = 0; cursor < keys.length && acc < toPx; cursor += 1) {
+    const measured = rowHeights.heights.get(keys[cursor]!)
+    acc += estimatedRowHeight(
+      measured,
+      rows[cursor],
+      resolvedRowState(measured, resolveRow, resolverId, cursor, rows[cursor]),
+      () => fallback
+    )
+    if (nextFirst === undefined && acc >= fromPx) {
+      nextFirst = Math.max(0, cursor - DRAW_BATCH)
+    }
+  }
+  nextFirst ??= Math.max(cur.first, cur.opening)
+  return { nextFirst, nextLast: Math.max(nextFirst + 1, cursor) }
+}
+
+/** Where the drawn rows end once measured ones fill `reachPx`, or `untrustedBatch` rows of any kind are added. */
+function endAfterDrawingBelow(
+  cur: LoadedRowsWindow,
+  resolverId: number,
+  reachPx: number,
+  untrustedBatch: number
+): number {
+  const { last: end, rows, keys, rowHeights, resolveRow } = cur
+  const { heights } = rowHeights
+  const limit = Math.min(keys.length, end + MAX_EXTEND_ROWS)
+  let cursor = end
+  let acc = 0
+  let allTrusted = true
+  while (cursor < limit && (cursor - end < untrustedBatch || (allTrusted && acc < reachPx))) {
+    const key = keys[cursor]!
+    if (isTrustedMeasuredRow(heights, key, cursor, rows[cursor], resolveRow, resolverId)) {
+      acc += heights.get(key)!.height
+    } else if (untrustedBatch === 0) {
+      break
+    } else {
+      allTrusted = false
+    }
+    cursor += 1
+  }
+  return cursor
+}
+
+/** Keeps the real heights of the rows from `from` on, which are about to leave the page. */
+function rememberCutRowHeights(
+  s: MobileNativeChatScrollNode,
+  cur: LoadedRowsWindow,
+  resolverId: number,
+  from: number,
+  rowBox?: RowBoxNode
+): void {
+  const { rows, keys, indexOf, rowHeights, resolveRow } = cur
+  measureMobileNativeChatRowHeightsFrom(s, keys[from]!, rowBox).forEach((height, k) => {
+    const idx = indexOf.get(k)
+    if (idx !== undefined && rows[idx]) {
+      const measured = rowHeights.heights.get(k)
+      const state = resolvedRowState(measured, resolveRow, resolverId, idx, rows[idx])
+      setMeasuredRowHeight(
+        rowHeights,
+        k,
+        { height, item: rows[idx], state, resolvedWithId: resolverId, resolvedIndex: idx },
+        idx
+      )
+    }
+  })
+}
+
 export function stepMobileNativeChatWindow(
   s: MobileNativeChatScrollNode,
-  cur: {
-    first: number
-    last: number
-    opening: number
-    rows: readonly NativeChatMessage[]
-    keys: readonly string[]
-    indexOf: ReadonlyMap<string, number>
-    rowHeights: RowHeightsState
-    resolveRow?: ResolveRowDisclosure
-  },
+  cur: LoadedRowsWindow,
   following: boolean,
   motion: ScrollMotion,
   resting: boolean,
-  rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
+  rowBox?: RowBoxNode
 ): {
   nextFirst: number
   nextLast: number
@@ -231,10 +313,9 @@ export function stepMobileNativeChatWindow(
   underfilled?: boolean
   canYield?: boolean
 } {
-  const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
+  const { first: at, last: end, opening, keys, indexOf: rowAt, rowHeights } = cur
   const scrollDir = motion.dir
-  const { heights } = rowHeights
-  const resolverId = resolveRowIdentity(resolveRow)
+  const resolverId = resolveRowIdentity(cur.resolveRow)
   const total = keys.length
   if (s.clientHeight <= 0) {
     return { nextFirst: at, nextLast: end, shouldFetchOlder: false }
@@ -273,55 +354,19 @@ export function stepMobileNativeChatWindow(
         nextFirst = Math.max(at, opening)
         nextLast = total
       } else {
-        const fallback = fallbackRowHeight(rowHeights)
-        const topTarget = Math.max(0, -belowPx - s.clientHeight - drawAheadPx)
-        let cursor = end
-        let hitTop = false
-        for (let acc = 0; cursor < total && acc < drawAheadPx - belowPx; cursor += 1) {
-          const measured = heights.get(keys[cursor]!)
-          acc += estimatedRowHeight(
-            measured,
-            rows[cursor],
-            resolvedRowState(measured, resolveRow, resolverId, cursor, rows[cursor]),
-            () => fallback
-          )
-          if (!hitTop && acc >= topTarget) {
-            nextFirst = Math.max(0, cursor - DRAW_BATCH)
-            hitTop = true
-          }
-        }
-        if (!hitTop) {
-          nextFirst = Math.max(at, opening)
-        }
-        nextLast = Math.max(nextFirst + 1, cursor)
+        const fromPx = Math.max(0, -belowPx - s.clientHeight - drawAheadPx)
+        const landed = windowAfterJumpBelow(cur, resolverId, fromPx, drawAheadPx - belowPx)
+        nextFirst = landed.nextFirst
+        nextLast = landed.nextLast
       }
     } else {
       // Mid-scroll, untrusted rows wait until 1 screen away: the list has to correct for their real height.
       const allowUntrusted = resting || belowScreens < 1
-      const isTrusted = (idx: number) =>
-        isTrustedMeasuredRow(heights, keys[idx]!, idx, rows[idx], resolveRow, resolverId)
-      const endTrusted = allowUntrusted ? undefined : isTrusted(end)
-      if (allowUntrusted || endTrusted) {
-        let cursor = end
-        for (
-          let acc = 0, trusted = true;
-          cursor < total &&
-          cursor - end < MAX_EXTEND_ROWS &&
-          ((allowUntrusted && cursor - end < batch) || (trusted && acc < drawAheadPx - belowPx));
-          cursor += 1
-        ) {
-          const rowTrusted =
-            cursor === end && endTrusted !== undefined ? endTrusted : isTrusted(cursor)
-          if (!rowTrusted) {
-            trusted = false
-            if (!allowUntrusted) {
-              break
-            }
-          } else {
-            acc += heights.get(keys[cursor]!)!.height
-          }
-        }
-        nextLast = Math.max(nextFirst + 1, cursor)
+      const untrustedBatch = allowUntrusted ? batch : 0
+      const reachPx = drawAheadPx - belowPx
+      const grownEnd = endAfterDrawingBelow(cur, resolverId, reachPx, untrustedBatch)
+      if (grownEnd > end) {
+        nextLast = Math.max(nextFirst + 1, grownEnd)
       }
     }
   } else if (
@@ -333,18 +378,7 @@ export function stepMobileNativeChatWindow(
     const cutIdx = rowAt.get(mobileNativeChatRowBelow(s, drawAheadPx, rowBox, view) ?? '')
     const candidate = cutIdx !== undefined ? Math.max(nextFirst + 1, cutIdx + 1) : end
     if (candidate < end) {
-      measureMobileNativeChatRowHeightsFrom(s, keys[candidate]!, rowBox).forEach((height, k) => {
-        const idx = rowAt.get(k)
-        if (idx !== undefined && rows[idx]) {
-          const state = resolvedRowState(heights.get(k), resolveRow, resolverId, idx, rows[idx])
-          setMeasuredRowHeight(
-            rowHeights,
-            k,
-            { height, item: rows[idx], state, resolvedWithId: resolverId, resolvedIndex: idx },
-            idx
-          )
-        }
-      })
+      rememberCutRowHeights(s, cur, resolverId, candidate, rowBox)
       if (resting && rowHeights.fallbackCount > 0) {
         rowHeights.estimate = null
       }

@@ -2508,7 +2508,19 @@
         "targetHost": "主机上的绑定",
         "checkShort": "检查",
         "emptyState": "暂无密钥",
-        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。"
+        "hostUnsupported": "请更新 {{host}} 上的 Orca 以在那里管理密钥。",
+        "saveAgain": "Orca 未收到回复。请重新保存密钥以确保无误。",
+        "clearAgain": "Orca 未收到回复。请重新清除该值以确保无误。",
+        "reconnectToRetry": "请重新连接该计算机，然后重试。",
+        "saveFailedHere": "无法在此设备上保存 {{name}}。",
+        "saveFailedOnHost": "无法在 {{host}} 上保存 {{name}}。",
+        "clearFailedHere": "无法在此设备上清除 {{name}}。",
+        "clearFailedOnHost": "无法在 {{host}} 上清除 {{name}}。",
+        "saveUnsureHere": "{{name}} 可能未保存在此设备上。",
+        "saveUnsureOnHost": "{{name}} 可能未保存在 {{host}} 上。",
+        "clearUnsureHere": "{{name}} 可能仍保存在此设备上。",
+        "clearUnsureOnHost": "{{name}} 可能仍保存在 {{host}} 上。",
+        "updateToRetry": "请更新那里的 Orca，然后重试。"
       },
       "hub": {
         "general": "通用",
@@ -3893,7 +3905,8 @@
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
           "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改",
+          "zcodeUnsupportedRules": "ZCode 中的自定义规则导致 Orca 无法读取你的套餐。请在下方保存套餐 API 密钥。"
         }
       },
       "ephemeralVm": {
@@ -30962,11 +30975,10 @@
   "agentPicker": {
     "refreshModels": "刷新模型",
     "catalogUnsupportedLaunch": "此主机上无法使用 {{agent}} 模型。当前选择仍会生效",
-    "catalogLoadFailed": "无法加载 {{agent}} 模型",
+    "catalogLoadFailed": "无法加载模型",
     "catalogLoading": "正在加载模型…",
     "catalogSignInToLoad": "登录 {{agent}} 以加载其模型",
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
-    "catalogNotLoaded": "{{agent}} 模型尚未加载",
     "retryModels": "重试",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",
@@ -33196,8 +33208,9 @@
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
+      "belongsTo": "属于 {{name}}",
+      "notReady": "尚未就绪",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "rename": "重命名",
       "resume": "恢复 bot",
@@ -33208,8 +33221,7 @@
       "delete": "删除 bot",
       "settings": "Bot 设置…",
       "share": "共享…",
-      "permissionNeeded": "需要权限",
-      "deleteDescriptionNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆"
+      "permissionNeeded": "需要权限"
     },
     "panel": {
       "needYou_other": "{{count}} 个需要你",
@@ -36673,7 +36685,8 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "move": {
       "cancel": "取消移动",
@@ -36706,6 +36719,7 @@
         "account": "{{name}} 无法移动：{{from}} 和 {{to}} 登录了不同的 Orca 账户",
         "signedOut": "{{name}} 无法移动：{{computer}} 未登录 Orca。请在那台电脑上登录，然后重试。",
         "absent": "{{name}} 无法移动：{{file}} 缺失",
+        "unreadable": "{{name}} 无法移动。Orca 无法读取文件 {{file}}。",
         "size": "{{name}} 无法移动：其文件夹超过 200 MB",
         "update": "{{name}} 无法移动：请先更新 {{computer}} 上的 Orca",
         "offline": "{{name}} 无法移动：{{computer}} 没有响应",
@@ -36784,10 +36798,10 @@
       "ended": "“{{title}}”已不再与你共享。"
     },
     "sharedBotsCard": {
-      "memberLine": "现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "memberLine": "现在你只能看到自己的聊天。bot 的所有者可以给你更多权限。",
       "dismiss": "关闭",
-      "title": "共享机器人现在有权限设置了",
-      "line": "选择谁可以查看所有聊天并更改机器人。",
+      "title": "共享 bot 现在有权限设置了",
+      "line": "选择谁可以查看所有聊天并更改 bot。",
       "choose": "选择"
     }
   },
@@ -38339,9 +38353,13 @@
     "checksPassed": "{{count}} 项已通过",
     "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
+    "couldNotLoadDescription": "无法加载描述",
+    "couldNotLoadLabels": "无法加载标签",
+    "couldNotUpdateLabels": "无法更新标签",
     "hiddenLines_other": "已隐藏 {{lines}} 行",
     "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
+    "loadingDescription": "正在加载描述",
     "noChangedFiles": "没有已更改的文件",
     "noChecksYet": "暂无检查",
     "noTextChanges": "没有文本更改",
@@ -38369,7 +38387,8 @@
     "linkCopied": "链接已复制",
     "notLinked": "此 {{review}} 未关联到此工作区",
     "openedAt": "创建于 {{date}}",
-    "refreshing": "正在刷新…"
+    "refreshing": "正在刷新…",
+    "searchLabels": "搜索标签"
   },
   "announcements": {
     "dismiss": "关闭",
@@ -38413,6 +38432,16 @@
     "iconUpload": "上传图片…",
     "iconCustom": "你的图片",
     "iconFailed": "无法使用该图片。请尝试不超过 10 MB 的 PNG、JPEG、WebP、SVG 或 ICO 文件。",
+    "unpinFromRail": "从应用栏取消固定",
+    "pinToRail": "固定到应用栏",
+    "pinHost": "将 {{host}} 固定到应用栏",
+    "pinHostDescription": "可从任意工作区打开",
+    "searchDescription": "已固定的网站 · {{address}}",
+    "addWebsite": "网站…",
+    "groupTitle": "网站",
+    "pinned": "已固定 {{name}}",
+    "open": "打开",
+    "editShort": "编辑",
     "unpin": "取消固定网站",
     "pinAction": "固定网站…",
     "saveFailed": "无法保存你固定的网站。请重试。",

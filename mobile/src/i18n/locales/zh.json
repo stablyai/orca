@@ -7571,7 +7571,8 @@
           "antigravityCliTooOld": "获取 Antigravity 用量需要 agy {{minVersion}} 或更高版本（当前为 {{detectedVersion}}）。请更新 agy CLI，以在状态栏中显示配额。",
           "antigravityCliVersionUnreadable": "无法获取 Antigravity 用量，因为无法读取 agy CLI 版本。请将 agy 更新到 {{minVersion}} 或更高版本。",
           "antigravityUnifiedSessionCliTooOld": "当前统一会话需要 agy {{minVersion}} 或更高版本才能获取 Antigravity 用量（当前为 {{detectedVersion}}）。请运行 `agy update` 以显示准确配额。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账号已变更",
+          "zcodeUnsupportedRules": "ZCode 中的自定义规则导致 Orca 无法读取你的套餐。请在下方保存套餐 API 密钥。"
         }
       },
       "codex": {
@@ -7645,7 +7646,6 @@
       "nameTaken": "已有其他 bot 使用此名称",
       "deleteFailed": "出了点问题，请重试",
       "deleteTitle": "要删除 {{name}} 吗？",
-      "deleteDetail": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
       "useWorkers": "使用工作者智能体",
       "trackTasks": "跟踪任务和问题",
@@ -7702,7 +7702,6 @@
       "computerFoot": "它的连接器、工具和文件都位于 {{host}}",
       "computerDetail": "运行此 bot 的聊天、工具和自动化",
       "copyFailed": "无法复制",
-      "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
       "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
@@ -10413,7 +10412,8 @@
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中",
+      "botOnly": "这将永久删除 {{name}}。它的聊天和文件会保留"
     },
     "people": {
       "title": "人员",
@@ -10424,7 +10424,7 @@
       "invited": "已邀请"
     },
     "member": {
-      "sharedBotsNotice": "共享机器人现在有权限设置了。现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "sharedBotsNotice": "共享 bot 现在有权限设置了。现在你只能看到自己的聊天。bot 的所有者可以给你更多权限。",
       "otherChat": "你无法打开此聊天",
       "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
       "itsOwner": "所有者",

@@ -41,13 +41,14 @@ export function deliveriesToTake(
   if (leaving.size === 0) {
     return raws
   }
-  // A conversation has no chat yet while its start is in the same poll.
+  // A conversation has no chat yet while its start is in the same poll, or still the one from before.
   const started = new Map<string, string | null | undefined>()
   return raws.filter((raw) => {
     const delivery = ConnectorDelivery.safeParse(raw).data
     const conversation = JSON.stringify(delivery?.conversation)
     const named = delivery && botOfDelivery(bots, delivery)
-    const botId = named === undefined ? started.get(conversation) : named
+    const follows = named === undefined || delivery?.kind === 'send'
+    const botId = follows && started.has(conversation) ? started.get(conversation) : named
     if (delivery?.kind === 'start') {
       started.set(conversation, botId)
     }

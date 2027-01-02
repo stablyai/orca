@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ChangelogData, UpdateStatus } from '#shared/updater/update-status-types'
 import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import type * as ElectronUpdaterLoader from '../electron-updater-loader'
 import type * as MeteredNetwork from './metered-network'
 const { dl, chkFn, bus, metered, m, N } = await vi.hoisted(async () => {
   const { EventEmitter: E } = await import('node:events')
@@ -35,7 +36,10 @@ vi.mock('./metered-network', async (importOriginal) => ({
   ...(await importOriginal<typeof MeteredNetwork>()),
   isMeteredNetwork: metered
 }))
-vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bus }))
+vi.mock('../electron-updater-loader', async (importOriginal) => ({
+  ...(await importOriginal<typeof ElectronUpdaterLoader>()),
+  loadElectronAutoUpdater: () => bus
+}))
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { createUpdaterHandlerContext } from '../updater-handler-context'

@@ -7640,7 +7640,8 @@
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
           "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
-          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました"
+          "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました",
+          "zcodeUnsupportedRules": "ZCode のカスタムルールにより、Orca がプランを読み取れません。下の欄にプランの API キーを保存してください。"
         }
       },
       "codex": {
@@ -7834,7 +7835,6 @@
       "nameTaken": "その名前はすでに別のボットが使っています。",
       "deleteFailed": "問題が発生しました。再試行してください。",
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDetail": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "useWorkers": "ワーカー Agent を使う",
       "trackTasks": "タスクと質問を追跡する",
@@ -7889,7 +7889,6 @@
       "computerFoot": "コネクター、ツール、ファイルは {{host}} にあります。",
       "computerDetail": "このボットのチャット、ツール、オートメーションを実行",
       "copyFailed": "コピーできませんでした",
-      "deleteDetailNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。",
       "backToAgent": "Agent とモデルに戻る",
       "useChatDefaults": "チャットのデフォルトを使用",
       "memoryFiles_one": "{{count}} 個のファイル",
@@ -10611,7 +10610,8 @@
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "people": {
       "title": "メンバー",

@@ -3839,7 +3839,19 @@
         "targetHost": "Bindungen auf Host",
         "checkShort": "Prüfen",
         "emptyState": "Noch keine Secrets",
-        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten."
+        "hostUnsupported": "Aktualisiere Orca auf {{host}}, um dort Secrets zu verwalten.",
+        "saveAgain": "Keine Antwort erhalten. Secret zur Sicherheit erneut speichern.",
+        "clearAgain": "Keine Antwort erhalten. Wert zur Sicherheit erneut löschen.",
+        "reconnectToRetry": "Computer verbinden, dann erneut versuchen.",
+        "saveFailedHere": "{{name}} konnte auf diesem Gerät nicht gespeichert werden.",
+        "saveFailedOnHost": "{{name}} konnte auf {{host}} nicht gespeichert werden.",
+        "clearFailedHere": "{{name}} konnte auf diesem Gerät nicht gelöscht werden.",
+        "clearFailedOnHost": "{{name}} konnte auf {{host}} nicht gelöscht werden.",
+        "saveUnsureHere": "{{name}} ist auf diesem Gerät vielleicht nicht gespeichert.",
+        "saveUnsureOnHost": "{{name}} ist auf {{host}} vielleicht nicht gespeichert.",
+        "clearUnsureHere": "{{name}} ist auf diesem Gerät vielleicht noch gespeichert.",
+        "clearUnsureOnHost": "{{name}} ist auf {{host}} vielleicht noch gespeichert.",
+        "updateToRetry": "Orca dort aktualisieren, dann erneut versuchen."
       },
       "hub": {
         "general": "Allgemein",
@@ -5276,7 +5288,8 @@
           "antigravityCliTooOld": "Für die Antigravity-Nutzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Aktualisiere die agy CLI, um das Kontingent in der Statusleiste anzuzeigen.",
           "antigravityCliVersionUnreadable": "Antigravity-Nutzung ist nicht verfügbar, weil die Version der agy CLI nicht gelesen werden konnte. Aktualisiere agy auf {{minVersion}} oder neuer.",
           "antigravityUnifiedSessionCliTooOld": "Für die Antigravity-Nutzung der aktiven einheitlichen Sitzung ist agy {{minVersion}} oder neuer erforderlich (gefunden: {{detectedVersion}}). Führe `agy update` aus, um das genaue Kontingent anzuzeigen.",
-          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert"
+          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert",
+          "zcodeUnsupportedRules": "Benutzerdefinierte Regeln in ZCode verhindern, dass Orca deinen Tarif lesen kann. Unten den API-Schlüssel des Tarifs speichern."
         }
       },
       "workspacePortBrowserOpen": {
@@ -33442,7 +33455,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} löschen?",
-      "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "rename": "Umbenennen",
       "resume": "Bot fortsetzen",
@@ -33453,6 +33465,8 @@
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "noLongerShared": "Nicht mehr geteilt",
+      "belongsTo": "Gehört {{name}}",
+      "notReady": "Noch nicht bereit",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -33467,8 +33481,7 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich",
-      "deleteDescriptionNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis."
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
       "view": {
@@ -36633,7 +36646,8 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "move": {
       "cancel": "Verschieben abbrechen",
@@ -36666,6 +36680,7 @@
         "account": "{{name}} konnte nicht verschoben werden: {{from}} und {{to}} sind bei verschiedenen Orca-Konten angemeldet.",
         "signedOut": "{{name}} konnte nicht verschoben werden: {{computer}} ist nicht bei Orca angemeldet. Dort anmelden, dann erneut versuchen.",
         "absent": "{{name}} konnte nicht verschoben werden: Die Datei {{file}} des Bots fehlt.",
+        "unreadable": "{{name}} konnte nicht verschoben werden. Orca kann die Datei {{file}} nicht lesen.",
         "size": "{{name}} konnte nicht verschoben werden: Der Ordner des Bots ist größer als 200 MB.",
         "update": "{{name}} konnte nicht verschoben werden: Zuerst Orca auf {{computer}} aktualisieren.",
         "offline": "{{name}} konnte nicht verschoben werden: {{computer}} hat nicht geantwortet.",
@@ -36832,11 +36847,10 @@
     "effortDefault": "Standard",
     "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
     "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
-    "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
+    "catalogLoadFailed": "Modelle konnten nicht geladen werden",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",
     "catalogInstallToLoad": "Installiere {{agent}} auf diesem Host, um die Modelle zu laden.",
-    "catalogNotLoaded": "Die Modelle für {{agent}} wurden nicht geladen.",
     "retryModels": "Erneut versuchen",
     "searchAgents": "Agenten suchen…",
     "agentNotInstalled": "{{agent}} ist auf diesem Computer nicht installiert.",
@@ -38349,10 +38363,14 @@
     "checksPassed": "{{count}} bestanden",
     "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "couldNotLoadDescription": "Beschreibung konnte nicht geladen werden",
+    "couldNotLoadLabels": "Labels konnten nicht geladen werden",
+    "couldNotUpdateLabels": "Labels konnten nicht aktualisiert werden",
     "hiddenLines_one": "{{lines}} ausgeblendete Zeile",
     "hiddenLines_other": "{{lines}} ausgeblendete Zeilen",
     "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "loadingDescription": "Beschreibung wird geladen",
     "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
     "noTextChanges": "Keine Textänderungen",
@@ -38380,7 +38398,8 @@
     "linkCopied": "Link kopiert",
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
-    "refreshing": "Wird aktualisiert…"
+    "refreshing": "Wird aktualisiert…",
+    "searchLabels": "Labels suchen"
   },
   "announcements": {
     "dismiss": "Ausblenden",
@@ -38424,6 +38443,16 @@
     "iconUpload": "Bild hochladen…",
     "iconCustom": "Dein Bild",
     "iconFailed": "Dieses Bild konnte nicht verwendet werden. Versuche es mit einer PNG-, JPEG-, WebP-, SVG- oder ICO-Datei bis 10 MB.",
+    "unpinFromRail": "Von der App-Leiste lösen",
+    "pinToRail": "An die App-Leiste anheften",
+    "pinHost": "{{host}} an die App-Leiste anheften",
+    "pinHostDescription": "Aus jedem Arbeitsbereich öffnen",
+    "searchDescription": "Angeheftete Website · {{address}}",
+    "addWebsite": "Website…",
+    "groupTitle": "Websites",
+    "pinned": "{{name}} angeheftet",
+    "open": "Öffnen",
+    "editShort": "Bearbeiten",
     "unpin": "Anheftung der Website aufheben",
     "pinAction": "Website anheften…",
     "saveFailed": "Deine angehefteten Websites konnten nicht gespeichert werden. Versuche es erneut.",

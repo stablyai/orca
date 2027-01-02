@@ -7817,7 +7817,8 @@
           "antigravityCliTooOld": "L’utilisation d’Antigravity nécessite agy {{minVersion}} ou une version ultérieure (version détectée : {{detectedVersion}}). Mettez à jour agy CLI pour afficher le quota dans la barre d’état.",
           "antigravityCliVersionUnreadable": "L’utilisation d’Antigravity n’est pas disponible, car la version d’agy CLI n’a pas pu être lue. Mettez à jour agy vers la version {{minVersion}} ou ultérieure.",
           "antigravityUnifiedSessionCliTooOld": "L’utilisation d’Antigravity nécessite agy {{minVersion}} ou une version ultérieure pour la session unifiée active (version détectée : {{detectedVersion}}). Exécutez `agy update` pour afficher le quota exact.",
-          "zcodeAccountChanged": "Le compte ZCode Coding Plan a changé pendant l’actualisation"
+          "zcodeAccountChanged": "Le compte ZCode Coding Plan a changé pendant l’actualisation",
+          "zcodeUnsupportedRules": "Des règles personnalisées dans ZCode empêchent Orca de lire votre forfait. Enregistrez la clé API du forfait ci-dessous."
         }
       },
       "codex": {
@@ -8017,7 +8018,6 @@
       "nameTaken": "Un autre bot porte déjà ce nom.",
       "deleteFailed": "Une erreur s’est produite. Réessayez.",
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteDetail": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
       "useWorkers": "Utiliser des agents workers",
       "trackTasks": "Suivre les tâches et les questions",
@@ -8074,7 +8074,6 @@
       "computerFoot": "Ses connecteurs, outils et fichiers sont sur {{host}}.",
       "computerDetail": "Exécute les chats, outils et automatisations de ce bot",
       "copyFailed": "Impossible de copier",
-      "deleteDetailNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire.",
       "backToAgent": "Retour à « Agent et modèle »",
       "useChatDefaults": "Utiliser les réglages par défaut du chat",
       "requests_many": "{{count}} demandes",
@@ -10831,7 +10830,8 @@
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}.",
+      "botOnly": "{{name}} sera supprimé définitivement. Ses discussions et fichiers restent."
     },
     "people": {
       "title": "Personnes",

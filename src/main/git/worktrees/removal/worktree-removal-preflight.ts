@@ -33,6 +33,7 @@ import {
   SUBMODULE_CHECK_CONCURRENCY,
   type SubmoduleCheckout,
   hasSubmoduleStore,
+  hasUninitializedSubmoduleFile,
   hasUnpushedLocalCommits,
   readCheckoutIndex,
   readWorktreeSubmodules
@@ -209,6 +210,29 @@ export async function recheckSubmoduleCheckoutBeforeForce(
   return status !== null && !status.stdout.trim()
 }
 
+/** Closing terminals can write a file after the first check, and an unforced Git removal would delete it. */
+export async function assertNoUninitializedSubmoduleFile(
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  const { hostWorktreePath, execution } = removalCheckExecution(worktreePath, options)
+  // Spares repositories without submodules the index read.
+  if (await isWorktreePathMissing(join(hostWorktreePath, '.gitmodules'))) {
+    return
+  }
+  // A failed read leaves the decision to Git, which diagnoses broken checkouts.
+  const index = await readCheckoutIndex(execution).catch(() => null)
+  for (const gitlink of index?.gitlinks ?? []) {
+    const submodule = join(hostWorktreePath, gitlink)
+    if (
+      (await isWorktreePathMissing(join(submodule, '.git'))) &&
+      (await holdsUnshownFile(submodule))
+    ) {
+      throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+    }
+  }
+}
+
 function removalCheckExecution(
   worktreePath: string,
   options: GitWorktreeExecOptions
@@ -348,7 +372,10 @@ async function hasSubmoduleCheckoutLocalWork(
   return hasWorktreeAtRiskLocalFiles(ignoredFiles)
 }
 
-/** Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`. */
+/**
+ * Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`.
+ * A file in an uninitialized submodule folder counts too: Git deletes it, and status does not show it.
+ */
 async function containsSubmoduleCheckout(
   hostWorktreePath: string,
   execution: GitExecOptions,
@@ -359,11 +386,24 @@ async function containsSubmoduleCheckout(
   }
   const { gitlinks } = await readCheckoutIndex(execution)
   for (const gitlink of gitlinks) {
-    if (!(await isWorktreePathMissing(join(hostWorktreePath, gitlink, '.git')))) {
+    const submodule = join(hostWorktreePath, gitlink)
+    if (
+      !(await isWorktreePathMissing(join(submodule, '.git'))) ||
+      (await holdsUnshownFile(submodule))
+    ) {
       return true
     }
   }
   return false
+}
+
+async function holdsUnshownFile(uninitializedSubmodule: string): Promise<boolean> {
+  try {
+    return await hasUninitializedSubmoduleFile(uninitializedSubmodule)
+  } catch (error) {
+    // Status shows a file in place of the folder; a folder that cannot be read counts as holding one.
+    return getErrorCode(error) !== 'ENOTDIR'
+  }
 }
 
 /** Whether an unpopulated gitlink may have lost its checkout: submodules were initialized here, so it can't be told from a deinitialized one. */

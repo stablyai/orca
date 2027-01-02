@@ -191,6 +191,18 @@ describe('a bot that moves away', () => {
 
   it('keeps the record it had when it went', async () => {
     const { id, cloud, here, store, bots } = await opened()
+    const team = { key: 'k', orgId: 'org', teamName: 'Acme', ownerId: 'ada', readAt: 1, people: [] }
+    await bots.shareRoles.saveTeams(new Map([[id, team]]))
+    const home = () => store.getFolderWorkspaces()[0]!
+    const link = {
+      source: 'telegram',
+      externalId: 'telegram:1:5:dm',
+      sessionId: 'chat',
+      agent: 'claude',
+      paneKey: 'pane',
+      createdAt: 1
+    } as const
+    store.updateFolderWorkspace(home().id, { externalConversations: [link] })
     cloud.state = 'taken'
     // Saved while its going waits for its turn.
     const renamed = bots.update(id, () => ({ name: 'Scout II' }))
@@ -198,6 +210,10 @@ describe('a bot that moves away', () => {
     await renamed
     expect([here(), store.listAutomations()]).toEqual([[], []])
     expect(store.getBotsWithHome().map(({ name }) => name)).toEqual(['Scout II'])
+    // Else a message would go to its locked chat once it is back.
+    expect([home().isArchived, home().externalConversations]).toEqual([true, []])
+    // Else it gives the bot back to that team if it ever returns without one.
+    expect(bots.shareRoles.teamOf(id)).toBeUndefined()
   })
 
   // A list that leaves it out too early deletes it at the cloud, with its Slack app.

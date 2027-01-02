@@ -248,7 +248,10 @@ it.each([
   journal.mockResolvedValue({ snapshot, complete: true })
   onTestFinished(() => void journal.mockReset())
   const sent = await sendingGroupOperation(groups, SCOUT, { operationWindow: journal }, 'own')
-  const read = wake(SCOUT, 'read', answer(askWriter(sent!.operationId)))
+  const reply = answer(askWriter(sent!.operationId))
+  // As the send does: the answer is mail of the answering turn.
+  store.bindPeerMail(reply.id, 'writer-turn')
+  const read = wake(SCOUT, 'read', reply)
   post(undefined, 'newest-post')
   await finish(SCOUT, 'read', 'All fine')
   expect(store.message(read)).toMatchObject({ turns: [{ reply: 'All fine' }] })
