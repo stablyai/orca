@@ -57,6 +57,7 @@ import {
   assertOrcadPinnedVersionAllowed,
   orcadPolicyErrorStatus,
   orcadRemoteUpdateSupport,
+  orcadTeamUpdateDelayDays,
   watchOrcadEmergencyFloor
 } from './orcad-update-team-policy'
 
@@ -351,6 +352,8 @@ export async function createOrcadRemoteUpdaterController(
       schedule ??= runOrcadUpdateSchedule({
         ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersions),
         checksEnabled: scheduleHost.checksEnabled,
+        hasUpdateDelay: () =>
+          scheduleHost.delayDays() > 0 || orcadTeamUpdateDelayDays(getAppVersion()) > 0,
         signal
       })
     },

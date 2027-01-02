@@ -6,6 +6,7 @@ import { syncBotAutomationAgents } from '../../../bots/automations/bot-automatio
 import { BotController, type BotControllerDependencies } from '../../../bots/core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../../../bots/workspaces/bot-home'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
+import { resolveOrcaServerSignIn } from '../../../orca-profiles/orca-server-sign-in-slot'
 import { profileAccountUserId } from '../../../orca-profiles/profile-account-user-id'
 import { outsideActiveRpcCall } from '../../rpc/callers/active-call'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
@@ -66,6 +67,12 @@ export function createBotRecords(
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
     sharingOn: teamSharingOn,
+    selectTeam: async (orgId) => {
+      const signIn = await resolveOrcaServerSignIn()
+      if (signIn && signIn.status().orgId !== orgId) {
+        await signIn.selectOrg(orgId)
+      }
+    },
     closeOldOwner: async (botId, old) => {
       await parts.forgetLogins(botId)
       const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')

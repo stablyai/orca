@@ -1,4 +1,5 @@
 import { noteWslMoveAutoMoveLive } from '../wsl/host-lifecycle/wsl-move-auto-move-policy'
+import { registerLazyWslDriveProjectHandlers } from '../ipc/wsl/lazy-wsl-drive-project-handlers'
 import type { WslMovePorts, WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
@@ -26,6 +27,7 @@ export function registerBackendWslMoves(
     services: { rpc },
     userDataPath,
     callHost,
+    notifyHost,
     hostSend
   }: RegisterBackendIpcRowsOptions,
   directory: ReturnType<typeof installBackendWindowRelays>['moveWindows']
@@ -46,6 +48,7 @@ export function registerBackendWslMoves(
   const send = (channel: string, ...args: unknown[]) =>
     void sendBackendHostPush(hostSend, null, channel, args)
   const ports: WslMovePorts = {
+    restart: (_event, reason) => void notifyHost({ op: 'restartToFinishMove', reason }),
     registrar: {
       handle: (key, handler) => handlers.set(key, handler),
       removeHandler: (key) => handlers.delete(key)
@@ -102,6 +105,7 @@ export function registerBackendWslMoves(
       }
     }
   }
+  registerLazyWslDriveProjectHandlers(store, runtime, ports)
   const install = async () => {
     const { registerWslMoveWiring } = await import('../ipc/wsl/wsl-move-driver-wiring')
     setWslMoveWindowFlush(async () => {
@@ -148,6 +152,12 @@ export function registerBackendWslMoves(
       const contents = sender && windowByKey(sender.windowKey)?.webContents
       if (!handler || !contents || contents.isDestroyed() || contents.id !== event.sender.id) {
         throw new Error('WSL move window unavailable')
+      }
+      if (channel === 'wslDriveUnc:convert' || channel === 'wslDriveProject:moveWorktrees') {
+        const main = mainWindow()?.webContents
+        if (!main || main.isDestroyed() || main.isLoadingMainFrame()) {
+          throw new Error('WSL move window unavailable')
+        }
       }
       if (channel === 'wslMoveOrchestrator:sleptPanesReady') {
         return handler({ ...event, sender: contents }, ...args)

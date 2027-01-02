@@ -13,6 +13,9 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotController, type BotControllerDependencies } from '../core/bot-controller'
+import { botAccountSwitchBlocker } from '../chats/bot-account-switch-blocker'
+import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
+import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botOldOwners, type TakeOverCloud } from './bot-old-owner'
 
@@ -57,6 +60,7 @@ function start() {
   const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeOldOwner']>>(
     async () => {}
   )
+  const selectTeam = vi.fn<(orgId: string) => Promise<void>>(async () => {})
   const deps: BotControllerDependencies = {
     getStore: () => store,
     notifyBotsWritten: () => {},
@@ -70,6 +74,7 @@ function start() {
     accountUserId: () => cloud.account,
     connectorCloud: () => reached,
     closeOldOwner,
+    selectTeam,
     sharingOn: () => cloud.sharing
   }
   const bots = new BotController(deps)
@@ -80,7 +85,7 @@ function start() {
     (work) => work(store),
     () => new Promise((done) => again.push(done))
   )
-  return { store, bots, owners, cloud, again, closeOldOwner }
+  return { store, bots, owners, cloud, again, closeOldOwner, selectTeam }
 }
 
 /** Once what the steps before have begun is done. */
@@ -228,6 +233,64 @@ describe('a bot that gets a new owner on the same computer', () => {
     expect([machine.bots().length, machine.triggers?.().length]).toEqual([1, 1])
   })
 
+  it('lets its new owner sign in, and is its old owner’s again when that sign-in fails', async () => {
+    const here = start()
+    const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whose the link is counts here.
+    await here.bots.update(id, () => ({ github: { installationId: '1', login: 'acme' } }) as never)
+    const links = botAccountSwitchBlocker({
+      bots: () => here.bots,
+      profileId: () => ensureActiveOrcaProfile(root).profile.id
+    })
+    const refusal = () => links.refusal('lea', 'maya')
+    expect(refusal()).toContain('Scout')
+    const cancel = new AbortController()
+    const seen: unknown[] = []
+    const begin = async (...old: Parameters<NonNullable<typeof links.takeOver>['begin']>) => {
+      const over = await links.takeOver!.begin(...old)
+      seen.push(here.bots.oldOwners.of(id)?.to, refusal())
+      cancel.abort()
+      return over
+    }
+    const service = new OrcaAccountService({
+      openBrowser: async () => {},
+      userDataPath: () => root,
+      accountBoundLinks: { ...links, takeOver: { ...links.takeOver!, begin } }
+    })
+    const cloud = { userId: 'lea', cloudProfileId: 'cp-lea', email: 'lea@acme.test', linkedAt: 1 }
+    const session = {
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: 4_000_000_000_000,
+      organizations: [],
+      capabilities: { flags: {}, refreshedAt: 1 },
+      cloud,
+      takeOver: { ownerId: 'maya', owner: 'Maya Lind', orgId: 'org_acme', botIds: [id] }
+    }
+    vi.stubGlobal('fetch', async () => Response.json(session))
+    const origin = 'https://login.example.test'
+    const config = {
+      apiBaseUrl: origin,
+      sessionEndpoint: `${origin}/session`,
+      logoutEndpoint: `${origin}/out`
+    }
+    const code = {
+      code: 'c',
+      codeVerifier: 'v',
+      nonce: 'n',
+      redirectUri: 'http://127.0.0.1:1',
+      state: 's'
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exchange reads only these.
+    const reached = config as never
+    const guards = { signal: cancel.signal }
+    const signedIn = service.signInWithCode(reached, code, guards)
+    await expect(signedIn).resolves.toMatchObject({ status: 'cancelled' })
+    expect(seen).toEqual(['lea', null])
+    expect(here.bots.oldOwners.of(id)).toBeUndefined()
+    expect(refusal()).toContain('Scout')
+  })
+
   // A refresh of the old owner's sign-in comes at any time, and a cut too.
   it('outlives what happens during its sign-in, and no yes outlives a sign-in that never was', async () => {
     const here = start()
@@ -284,11 +347,18 @@ describe('a bot that gets a new owner on the same computer', () => {
   })
 
   it('is never at work for a third account, and its old owner’s only while it surely is theirs', async () => {
-    const { id, cloud, owners, again, rests, signIn } = await office()
+    const { id, cloud, owners, again, rests, signIn, selectTeam } = await office()
     await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
     // The cloud said `not_yet`.
     expect(owners.of(id)?.phase).toBe('said')
+    // Lea signs out, and can come back to what Lea said yes to.
+    cloud.account = null
+    expect([undefined, 'lea', 'ben'].map((next) => owners.letsIn(id, next))).toEqual([
+      true,
+      true,
+      false
+    ])
     const over = async (account: string, to: string) => {
       cloud.account = account
       const signedIn = await owners.begin({ ...MAYA, to }, [id])
@@ -313,6 +383,8 @@ describe('a bot that gets a new owner on the same computer', () => {
       await here(owners)
       expect([rests(), owners.of(id)?.phase]).toEqual([true, 'asked'])
     }
+    // Else it would say so for good.
+    expect(selectTeam.mock.calls).toEqual([['org_acme']])
     // This it says after.
     cloud.answer = no(409, 'not_offered')
     cloud.account = 'lea'
