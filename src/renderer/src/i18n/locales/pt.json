@@ -3361,6 +3361,7 @@
     "followSymlinkedDirectoriesDescription": "Inclua pastas vinculadas na Abertura Rápida e expanda links locais no Explorador de Arquivos.",
     "accounts": {
       "codexRemoveHome": "O Orca exclui este login e os logins das ferramentas. Seus chats são mantidos.",
+      "codexRemoveRemote": "O Orca exclui este login e os logins das ferramentas.",
       "claudeRemoveProfile": "O Orca exclui a pasta do Claude desta conta e o login salvo nela em {{host}}. Seu login do Claude CLI e o histórico de chats compartilhado com ele permanecem. Se ela estiver selecionada, o próximo Claude que você iniciar usará o login do Claude CLI.",
       "search": {
         "region": "região",

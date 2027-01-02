@@ -935,6 +935,7 @@
     "followSymlinkedDirectoriesDescription": "Incluye carpetas enlazadas en Apertura rápida y expande enlaces locales en el Explorador de archivos.",
     "accounts": {
       "codexRemoveHome": "Orca elimina este inicio de sesión y los inicios de sesión de sus herramientas. Tus chats se conservan.",
+      "codexRemoveRemote": "Orca elimina este inicio de sesión y los inicios de sesión de sus herramientas.",
       "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión de Claude CLI y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el inicio de sesión de Claude CLI.",
       "search": {
         "region": "región",

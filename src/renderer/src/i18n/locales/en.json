@@ -2253,6 +2253,7 @@
     "followSymlinkedDirectoriesDescription": "Include linked folders in Quick Open and expand local links in File Explorer.",
     "accounts": {
       "codexRemoveHome": "Orca deletes this sign-in and its tool logins. Your chats stay.",
+      "codexRemoveRemote": "Orca deletes this sign-in and its tool logins.",
       "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your Claude CLI login and chat history shared with it stay. If it is selected, the next Claude you start uses the Claude CLI login.",
       "search": {
         "region": "region",

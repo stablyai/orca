@@ -2262,6 +2262,7 @@
     "followSymlinkedDirectoriesDescription": "在「快速開啟」中包含連結資料夾，並在檔案總管中展開本機連結。",
     "accounts": {
       "codexRemoveHome": "Orca 會刪除此登入資訊及其工具登入。你的對話會保留。",
+      "codexRemoveRemote": "Orca 會刪除此登入資訊及其工具登入。",
       "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「Claude CLI 登入」以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「Claude CLI 登入」。",
       "search": {
         "region": "地區",

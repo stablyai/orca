@@ -311,7 +311,7 @@ function AntigravitySwitcherForOwner({
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
     const statusDetail =
-      account.id === launchesUse
+      account.id === launchesUse && !state?.agyAdcAuth
         ? antigravityAccountUseNote(opensChats && state?.chatUsesAgy === true, t)
         : !active && account.id !== liveRowId && cachedUsage?.updatedAt
           ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {

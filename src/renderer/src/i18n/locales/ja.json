@@ -927,6 +927,7 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンにリンク先フォルダーを含め、ファイルエクスプローラーでローカルリンクを展開します。",
     "accounts": {
       "codexRemoveHome": "Orca はこのサインイン情報とツールのログインを削除します。チャットは残ります。",
+      "codexRemoveRemote": "Orca はこのサインイン情報とツールのログインを削除します。",
       "claudeRemoveProfile": "Orca は {{host}} 上にあるこのアカウント専用の Claude フォルダーと、そこに保存されたサインイン情報を削除します。Claude CLI ログインと、それと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude は Claude CLI ログインを使用します。",
       "search": {
         "region": "リージョン",

@@ -296,10 +296,11 @@ export function AntigravityAgyAccountRows({
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}
         renderAccount={(account, orderHandle) => {
           const active = state?.activeAccountId === account.id
-          const note =
-            account.id === launchesUse
+          const note = adc
+            ? null
+            : account.id === launchesUse
               ? antigravityAccountUseNote(opensChats && state?.chatUsesAgy === true, t)
-              : !launchesUse && active && terminalOnly && !adc
+              : !launchesUse && active && terminalOnly
                 ? t('accounts.antigravity.terminalUses', 'agy in the terminal uses this account')
                 : null
           return (

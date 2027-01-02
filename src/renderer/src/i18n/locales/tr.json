@@ -3188,6 +3188,7 @@
     },
     "accounts": {
       "codexRemoveHome": "Orca bu oturumu ve araç oturumlarını siler. Sohbetleriniz kalır.",
+      "codexRemoveRemote": "Orca bu oturumu ve araç oturumlarını siler.",
       "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Claude CLI oturumunuz ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse başlatacağınız bir sonraki Claude, Claude CLI oturumunu kullanır.",
       "search": {
         "region": "bölge",

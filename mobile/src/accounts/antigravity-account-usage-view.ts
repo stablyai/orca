@@ -151,7 +151,7 @@ export function resolveAntigravityAccountView({
       }
     }
     const note =
-      account.id === notes.launchesUse
+      account.id === notes.launchesUse && !listedState.agyAdcAuth
         ? listedState.chatUsesAgy
           ? 'chatsUse'
           : 'launchesUse'

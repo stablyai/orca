@@ -117,10 +117,18 @@ export function renderAccountsRemovalDialogs(
         open={removeCodexTarget !== null}
         title={t('auto.components.settings.AccountsPane.0d47394635', 'Remove Codex Account?')}
         account={removalAccountLabel(codexAccounts.accounts, removeCodexTarget)}
-        description={t(
-          'settings.accounts.codexRemoveHome',
-          'Orca deletes this sign-in and its tool logins. Your chats stay.'
-        )}
+        // An older Orca on another computer deletes the account's chats too.
+        description={
+          accountOwner.kind === 'environment'
+            ? t(
+                'settings.accounts.codexRemoveRemote',
+                'Orca deletes this sign-in and its tool logins.'
+              )
+            : t(
+                'settings.accounts.codexRemoveHome',
+                'Orca deletes this sign-in and its tool logins. Your chats stay.'
+              )
+        }
         onClose={() => setRemoveCodexTarget(null)}
         onRemove={() => {
           const target = removeCodexTarget
