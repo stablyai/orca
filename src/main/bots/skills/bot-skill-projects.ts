@@ -174,8 +174,8 @@ function isLocalRepo(repo: Repo): boolean {
 /** These linked projects that are on this host, the only ones a bot loads skills from. */
 export function localSkillProjects(ids: readonly string[], repos: readonly Repo[]): Repo[] {
   return ids.flatMap((id) => {
-    const repo = repos.find((entry) => entry.id === id)
-    return repo && isLocalRepo(repo) ? [repo] : []
+    const repo = repos.find((entry) => entry.id === id && isLocalRepo(entry))
+    return repo ? [repo] : []
   })
 }
 

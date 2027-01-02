@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   FileText,
   FolderGit2,
+  FolderKanban,
   KeyRound,
   Plug,
   Settings,
@@ -9,6 +10,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import type { Bot } from '../../../../../shared/bot-types'
+import { resolveBotLinkedProjects } from '#shared/bots/projects/bot-linked-projects'
 import { getProjectIdentityKey } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -38,6 +40,10 @@ export function BotProjectContextChip({
   const project = bot.projectId
     ? (projects.find((entry) => entry.id === bot.projectId) ?? null)
     : null
+  const linkedProjects = useMemo(
+    () => resolveBotLinkedProjects(bot, { projects, repos, projectHostSetups }, bot.hostId),
+    [bot, projects, repos, projectHostSetups]
+  )
 
   const contextSummary = useMemo(() => {
     if (!project) {
@@ -84,7 +90,32 @@ export function BotProjectContextChip({
   }, [bot.projectSecretGrants, project, projectHostSetups, repos])
 
   if (!project || !contextSummary) {
-    return null
+    if (linkedProjects.length === 0) {
+      return null
+    }
+    return (
+      <BotPanelSection title={t('bots.panel.projectsSection', 'Projects')}>
+        <div className="space-y-0.5">
+          {linkedProjects.map((entry) => (
+            <div
+              key={entry.projectId}
+              className="flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 text-left"
+            >
+              <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-foreground">
+                {entry.displayName}
+              </span>
+              <span className="max-w-[45%] truncate font-mono text-2xs text-muted-foreground">
+                {entry.status === 'unresolved'
+                  ? t('bots.panel.unresolvedProject', 'Unresolved')
+                  : entry.folders.map((folder) => folder.path).join(', ') ||
+                    t('bots.panel.noFolder', 'No folder')}
+              </span>
+            </div>
+          ))}
+        </div>
+      </BotPanelSection>
+    )
   }
 
   const shownMembers = contextSummary.memberItems.slice(0, 4)
@@ -235,6 +266,26 @@ export function BotProjectContextChip({
                   <span>{t('bots.panel.contextMcp', 'Project MCP servers')}</span>
                 </span>
                 <span className="text-foreground">{t('bots.panel.contextEnabled', 'Enabled')}</span>
+              </div>
+            ) : null}
+
+            {linkedProjects.length > 0 ? (
+              <div className="space-y-1 border-t border-border pt-2.5">
+                <div className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+                  <FolderKanban className="size-3 shrink-0" />
+                  <span>{t('bots.settingsView.linkedProjects', 'Linked Folder Projects')}</span>
+                </div>
+                {linkedProjects.map((entry) => (
+                  <div key={entry.projectId} className="min-w-0">
+                    <div className="truncate text-2xs text-foreground">{entry.displayName}</div>
+                    <div className="truncate font-mono text-2xs text-muted-foreground">
+                      {entry.status === 'unresolved'
+                        ? t('bots.panel.unresolvedProject', 'Unresolved')
+                        : entry.folders.map((folder) => folder.path).join(', ') ||
+                          t('bots.panel.noFolder', 'No folder')}
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : null}
           </div>

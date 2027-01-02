@@ -19,6 +19,7 @@ Open a guide with `ORCA skills get orca-cli --reference <name>` only when the co
 | Automations | `automations` | Schedules, events, waits & reminders (7-day fallback, DST), `watch-pr`, `github.workflow_finished`, places, Gmail/Calendar rules, webhooks |
 | Items | `items` | Item writing style, `item:<n>` links, `--expected-version`, full `needs-you` flags, `waiting` & 3-day checkback, mail routing, bounded `memory/` search, `done\|cancel --force` |
 | Take-over & bots | `takeover` | Taking over a workspace (`worktree ps --since 7d`), paired servers (`--on`, `--on-client`), other bots, `bot chats`, `--chat new`, `bot create --offer`, `look-around`, `new-chat`, `work forget` |
+| Linked Folder Projects & backup | — | `ORCA bot projects` lists a bot’s linked Folder Projects, their folders, and worker `--worktree` selectors; `bot project link\|unlink` manage links; `bot backup\|restore` save or restore the portable definition |
 | Slack cards | `slack-cards` | Block Kit JSON schema & examples (only when a chart, table, or visual comparison beats plain text) |
 | Setup & import | `google-setup`, `composio`, `bot-import` | Setting up Google from scratch, Composio apps/events, or importing a bot from another app |
 | Workers | `ORCA skills get orchestration` | Multi-worker specs, task DAGs, `--on <server>`, and worker recovery |

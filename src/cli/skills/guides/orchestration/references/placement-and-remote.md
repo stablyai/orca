@@ -3,7 +3,11 @@
 Folder workspaces are valid. `new-child` and `new-top-level` make Git worktrees,
 never in a folder project; never `git init` a user's folder. From a multi-repo
 folder workspace, `new-child` nests under the folder and needs `--repo` naming
-the Git repo to create the worktree in.
+the Git repo to create the worktree in. To run a worker in an existing Folder
+Project's folder (for example one linked to a bot), pass
+`--worktree project:<id-or-name>`; it reuses that project's registered folder
+and never makes a checkout or writes into the project root. A bot's
+`ORCA bot projects` lists the linked Folder Projects and their folders.
 
 Local `current`, `new-child` and `new-top-level` stay in the caller's project;
 `new-child` also uses the caller's workspace as its parent. Omit `--repo` for

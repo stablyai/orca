@@ -13,7 +13,8 @@ import type { BotTurnContext } from '../turns/bot-turn-context'
 import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  buildBotBoundProjectInstructions
+  botLinkedProjectsKey,
+  buildBotLinkedFolderProjectsInstructions
 } from '../workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
@@ -78,7 +79,10 @@ export function isWorkerSession(
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
  *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  context: Pick<
+    BotTurnContext,
+    'launched' | 'workerLaunched' | 'linkedSkillsLaunched' | 'linkedProjectsLaunched'
+  >,
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
@@ -89,7 +93,7 @@ export function createBotSessionInstructionsResolver(
   return async (
     bot:
       | (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-          Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
+          Partial<Pick<Bot, 'skillProjects' | 'projectId' | 'linkedProjects'>> &
           BotRulesOwner)
       | null,
     record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>,
@@ -97,7 +101,9 @@ export function createBotSessionInstructionsResolver(
     linkedSkills: string | null = null,
     instructionsEachStart = false
   ): Promise<string | null> => {
+    const store = deps.store()
     if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
+      const linkedProjects = await buildBotLinkedFolderProjectsInstructions(bot, store)
       context.workerLaunched(
         record.sessionId,
         bot.id,
@@ -106,11 +112,16 @@ export function createBotSessionInstructionsResolver(
           { ...record, instructionsEachStart },
           bot.skillProjects === undefined,
           linkedSkills
-        )
+        ),
+        {
+          key: botLinkedProjectsKey(bot, store),
+          section: linkedProjects,
+          delivered: instructionsEachStart || record.providerHandleChain.length === 0
+        }
       )
-      return linkedSkills
-        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
-        : buildBotBoundProjectInstructions(bot, deps.store())
+      return appendBotBoundProjectInstructions(linkedSkills, bot, store, {
+        linkedProjectsSection: linkedProjects
+      })
     }
     const instructions = await botSessionInstructions(
       context,
@@ -124,7 +135,19 @@ export function createBotSessionInstructionsResolver(
       launchDirectory,
       linkedSkills
     )
-    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+    if (bot && instructions !== null) {
+      const linkedProjects = await buildBotLinkedFolderProjectsInstructions(bot, store)
+      context.linkedProjectsLaunched?.(
+        record.sessionId,
+        botLinkedProjectsKey(bot, store),
+        linkedProjects,
+        instructionsEachStart || record.providerHandleChain.length === 0
+      )
+      return appendBotBoundProjectInstructions(instructions, bot, store, {
+        linkedProjectsSection: linkedProjects
+      })
+    }
+    return appendBotBoundProjectInstructions(instructions, bot, store)
   }
 }
 

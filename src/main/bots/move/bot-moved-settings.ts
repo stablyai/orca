@@ -72,6 +72,8 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   projectByTeammate: 'here',
   projectSecretGrants: 'here',
   skillProjects: 'here',
+  // Portable references: the new computer shows them unresolved until relinked.
+  linkedProjects: 'goes',
   handedPairedWorkspaces: 'here',
   sidebarOrder: 'here',
   remoteOfferKickoff: 'here',

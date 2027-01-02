@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { randomMascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotImportedFrom } from '../../../shared/bots/create/bot-import'
+import { normalizeBotLinkedProjects } from '#shared/bots/projects/bot-linked-projects'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
 
@@ -29,6 +30,9 @@ export function newBotRecord(
     ...(input.avatarColor ? { avatarColor: input.avatarColor } : {}),
     ...(input.avatarOutfit ? { avatarOutfit: input.avatarOutfit } : {}),
     ...(input.projectId ? { projectId: input.projectId } : {}),
+    ...(input.linkedProjects?.length
+      ? { linkedProjects: normalizeBotLinkedProjects(input.linkedProjects) }
+      : {}),
     paused: false,
     notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
     members: [],

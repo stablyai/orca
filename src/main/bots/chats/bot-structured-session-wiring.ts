@@ -60,9 +60,36 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
+import {
+  botLinkedProjectsKey,
+  buildBotLinkedFolderProjectsInstructions,
+  getBotMcpWorkspaceKey
+} from '../workspaces/bot-project-session-context'
 import type { BotOwnNames } from '#shared/bots/access/bot-own-names'
-import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import {
+  readAgentSessionRecordStore,
+  type AgentSessionRecordReader
+} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { botIdOfWorkerSession } from './bot-session-owner'
+
+type WorkerSessionRecords = Pick<AgentSessionRecordReader, 'getRecord'> &
+  Partial<
+    Pick<
+      AgentSessionRecordReader,
+      'listRecords' | 'lineageRevision' | 'listClearedFrom' | 'latestClearedFrom'
+    >
+  >
+
+type WorkerSessionOwnerDb = SessionPartyReader & {
+  dispatchLookup: SessionPartyReader['dispatchLookup'] & {
+    getLatestDispatchForAssigneeSession?: OrchestrationDb['dispatchLookup']['getLatestDispatchForAssigneeSession']
+  }
+  dispatches?: Pick<OrchestrationDb['dispatches'], 'getDispatchContextById'>
+}
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -115,7 +142,9 @@ export function botStructuredSessionWiring(
     /** As whom a bot works in a chat, as last read; `sessionId` once the chat runs. */
     ownNames?: (bot: Bot, chat: { agent: BotAgent; sessionId?: string }) => BotOwnNames | undefined
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
-    orchestrationDb?: () => SessionPartyReader | null
+    orchestrationDb?: () => WorkerSessionOwnerDb | null
+    /** The structured session records, when a test needs to supply its own reader. */
+    sessionRecords?: () => WorkerSessionRecords | null
   }
 ): Required<
   Pick<
@@ -153,6 +182,40 @@ export function botStructuredSessionWiring(
   }
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
+  const workerBotOfRecord = (record: Pick<AgentSessionRecord, 'sessionId'>): Bot | null => {
+    const db = deps.orchestrationDb?.()
+    const dispatchForSession = db?.dispatchLookup.getLatestDispatchForAssigneeSession
+    if (!db || typeof dispatchForSession !== 'function') {
+      return null
+    }
+    const records = (deps.sessionRecords ?? readAgentSessionRecordStore)()
+    const rootSession = (sessionId: string): string => {
+      if (!records || !isOrcaSessionId(sessionId)) {
+        return sessionId
+      }
+      const { listRecords, lineageRevision, listClearedFrom, latestClearedFrom } = records
+      return canonicalOrcaSessionId(sessionId, {
+        listRecords: () => listRecords?.() ?? [],
+        ...(lineageRevision ? { lineageRevision: () => lineageRevision() } : {}),
+        ...(listClearedFrom ? { listClearedFrom: (id) => listClearedFrom(id) } : {}),
+        ...(latestClearedFrom ? { latestClearedFrom: (id) => latestClearedFrom(id) } : {})
+      })
+    }
+    const id = botIdOfWorkerSession(
+      {
+        dispatchForSession: (sessionId) =>
+          dispatchForSession.call(db.dispatchLookup, rootSession(sessionId)),
+        dispatchById: (dispatchId) => db.dispatches?.getDispatchContextById(dispatchId),
+        record: (sessionId) => records?.getRecord(rootSession(sessionId)) ?? null,
+        bots: () => deps.store().getBots()
+      },
+      record.sessionId
+    )
+    return id ? (botById(id) ?? null) : null
+  }
+  const contextBotOfRecord = (
+    record: Pick<AgentSessionRecord, 'sessionId' | 'location'>
+  ): Bot | null => botOfRecord(record) ?? workerBotOfRecord(record)
   const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
     deps.lookAround.botOfLook(id) !== null
       ? 'look-around'
@@ -239,7 +302,17 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     rulesOwner,
     undefined,
-    botTurnChatApps(botById, deps)
+    botTurnChatApps(botById, deps),
+    {
+      key: (botId) => {
+        const bot = botById(botId)
+        return bot ? botLinkedProjectsKey(bot, deps.store()) : null
+      },
+      section: async (botId) => {
+        const bot = botById(botId)
+        return bot ? buildBotLinkedFolderProjectsInstructions(bot, deps.store()) : null
+      }
+    }
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
@@ -272,7 +345,7 @@ export function botStructuredSessionWiring(
     resolveSessionInstructions: (record, ...launch) => {
       deps.writerLines?.forget(record.sessionId)
       turnContext.starting(record.sessionId)
-      const bot = ownSkills.noteSession(record)
+      const bot = ownSkills.noteSession(record) ?? workerBotOfRecord(record)
       return sessionInstructions(bot ? withChoices(bot) : null, record, ...launch)
     },
     resolveSessionEnv: (record, launch) =>
@@ -335,11 +408,11 @@ export function botStructuredSessionWiring(
         : []
     },
     prepareSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = contextBotOfRecord(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS
     },
     resolveSessionLinkedSkills: async (record) => {
-      const bot = botOfRecord(record)
+      const bot = contextBotOfRecord(record)
       if (!bot) {
         return NO_LINKED_SKILLS
       }

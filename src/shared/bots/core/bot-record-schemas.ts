@@ -5,6 +5,7 @@ import {
 } from '../settings/bot-work-choices'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
+import { BotLinkedProjectSchema, normalizeBotLinkedProjects } from '../projects/bot-linked-projects'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../../connector-message-asker'
@@ -290,6 +291,11 @@ export const BotSchema = lazyZodSchema(() =>
     skillProjects: z.array(z.string().min(1)).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Folder Projects this bot may pick a task in, besides any bound Project. Absent is none. Older hosts drop it. */
+    linkedProjects: salvagingArray(BotLinkedProjectSchema)
+      .transform((entries) => normalizeBotLinkedProjects(entries))
+      .optional()
+      .catch(undefined),
     /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
      *  Gone once the owner chooses one. Older hosts drop it. */
     projectByTeammate: z.literal(true).optional().catch(undefined),
