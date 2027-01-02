@@ -1,4 +1,5 @@
 import type { Repo } from '#shared/repository/repo-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toSearchWords
@@ -10,6 +11,6 @@ export function matchesRepositoryIdentitySearch(query: string, repo: Repo): bool
   if (searchWords.length === 0) {
     return false
   }
-  const text = foldSettingsSearchText(`${repo.displayName}\n${repo.path}`)
+  const text = foldSearchText(foldSettingsSearchText(`${repo.displayName}\n${repo.path}`))
   return searchWords.every((word) => includesComposedSearchText(text, word))
 }
