@@ -8,7 +8,7 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
-import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { createListAwareFenceStripper } from './markdown-list-fence-scanner'
 import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
 import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import {
@@ -219,7 +219,7 @@ export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }
-  const tracker = createMarkdownFenceTracker()
+  const isFencedLine = createListAwareFenceStripper()
   let sanitized = ''
   let lineStart = 0
 
@@ -227,9 +227,7 @@ export function stripMarkdownCode(content: string): string {
     const newlineIndex = content.indexOf('\n', lineStart)
     const index = newlineIndex === -1 ? content.length : newlineIndex
     const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    const wasInside = tracker.insideFence
-    const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
-    if (!wasInside && !isFenceLine) {
+    if (!isFencedLine(content, lineStart, lineEnd)) {
       const line = content.slice(lineStart, lineEnd)
       // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
       sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)
