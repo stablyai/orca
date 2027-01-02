@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from 'react'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 /** Hide shortcuts on narrow cards so labels keep the room. */
@@ -18,14 +18,12 @@ export function LandingItemShortcut({ label }: { label: string | null }): React.
 }
 
 export function landingQueryMatches(label: string, query: string): boolean {
-  const trimmed = query.trim()
-  if (trimmed === '') {
+  const words = toSearchWords(query)
+  if (words.length === 0) {
     return true
   }
-  return includesComposedSearchText(
-    foldSearchText(label),
-    toComposedSearchQuery(foldSearchText(trimmed))
-  )
+  const folded = foldSearchText(label)
+  return words.every((word) => includesComposedSearchText(folded, word))
 }
 
 /** Fires after a result group commits a different set of rows, never on a re-render that
