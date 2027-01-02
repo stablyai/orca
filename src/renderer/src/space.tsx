@@ -12,7 +12,9 @@ import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
   fromSpaceWindowMessage,
   isSpaceWindowMessage,
-  mergeSpaceWindowState
+  mergeSpaceWindowDeleteStates,
+  mergeSpaceWindowState,
+  type SpaceWindowState
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { applyDocumentTheme } from './app-shell/appearance/document-theme'
@@ -48,14 +50,26 @@ function SpaceWindowRoot(): React.JSX.Element {
 
   useEffect(() => {
     const api = window.api.workspaceSpace
+    let mainDeleteStates: SpaceWindowState['deleteStateByWorktreeId'] = {}
     const offState = api.onWindowState?.((message) => {
       if (!isSpaceWindowMessage(message)) {
         return
       }
       const value = fromSpaceWindowMessage(message)
-      useAppStore.setState((state) =>
-        mergeSpaceWindowState(state, value, hasInFlightWorkspaceSpaceScan())
+      const currentState = useAppStore.getState()
+      const nextState = mergeSpaceWindowState(currentState, value, hasInFlightWorkspaceSpaceScan())
+      const currentDeleteStates = useAppStore.getState().deleteStateByWorktreeId
+      const incomingDeleteStates = value.deleteStateByWorktreeId
+      const nextDeleteStates = mergeSpaceWindowDeleteStates(
+        currentDeleteStates,
+        incomingDeleteStates,
+        mainDeleteStates
       )
+      mainDeleteStates = incomingDeleteStates
+      useAppStore.setState({
+        ...nextState,
+        deleteStateByWorktreeId: nextDeleteStates
+      })
     })
     const offProgress = api.onProgress((progress) => {
       useAppStore.getState().applyWorkspaceSpaceProgress(progress)

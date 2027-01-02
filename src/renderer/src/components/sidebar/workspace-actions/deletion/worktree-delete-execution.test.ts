@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -11,6 +13,9 @@ import {
 } from './delete-worktree-dirty-change-counts'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
+import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
+import { createRemoveWorktree } from '@/store/slices/worktrees/teardown/remove-worktree'
+import { mergeSpaceWindowDeleteStates } from '@/components/workspace-space/space-window-state'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 
@@ -196,5 +201,157 @@ describe('Delete with Descendants', () => {
     expect(removedIds).toEqual([inner.id, outer.id, root.id])
     expect(finishOrder[0]).toBe(inner.id)
     expect((await deleteWithDescendants(root, rows, cycle, [inner.id])).removedIds).toEqual([])
+  })
+})
+
+describe('force-delete refusal ownership', () => {
+  const doomed = makeTarget('repo::/ws/doomed', '/ws/doomed')
+  const sibling = makeTarget('repo::/ws/sibling', '/ws/sibling')
+  const forceDelete = (): void =>
+    runDialogForceDelete({
+      worktreeId: doomed.id,
+      currentWorktrees: [doomed],
+      removeWorktree: useAppStore.getState().removeWorktree,
+      closeModal: vi.fn(),
+      onDeleted: null,
+      confirmedDiscards: new Map()
+    })
+  const realForceDelete = (completeRemoval: Parameters<typeof createRemoveWorktree>[2]): void => {
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeRepoId: 'repo',
+      activeWorktreeId: sibling.id,
+      showSleepingWorkspaces: true,
+      repos: [{ id: 'repo', path: '/ws/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+      worktreesByRepo: { repo: [doomed, sibling] },
+      removeWorktree: createRemoveWorktree(
+        useAppStore.setState,
+        useAppStore.getState,
+        completeRemoval
+      )
+    })
+  }
+  const flush = async (): Promise<void> => {
+    await Promise.resolve()
+    await Promise.resolve()
+  }
+
+  it('lets a Main-owned delete state follow Main failure and clear snapshots', () => {
+    const key = doomed.id
+    const deleting: WorktreeDeleteState = {
+      isDeleting: true,
+      phase: 'deleting',
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    const failed: WorktreeDeleteState = {
+      isDeleting: false,
+      error: 'failed',
+      canForceDelete: true,
+      forceDeleteReason: null
+    }
+    const afterDeleting = mergeSpaceWindowDeleteStates({}, { [key]: deleting }, {})
+    expect(afterDeleting[key]).toBe(deleting)
+    const afterFailure = mergeSpaceWindowDeleteStates(
+      afterDeleting,
+      { [key]: failed },
+      { [key]: deleting }
+    )
+    expect(afterFailure).toEqual({ [key]: failed })
+    expect(mergeSpaceWindowDeleteStates(afterFailure, {}, { [key]: failed })).toEqual({})
+  })
+
+  it('keeps a locally owned active mark over a Main snapshot that also reports deleting', async () => {
+    const refusal = Promise.withResolvers<void>()
+    realForceDelete(async () => {
+      await refusal.promise
+      throw new Error('local refusal')
+    })
+
+    forceDelete()
+    const localMark = useAppStore.getState().deleteStateByWorktreeId[doomed.id]
+    const mainDeleting: WorktreeDeleteState = {
+      isDeleting: true,
+      phase: 'deleting',
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    useAppStore.setState({
+      deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
+        useAppStore.getState().deleteStateByWorktreeId,
+        { [doomed.id]: mainDeleting },
+        {}
+      )
+    })
+    expect(useAppStore.getState().deleteStateByWorktreeId[doomed.id]).toBe(localMark)
+    refusal.resolve()
+    await flush()
+
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'local refusal'
+    })
+  })
+
+  it('keeps a superseded force-delete refusal off the newer attempt', async () => {
+    const firstRefusal = Promise.withResolvers<void>()
+    const secondRemoval = Promise.withResolvers<void>()
+    let attempt = 0
+    realForceDelete(async () => {
+      attempt += 1
+      if (attempt === 1) {
+        await firstRefusal.promise
+        throw new Error('older refusal')
+      }
+      await secondRemoval.promise
+      throw new Error('newer refusal')
+    })
+
+    forceDelete()
+    forceDelete()
+    firstRefusal.resolve()
+    await flush()
+
+    expect(toast.error).not.toHaveBeenCalled()
+
+    secondRemoval.resolve()
+    await flush()
+
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'newer refusal'
+    })
+  })
+
+  it('reports the current force-delete refusal when a Space snapshot replays an older row error', async () => {
+    const refusal = Promise.withResolvers<void>()
+    realForceDelete(async () => {
+      await refusal.promise
+      throw new Error('current refusal')
+    })
+
+    forceDelete()
+    const olderError: WorktreeDeleteState = {
+      isDeleting: false,
+      error: 'older refusal',
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    useAppStore.setState({
+      deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
+        useAppStore.getState().deleteStateByWorktreeId,
+        { [doomed.id]: olderError },
+        { [doomed.id]: olderError }
+      )
+    })
+    refusal.resolve()
+    await flush()
+
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'current refusal'
+    })
   })
 })

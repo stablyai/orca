@@ -24,6 +24,7 @@ import { useWorkspaceSpaceManagerProjection } from './use-workspace-space-manage
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFilesInAnyWindow } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
+import { isSupersededRemovalSuppressed } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export function useWorkspaceSpaceManagerPanel() {
   const bindings = useWorkspaceSpaceManagerBindings()
@@ -241,6 +242,15 @@ export function useWorkspaceSpaceManagerPanel() {
       )
         .then((result) => {
           if (!result.ok) {
+            if (
+              isSupersededRemovalSuppressed(
+                result,
+                { id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined },
+                useAppStore.getState().deleteStateByWorktreeId
+              )
+            ) {
+              return
+            }
             toast.error(
               ...uncodedFailureToastText(
                 translate(

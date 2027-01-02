@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -94,6 +95,20 @@ export function mergeSpaceWindowState(
       workspaceSpaceMeasurements: current.workspaceSpaceMeasurements
     })
   }
+}
+
+export function mergeSpaceWindowDeleteStates(
+  local: Readonly<Record<string, WorktreeDeleteState>>,
+  incoming: Readonly<Record<string, WorktreeDeleteState>>,
+  mainOwned: Readonly<Record<string, WorktreeDeleteState>>
+): Record<string, WorktreeDeleteState> {
+  const merged: Record<string, WorktreeDeleteState> = { ...incoming }
+  for (const [key, state] of Object.entries(local)) {
+    if (state.isDeleting && mainOwned[key] !== state) {
+      merged[key] = state
+    }
+  }
+  return merged
 }
 
 function selectSpaceWindowAnalysis(
