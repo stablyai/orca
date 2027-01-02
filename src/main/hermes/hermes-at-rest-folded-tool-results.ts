@@ -99,11 +99,11 @@ function toolResultCallId(
   return block ? { callId: block.callId } : null
 }
 
-/** Walks older pages when a pending tool message shares the timestamp at the start of the overlap page. */
+/** Walks older pages for equal-timestamp tool rows when a pending tool straddles or retries behind the overlap page. */
 async function collectStraddleToolCandidates(input: {
   dbPath: string
   sessionId: string
-  straddleTimestamp: number
+  targetTimestamps: ReadonlySet<number>
   startCursor: string
   initialBytes: number
   olderPageMessages: number
@@ -111,13 +111,13 @@ async function collectStraddleToolCandidates(input: {
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds'>
   signal: AbortSignal
   check: () => void
-  onTool: (candidate?: SavedToolCandidate) => void
+  onTool: (timestamp: number, candidate?: SavedToolCandidate) => void
   onReadError?: (error: unknown) => void
 }): Promise<boolean> {
   const {
     dbPath,
     sessionId,
-    straddleTimestamp,
+    targetTimestamps,
     olderPageMessages,
     maxReadBytes,
     reads,
@@ -126,6 +126,7 @@ async function collectStraddleToolCandidates(input: {
     onTool,
     onReadError
   } = input
+  const minTargetTimestamp = Math.min(...targetTimestamps)
   let cursor: string | null = input.startCursor
   let bytes = input.initialBytes
   while (cursor !== null && bytes < maxReadBytes) {
@@ -152,7 +153,10 @@ async function collectStraddleToolCandidates(input: {
     }
     bytes += olderPage.bytes
     const olderTools = olderPage.messages.filter(
-      (message) => message.role === 'tool' && message.timestamp === straddleTimestamp
+      (message) =>
+        message.role === 'tool' &&
+        message.timestamp !== null &&
+        targetTimestamps.has(message.timestamp)
     )
     if (olderTools.length > 0) {
       const olderEntries = olderTools.map((message) =>
@@ -161,10 +165,15 @@ async function collectStraddleToolCandidates(input: {
       const olderSaved = await readSavedKeys(reads, olderEntries, check)
       for (let index = 0; index < olderTools.length; index++) {
         const matched = olderEntries[index]!.filter((entry) => olderSaved.has(entry.key))
-        onTool(matched.length > 0 ? { message: olderTools[index]!, entries: matched } : undefined)
+        const olderTool = olderTools[index]!
+        onTool(
+          olderTool.timestamp!,
+          matched.length > 0 ? { message: olderTool, entries: matched } : undefined
+        )
       }
     }
-    if (olderPage.messages[0]?.timestamp !== straddleTimestamp) {
+    const oldestTimestamp = olderPage.messages[0]?.timestamp ?? null
+    if (oldestTimestamp === null || oldestTimestamp < minTargetTimestamp) {
       break
     }
     cursor = olderPage.nextCursor
@@ -346,19 +355,27 @@ export async function planFoldedToolResultRevisions(input: {
   }
 
   const straddleTimestamp = overlap.messages[0]?.timestamp ?? null
-  let incompleteStraddleTimestamp: number | null = null
+  const straddleTargets = new Set<number>()
   if (
     straddleTimestamp !== null &&
     overlap.nextCursor !== null &&
-    (pending.some(
-      (message) => message.role === 'tool' && message.timestamp === straddleTimestamp
-    ) ||
-      (retryStraddleTimestamp === straddleTimestamp && toolCountByTimestamp.has(straddleTimestamp)))
+    pending.some((message) => message.role === 'tool' && message.timestamp === straddleTimestamp)
   ) {
+    straddleTargets.add(straddleTimestamp)
+  }
+  if (
+    retryStraddleTimestamp !== undefined &&
+    overlap.nextCursor !== null &&
+    (straddleTimestamp === null || retryStraddleTimestamp <= straddleTimestamp)
+  ) {
+    straddleTargets.add(retryStraddleTimestamp)
+  }
+  let incompleteStraddleTimestamp: number | null = null
+  if (straddleTargets.size > 0 && overlap.nextCursor !== null) {
     const completed = await collectStraddleToolCandidates({
       dbPath,
       sessionId,
-      straddleTimestamp,
+      targetTimestamps: straddleTargets,
       startCursor: overlap.nextCursor,
       initialBytes: overlap.bytes,
       olderPageMessages,
@@ -367,15 +384,15 @@ export async function planFoldedToolResultRevisions(input: {
       signal,
       check,
       onReadError: onStraddleReadError,
-      onTool: (candidate) => {
-        countTool(straddleTimestamp)
+      onTool: (timestamp, candidate) => {
+        countTool(timestamp)
         if (candidate) {
           savedToolCandidates.push(candidate)
         }
       }
     })
     if (!completed) {
-      incompleteStraddleTimestamp = straddleTimestamp
+      incompleteStraddleTimestamp = Math.min(...straddleTargets)
     }
   }
 

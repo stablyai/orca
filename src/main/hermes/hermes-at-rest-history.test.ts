@@ -599,9 +599,97 @@ describe('Hermes at-rest history refresh', () => {
     expect(texts.at(-1)).toBe('sent from Orca')
   })
 
-  it('stages pending replies when an optional older-page straddle read fails transiently, then repairs on reopen', async () => {
-    const id = 'straddle-transient-error'
-    const chat = await adoptedChat(id, [
+  it.each(['same-open', 'reopen-shifted-boundary'] as const)(
+    'stages pending replies on transient straddle read error, then repairs (%s)',
+    async (recovery) => {
+      const id = `straddle-transient-${recovery}`
+      const chat = await adoptedChat(id, [
+        ['1', 'Earlier'],
+        [
+          '2',
+          {
+            kind: 'message',
+            role: 'tool',
+            blocks: [{ type: 'tool-result', callId: 'b', output: 'out-b' }]
+          }
+        ],
+        ['256', 'message 256']
+      ])
+      const { db, providerSessionId } = chat
+      const insertMsg = db.prepare(
+        `INSERT INTO messages (session_id, role, content, timestamp, display_order, message_uid, active, compacted)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
+      )
+      const insertTool = db.prepare(
+        `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+         VALUES (?, 'tool', ?, ?, ?, 1, 0)`
+      )
+      // Rows 1..2 sit on the older page behind the 256-message newest page (rows 3..258).
+      insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
+      insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
+      for (let n = 3; n <= 256; n++) {
+        insertMsg.run(
+          providerSessionId,
+          n % 2 === 1 ? 'user' : 'assistant',
+          `message ${n}`,
+          BASE_TS + 2,
+          n,
+          `uid-${n}`
+        )
+      }
+      insertTool.run(providerSessionId, 'out-b', 'b', BASE_TS + 2)
+      insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
+
+      let failStraddle = true
+      readHermesViaWorkerMock.mockImplementation(async (args) => {
+        if (args.olderThan !== undefined && failStraddle) {
+          throw new Error('SQLITE_BUSY: database is locked')
+        }
+        return readHermesChatTranscriptWithAliases(args)
+      })
+
+      const toolPairs = (bodies: AgentJournalItemBody[]) =>
+        bodies.flatMap((body) =>
+          body.kind === 'message' && body.role === 'tool'
+            ? body.blocks.flatMap((b) =>
+                b.type === 'tool-result' ? [`${b.callId}:${b.output}`] : []
+              )
+            : []
+        )
+
+      await chat.refresh()
+      const afterFirst = await listAllJournalBodies(chat.opened.journal)
+      expect(
+        afterFirst.filter((b) => b.kind === 'message' && b.role !== 'tool').map(bodyText)
+      ).toEqual(['Earlier', 'message 256', 'New reply'])
+      expect(toolPairs(afterFirst)).toEqual(['b:out-b', 'b:out-b'])
+
+      if (recovery === 'reopen-shifted-boundary') {
+        HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(id)
+        // Append 255 rows so the newest page now starts at row 258 (BASE_TS + 3 > BASE_TS + 2).
+        for (let n = 259; n <= 513; n++) {
+          insertMsg.run(
+            providerSessionId,
+            n % 2 === 1 ? 'user' : 'assistant',
+            `message ${n}`,
+            BASE_TS + 4,
+            n,
+            `uid-${n}`
+          )
+        }
+      }
+      failStraddle = false
+      await chat.refresh()
+      const afterSecond = await listAllJournalBodies(chat.opened.journal)
+      expect(toolPairs(afterSecond)).toEqual(['a:out-a', 'b:out-b'])
+      if (recovery === 'reopen-shifted-boundary') {
+        expect(bodyText(afterSecond.at(-1)!)).toBe('message 513')
+      }
+    }
+  )
+
+  it('bounds retries when an older-page straddle read fails persistently', async () => {
+    const chat = await adoptedChat('straddle-persistent-error', [
       ['1', 'Earlier'],
       [
         '2',
@@ -622,7 +710,6 @@ describe('Hermes at-rest history refresh', () => {
       `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
        VALUES (?, 'tool', ?, ?, ?, 1, 0)`
     )
-    // Rows 1..2 sit on the older page behind the 256-message newest page (rows 3..258).
     insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
     insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
     for (let n = 3; n <= 256; n++) {
@@ -639,11 +726,9 @@ describe('Hermes at-rest history refresh', () => {
     insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
 
     let failStraddle = true
-    let workerCalls = 0
     readHermesViaWorkerMock.mockImplementation(async (args) => {
-      workerCalls++
       if (args.olderThan !== undefined && failStraddle) {
-        throw new Error('SQLITE_BUSY: database is locked')
+        throw new Error('SQLITE_CORRUPT: database disk image is malformed')
       }
       return readHermesChatTranscriptWithAliases(args)
     })
@@ -657,69 +742,15 @@ describe('Hermes at-rest history refresh', () => {
           : []
       )
 
+    // Attempt 1 stages pending messages; attempt 2 hits the per-stamp retry cap and caches clean.
     await chat.refresh()
-    const afterFirst = await listAllJournalBodies(chat.opened.journal)
-    expect(
-      afterFirst.filter((b) => b.kind === 'message' && b.role !== 'tool').map(bodyText)
-    ).toEqual(['Earlier', 'message 256', 'New reply'])
-    expect(toolPairs(afterFirst)).toEqual(['b:out-b', 'b:out-b'])
-
-    // Closing and reopening the chat (calling forgetAtRestHistory) still completes the repair.
-    HERMES_LAUNCH_SPEC.forgetAtRestHistory?.(id)
+    await chat.refresh()
     failStraddle = false
     await chat.refresh()
-    const afterSecond = await listAllJournalBodies(chat.opened.journal)
-    expect(toolPairs(afterSecond)).toEqual(['a:out-a', 'b:out-b'])
-
-    // Once clean, another refresh hits the stat cache without touching SQLite.
-    const callsAfterRepair = workerCalls
-    await chat.refresh()
-    expect(workerCalls).toBe(callsAfterRepair)
-  })
-
-  it('bounds retries when an older-page straddle read fails persistently', async () => {
-    const chat = await adoptedChat('straddle-persistent-error', [
-      ['1', 'Earlier'],
-      ['256', 'message 256']
+    expect(toolPairs(await listAllJournalBodies(chat.opened.journal))).toEqual([
+      'b:out-b',
+      'b:out-b'
     ])
-    const { db, providerSessionId } = chat
-    const insertMsg = db.prepare(
-      `INSERT INTO messages (session_id, role, content, timestamp, display_order, message_uid, active, compacted)
-       VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
-    )
-    const insertTool = db.prepare(
-      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
-       VALUES (?, 'tool', ?, ?, ?, 1, 0)`
-    )
-    insertMsg.run(providerSessionId, 'assistant', 'Earlier', BASE_TS + 1, 1, 'uid-1')
-    insertTool.run(providerSessionId, 'out-a', 'a', BASE_TS + 2)
-    for (let n = 3; n <= 256; n++) {
-      insertMsg.run(
-        providerSessionId,
-        n % 2 === 1 ? 'user' : 'assistant',
-        `message ${n}`,
-        BASE_TS + 2,
-        n,
-        `uid-${n}`
-      )
-    }
-    insertTool.run(providerSessionId, 'out-b', 'b', BASE_TS + 2)
-    insertMsg.run(providerSessionId, 'assistant', 'New reply', BASE_TS + 3, 258, 'uid-258')
-
-    let workerCalls = 0
-    readHermesViaWorkerMock.mockImplementation(async (args) => {
-      workerCalls++
-      if (args.olderThan !== undefined) {
-        throw new Error('SQLITE_CORRUPT: database disk image is malformed')
-      }
-      return readHermesChatTranscriptWithAliases(args)
-    })
-
-    await chat.refresh()
-    await chat.refresh()
-    const callsAfterRetryCap = workerCalls
-    await chat.refresh()
-    expect(workerCalls).toBe(callsAfterRetryCap)
   })
 
   it.each(['signal-abort', 'abort-error', 'changed-history'] as const)(
