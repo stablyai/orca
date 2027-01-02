@@ -106,7 +106,6 @@ export class OpenAiTranscriptionSession {
   private audioSamples = 0
   private readonly abortController = new AbortController()
   private live: OpenAiRealtimeTranscription | null = null
-  private liveText = ''
   private finishing = false
 
   constructor(
@@ -122,6 +121,8 @@ export class OpenAiTranscriptionSession {
       if (this.finishing || this.abortController.signal.aborted) {
         return
       }
+      // The team can turn cloud voice off while the key loads.
+      assertTeamAllowsCloudVoice()
       const prompt = this.vocabulary.join(', ')
       this.live = new OpenAiRealtimeTranscription(
         target,
@@ -130,10 +131,7 @@ export class OpenAiTranscriptionSession {
           ...(this.language ? { language: this.language } : {}),
           ...(prompt ? { prompt } : {})
         },
-        (text) => {
-          this.liveText = text
-          onText(text)
-        }
+        onText
       )
       for (const chunk of this.chunks) {
         this.live.append(chunk)
@@ -183,11 +181,13 @@ export class OpenAiTranscriptionSession {
     try {
       return await this.uploadRecording(timeout)
     } catch (error) {
-      if (this.liveText && !this.abortController.signal.aborted) {
-        console.warn('[speech] Upload failed after streaming; keeping the streamed text:', error)
-        return this.liveText
+      const completed = this.live?.completedText()
+      if (completed === undefined || this.abortController.signal.aborted) {
+        // Callers keep the recording for Retry, which beats passing off words that may stop early.
+        throw error
       }
-      throw error
+      console.warn('[speech] Upload failed after streaming; using the completed text:', error)
+      return completed
     }
   }
 

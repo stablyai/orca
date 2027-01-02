@@ -5,6 +5,12 @@ import {
   sanitizeOpenAiTranscriptionErrorMessage
 } from './openai-transcription-client'
 
+const policy = vi.hoisted(() => ({ blocked: false }))
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', async (original) => ({
+  ...(await original<object>()),
+  isTeamFeatureBlocked: () => policy.blocked
+}))
+
 describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
   it('does not expose the invalid OpenAI API key echoed by the provider', () => {
     expect(
@@ -93,6 +99,7 @@ describe('OpenAiTranscriptionSession', () => {
 describe('OpenAiTranscriptionSession streaming', () => {
   const closers: (() => void)[] = []
   afterEach(() => {
+    policy.blocked = false
     vi.useRealTimers()
     vi.unstubAllGlobals()
     closers.splice(0).forEach((close) => close())
@@ -104,7 +111,8 @@ describe('OpenAiTranscriptionSession streaming', () => {
   async function stream(
     greeting: 'transcription_session' | 'session',
     answer: (event: Sent, send: (event: object) => void, socket: WebSocket) => void,
-    uploadReply = (): Response => new Response(JSON.stringify({ text: 'uploaded' }))
+    uploadReply = (): Response => new Response(JSON.stringify({ text: 'uploaded' })),
+    beforeGreeting = (): void => undefined
   ) {
     const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
     closers.push(() => {
@@ -128,6 +136,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
           answer(event, send, socket)
         }
       })
+      beforeGreeting()
       send({ type: `${greeting}.created` })
     })
     const uploads: Buffer[] = []
@@ -334,7 +343,74 @@ describe('OpenAiTranscriptionSession streaming', () => {
     expect(run.uploads.map((wav) => wav.length)).toEqual([320])
   })
 
-  it('keeps the streamed words when neither the final text nor the upload arrives', async () => {
+  it('sends no vocabulary when the team blocks cloud voice before the greeting', async () => {
+    const run = await stream(
+      'transcription_session',
+      () => undefined,
+      undefined,
+      () => {
+        policy.blocked = true
+      }
+    )
+    await run.start()
+    await run.closed
+    expect(run.received).toEqual([])
+  })
+
+  it('sends nothing more when the team blocks cloud voice before the commit', async () => {
+    const run = await stream('transcription_session', (_event, send) =>
+      send(delta({ text: 'one' }))
+    )
+    await run.start()
+    run.session.feedAudio(quarter(160), 16000)
+    await run.showing('one')
+    policy.blocked = true
+    await run.session.finish().catch(() => undefined)
+    await run.closed
+    expect(run.received.map((event) => event.type)).toEqual([
+      'transcription_session.update',
+      'input_audio_buffer.append'
+    ])
+  })
+
+  it('uses the completed text when the socket drops right after it and the upload fails', async () => {
+    const run = await stream(
+      'transcription_session',
+      (event, send, socket) => {
+        if (event.type === 'input_audio_buffer.append') {
+          send(delta({ text: 'draft words' }))
+        } else {
+          send(COMMITTED)
+          send(completed('Complete corrected transcript.'))
+          socket.close()
+        }
+      },
+      () => new Response('{}', { status: 503 })
+    )
+    await run.start()
+    run.session.feedAudio(quarter(160), 16000)
+    await run.showing('draft words')
+    expect(await run.session.finish()).toBe('Complete corrected transcript.')
+  })
+
+  it('reports the failed upload when the socket dropped mid-recording', async () => {
+    const run = await stream(
+      'transcription_session',
+      (_event, send, socket) => {
+        send(delta({ text: 'early words' }))
+        socket.close()
+      },
+      () => new Response('{}', { status: 503 })
+    )
+    await run.start()
+    run.session.feedAudio(quarter(160), 16000)
+    await run.showing('early words')
+    await run.closed
+    run.session.feedAudio(quarter(160), 16000)
+    await expect(run.session.finish()).rejects.toThrow('local transcription failed')
+  })
+
+  it('reports the failed upload when the server never completes the text', async () => {
     const commit = Promise.withResolvers<void>()
     const run = await stream(
       'transcription_session',
@@ -354,8 +430,9 @@ describe('OpenAiTranscriptionSession streaming', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const finished = run.session.finish()
     await commit.promise
+    const rejected = expect(finished).rejects.toThrow('local transcription failed')
     vi.advanceTimersByTime(10_000)
-    expect(await finished).toBe('heard so far')
+    await rejected
     expect(run.uploads.map((wav) => wav.length)).toEqual([320])
   })
 

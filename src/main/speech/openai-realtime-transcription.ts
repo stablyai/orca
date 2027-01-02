@@ -73,10 +73,6 @@ export class OpenAiRealtimeTranscription {
     if (this.phase === 'opening') {
       this.pending.push(samples)
     } else if (this.phase === 'streaming' && samples.length > 0) {
-      if (isCloudVoiceBlockedByTeam()) {
-        this.close()
-        return
-      }
       const audio = encodePcm16Base64(
         resampleToRate(samples, CLOUD_TRANSCRIPTION_SAMPLE_RATE, REALTIME_SAMPLE_RATE)
       )
@@ -90,12 +86,19 @@ export class OpenAiRealtimeTranscription {
       this.close()
     } else {
       this.phase = 'committed'
+      this.timer = setTimeout(() => this.close(), FINAL_TEXT_TIMEOUT_MS)
       this.send({ type: 'input_audio_buffer.commit' })
       // Servers answer in order, so this repeat's answer marks that every turn they cut was announced.
       this.send(this.setup)
-      this.timer = setTimeout(() => this.close(), FINAL_TEXT_TIMEOUT_MS)
     }
     return this.result.promise
+  }
+
+  /** What the server called final, for when the upload fails too; partial words may miss the end. */
+  completedText(): string | undefined {
+    return this.committedItems.length === 1
+      ? this.finalTextByItem.get(this.committedItems[0])
+      : undefined
   }
 
   close(): void {
@@ -118,6 +121,14 @@ export class OpenAiRealtimeTranscription {
   }
 
   private send(event: object): void {
+    if (this.phase === 'closed') {
+      return
+    }
+    // The setup names the user's vocabulary, so the team's rule covers every event, not only audio.
+    if (isCloudVoiceBlockedByTeam()) {
+      this.close()
+      return
+    }
     this.socket.send(JSON.stringify(event), (error) => {
       if (error) {
         this.close()
@@ -236,7 +247,7 @@ export class OpenAiRealtimeTranscription {
     if (!this.commitAnswered) {
       return
     }
-    const text = this.finalTextByItem.get(this.committedItems[0])
+    const text = this.completedText()
     if (this.committedItems.length !== 1) {
       this.close()
     } else if (text !== undefined) {
