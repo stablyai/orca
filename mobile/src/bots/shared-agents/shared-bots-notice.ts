@@ -1,4 +1,4 @@
-// As the desktop's card about levels: seen once, here or there, and never for who owns such a bot.
+// The desktop's card about levels as a line: seen once, here or there, and never by who owns such a bot.
 import { createContext, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { z } from 'zod'

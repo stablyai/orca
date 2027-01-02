@@ -8,6 +8,7 @@ import { ABOVE_CHAT_COMPOSER } from '@/lib/notifications/chat-composer-clearance
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { appStoreActions } from '@/store/actions'
+import { useRuntimeStatusesViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_SHARE_LEVELS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -44,8 +45,13 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   const bots = useBots(!seen)
   const news = bots.map((bot) => ({ bot, own: !bot.shareViewer, news: viewerLevelsNews(bot) }))
   // An older host of theirs can't show its card, so it keeps none of theirs away.
-  const owns = news.some(
-    ({ bot, own, news }) => own && news && botHostHas(bot.hostId, BOTS_SHARE_LEVELS_CAPABILITY)
+  const owns = useRuntimeStatusesViewSelector((statuses) =>
+    news.some(
+      (entry) =>
+        entry.own &&
+        entry.news !== undefined &&
+        botHostHas(entry.bot.hostId, BOTS_SHARE_LEVELS_CAPABILITY, statuses)
+    )
   )
   // Closed on another device: this one keeps it, as that bot may be gone later.
   const seenElsewhere = news.some((entry) => entry.own === owns && entry.news === 'seen')

@@ -254,7 +254,7 @@ const isFromBeforeLevels = (share: BotShare): boolean =>
 
 /** What the owner knows of levels by this list: nothing yet, or they have seen the card about them;
  *  absent where it is about nobody. */
-export function botLevelsNews(shares: readonly BotShare[] = []): 'new' | 'seen' | undefined {
+function botLevelsNews(shares: readonly BotShare[] = []): 'new' | 'seen' | undefined {
   if (shares.some((share) => share.ownerSawLevels)) {
     return 'seen'
   }
