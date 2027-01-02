@@ -26,7 +26,7 @@ import {
 } from './comment-controls'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
-import { commentBodyKeepingBlockIndent } from './pr-comment-conversation-reply-body'
+import { commentBodyKeepingBlockIndent } from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 
 export function CommentRow({
   reviewKey,

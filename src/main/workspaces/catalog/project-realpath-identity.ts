@@ -1,7 +1,12 @@
 import { realpath } from 'node:fs/promises'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { areRuntimePathsEqual } from '#shared/worktree/visibility/ownership'
 import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { folderUpgradeBridgeOffline } from './folder-upgrade-worktree-path'
 
 async function realpathOrNull(path: string): Promise<string | null> {
   try {
@@ -48,4 +53,29 @@ export async function findProjectAtSameRealPath<T extends { path: string }>(
   )
   const index = keys.indexOf(target)
   return index === -1 ? null : projects[index]
+}
+
+/** Resolve local repo realpath only when scanned rows miss a direct path match (symlink or casing alias). */
+export async function resolveSelectedCheckoutCanonicalPath(
+  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'> & { wslBridgeOffline?: boolean },
+  worktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): Promise<string | undefined> {
+  if (
+    worktrees.length === 0 ||
+    worktrees.some((worktree) => areRuntimePathsEqual(worktree.path, repo.path))
+  ) {
+    return undefined
+  }
+  if (
+    !isRepoOnCatalogHost(repo) ||
+    folderUpgradeBridgeOffline(repo) ||
+    wslDistroKey(repo.path) !== null
+  ) {
+    return undefined
+  }
+  const canonical = await realpathOrNull(repo.path)
+  if (!canonical || areRuntimePathsEqual(canonical, repo.path)) {
+    return undefined
+  }
+  return canonical
 }

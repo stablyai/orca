@@ -2,6 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { sendRememberedWrite } from '../../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
 import { waitForRpcClientReconnected } from '../../../transport/rpc/rpc-client-reconnect-wait'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -56,7 +57,18 @@ export async function sendReviewTerminalText(
       reconnectWaitMs: SEND_RECONNECT_WAIT_MS
     },
     (host, clientWriteId) =>
-      reviewTerminalSendRun.request(host, { terminal, text, enter: true, clientWriteId }, options)
+      reviewTerminalSendRun.request(
+        host,
+        {
+          terminal,
+          text,
+          enter: true,
+          clientWriteId,
+          interactivePromptSeen: null,
+          screenQuestionSeen: TERMINAL_HIDDEN
+        },
+        options
+      )
   )
   return interpretOrThrowRefusalMessage(
     () => reviewTerminalSendRun.interpret(reply),

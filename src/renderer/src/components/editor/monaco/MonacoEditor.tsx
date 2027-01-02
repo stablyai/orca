@@ -319,7 +319,8 @@ export default function MonacoEditor({
       reveal?.canApply
         ? () =>
             useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
+        : undefined,
+      () => autoFocusOwnerRef.current
     )
   }, [
     queueReveal,
@@ -328,7 +329,8 @@ export default function MonacoEditor({
     revealMatchLength,
     setPendingEditorReveal,
     fileId,
-    viewStateId
+    viewStateId,
+    autoFocusOwnerRef
   ])
 
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.

@@ -365,27 +365,29 @@ export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck
   )
 }
 
-export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
-  pendingRuntimeRepoRemovals: arr(pendingRemoval, { keyFn: pairKey('environmentId', 'repoId') }),
-  wslMovedSectionCollapsed: isBool,
-  hiddenWslMovedProjectKeys: strArr,
-  usageMachine: (v: unknown) => v === null || (isStr(v) && normalizeUsageMachine(v) === v)
-} as const satisfies Partial<Record<keyof PersistedUIState, UiCheck>>
-
 const folderIcon = or(
   spec('type:=lucide name:ne'),
   spec('type:=emoji emoji:ne'),
   spec('type:=letters text:ne')
 )
-export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
-  ...table(
-    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
-  ),
+
+export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
   botSidebarFolders: ps(
     obj({
       folders: arr(spec('id:ne name:ne folded:b keys:s[] color:s?', { icon: opt(folderIcon) }))
     }),
     normalizeBotFolderMirror
+  ),
+  pendingRuntimeRepoRemovals: arr(pendingRemoval, { keyFn: pairKey('environmentId', 'repoId') }),
+  wslMovedSectionCollapsed: isBool,
+  hiddenWslMovedProjectKeys: strArr,
+  pinnedProjectIds: strArr,
+  usageMachine: (v: unknown) => v === null || (isStr(v) && normalizeUsageMachine(v) === v)
+} as const satisfies Partial<Record<keyof PersistedUIState, UiCheck>>
+
+export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
+  ...table(
+    '_explorerDisplayRootMigrated _expandedWorktreeCardPropertiesDefaulted _jiraIssueWorktreeCardPropertyDefaulted _hostWorktreeCardPropertyDefaulted starNagCompleted onboardingSettled trayMinimizeNoticeShown windowFullScreen>b;starNagNextThreshold starNagCleanAgentRuns launchesSinceOnboardingClosed threadRecordsFloor>nn;starNagBaselineAgents starNagDeferredUntil>~nn;starNagAppVersion starNagAgentValueMomentAppVersion>~s;dashboardPopoutBounds>bd;petWindowAnchor>pa;onboardingLastLaunchId>s;mobileAnnouncementsSeen>sa'
   ),
   jiraSavedFilterState: ps(
     obj({ filters: arr(spec('id:ne name:ne jql:ne')), activeFilterId: nil(isStr) }),

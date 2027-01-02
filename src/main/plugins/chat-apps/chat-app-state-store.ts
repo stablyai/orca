@@ -282,6 +282,14 @@ export class ChatAppStateStore {
       .map((id) => this.group(account, id))
   }
 
+  /** Also the groups that only a search brought. */
+  knownGroups(account: string): ChatIncoming['chat'][] {
+    const { groups, chatNames, directs } = this.accounts.get(account) ?? {}
+    return [...new Set([...(groups ?? []), ...(chatNames?.keys() ?? [])])]
+      .filter((id) => !directs?.has(id) && this.chatNow(account, id) === id)
+      .map((id) => this.group(account, id))
+  }
+
   isDirect = (account: string, chat: string): boolean =>
     this.accounts.get(account)?.directs.has(chat) ?? false
 

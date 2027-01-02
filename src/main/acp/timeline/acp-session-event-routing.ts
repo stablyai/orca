@@ -144,7 +144,8 @@ function reportsAcpOptions(update: SessionUpdate): boolean {
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
   session: Pick<AcpStructuredSession, 'lane' | 'options' | 'permissionModes'> & {
-    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
+    connection?: Pick<AcpStructuredSession['connection'], 'kept'> | null
+    turns?: Pick<AcpStructuredSession['turns'], 'typedCommandSource' | 'syncQueueBoundary'> | null
   },
   event: AcpSessionEvent,
   at: number,
@@ -177,11 +178,13 @@ export function routeAcpSessionEvent(
   }
   const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
   const update = event.kind === 'known' ? event.notification.update : undefined
-  const command = session.options.dialect.contextReport
-  // A kept agent replays a reply this app never asked for; only one the person typed is shown.
-  const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
+  const replayed = session.connection?.kept?.expectsEarlierOutput
+    ? session.options.contextReport
+    : undefined
+  const restored =
+    replayed !== undefined && session.turns?.typedCommandSource(`/${replayed.name}`) === 'restored'
   const { hidden } = session.lane.translator.context
-  if (reattaching || !hidden.withholds(update, deliver, replayed)) {
+  if (reattaching || !hidden.withholds(update, deliver, replayed, restored)) {
     deliver()
   }
   return steeringChanged

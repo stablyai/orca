@@ -86,6 +86,7 @@ export class AcpSessionLaneSlot {
     providerSessionId: string
     attaching: boolean
     reopening?: boolean
+    carriedChildIds?: readonly string[]
     onReplayOverflow: () => void
     onChildNotification?: () => void
     now: () => number
@@ -127,7 +128,8 @@ export class AcpSessionLaneSlot {
           }
         },
         deferred: input.attaching,
-        reopening: input.reopening ?? input.attaching
+        reopening: input.reopening ?? input.attaching,
+        carriedChildIds: input.carriedChildIds
       }) ?? null
     input.lane.onBackgroundCommandsChanged = this.childObserver?.observeBackgroundCommands
     const { lane, launch, providerSessionId, pid, setActivity, now } = input

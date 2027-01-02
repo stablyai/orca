@@ -1,4 +1,4 @@
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import { discardBrowserPageInitialReferrer } from '@/lib/browser/navigation/browser-page-initial-referrer'
 import type {
   BrowserPage,

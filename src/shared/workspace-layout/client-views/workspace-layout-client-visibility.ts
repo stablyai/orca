@@ -1,3 +1,4 @@
+import { evenSplitRatio, isEvenSplit } from '../tab-groups/tab-group-balance'
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import type {
@@ -101,7 +102,7 @@ export function visibleGroupTree(
     return visibleGroupTree(node.first, groups, paths, join(fullPath, 'first'), path)
   }
   paths?.set(path, fullPath)
-  return {
+  const shown = {
     ...node,
     first: visibleGroupTree(
       node.first,
@@ -118,4 +119,6 @@ export function visibleGroupTree(
       join(path, 'second')
     )!
   }
+  // An even split stays even among the groups this client draws.
+  return isEvenSplit(node) ? { ...shown, ratio: evenSplitRatio(shown) } : shown
 }

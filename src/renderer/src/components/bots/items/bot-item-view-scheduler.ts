@@ -7,7 +7,7 @@ import { mergeBotItemEvents } from '#shared/bots/items/bot-item-merge'
 import { readRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RemoteOutcomeRendererCounterKey as CounterKey } from '#shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
-import { onBotDocumentVisibilityChange } from '@/lib/bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '@/lib/bots/hosts/bot-visibility-listener'
 
 const ITEM_VIEW_MIN_READ_GAP_MS = 500
 

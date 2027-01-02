@@ -12,7 +12,8 @@ import {
 import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { copyUnsavedHookScript } from './copy-unsaved-hook-script'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { copyUnsavedHookScripts } from './copy-unsaved-hook-script'
 import { areHookSettingsDraftsEqual, getHookSettingsDraft } from './repository-hook-settings-draft'
 import type { UpdateHookSettings } from './use-repository-hook-settings-draft'
 
@@ -98,10 +99,13 @@ export function useGroupHookSettings(
           .updateProjectGroup(group.id, change, { hostId })
           .catch(() => false)
         if (!saved) {
-          toast.error(
-            translate('sessionHistory.settings.saveError', 'Could not save. Try again.'),
-            copyUnsavedHookScript(`${hostId}:${group.id}`, change)
-          )
+          const hookOwner = projectGroupHookTrustKey({ id: group.id, executionHostId: hostId })
+          for (const options of copyUnsavedHookScripts(`${hostId}\0${hookOwner}`, change)) {
+            toast.error(
+              translate('sessionHistory.settings.saveError', 'Could not save. Try again.'),
+              options
+            )
+          }
         }
         return saved
       })

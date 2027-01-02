@@ -347,6 +347,27 @@ it.each([
     expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
   },
   {
+    name: 'a lowercase word in the name',
+    input:
+      'open /Users/mary jane/app now, C:\\Users\\mary jane\\app now, /Users/John van Smith/app now, C:\\\\Users\\\\ada de la cruz\\\\a now, /Users/mary jane/authorization: Basic abc123 x, /Users/alex dev/密码: abc123 x, /Users/token= jane/x"shortKey9 x',
+    expected:
+      'open [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] now, [redacted-path] [redacted-secret] x, [redacted-path] x, [redacted-path],password=[redacted] x'
+  },
+  {
+    name: 'error codes after a profile name, but not other words in capitals',
+    input:
+      'open /Users/bob gives EACCES/EPERM, /Users/mary jane ENOENT ERR_ACCESS_DENIED/EPERM: x, /Users/mary jane Bearer EACCES/EPERM, /Users/mary jane EMMA/EPERM x, /Users/mary jane EPERM/app x, /Users/anna de SMITH/ x',
+    expected:
+      'open [redacted-path] EACCES/EPERM, [redacted-path] ENOENT ERR_ACCESS_DENIED/EPERM: x, [redacted-path] EACCES/EPERM, [redacted-path] x, [redacted-path] x, [redacted-path] x'
+  },
+  {
+    name: 'lowercase prose after a bare profile folder',
+    input:
+      'open /Users/mary and src/main.ts, /Users/mary or read/write, C:\\Users\\bob and D:\\x now, /Users/bob is not a/b, /Users/bob over nfs/smb',
+    expected:
+      'open [redacted-path] and src/main.ts, [redacted-path] or read/write, [redacted-path] and [redacted-path] now, [redacted-path] is not a/b, [redacted-path] over nfs/smb'
+  },
+  {
     name: 'a quoted path, which the quoted rules take whole',
     input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
     expected: 'open [redacted-path] failed'
@@ -471,6 +492,76 @@ it('never shows a secret that follows or is glued to a path', () => {
     ['\\\\srv\\share\\f&~/My\\ Docs/a&token: ~/x', '[redacted-path] Docs/a&token=[redacted]']
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
+})
+
+it('redacts a password after a Chinese, Japanese or Korean label or a fullwidth colon', () => {
+  for (const [input, expected] of [
+    ['登录密码：demo-not-real，点击后卡死', '登录密码=[redacted]，点击后卡死'],
+    ['パスワード: "demo not real" x', 'パスワード=[redacted] x'],
+    ['비밀번호: demo-not-real x', '비밀번호=[redacted] x'],
+    ['DB_PASSWORD：demo，not-real x', 'DB_PASSWORD=[redacted] x'],
+    ['open /Users/ada/a.png，密码: demo-not-real x', 'open [redacted-path]password=[redacted] x'],
+    ['cwd C:/Users/ada/my_password： demo-not-real x', 'cwd [redacted-path]password=[redacted] x'],
+    ['SSH 키 암호 문구: "demo not real" x', 'SSH 키 암호 문구=[redacted] x'],
+    ['パスフレーズ：demo-not-real x', 'パスフレーズ=[redacted] x'],
+    ['액세스 토큰: 1200-demo x', '액세스 토큰=[redacted] x'],
+    ['入力トークン：1200、出力トークン：3,400。', '入力トークン：1200、出力トークン：3,400。'],
+    ['密码：“demo not real\nnext line', '密码=[redacted]\nnext line'],
+    ['密码：「demo’s not real」 x', '密码=[redacted] x'],
+    ['open /tmp/a，密码：「demo’s not real」 x', 'open [redacted-path]password=[redacted] x'],
+    ['密码：‘demo’s not real’，点击后卡死', '密码=[redacted]，点击后卡死'],
+    ['密码：‘demo’s not real\nnext line', '密码=[redacted]\nnext line'],
+    ['open /tmp/a，密码：‘demo’s not real’ x', 'open [redacted-path]password=[redacted] x'],
+    ['密码：‘demo’x, 口令:\n‘not real’', '密码=[redacted]'],
+    ['open /tmp/a，密码：‘demo’x, 口令:\nreal', 'open [redacted-path]password=[redacted]'],
+    ['密码： token ： demo-not-real x', '密码=[redacted] x'],
+    ['API 키: token ： demo-not-real x', 'API 키=[redacted] x'],
+    ['API キー：demo-not-real x', 'API キー=[redacted] x'],
+    ['APIキー：demo-not-real x', 'APIキー=[redacted] x'],
+    ['API 키: demo-not-real x', 'API 키=[redacted] x'],
+    ['api키: demo-not-real x', 'api키=[redacted] x'],
+    ['open /Users/ada/a,API 키: demo-not-real x', 'open [redacted-path]API 키=[redacted] x'],
+    ['open /Users/ada/a,암호 문구: demo-not-real x', 'open [redacted-path]암호 문구=[redacted] x'],
+    ['open /tmp/a,密码：「demo,API キー：‘not’real x', 'open [redacted-path]password=[redacted]']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+  }
+})
+
+it('leaves prose about passwords alone when no colon or equals sign follows the label', () => {
+  const prose =
+    '忘记密码后页面卡死，密码错误。パスワードを忘れた。비밀번호 오류. API キーの設定、API 키 관리、APIキー数：3'
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts a secret whose label directly follows a path', () => {
+  for (const [input, expected] of [
+    [
+      'open /Users/ada/a.png,password: demo-not-real x',
+      'open [redacted-path],password=[redacted] x'
+    ],
+    ['open C:/Users/ada/a|token = "demo not real" x', 'open [redacted-path],password=[redacted] x'],
+    ['"/Users/ada/token": "demo not real", x', '[redacted-path],password=[redacted], x'],
+    [
+      'open /Users/ada/a;Authorization: Bearer demo-not-real x',
+      'open [redacted-path],password=[redacted] x'
+    ],
+    [
+      '/Users/ada/a,password: demo"token": "demo not real" x',
+      '[redacted-path],password=[redacted] x'
+    ],
+    [
+      'password: /a/b,token: /c/d,secret: demo-not-real x',
+      'password=[redacted],password=[redacted],password=[redacted] x'
+    ],
+    ['令牌：/a/b,token: "demo not real" x', '令牌=[redacted],password=[redacted] x'],
+    ['open /Users/ada/password:\nnext line', 'open [redacted-path]\nnext line'],
+    ['/Users/ada/password:\\\\ demo-not-real x', '[redacted-path] x'],
+    ['密码: \ue000demo-not-real x', '密码=[redacted] x']
+  ]) {
+    expect(sanitizeCrashReportString(input)).toBe(expected)
+    expect(sanitizeCrashReportString(expected)).toBe(expected)
   }
 })
 

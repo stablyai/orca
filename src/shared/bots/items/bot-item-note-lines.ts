@@ -285,6 +285,14 @@ export function botItemNoteLines(
   return botLines(note.entries, t, author, options?.separateQuestions)
 }
 
+/** A line's words without its chips. */
+export function botItemNoteLineText(line: BotItemNoteLine & { kind: 'line' }): string {
+  const { lead, chat, link, tail } = line
+  const titles = line.items.map((item) => item.title).join(', ')
+  const words = [lead, chat?.name, chat?.after, link?.name, link?.after, titles, tail]
+  return words.filter(Boolean).join(' ')
+}
+
 /** A folded run of the owner's quick changes to one item: first → last status and how many. */
 export function botItemNoteRunLine(
   run: NonNullable<BotItemNoteView['run']>,

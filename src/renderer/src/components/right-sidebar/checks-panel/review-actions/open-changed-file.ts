@@ -35,29 +35,59 @@ export function asBranchEntry(file: ChangedFile): GitBranchChangeEntry {
   return 'additions' in file ? gitHubPRFileToBranchEntry(file) : file
 }
 
-/** Opens the diff from the worktree only while its HEAD is the review's head, so unpushed commits stay out. */
-export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
-  const { worktreeId, worktreePath, branchCompare, pullRequest, placement } = target
-  const githubFile = asGitHubFile(file)
-  const language = detectLanguage(file.path)
+/** The worktree only while its HEAD is the review's head, so unpushed commits stay out. */
+export function changedFilesSource({
+  branchCompare,
+  pullRequest
+}: Pick<ChangedFilesTarget, 'branchCompare' | 'pullRequest'>):
+  | { kind: 'branch'; branchCompare: GitBranchCompareSummary }
+  | { kind: 'pull-request'; pullRequest: PullRequestDiffContext }
+  | { kind: 'loading' }
+  | null {
   if (
     branchCompare?.status === 'ready' &&
     (!pullRequest || branchCompare.headOid === pullRequest.headSha)
   ) {
+    return { kind: 'branch', branchCompare }
+  }
+  if (pullRequest) {
+    return { kind: 'pull-request', pullRequest }
+  }
+  return branchCompare?.status === 'loading' ? { kind: 'loading' } : null
+}
+
+/** Names what a file's diff is read from, so a new source or commit reads it again. */
+export function changedFilesSourceKey(target: ChangedFilesTarget): string {
+  const source = changedFilesSource(target)
+  if (source?.kind === 'branch') {
+    return `branch:${source.branchCompare.mergeBase}:${source.branchCompare.headOid}`
+  }
+  if (source?.kind === 'pull-request') {
+    return `pull-request:${source.pullRequest.prNumber}:${source.pullRequest.baseSha}:${source.pullRequest.headSha}`
+  }
+  return source?.kind ?? `none:${target.branchCompare?.status}`
+}
+
+export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
+  const { worktreeId, worktreePath, placement } = target
+  const source = changedFilesSource(target)
+  const githubFile = asGitHubFile(file)
+  const language = detectLanguage(file.path)
+  if (source?.kind === 'branch') {
     appStoreActions.openBranchDiff(
       worktreeId,
       worktreePath,
       asBranchEntry(file),
-      branchCompare,
+      source.branchCompare,
       language,
       placement
     )
-  } else if (pullRequest && githubFile) {
+  } else if (source?.kind === 'pull-request' && githubFile) {
     appStoreActions.openPullRequestFileDiff(
       worktreeId,
       worktreePath,
       githubFile,
-      pullRequest,
+      source.pullRequest,
       language,
       placement
     )

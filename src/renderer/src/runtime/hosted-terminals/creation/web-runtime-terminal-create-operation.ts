@@ -18,8 +18,12 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
 import { recordWebSessionFocusIntent } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
+  currentWebSessionTerminalUserMoveSeq,
   forgetWebSessionTerminalPlacement,
+  hasPendingWebSessionTerminalUserMove,
+  hasWebSessionTerminalUserMovedSince,
   recordWebSessionTerminalPlacement,
+  waitForPendingWebSessionTerminalUserMoves,
   webTerminalPlacementParentTabId
 } from '../placement/web-session-terminal-placement'
 import {
@@ -56,6 +60,46 @@ import {
   agentSessionCreateRequest
 } from './agent-launch/agent-session-create-request'
 
+async function moveCreatedAgentTabToTargetGroup(args: {
+  callEnvironment: ReturnType<typeof captureRuntimeEnvironmentCall>
+  worktreeId: string
+  createdTabId: string
+  targetGroupId: string
+  createMoveSeq: number
+}): Promise<boolean> {
+  const { callEnvironment, worktreeId, createdTabId, targetGroupId, createMoveSeq } = args
+  if (hasPendingWebSessionTerminalUserMove({ worktreeId, hostTabId: createdTabId })) {
+    const settled = await waitForPendingWebSessionTerminalUserMoves({
+      worktreeId,
+      hostTabId: createdTabId,
+      sinceSeq: createMoveSeq
+    })
+    if (!settled) {
+      return true
+    }
+    if (
+      hasWebSessionTerminalUserMovedSince({
+        worktreeId,
+        hostTabId: createdTabId,
+        sinceSeq: createMoveSeq
+      })
+    ) {
+      return false
+    }
+  }
+  await callEnvironment({
+    method: 'session.tabs.move',
+    params: {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      tabId: createdTabId,
+      targetGroupId,
+      kind: 'move-to-group'
+    },
+    timeoutMs: 15_000
+  })
+  return false
+}
+
 export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
@@ -80,7 +124,15 @@ export async function createWebRuntimeSessionTerminalResult(
   }
   const selection =
     args.activate !== false ? captureTerminalCreateSelection(args.worktreeId) : undefined
+  const createMoveSeq = currentWebSessionTerminalUserMoveSeq()
+  const hasUserMoved = (hostTabId: string): boolean =>
+    hasWebSessionTerminalUserMovedSince({
+      worktreeId: args.worktreeId,
+      hostTabId: webTerminalPlacementParentTabId(hostTabId),
+      sinceSeq: createMoveSeq
+    })
   let hostCreated = false
+  let placementTimedOutOnUserMove = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
   try {
@@ -202,16 +254,18 @@ export async function createWebRuntimeSessionTerminalResult(
         createdTabId,
         created.adopted ? undefined : createdLeafId
       )
-      if (args.targetGroupId && createdTabId && !legacyAlreadyPlacedInGroup) {
-        await callEnvironment({
-          method: 'session.tabs.move',
-          params: {
-            worktree: toRuntimeWorktreeSelector(args.worktreeId),
-            tabId: createdTabId,
-            targetGroupId: args.targetGroupId,
-            kind: 'move-to-group'
-          },
-          timeoutMs: 15_000
+      if (
+        args.targetGroupId &&
+        createdTabId &&
+        !legacyAlreadyPlacedInGroup &&
+        !hasUserMoved(createdTabId)
+      ) {
+        placementTimedOutOnUserMove = await moveCreatedAgentTabToTargetGroup({
+          callEnvironment,
+          worktreeId: args.worktreeId,
+          createdTabId,
+          targetGroupId: args.targetGroupId,
+          createMoveSeq
         })
       }
     } else {
@@ -228,7 +282,12 @@ export async function createWebRuntimeSessionTerminalResult(
       createdLeafId = created.tab.leafId
       publishCreatedTerminalSelectionTabId(selection, createdTabId, createdLeafId)
     }
-    if (args.targetGroupId && createdTabId) {
+    if (
+      args.targetGroupId &&
+      createdTabId &&
+      !placementTimedOutOnUserMove &&
+      !hasUserMoved(createdTabId)
+    ) {
       // Host drops client-minted group IDs; client placement must land the mirrored tab in the requested pane.
       recordWebSessionTerminalPlacement({
         environmentId,
@@ -262,17 +321,22 @@ export async function createWebRuntimeSessionTerminalResult(
       releaseTerminalCreateSelection(selection)
     }
     if (placementTabId) {
-      await settleWebRuntimeTerminalPlacement(
-        environmentId,
-        args.worktreeId,
-        webTerminalPlacementParentTabId(placementTabId),
-        {
-          groupId: args.targetGroupId,
-          afterTabId: args.afterTabId,
-          activate: args.activate !== false,
-          selection
-        }
-      )
+      if (placementTimedOutOnUserMove) {
+        releaseTerminalCreateSelection(selection)
+      } else {
+        await settleWebRuntimeTerminalPlacement(
+          environmentId,
+          args.worktreeId,
+          webTerminalPlacementParentTabId(placementTabId),
+          {
+            groupId: args.targetGroupId,
+            afterTabId: args.afterTabId,
+            activate: args.activate !== false,
+            selection,
+            createMoveSeq
+          }
+        )
+      }
     }
     return {
       outcome: { status: 'created', ...(createdLeafId ? { leafId: createdLeafId } : {}) },

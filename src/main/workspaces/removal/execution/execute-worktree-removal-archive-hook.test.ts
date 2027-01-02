@@ -2,7 +2,16 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -70,7 +79,7 @@ async function setupFixture(
 }
 
 function makeCtx(
-  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean } = {}
+  opts: { onGateFinish?: () => Promise<void>; hasMeta?: boolean; others?: Repo[] } = {}
 ): WorktreeRemovalContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only members read by executeWorktreeRemoval.
   return {
@@ -79,7 +88,9 @@ function makeCtx(
       getWorktreeMeta: () => (opts.hasMeta ? { displayName: 'orphan', createdAt: 1 } : undefined),
       removeWorktreeMeta: noop,
       getAllWorktreeMeta: () => ({}),
-      getRepos: () => [repo],
+      getAllWorktreeMetaForHost: () => ({}),
+      getFolderWorkspaces: () => [],
+      getRepos: () => [repo, ...(opts.others ?? [])],
       getRepo: () => repo,
       getProjectHostSetups: () => [],
       getProfileStorageDirectory: () => scratchDir
@@ -146,6 +157,33 @@ describe.skipIf(process.platform === 'win32')(
       const expected = { worktreePath: wt, outcome: 'exited', exitCode: 7, overridden: true }
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
+    })
+
+    it.skipIf(process.getuid?.() === 0).each([
+      ['readable', 0o755, false],
+      ['unreadable', 0, false],
+      ['spelled past the link its workspace was moved behind', 0o755, true]
+    ])('keeps another project inside the worktree, even forced: %s', async (_, mode, moved) => {
+      const [wt] = await setupFixture('', ['base/outer'])
+      const base = join(scratchDir, 'wt-base')
+      const target = moved ? join(scratchDir, 'moved') : base
+      if (moved) {
+        await rename(base, target)
+        await symlink(target, base)
+      }
+      const parent = join(target, 'outer', 'parent')
+      const inner = join(parent, 'inner')
+      await git(['clone', '-q', repo.path, inner], scratchDir)
+      await chmod(parent, mode)
+      const ctx = makeCtx({ others: [{ ...repo, id: 'inner', path: inner }] })
+      const outcome = await removeWt(wt, { force: true }, ctx)
+        .then((accepted) => finishAcceptedWorktreeRemoval(accepted, `repo::${wt}`, 'local'))
+        .catch((error: unknown) => error)
+      await chmod(parent, 0o755).catch(noop)
+      expect(existsSync(join(inner, 'seed.txt'))).toBe(true)
+      expect(outcome).toMatchObject({
+        message: `Refusing to delete worktree because it contains another registered worktree: ${inner}`
+      })
     })
 
     it('runs only the approved archive script when it changes between two queued deletes', async () => {
