@@ -146,6 +146,14 @@ For repos on a WSL filesystem (`\\wsl.localhost\...`), Orca launches through `ws
 
 Orca provides the [Orca CLI](/docs/cli/overview) automatically in managed WSL terminals.
 
+### Windows multiplexer sessions
+
+On Windows, closing a terminal pane ends any process still in that pane's process job. `tmux`, `psmux`, and `zellij` start their server outside the job, so a detached session keeps running after you close a PowerShell or Command Prompt pane. `herdr` starts its server inside the job, so its session stops when the pane closes.
+
+Git Bash panes keep child processes in the pane's job so closing or cleaning up a workspace does not leave agent processes behind. A multiplexer server started from a Git Bash pane, including `tmux`, `psmux`, and `zellij`, stops when the pane closes. If Orca cannot assign the pane to its process job (for example, because an outer job does not allow it), cleanup falls back to a best-effort process-tree kill, so reparented background processes can remain running.
+
+Closing a pane stops the job only while its shell is still running. To keep a detached session running, detach from the multiplexer, type `exit` so the shell ends on its own, then close the pane.
+
 ## Windows administrator mode
 
 Open **Settings → Terminal → Administrator mode** to see whether the Orca app
