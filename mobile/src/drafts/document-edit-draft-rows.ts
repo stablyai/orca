@@ -242,6 +242,31 @@ function draftBehind({ draft, offered }: Slot, live?: string): DocumentEditDraft
     : (draft?.older ?? null)
 }
 
+/** Undoes a discard that storage did not confirm, saving the draft again unless storage still holds it. */
+function putDraftBack(
+  key: string,
+  slot: Slot,
+  prev: Pick<Slot, 'draft' | 'offered' | 'saved'>,
+  stored: StoredDraftRead
+): void {
+  const mustSave = prev.draft !== null && !storedDraftIs(stored, prev.draft)
+  const activeSlot = slots.get(key)
+  if (activeSlot === slot) {
+    Object.assign(slot, prev)
+    if (prev.draft !== null || prev.offered) {
+      keepDurableDraftRow(key)
+    }
+    if (mustSave) {
+      slot.row.save(stored.ok ? 'deferred' : 'immediate')
+    }
+  } else if (activeSlot === undefined && mustSave) {
+    saveDocumentEditDraft(key, prev.draft, slot.markdown)
+    if (!stored.ok) {
+      slots.get(key)?.row.save('immediate')
+    }
+  }
+}
+
 /**
  * Only clear the offered version and confirm storage dropped it before removing the orphaned tab. An older draft
  * the discarded one was typed over takes its place instead, so `getDocumentEditDraftSnapshot` returns it afterwards.
@@ -307,22 +332,7 @@ export function discardMarkdownTabDraft(
       const superseded = tracker.version !== 0
       if (!cleared.ok || (cleared.value !== null && !storedDraftIs(cleared, older))) {
         if (!superseded) {
-          const storedMatchesPrev = storedDraftIs(cleared, prev.draft)
-          const activeSlot = slots.get(key)
-          if (activeSlot === liveSlot) {
-            Object.assign(liveSlot, prev)
-            if (prev.draft !== null || prev.offered) {
-              keepDurableDraftRow(key)
-            }
-            if (prev.draft !== null && !storedMatchesPrev) {
-              liveSlot.row.save(cleared.ok ? 'deferred' : 'immediate')
-            }
-          } else if (activeSlot === undefined && prev.draft !== null && !storedMatchesPrev) {
-            saveDocumentEditDraft(key, prev.draft, liveSlot.markdown)
-            if (!cleared.ok) {
-              slots.get(key)?.row.save('immediate')
-            }
-          }
+          putDraftBack(key, liveSlot, prev, cleared)
         }
         return false
       }

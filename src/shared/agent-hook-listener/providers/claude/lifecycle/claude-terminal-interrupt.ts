@@ -72,6 +72,7 @@ function isSameLeadTurn(
 function isSameHostTurn(earlier: AgentHookEventPayload, row: AgentHookEventPayload): boolean {
   return (
     earlier === row ||
+    (row.hostTurnRevision !== undefined && earlier.hostTurnRevision === row.hostTurnRevision) ||
     (row.hostTurn !== undefined &&
       earlier.hostTurn?.currentTurnKey === row.hostTurn.currentTurnKey &&
       isSameLeadTurn(earlier, row))

@@ -73,35 +73,36 @@ function pendingMoveRestart(
   userDataPath: string,
   profileId: string,
   coreReadyAt: number
-): MoveRestartReason | undefined {
+): { reason: MoveRestartReason; createdAt: number } | undefined {
+  let latest: { reason: MoveRestartReason; createdAt: number } | undefined
   try {
-    if (
-      wslHostsGateOpen() &&
-      listWslDriveUncConversionsForProfile(userDataPath, profileId).some(
-        ({ phase, createdAt }) => phase === 'prepared' && Date.parse(createdAt) > coreReadyAt
-      )
-    ) {
-      return 'wsl-drive-conversion'
+    if (wslHostsGateOpen()) {
+      for (const move of listWslDriveUncConversionsForProfile(userDataPath, profileId)) {
+        const createdAt = Date.parse(move.createdAt)
+        if (move.phase === 'prepared' && createdAt > (latest?.createdAt ?? coreReadyAt)) {
+          latest = { reason: 'wsl-drive-conversion', createdAt }
+        }
+      }
     }
   } catch (error) {
     console.warn('[wsl-drive-unc] Could not check for a pending conversion:', error)
   }
-  // A branch can be between folders even with the gate closed.
+  // A branch can be between folders even with the gate closed or an older conversion pending.
   try {
-    if (
-      listDistroWorktreeMoves(userDataPath).some(
-        (move) =>
-          move.profileId === profileId &&
-          !isDistroWorktreeMoveSettled(move) &&
-          Date.parse(move.createdAt) > coreReadyAt
-      )
-    ) {
-      return 'distro-worktree-move'
+    for (const move of listDistroWorktreeMoves(userDataPath)) {
+      const createdAt = Date.parse(move.createdAt)
+      if (
+        move.profileId === profileId &&
+        !isDistroWorktreeMoveSettled(move) &&
+        createdAt > (latest?.createdAt ?? coreReadyAt)
+      ) {
+        latest = { reason: 'distro-worktree-move', createdAt }
+      }
     }
   } catch (error) {
     console.warn('[wsl-move] Could not check for a pending worktree move:', error)
   }
-  return undefined
+  return latest
 }
 
 /**
@@ -112,16 +113,16 @@ export function createBackendWslStartup(
   { paths, coreReadyAt }: Pick<BackendBootstrap, 'paths' | 'coreReadyAt'>,
   progress: (stage: string) => void,
   callHost: CallBrowserHost,
-  restartToFinishMove: (reason: MoveRestartReason) => void
+  restartToFinishMove: (reason: MoveRestartReason, createdAt: number) => void
 ): ProfileStateWslStartup {
   const userDataPath = paths.userData
   return {
     async beforeDriveAnswers(profileId) {
       if (coreReadyAt !== undefined) {
         // A clock change can suppress a restart, but never allow a rewrite under live windows.
-        const reason = pendingMoveRestart(userDataPath, profileId, coreReadyAt)
-        if (reason) {
-          restartToFinishMove(reason)
+        const pending = pendingMoveRestart(userDataPath, profileId, coreReadyAt)
+        if (pending) {
+          restartToFinishMove(pending.reason, pending.createdAt)
         }
         return
       }

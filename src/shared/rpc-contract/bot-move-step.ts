@@ -17,6 +17,9 @@ export const ArrivingBot = lazyZodSchema(() =>
   }).strict()
 )
 
+const ChatApps = lazyZodSchema(() => z.array(z.enum(['telegram', 'lark'])))
+export type MovingChatApp = z.infer<typeof ChatApps>[number]
+
 /** The tools that the new computer has to be signed in to, by name, those whose sign-in comes along, and the
  *  programs that others start. */
 export const BotMoveTools = lazyZodSchema(() =>
@@ -24,7 +27,11 @@ export const BotMoveTools = lazyZodSchema(() =>
     tools: z.array(z.string()),
     saved: z.array(z.string()),
     programs: z.array(z.string()),
-    composio: z.boolean()
+    composio: z.boolean(),
+    /** One of them couldn't say in time whether it wants a sign-in. */
+    unchecked: z.boolean(),
+    /** Those that are switched off on this computer. */
+    off: ChatApps
   })
 )
 export type BotMoveTools = z.infer<typeof BotMoveTools>
@@ -100,7 +107,7 @@ export const BotMoveStepReply = lazyZodSchema(() =>
     z.strictObject({ changed: BotMoveLeft }),
     BotMoveTools,
     /** `keeps`: whether it can lock sign-ins away, so that they come along. */
-    z.strictObject({ programs: z.array(z.string()), keeps: z.boolean() }),
+    z.strictObject({ programs: z.array(z.string()), keeps: z.boolean(), off: ChatApps }),
     /** Null: it can't lock them away. */
     z.strictObject({ key: z.string().nullable() }),
     /** `isWhole`: false while some of them can't be read there, so it is asked again later. */

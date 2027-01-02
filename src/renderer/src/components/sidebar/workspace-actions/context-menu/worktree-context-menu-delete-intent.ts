@@ -6,8 +6,7 @@ import { deleteFolderWorkspaceUnlessUnsaved } from '../deletion/folder-workspace
 import { requestThreadDelete, type ThreadDeleteTarget } from '../deletion/thread-workspace-delete'
 import {
   toWorktreeDeleteIdentities,
-  type WorktreeDeleteIdentity,
-  type WorktreeDeleteSource
+  type WorktreeDeleteIdentity
 } from '../deletion/worktree-delete-request'
 import type * as DeleteWorktreeFlowModule from '../deletion/delete-worktree-flow'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -19,8 +18,8 @@ export type WorktreeContextMenuDeleteIntent =
   | { kind: 'folder'; folderWorkspaceId: string; executionHostId?: ExecutionHostId }
 
 export function createWorktreeContextMenuDeleteIntent(args: {
-  worktree: WorktreeDeleteSource
-  batchDeleteWorktrees: readonly WorktreeDeleteSource[]
+  worktree: WorktreeDeleteIdentity
+  batchDeleteWorktrees: readonly WorktreeDeleteIdentity[]
   isMultiContext: boolean
   folderWorkspaceId?: string
 }): WorktreeContextMenuDeleteIntent {

@@ -4,9 +4,11 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '#shared/browser/workspaces/browser-workspace-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from './index'
 import { destroyWorkspaceWebviews } from './slices/browser/cleanup/browser-webview-cleanup'
+import { getDefaultBrowserProfileForHost } from './slices/browser/hosts/browser-host-state'
 import {
   buildBrowserPage,
   buildWorkspaceFromPage
@@ -29,6 +31,10 @@ export const pageKeyOfWebsiteBrowser = (target: {
 
 export const websiteBrowserPage = (websiteId: string): BrowserPage | undefined =>
   useAppStore.getState().browserPagesByWorkspace[websiteBrowserId(websiteId)]?.[0]
+
+/** A new pin keeps the logins that new browser tabs have now, so a later switch of profile signs no website out. */
+export const profileIdForNewWebsite = (): string | null =>
+  getDefaultBrowserProfileForHost(useAppStore.getState(), LOCAL_EXECUTION_HOST_ID)
 
 export function ensureWebsiteBrowser(site: PinnedWebsite): void {
   const id = websiteBrowserId(site.id)

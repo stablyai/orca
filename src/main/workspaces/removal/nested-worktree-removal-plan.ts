@@ -64,8 +64,7 @@ export function assertNestedWorktreeRemovalApproval(
           (item) =>
             areWorktreePathsEqual(item.path, target.path) &&
             item.head === target.head &&
-            item.branch === target.branch &&
-            (!item.checkoutId || !target.checkoutId || item.checkoutId === target.checkoutId)
+            item.branch === target.branch
         )
     )
   ) {
@@ -73,19 +72,6 @@ export function assertNestedWorktreeRemovalApproval(
       'The nested worktree list or its branches changed. Review the worktrees again before deleting.'
     )
   }
-}
-
-/** The ids the person reviewed: a fresh listing may lack one that a later check can still read. */
-export function withReviewedCheckoutIds(
-  plan: readonly GitWorktreeInfo[],
-  approved: readonly NestedWorktreeRemovalApproval[]
-): GitWorktreeInfo[] {
-  return plan.map((target) => ({
-    ...target,
-    checkoutId:
-      approved.find((item) => areWorktreePathsEqual(item.path, target.path))?.checkoutId ??
-      target.checkoutId
-  }))
 }
 
 export type NestedWorktreeChildrenRemovalResult = Pick<

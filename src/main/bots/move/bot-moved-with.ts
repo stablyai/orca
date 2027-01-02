@@ -18,7 +18,7 @@ export function botMovedWith(
     return left.bot
   }
   const came = bots.getBotOfferRow('botArrival', move.moveId)
-  return came?.state === 'arrived' && !came.home && isIts(came)
+  return came?.state === 'arrived' && !came.home && !came.left && isIts(came)
     ? store.getBots().find(({ id, deleting }) => id === move.botId && !deleting)
     : undefined
 }
