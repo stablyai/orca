@@ -249,6 +249,7 @@ const PORTABLE_SETTINGS = {
   nativeChatLinkBareGitHubReferences: setting('chat.linkIssueNumbers', bool),
   nativeChatOpenedPullRequests: setting('chat.showOpenedPullRequests', bool),
   nativeChatComposerSpellcheck: setting('chat.spellcheck', bool),
+  nativeChatPromptHistory: setting('chat.promptHistory', bool),
   nativeChatPromptSuggestions: setting('chat.promptSuggestions', bool),
   nativeChatPromptSuggestionsFallback: setting('chat.promptSuggestionsForOtherAgents', bool)
 } as const satisfies { readonly [K in keyof GlobalSettings]?: PortableSetting }
