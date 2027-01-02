@@ -9,7 +9,7 @@ vi.mock('react-native', () => ({
 
 const at = (hour: number, minute = 0) => Date.UTC(2027, 0, 4, hour, minute)
 
-// Regression: after a move to another account, "is back" came while the first limit still ran, or never.
+// Regression: after a move to another account, the limit "has reset" while the first one still ran, or never.
 describe('useLimitTimes', () => {
   let renderer: ReactTestRenderer | null = null
   let times: ReturnType<typeof useLimitTimes>
@@ -37,30 +37,30 @@ describe('useLimitTimes', () => {
     vi.useRealTimers()
   })
 
-  it('is back at its own reset after a move to an account with room', () => {
+  it('has reset at its own time after a move to an account with room', () => {
     render({ resetsAt: at(15), continueAt: at(13) })
     goTo(at(14))
-    expect(times).toMatchObject({ resetPassed: true, isBack: false })
+    expect(times).toMatchObject({ resetPassed: true, hasReset: false })
     goTo(at(16))
-    expect(times).toMatchObject({ resetPassed: true, isBack: true })
+    expect(times).toMatchObject({ resetPassed: true, hasReset: true })
   })
 
-  it('is not back when only the second account has reset, nor when only the first has', () => {
+  it('has not reset when only the second account has, nor when only the first has', () => {
     render({ resetsAt: at(15), continueAt: at(14), limitedAccount: 'second@example.com' })
     goTo(at(14, 30))
-    expect(times).toMatchObject({ resetPassed: true, isBack: false })
+    expect(times).toMatchObject({ resetPassed: true, hasReset: false })
     goTo(at(15))
-    expect(times.isBack).toBe(true)
+    expect(times.hasReset).toBe(true)
 
     act(() => renderer?.unmount())
     render({ resetsAt: at(15), continueAt: at(17), limitedAccount: 'second@example.com' })
     goTo(at(16))
-    expect(times).toMatchObject({ resetPassed: false, isBack: false })
+    expect(times).toMatchObject({ resetPassed: false, hasReset: false })
   })
 
-  it('is never back from a limit whose own reset is unknown', () => {
+  it('never says so of a limit whose own reset is unknown', () => {
     render({ continueAt: at(14), limitedAccount: 'second@example.com' })
     goTo(at(16))
-    expect(times).toMatchObject({ shownPassed: true, isBack: false })
+    expect(times).toMatchObject({ shownPassed: true, hasReset: false })
   })
 })

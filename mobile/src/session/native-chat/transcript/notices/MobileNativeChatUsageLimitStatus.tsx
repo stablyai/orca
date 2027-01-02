@@ -22,7 +22,7 @@ import {
 import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
   nativeChatUsageLimitClock,
-  nativeChatUsageLimitIsBack,
+  nativeChatUsageLimitHasReset,
   nativeChatUsageLimitMeta,
   nativeChatUsageLimitReached,
   nativeChatUsageLimitText
@@ -274,7 +274,7 @@ function UsageLimit({
   const state = useContext(MobileNativeChatStateContext)
   const shared = useContext(LimitDetailsContext)
   const limit = useLimit(notice)
-  const { auto, clock, continueNow, switchAccount, title, meta, isBack, refused } = limit
+  const { auto, clock, continueNow, switchAccount, title, meta, hasReset, refused } = limit
   // The card above the message box says it.
   const said = !docked && state === 'limit' && limit.actions !== null
   if (limit.failure?.kind !== 'usageLimitReached' || said) {
@@ -286,8 +286,8 @@ function UsageLimit({
       : undefined
   const cardText =
     refused ??
-    (isBack
-      ? nativeChatUsageLimitIsBack(agentName, t)
+    (hasReset
+      ? nativeChatUsageLimitHasReset(limit.limit, agentName, t)
       : [
           nativeChatUsageLimitText(limit.limit, agentName, t),
           meta && mobileNativeChatStateSentence(meta, t).trim()
@@ -302,8 +302,9 @@ function UsageLimit({
     >
       {docked ? (
         <MobileNativeChatStateCard
-          icon={isBack && refused === null ? Check : Gauge}
+          icon={hasReset && refused === null ? Check : Gauge}
           text={cardText}
+          balanced={hasReset}
           onOpen={showDetails}
           actions={[
             continueNow

@@ -47,14 +47,39 @@ export function nativeChatUsageLimitReached(
   }
 }
 
-/** The card's sentence once the reset it waited for passed. */
-export function nativeChatUsageLimitIsBack(
+/** The card's sentence once the limit has reset. */
+export function nativeChatUsageLimitHasReset(
+  limit: AgentSessionUsageLimit | undefined,
   agentName: string | null | undefined,
   t: Translate
 ): string {
-  return t('chat.usageLimit.isBack', '{{agent}} is back', {
-    agent: agentName || t('chat.usageLimit.theAgent', 'The agent')
-  })
+  const agent = agentName || t('chat.usageLimit.theAgent', 'The agent')
+  const say = (): string => {
+    switch (limit?.window) {
+      case 'session':
+        return t('chat.usageLimit.sessionHasReset', "{{agent}}'s session limit has reset", {
+          agent
+        })
+      case 'weekly':
+        return t('chat.usageLimit.weeklyHasReset', "{{agent}}'s weekly limit has reset", { agent })
+      case 'weeklyModel':
+        return t(
+          'chat.usageLimit.weeklyModelHasReset',
+          "{{agent}}'s weekly model limit has reset",
+          {
+            agent
+          }
+        )
+      case 'credits':
+        return t('chat.usageLimit.creditsHasReset', "{{agent}}'s extra usage limit has reset", {
+          agent
+        })
+      case undefined:
+        return t('chat.usageLimit.limitHasReset', "{{agent}}'s limit has reset", { agent })
+    }
+  }
+  // iOS can't balance lines: keep the last word from standing alone.
+  return say().replace(/ (?=\S+$)/, '\u00A0')
 }
 
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that

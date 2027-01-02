@@ -117,7 +117,7 @@ export function useLimitTimes(
   const sameTime = shownAt === resetAt
   const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
   const shownPassed = sameTime ? resetPassed : shownLaterPassed
-  // Continue can apply before this limit's own reset; only past both is there usage again.
+  // Continue can apply before this limit's own reset; only past both has the limit reset.
   const ownResetPassed = useUsageLimitTimePassed(shownAt === resetsAt ? undefined : resetsAt, live)
   const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
   return {
@@ -125,7 +125,7 @@ export function useLimitTimes(
     shownAt,
     shownPassed,
     switchAt: switchPassed ? undefined : actions?.switchAt,
-    isBack: shownPassed && (shownAt === resetsAt || ownResetPassed)
+    hasReset: shownPassed && (shownAt === resetsAt || ownResetPassed)
   }
 }
 
