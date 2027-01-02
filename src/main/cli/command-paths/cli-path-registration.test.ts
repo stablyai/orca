@@ -2,13 +2,16 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import type * as FsPromises from 'node:fs/promises'
+import { describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { CliInstaller } from '../cli-installer'
 import { resolveCliInstallEnvironment } from '../installation/cli-install-environment'
@@ -64,7 +67,12 @@ describe('Windows CLI PATH registration with quoted entries', () => {
   })
 })
 
-it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII launchers while refusing altered ones', async () => {
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FsPromises>()
+  return { ...fs, rename: vi.fn(fs.rename) }
+})
+
+it('refreshes and removes older Windows forwarders for non-ASCII launchers while leaving altered ones alone', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-cli-legacy-forwarder-'))
   try {
     const launcherFolder = '用户 \uFFFD 100%'
@@ -103,16 +111,13 @@ it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII
       userPathCacheInvalidator: () => {}
     })
 
-    expect(await installer.getStatus()).toMatchObject({
-      state: 'installed',
-      pathConfigured: true
-    })
+    const older = { state: 'stale', detail: `${commandPath} contains an older Orca launcher.` }
+    expect(await installer.getStatus()).toMatchObject(older)
 
     await installer.remove()
     expect(existsSync(commandPath)).toBe(false)
     expect(registryPath).toBe('C:\\Tools')
 
-    await installer.install()
     const expectedCurrentForwarder = [
       '@echo off',
       'setlocal DisableDelayedExpansion',
@@ -127,12 +132,35 @@ it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII
       'exit /b %ORCA_EXIT%',
       ''
     ].join('\r\n')
+    const refresh = async () => installer.refreshOlderWindowsForwarder(await installer.getStatus())
+    for (const path of [`${commandDir};C:\\Tools`, 'C:\\Tools']) {
+      registryPath = path
+      writeFileSync(commandPath, legacyForwarder, 'utf8')
+      expect(await refresh()).toMatchObject({ state: 'installed' })
+      expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
+      expect(registryPath).toBe(path)
+    }
+    vi.mocked(rename).mockClear()
+    expect(await refresh()).toMatchObject({ state: 'installed' })
+    expect(rename).not.toHaveBeenCalled()
+
+    await installer.remove()
+    expect(existsSync(commandPath)).toBe(false)
+    expect(await refresh()).toMatchObject({ state: 'not_installed' })
+    expect(readdirSync(commandDir)).toEqual([])
+
+    await installer.install()
     expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
-    expect(await installer.getStatus()).toMatchObject({
-      state: 'installed',
-      pathConfigured: true
-    })
     expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
+
+    writeFileSync(commandPath, legacyForwarder, 'utf8')
+    vi.mocked(rename).mockRejectedValueOnce(new Error('rename failed'))
+    await expect(refresh()).rejects.toThrow('rename failed')
+    expect(readFileSync(commandPath, 'utf8')).toBe(legacyForwarder)
+    expect(readdirSync(commandDir)).toEqual(['orca.cmd'])
+    expect(await installer.getStatus()).toMatchObject(older)
+    await installer.remove()
+    expect(readdirSync(commandDir)).toEqual([])
 
     const otherTarget = join(root, launcherFolder, 'other', 'orca.exe').replaceAll('%', '%%')
     const legacyBytes = Buffer.from(legacyForwarder, 'utf8')
@@ -159,9 +187,13 @@ it('recognizes, removes, and replaces pre-UTF-8 Windows forwarders for non-ASCII
     for (const content of refusedContents) {
       writeFileSync(commandPath, content)
       registryPath = `${commandDir};C:\\Tools`
-      expect(await installer.getStatus()).toMatchObject({ state: 'stale' })
+      expect(await refresh()).toMatchObject({
+        state: 'stale',
+        detail: `${commandPath} points to a different launcher.`
+      })
       await expect(installer.remove()).rejects.toThrow('Refusing to remove')
       expect(readFileSync(commandPath)).toEqual(content)
+      expect(readdirSync(commandDir)).toEqual(['orca.cmd'])
       expect(registryPath).toBe(`${commandDir};C:\\Tools`)
     }
   } finally {

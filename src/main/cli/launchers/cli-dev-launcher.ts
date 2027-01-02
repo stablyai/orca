@@ -216,10 +216,12 @@ export function buildWindowsForwarder(launcherPath: string): string {
   ].join('\r\n')
 }
 
-export function isManagedWindowsForwarder(content: Buffer, launcherPath: string): boolean {
+/** The text Orca wrote before UTF-8 support; ASCII launchers still use it, so they never match. */
+export function isOlderWindowsForwarder(content: Buffer, launcherPath: string): boolean {
+  const plainForwarder = buildPlainWindowsForwarder(launcherPath)
   return (
-    content.equals(Buffer.from(buildWindowsForwarder(launcherPath), 'utf8')) ||
-    content.equals(Buffer.from(buildPlainWindowsForwarder(launcherPath), 'utf8'))
+    plainForwarder !== buildWindowsForwarder(launcherPath) &&
+    content.equals(Buffer.from(plainForwarder, 'utf8'))
   )
 }
 
