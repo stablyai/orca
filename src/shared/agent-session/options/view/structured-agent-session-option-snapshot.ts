@@ -339,7 +339,7 @@ export function canSetStructuredAgentSessionOption(
       descriptor.kind.type === 'select' &&
       (value === 'own'
         ? state.permissionOwnSupported === true
-        : descriptor.kind.choices.some((choice) => choice.value === value))
+        : descriptor.kind.choices.some((choice) => choice.value === value && !choice.disabled))
     )
   }
   return (

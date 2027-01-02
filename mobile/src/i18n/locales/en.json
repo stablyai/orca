@@ -4328,7 +4328,9 @@
       "moreModels": "More models",
       "fewerModels": "Fewer models",
       "legacyTag": "Legacy",
-      "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version."
+      "permissionModesNeedNewerOrca": "Every chat here uses the same permissions. Choosing a mode per chat needs a newer version.",
+      "permissionDisallowedByManagedPolicy": "Not allowed by your organization's managed policy",
+      "permissionModeUnavailable": "Not available for this chat"
     },
     "stopButton": {
       "stoppingState": "Stopping…",

@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { codexTurnPermission } from './codex-structured-turn-permission'
-import { admitCodexTurnPermission } from './codex-structured-turn-permission'
+import {
+  admitCodexTurnPermission,
+  codexPermissionModeRefusedByPolicy
+} from './codex-structured-turn-permission'
+import { parseCodexManagedPermissionRequirements } from '../launch/codex-managed-permission-requirements'
 
 describe('admitCodexTurnPermission', () => {
   /** Admits one send the chat asked to run in `chosen`; returns what turn/start would carry. */
@@ -52,6 +56,76 @@ describe('admitCodexTurnPermission', () => {
     await expect(admit(session, 'full-access')).resolves.toEqual({
       permission: { approvalPolicy: 'never', sandboxPolicy: { type: 'dangerFullAccess' } },
       mode: 'full-access'
+    })
+  })
+
+  it('never sends disallowed auto or full-access overrides under managed configRequirements', async () => {
+    const managedRequirements = parseCodexManagedPermissionRequirements({
+      requirements: {
+        allowedApprovalPolicies: ['on-request'],
+        allowedSandboxModes: ['read-only', 'workspace-write'],
+        allowedApprovalsReviewers: ['user']
+      }
+    })
+    const request = vi.fn(() => Promise.reject(new Error('no auto sandbox probe expected')))
+    const session = {
+      connection: { request },
+      permissions: {
+        acquiredMode: 'ask' as const,
+        launchSandboxIntact: true,
+        cwd: '/work',
+        managedRequirements
+      }
+    }
+    await expect(admit(session, 'auto')).resolves.toEqual({
+      permission: {
+        approvalPolicy: 'on-request',
+        approvalsReviewer: 'user',
+        sandboxPolicy: { type: 'readOnly' }
+      },
+      mode: 'ask'
+    })
+    await expect(admit(session, 'full-access')).resolves.toEqual({
+      permission: {
+        approvalPolicy: 'on-request',
+        approvalsReviewer: 'user',
+        sandboxPolicy: { type: 'readOnly' }
+      },
+      mode: 'ask'
+    })
+    expect(request).not.toHaveBeenCalled()
+    const refused = codexPermissionModeRefusedByPolicy(new Map([['s1', session]]))
+    expect(refused('s1', 'auto')).toBe(true)
+    expect(refused('s1', 'full-access')).toBe(true)
+    expect(refused('s1', 'ask')).toBe(false)
+    expect(refused('s1', 'own')).toBe(false)
+  })
+
+  it('omits turn permission overrides when managed requirements also disallow Ask', async () => {
+    // Snake_case wire keys + granular object policy (neither on-request nor never is permitted).
+    const managedRequirements = parseCodexManagedPermissionRequirements({
+      requirements: {
+        allowed_approval_policies: [{ granular: { sandbox_approval: true } }],
+        allowed_sandbox_modes: ['workspace-write'],
+        allowed_approvals_reviewers: ['User']
+      }
+    })
+    const session = {
+      connection: { request: async () => ({}) },
+      permissions: {
+        acquiredMode: 'own' as const,
+        launchSandboxIntact: true,
+        cwd: '/work',
+        managedRequirements
+      }
+    }
+    await expect(admit(session, 'auto')).resolves.toEqual({
+      permission: {},
+      mode: 'own'
+    })
+    await expect(admit(session, 'full-access')).resolves.toEqual({
+      permission: {},
+      mode: 'own'
     })
   })
 })

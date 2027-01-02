@@ -10,6 +10,10 @@ import {
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
+import {
+  isCodexPermissionModeDisallowed,
+  resolveCodexPermissionModeForRequirements
+} from '../launch/codex-managed-permission-requirements'
 import { codexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
@@ -56,21 +60,24 @@ export function codexTurnPermission(
   session: PermissionHost,
   mode: AgentChatPermissionChoice
 ): { approvalPolicy?: string; approvalsReviewer?: string; sandboxPolicy?: CodexSandboxPolicy } {
-  if (mode === 'own') {
+  const state = session.permissions
+  const effectiveMode = session.readOnly
+    ? 'ask'
+    : resolveCodexPermissionModeForRequirements(mode, state?.managedRequirements)
+  if (effectiveMode === 'own') {
     return {}
   }
-  const state = session.permissions
-  const { sandbox, ...approval } = codexStructuredPermissionPolicy(mode)
+  const { sandbox, ...approval } = codexStructuredPermissionPolicy(effectiveMode)
   const sandboxPolicy: CodexSandboxPolicy | undefined =
     sandbox === 'read-only'
       ? { type: 'readOnly' }
       : sandbox === 'danger-full-access'
         ? { type: 'dangerFullAccess' }
         : state?.preparedAuto
-  if (mode === 'auto' && codexPermissionRequiresAcquisition(session, mode)) {
+  if (effectiveMode === 'auto' && codexPermissionRequiresAcquisition(session, effectiveMode)) {
     throw new Error('Auto policy requires acquisition')
   }
-  if (state && sandboxPolicy && mode !== state.acquiredMode) {
+  if (state && sandboxPolicy && effectiveMode !== state.acquiredMode) {
     state.launchSandboxIntact = false
   }
   return { ...approval, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
@@ -94,7 +101,9 @@ export async function admitCodexTurnPermission(
     body
   ) => {
     // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
-    const mode = session.readOnly ? 'ask' : chosen
+    const mode = session.readOnly
+      ? 'ask'
+      : resolveCodexPermissionModeForRequirements(chosen, session.permissions?.managedRequirements)
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
@@ -153,8 +162,19 @@ export function codexNativeResumeRequirement(
   const running = codexRunningPermissionMode(sessions)
   return (sessionId, mode) => {
     const current = running(sessionId)
-    return mode === 'own' && current !== undefined && current !== 'own'
+    const effective = resolveCodexPermissionModeForRequirements(
+      mode,
+      sessions.get(sessionId)?.permissions?.managedRequirements
+    )
+    return effective === 'own' && current !== undefined && current !== 'own'
   }
+}
+
+export function codexPermissionModeRefusedByPolicy(
+  sessions: ReadonlyMap<string, Pick<CodexSession, 'permissions'>>
+): NonNullable<StructuredAgentSessionAdapter['permissionModeRefusedByPolicy']> {
+  return (sessionId, mode) =>
+    isCodexPermissionModeDisallowed(mode, sessions.get(sessionId)?.permissions?.managedRequirements)
 }
 
 export function createCodexPermissionTransition(

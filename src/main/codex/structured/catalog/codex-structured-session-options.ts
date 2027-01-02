@@ -15,6 +15,7 @@ import {
 } from './codex-structured-model-catalog'
 import { codexSessionCapabilities } from './codex-structured-catalog-entry'
 import { codexThreadModel } from '../launch/codex-thread-model-selection'
+import { disallowedCodexPermissionModes } from '../launch/codex-managed-permission-requirements'
 
 export function restoredCodexSessionOptions(
   options: Readonly<Record<string, string>> | undefined
@@ -67,8 +68,12 @@ function composeLiveCodexCatalog(
     },
     ...(serviceTier ? { reportedServiceTier: serviceTier, reportedServiceTierKnown: true } : {})
   })
+  const disallowedPermissionModes = disallowedCodexPermissionModes(
+    session.permissions?.managedRequirements
+  )
   return {
     ...catalog,
+    ...(disallowedPermissionModes.length > 0 ? { disallowedPermissionModes } : {}),
     current: {
       ...catalog.current,
       reportedPermissionMode: session.reportedOptions.reportedPermissionMode

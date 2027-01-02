@@ -66,6 +66,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
   permissionModes?: readonly AgentChatPermissionMode[] | null
+  disallowedPermissionModes?: readonly AgentChatPermissionMode[]
   permissionOwnSupported?: boolean | null
   launchPermissionMode?: string
   runningPermissionMode?: string
@@ -73,8 +74,16 @@ export function structuredAgentSessionPermissionDescriptor(state: {
 }): SessionOptionDescriptor | null {
   const support = structuredAgentPermissionModes(state.record.agent, state.permissionModes)
   const saved = state.permissionMode
-  // A chat saved in Full access runs and shows as Ask while the team blocks it.
-  const permissionMode = saved === 'full-access' ? allowedAgentPermission(saved) : saved
+  // A chat saved in Full access runs and shows as Ask while the team blocks it; modes blocked by
+  // the agent's own managed policy likewise fall back to Ask (or Own when Ask is also blocked).
+  const disallowed = state.disallowedPermissionModes
+  const teamAllowed = saved === 'full-access' ? allowedAgentPermission(saved) : saved
+  const permissionMode =
+    teamAllowed && disallowed?.some((mode) => mode === teamAllowed)
+      ? disallowed.includes('ask')
+        ? 'own'
+        : 'ask'
+      : teamAllowed
   const own = permissionMode === 'own'
   if (!support || (!own && !support.modes.some((mode) => mode === permissionMode))) {
     return null
@@ -113,7 +122,10 @@ export function structuredAgentSessionPermissionDescriptor(state: {
       settingsAgent: state.record.agent,
       choices: support.modes.map((value) => ({
         value,
-        ...agentChatPermissionModeCopy(state.record.agent, value)
+        ...agentChatPermissionModeCopy(state.record.agent, value),
+        ...(disallowed?.includes(value)
+          ? { disabled: true as const, disabledReason: 'managed-policy' as const }
+          : {})
       }))
     },
     valueSource: activeValue === undefined ? 'applied' : 'dispatched',

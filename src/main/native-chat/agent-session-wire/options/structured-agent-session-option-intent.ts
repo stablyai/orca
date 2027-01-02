@@ -11,7 +11,10 @@ import {
   refuse
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  isAgentChatPermissionChoice
+} from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   savableChatPermissionModes,
   structuredAgentPermissionModes
@@ -108,23 +111,33 @@ export async function recordStructuredAgentSessionOptionIntent(
   let options: Readonly<Record<string, string>>
   if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
     if (
-      input.value === 'auto' &&
-      deps.adapter.permissionModePickRefused?.(sessionId, 'auto') === true
+      isAgentChatPermissionChoice(input.value) &&
+      deps.adapter.permissionModePickRefused?.(sessionId, input.value) === true
     ) {
       const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
+      if (input.value === 'auto') {
+        return {
+          ok: false,
+          refusal: refuse(
+            'agent_session_operation_invalid',
+            {
+              reason: 'autoPermissionUnavailable',
+              ...(isTuiAgent(record.provider) ? { agent: record.provider } : {})
+            },
+            agentSessionFailureSentence(
+              agentSessionFailureFact('autoPermissionUnavailable'),
+              'rejection',
+              { agentName }
+            )
+          )
+        }
+      }
       return {
         ok: false,
         refusal: refuse(
           'agent_session_operation_invalid',
-          {
-            reason: 'autoPermissionUnavailable',
-            ...(isTuiAgent(record.provider) ? { agent: record.provider } : {})
-          },
-          agentSessionFailureSentence(
-            agentSessionFailureFact('autoPermissionUnavailable'),
-            'rejection',
-            { agentName }
-          )
+          { reason: 'optionRejected' },
+          `${agentName} doesn't allow this permission mode under its managed policy.`
         )
       }
     }

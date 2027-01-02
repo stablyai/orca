@@ -66,6 +66,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   permissionMode: string | null
   /** Permission modes advertised by the host for dynamic/custom agents. */
   permissionModes?: readonly AgentChatPermissionMode[] | null
+  /** Permission modes blocked by the agent's managed policy on the live session. */
+  disallowedPermissionModes?: readonly AgentChatPermissionMode[]
   interactionModeSupported?: boolean
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
@@ -246,7 +248,10 @@ export function applyStructuredAgentSessionOptions(
         ? result.listedModelIds
         : undefined,
     permissionMode: result.current.permissionMode ?? null,
-    reportedPermissionMode: result.current.reportedPermissionMode
+    reportedPermissionMode: result.current.reportedPermissionMode,
+    disallowedPermissionModes: result.disallowedPermissionModes?.length
+      ? result.disallowedPermissionModes
+      : undefined
   }
 }
 

@@ -63,11 +63,13 @@ export const PINNED_PROTECTED_COPY = [
       'components.native-chat.composer.permissionAskSharedDescription',
       'components.native-chat.composer.permissionAuto',
       'components.native-chat.composer.permissionAutoDescription',
+      'components.native-chat.composer.permissionDisallowedByManagedPolicy',
       'components.native-chat.composer.permissionFromAgentSettings',
       'components.native-chat.composer.permissionFullAccess',
       'components.native-chat.composer.permissionFullAccessCodexDescription',
       'components.native-chat.composer.permissionFullAccessDescription',
       'components.native-chat.composer.permissionFullAccessSharedDescription',
+      'components.native-chat.composer.permissionModeUnavailable',
       'components.native-chat.composer.permissions',
       'components.native-chat.composer.pillAccessibleName',
       'components.native-chat.composer.planMode'
