@@ -33454,7 +33454,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} löschen?",
-      "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "rename": "Umbenennen",
       "resume": "Bot fortsetzen",
@@ -33479,8 +33478,7 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich",
-      "deleteDescriptionNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis."
+      "permissionNeeded": "Berechtigung erforderlich"
     },
     "items": {
       "view": {
@@ -36645,7 +36643,8 @@
       "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "move": {
       "cancel": "Verschieben abbrechen",
