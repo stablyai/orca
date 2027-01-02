@@ -66,6 +66,12 @@ orca terminal split --direction vertical --command "npm run dev" --json
 
 `terminal send` is for shells, dev servers and REPLs. To message another agent, use `orca orchestration send`; for tracked multi-agent work, use [Orchestration](/docs/cli/orchestration).
 
+### Did my prompt start a turn?
+
+When you send text with `--enter` to a running agent in your own pane, `input_accepted` means the terminal accepted the input. The prompt may already be queued. Add `--wait-submit <seconds>` to the **original** command to watch for `turn_started`. If that wait expires, do not send the prompt again.
+
+If the connection drops before you get a reply and Orca gives you a request ID, repeat the exact command with `--retry-request <id>` for the same terminal process. Older hosts refuse both options before sending input.
+
 ## File commands
 
 Open files and diffs as tabs in their Orca worktree from a shell. They open without changing what you are looking at; add `--focus` to be brought to the file:
