@@ -30,7 +30,7 @@ import {
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../src/shared/quick-open/quick-open-path-search'
 import { NewInSearchBarContext } from './AutomationList'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
@@ -164,15 +164,14 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = foldSearchText(props.query.trim())
   const visible = useMemo(() => {
-    const composed = toComposedSearchQuery(query)
+    const words = toSearchWords(props.query)
     return history.runs.filter(
       (run) =>
         runMatchesOutcome(run, outcome) &&
-        includesComposedSearchText(foldSearchText(run.title), composed)
+        words.every((word) => includesComposedSearchText(foldSearchText(run.title), word))
     )
-  }, [history.runs, outcome, query])
+  }, [history.runs, outcome, props.query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected
