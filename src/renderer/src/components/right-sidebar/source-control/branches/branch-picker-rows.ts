@@ -7,6 +7,10 @@ import { isBranchNameValid } from '#shared/git/branch-switch-target'
 import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 
 const LOCAL_BRANCH_WINDOW = 50
 const BRANCH_PICKER_ROW_LIMIT = 100
@@ -61,6 +65,8 @@ export function branchPickerRows(
 ): BranchPickerRow[] {
   const name = query.trim()
   const normalized = foldSearchText(name)
+  // The picker already turned the typed spaces into hyphens.
+  const searchWords = toSearchWords(name.replaceAll('-', ' '))
   const current: BranchPickerRow[] = []
   const exact: BranchPickerRow[] = []
   const prefix: BranchPickerRow[] = []
@@ -77,7 +83,7 @@ export function branchPickerRows(
       exact.push({ ...row, exact: true })
     } else if (label.startsWith(normalized)) {
       prefix.push(row)
-    } else if (label.includes(normalized)) {
+    } else if (searchWords.every((word) => includesComposedSearchText(label, word))) {
       rest.push(row)
     }
   }

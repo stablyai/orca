@@ -23,6 +23,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
   getLastInboundAt?: () => number | null
+  /** When part of a bundle download last arrived; null from a host that doesn't send parts. */
+  getLastBulkPartAt?: () => number | null
   onInbound?: (listener: () => void) => () => void
   // Optional logical authority epoch for scoping cached work across migrateTo; physical clients need no counter.
   getGeneration?: () => number

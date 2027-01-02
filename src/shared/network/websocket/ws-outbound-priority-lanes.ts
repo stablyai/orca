@@ -1,4 +1,5 @@
-export type WsOutboundQueuePriority = 'high' | 'normal'
+/** Drained in this order, except that a paced queue gives waiting `bulk` a small share. */
+export type WsOutboundQueuePriority = 'high' | 'normal' | 'bulk'
 
 export type WsOutboundLaneEntry<TFrame> = {
   frame: TFrame | null
@@ -9,6 +10,7 @@ export type WsOutboundLaneEntry<TFrame> = {
   /** Whose frame it is, where several share a queue. */
   sender?: object
   turn?: number
+  partlySent?: boolean
 }
 
 type LaneState<TFrame> = {
@@ -23,11 +25,12 @@ const LANE_COMPACTION_HEAD_THRESHOLD = 64
 
 type WsOutboundPriorityLanes<TFrame> = {
   highCount: () => number
+  bulkCount: () => number
   storageSlots: () => number
   push: (entry: WsOutboundLaneEntry<TFrame>) => void
-  popNextIf: (
-    predicate: (entry: WsOutboundLaneEntry<TFrame>) => boolean
-  ) => WsOutboundLaneEntry<TFrame> | null
+  peekNext: (bulkTurn: boolean) => WsOutboundLaneEntry<TFrame> | null
+  /** Removes the head entry that peekNext returned. */
+  pop: (entry: WsOutboundLaneEntry<TFrame>) => void
   removeCanceled: (entry: WsOutboundLaneEntry<TFrame>) => void
   dropAll: () => void
   resetAll: () => void
@@ -36,8 +39,11 @@ type WsOutboundPriorityLanes<TFrame> = {
 export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes<TFrame> {
   const high: LaneState<TFrame> = { entries: [], head: 0, count: 0, turn: 0 }
   const normal: LaneState<TFrame> = { entries: [], head: 0, count: 0, turn: 0 }
-  const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> =>
-    priority === 'high' ? high : normal
+  const bulk: LaneState<TFrame> = { entries: [], head: 0, count: 0, turn: 0 }
+  const lanes = { high, normal, bulk }
+  const drainOrder = [high, normal, bulk]
+  const bulkTurnOrder = [high, bulk, normal]
+  const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> => lanes[priority]
 
   const advanceHead = (lane: LaneState<TFrame>): void => {
     while (lane.head < lane.entries.length && !lane.entries[lane.head]?.retained) {
@@ -62,17 +68,13 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
     }
   }
 
-  const activeLane = (): LaneState<TFrame> | null => {
-    if (high.count > 0) {
-      advanceHead(high)
-      if (high.head < high.entries.length) {
-        return high
-      }
-    }
-    if (normal.count > 0) {
-      advanceHead(normal)
-      if (normal.head < normal.entries.length) {
-        return normal
+  const activeLane = (bulkTurn: boolean): LaneState<TFrame> | null => {
+    for (const lane of bulkTurn ? bulkTurnOrder : drainOrder) {
+      if (lane.count > 0) {
+        advanceHead(lane)
+        if (lane.head < lane.entries.length) {
+          return lane
+        }
       }
     }
     return null
@@ -107,26 +109,23 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
 
   return {
     highCount: () => high.count,
-    storageSlots: () => high.entries.length + normal.entries.length,
+    bulkCount: () => bulk.count,
+    storageSlots: () => high.entries.length + normal.entries.length + bulk.entries.length,
     push(entry): void {
       const lane = laneFor(entry.priority)
       insert(lane, entry)
       lane.count += 1
     },
-    popNextIf(predicate): WsOutboundLaneEntry<TFrame> | null {
-      const lane = activeLane()
-      if (!lane) {
-        return null
-      }
-      const entry = lane.entries[lane.head]
-      if (!entry || !predicate(entry)) {
-        return null
-      }
+    peekNext(bulkTurn): WsOutboundLaneEntry<TFrame> | null {
+      const lane = activeLane(bulkTurn)
+      return lane?.entries[lane.head] ?? null
+    },
+    pop(entry): void {
+      const lane = laneFor(entry.priority)
       lane.turn = entry.turn!
       lane.entries[lane.head++] = undefined
       lane.count -= 1
       compactLane(lane)
-      return entry
     },
     removeCanceled(entry): void {
       const lane = laneFor(entry.priority)
@@ -138,12 +137,10 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
       compactLane(lane)
     },
     dropAll(): void {
-      dropLane(high)
-      dropLane(normal)
+      drainOrder.forEach(dropLane)
     },
     resetAll(): void {
-      resetLane(high)
-      resetLane(normal)
+      drainOrder.forEach(resetLane)
     }
   }
 }

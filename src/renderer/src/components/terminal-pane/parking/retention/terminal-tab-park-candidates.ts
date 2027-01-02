@@ -1,5 +1,6 @@
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalTabColdParkCandidate } from '@/store/terminals/parking/terminal-hidden-view-parking'
+import { hasUndeliveredTerminalInput } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { TerminalTabActivationOrder } from './terminal-tab-activation-order'
 
 export function buildTerminalTabColdParkCandidates(args: {
@@ -26,7 +27,11 @@ export function buildTerminalTabColdParkCandidates(args: {
     // Why: measure probes need mounted panes without restarting the park clock.
     if (isVisible || hasActivityTerminalPortal) {
       args.hiddenSinceByTabId.delete(terminalTab.id)
-    } else if (!args.shouldMeasureHiddenWorktree && !args.hiddenSinceByTabId.has(terminalTab.id)) {
+    } else if (
+      !args.shouldMeasureHiddenWorktree &&
+      (!args.hiddenSinceByTabId.has(terminalTab.id) ||
+        hasUndeliveredTerminalInput(terminalTab.id, terminalTab.worktreeId))
+    ) {
       args.hiddenSinceByTabId.set(terminalTab.id, args.nowMs)
     }
     return {

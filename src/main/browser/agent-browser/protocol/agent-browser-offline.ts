@@ -19,7 +19,13 @@ export function agentBrowserOfflineCommand(
       'Offline mode is unknown. Run orca set offline --state on or --state off.'
     )
   }
-  return ['set', 'offline', String(state ?? (offline ? 'off' : 'on'))]
+  const value = String(state ?? (offline ? 'off' : 'on')).toLowerCase()
+  const isOn = value === 'on' || value === 'true'
+  // agent-browser would go offline for any other value.
+  if (!isOn && value !== 'off' && value !== 'false') {
+    throw new BrowserError('invalid_argument', `Unsupported --state: ${value} (expected on or off)`)
+  }
+  return ['set', 'offline', isOn ? 'on' : 'off']
 }
 
 function isOfflineWrite(tokens: readonly unknown[]): boolean {

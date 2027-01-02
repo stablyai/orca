@@ -16,8 +16,14 @@ const RESERVED_SECRET_ENV_EXACT = new Set([
   'BASH_ENV',
   'PROMPT_COMMAND',
   'ZDOTDIR',
+  'GIT_SSH',
   'GIT_SSH_COMMAND',
   'GIT_ASKPASS',
+  'GIT_CONFIG_PARAMETERS',
+  'GIT_CONFIG_COUNT',
+  'GIT_EXTERNAL_DIFF',
+  'GIT_TEMPLATE_DIR',
+  'GIT_EXEC_PATH',
   'SSH_ASKPASS',
   'PYTHONPATH',
   'RUBYOPT',
@@ -30,7 +36,15 @@ const RESERVED_SECRET_ENV_EXACT = new Set([
   'OPENAI_BASE_URL'
 ])
 
-const RESERVED_SECRET_ENV_PREFIXES = ['ORCA_', 'LD_', 'DYLD_', 'ELECTRON_', 'NPM_CONFIG_']
+const RESERVED_SECRET_ENV_PREFIXES = [
+  'ORCA_',
+  'LD_',
+  'DYLD_',
+  'ELECTRON_',
+  'NPM_CONFIG_',
+  'GIT_CONFIG_KEY_',
+  'GIT_CONFIG_VALUE_'
+]
 
 export function isAllowedProjectSecretEnvName(name: string): boolean {
   const upper = name.trim().toUpperCase()

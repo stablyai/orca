@@ -22,7 +22,12 @@ import { readHostEntries } from '../mcp-servers/mcp-host-list'
 import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
 import { initializeActiveTeamProfile } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
-import { applyPluginEnablement } from './activation/plugin-enablement'
+import { Store } from '../persistence/loading-store/store'
+import {
+  applyPluginConsent,
+  applyPluginEnablement,
+  revokePluginConsent
+} from './activation/plugin-enablement'
 import { installPluginMcpServerSync } from './contributions/plugin-mcp-server-sync'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
 import { PluginService } from './plugin-service'
@@ -316,6 +321,32 @@ describe('PluginService refresh approval continuity', () => {
       release()
       await refreshing
       await service.dispose()
+    }
+  })
+
+  it('does not record an approval that was revoked while its content was verified', async () => {
+    const userDataPath = await createUserDataPath()
+    const { pluginKey, consentFingerprint } = await installPlugin(userDataPath, 'alpha')
+    const store = new Store({ serializedState: '{}' })
+    const pluginService = createService(userDataPath, {})
+    await pluginService.initialize()
+    try {
+      const verifying = pauseNextDeclarativeVerification()
+      const approving = applyPluginConsent({
+        store,
+        pluginService,
+        pluginKey,
+        reviewedFingerprint: consentFingerprint,
+        decision: 'approve'
+      })
+      await verifying.entered
+      await revokePluginConsent({ store, pluginService, pluginKey })()
+      verifying.release()
+
+      await expect(approving).rejects.toThrow('changed since its permissions were reviewed')
+      expect(store.getSettings().pluginConsents).not.toHaveProperty([pluginKey])
+    } finally {
+      await pluginService.dispose()
     }
   })
 })

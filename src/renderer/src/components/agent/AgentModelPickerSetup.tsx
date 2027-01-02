@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type Ref } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -15,6 +15,7 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
+  type StepEffort,
   displayedEffortLevel,
   effortLevelUnderUltracode,
   effortSliderLevels,
@@ -60,12 +61,14 @@ export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => 
 const previousEffort = new WeakMap<AgentPickerDraftOwner, { scope: string; value?: string }>()
 
 function Reasoning({
+  stepEffortRef,
   draftScope,
   scope,
   descriptor,
   modelDefault,
   onSet
 }: {
+  stepEffortRef: Ref<StepEffort>
   draftScope: AgentPickerDraftOwner
   scope: string
   descriptor: SessionOptionDescriptor
@@ -103,6 +106,7 @@ function Reasoning({
       )}
       {levels.length > 1 ? (
         <NativeChatEffortSlider
+          stepEffortRef={stepEffortRef}
           className="mb-2.5 flex-none last:mb-0"
           heading={label}
           ariaLabel={label}
@@ -284,6 +288,7 @@ function useDwelt(key: string, immediate: boolean): boolean {
 
 /** What can be changed about how a model starts; empty when nothing can. */
 export function AgentModelPickerSetup({
+  stepEffortRef,
   draftScope,
   selected,
   entry,
@@ -293,6 +298,7 @@ export function AgentModelPickerSetup({
   onSurface,
   onDone
 }: {
+  stepEffortRef: Ref<StepEffort>
   draftScope: AgentPickerDraftOwner
   selected: boolean
   entry: AgentPickerEntry
@@ -343,6 +349,7 @@ export function AgentModelPickerSetup({
     >
       {effort ? (
         <Reasoning
+          stepEffortRef={stepEffortRef}
           draftScope={draftScope}
           scope={JSON.stringify([entry.agent, currentModel, draft.surface])}
           descriptor={effort}

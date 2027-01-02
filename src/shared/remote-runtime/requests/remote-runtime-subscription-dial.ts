@@ -5,6 +5,7 @@ import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import {
   formatRemoteRuntimeCloseMessage,
+  sendRemoteRuntimeHello,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
 import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
@@ -224,15 +225,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
     }
 
     function onOpen(): void {
-      let hello: string
-      try {
-        hello = handshake.helloText()
-      } catch (error) {
-        // A legacy hello to a host latched to v2 throws; uncaught here it would quit the app.
-        fail(new RemoteRuntimeClientError('invalid_runtime_response', errorMessage(error)))
-        return
+      if (ws) {
+        sendRemoteRuntimeHello(ws, handshake, onError)
       }
-      ws?.send(hello)
     }
 
     function onError(error: Error): void {

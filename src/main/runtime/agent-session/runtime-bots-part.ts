@@ -135,7 +135,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         this.botChatTreeIndex?.botCatalogChanged()
         this.announcements.written(catalogChanged)
       },
-      leaveGroups: (botId) => leaveBotGroups(deps, botId),
+      leaveGroups: (...args) => leaveBotGroups(deps, ...args),
       forget: (botId) => this.forgetBot(botId),
       forgetLogins: async (botId) => {
         await botGitHubOf(this).disconnect(botId)

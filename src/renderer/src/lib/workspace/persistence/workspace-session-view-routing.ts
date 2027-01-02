@@ -1,9 +1,6 @@
 // A viewed teammate's workspace is never this window's to save. Its entries route like any
 // workspace's, to the view's own host, and that host's partition is dropped before any write.
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
@@ -64,6 +61,67 @@ function without<T>(
   return Object.fromEntries(Object.entries(record).filter(([key]) => !drop(key)))
 }
 
+type SavedFocus = Partial<Record<(typeof SESSION_FOCUS_FIELDS)[number], unknown>>
+
+function savedHomeHostId(
+  home: string | null,
+  target: TeammateViewReturnTarget | null,
+  state: TeammateViewFocusState
+): ExecutionHostId | null {
+  if (!home) {
+    return null
+  }
+  const rows = selectFolderWorkspaces(state)
+  // Back to the Home itself saves it on its live share's host, as activation would land it.
+  return target?.worktreeId === home
+    ? (agentHomeHostId(home, { rows, current: target.executionHostId }) ?? target.executionHostId)
+    : agentHomeOwnerHostId(home, { rows })
+}
+
+/** The workspace that is saved while a view is open: the one Back returns to, else the viewed agent's Home. */
+function workspaceBackLeadsTo(view: PersonWorkspaceKey | undefined, state: TeammateViewFocusState) {
+  const returnTarget = state.teammateViewReturnTarget
+  const target =
+    returnTarget && !isTeammateViewHostId(returnTarget.executionHostId) ? returnTarget : null
+  const home = view ? homeOfPersonWorkspace(view) : null
+  const homeHostId = savedHomeHostId(home, target, state)
+  return {
+    activeWorktreeId: target?.worktreeId ?? home,
+    activeWorkspaceKey: target ? target.workspaceKey : home,
+    activeWorkspaceExecutionHostId:
+      target && target.worktreeId !== home ? target.executionHostId : homeHostId,
+    activeRepoId: target?.activeRepoId ?? null
+  }
+}
+
+/** The focus to save in place of a teammate's workspace or tab, or null when neither is focused. */
+function focusSavedForTeammateView(
+  payload: Partial<WorkspaceSessionState>,
+  state: TeammateViewFocusState,
+  worktreeIdByTabId: ReadonlyMap<string, string>,
+  leakedTabIds: ReadonlySet<string>
+): SavedFocus | null {
+  const view = [state.activeWorktreeId, payload.activeWorktreeId, payload.activeWorkspaceKey].find(
+    isPersonWorkspaceKey
+  )
+  const isViewFocused =
+    view !== undefined ||
+    isTeammateViewHostId(payload.activeWorkspaceExecutionHostId) ||
+    isTeammateViewHostId(state.activeWorkspaceExecutionHostId)
+  // A tab picked in a view (or backed by a teammate-view PTY) is no tab of this window's either.
+  const isViewTab =
+    payload.activeTabId &&
+    (isPersonWorkspaceKey(worktreeIdByTabId.get(payload.activeTabId)) ||
+      leakedTabIds.has(payload.activeTabId))
+  if (!isViewFocused && !isViewTab) {
+    return null
+  }
+  const workspace = isViewFocused ? workspaceBackLeadsTo(view, state) : null
+  const worktreeId = workspace ? workspace.activeWorktreeId : state.activeWorktreeId
+  const tabId = worktreeId ? state.activeTabIdByWorktree?.[worktreeId] : null
+  return { ...workspace, activeTabId: tabId && !leakedTabIds.has(tabId) ? tabId : null }
+}
+
 /** The globals a view can reach, which stay in this window's partition: focus saves the workspace
  *  Back returns to, and doc visits, close intents, leaked view tabs and host-qualified visits drop the view's. */
 export function withTeammateViewGlobalsRouted<T extends Partial<WorkspaceSessionState>>(
@@ -74,48 +132,10 @@ export function withTeammateViewGlobalsRouted<T extends Partial<WorkspaceSession
   const leakedTabIds = collectTeammateViewTabIds(payload)
   const base = stripTeammateViewSessionTabs(payload, leakedTabIds)
   const next: Partial<WorkspaceSessionState> = {}
-  const view = [state.activeWorktreeId, payload.activeWorktreeId, payload.activeWorkspaceKey].find(
-    isPersonWorkspaceKey
-  )
-  const viewHost =
-    isTeammateViewHostId(payload.activeWorkspaceExecutionHostId) ||
-    isTeammateViewHostId(state.activeWorkspaceExecutionHostId)
-  // A tab picked in a view (or backed by a teammate-view PTY) is no tab of this window's either.
-  const viewTab = Boolean(
-    payload.activeTabId &&
-    (isPersonWorkspaceKey(worktreeIdByTabId.get(payload.activeTabId)) ||
-      leakedTabIds.has(payload.activeTabId))
-  )
-  if (view || viewHost || viewTab) {
-    const rawTarget = state.teammateViewReturnTarget
-    const target = rawTarget && !isTeammateViewHostId(rawTarget.executionHostId) ? rawTarget : null
-    const home = view ? homeOfPersonWorkspace(view) : null
-    const worktreeId = view || viewHost ? (target?.worktreeId ?? home) : state.activeWorktreeId
-    const homeContext = { rows: selectFolderWorkspaces(state) }
-    // Back to the Home itself saves it on its live share's host, as activation would land it.
-    const homeHostId = !home
-      ? view
-        ? LOCAL_EXECUTION_HOST_ID
-        : null
-      : target?.worktreeId === home
-        ? (agentHomeHostId(home, { ...homeContext, current: target.executionHostId }) ??
-          target.executionHostId)
-        : agentHomeOwnerHostId(home, homeContext)
-    const fallbackTabId = (worktreeId && state.activeTabIdByWorktree?.[worktreeId]) ?? null
-    const own: Partial<Record<(typeof SESSION_FOCUS_FIELDS)[number], unknown>> = {
-      ...((view || viewHost) && {
-        activeWorktreeId: worktreeId ?? null,
-        activeWorkspaceKey: target ? target.workspaceKey : home,
-        activeWorkspaceExecutionHostId:
-          target && target.worktreeId !== home ? target.executionHostId : homeHostId,
-        activeRepoId: target?.activeRepoId ?? null
-      }),
-      activeTabId: fallbackTabId && !leakedTabIds.has(fallbackTabId) ? fallbackTabId : null
-    }
-    for (const field of SESSION_FOCUS_FIELDS) {
-      if (Object.hasOwn(base, field) && Object.hasOwn(own, field)) {
-        Object.assign(next, { [field]: own[field] })
-      }
+  const focus = focusSavedForTeammateView(payload, state, worktreeIdByTabId, leakedTabIds)
+  for (const field of SESSION_FOCUS_FIELDS) {
+    if (focus && Object.hasOwn(base, field) && Object.hasOwn(focus, field)) {
+      Object.assign(next, { [field]: focus[field] })
     }
   }
   const docs = base.workspaceDocHistory

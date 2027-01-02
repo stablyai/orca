@@ -19,7 +19,6 @@ import {
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { COMPUTER_FIELDS, environmentOfComputer } from '@/runtime/native-chat/status/moved-chats'
-import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -36,18 +35,8 @@ import {
   isChatDraftMoveSettled
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { readComputerName } from '@/runtime/hosts/display/computer-name'
 import { followMovedChat } from './follow-moved-chat'
-
-async function readComputerName(target: RuntimeClientTarget): Promise<string> {
-  const saved =
-    target.kind === 'local'
-      ? (await window.api.runtime.getStatus()).machineName
-      : selectExecutionHostDisplayLabel(
-          useAppStore.getState(),
-          executionHostIdForStructuredTarget(target)
-        )
-  return saved?.trim() || 'Orca'
-}
 
 async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
   const params = { action: 'copy', sessionId, targetSessionId }

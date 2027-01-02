@@ -31,7 +31,7 @@ export function journalItemLifecycleState(body: AgentJournalItemBody): string | 
 }
 
 /** Same prose test as the assistant preview, so selection never skips a row the preview would show. */
-function hasAssistantProse(item: AgentJournalRenderItem): boolean {
+export function hasAssistantProse(item: AgentJournalRenderItem): boolean {
   const body = withoutCodexAutomationCardBlocks(item)?.body
   if (body?.kind !== 'message' || body.role !== 'assistant') {
     return false

@@ -32,6 +32,9 @@ const STARTUP_LAZY_ROOTS = [
 // These windows never load App, so their own lazy features must not pull in the main window's.
 const SECONDARY_WINDOWS = ['popout', 'space', 'pet-window']
 
+// V8 keeps machine code for a whole script's top level once a long loop there gets hot (2 MB for App's).
+const HOT_TOP_LEVEL_MODULE = '/node_modules/fflate/'
+
 // Groups are declared before the module graph exists; the build fails if it ever needs more.
 const MAX_GROUPS = 400
 
@@ -105,7 +108,9 @@ export function createRendererChunkGrouping(): { plugin: Plugin; groups: ChunkGr
           ...secondaryLazy.map((ids) => ids.has(id)),
           ...lazy.map((reached) => reached && !inApp)
         ]
-        const signature = members.map(Number).join('')
+        // '2' sorts first, so this group claims the module before one that imports it.
+        const prefix = normalizeModulePath(id).includes(HOT_TOP_LEVEL_MODULE) ? '2' : ''
+        const signature = prefix + members.map(Number).join('')
         signatureByModuleId.set(id, signature)
         countBySignature.set(signature, members.filter(Boolean).length)
       }

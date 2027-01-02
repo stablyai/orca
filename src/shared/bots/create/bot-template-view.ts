@@ -93,10 +93,10 @@ export function botTemplateMatches(...args: Parameters<typeof botTemplateMatch>)
   return botTemplateMatch(...args) !== null
 }
 
+export type BotTemplateGroup = { category: BotTemplateCategory; templates: BotTemplate[] }
+
 /** The catalog in its category order, each category with the templates the search kept. */
-export function botTemplateGroups(
-  matches: (template: BotTemplate) => boolean
-): { category: BotTemplateCategory; templates: BotTemplate[] }[] {
+export function botTemplateGroups(matches: (template: BotTemplate) => boolean): BotTemplateGroup[] {
   return BOT_TEMPLATE_CATEGORIES.map((category) => ({
     category,
     templates: BOT_TEMPLATES.filter(

@@ -110,7 +110,8 @@ const modelCatalogRelistSchema = lazyZodSchema(() =>
         'wait_expired',
         'unfinished',
         'failed'
-      ])
+      ]),
+      after_timeout: z.boolean()
     })
     .strict()
 )

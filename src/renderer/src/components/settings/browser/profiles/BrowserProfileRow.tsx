@@ -1,6 +1,16 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Import, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  useConfirmationDialog,
+  type ConfirmationDialogContextValue
+} from '@/lib/confirmation/confirmation-dialog-context'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   BrowserCookieImportSummary,
   BrowserSessionProfile
@@ -10,7 +20,6 @@ import type { BrowserSshPageCookieImportRoute } from '@/store/slices/browser/bro
 import { useAppStore } from '../../../../store/index'
 import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { useTranslate } from '@/i18n/use-translate'
 import { formatCookieRefreshSourceLabel } from '@/lib/browser/cookies/browser-cookie-refresh'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useBrowserCookieRefresh } from '../../../browser-pane/assemble-chrome/profile-routing/use-browser-cookie-refresh'
@@ -37,6 +46,72 @@ export type BrowserProfileRowProps = {
   clearingCookies?: boolean
 }
 
+async function confirmAndDeleteBrowserSessionProfile({
+  profile,
+  targetHostId,
+  confirm,
+  signal,
+  t
+}: {
+  profile: BrowserSessionProfile
+  targetHostId: ExecutionHostId
+  confirm: ConfirmationDialogContextValue
+  signal: AbortSignal
+  t: Translate
+}): Promise<void> {
+  const profileLabel = translateBrowserSessionProfileLabel(profile.label, profile.id, t)
+  if (targetHostId === LOCAL_EXECUTION_HOST_ID) {
+    const affectedWebsites = (useAppStore.getState().settings?.pinnedWebsites ?? []).filter(
+      (site) => site.profileId === profile.id
+    )
+    if (affectedWebsites.length > 0) {
+      const websites = affectedWebsites.map((site) => site.name).join(', ')
+      const confirmed = await confirm({
+        title: t('browser.profileDelete.pinnedWebsitesTitle', 'Remove profile "{{profile}}"?', {
+          profile: profileLabel
+        }),
+        description:
+          affectedWebsites.length === 1
+            ? t(
+                'browser.profileDelete.pinnedWebsitesDescriptionOne',
+                'Pinned website {{websites}} uses this profile. After removing it, open Edit website… to choose another profile.',
+                { websites }
+              )
+            : t(
+                'browser.profileDelete.pinnedWebsitesDescriptionMany',
+                'Pinned websites ({{websites}}) use this profile. After removing it, open Edit website… on each one to choose another profile.',
+                { websites }
+              ),
+        confirmLabel: t(
+          'auto.components.settings.BrowserProfileRow.removeProfile',
+          'Remove profile'
+        ),
+        confirmVariant: 'destructive',
+        signal
+      })
+      if (!confirmed || signal.aborted) {
+        return
+      }
+    }
+  }
+  const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id, targetHostId)
+  if (ok) {
+    toast.success(
+      t('auto.components.settings.BrowserProfileRow.8e636cae25', 'Profile "{{value0}}" removed.', {
+        value0: profileLabel
+      })
+    )
+  } else {
+    toast.error(
+      t(
+        'auto.components.settings.BrowserProfileRow.removeFailed',
+        'Could not remove profile "{{value0}}".',
+        { value0: profileLabel }
+      )
+    )
+  }
+}
+
 export function BrowserProfileRow({
   profile,
   importState,
@@ -47,7 +122,25 @@ export function BrowserProfileRow({
   clearingCookies = false
 }: BrowserProfileRowProps): React.JSX.Element {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
   const [importOpen, setImportOpen] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const removingRef = useRef(false)
+  const confirmAbortRef = useRef<AbortController | null>(null)
+  const targetHostId: ExecutionHostId =
+    destinationRoute?.kind === 'remote-runtime'
+      ? toRuntimeExecutionHostId(destinationRoute.environmentId)
+      : LOCAL_EXECUTION_HOST_ID
+  useEffect(() => {
+    const controller = new AbortController()
+    confirmAbortRef.current = controller
+    return () => {
+      controller.abort()
+      if (confirmAbortRef.current === controller) {
+        confirmAbortRef.current = null
+      }
+    }
+  }, [profile.id, targetHostId])
   const isImporting = importState?.profileId === profile.id && importState.status === 'importing'
   const {
     source: refreshSource,
@@ -167,29 +260,33 @@ export function BrowserProfileRow({
               variant="ghost"
               size="icon"
               className="size-7 text-muted-foreground hover:text-destructive"
+              disabled={removing}
               aria-label={t(
                 'auto.components.settings.BrowserProfileRow.removeProfile',
                 'Remove profile'
               )}
-              onClick={async () => {
-                const ok = await useAppStore.getState().deleteBrowserSessionProfile(profile.id)
-                if (ok) {
-                  toast.success(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.8e636cae25',
-                      'Profile "{{value0}}" removed.',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
-                    )
-                  )
-                } else {
-                  toast.error(
-                    t(
-                      'auto.components.settings.BrowserProfileRow.removeFailed',
-                      'Could not remove profile "{{value0}}".',
-                      { value0: translateBrowserSessionProfileLabel(profile.label, profile.id, t) }
-                    )
-                  )
+              onClick={() => {
+                if (removingRef.current) {
+                  return
                 }
+                const controller = confirmAbortRef.current
+                if (!controller || controller.signal.aborted) {
+                  return
+                }
+                removingRef.current = true
+                setRemoving(true)
+                void confirmAndDeleteBrowserSessionProfile({
+                  profile,
+                  targetHostId,
+                  confirm,
+                  signal: controller.signal,
+                  t
+                }).finally(() => {
+                  removingRef.current = false
+                  if (!controller.signal.aborted) {
+                    setRemoving(false)
+                  }
+                })
               }}
             >
               <Trash2 className="size-3" />

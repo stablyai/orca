@@ -1,4 +1,4 @@
-import { forgetVideoNotes } from '../../document-media/video-tab-notes'
+import { forgetVideoNotes } from '@/lib/editor/view-state/video-tab-notes'
 import { changedRecordKeys } from '@/store/keyed-subscriptions/keyed-entity-store'
 import {
   editorPlacementIndex,

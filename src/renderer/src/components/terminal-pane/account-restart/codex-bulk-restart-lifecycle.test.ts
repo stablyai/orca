@@ -533,7 +533,17 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     const settle = () =>
       settleKeptWindowsCodexRestartPty(
         'pty-1',
-        { disposed: true, pane: { leafId: LEAF_1 }, deps },
+        {
+          userRestart: true,
+          disposed: true,
+          transportStreamGeneration: 1,
+          paneStartup: null,
+          pendingStartupCommand: null,
+          tabGeneration: 0,
+          transportOptions: {},
+          pane: { leafId: LEAF_1 },
+          deps
+        },
         1,
         null,
         () => {}

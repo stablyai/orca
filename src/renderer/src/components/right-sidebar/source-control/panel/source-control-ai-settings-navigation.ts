@@ -1,4 +1,4 @@
-import { getRepositorySourceControlAiSectionId } from '@/components/settings/repository/repository-settings-targets'
+import { getRepositorySourceControlAiSectionId } from '@/lib/settings/repository-settings-targets'
 import type { AppState } from '@/store/types'
 import type { Repo } from '#shared/repository/repo-types'
 

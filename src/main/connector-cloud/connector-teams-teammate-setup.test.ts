@@ -187,7 +187,7 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
 })
 
 it('leaves a teammate’s newest sign-in waiting however many they started before it', async () => {
-  const share = { kind: 'account', shareId: 'by-hand', accountId: 'bo', status: 'active' }
+  const share = { kind: 'account', shareId: 'by-hand', accountId: 'bo', level: 'admin' }
   shareRoles = new BotShareRoles({
     file: () => '/no-such-folder/bot-share-roles.json',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the roles read only this much of a share.
