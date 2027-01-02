@@ -64,6 +64,20 @@ it('sends an Antigravity effort outside the built-in list only to a host that ch
   expect(call).toHaveBeenCalledTimes(2)
 })
 
+it('refuses Codex effort none on older hosts even for explicit chat', async () => {
+  const client = new RuntimeClient()
+  vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected launch on an older host'))
+
+  await expect(
+    callAgentLaunch(
+      client,
+      { agent: 'codex', surface: 'chat', sessionOptions: { model: 'gpt-6-astra', effort: 'none' } },
+      { target: { kind: 'existing', worktree: 'id:wt-1' } },
+      [...OLDER_HOST, 'agent.launch.surface.v1']
+    )
+  ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+})
+
 it('validates custom CLI agent launch flags without requiring --surface', () => {
   expect(readCliCustomCliLaunch(new Map([['prompt', 'fix bug']]))).toEqual({ prompt: 'fix bug' })
   expect(
