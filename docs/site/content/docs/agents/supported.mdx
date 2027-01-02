@@ -47,7 +47,7 @@ For new launches, Orca pre-fills each supported CLI's permission-bypass flag —
 
 Use **Settings → Agents → Permissions** when you want to switch all uncustomized terminal-agent launches among **Ask for approval**, **Approve for me**, **Full access**, and **Each agent's own settings**. Set the default for new Claude and Codex terminal and structured-chat sessions there as well; an existing chat keeps its own mode. If you already overrode a specific agent's launch arguments or environment, Orca leaves that agent alone so the global switch doesn't erase your custom command.
 
-Perplexity has no permission flag, so neither setting affects it: it runs commands and edits files without asking. Set what it may do on a device with `perplexity connect`.
+Perplexity has no permission flag, so neither setting affects it: it runs commands and edits files without asking, also when your team turns off **Full access**. Set what it may do on a device with `perplexity connect`.
 
 To restore prompts for one agent only, edit that agent's default arguments or environment in Settings. Orca treats a non-empty custom value as an explicit override and opts that agent out of future permission-mode migrations.
 

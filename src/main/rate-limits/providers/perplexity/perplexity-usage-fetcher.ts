@@ -51,10 +51,17 @@ export async function fetchPerplexityRateLimits(options: {
     ...BACKGROUND_PROBE_NO_INSTALL_ENV
   }
   inheritWindowsDiscoveryPath(baseEnv, env, process.platform)
-  // A Command setting that can't run reads as no CLI, as the chat refuses it too.
+  // The chat refuses a Command setting that can't run too.
   const configured = await configuredPerplexityCommand(launchSettings, env, signal).catch(
     () => null
   )
+  if (configured === null && !signal.aborted) {
+    return failure(
+      'unavailable',
+      'cli-unavailable',
+      "Perplexity usage is unavailable. The Perplexity Command setting doesn't name a program Orca can run."
+    )
+  }
   const result =
     configured === null
       ? null

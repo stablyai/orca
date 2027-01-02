@@ -46,6 +46,7 @@ Structured chats launch the agent with the **Command** and **Arguments** saved f
 
 Under **Settings → Agents**, choose **Ask for approval**, **Approve for me**, or **Full access** for new Claude and Codex terminal and structured-chat sessions. **Approve for me** lets supported agents approve routine actions themselves; use **Agents without Approve for me** to choose **Full access** or **Each agent's own settings** for agents that do not support it. An existing chat keeps its own mode when you change the default or switch models.
 
+- If your team turns off **Full access**, agents set to it ask for approval instead. Pi, Auggie and Perplexity offer no permission modes, so the team rule does not reach them: they keep running without asking.
 - If Codex automatic review denies an action, chat explains the denial and offers **Approve once** for that action.
 - In a Claude chat, **Full access** also approves requests that come from your own `ask` rules and from hooks that answer `ask`. A hook that answers `deny` still blocks the action. If an `ask` rule or hook guards something important, use **Approve for me** or another mode, where Claude's request still comes to you.
 - In a Codex chat running in **Ask** mode, Orca keeps workspace access read-only until Codex requests an edit. Approve that request to let the edit proceed, or start the chat in **Approve for me** or **Full access** when that is appropriate for the work. A permission choice affects the next turn; work already running keeps the permission it started with.

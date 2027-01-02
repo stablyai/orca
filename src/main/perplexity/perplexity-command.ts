@@ -6,14 +6,19 @@ import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { resolveHiddenProbeCwdAsync, withHiddenProbeCwdRecovery } from '../lib/hidden-probe-cwd'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-discovery-path'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommandSettings
 } from '../native-chat/agent-launch/structured-agent-command-resolution'
 import { perplexityInstallDirectories } from './perplexity-install-directories'
 
+// Windows can shorten the PATH a process gets; the lookup uses the full one recorded for it.
 const searchPathFor = (env: NodeJS.ProcessEnv): string =>
-  [env.PATH ?? env.Path, ...perplexityInstallDirectories(env.HOME ?? env.USERPROFILE ?? homedir())]
+  [
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+    ...perplexityInstallDirectories(env.HOME ?? env.USERPROFILE ?? homedir())
+  ]
     .filter(Boolean)
     .join(delimiter)
 
