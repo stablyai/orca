@@ -73,8 +73,10 @@ export const BOT_LINEAR_METHODS = [
                 ...state,
                 value: {
                   ...state.value,
-                  // An unreadable local sign-in is left unsaid; the linked workspaces still show.
-                  ...(await worksAsOf(context.runtime, state.value.workspaces).catch(() => ({})))
+                  // The linked workspaces still show when the local sign-in can't be read.
+                  ...(await worksAsOf(context.runtime, state.value.workspaces).catch(() => ({
+                    worksAsUnread: true as const
+                  })))
                 }
               }
             : state

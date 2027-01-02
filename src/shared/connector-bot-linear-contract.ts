@@ -27,6 +27,8 @@ export const ConnectorLinearState = lazyZodSchema(() =>
 export type ConnectorLinearState = z.infer<typeof ConnectorLinearState> & {
   /** Added by the host: whose name each bot works under. Absent while the account isn't on for it. */
   worksAs?: readonly { botId: string; workspaceId: string; as: ConnectorWorksAs }[]
+  /** Added by the host when it couldn't read its sign-ins for `worksAs`: ask again at the next look. */
+  worksAsUnread?: true
 }
 export type ConnectorLinearWorkspace = ConnectorLinearState['workspaces'][number]
 
