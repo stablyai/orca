@@ -1,3 +1,6 @@
+import { isBotChatSharingReleased } from './bots/sharing/bot-chat-sharing-release'
+import { isBotLevelsReleased } from './bots/sharing/bot-levels-release'
+
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
 
@@ -161,6 +164,22 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host lets a teammate with full access change the shared agent's settings and lists them to them; on an
+// older host a teammate's Orca keeps them closed.
+export const BOTS_SHARE_SETTINGS_CAPABILITY = 'bots.share-settings.v1' as const
+
+// Host lets them change its project and the projects it loads skills from too; on an older host their Orca
+// shows neither.
+export const BOTS_SHARE_PROJECTS_CAPABILITY = 'bots.share-projects.v1' as const
+
+// Host has `bots.teamShares.setLevel`, and adds new people as Members; on an older host its owner's Orca
+// offers no levels. Exported for the share window, which comes next.
+export const BOTS_SHARE_LEVELS_CAPABILITY = 'bots.share-levels.v1' as const
+
+// Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
+// older host no chat offers it. Exported for the app's window, which comes next.
+export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
+
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
@@ -168,6 +187,10 @@ export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v
 // Host makes a scan code that a Lark account outside mainland China can use; one from an older host is
 // expired at once, so only manual setup is offered there.
 export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
+
+// Host takes `serverAddress` on bots.lark.connectManual; an older host drops it and would send the app
+// secret to the public server, so the field is not offered there.
+export const BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY = 'bots.lark-server-address.v1' as const
 
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
@@ -253,10 +276,19 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  ...(isBotChatSharingReleased() ? ([BOTS_CHAT_SHARE_CAPABILITY] as const) : []),
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
+  ...(isBotLevelsReleased()
+    ? ([
+        BOTS_SHARE_SETTINGS_CAPABILITY,
+        BOTS_SHARE_PROJECTS_CAPABILITY,
+        BOTS_SHARE_LEVELS_CAPABILITY
+      ] as const)
+    : []),
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
+  BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

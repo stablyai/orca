@@ -1,7 +1,7 @@
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
-import { rekeyFileIdRecord } from './open-file-path-rekey'
+import { rekeyEditorFileRecords } from './open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
 import {
   addEditorFileIdMigration,
@@ -73,7 +73,11 @@ export function rekeyOpenFilesPatch(
         ? { markdownPreviewSourceFileId: rekey.newMarkdownPreviewSourceFileId }
         : {}),
       ...(rekey.consumeUntitled
-        ? { isUntitled: undefined, deleteUntouchedOnClose: undefined }
+        ? {
+            isUntitled: undefined,
+            deleteUntouchedOnClose: undefined,
+            newlyCreatedUntitled: undefined
+          }
         : {}),
       ...(verifiesEcho
         ? {
@@ -122,16 +126,7 @@ export function rekeyOpenFilesPatch(
     patch: {
       openFiles: nextOpenFiles,
       ...rekeyEditorBuffers(s, s.openFiles, migrations, 'rename'),
-      editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
-      editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
-      markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),
-      markdownRichModeSizeOverride: rekeyFileIdRecord(s.markdownRichModeSizeOverride, migrations),
-      editorViewMode: rekeyFileIdRecord(s.editorViewMode, migrations),
-      markdownFrontmatterVisible: rekeyFileIdRecord(s.markdownFrontmatterVisible, migrations),
-      markdownTableOfContentsVisible: rekeyFileIdRecord(
-        s.markdownTableOfContentsVisible,
-        migrations
-      ),
+      ...rekeyEditorFileRecords(s, migrations),
       activeFileId: selectedFileId ? (migrations.get(selectedFileId) ?? selectedFileId) : null,
       activeFileIdByWorktree,
       tabBarOrderByWorktree,

@@ -40,7 +40,11 @@ export class TerminalTextSends {
         ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
-      (ptyId) => readAgentSubmitInput(this.deps, ptyId)
+      (ptyId) => readAgentSubmitInput(this.deps, ptyId),
+      {
+        generationOf: (ptyId) => records.ptyGenerations.of(ptyId),
+        provesNoAgent: (ptyId) => agents.ptyForegroundAgent.provesNoAgentInFront(ptyId)
+      }
     ])
   }
 
@@ -86,9 +90,16 @@ export class TerminalTextSends {
       this.withInputGuards(
         {
           ...options,
+          signalBeforeTyping: options.signal,
           ...(options.finishOnceTyping ? { signal: undefined } : {}),
           onEnterInput: (input) => {
             bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          },
+          prepareTextAfterInterrupt: async () => {
+            const { text } = await this.pasteLongBlockIntoShell(ptyId, input)
+            bytesWritten +=
+              Buffer.byteLength(text ?? '', 'utf8') - Buffer.byteLength(input.text ?? '', 'utf8')
+            return text
           }
         },
         payload

@@ -15,7 +15,7 @@ import type {
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
-export type AgentHookBirthCheckResult =
+type AgentHookBirthCheckResult =
   | { check: 'new'; check_reason: 'clean' }
   | { check: 'existing'; check_reason: 'orca_trace' | 'hooks_found' }
   | { check: 'unknown'; check_reason: 'unreadable' | 'timeout' | 'trace_unknown' }
@@ -200,7 +200,7 @@ export function advanceAgentHookAdmission(
   )
 }
 
-export type BirthProofOptions = {
+type BirthProofOptions = {
   active?: boolean
   isServeMode?: boolean
   rootTrace?: OrcaRootTrace

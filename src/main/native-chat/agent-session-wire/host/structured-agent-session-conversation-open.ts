@@ -5,6 +5,10 @@ import { prWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
 // other unhanded sends are rejected (journal-unsent-send-hold.ts / queued-message-pause.ts).
 // Settlement needs no lease and starts no provider child.
 
+import {
+  agentSessionRunPlacement,
+  deathEvidenceEndsRun
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/app-provider-relays'
 import { structuredAgentSessionKeptAtOpen } from './structured-agent-session-kept-at-open'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
@@ -197,20 +201,29 @@ export async function openStructuredAgentSessionConversationJournal(
     let settled: Omit<OpenedStructuredAgentSessionConversation, 'session'> = {}
     if (!options.acquisition && !kept) {
       settled = await settleGoneGeneration(deps, record, journal, { ...options, readHistory: true })
+      if (!settled.incomplete) {
+        await endGoneRunRecovery(deps, record)
+      }
     }
     try {
       if (options.signal?.aborted) {
         return { session }
       }
       // CI lines that landed while the chat was closed go in before any new turn can start.
-      const delivery = await import('../../../github/pr-watch/pr-event-delivery')
-      await delivery.deliverPendingPullRequestEvents({
-        database: prWatchStorage(deps.journalDatabase),
-        journal,
-        sessionId,
-        fence,
-        signal: options.signal
-      })
+      const database = prWatchStorage(deps.journalDatabase)
+      if (
+        !database.readOnly &&
+        (await database.read({ kind: 'has-delivery', chatId: sessionId }))
+      ) {
+        const delivery = await import('../../../github/pr-watch/pr-event-delivery')
+        await delivery.deliverPendingPullRequestEvents({
+          database,
+          journal,
+          sessionId,
+          fence,
+          signal: options.signal
+        })
+      }
     } catch (error) {
       deps.logger.warn('appending CI lines on open failed', {
         scope: 'open-pr-events',
@@ -265,8 +278,11 @@ export async function settleGoneStructuredAgentSessionGeneration(
   const settled = await settleGoneGeneration(deps, r, session.journal, {
     readHistory: !session.child
   })
-  if (!settled.incomplete && !session.child) {
-    deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+  if (!settled.incomplete) {
+    await endGoneRunRecovery(deps, r)
+    if (!session.child) {
+      deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
+    }
   }
   return settled.pendingGoneRunRepair
 }
@@ -324,5 +340,27 @@ async function settleGoneGeneration(
     const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
     deps.logger.warn("settling a gone agent's work on open failed", fields)
     return { incomplete: true }
+  }
+}
+
+/** Only for a run its daemon proved gone: a failed start's death evidence says nothing about it. */
+async function endGoneRunRecovery(
+  deps: Parameters<typeof settleGoneGeneration>[0],
+  record: AgentSessionConversationView
+): Promise<void> {
+  const run = agentSessionRunPlacement(record)
+  if (
+    run?.kind !== 'relayed' ||
+    !run.agent.runtime ||
+    deathEvidenceEndsRun(record.ownerObservation.deathEvidence, run.fence)
+  ) {
+    return
+  }
+  const { sessionId } = record
+  try {
+    await deps.store?.updateRecord?.(sessionId, { kind: 'gone-run-settled', fence: run.fence })
+  } catch (error) {
+    const fields = { scope: 'open-gone-run-settled', sessionId, error }
+    deps.logger.warn("recording a gone agent's settled run failed", fields)
   }
 }

@@ -1,5 +1,10 @@
+import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
+import { CHAT_MOVE_COPY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
@@ -44,43 +49,60 @@ async function readComputerName(target: RuntimeClientTarget): Promise<string> {
   return saved?.trim() || 'Orca'
 }
 
-/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
- *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
-export function useNativeChatMovedPlace(
-  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
-  worktreeId: string | null
-): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
-  const t = useTranslate()
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  const read = () => {
-    const note = feed.getNamingSnapshot().get(sessionId)
-    return note?.movedTo || note?.movedFrom ? note : undefined
+async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
+  const params = { action: 'copy', sessionId, targetSessionId }
+  const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+  const stream = await subscribeRuntimeRpc(target, 'chatMove.step', params, {
+    onEvent: (frame) => (frame === 'checking' ? undefined : resolve(frame)),
+    onClose: reject,
+    onError: reject
+  })
+  const reply = ChatMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
+  return 'copyId' in reply ? reply.copyId : undefined
+}
+
+const copyKeyOf = (target: RuntimeClientTarget, sessionId: string) =>
+  `${executionHostIdForStructuredTarget(target)}:${sessionId}`
+const openingCopies = new Set<string>()
+const copyListeners = new Set<() => void>()
+const notifyCopying = () => copyListeners.forEach((fn) => fn())
+const subscribeCopying = (fn: () => void) => (
+  copyListeners.add(fn),
+  () => void copyListeners.delete(fn)
+)
+const onScreen = new Set<string>()
+
+async function openCopy(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
+  const key = copyKeyOf(target, sessionId)
+  if (openingCopies.has(key)) {
+    return
   }
-  const { movedTo, movedFrom } = useSyncExternalStore(subscribe, read, read) ?? {}
-  useEffect(() => {
-    if (!isVisible || !movedFrom || !worktreeId) {
+  openingCopies.add(key)
+  notifyCopying()
+  try {
+    const id = await copyChat(target, sessionId, targetSessionId)
+    // Someone who went on to another chat finds the copy in the list, and the draft still here.
+    if (id && !onScreen.has(key)) {
       return
     }
-    const from = structuredAgentSessionDraftScopeKey(movedFrom)
-    const to = structuredAgentSessionDraftScopeKey(sessionId)
-    if (isChatDraftMoveSettled(from, to)) {
-      return
+    const opened = id && (await followMovedChat({ sessionId }, id, target)) === 'opened'
+    if (!opened && (!id || onScreen.has(key))) {
+      showChatOpenUnavailable()
     }
-    const executionHostId = executionHostIdForStructuredTarget(target)
-    let current = true
-    void nativeChatComposerDraftsLoaded().then(async (loaded) => {
-      if (current && loaded && !(await checkChatDraftMoveSettled(from, to)) && current) {
-        void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
-      }
-    })
-    return () => {
-      current = false
-    }
-  }, [isVisible, movedFrom, sessionId, target, worktreeId])
+  } catch {
+    showChatOpenUnavailable()
+  } finally {
+    openingCopies.delete(key)
+    notifyCopying()
+  }
+}
+
+/** The computer a chat went to, as this one knows it now, and whether it answers. */
+function useOtherComputer(installationId: string | undefined) {
   const environmentId = useAppStoreFieldsWhen(
-    movedTo !== undefined,
+    installationId !== undefined,
     COMPUTER_FIELDS,
-    (state) => movedTo && environmentOfComputer(state, movedTo.installationId),
+    (state) => installationId && environmentOfComputer(state, installationId),
     undefined
   )
   const pairedAs = useAppStoreFieldsWhen(
@@ -103,8 +125,126 @@ export function useNativeChatMovedPlace(
     () => (environmentId ? retainNativeChatHostOutage(environmentId) : undefined),
     [environmentId]
   )
-  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const reachable = environmentId === '' || connected
+  return { environmentId, pairedAs, there, outage, reachable }
+}
+
+/** Leads on to the chat as soon as it can be opened, and keeps why it couldn't. */
+function useFollowing(
+  { sessionId, tabId }: { sessionId: string; tabId: string },
+  goesOnAs: string | undefined,
+  target: RuntimeClientTarget,
+  copying: boolean
+) {
+  const [attempt, setAttempt] = useState(0)
+  const [failure, setFailure] = useState<'deleted' | 'failed'>()
+  // What was found stays said while the copy is made.
+  const next = failure || !copying ? goesOnAs : undefined
+  useEffect(() => {
+    if (!next) {
+      return
+    }
+    let current = true
+    void followMovedChat({ sessionId, tabId }, next, target)
+      .catch(() => 'failed' as const)
+      .then((result) => current && setFailure(result === 'opened' ? undefined : result))
+    return () => {
+      current = false
+      setFailure(undefined)
+    }
+  }, [attempt, next, sessionId, tabId, target])
+  return { failure, followAgain: () => setAttempt((count) => count + 1) }
+}
+
+type Action = NativeChatComposerNotice['action']
+
+function say(text: string, action?: Action, unsure = false) {
+  const kind = unsure ? ({ kind: 'host', tone: 'muted' } as const) : ({ kind: 'move' } as const)
+  return { sendBlockedReason: text, notices: [{ key: 'chat-move', text, action, ...kind }] }
+}
+
+function sayMoved(
+  t: Translate,
+  name: { computer?: string },
+  place: 'unpaired' | 'deleted' | 'failed' | undefined,
+  { copy, retry, connect }: Record<'copy' | 'retry' | 'connect', Action>
+) {
+  if (place === 'unpaired') {
+    const text = t(
+      'components.native-chat.move.unpaired',
+      'This chat is on {{computer}}, which is no longer paired.',
+      name
+    )
+    return say(text, copy)
+  }
+  if (place === 'deleted') {
+    return say(
+      t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', name),
+      copy
+    )
+  }
+  return say(
+    t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', name),
+    place === 'failed' ? retry : connect
+  )
+}
+
+/** For a chat that went to another computer: takes the person there, or says why it can't. The chat
+ *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
+export function useNativeChatMovedPlace(
+  { sessionId, tabId, target, isVisible }: Omit<NativeChatStructuredViewProps, 'mode'>,
+  worktreeId: string | null
+): { notices: NativeChatComposerNotice[]; sendBlockedReason: string } | null {
+  const t = useTranslate()
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const read = () => {
+    const note = feed.getNamingSnapshot().get(sessionId)
+    return note?.movedTo || note?.movedFrom || note?.moveState ? note : undefined
+  }
+  const { movedTo, movedFrom, moveState } = useSyncExternalStore(subscribe, read, read) ?? {}
+  useEffect(() => {
+    if (!isVisible || !movedFrom || !worktreeId) {
+      return
+    }
+    const from = structuredAgentSessionDraftScopeKey(movedFrom)
+    const to = structuredAgentSessionDraftScopeKey(sessionId)
+    if (isChatDraftMoveSettled(from, to)) {
+      return
+    }
+    const executionHostId = executionHostIdForStructuredTarget(target)
+    let current = true
+    void nativeChatComposerDraftsLoaded().then(async (loaded) => {
+      if (current && loaded && !(await checkChatDraftMoveSettled(from, to)) && current) {
+        void moveChatDraft({ sessionId, worktreeId, executionHostId }, movedFrom)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [isVisible, movedFrom, sessionId, target, worktreeId])
+  const { environmentId, pairedAs, there, outage, reachable } = useOtherComputer(
+    movedTo?.installationId
+  )
+  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
+  const copyKey = copyKeyOf(target, sessionId)
+  const copying = useSyncExternalStore(
+    subscribeCopying,
+    () => openingCopies.has(copyKey),
+    () => openingCopies.has(copyKey)
+  )
+  const remoteCopySupported =
+    useStructuredAgentSessionHostCapabilityState(
+      movedTo && target.kind === 'environment' ? target : null,
+      CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
+      true
+    ) === 'supported'
+  const canCopy = target.kind === 'local' || remoteCopySupported
+  useEffect(() => {
+    if (isVisible) {
+      onScreen.add(copyKey)
+    }
+    return () => void onScreen.delete(copyKey)
+  }, [copyKey, isVisible])
 
   const ask = useCallback(
     async (action: 'resolve' | 'retry' | 'keep') => {
@@ -127,61 +267,55 @@ export function useNativeChatMovedPlace(
   // Opening it again asks again.
   useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
   useEffect(() => {
-    if (shown && state === 'locked' && !run && reachable) {
+    if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
     }
-  }, [ask, reachable, run, shown, state])
+  }, [ask, copying, reachable, run, shown, state])
 
-  const continuesAs = state === 'moved' && shown && reachable ? movedTo?.sessionId : undefined
-  const [attempt, setAttempt] = useState(0)
-  const [failure, setFailure] = useState<'deleted' | 'failed'>()
-  useEffect(() => {
-    if (!continuesAs) {
-      return
-    }
-    let current = true
-    void followMovedChat({ sessionId, tabId }, continuesAs, there)
-      .catch(() => 'failed' as const)
-      .then((result) => current && setFailure(result === 'opened' ? undefined : result))
-    return () => {
-      current = false
-      setFailure(undefined)
-    }
-  }, [attempt, continuesAs, sessionId, tabId, there])
+  const goesOnAs = state === 'moved' && shown && reachable ? movedTo?.sessionId : undefined
+  const { failure, followAgain } = useFollowing({ sessionId, tabId }, goesOnAs, there, copying)
 
   const asking = run && !run.result ? run.params.action : undefined
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
-    return null
+    if (!moveState) {
+      return null
+    }
+    const elsewhere = {
+      computer: t('components.native-chat.typedBy.anotherComputer', 'another computer')
+    }
+    return say(
+      moveState === 'moved'
+        ? t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', elsewhere)
+        : t('components.native-chat.move.movingTo', 'Moving to {{computer}}…', elsewhere)
+    )
   }
   const name = { computer: pairedAs || movedTo?.label || run?.params.targetLabel }
-  const say = (text: string, action?: NativeChatComposerNotice['action'], unsure = false) => {
-    const kind = unsure ? ({ kind: 'host', tone: 'muted' } as const) : ({ kind: 'move' } as const)
-    return { sendBlockedReason: text, notices: [{ key: 'chat-move', text, action, ...kind }] }
-  }
   const again = (onClick: () => void) => ({
     label: t('components.native-chat.move.tryAgain', 'Try again'),
     onClick
   })
+  const copyAction =
+    canCopy || copying
+      ? {
+          label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
+          disabled: copying || Boolean(asking),
+          wraps: true,
+          onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId)
+        }
+      : undefined
   if (state === 'moved') {
-    const ended = environmentId === null || failure === 'deleted'
-    const text =
-      environmentId === null
-        ? t(
-            'components.native-chat.move.unpaired',
-            'This chat is on {{computer}}, which is no longer paired.',
-            name
-          )
-        : ended
-          ? t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', name)
-          : t('components.native-chat.move.continuesOn', 'Continues on {{computer}}', name)
+    const copyButton = copyAction && <NativeChatActionButton {...copyAction} />
     const connect = {
       label: t('components.native-chat.move.connect', 'Connect'),
-      onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || '')
+      disabled: copying,
+      onClick: () => void connectRuntimeHostAndReloadProjects(environmentId || ''),
+      status: copyButton
     }
-    const retry = again(() => setAttempt((count) => count + 1))
-    const line = say(text, ended ? undefined : failure ? retry : connect)
-    return ended || outage || failure ? line : { ...line, notices: [] }
+    const retry = { ...again(followAgain), disabled: copying, status: copyButton }
+    const place = environmentId === null ? 'unpaired' : failure
+    const line = sayMoved(t, name, place, { copy: copyAction, retry, connect })
+    return place || outage || copying ? line : { ...line, notices: [] }
   }
   const keeping = asking === 'keep'
   if (keeping || run?.result?.reason === 'absent') {
@@ -199,14 +333,18 @@ export function useNativeChatMovedPlace(
     )
   }
   const unsure = run?.result?.state === 'locked' || run?.result?.state === 'failed'
-  if (!moving && (environmentId == null || outage || unsure)) {
+  if (!moving && (copying || environmentId == null || outage || unsure)) {
     return say(
       t(
         'components.native-chat.move.cannotReach',
         'Can’t reach {{computer}}. The chat may already be there.',
         name
       ),
-      again(() => void ask('resolve')),
+      {
+        ...again(() => void ask('resolve')),
+        disabled: copying,
+        status: state === 'locked' && copyAction && <NativeChatActionButton {...copyAction} />
+      },
       true
     )
   }

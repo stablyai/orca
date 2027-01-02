@@ -20,8 +20,7 @@ const SESSION_QUERY_COLUMNS = [
   'input_tokens',
   'output_tokens',
   'cache_read_tokens',
-  'cache_write_tokens',
-  'reasoning_tokens'
+  'cache_write_tokens'
 ] as const
 
 export type SubagentSessionRow = {
@@ -38,7 +37,6 @@ export type SubagentSessionRow = {
   output_tokens: number | null
   cache_read_tokens: number | null
   cache_write_tokens: number | null
-  reasoning_tokens: number | null
 }
 
 type LogicalChild = {
@@ -215,8 +213,9 @@ export function collectHermesSubagents(
       return null
     }
     const created: LogicalChild = {
-      id: logicalId,
-      ...(parentLogicalId && parentLogicalId !== logicalId ? { parentId: parentLogicalId } : {}),
+      // Hermes stores _subagent_id only on the child's first turn, so an id built from it would change.
+      id: row.id,
+      ...(parentLogicalId ? { parentId: parentLogicalId } : {}),
       ...(subagentId ? { subagentId } : {}),
       segments: [row]
     }
@@ -273,7 +272,7 @@ export function collectHermesSubagents(
           row.ended_at === null ||
           liveLineageIds.has(row.id) ||
           byLogicalId.has(logicalId) ||
-          activeChildIds.has(logicalId)
+          activeChildIds.has(row.id)
         if (isPriority) {
           const logical = registerLogical(row, current.owner?.id, subagentId, logicalId)
           if (!logical) {

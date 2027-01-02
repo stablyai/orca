@@ -1,3 +1,5 @@
+import { chatHoldsAgentMail } from '../../../bots/chats/bot-chat-mail-hold'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { watchBotHandoffLimits } from './bot-handoff-limits'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
@@ -13,7 +15,12 @@ import {
 } from '../../orchestration/mailbox/questions/question-reconciler-install'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
+import { waitForStartupPhases } from '../../rpc/startup/startup-phase-wait'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
+
+/** A start that never brings them all back stops holding the askers. */
+const TAKERS_BACK_CAP_MS = 120_000
 
 /** Decides when an agent question's asker is told its taker stopped without answering. */
 export class AgentQuestionChecks {
@@ -40,6 +47,8 @@ export class AgentQuestionChecks {
     const installed = installQuestionReconciler(db, {
       reads: this.partyReads(),
       notices,
+      takersBack: waitForStartupPhases([this.takersBack()], TAKERS_BACK_CAP_MS),
+      isShuttingDown: isHostShuttingDown,
       holds: this.holds,
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
       terminalOfPty: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle ?? null,
@@ -55,6 +64,15 @@ export class AgentQuestionChecks {
     }
   }
 
+  /** Settles once this start has brought back the terminals and chats the last run left. */
+  private async takersBack(): Promise<void> {
+    const { orchestration, agents, chats } = this.deps
+    const { goneCut } = await chats().structuredAgentSessionLaunchContinuation.done
+    await Promise.all([goneCut, agents.agentTransitions.restoredRowsSeeded])
+    // Asked last: a backend begins this wait only after the database may have opened.
+    await orchestration.startupWorkerAuthority.wait([], TAKERS_BACK_CAP_MS)
+  }
+
   private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {
     const { mail, input, agents, host } = this.deps
     const chatMail = mail().orchestrationStructuredMailboxPointerDelivery
@@ -62,6 +80,9 @@ export class AgentQuestionChecks {
       liveSession: liveLineageSession,
       chatReceiving: (mailbox) => chatMail.receiving(mailbox),
       chatHandingOver: (mailbox) => chatMail.handingOver(mailbox),
+      holdsMail: async (sessionId) =>
+        botOfSession(host.service.parts.bots.records, sessionId) !== null &&
+        chatHoldsAgentMail(host.service, sessionId),
       terminal: (handle) => {
         const terminal = mail().mailboxTerminals.forHandle(handle)
         if (!terminal) {

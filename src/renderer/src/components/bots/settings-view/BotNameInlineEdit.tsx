@@ -1,4 +1,5 @@
 // A bot's name, edited where it shows: a click turns it into a field in place; Enter or leaving saves, Escape cancels.
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -29,9 +30,15 @@ export function BotNameInlineEdit({
   const cancelled = useRef(false)
   // Enter and Escape leave the field from the keyboard, so focus goes back to the name.
   const refocus = useRef(false)
+  // Snapshot the name at edit start so an untouched draft cannot overwrite another window's rename.
+  const openingNameRef = useRef('')
 
   const save = async (): Promise<void> => {
     if (value === null || saving || cancelled.current) {
+      return
+    }
+    if (value.trim() === openingNameRef.current.trim()) {
+      setValue(null)
       return
     }
     const commit = getWorktreeTitleRenameCommit(bot.name, value)
@@ -61,6 +68,7 @@ export function BotNameInlineEdit({
         type="button"
         onClick={() => {
           cancelled.current = false
+          openingNameRef.current = bot.name
           setValue(bot.name)
         }}
         aria-label={t('bots.settingsView.rename', 'Rename {{name}}', { name: bot.name })}
@@ -103,7 +111,7 @@ export function BotNameInlineEdit({
         style={{ font: 'inherit' }}
         aria-label={t('bots.settingsView.name', 'Bot name')}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={() => void save()}
+        onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void save())}
         onKeyDown={(event) => {
           if (isImeCompositionKeyDown(event)) {
             return

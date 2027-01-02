@@ -1,4 +1,4 @@
-import { settlePtyStarts } from '../pty/spawn/pty-starts-in-progress'
+import { settlePtyStarts } from '../../pty/spawn/pty-starts-in-progress'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 
 const START_WAIT_MS = 20_000

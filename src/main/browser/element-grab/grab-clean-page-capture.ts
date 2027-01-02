@@ -34,7 +34,7 @@ function once(run: () => void): () => void {
  * in flight. Draw waits (within its deadline) for a native capture already in flight on the guest's
  * capture lane. A cancelled capture's late bytes are dropped.
  */
-export async function captureCleanGuestPage(
+async function captureCleanGuestPage(
   guest: ReadbackGuest,
   signal: AbortSignal,
   holdPaint: () => () => void,

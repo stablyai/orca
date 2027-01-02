@@ -12,13 +12,14 @@ import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '#shared/bot-types'
-import { larkEndpoints } from '#shared/connector-bot-lark-contract'
+import { larkAppOfKey, larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { OwnerConnectsGate } from '../connectors/OwnerConnectsGate'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
@@ -84,10 +85,11 @@ export function BotLarkCard(p: {
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
   const people = useLarkWhoCanAsk(bot, app)
+  const adminApprovalUrl = larkAdminApprovalUrl(app.region, app.appId)
 
-  const copyAdminApprovalLink = async (): Promise<void> => {
+  const copyAdminApprovalLink = async (text: string): Promise<void> => {
     await copyClipboardText({
-      text: larkAdminApprovalUrl(app.region, app.appId),
+      text,
       failureMessage: t(
         'bots.lark.connection.adminLinkCopyFailed',
         'Could not copy admin approval link'
@@ -185,7 +187,7 @@ export function BotLarkCard(p: {
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
-  const updateCredsBtn = (
+  const updateCredsBtn = bot.shareViewer?.ownerConnects ? null : (
     <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
       {t('bots.lark.connection.updateCredentials', 'Update credentials')}
     </Button>
@@ -261,7 +263,7 @@ export function BotLarkCard(p: {
           </Button>
         }
       >
-        <CopyFieldRow text={larkAdminApprovalUrl(app.region, app.appId)} label={adminCopyLabel} />
+        {adminApprovalUrl ? <CopyFieldRow text={adminApprovalUrl} label={adminCopyLabel} /> : null}
       </LarkCardCallout>
     ) : face.kind === 'missing-send-permission' ? (
       <LarkCardCallout
@@ -329,15 +331,17 @@ export function BotLarkCard(p: {
               'Your company’s {{service}} plan has no app usage left this month.',
               { service }
             )}{' '}
-            <Button
-              type="button"
-              variant="link"
-              size="inlineText"
-              onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
-            >
-              {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
-              <ExternalLink className="size-3" />
-            </Button>
+            {larkAppOfKey(app.appId).serverAddress ? null : (
+              <Button
+                type="button"
+                variant="link"
+                size="inlineText"
+                onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
+              >
+                {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
+                <ExternalLink className="size-3" />
+              </Button>
+            )}
           </>
         }
       />
@@ -358,12 +362,16 @@ export function BotLarkCard(p: {
       extra={
         isPendingAdmin
           ? [
-              {
-                key: 'copy-admin-link',
-                label: adminCopyLabel,
-                icon: <Copy />,
-                onClick: () => void copyAdminApprovalLink()
-              },
+              ...(adminApprovalUrl
+                ? [
+                    {
+                      key: 'copy-admin-link',
+                      label: adminCopyLabel,
+                      icon: <Copy />,
+                      onClick: () => void copyAdminApprovalLink(adminApprovalUrl)
+                    }
+                  ]
+                : []),
               {
                 key: 'check-again',
                 label: checkAgainLabel,
@@ -415,12 +423,19 @@ export function BotLarkCard(p: {
     >
       {updatingCredentials ? (
         <Suspense fallback={null}>
-          <BotLarkSetupDialog
+          <OwnerConnectsGate
             bot={bot}
-            replaceApp={{ appId: app.appId, region: app.region }}
-            open
-            onOpenChange={setUpdatingCredentials}
-          />
+            connector={LARK}
+            service={service}
+            onClose={() => setUpdatingCredentials(false)}
+          >
+            <BotLarkSetupDialog
+              bot={bot}
+              replaceApp={{ appId: app.appId, region: app.region }}
+              open
+              onOpenChange={setUpdatingCredentials}
+            />
+          </OwnerConnectsGate>
         </Suspense>
       ) : null}
     </BotConnectorRow>

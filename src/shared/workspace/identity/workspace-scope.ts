@@ -4,7 +4,7 @@ import {
 } from '../../worktree/host-qualified-identity'
 import { physicalWorkspaceOf } from './person-workspace-key'
 
-export type WorkspaceScope =
+type WorkspaceScope =
   | { type: 'worktree'; worktreeId: string }
   | { type: 'folder'; folderWorkspaceId: string }
 

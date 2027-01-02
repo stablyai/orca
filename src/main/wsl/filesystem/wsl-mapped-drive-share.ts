@@ -27,7 +27,7 @@ const RESOLVE_TIMEOUT_MS = 2_000
 const CACHE_TTL_MS = 60_000
 const DRIVE_PATH = /^([A-Za-z]):(?:[\\/](.*))?$/
 
-export type WslMappedDriveShareDeps = {
+type WslMappedDriveShareDeps = {
   platform: NodeJS.Platform
   wake?: WslDriveWake
   /** The drive root's final path; a mapped network drive answers with its UNC share. */

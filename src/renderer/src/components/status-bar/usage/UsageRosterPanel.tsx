@@ -21,7 +21,11 @@ import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
-import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
+import {
+  getUsageRosterRowState,
+  needsKeychainPermission,
+  type UsageRosterRowState
+} from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { UsageMenuViewContext } from './usage-menu-view'
@@ -390,6 +394,26 @@ export function UsageRosterPanel({
               <DropdownMenuItem
                 key={p.provider}
                 onSelect={() => onSignIn(p.provider)}
+                className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
+              >
+                {rowNode}
+              </DropdownMenuItem>
+            )
+          }
+          if (
+            actionsAvailable &&
+            onRefreshProvider &&
+            !hasAnyWindow &&
+            needsKeychainPermission(reading)
+          ) {
+            return (
+              <DropdownMenuItem
+                key={p.provider}
+                aria-describedby={noteId}
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onRefreshProvider(p.provider)
+                }}
                 className="w-full cursor-pointer rounded-none px-3.5 py-2.5"
               >
                 {rowNode}

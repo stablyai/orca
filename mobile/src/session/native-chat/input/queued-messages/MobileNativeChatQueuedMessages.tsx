@@ -3,8 +3,9 @@ import { MobileNativeChatQueueFrame } from './MobileNativeChatQueueFrame'
 import { DragReorderList } from '../../../../components/reorder/DragReorderList'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useContext, useLayoutEffect, useState, type ReactNode } from 'react'
-import type { LayoutRectangle } from 'react-native'
+import { View, type LayoutRectangle } from 'react-native'
 import { ArrowUpRight, CircleStop, Pencil, Play, Send, Trash2 } from 'lucide-react-native'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import {
   ActionSheetModal,
   type ActionSheetAction
@@ -55,6 +56,8 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 // Resume and Clear all share one key: a Resume would send the cards a Clear is deleting.
 const QUEUE_KEY = '\u0000queue'
 const MOVE_KEY = '\u0000move'
+// A message that comes or goes puts another one under a finger already on its way, with no slide to warn it.
+const ROWS_JUMPED_MS = 500
 
 type ChordHeadInput = Pick<
   MobileNativeChatQueuedMessagesProps,
@@ -71,7 +74,10 @@ export function mobileNativeChatChordHeadId(
   const steers = !steerHeld && (offersChoice || !agentWorking)
   const head =
     cards && steers ? headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts) : null
-  return head && editor?.messageId !== head.messageId ? head.messageId : null
+  // The host cannot send a card it does not hold yet.
+  return head && head.hold !== 'sending' && editor?.messageId !== head.messageId
+    ? head.messageId
+    : null
 }
 
 export type MobileNativeChatQueuedMessagesProps = {
@@ -125,7 +131,7 @@ export function MobileNativeChatQueuedMessages({
   agentWorking = false,
   steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
-  const botPaused = useContext(MobileBotPausedContext)
+  const botPaused = useContext(MobileBotPausedContext) !== null
   const steerHeld = hostHolds || botPaused
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const type = chatMetaType(useNativeChatFontScale())
@@ -143,6 +149,7 @@ export function MobileNativeChatQueuedMessages({
   const [openChoice, setOpenChoice] = useState<{ open: boolean; abovePrompt: boolean } | null>(null)
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set())
   const liveIds = cards?.map((card) => card.messageId) ?? []
+  const wasRead = useReadBeforePress(liveIds.join('\u0000'), ROWS_JUMPED_MS)
   const attentionIds =
     cards?.filter((card) => card.needsAttention).map((card) => card.messageId) ?? []
   const liveKey = `${liveIds.join('\u0000')}\u0001${attentionIds.join('\u0000')}`
@@ -222,7 +229,7 @@ export function MobileNativeChatQueuedMessages({
   // Clear all takes every held message, so it waits for any one's own action rather than skip it.
   const clearBusy = queueBusy || clearIds.some((messageId) => busyIds.has(messageId))
   const clearAll = () => {
-    if (onClearAll) {
+    if (onClearAll && wasRead()) {
       void run(QUEUE_KEY, () => onClearAll(clearIds), clearIds, 'deleteAll')
     }
   }
@@ -296,7 +303,7 @@ export function MobileNativeChatQueuedMessages({
         divided
         expanded={expandedIds.has(card.messageId)}
         onToggleExpanded={() => toggleExpanded(card.messageId)}
-        onSend={() => void run(card.messageId, onSend)}
+        onSend={() => void (wasRead() && run(card.messageId, onSend))}
         onMore={() => setMenuFor(card.messageId)}
         stopCommands={commandStop.action(card)}
         onEditorLayout={reveal}
@@ -330,7 +337,10 @@ export function MobileNativeChatQueuedMessages({
               pending: sendingAll,
               disabled: Boolean(actionReason) || busyIds.size > 0,
               onPress: () =>
-                void run(QUEUE_KEY, shownSendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
+                void (
+                  wasRead() &&
+                  run(QUEUE_KEY, shownSendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
+                )
             }
           }
           onToggle={toggleFold}
@@ -347,10 +357,13 @@ export function MobileNativeChatQueuedMessages({
                 <DragReorderList
                   items={cards}
                   itemKey={(card) => card.messageId}
+                  canMove={(card) => card.hold !== 'sending'}
                   isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
                   rowPresentation="plain"
                   liftFromRow
-                  renderRow={(card, handle) => renderRow(card, reveal, show, handle)}
+                  renderRow={(card, handle) =>
+                    renderRow(card, reveal, show, handle ?? <View style={styles.gripSlot} />)
+                  }
                   onMove={(move) => run(move.movedId, () => onMove(move), [MOVE_KEY], 'move')}
                   {...drag}
                 />

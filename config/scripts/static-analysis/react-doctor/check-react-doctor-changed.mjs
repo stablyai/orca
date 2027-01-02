@@ -32,119 +32,152 @@ function reportPath(root, file, directory = root) {
   return canonical
 }
 
+/** A finished scan of this root against this base, with no project skipped. */
+function isCompleteReport(report, root, comparisonBase) {
+  return (
+    report?.schemaVersion === 3 &&
+    report.ok === true &&
+    report.error === null &&
+    report.mode === 'diff' &&
+    !report.baselineDegraded &&
+    typeof report.version === 'string' &&
+    report.version.length > 0 &&
+    Number.isFinite(report.elapsedMilliseconds) &&
+    report.elapsedMilliseconds >= 0 &&
+    path.isAbsolute(report.directory ?? '') &&
+    reportPath(root, report.directory) === root &&
+    report.diff?.baseBranch === comparisonBase &&
+    (report.diff.currentBranch === null || typeof report.diff.currentBranch === 'string') &&
+    isCount(report.diff.changedFileCount) &&
+    typeof report.diff.isCurrentChanges === 'boolean' &&
+    Array.isArray(report.projects) &&
+    Array.isArray(report.diagnostics) &&
+    (report.skippedProjects === undefined || isEmptyArray(report.skippedProjects))
+  )
+}
+
+function isEmptyArray(value) {
+  return Array.isArray(value) && value.length === 0
+}
+
+/** Every scanned file was analyzed and no check was skipped. */
+function isCompleteProject(project) {
+  const reasons = project?.skippedCheckReasons
+  return (
+    project?.complete === true &&
+    path.isAbsolute(project.directory ?? '') &&
+    path.isAbsolute(project.packageRoot ?? '') &&
+    Array.isArray(project.diagnostics) &&
+    isEmptyArray(project.skippedChecks) &&
+    (reasons === undefined ||
+      (reasons &&
+        typeof reasons === 'object' &&
+        !Array.isArray(reasons) &&
+        Object.keys(reasons).length === 0)) &&
+    Array.isArray(project.analyzedFiles) &&
+    isCount(project.analyzedFileCount) &&
+    project.analyzedFileCount === project.analyzedFiles.length &&
+    isCount(project.scannedFileCount) &&
+    project.scannedFileCount === project.analyzedFileCount
+  )
+}
+
+function hasValidIdentityAndSpan(diagnostic) {
+  return (
+    ['filePath', 'normalizedFilePath', 'id', 'plugin', 'rule', 'message'].every(
+      (field) => typeof diagnostic?.[field] === 'string' && diagnostic[field].length > 0
+    ) &&
+    ['error', 'warning'].includes(diagnostic.severity) &&
+    isCount(diagnostic.line) &&
+    isCount(diagnostic.column) &&
+    (diagnostic.endLine === undefined ||
+      (isCount(diagnostic.endLine) && diagnostic.endLine >= diagnostic.line)) &&
+    ['offset', 'length', 'endColumn'].every(
+      (field) => diagnostic[field] === undefined || isCount(diagnostic[field])
+    )
+  )
+}
+
+/** The id React Doctor gives a diagnostic in this file. */
+function expectedId(diagnostic, file) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([diagnostic.severity, diagnostic.message]))
+    .digest('hex')
+  return `${file}::${diagnostic.line}:${diagnostic.column}::${diagnostic.plugin}/${diagnostic.rule}::${digest}`
+}
+
+function analyzedFilesOf(project, root, packageRoot) {
+  const files = new Set(project.analyzedFiles.map((file) => reportPath(root, file, packageRoot)))
+  if (files.size !== project.analyzedFileCount) {
+    throw new Error('React Doctor returned duplicate analyzed paths.')
+  }
+  return files
+}
+
+/** The diagnostic with its path from the root, once its own paths and id are proven to agree. */
+function locateDiagnostic(diagnostic, root, packageRoot, analyzedFiles) {
+  if (!hasValidIdentityAndSpan(diagnostic)) {
+    throw new Error('React Doctor returned an invalid diagnostic identity or span.')
+  }
+  const absolute = reportPath(root, diagnostic.filePath, packageRoot)
+  const fromPackage = path.relative(packageRoot, absolute).split(path.sep).join('/')
+  const file = path.relative(root, absolute).split(path.sep).join('/')
+  if (
+    diagnostic.normalizedFilePath !== fromPackage ||
+    diagnostic.id !== expectedId(diagnostic, file) ||
+    !analyzedFiles.has(absolute)
+  ) {
+    throw new Error('React Doctor returned inconsistent diagnostic paths or coverage.')
+  }
+  return { diagnostic, file }
+}
+
+function summaryMatches(summary, diagnostics, affectedFileCount) {
+  const count = (severity) => diagnostics.filter((entry) => entry.severity === severity).length
+  return (
+    summary &&
+    summary.totalDiagnosticCount === diagnostics.length &&
+    summary.errorCount === count('error') &&
+    summary.warningCount === count('warning') &&
+    summary.affectedFileCount === affectedFileCount
+  )
+}
+
 function readCompleteDiagnostics(stdout, root, comparisonBase) {
   const report = JSON.parse(stdout)
-  if (
-    report?.schemaVersion !== 3 ||
-    report.ok !== true ||
-    report.error !== null ||
-    report.mode !== 'diff' ||
-    report.baselineDegraded ||
-    typeof report.version !== 'string' ||
-    report.version.length === 0 ||
-    !Number.isFinite(report.elapsedMilliseconds) ||
-    report.elapsedMilliseconds < 0 ||
-    !path.isAbsolute(report.directory ?? '') ||
-    reportPath(root, report.directory) !== root ||
-    report.diff?.baseBranch !== comparisonBase ||
-    !(report.diff.currentBranch === null || typeof report.diff.currentBranch === 'string') ||
-    !isCount(report.diff.changedFileCount) ||
-    typeof report.diff.isCurrentChanges !== 'boolean' ||
-    !Array.isArray(report.projects) ||
-    !Array.isArray(report.diagnostics) ||
-    (report.skippedProjects !== undefined &&
-      (!Array.isArray(report.skippedProjects) || report.skippedProjects.length > 0))
-  ) {
+  if (!isCompleteReport(report, root, comparisonBase)) {
     throw new Error('React Doctor did not return a complete diff report.')
   }
-  const diagnostics = []
-  const flattened = []
+  const located = []
   const analyzedPaths = new Set()
-  let affectedFiles = 0
+  let affectedFileCount = 0
   for (const project of report.projects) {
-    if (
-      project?.complete !== true ||
-      !path.isAbsolute(project.directory ?? '') ||
-      !path.isAbsolute(project.packageRoot ?? '') ||
-      !Array.isArray(project.diagnostics) ||
-      !Array.isArray(project.skippedChecks) ||
-      project.skippedChecks.length > 0 ||
-      (project.skippedCheckReasons !== undefined &&
-        (!project.skippedCheckReasons ||
-          typeof project.skippedCheckReasons !== 'object' ||
-          Array.isArray(project.skippedCheckReasons) ||
-          Object.keys(project.skippedCheckReasons).length > 0)) ||
-      !Array.isArray(project.analyzedFiles) ||
-      !isCount(project.analyzedFileCount) ||
-      project.analyzedFileCount !== project.analyzedFiles.length ||
-      !isCount(project.scannedFileCount) ||
-      project.scannedFileCount !== project.analyzedFileCount
-    ) {
+    if (!isCompleteProject(project)) {
       throw new Error('React Doctor returned incomplete project coverage.')
     }
     reportPath(root, project.directory)
     const packageRoot = reportPath(root, project.packageRoot)
-    const analyzedFiles = new Set(
-      project.analyzedFiles.map((file) => reportPath(root, file, packageRoot))
-    )
-    if (analyzedFiles.size !== project.analyzedFileCount) {
-      throw new Error('React Doctor returned duplicate analyzed paths.')
-    }
+    const analyzedFiles = analyzedFilesOf(project, root, packageRoot)
     for (const file of analyzedFiles) {
       analyzedPaths.add(file)
     }
-    const diagnosedFiles = new Set()
-    for (const diagnostic of project.diagnostics) {
-      if (
-        !['filePath', 'normalizedFilePath', 'id', 'plugin', 'rule', 'message'].every(
-          (field) => typeof diagnostic?.[field] === 'string' && diagnostic[field].length > 0
-        ) ||
-        !['error', 'warning'].includes(diagnostic.severity) ||
-        !isCount(diagnostic.line) ||
-        !isCount(diagnostic.column) ||
-        (diagnostic.endLine !== undefined &&
-          (!isCount(diagnostic.endLine) || diagnostic.endLine < diagnostic.line)) ||
-        ['offset', 'length', 'endColumn'].some(
-          (field) => diagnostic[field] !== undefined && !isCount(diagnostic[field])
-        )
-      ) {
-        throw new Error('React Doctor returned an invalid diagnostic identity or span.')
-      }
-      const absolute = reportPath(root, diagnostic.filePath, packageRoot)
-      const normalized = path.relative(packageRoot, absolute).split(path.sep).join('/')
-      const file = path.relative(root, absolute).split(path.sep).join('/')
-      const digest = createHash('sha256')
-        .update(JSON.stringify([diagnostic.severity, diagnostic.message]))
-        .digest('hex')
-      const identity = `${file}::${diagnostic.line}:${diagnostic.column}::${diagnostic.plugin}/${diagnostic.rule}::${digest}`
-      if (
-        diagnostic.normalizedFilePath !== normalized ||
-        diagnostic.id !== identity ||
-        !analyzedFiles.has(absolute)
-      ) {
-        throw new Error('React Doctor returned inconsistent diagnostic paths or coverage.')
-      }
-      diagnosedFiles.add(normalized)
-      diagnostics.push({ diagnostic, file })
-      flattened.push(diagnostic)
+    const found = project.diagnostics.map((diagnostic) =>
+      locateDiagnostic(diagnostic, root, packageRoot, analyzedFiles)
+    )
+    for (const entry of found) {
+      located.push(entry)
     }
-    affectedFiles += diagnosedFiles.size
+    affectedFileCount += new Set(found.map(({ file }) => file)).size
   }
-  const summary = report.summary
+  const diagnostics = located.map(({ diagnostic }) => diagnostic)
   if (
-    !isDeepStrictEqual(report.diagnostics, flattened) ||
+    !isDeepStrictEqual(report.diagnostics, diagnostics) ||
     analyzedPaths.size > report.diff.changedFileCount ||
-    !summary ||
-    summary.totalDiagnosticCount !== flattened.length ||
-    summary.errorCount !==
-      flattened.filter((diagnostic) => diagnostic.severity === 'error').length ||
-    summary.warningCount !==
-      flattened.filter((diagnostic) => diagnostic.severity === 'warning').length ||
-    summary.affectedFileCount !== affectedFiles
+    !summaryMatches(report.summary, diagnostics, affectedFileCount)
   ) {
     throw new Error('React Doctor returned inconsistent diagnostics or summary counts.')
   }
-  return diagnostics
+  return located
 }
 
 export function main(

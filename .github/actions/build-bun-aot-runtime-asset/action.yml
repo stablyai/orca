@@ -6,6 +6,18 @@ inputs:
     description: Output directory for orca-runtime-<platform>-<arch>[.exe] and .sha256
     required: false
     default: .build/bun-aot-runtime
+  record-order:
+    description: Record this commit's start-order list to .build/orca-runtime-order instead of building (Linux only).
+    required: false
+    default: 'false'
+  order-run-id:
+    description: Workflow run that recorded this commit's start-order list, when it is another run.
+    required: false
+    default: ''
+  order-token:
+    description: Token with actions read access, needed with order-run-id.
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -15,6 +27,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
+        echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
         if [[ -f config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs ]]; then
           echo "available=true" >>"$GITHUB_OUTPUT"
         else
@@ -138,18 +151,64 @@ runs:
         appendFileSync(process.env.GITHUB_OUTPUT, `bun_executable=${bunExe}\n`)
         EOF
 
+    - name: Record the start-order list
+      if: inputs.record-order == 'true' && steps.bun_aot.outputs.bun_executable != ''
+      shell: bash
+      env:
+        ORCAD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
+      run: |
+        set -euo pipefail
+        mkdir -p .build/orca-runtime-order
+        pnpm run build:packages
+        node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+          config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
+          --record-order \
+          --aot-order .build/orca-runtime-order/orca-runtime-aot.order
+
+    # A pattern, because runs without a recording job have no such artifact and a missing name is an error.
+    - name: Download this commit's start-order list
+      if: inputs.record-order != 'true' && steps.bun_aot.outputs.bun_executable != ''
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        pattern: orca-runtime-order-${{ steps.check.outputs.sha }}
+        merge-multiple: true
+        run-id: ${{ inputs.order-run-id || github.run_id }}
+        github-token: ${{ inputs.order-token }}
+        path: .build/orca-runtime-order
+
+    # Without it, every Mac build stops whenever sqlite.org can't be reached.
+    - name: Keep the pinned SQLite source archive
+      if: runner.os == 'macOS' && inputs.record-order != 'true' && hashFiles('config/scripts/native-build/macos/sqlite-macos.json') != ''
+      continue-on-error: true
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/sqlite-macos-archive
+        key: sqlite-macos-archive-${{ hashFiles('config/scripts/native-build/macos/sqlite-macos.json') }}
+
     - name: Build and smoke-test Bun AOT desktop runtime release asset
-      if: steps.check.outputs.available == 'true' && steps.bun_aot.outputs.bun_executable != ''
+      if: inputs.record-order != 'true' && steps.check.outputs.available == 'true' && steps.bun_aot.outputs.bun_executable != ''
       continue-on-error: true
       shell: bash
       env:
         OUT_DIR: ${{ inputs.out-dir }}
+        ORCA_SQLITE_ARCHIVE_DIR: ${{ runner.temp }}/sqlite-macos-archive
         ORCAD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
       run: |
         set -euo pipefail
         pnpm run build:packages
-        node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
-          config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
-          --release-asset \
-          --smoke \
-          --out-dir "$OUT_DIR"
+        build() {
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
+            --release-asset \
+            --smoke \
+            --out-dir "$OUT_DIR" "$@"
+        }
+        order=.build/orca-runtime-order/orca-runtime-aot.order
+        if [ -f "$order" ]; then
+          build --aot-order "$order" && exit 0
+          echo "::warning::The build with this commit's start-order list failed; using the committed list."
+        else
+          echo "::notice::No start-order list for this commit; using the committed list, which uses more memory the older it is."
+        fi
+        build

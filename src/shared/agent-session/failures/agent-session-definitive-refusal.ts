@@ -23,7 +23,7 @@ export function isAgentSessionCreateAdmissionRefusal(
   )
 }
 
-/** Source admission can prove these refusals only before the native fork begins. */
+/** Fork refusals eligible for attempt-level proof: the copy never began, or it ended with no chat. */
 export function isAgentSessionForkSourceAdmissionRefusal(
   refusal: Pick<AgentSessionWireRefusal, 'code' | 'details'>
 ): boolean {
@@ -36,7 +36,8 @@ export function isAgentSessionForkSourceAdmissionRefusal(
         'conversationCleared',
         'rewindUnconfirmed',
         'turnActive',
-        'launchFolderMissing'
+        'launchFolderMissing',
+        'providerRejected'
       ].includes(refusal.details?.reason ?? ''))
   )
 }

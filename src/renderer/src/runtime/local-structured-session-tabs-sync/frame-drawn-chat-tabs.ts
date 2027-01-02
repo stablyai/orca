@@ -10,7 +10,12 @@ import { runWithUnifiedTabBaselineUpdate } from '../../lib/workspace/persistence
 import { windowAcknowledgedSessionEntries } from '../../lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { useAppStore } from '../../store'
 
-export type DrawnChatLabel = { worktreeId: string; tabId: string; label: string }
+export type DrawnChatLabel = {
+  worktreeId: string
+  tabId: string
+  label: string
+  agentSessionAgent?: Tab['agentSessionAgent']
+}
 
 /** Apply host-computed chat labels and mirror them into persistence baselines so startup reconciliation does not echo them back. */
 export function applyHostDrawnChatLabels(labels: readonly DrawnChatLabel[]): void {
@@ -49,8 +54,13 @@ export function drawnChatLabelChanges(
     const drawn = drawnBySessionId.get(listed.sessionId)
     // Same rule as the mirror's label, so a drawn tab reads as an undrawn one would.
     const label = listed.title?.trim() || defaultAgentChatLabel(listed.agent)
-    if (drawn && drawn.label !== label) {
-      changes.push({ worktreeId: snapshot.worktree, tabId: drawn.id, label })
+    if (drawn && (drawn.label !== label || drawn.agentSessionAgent !== listed.agent)) {
+      changes.push({
+        worktreeId: snapshot.worktree,
+        tabId: drawn.id,
+        label,
+        agentSessionAgent: listed.agent
+      })
     }
   }
   return changes

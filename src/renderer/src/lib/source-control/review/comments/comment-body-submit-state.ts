@@ -1,3 +1,4 @@
+import { commentBodyKeepingBlockIndent } from './pr-comment-conversation-reply-body'
 import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 
 const COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES = 64 * 1024
@@ -47,5 +48,5 @@ export function getCommentBodySubmitState(body: string): CommentBodySubmitState 
     return { status: 'too-large-leading-whitespace' }
   }
 
-  return { status: 'ready', body: body.trim() }
+  return { status: 'ready', body: commentBodyKeepingBlockIndent(body) }
 }

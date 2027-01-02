@@ -149,7 +149,8 @@ export function AgentIcon({
   icon,
   size = 14,
   className,
-  monochrome = false
+  monochrome = false,
+  executionHostId
 }: {
   agent: string | null | undefined
   label?: string
@@ -157,6 +158,7 @@ export function AgentIcon({
   size?: number
   className?: string
   monochrome?: boolean
+  executionHostId?: string
 }): React.JSX.Element {
   const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
@@ -227,6 +229,13 @@ export function AgentIcon({
     )
   }
   return (
-    <DynamicAgentIcon agent={agent} label={label} icon={icon} size={size} className={className} />
+    <DynamicAgentIcon
+      agent={agent}
+      label={label}
+      icon={icon}
+      size={size}
+      className={className}
+      executionHostId={executionHostId}
+    />
   )
 }
