@@ -10,6 +10,7 @@ import {
   parseHostAccessLink,
   type HostAccessLinkErrorKind
 } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
 
 type SavedServerIdentity = Pick<StoredWebRuntimeEnvironment, 'hostDescriptor'> & {
@@ -220,12 +221,7 @@ function extractPairingCodeFromUrl(url: string): string | null {
 }
 
 function base64UrlToBytes(value: string): Uint8Array {
-  const binary = globalThis.atob(normalizePairingBase64(value))
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index)
-  }
-  return bytes
+  return decodeBase64Bytes(normalizePairingBase64(value))
 }
 
 function normalizeWebSocketEndpoint(endpoint: string): string {

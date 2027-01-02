@@ -75,7 +75,12 @@ export function SearchQueryRow({
     if (event.key !== 'Escape' || event.target instanceof HTMLInputElement) {
       return
     }
-    if (event.target instanceof HTMLElement) {
+    if (query) {
+      // Clearing keeps search open, so return focus to the input for typing or a second Escape.
+      event.currentTarget
+        .querySelector<HTMLInputElement>('[data-file-search-input]')
+        ?.focus({ preventScroll: true })
+    } else if (event.target instanceof HTMLElement) {
       event.target.blur()
     }
     onKeyDown(event)

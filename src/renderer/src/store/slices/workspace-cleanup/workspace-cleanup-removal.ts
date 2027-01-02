@@ -133,7 +133,11 @@ export async function removeWorkspaceCleanupCandidates(
     ...withoutScheduledSurvivors(scheduled)
   ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
-      { id: candidate.worktreeId, executionHostId: target.executionHostId },
+      {
+        id: candidate.worktreeId,
+        executionHostId: target.executionHostId,
+        checkoutId: target.approvedCandidate?.checkoutId ?? candidate.checkoutId ?? null
+      },
       shouldForceWorkspaceCleanupRemoval(candidate),
       // Why: cleanup reports outcomes in its own summary toasts; per-row
       // preserved-branch warnings would stack one toast per removed row.

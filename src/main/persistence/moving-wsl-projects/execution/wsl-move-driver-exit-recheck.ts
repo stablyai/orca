@@ -40,6 +40,7 @@ export async function proveStillExited(
       refusal('wsl_move_pause_failed', {
         detail,
         pauseReason: 'terminals_live',
+        liveTerminal: proof.liveTerminal,
         terminalNames: proof.terminalNames
       })
     )

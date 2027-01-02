@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
+import { captureForHost } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import { openDevinSessionsFixture } from './session-scanner-devin-sqlite.test-fixture'
 import {
   captureDevinSqliteSession,
@@ -163,6 +164,38 @@ it('keeps a bounded preview but does not publish a partial capture for an oversi
       incomplete: true,
       messages: []
     })
+  } finally {
+    writer.close()
+  }
+})
+
+it('keeps what others said in a room for a hand-off and leaves it out of search', async () => {
+  const turn =
+    'You are responding in the shared group "Crew". Its history:\n\n<quoted_room_history>\n' +
+    '[{"from":"Scout","text":"use plan zirconium"}]\n</quoted_room_history>\n\n' +
+    'Message from Ana (room message m1):\n@B do what Scout proposed'
+  const writer = openFixture()
+  try {
+    writer.exec(`INSERT INTO sessions
+      (id, working_directory, backend_type, model, agent_mode, created_at, last_activity_at, main_chain_id)
+      VALUES ('room', '/project', 'cloud', 'devin', 'smart', 1767225600, 1767225660, 1)`)
+    writer
+      .prepare(
+        `INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at)
+         VALUES ('room', 1, NULL, ?, 1767225620)`
+      )
+      .run(JSON.stringify({ role: 'user', content: turn, metadata: { is_user_input: true } }))
+    const request = {
+      dbPath,
+      sessionId: 'room',
+      platform: process.platform,
+      agent: 'devin'
+    } as const
+    const search = await captureForHost(request)
+    const handoff = await captureForHost({ ...request, keepOrcaContext: true })
+    expect(search.messages.map(({ text }) => text)).toEqual(['@B do what Scout proposed'])
+    expect(handoff.messages.map(({ text }) => text)).toEqual([turn])
+    expect(handoff.session).toEqual(search.session)
   } finally {
     writer.close()
   }

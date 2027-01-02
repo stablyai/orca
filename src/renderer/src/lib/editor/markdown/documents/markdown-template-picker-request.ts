@@ -5,7 +5,7 @@ export type MarkdownTemplateSelection =
   | { type: 'template'; template: MarkdownDocumentTemplate }
   | { type: 'cancel' }
 
-export type MarkdownTemplatePickerMode = 'create' | 'insert'
+type MarkdownTemplatePickerMode = 'create' | 'insert'
 
 export type MarkdownTemplatePickerRequest = {
   id: string
