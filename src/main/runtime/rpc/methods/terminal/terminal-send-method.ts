@@ -192,6 +192,10 @@ export const TERMINAL_SEND_METHODS = [
                 await assertSendPreconditions?.(ptyId)
                 await assertChatAgentPresent?.()
                 await promptGuard?.beforeWrite?.(ptyId)
+                // The prompt guard can wait on screen catch-up, during which the agent may have left.
+                if (promptGuard?.beforeWrite) {
+                  await assertChatAgentPresent?.()
+                }
                 assertSequenceBinding?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
