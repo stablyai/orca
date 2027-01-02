@@ -1,6 +1,7 @@
 import { access, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import type {
   GitAbortOperationRequest,
   GitConflictOperation
@@ -156,7 +157,7 @@ export async function refuseAbortOverIgnoredFile(
       target = (await readFile(path.join(gitDir, file), 'utf8')).trim()
     } catch (error) {
       // ENOTDIR would mean Git's folder was not found, not that the file is absent.
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (!hasErrorCode(error, 'ENOENT')) {
         throw error
       }
     }
