@@ -43,6 +43,7 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     skillProjects: 'owner',
     notifications: 'owner',
     slackMirror: 'owner',
+    slackProgress: 'owner',
     slack: 'connector',
     slackApps: 'connector',
     linear: 'connector',
