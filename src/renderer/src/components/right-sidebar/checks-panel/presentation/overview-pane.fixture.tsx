@@ -166,6 +166,8 @@ function Pane({
     labelColors: Object.fromEntries(LABELS.map(({ name, color }) => [name, color])),
     updatedAt: '',
     author: 'morgan-d',
+    reviewRequests: [],
+    hasTeamReviewRequests: false,
     latestReviews: [
       { login: 'style-review-bot', state: 'COMMENTED', avatarUrl: picture('s', '#ea580c') }
     ]
