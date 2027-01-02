@@ -1,4 +1,4 @@
-import { continuedRequest } from './bot-group-late-answer'
+import { continuedRequest, quotedWords } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
   botGroupSendOperation,
@@ -232,6 +232,12 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
+  const words = quotedWords(
+    mails
+      .filter((_, index) => roots[index]!.sourceSessionId === first.sourceSessionId)
+      .map(({ subject }) => subject)
+      .join('; ')
+  )
   const answerer = roots
     .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
     .find((sessionId) => sessionId !== null && sessionId !== member.sessionId)
@@ -259,7 +265,14 @@ export function reserveGroupMailTurn(
     ...(ownRequest ? {} : continuedRequest(first, source)),
     ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
-      ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
+      ? {
+          requester: {
+            id: requester.id,
+            name: requester.name,
+            ...(told ? { told: true } : {}),
+            ...(words ? { words } : {})
+          }
+        }
       : {}),
     ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: answeredBy.name } } : {}),
     turns: [

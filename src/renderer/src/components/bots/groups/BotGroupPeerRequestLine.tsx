@@ -3,7 +3,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupPeerLine } from '../../../../../shared/bots/groups/bot-group-peer-line'
 
-/** A bot-to-bot hand-off: who asked whom, or whose reply the asker read, between the owner's messages. */
+/** A bot-to-bot hand-off: who asked whom and what, or whose reply the asker read, between the owner's messages. */
 export function BotGroupPeerRequestLine({
   message
 }: {
@@ -30,6 +30,15 @@ export function BotGroupPeerRequestLine({
                   'Paused after {{count}} hand-offs. Reply to continue.',
                   line
                 )}
+      {'words' in line && line.words ? (
+        <span
+          dir="auto"
+          title={line.words}
+          className="mx-auto mt-0.5 line-clamp-2 max-w-prose text-chat-foreground"
+        >
+          {line.words}
+        </span>
+      ) : null}
     </p>
   )
 }

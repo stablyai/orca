@@ -2,7 +2,7 @@ import type { BotGroupMessage } from './bot-group-schema'
 
 /** What a bot's room line says: who asked or told whom, or whose reply the asker read. */
 export type BotGroupPeerLine =
-  | { kind: 'asked' | 'told'; from: string; to: string }
+  | { kind: 'asked' | 'told'; from: string; to: string; words?: string }
   | { kind: 'read'; reader: string; peer: string }
   | { kind: 'items'; bot: string }
   | { kind: 'paused'; count: number }
@@ -18,7 +18,7 @@ export function botGroupPeerLine(message: BotGroupMessage): BotGroupPeerLine | n
   if (message.requester) {
     const kind = message.requester.told ? 'told' : 'asked'
     const to = message.turns[0]?.botName ?? message.remoteAsks?.[0]?.name ?? name
-    return { kind, from: message.requester.name, to }
+    return { kind, from: message.requester.name, to, words: message.requester.words }
   }
   if (message.fromItems) {
     return { kind: 'items', bot: name }
