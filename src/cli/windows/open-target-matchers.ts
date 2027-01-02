@@ -14,6 +14,7 @@ import type {
   WorkspaceWindowClaim
 } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { foldTypedName } from '../projects/project-selector'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
@@ -106,10 +107,19 @@ export function matchRepos(
     }
   }
   const normalized = normalizeTypedName(stripped)
-  return candidates.filter(
+  const exact = candidates.filter(
     (repo) =>
       normalizeTypedName(repo.displayName) === normalized ||
       normalizeTypedName(path.basename(repo.path)) === normalized
+  )
+  if (exact.length > 0) {
+    return exact
+  }
+  const folded = foldTypedName(stripped)
+  return candidates.filter(
+    (repo) =>
+      foldTypedName(repo.displayName) === folded ||
+      foldTypedName(path.basename(repo.path)) === folded
   )
 }
 
@@ -156,7 +166,18 @@ export function matchWorktrees(
   if (byBranch.length > 0) {
     return byBranch
   }
-  return candidates.filter((wt) => normalizeTypedName(wt.displayName) === normalized)
+  const byDisplayName = candidates.filter((wt) => normalizeTypedName(wt.displayName) === normalized)
+  if (byDisplayName.length > 0) {
+    return byDisplayName
+  }
+  const folded = foldTypedName(selector)
+  const byFoldedBranch = candidates.filter(
+    (wt) => foldTypedName(stripBranchPrefix(wt.branch)) === folded
+  )
+  if (byFoldedBranch.length > 0) {
+    return byFoldedBranch
+  }
+  return candidates.filter((wt) => foldTypedName(wt.displayName) === folded)
 }
 
 export function throwAmbiguousRepos(selector: string, matches: readonly Repo[]): never {
