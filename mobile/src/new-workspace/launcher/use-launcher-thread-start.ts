@@ -11,29 +11,17 @@ import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
 import {
+  isStartIdSpent,
   releaseLauncherStartId,
   reserveLauncherStartId,
-  stopAwaitingLauncherStart,
-  type LauncherStartId
+  stopAwaitingLauncherStart
 } from './launcher-start-id'
-import {
-  startLauncherThread,
-  type LauncherThreadStart,
-  type StartedThread
-} from './start-launcher-thread'
+import { startLauncherThread, type StartedThread } from './start-launcher-thread'
 import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
 import type { SentPlace, WorkspaceSend } from '../sent/sent-workspaces'
 
 const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
-
-/** Still uncertain the second time, the computer can't tell: the next start is a new one.
- *  A repeat that never went out says nothing about the first. */
-const isStartIdSpent = (
-  { again }: LauncherStartId,
-  launchSent: boolean,
-  result: LauncherThreadStart
-): boolean => (again ? launchSent : result.kind === 'started' || !result.uncertain)
 
 /** Starts what doesn't make a workspace: a thread in one that is there, or a chat with a bot. */
 export function useLauncherThreadStart(args: {
@@ -149,7 +137,9 @@ export function useLauncherThreadStart(args: {
         return
       }
       const spentStartId =
-        startId && isStartIdSpent(startId, launchSent, result) ? startId.id : undefined
+        startId && isStartIdSpent(startId, launchSent, result.kind === 'failed' && result.uncertain)
+          ? startId.id
+          : undefined
       if (left.current) {
         await left.current.finish(
           result.kind === 'failed'

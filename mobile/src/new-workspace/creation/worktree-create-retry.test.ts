@@ -162,6 +162,30 @@ describe('createWorktreeWithNameRetry', () => {
     expect(result).toEqual({ worktreeId: 'repo-1::/feature-2', name: 'feature-2' })
   })
 
+  it('sends the saved start id, so a create repeated after the app was closed is the same one', async () => {
+    const sent: unknown[] = []
+    await createWorktreeWithNameRetry({
+      client: {
+        ...createFakeRpcClient(),
+        sendRequest: async (_method, params) => {
+          sent.push(params)
+          return { id: 'launch', ok: true, result: { worktreeId: 'repo:one' } }
+        }
+      },
+      baseName: 'one',
+      buildParams: (name) => ({ repo: 'id:repo', name }),
+      worktreeCreateIdempotency: true,
+      agentLaunch: {
+        agent: 'codex',
+        supported: { replay: true },
+        prompt: { delivery: 'submit', text: 'Review this' }
+      },
+      startId: 'start-1'
+    })
+    expect(JSON.stringify(sent[0])).toContain('"operationId":"start-1"')
+    expect(JSON.stringify(sent[0])).toContain('worktree-create:start-1')
+  })
+
   it('anchors the windowed replay deadline on firstSentAt rather than unrelated lastInboundAt', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(100_000)
