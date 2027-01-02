@@ -6,6 +6,8 @@ export type LocalFileAccess =
   | { kind: 'document-resource'; documentPath: string }
   /** An image a chat transcript or composer shows: any local image file; a network share only inside a project. */
   | { kind: 'chat-image' }
+  /** A file a comment attached: only one committed to this computer's chat attachment store. */
+  | { kind: 'chat-attachment' }
   /** A document the user opened: renaming it to any path, or adding files in its own folder. */
   | { kind: 'document-folder'; documentPath: string }
   /** A folder listed through a symlink inside a project that leads out of it; listing only. */

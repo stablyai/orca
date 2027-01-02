@@ -268,7 +268,7 @@ export function BotItemCommentCard({
             />
           </NativeChatTextAttachmentScope>
         ) : (
-          <BotItemCommentFiles paths={files} />
+          <BotItemCommentFiles paths={files} players={!folded} />
         )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
