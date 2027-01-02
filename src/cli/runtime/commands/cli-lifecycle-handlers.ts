@@ -12,6 +12,7 @@ import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
 import { getOptionalServePort } from './serve-port-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
+import { SERVE_EXIT_BIND_ADDRESS_MISSING } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { resolveInvokedCliCommand } from '../../orchestration/recovery/runtime-compatibility'
 
@@ -212,7 +213,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       ...(force ? { force: true } : {}),
       ...(supervise ? { supervise: true } : {})
     })
-    process.exitCode = exitCode
+    process.exitCode = exitCode === SERVE_EXIT_BIND_ADDRESS_MISSING ? 1 : exitCode
   },
   status: async ({ client, json }) => {
     const result = await client.getCliStatus({ probe: true })

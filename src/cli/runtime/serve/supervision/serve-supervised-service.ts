@@ -1,6 +1,4 @@
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { ORCAD_EXIT_TERMINALS_NOT_DURABLE } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
-import { orcadStaleLockReclaimCommand } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import {
   brakeForBuild,
   clearServeSupervisorBrake,
@@ -22,6 +20,7 @@ import {
   requestSupervisedServeStop,
   resetSupervisedServeStop
 } from './serve-supervised-stop'
+import { supervisedStandbyNotice } from './serve-supervised-standby'
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
@@ -295,12 +294,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       let failure: string
       if (attempt.settled.status === 'fulfilled') {
         const code = attempt.settled.value
-        if (code === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE) {
-          // An occupied profile warrants standby, not a crash-brake failure.
+        const standby = supervisedStandbyNotice(code, options.userDataPath)
+        if (standby) {
+          // These end without a fix to this server, so they never count against the crash brake.
           const delayMs = standbyDelayMs(standbyAttempt++, random)
-          log(
-            `[serve] Another Orca serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
-          )
+          log(standby(Math.round(delayMs / 1000)))
           await sleep(delayMs)
           continue
         }

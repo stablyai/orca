@@ -27,6 +27,7 @@ import {
 import { parseArgs } from './serve-startup/orcad-command-arguments'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { BindAddressMissingError } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 
 function bootstrapOrcadHostProcess(): void {
@@ -39,7 +40,9 @@ installFatalSignalListenerGuard()
 bootstrapOrcadHostProcess()
 
 function failStartup(error: unknown): void {
-  console.error(ORCAD_STARTUP_FAILURE_PREFIX, error)
+  // A supervised start repeats this one until the address exists, so leave out the stack.
+  const shown = error instanceof BindAddressMissingError ? error.message : error
+  console.error(ORCAD_STARTUP_FAILURE_PREFIX, shown)
   // Distinguish configuration refusals so supervisors cannot restart-spin on them.
   process.exit(resolveOrcadExitCode(error))
 }

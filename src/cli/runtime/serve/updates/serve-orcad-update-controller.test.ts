@@ -44,6 +44,7 @@ const fs = require('node:fs');
 process.on('SIGTERM', () => process.exit(0)); process.on('disconnect', () => process.exit(0));
 process.on('message', (what) => {
   if (what === 'crash') process.exit(7);
+  if (what === 'address-missing') process.exit(69);
   if (what === 'update') { fs.writeFileSync(process.env.FAKE_INTENT, JSON.stringify({ schemaVersion: 1,
     candidateVersion: '${CANDIDATE}', candidateAppVersion: '1.4.301', buildHash: '${BUILD_HASH}', fromVersion: '1.4.300',
     requestedAt: '2026-12-01T00:00:00.000Z', incumbentPid: process.pid })); process.exit(0); }
@@ -305,6 +306,20 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
     await run.generation(1)
     expect(run.served).toEqual([ACTIVE])
     expect(run.log.filter((line) => line.includes('holds the activation fence'))).toHaveLength(2)
+    expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
+
+    run.stop()
+    expect(await run.stopped).toBe(0)
+  })
+
+  it('waits for a missing bind address and counts no failure for it', async () => {
+    const run = await superviseProfile('unhealthy')
+    for (let attempt = 1; attempt <= 7; attempt += 1) {
+      ;(await run.generation(attempt)).send('address-missing')
+    }
+
+    await run.generation(8)
+    expect(run.log.filter((line) => line.includes('--bind address yet'))).toHaveLength(7)
     expect(existsSync(serveSupervisorBrakePath(run.userDataPath))).toBe(false)
 
     run.stop()

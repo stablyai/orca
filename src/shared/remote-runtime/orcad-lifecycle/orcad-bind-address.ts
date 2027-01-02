@@ -1,5 +1,6 @@
 // SSH forwarding needs only loopback; network exposure must be an explicit operator choice.
 import { BlockList, isIP } from 'node:net'
+import { errnoCodeOrUnknown } from '../../errors/errno-code'
 
 export const ORCAD_LOOPBACK_BIND_HOST = '127.0.0.1'
 
@@ -9,6 +10,26 @@ LOOPBACK_ADDRESSES.addAddress('::1', 'ipv6')
 
 export class OrcadBindAddressError extends Error {
   readonly code = 'orcad_invalid_bind_address'
+}
+
+/** EX_UNAVAILABLE: this machine does not have the --bind address yet, so a supervisor waits for it. */
+export const SERVE_EXIT_BIND_ADDRESS_MISSING = 69
+
+export class BindAddressMissingError extends Error {
+  readonly code = 'bind_address_missing'
+
+  constructor(host: string, cause: unknown) {
+    super(
+      `This machine does not have the address ${host} (${errnoCodeOrUnknown(cause)}). Check that its network or VPN is up, or pass a different --bind.`,
+      { cause }
+    )
+    this.name = 'BindAddressMissingError'
+  }
+}
+
+/** EAFNOSUPPORT is an IPv6 address on a machine without IPv6. */
+export function isBindAddressMissing(error: unknown): boolean {
+  return ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(errnoCodeOrUnknown(error))
 }
 
 /** Require literal IPs so DNS cannot silently choose a public/private bind interface. */

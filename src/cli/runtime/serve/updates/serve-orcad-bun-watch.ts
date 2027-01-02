@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import type { ChildProcess } from 'node:child_process'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
+import { SERVE_EXIT_BIND_ADDRESS_MISSING } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import type { OrcadBunFailure } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { ORCAD_EXIT_CONFIGURATION } from '../../../../main/managed-server/orcad-serve-update-runtime'
@@ -43,6 +44,7 @@ export function bunServerFailure(
   }
   return exit.code === 0 ||
     exit.code === SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE ||
+    exit.code === SERVE_EXIT_BIND_ADDRESS_MISSING ||
     exit.code === ORCAD_EXIT_CONFIGURATION
     ? null
     : { kind: 'crash', reason: `It exited with code ${exit.code}.`, uptimeMs }

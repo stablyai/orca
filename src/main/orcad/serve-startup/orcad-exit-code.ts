@@ -1,4 +1,8 @@
-import { OrcadBindAddressError } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import {
+  BindAddressMissingError,
+  OrcadBindAddressError,
+  SERVE_EXIT_BIND_ADDRESS_MISSING
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { OrcadBundledRuntimeError } from '../runtime-launch/orcad-bundled-runtime'
 import { OrcadInstanceLockError } from '../instance-lock/orcad-data-root-privacy'
 import { ProfileStateAccessError } from '../../persistence/profile-state/access/profile-state-access-error'
@@ -20,6 +24,9 @@ export function resolveOrcadExitCode(error: unknown): number {
   }
   if (error instanceof OrcadTerminalsNotDurableError) {
     return ORCAD_EXIT_TERMINALS_NOT_DURABLE
+  }
+  if (error instanceof BindAddressMissingError) {
+    return SERVE_EXIT_BIND_ADDRESS_MISSING
   }
   return error instanceof OrcadInstanceLockError ||
     error instanceof OrcadBindAddressError ||
