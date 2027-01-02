@@ -74,8 +74,7 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botMissing: 'The bot this automation runs as no longer exists.',
   botFolderMissing: "The bot's folder is no longer available.",
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
-  earlierRunQueued:
-    'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  earlierRunQueued: "An earlier scheduled run hadn't finished, so Orca skipped this one.",
   mailSenderNotConfirmed:
     "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
   chatMoveInProgress: 'This chat is being moved. No message was sent.',

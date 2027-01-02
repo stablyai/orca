@@ -7422,7 +7422,7 @@
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
       "botFolderMissing": "La carpeta del bot ya no está disponible.",
       "botPaused": "{{bot}} está en pausa, así que Orca omitió esta ejecución.",
-      "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
+      "earlierRunQueued": "Una ejecución programada anterior no había terminado, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
       "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
       "gitIndexLocked": "El archivo index.lock de Git está bloqueando este espacio de trabajo, así que Orca omitió esta ejecución. Espera a que Git termine. Si aquí no se está ejecutando ningún comando de Git, elimina el archivo e inténtalo de nuevo. Para encontrarlo, ejecuta esto en el espacio de trabajo: git rev-parse --git-path index.lock",
