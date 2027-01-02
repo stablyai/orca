@@ -5,7 +5,10 @@ import {
   type DashboardCard,
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
+import {
+  DashboardStatusUpdates,
+  patchDashboardSnapshotFromAgentStatus
+} from './dashboard-agent-status-patch'
 import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
 
@@ -63,6 +66,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
     let staleRefreshTimer: ReturnType<typeof setTimeout> | null = null
     let deadlines = new KeyedDeadlines()
     const transientClearWatermarks = new Map<string, number>()
+    const liveStatuses = new DashboardStatusUpdates()
 
     const requestTopologyRefresh = (): void => {
       if (topologyRefreshTimer) {
@@ -142,7 +146,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
       const transition = startViewTransition(() => {
         // Commit the new layout before the browser captures the next frame.
-        flushSync(() => setSnapshot(next))
+        flushSync(() => setSnapshot(snapshotRef.current))
       })
       // Starting a new transition can reject the previous one's ready promise.
       const generation = transitionGeneration + 1
@@ -159,7 +163,9 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       })
     }
 
-    const unsubscribe = window.api.dashboard.onSnapshot(apply)
+    const unsubscribe = window.api.dashboard.onSnapshot((snapshot) =>
+      apply(liveStatuses.reconcile(snapshot, Date.now()))
+    )
     const unsubscribeStatus = window.api.agentStatus.onSet((event) => {
       if (
         typeof event.connectionId === 'string' &&
@@ -167,7 +173,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       ) {
         return
       }
-      const result = patchDashboardSnapshotFromAgentStatus(snapshotRef.current, event)
+      const result = patchDashboardSnapshotFromAgentStatus(snapshotRef.current, event, liveStatuses)
       if (!result.matched) {
         if (snapshotRef.current.generatedAt !== 0) {
           requestTopologyRefresh()
@@ -179,6 +185,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
     })
     const unsubscribeClear = window.api.agentStatus.onClear((event) => {
+      liveStatuses.clear(event)
       if ('transient' in event && event.transient) {
         transientClearWatermarks.set(
           event.connectionId,

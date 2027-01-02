@@ -1,5 +1,6 @@
 import type { agentVerdictDisplayMark } from '../lifecycle/agent-main-agent-verdict'
 import type { AgentType, AgentWorkingMode } from '../contracts/agent-status-types'
+import type { AgentStatusObservation } from '../contracts/agent-status-observation'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { RepoIcon } from '../../repository/appearance/repo-icon'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
@@ -83,6 +84,18 @@ export type DashboardWorkspace = {
   review?: DashboardCardReview
 }
 
+type DashboardStatusOrder = Pick<AgentStatusObservation, 'authorityId' | 'incarnation' | 'revision'>
+
+export function dashboardStatusOrder(
+  observation?: AgentStatusObservation
+): DashboardStatusOrder | undefined {
+  if (!observation) {
+    return undefined
+  }
+  const { authorityId, incarnation, revision } = observation
+  return { authorityId, incarnation, revision }
+}
+
 export type DashboardCard = {
   /** Stable identity for React keys. */
   paneKey: string
@@ -127,8 +140,9 @@ export type DashboardCard = {
   finishedAt: number | null
   /** Bucket-entry time sorts newest first; zero means unknown. */
   stateChangedAt: number
-  /** Main's receivedAt for the card's status; pop-out patches apply only newer events. */
+  /** Main's receipt time. Local reports can share a millisecond. */
   statusUpdatedAt?: number
+  statusOrder?: DashboardStatusOrder
   /** When the live dot decays on the evidence clock; pop-out requests one refresh then. Absent when it never decays. */
   statusDecaysAt?: number
   /** Derive from the app-wide acknowledgment map so sidebar/tab visits and dashboard dialogs mute unseen state together. */

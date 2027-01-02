@@ -199,6 +199,20 @@ function imageIconCacheKey(icon: unknown): string | null {
     : null
 }
 
+function isDashboardStatusOrder(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  return (
+    'authorityId' in value &&
+    isBoundedString(value.authorityId, MAX_ID_LENGTH) &&
+    'incarnation' in value &&
+    Number.isSafeInteger(value.incarnation) &&
+    'revision' in value &&
+    Number.isSafeInteger(value.revision)
+  )
+}
+
 function isDashboardCard(value: unknown): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
@@ -248,6 +262,7 @@ function isDashboardCard(value: unknown): boolean {
     (card.finishedAt === null || isFiniteNumber(card.finishedAt)) &&
     isFiniteNumber(card.stateChangedAt) &&
     (card.statusUpdatedAt === undefined || isFiniteNumber(card.statusUpdatedAt)) &&
+    (card.statusOrder === undefined || isDashboardStatusOrder(card.statusOrder)) &&
     (card.statusDecaysAt === undefined || isFiniteNumber(card.statusDecaysAt)) &&
     typeof card.unseen === 'boolean' &&
     isOptionalBoundedString(card.askSummary, AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH) &&
