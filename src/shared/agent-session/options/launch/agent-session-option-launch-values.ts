@@ -21,10 +21,10 @@ export function launchAcceptsChoice(
   return (
     option.kind.type === 'select' &&
     (option.kind.choices.some((choice) => choice.value === value) ||
-      (!model &&
-        option.id === 'effort' &&
+      (option.id === 'effort' &&
         typeof value === 'string' &&
-        catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true))
+        (catalog.launchOnlyEfforts?.includes(value) === true ||
+          (!model && catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true))))
   )
 }
 
