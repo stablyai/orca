@@ -3551,6 +3551,7 @@
     "moreRefs_other": "{{count}} more branches and tags"
   },
   "hostCopy": {
+    "antigravityConnectionRetry": "Antigravity reported a network problem. The last retry Orca saw was attempt {{attempt}} ({{reason}}). If this keeps happening, try a new chat with a short summary.",
     "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
     "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",

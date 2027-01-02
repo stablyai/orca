@@ -162,6 +162,10 @@ export class AcpSessionLaneSlot {
               this.retryObserver === observer &&
               (activity === null || lane.openTurnId === turnId)
             ) {
+              // The final warning itself clears the live hint before its failure row is written.
+              if (activity) {
+                lane.translator.failures.observeRetry(turnId, activity.retry)
+              }
               setActivity(activity ? { ...activity, turnId } : null)
             }
           }

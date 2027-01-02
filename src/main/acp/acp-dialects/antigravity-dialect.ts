@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { hostCopyEnglish } from '#shared/host-copy/host-copy'
 import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
@@ -21,6 +22,7 @@ import { antigravityContextWindow } from './antigravity-context-window'
 import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
+  NETWORK_ISSUE_NOTICE,
   antigravityExecutorErrorWords,
   antigravityPredictionDeniedPromptWords,
   antigravityVerificationPromptWords,
@@ -290,6 +292,13 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Not marked signed out: agy may already hold a refreshed token for the next prompt. A Google API
   // error leads with Google's sentence, its full line under Details.
   toolCallAgentId: antigravityChildToolAgentId,
+  connectionFailureText: (notice, reason, attempt) =>
+    notice === NETWORK_ISSUE_NOTICE
+      ? hostCopyEnglish('antigravityConnectionRetry', {
+          attempt: String(attempt),
+          reason: reason.replaceAll('_', ' ')
+        })
+      : undefined,
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
     acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {

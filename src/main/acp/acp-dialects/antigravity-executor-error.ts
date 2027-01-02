@@ -32,7 +32,7 @@ const GOOGLE_RPC_STATUS_ERROR =
 const EXECUTOR_OR_REQUEST_ERROR =
   /^\u26a0 (?:(?:agent executor error|failed to construct executor|request failed \(code [45]\d{2}\)|request failed with status [45]\d{2}):(?: |$|\r?\n)|request failed with empty body \(code [45]\d{2}\)$)/
 // agy's last words after its retries on a dropped stream run out; it ends the turn normally.
-const NETWORK_ISSUE_NOTICE =
+export const NETWORK_ISSUE_NOTICE =
   '\u26a0 There was a network issue connecting to the server, please try again.'
 // agy resolves the media of every message in its own history for each request and refuses it past
 // a budget: "... resolving message[52] media: mediaresolve: request inline media budget exceeded:

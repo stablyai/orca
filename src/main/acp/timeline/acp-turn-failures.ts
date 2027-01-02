@@ -1,3 +1,8 @@
+import type {
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryReason
+} from '#shared/agent-session/agent-session-turn-activity-wire'
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
@@ -45,6 +50,7 @@ export class AcpTurnFailures {
   onDispose?: () => void
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
+  private observedRetry?: { turnId: string; reason: AgentSessionTurnRetryReason; attempt: number }
   private lost?: Error
 
   constructor(
@@ -54,6 +60,13 @@ export class AcpTurnFailures {
     private readonly activeTurn: () => string | undefined
   ) {
     this.provisional = new AcpProvisionalFailureNotices(dialect)
+  }
+
+  observeRetry(turnId: string, retry: AgentSessionTurnRetryActivity | undefined): void {
+    this.observedRetry =
+      retry?.kind === 'connection_error' && retry.reason && retry.attempt
+        ? { turnId, reason: retry.reason, attempt: retry.attempt }
+        : undefined
   }
 
   has(turn: string): boolean {
@@ -204,6 +217,19 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport & { readUsageLimitReset?: true }) {
     const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
+    const retry = this.observedRetry
+    if (
+      retry &&
+      !evidence.frame &&
+      this.dialect.connectionFailureText &&
+      retry.turnId === spellProviderTimelineKey(this.sessionId, { source: 'provider', value: turn })
+    ) {
+      const detail = this.dialect.connectionFailureText(evidence.text, retry.reason, retry.attempt)
+      if (detail) {
+        evidence.frame = evidence.text
+        evidence.text = detail
+      }
+    }
     const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
     if (report.readUsageLimitReset && this.needsReset(turn)) {
       this.onUnknownReset?.(turn)

@@ -1,5 +1,7 @@
-/** Antigravity account copy a host sends, part of HOST_COPY. */
+/** Antigravity copy a host sends, part of HOST_COPY. */
 export const ANTIGRAVITY_HOST_COPY = {
+  antigravityConnectionRetry:
+    'Antigravity reported a network problem. The last retry Orca saw was attempt {{attempt}} ({{reason}}). If this keeps happening, try a new chat with a short summary.',
   antigravitySigningInSelectLater:
     'Antigravity is signing in. Select an account after it finishes.',
   antigravityIdentifyUnreachable:

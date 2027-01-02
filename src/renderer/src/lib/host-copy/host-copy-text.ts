@@ -1,3 +1,4 @@
+import { antigravityConnectionRetryText } from '@/lib/agent-session/failure-text/connection-retry-text'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { HOST_COPY, hostCopyStatusRowCode } from '#shared/host-copy/host-copy'
@@ -113,7 +114,9 @@ export function hostCopyStatusRowText(
     case 'piDialogTooLarge':
       return t('hostCopy.piDialogTooLarge', HOST_COPY.piDialogTooLarge)
     case null:
-      return null
+      return row.providerFrame && row.text.startsWith('Antigravity ')
+        ? antigravityConnectionRetryText(row.text, t)
+        : null
   }
 }
 

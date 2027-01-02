@@ -1,3 +1,4 @@
+import type { AgentSessionTurnRetryReason } from '#shared/agent-session/agent-session-turn-activity-wire'
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
@@ -429,6 +430,11 @@ export type AcpDialect = AcpDialectBase & {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
+  connectionFailureText?(
+    notice: string,
+    reason: AgentSessionTurnRetryReason,
+    attempt: number
+  ): string | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */

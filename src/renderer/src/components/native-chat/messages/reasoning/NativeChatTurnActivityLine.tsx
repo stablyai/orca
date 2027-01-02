@@ -13,10 +13,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type {
-  AgentSessionTurnRetryActivity,
-  AgentSessionTurnRetryReason
-} from '../../../../../../shared/agent-session/agent-session-wire'
+import { retryReasonLabel } from '@/lib/agent-session/failure-text/connection-retry-text'
+import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import {
   nativeChatReasoningDisclosureKey,
@@ -53,24 +51,6 @@ function statusLabel(
       return t('components.native-chat.status.thinking', 'Thinking')
     case 'stopping':
       return t('components.native-chat.status.stopping', 'Stopping…')
-  }
-}
-
-function retryReasonLabel(
-  reason: AgentSessionTurnRetryReason,
-  t: Translate = translate
-): string | undefined {
-  switch (reason) {
-    case 'stream_idle_timeout':
-      return t('components.native-chat.status.retryReasonStreamIdleTimeout', 'Stream idle timeout')
-    case 'request_timed_out':
-      return t('components.native-chat.status.retryReasonRequestTimedOut', 'Request timed out')
-    case 'connection_refused':
-      return t('components.native-chat.status.retryReasonConnectionRefused', 'Connection refused')
-    case 'connection_closed':
-      return t('components.native-chat.status.retryReasonConnectionClosed', 'Connection closed')
-    case 'network_error':
-      return t('components.native-chat.status.retryReasonNetworkError', 'Network error')
   }
 }
 
