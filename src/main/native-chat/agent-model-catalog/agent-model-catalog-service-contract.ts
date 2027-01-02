@@ -81,6 +81,8 @@ export type AgentModelCatalogReadParams = {
   selectedModel?: string
   /** Where a new chat would run; null when one was named but is not a local directory. */
   workspacePath?: string | null
+  /** A picker can preview a sibling listing only if this ID matches the resolved folder. */
+  workspaceId?: string
   /** Answer for the folder the named session runs in, as its new-chat read did. */
   inSessionWorkspace?: true
   /** With no entry yet, answer from the listing this read starts or joins instead of `unknown`;

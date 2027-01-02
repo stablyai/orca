@@ -205,6 +205,63 @@ it.each([
   }
 })
 
+it('previews OpenCode 2 models only for a sibling worktree while its own probe is running', async () => {
+  const store = new AgentModelCatalogStore()
+  const release = Promise.withResolvers<void>()
+  let account = '/first'
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'XDG_DATA_HOME', path: account }),
+    listsInChatFolder: new Set(['opencode2']),
+    probes: {
+      opencode2: async (_, options) => {
+        if (options?.workspacePath === '/main') {
+          return {
+            origin: 'probe',
+            models: [{ id: 'a', label: 'A', isDefault: true, defaultEffort: 'high', efforts: [] }]
+          }
+        }
+        await release.promise
+        return { origin: 'probe', models: models(['b']) }
+      }
+    }
+  })
+  const request = (workspaceId: string, workspacePath: string) => ({
+    agent: 'opencode2',
+    progress: true,
+    workspaceId,
+    workspacePath
+  })
+  const sibling = request('repo::/next', '/next')
+  try {
+    await service.read({ ...request('repo::/main', '/main'), waitForListing: true })
+    const preview = await service.read({ ...sibling, waitForListing: true })
+    expect(preview).toMatchObject({
+      listingInProgress: true,
+      modelsDifferByWorkspace: true,
+      listingNamesConfiguredModel: false,
+      models: [{ id: 'a', isDefault: false }]
+    })
+    expect(preview).not.toHaveProperty('models.0.defaultEffort')
+    expect(await service.demandAndRead(sibling)).toEqual(preview)
+    expect(service.snapshot(sibling).origin).toBe('unknown')
+    expect((await service.demandAndRead(request('other::/else', '/else'))).origin).toBe('unknown')
+    account = '/second'
+    expect((await service.demandAndRead(request('repo::/other', '/other'))).origin).toBe('unknown')
+    account = '/first'
+    release.resolve()
+    const settled = await service.read({ ...sibling, waitForListing: true })
+    expect(settled).toMatchObject({ models: [{ id: 'b' }] })
+    expect(settled.listingInProgress).toBeUndefined()
+  } finally {
+    release.resolve()
+    await service.stop()
+  }
+})
+
 it('re-reads an expired MiMo Code list after 15 minutes without dropping models of an unreachable provider', async () => {
   let now = 1_000_000
   const store = new AgentModelCatalogStore({ now: () => now })

@@ -30,6 +30,8 @@ import {
   agentModelCatalogScopeIdentity,
   retireAgentModelCatalogBindings,
   agentModelCatalogMemoryBinding,
+  openCodeSiblingListing,
+  openCodeWorktreePreview,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
 import { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
@@ -129,6 +131,7 @@ export function createAgentModelCatalogService(
     },
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
+      const preview = params.agent === 'opencode2' && params.workspaceId && params.progress
       const deadline =
         params.deadline ??
         params.operation?.deadline ??
@@ -176,7 +179,10 @@ export function createAgentModelCatalogService(
           reader: { deadline, signal: operation.signal },
           store: deps.store,
           refresh: () => lookup.request(params, operation),
-          binding: () => bindings.get(requestKey(params))
+          binding: () => bindings.get(requestKey(params)),
+          hasPreview: preview
+            ? (bound) => !!openCodeSiblingListing(deps.store, bindings, params, bound)
+            : undefined
         })
         aborted = operation.signal.aborted
         interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
@@ -203,6 +209,12 @@ export function createAgentModelCatalogService(
       // A saved list still answers an interrupted read; only an empty answer must be asked again.
       if (interrupted && answer.origin === 'unknown') {
         return done({ ...answer, ...interrupted })
+      }
+      if (preview && !expired && answer.origin === 'unknown' && answer.listingInProgress) {
+        const sibling = openCodeSiblingListing(deps.store, bindings, params, memoryBinding(params))
+        if (sibling) {
+          return done(openCodeWorktreePreview(sibling) ?? answer)
+        }
       }
       if (!expired || !answer.listingInProgress) {
         return done(answer)

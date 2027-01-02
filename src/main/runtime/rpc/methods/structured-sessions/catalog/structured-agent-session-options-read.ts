@@ -252,6 +252,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const request = {
           ...params,
           agent: optionCatalogAgent(params.agent),
+          workspaceId: params.agent === 'opencode2' ? worktree?.replace(/^id:/, '') : undefined,
           ...scope,
           progress:
             ctx.clientKind === undefined ||

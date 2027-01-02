@@ -18,6 +18,7 @@ import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import {
   agentModelCatalogReleasedOwner,
   bindAgentModelCatalogScope,
+  openCodePreviewGroup,
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
 import type { AgentModelCatalogReadOperation } from './agent-model-catalog-operation'
@@ -27,6 +28,7 @@ export type AgentModelCatalogLaunch = {
   agent: string
   records: AgentModelCatalogReadRecords
   workspacePath?: string | null
+  workspaceId?: string
   inSessionWorkspace?: true
   legacy?: boolean
   /** Resolves saved scope only and lists nothing (a saved-only read, or a deleted chat's). */
@@ -123,7 +125,7 @@ export function createAgentModelCatalogRefreshes(context: {
         agent,
         legacy: launch.legacy,
         local: !record || record.location.executionHostId === 'local',
-        workspaceId: record?.location.workspaceId,
+        workspaceId: record?.location.workspaceId ?? launch.workspaceId,
         current: () => !lifetime.aborted && deps.store.retirementRevision(agent) === retirement,
         fingerprint: base,
         base,
@@ -201,9 +203,19 @@ export function createAgentModelCatalogRefreshes(context: {
         probe &&
         probeHome
       ) {
-        const accountAdmission = admission.forAccount(
-          agentModelCatalogFingerprint({ agent, accountHome: probeHome, wslDistro: null })
-        )
+        const account = agentModelCatalogFingerprint({
+          agent,
+          accountHome: probeHome,
+          wslDistro: null
+        })
+        const accountAdmission = admission.forAccount(account)
+        if (
+          agent === 'opencode2' &&
+          !launch.legacy &&
+          record?.location.workspaceKind !== 'folder'
+        ) {
+          bound.previewGroup = openCodePreviewGroup(bound, account)
+        }
         const lister = scopedAgentModelCatalogLister({
           legacy: launch.legacy,
           signal: lifetime,
@@ -330,7 +342,7 @@ export function createAgentModelCatalogRefreshes(context: {
           register?.()
         }
       },
-      workspaceId: launch.records.record?.location.workspaceId,
+      workspaceId: launch.records.record?.location.workspaceId ?? launch.workspaceId,
       end
     }
     refreshes.set(key, held)

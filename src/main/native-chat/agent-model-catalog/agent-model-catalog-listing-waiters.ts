@@ -100,18 +100,24 @@ export async function waitForAgentModelCatalogRead(input: {
   store: AgentModelCatalogStore
   refresh: () => AgentModelCatalogRefresh | undefined
   binding: () => AgentModelCatalogBinding | undefined
+  hasPreview?: (binding: AgentModelCatalogBinding) => boolean
 }): Promise<AgentModelCatalogRefresh | undefined> {
   const { params, store } = input
   // Once the reader stops waiting, nothing it left behind subscribes to or holds a listing wait.
   const left = new AbortController()
   const original = input.binding()
   const baseline = original ? store.get(original.fingerprint) : null
+  const alreadyListing = input.hasPreview && original && store.isListing(original.fingerprint)
   const refresh = input.refresh()
   const wait = async (): Promise<void> => {
     await refresh?.listing
     const bound = left.signal.aborted ? undefined : input.binding()
     if (bound) {
       const entry = store.get(bound.fingerprint)
+      // Only the first read can return a preview. Its follow-up waits for this folder's listing.
+      if (!alreadyListing && !entry && input.hasPreview?.(bound)) {
+        return
+      }
       if (params.progress !== false && entry && entry !== baseline) {
         return
       }

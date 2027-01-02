@@ -6,10 +6,14 @@ import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fin
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
-import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
+import {
+  agentModelCatalogResultFromEntry,
+  type AgentModelCatalogListing
+} from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentModelCatalogResolvedProbe } from './agent-model-catalog-discovery'
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -23,6 +27,7 @@ export type AgentModelCatalogBinding = {
   /** Whether the chat it was resolved for runs on this machine (or it had none). */
   local: boolean
   workspaceId?: string
+  previewGroup?: string
   current: () => boolean
   fingerprint: string
   base: string
@@ -33,6 +38,91 @@ export type AgentModelCatalogBinding = {
   keepDefault: boolean
   projecting?: Promise<void>
   withPublished?: AgentModelCatalogResolvedProbe['withPublished']
+}
+
+export function openCodePreviewGroup(
+  { workspaceId, folder, local }: AgentModelCatalogBinding,
+  account: string
+): string | undefined {
+  if (!local || !workspaceId || !folder || isFolderWorkspaceInstanceId(workspaceId)) {
+    return
+  }
+  const tree = splitWorktreeId(workspaceId)
+  return tree?.repoId && tree.worktreePath === folder
+    ? JSON.stringify([account, tree.repoId])
+    : undefined
+}
+
+export function openCodeSiblingListing(
+  store: AgentModelCatalogServiceDeps['store'],
+  bindings: ReadonlyMap<string, AgentModelCatalogBinding>,
+  params: AgentModelCatalogReadParams,
+  bound: AgentModelCatalogBinding | undefined
+): AgentModelCatalogListing | undefined {
+  if (
+    !bound?.previewGroup ||
+    !bound.current() ||
+    bound.workspaceId !== params.workspaceId ||
+    params.savedOnly ||
+    params.verifiedOnly ||
+    params.relist ||
+    params.legacy ||
+    params.records?.live ||
+    params.records?.savedOnly ||
+    !store.isListing(bound.fingerprint) ||
+    store.failure(bound.fingerprint)
+  ) {
+    return
+  }
+  let newest: AgentModelCatalogListing | undefined
+  for (const peer of bindings.values()) {
+    if (
+      peer.previewGroup !== bound.previewGroup ||
+      peer.folder === bound.folder ||
+      !peer.current()
+    ) {
+      continue
+    }
+    const entry = store.observation(peer.fingerprint)
+    if (
+      entry?.discovered &&
+      entry.discovered.complete !== false &&
+      (!newest || entry.discovered.at > newest.at) &&
+      !store.isListing(peer.fingerprint) &&
+      !store.failure(peer.fingerprint) &&
+      store.verified(entry) &&
+      !store.isStale(entry)
+    ) {
+      newest = entry.discovered
+    }
+  }
+  return newest
+}
+
+/** Borrow only names, never another folder's defaults, effort choices or launch authority. */
+export function openCodeWorktreePreview(
+  listing: AgentModelCatalogListing
+): AgentSessionModelCatalogResult | undefined {
+  const models = listing.models
+    .filter((row) => !row.runningOnly && !row.hidden)
+    .map(({ id, label }) => ({
+      id,
+      label,
+      isDefault: false,
+      efforts: [],
+      effortsKnown: false as const
+    }))
+  if (!models.length) {
+    return
+  }
+  return {
+    origin: 'probe',
+    fetchedAt: listing.at,
+    models,
+    listingInProgress: true,
+    modelsDifferByWorkspace: true,
+    listingNamesConfiguredModel: false
+  }
 }
 
 /** Canonical authority survives folder churn and preliminary same-account refreshes until replacement. */
