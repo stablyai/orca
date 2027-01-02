@@ -218,7 +218,9 @@ export const BOT_TEAM_SHARES_METHODS = [
         // Right after a start it may not be loaded yet, and `newToTheBot` asks it for the owner's address.
         await resolveOrcaServerSignIn()
       }
-      const listed = new Set(sharesNow(context, botId).map(({ email }) => email))
+      // As `withBotShareInvites` counts them: who has it through a team alone gets a new share by hand.
+      const byHand = sharesNow(context, botId).filter(botShareOwnLevel)
+      const listed = new Set(byHand.map(({ email }) => email))
       await assertInsideTeams(
         emails.filter((email) => !listed.has(email)).map((email) => ({ email })),
         context.runtime.parts.bots.botCloudAuth

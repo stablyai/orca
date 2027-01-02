@@ -124,18 +124,23 @@ it('refuses whoever is new and outside, and leaves who has the bot', async () =>
   const r = await rig([
     account('zoe', { acceptedAt: 2 }),
     account('tom'),
-    account('kim', { declinedAt: 2 })
+    account('kim', { declinedAt: 2 }),
+    // Through another team alone: by hand would be a new share.
+    account('sam', { shareId: 'team-k-sam', acceptedAt: 2 }),
+    account('uma', { shareId: 'team-k-uma', declinedAt: 2 })
   ])
   r.state.rules = ['acme']
   r.state.members.acme = [member('maya'), member('ben'), member('nia', false)]
   await expect(r.add('lee')).rejects.toThrow(OUTSIDE)
   await expect(r.add('ben', 'lee')).rejects.toThrow(OUTSIDE)
+  await expect(r.add('sam')).rejects.toThrow(OUTSIDE)
+  await expect(r.add('uma')).rejects.toThrow(OUTSIDE)
   await expect(r.again('kim')).rejects.toThrow(OUTSIDE)
   await expect(r.again('tom', true)).rejects.toThrow(OUTSIDE)
   await expect(r.accept('tom')).rejects.toThrow(OUTSIDE)
   await r.accept('zoe')
   await r.add('zoe', 'ben', 'nia')
-  expect(r.shared()).toEqual(['zoe', 'tom', 'kim', 'ben', 'nia'])
+  expect(r.shared()).toEqual(['zoe', 'tom', 'kim', 'sam', 'uma', 'ben', 'nia'])
 
   // On both teams with the rule, by account when the address is another one.
   r.state.rules = ['acme', 'beta']
@@ -153,6 +158,8 @@ it('refuses without an answer only where the last known rule blocks', async () =
   expect(r.asked).not.toHaveBeenCalled()
 
   r.state.rules = ['acme']
+  await expect(r.add('tom')).rejects.toThrow(OFFLINE)
+  r.state.members.acme = []
   await expect(r.add('tom')).rejects.toThrow(OFFLINE)
   r.state.members.acme = [member('tom')]
   r.state.rules = null
