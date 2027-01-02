@@ -195,6 +195,17 @@ describe('a saved dictation provider key', () => {
     }
   }
 
+  /** An unordered action ends before this many file reads do; an ordered one is still waiting. */
+  async function endedOrQueued(action: Promise<void>): Promise<void> {
+    let ended = false
+    void action.then(() => (ended = true))
+    const { readOpenAiCompatibleSpeechProvider } =
+      await import('../speech/openai-compatible-speech-provider-store')
+    for (let reads = 0; !ended && reads < 50; reads += 1) {
+      await readOpenAiCompatibleSpeechProvider()
+    }
+  }
+
   beforeEach(() => {
     homeState.dir = mkdtempSync(join(tmpdir(), 'orca-key-store-'))
     setSecretStore({
@@ -292,8 +303,7 @@ describe('a saved dictation provider key', () => {
     await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
     const typed = { ...saved, model: 'three', apiKey: 'newer-key' }
     const second = save(typed)
-    // Lets an unordered second save finish first.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await endedOrQueued(second)
     answer.resolve(new Response(null, { status: 400 }))
     await Promise.all([first, second])
     expect(await read()).toEqual(typed)
@@ -306,7 +316,7 @@ describe('a saved dictation provider key', () => {
     const saving = save(blankEdit)
     await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1))
     const clearing = clear()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await endedOrQueued(clearing)
     answer.resolve(new Response(null, { status: 400 }))
     await Promise.all([saving, clearing])
     expect(await read()).toBeNull()
