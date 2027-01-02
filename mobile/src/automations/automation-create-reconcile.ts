@@ -1,6 +1,9 @@
-import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import { canonicalJson } from '#shared/json/canonical-json'
-import { automationDraftEdits, type AutomationDraft } from './automation-draft'
+import {
+  automationDraftEdits,
+  normalizedDraftField,
+  type AutomationDraft
+} from './automation-draft'
 import { readAutomationEditorDraft } from './automation-editor-draft-row'
 
 // Coupled fields must move together when reconciling a New draft over an existing automation's draft.
@@ -88,40 +91,13 @@ export function mergeReconciledDraft(
   return { ...baseline, ...Object.fromEntries(kept), ...changes }
 }
 
-function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
-  if (key === 'name' && typeof value === 'string') {
-    return value.trim()
-  }
-  if (key === 'reuseSession') {
-    return draft.workspaceMode === 'existing' && Boolean(value)
-  }
-  if (key === 'baseBranch') {
-    return draft.workspaceMode === 'new_per_run' ? value : ''
-  }
-  if (key === 'setupDecision') {
-    return draft.workspaceMode === 'new_per_run' ? value : 'inherit'
-  }
-  if (key === 'precheckCommand' && typeof value === 'string') {
-    return value.trim()
-  }
-  if (key === 'precheckTimeout') {
-    return draft.precheckCommand.trim() ? value : '60'
-  }
-  if (key === 'rrule' && typeof value === 'string') {
-    return canonicalAutomationSchedule(value)
-  }
-  if (key === 'extraAgentArgs' && typeof value === 'string') {
-    return value.trim() ? value : ''
-  }
-  return value
-}
-
 /** What the form holds that was neither sent nor is on the computer. */
 export function editsSinceSent(
   current: AutomationDraft,
   sent: AutomationDraft,
   priors: readonly AutomationDraft[],
-  saved: AutomationDraft
+  saved: AutomationDraft,
+  trimmedFields?: readonly string[]
 ): Partial<AutomationDraft> {
   const savedEntries = new Map(Object.entries(saved))
   const matchScore = (candidate: AutomationDraft): number => {
@@ -152,6 +128,7 @@ export function editsSinceSent(
     }
   }
   const bestMaps = best.map((candidate) => new Map(Object.entries(candidate)))
+  const trimmedFieldSet = new Set(trimmedFields)
   return Object.fromEntries(
     Object.entries(current).filter(([key, value]) => {
       if (key === 'targetEdited' || key === 'setupDecisionEdited') {
@@ -163,7 +140,10 @@ export function editsSinceSent(
       ) {
         return false
       }
-      return !bestMaps.every((entries) => entries.get(key) === value)
+      return (
+        !bestMaps.every((entries) => entries.get(key) === value) ||
+        (key !== 'setupTrustHash' && trimmedFieldSet.has(key))
+      )
     })
   )
 }
@@ -205,11 +185,18 @@ function editsWhenTrimmed(
   current: AutomationDraft,
   saved: AutomationDraft,
   edits: Partial<AutomationDraft> | null,
-  sentDraft?: AutomationDraft
+  sentDraft?: AutomationDraft,
+  priors?: readonly AutomationDraft[],
+  trimmedFields?: readonly string[]
 ): Partial<AutomationDraft> {
   const savedEntries = new Map(Object.entries(saved))
   const sentEntries = sentDraft ? new Map(Object.entries(sentDraft)) : null
+  const sentMaps = [
+    ...(sentEntries ? [sentEntries] : []),
+    ...(priors ?? []).map((c) => new Map(Object.entries(c)))
+  ]
   const editKeys = new Set(edits ? Object.keys(edits) : [])
+  const trimmedFieldSet = new Set(trimmedFields)
   return Object.fromEntries(
     Object.entries(current).filter(([key, value]) => {
       if (key === 'targetEdited' || key === 'setupDecisionEdited') {
@@ -225,7 +212,11 @@ function editsWhenTrimmed(
       ) {
         return false
       }
-      return editKeys.has(key) || (sentEntries !== null && value !== sentEntries.get(key))
+      return (
+        editKeys.has(key) ||
+        trimmedFieldSet.has(key) ||
+        sentMaps.some((entries) => entries.get(key) !== value)
+      )
     })
   )
 }
@@ -238,10 +229,24 @@ export function reconcileSentChanges(
     priors?: readonly AutomationDraft[]
     edits?: Partial<AutomationDraft> | null
     trimmed?: boolean
+    trimmedFields?: readonly string[]
   }
 ): Partial<AutomationDraft> {
   if (!options.sentDraft || options.trimmed) {
-    return editsWhenTrimmed(current, baseline, options.edits ?? null, options.sentDraft)
+    return editsWhenTrimmed(
+      current,
+      baseline,
+      options.edits ?? null,
+      options.sentDraft,
+      options.priors,
+      options.trimmedFields
+    )
   }
-  return editsSinceSent(current, options.sentDraft, options.priors ?? [], baseline)
+  return editsSinceSent(
+    current,
+    options.sentDraft,
+    options.priors ?? [],
+    baseline,
+    options.trimmedFields
+  )
 }
