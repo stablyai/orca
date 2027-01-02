@@ -7,9 +7,10 @@ import type {
   WorkspaceViewOptionKey
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
@@ -130,15 +131,15 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const t = useMobileTranslation()
   const { settings } = model
   const [query, setQuery] = useState('')
-  const needle = toComposedSearchQuery(query.trim())
+  const searchWords = toSearchWords(query)
   const selected = model.view.filters.filterRepoIds
-  const repos = model.uniqueRepos.filter(
-    (repo) =>
-      !needle.lower ||
-      [repo.name, ...repo.names].some((name) =>
-        includesComposedSearchText(name.toLowerCase(), needle)
-      )
-  )
+  const repos =
+    searchWords.length === 0
+      ? model.uniqueRepos
+      : model.uniqueRepos.filter((repo) => {
+          const folded = foldSearchText([repo.name, ...repo.names].join(' '))
+          return searchWords.every((word) => includesComposedSearchText(folded, word))
+        })
   return (
     <>
       <View style={styles.optionSearch}>
