@@ -1,5 +1,6 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { focusManager } from '@tanstack/react-query'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { translate } from '../i18n/mobile-i18n'
@@ -252,8 +253,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         setSaveError(result.message)
         return
       }
-      // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
-      if (preserveDirtyDraft) {
+      // A refreshed preview can become truncated or binary while this editor owns a dirty draft, one typed during the read included.
+      if (
+        preserveDirtyDraft ||
+        (draftSourceKeyRef.current === previewSourceKey &&
+          draftContentRef.current !== savedContentRef.current)
+      ) {
         return
       }
       const loadedContent =
@@ -298,6 +303,15 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   ])
 
   useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef, showsKeptRef)
+  // Back in the app, the file may have changed: it stays in view while it is read again.
+  const readAgain = useEffectEvent(() => {
+    const held = loadedPreview.status === 'ready' || loadedPreview.status === 'empty'
+    if (held && !isArtifact && draftContentRef.current === savedContentRef.current) {
+      showsKeptRef.current = true
+      void loadPreview()
+    }
+  })
+  useEffect(() => focusManager.subscribe((focused) => void (focused && readAgain())), [])
   useEffect(() => {
     if (!isArtifact && !showsKeptRef.current) {
       keepFilePreview(routeKey, loadedPreview)

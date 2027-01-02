@@ -102,7 +102,7 @@ export function useMobileSessionTabGroups(
     tabState,
     documents
   })
-  useOpenDiffRefresh({ route, connection }, selection.activeSessionTab, documentReaders.readFileTab)
+  useOpenDiffRefresh({ route, connection, documents }, selection.activeSessionTab, documentReaders)
   const diffNoteActions = useMobileSessionDiffComments({
     route,
     connection,
