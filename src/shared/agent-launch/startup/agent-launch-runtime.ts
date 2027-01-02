@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../catalog/tui-agent'
 import type { ProjectExecutionRuntimeResolution } from '../../execution-host/project-execution-runtime'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
@@ -42,6 +43,19 @@ export function executionRuntimePlatform(
     return kind === 'wsl' ? 'linux' : hostPlatform
   }
   return workspacePath && isWslUncPath(workspacePath) ? 'linux' : hostPlatform
+}
+
+/** Folder workspaces only: whether an agent launch drops the folder's runtime for the Windows shell setting. */
+export function agentLaunchIgnoresFolderRuntime(
+  runtime: ProjectExecutionRuntimeResolution | undefined,
+  agent: TuiAgent | undefined
+): boolean {
+  return (
+    // TEMPORARY (STA-10231): an explicit Windows host can't be told from the shipped default.
+    (runtime?.status === 'resolved' && runtime.runtime.kind === 'windows-host') ||
+    // TEMPORARY (STA-10251): OpenCode models can't yet be verified inside WSL.
+    agent === 'opencode'
+  )
 }
 
 /** A remote workspace is quoted for its own path's family; its host picks the shell. */

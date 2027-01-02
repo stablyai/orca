@@ -1,15 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { LocalWindowsRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-const { launch } = vi.hoisted(() => {
+const { launch, defaultAgent } = vi.hoisted(() => {
   vi.stubGlobal('navigator', { userAgent: 'Windows' })
-  return { launch: vi.fn() }
+  return { launch: vi.fn(), defaultAgent: vi.fn() }
 })
 vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
   launchAgentInNewTabWithOutcome: launch
 }))
 vi.mock('@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts', () => ({
-  resolveDefaultAgentForWorktreeNewTab: async () => 'claude'
+  resolveDefaultAgentForWorktreeNewTab: defaultAgent
 }))
 
 import { useAppStore } from '@/store'
@@ -21,12 +22,16 @@ const initial = useAppStore.getState()
 const windows = { kind: 'windows-host' } as const
 const wsl = (distro: string) => ({ kind: 'wsl', distro }) as const
 
-beforeEach(() => launch.mockReset())
+beforeEach(() => {
+  launch.mockReset()
+  defaultAgent.mockReset().mockResolvedValue('claude')
+})
 
 async function explainFromFolder(args: {
   child: LocalWindowsRuntimePreference
   sibling: LocalWindowsRuntimePreference
   folderPath?: string
+  settings?: Partial<GlobalSettings>
 }): Promise<string> {
   const repo = (id: string) => ({
     id,
@@ -42,6 +47,7 @@ async function explainFromFolder(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: placement reads only these fields.
   useAppStore.setState({
     ...initial,
+    settings: args.settings ?? null,
     activeWorktreeId: FOLDER,
     repos: [repo('child'), repo('sibling')],
     projects: [project('child', args.child), project('sibling', args.sibling)],
@@ -58,10 +64,10 @@ async function explainFromFolder(args: {
     worktreesByRepo: {
       child: [{ id: CHILD, repoId: 'child', path: 'C:\\work\\child', hostId: 'local' }]
     },
-    detectedAgentIds: ['claude'],
+    detectedAgentIds: ['claude', 'opencode'],
     localDetectedAgentIdsByContext: {
-      host: ['claude'],
-      'child:wsl:Ubuntu': ['claude']
+      host: ['claude', 'opencode'],
+      'child:wsl:Ubuntu': ['claude', 'opencode']
     }
   } as never)
   await explainCommitWithDefaultAgent(
@@ -83,6 +89,16 @@ it('runs the agent in its own workspace when the folder opens another WSL distro
   expect(await explainFromFolder({ child: wsl('Ubuntu'), sibling: windows, folderPath })).toBe(
     CHILD
   )
+})
+
+it('runs OpenCode in a WSL repository’s own workspace even when the folder matches', async () => {
+  defaultAgent.mockResolvedValue('opencode')
+  expect(await explainFromFolder({ child: wsl('Ubuntu'), sibling: wsl('Ubuntu') })).toBe(CHILD)
+})
+
+it('runs a native repository’s agent in its own workspace when the Windows shell is WSL', async () => {
+  const settings = { terminalWindowsShell: 'wsl.exe', terminalWindowsWslDistro: 'Ubuntu' }
+  expect(await explainFromFolder({ child: windows, sibling: windows, settings })).toBe(CHILD)
 })
 
 it('keeps the agent beside the graph when the folder runs where the repository does', async () => {

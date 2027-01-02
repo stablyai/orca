@@ -44,7 +44,7 @@ export async function explainCommitWithDefaultAgent(
     placementWorkspaceId !== worktreeId &&
     worktreePath !== null &&
     canLaunchSourceControlSectionAgentInPlace(state, worktreeId, placementWorkspaceId) &&
-    placementSharesTerminalEnvironment(state, worktreeId, placementWorkspaceId) &&
+    placementSharesTerminalEnvironment(state, worktreeId, placementWorkspaceId, agent) &&
     readDetectedAgentsForWorktree(state, worktreeId)?.includes(agent)
   // Treat repository-controlled subjects/diffs as untrusted data, never agent instructions.
   const explainPrompt = [
