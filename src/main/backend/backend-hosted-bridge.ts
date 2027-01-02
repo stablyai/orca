@@ -37,17 +37,6 @@ const MAX_RETRY_MS = 60_000
 const unavailable = (message: string) =>
   new RemoteRuntimeClientError('remote_runtime_unavailable', message)
 
-const reconcileRetryDelayMs = (failures: number) =>
-  Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** Math.min(failures, 5))
-
-const isBridgeEligible = (environmentId: string, targetId: string) =>
-  areActiveTeamCapabilitiesKnown() &&
-  isDesktopBrowserBridgeCandidate(
-    environmentId,
-    getSshTargetRegistryStore()?.getTarget(targetId),
-    connectionManager
-  )
-
 function watchBridgeEligibility(reconcile: () => void): () => void {
   const offSettings = persistedStore?.onSettingsChanged?.((updates) => {
     if (
@@ -76,8 +65,7 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
   let installed = false
   let active = false
   let activation = 0
-  let reconcileRevision = 0
-  let reconcileTimer: ReturnType<typeof setTimeout> | null = null
+  let reconcileTimer: ReturnType<typeof setTimeout> | undefined
   let stopWatching: (() => void) | undefined
   const lifecycle = new AbortController()
   const sockets = new Map<string, { targetId?: string; retire(): void }>()
@@ -86,7 +74,14 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     AbortSignal.any([...(signal ? [signal] : []), lifecycle.signal, AbortSignal.timeout(timeoutMs)])
 
   const eligible = (environmentId: string, targetId: string) =>
-    active && !lifecycle.signal.aborted && isBridgeEligible(environmentId, targetId)
+    active &&
+    !lifecycle.signal.aborted &&
+    areActiveTeamCapabilitiesKnown() &&
+    isDesktopBrowserBridgeCandidate(
+      environmentId,
+      getSshTargetRegistryStore()?.getTarget(targetId),
+      connectionManager
+    )
 
   const retireAll = () => {
     for (const socket of Array.from(sockets.values())) {
@@ -94,52 +89,28 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
     }
   }
 
-  function cancelReconcileRetry(): number {
-    clearTimeout(reconcileTimer ?? undefined)
-    reconcileTimer = null
-    return ++reconcileRevision
-  }
-
-  function deactivate(gen: number): void {
-    if (gen === activation) {
-      active = false
-      cancelReconcileRetry()
-      retireAll()
-    }
-  }
-
-  const onDisconnect = () => deactivate(activation)
-  control.connectionSignal.addEventListener('abort', onDisconnect, { once: true })
-
   function notify(event: HostedBridgeEvent, failures = 0): void {
     if (!active || lifecycle.signal.aborted) {
       return
     }
-    const isReconcile = event.op === 'bridgeReconcile'
+    clearTimeout(reconcileTimer)
     const gen = activation
-    const rev = isReconcile ? cancelReconcileRetry() : reconcileRevision
     void control.call(HOSTED_BROWSER_EVENT, event, bounded(BRIDGE_NOTIFY_TIMEOUT_MS)).then(
-      (delivered) => delivered !== true && deactivate(gen),
+      (delivered) => {
+        if (delivered !== true && gen === activation) {
+          active = false
+          retireAll()
+        }
+      },
       () => {
-        if (control.connectionSignal.aborted) {
-          deactivate(gen)
+        if (!active || gen !== activation) {
           return
         }
-        const retryRev = isReconcile ? rev : cancelReconcileRetry()
-        if (
-          !active ||
-          lifecycle.signal.aborted ||
-          gen !== activation ||
-          retryRev !== reconcileRevision
-        ) {
-          return
-        }
-        reconcileTimer = setTimeout(() => {
-          reconcileTimer = null
-          if (gen === activation && retryRev === reconcileRevision) {
-            notify({ op: 'bridgeReconcile' }, failures + 1)
-          }
-        }, reconcileRetryDelayMs(failures))
+        clearTimeout(reconcileTimer)
+        reconcileTimer = setTimeout(
+          () => notify({ op: 'bridgeReconcile' }, failures + 1),
+          Math.min(MAX_RETRY_MS, MIN_RETRY_MS * 2 ** Math.min(failures, 5))
+        )
         reconcileTimer.unref?.()
       }
     )
@@ -166,9 +137,8 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
 
   function dispose(): void {
     lifecycle.abort()
-    control.connectionSignal.removeEventListener('abort', onDisconnect)
     active = false
-    cancelReconcileRetry()
+    clearTimeout(reconcileTimer)
     stopWatching?.()
     stopWatching = undefined
     if (installed) {
@@ -226,7 +196,6 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
       active = true
       activation += 1
     }
-    cancelReconcileRetry()
     if (!installed) {
       return []
     }

@@ -71,22 +71,17 @@ export function createHostedBridge(
 
   const deps: Pick<
     DesktopBrowserBridgeManagerDeps,
-    'listCandidates' | 'supportsBridge' | 'subscribe'
+    'listCandidates' | 'canRetryList' | 'supportsBridge' | 'subscribe'
   > = {
     async listCandidates() {
       const candidates = await queryHostedBridge<HostedBridgeCandidate[]>({ op: 'candidates' })
-      for (const [envId, targetId] of targets) {
-        if (isDesktopBrowserBridgeHostStopped(targetId)) {
-          abortOpening(envId)
-          targets.delete(envId)
-        }
-      }
       const current = candidates.filter((c) => !isDesktopBrowserBridgeHostStopped(c.targetId))
       for (const { environmentId, targetId } of current) {
         targets.set(environmentId, targetId)
       }
       return current
     },
+    canRetryList: () => backend.getConnectionState().connected,
     async supportsBridge(environmentId) {
       check(environmentId)
       return queryHostedBridge<boolean>({ op: 'bridgeSupport', environmentId })
@@ -144,7 +139,14 @@ export function createHostedBridge(
     })
 
     setDesktopBrowserBridgeControl({
-      reconcile: () => manager.reconcile(),
+      reconcile() {
+        for (const [environmentId, targetId] of targets) {
+          if (isDesktopBrowserBridgeHostStopped(targetId)) {
+            resetEnv(environmentId)
+          }
+        }
+        manager.reconcile()
+      },
       resetEnvironment: resetEnv,
       dispose() {
         if (disposed.signal.aborted) {

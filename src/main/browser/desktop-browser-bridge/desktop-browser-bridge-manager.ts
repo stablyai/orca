@@ -16,6 +16,8 @@ export type DesktopBrowserBridgeCandidate = {
 export type DesktopBrowserBridgeManagerDeps = {
   /** Hosts with the setting enabled, SSH connected and a linked managed environment. */
   listCandidates(): DesktopBrowserBridgeCandidate[] | Promise<DesktopBrowserBridgeCandidate[]>
+  /** False while another event will list again. */
+  canRetryList?(): boolean
   /** False means unsupported; a throw means the capability could not be checked. */
   supportsBridge(environmentId: string): Promise<boolean>
   subscribe(environmentId: string): DesktopBrowserBridgeSubscribe
@@ -64,7 +66,11 @@ export class DesktopBrowserBridgeManager {
     const revision = ++this.reconcileRevision
     void this.reconcileCurrent(revision).catch((error: unknown) => {
       this.deps.log(`reconcile failed: ${String(error)}`)
-      if (this.disposed || revision !== this.reconcileRevision) {
+      if (
+        this.disposed ||
+        revision !== this.reconcileRevision ||
+        this.deps.canRetryList?.() === false
+      ) {
         return
       }
       const setTimer = this.deps.setTimer ?? ((run, ms) => setTimeout(run, ms))
