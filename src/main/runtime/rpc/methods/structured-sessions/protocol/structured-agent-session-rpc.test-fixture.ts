@@ -7,7 +7,7 @@ import {
   request
 } from './structured-agent-session-rpc-client.test-fixture'
 import { availableRevealWorkspace } from '../../../../session-tabs/chat/structured-workspace-authority.test-fixture'
-import { EVERY_AGENT_CHAT } from '../../../../../../shared/native-chat/every-agent-chat.test-fixture'
+import { EVERY_AGENT_CHAT } from '#shared/native-chat/every-agent-chat.test-fixture'
 import { vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -180,10 +180,14 @@ export function dispatcher(
   })
   const { parts, ...overrides } = runtimeOverrides
   const runtime = {
-    registerSubscriptionCleanup: vi.fn(),
-    cleanupSubscription: vi.fn(),
-    cleanupSubscriptionsByPrefix: vi.fn(),
     parts: {
+      events: {
+        subscriptions: {
+          registerOwned: vi.fn(() => ({ releaseIfCurrent: vi.fn() })),
+          cleanup: vi.fn(),
+          cleanupByPrefix: vi.fn()
+        }
+      },
       bots: { records: { list: () => [] } },
       host: {
         openAgentSessionRecordStore: vi.fn(async () => ({})),

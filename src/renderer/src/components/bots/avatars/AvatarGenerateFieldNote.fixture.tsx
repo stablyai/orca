@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { AvatarGenerateAgentMenu } from './AvatarGenerateFieldNote'
-import type { AvatarImageAgentStatus } from '../../../../../shared/avatar-generation/avatar-generation-contract'
+import type { AvatarImageAgentStatus } from '#shared/avatar-generation/avatar-generation-contract'
 
 const agentMenu = (
   agent: 'codex' | 'antigravity',

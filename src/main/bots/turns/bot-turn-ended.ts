@@ -5,9 +5,10 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { captureFolderWorkspaceReads } from '../../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from '../groups/bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import { mailItemUids } from '../items/bot-item-report-fact'
+import { readStoppedItem } from '../items/bot-stopped-item'
 import type { BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { isRegisteredLookOpening } from '../look-around/bot-look-around-runtime'
+import { type BotWriterLines, createBotWriterLines } from './bot-writer-line'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../../shared/bot-types'
@@ -47,6 +48,7 @@ export function botTurnEnded(
         void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
         )
+        void runtime.parts.bots.botWishes.tellOwed()
       }
     })
 }
@@ -125,6 +127,7 @@ export type BotSessionHooks = {
   recentChats: BotTurnNotes['recentChats']
   /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
+  writerLines: BotWriterLines
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
@@ -140,10 +143,14 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         orchestration: {
           getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
           getExistingOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb()
+        },
+        commands: {
+          automations: {
+            listRuns: () => runtime.parts.commands.automations.listRuns(),
+            show: (id) => runtime.parts.commands.automations.show(id)
+          }
         }
       },
-      listAutomationRuns: () => runtime.listAutomationRuns(),
-      showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
         botOfLook: (sessionId) => runtime.parts.bots.lookAround.botOfLook(sessionId),
         botOfTidyUp: (sessionId) => runtime.parts.bots.lookAround.botOfTidyUp(sessionId)
@@ -165,14 +172,14 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       ),
     bot: (botId) => runtime.parts.bots.records.list().find((bot) => bot.id === botId) ?? null,
     choices: (botId) => runtime.parts.bots.records.workChoices(bots.byId(botId) ?? null),
-    routeIdleItems: (botId, sessionId, candidates) => {
-      const bot = bots.byId(botId)
-      const records = bot ? readAgentSessionRecordStore() : null
-      return bot && records
-        ? routeIdleItem(bot, records, sessionId, candidates, runtime.parts.bots.records.list())
-        : undefined
-    },
-    mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
+    stoppedItem: (turn) =>
+      readStoppedItem(runtime, turn, (items) => {
+        const bot = bots.byId(turn.botId)
+        const records = bot ? readAgentSessionRecordStore() : null
+        return bot && records
+          ? routeIdleItem(bot, records, turn.sessionId, items, runtime.parts.bots.records.list())
+          : undefined
+      }),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
@@ -198,6 +205,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
+    writerLines: createBotWriterLines(runtime),
     chatsOf: async (bot, sessionId) => {
       const { readBotChats } = await import('../../runtime/rpc/methods/bots/chats/chat-list')
       return readBotChats(runtime, bot, sessionId, true, 'sessions')

@@ -10,9 +10,9 @@ import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-mes
 import { gitHistoryRead } from '../git/mobile-git-read-operations'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
-export const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
+const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
 
-export type MobileCommitRow = {
+type MobileCommitRow = {
   id: string
   shortId: string
   subject: string
@@ -21,7 +21,7 @@ export type MobileCommitRow = {
   timestamp: number | null
 }
 
-export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
+function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
   return {
     id: item.id,
     shortId: item.displayId ?? item.id.slice(0, 7),
@@ -32,14 +32,7 @@ export function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): Mob
   }
 }
 
-export function mapMobileCommitRows(
-  result: MobileGitHistoryResult,
-  t: Translate
-): MobileCommitRow[] {
-  return result.items.map((item) => toMobileCommitRow(item, t))
-}
-
-export type MobileGitHistoryPageRequest = {
+type MobileGitHistoryPageRequest = {
   // Null lists HEAD's whole history, as hosts without a base do.
   baseRef: string | null
   skip: number
@@ -105,7 +98,14 @@ export function appendMobileGitHistoryPage(
   }
 }
 
-/** An offset belongs to the HEAD and base revisions that produced the loaded rows. */
+function hasSamePushedCount(
+  previous: MobileGitHistoryBranchRange | undefined,
+  next: MobileGitHistoryBranchRange | undefined
+): boolean {
+  return !previous || !next || previous.ahead - previous.unpushed === next.ahead - next.unpushed
+}
+
+/** Reuse loaded rows while the history range and push status still match. */
 export async function readNextMobileGitHistoryPage(
   pages: MobileGitHistoryPages,
   readPage: (skip: number) => Promise<MobileGitHistoryResult>,
@@ -116,23 +116,42 @@ export async function readNextMobileGitHistoryPage(
     return null
   }
   const sameBase = pages.branch?.baseRef.revision === result.branch?.baseRef.revision
-  if (sameBase && pages.headRevision === result.currentRef?.revision) {
+  const sameHead = pages.headRevision === result.currentRef?.revision
+  const sameUnpushed =
+    !pages.branch || !result.branch || pages.branch.unpushed === result.branch.unpushed
+  if (sameBase && sameHead && sameUnpushed) {
     return appendMobileGitHistoryPage(pages, result)
   }
   const first = await readPage(0)
-  // New commits on top of the old HEAD leave the loaded rows valid, so keep the user's place.
-  const onlyAdvanced = sameBase && first.items.some((item) => item.id === pages.headRevision)
-  return onlyAdvanced
-    ? appendMobileGitHistoryPage(pages, result)
-    : appendMobileGitHistoryPage(null, first)
+  if (!isCurrent()) {
+    return null
+  }
+  if (sameHead) {
+    return appendMobileGitHistoryPage(null, first)
+  }
+  const newCommitCount = first.items.findIndex((item) => item.id === pages.headRevision)
+  const onlyAdvanced =
+    sameBase &&
+    first.currentRef?.revision === result.currentRef?.revision &&
+    hasSamePushedCount(pages.branch, result.branch) &&
+    hasSamePushedCount(pages.branch, first.branch) &&
+    newCommitCount > 0 &&
+    // A merge can add commits below the old HEAD, so the page must still repeat the last loaded rows.
+    pages.items.slice(-newCommitCount).every((item, index) => item.id === result.items[index]?.id)
+  if (!onlyAdvanced) {
+    return appendMobileGitHistoryPage(null, first)
+  }
+  // Later pages start below the new commits and never return them.
+  const newCommits = first.items.slice(0, newCommitCount)
+  return appendMobileGitHistoryPage({ ...pages, items: [...newCommits, ...pages.items] }, result)
 }
 
-export type MobileCommitListRow = MobileCommitRow & {
+type MobileCommitListRow = MobileCommitRow & {
   insertions: number
   deletions: number
 }
 
-export type MobileCommitsView =
+type MobileCommitsView =
   | {
       kind: 'branch'
       notPushed: MobileCommitListRow[]
@@ -184,11 +203,21 @@ export function buildMobileCommitsView(
 
 const CO_AUTHOR_TRAILER = /^co-authored-by:\s*(.+?)\s*(?:<[^>]*>)?\s*$/i
 
-export type MobileCommitDetail = {
+type MobileCommitDetail = {
   subject: string
   body: string
   author: string
   date: string
+}
+
+export function mobileCommitBody(item: MobileGitHistoryItem): string {
+  const message = item.message ?? ''
+  const trimmed = message.trimStart()
+  // Older hosts may send a placeholder as the subject when the first line is blank.
+  const source =
+    item.subject && trimmed.split('\n', 1)[0]?.trimEnd() === item.subject ? trimmed : message
+  const newline = source.indexOf('\n')
+  return newline === -1 ? '' : source.slice(newline + 1)
 }
 
 export function buildMobileCommitDetail(
@@ -196,9 +225,9 @@ export function buildMobileCommitDetail(
   t: Translate,
   intlLocale: string
 ): MobileCommitDetail {
-  const lines = (item.message ?? item.subject ?? '').split(/\r?\n/)
+  const lines = mobileCommitBody(item).split(/\r?\n/)
   const coAuthors: string[] = []
-  const bodyLines = lines.slice(1).filter((line) => {
+  const bodyLines = lines.filter((line) => {
     const coAuthor = CO_AUTHOR_TRAILER.exec(line)?.[1]
     if (coAuthor) {
       coAuthors.push(coAuthor)

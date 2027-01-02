@@ -1,4 +1,4 @@
-import type { BrowserHttpAuthCredentials } from '../../../../../shared/browser/prompts/browser-http-auth'
+import type { BrowserHttpAuthCredentials } from '#shared/browser/prompts/browser-http-auth'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import { translate } from '@/i18n/i18n'
 
@@ -29,12 +29,15 @@ export const httpAuthPrompt: BrowserPagePromptHandler<'http-auth'> = {
       )
     }
     const confirmed = await confirm({
+      aboveMenus: true,
       signal,
       title: translate('auto.components.browserPane.httpAuth.title', 'Sign in'),
       description: lines.join('\n'),
       descriptionClassName: 'break-words',
       confirmLabel: translate('auto.components.browserPane.httpAuth.confirm', 'Sign in'),
       cancelLabel: translate('auto.components.browserPane.httpAuth.cancel', 'Cancel'),
+      // A held Enter on the page's own button must not also answer the dialog it opened.
+      ignoresOpeningGesture: true,
       fields: {
         inputs: [
           {

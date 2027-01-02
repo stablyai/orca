@@ -1,11 +1,12 @@
 import {
-  evaluateRuntimeCompat,
+  evaluateRuntimeStatusCompat,
   type RuntimeCompatVerdict
 } from '../remote-runtime/protocol/protocol-compat'
 import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../remote-runtime/protocol/protocol-version'
+  isRuntimeHostPairingRefused,
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
+} from '../remote-runtime/host-status/runtime-host-status'
 import type { RuntimeStatus } from '../remote-runtime/session-graph/runtime-session-contracts'
 import type { ExecutionHostHealth } from './execution-host-health'
 
@@ -15,13 +16,20 @@ export function runtimeCompatibility(
   if (!status) {
     return null
   }
-  return evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-  })
+  return evaluateRuntimeStatusCompat(status)
+}
+
+/** An old server that takes updates from a paired app, through the server update window. */
+export function isOldServerUpdatableFromHere(entry: RuntimeEnvironmentStatus | undefined): boolean {
+  const verdict = runtimeCompatibility(lastVerifiedRuntimeStatus(entry))
+  return verdict?.kind === 'blocked' && verdict.updatableFromHere === true
+}
+
+/** True until it answers as a newer one; a server that was disconnected or refuses us has another problem. */
+export function isRuntimeServerTooOld(entry: RuntimeEnvironmentStatus | undefined): boolean {
+  const verdict = runtimeCompatibility(lastVerifiedRuntimeStatus(entry))
+  const tooOld = verdict?.kind === 'blocked' && verdict.reason === 'server-too-old'
+  return tooOld && !entry?.snapshot?.retired && !isRuntimeHostPairingRefused(entry)
 }
 
 export function runtimeHealth(

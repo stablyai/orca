@@ -100,9 +100,13 @@ export type WorkspaceCleanupCandidate = {
   displayName: string
   branch: string
   path: string
+  /** Which checkout was scanned; absent when unread or from an older host. */
+  checkoutId?: string
   reasons: WorkspaceCleanupReason[]
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number
+  /** `lastActivityAt` may be too old: the checkout's files could not be read. Absent from older hosts. */
+  activityUnreadable?: boolean
   createdAt?: number
   localContext: {
     terminalTabCount: number
@@ -239,6 +243,13 @@ export function needsWorkspaceCleanupRemovalApproval(
     candidate.blockers.includes('ignored-files') ||
     candidate.blockers.includes('dirty-editor-buffer')
   )
+}
+
+/** When the workspace was last used, or 0 when nobody can say. */
+export function getKnownWorkspaceCleanupActivityAt(
+  candidate: Pick<WorkspaceCleanupCandidate, 'lastActivityAt' | 'activityUnreadable'>
+): number {
+  return candidate.activityUnreadable ? 0 : candidate.lastActivityAt
 }
 
 export function createWorkspaceCleanupFingerprint(args: {

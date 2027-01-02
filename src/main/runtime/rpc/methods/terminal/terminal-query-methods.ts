@@ -25,6 +25,7 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_QUERY_METHODS = [
@@ -180,7 +181,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalInspectProcess,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, callerScope, plugin }) => {
       const options = {
         ...(params.expectedIncarnationId
           ? { expectedIncarnationId: params.expectedIncarnationId }
@@ -190,12 +191,24 @@ export const TERMINAL_QUERY_METHODS = [
           ? { includeForegroundCommandLines: true }
           : {})
       }
-      return {
-        process: await runtime.parts.queries.inspectTerminalProcess(
-          params.terminal,
-          Object.keys(options).length > 0 ? options : undefined
-        )
+      const inspected = runtime.parts.records.getTerminalProcessIncarnation(params.terminal)
+      const process = await runtime.parts.queries.inspectTerminalProcess(
+        params.terminal,
+        Object.keys(options).length > 0 ? options : undefined
+      )
+      // Only the owner's own windows list the accounts these ids belong to.
+      if (
+        callerScope?.kind !== 'runtime-paired' ||
+        plugin ||
+        isClientOnlyUnverifiableInspection(process)
+      ) {
+        return { process }
       }
+      const codexAccount = await runtime.parts.queries
+        .readTerminalCodexAccount(params.terminal, inspected)
+        // The terminal may be replaced meanwhile; the finished inspection still stands.
+        .catch(() => null)
+      return { process: codexAccount ? { ...process, codexAccount } : process }
     }
   }),
   defineMethod({

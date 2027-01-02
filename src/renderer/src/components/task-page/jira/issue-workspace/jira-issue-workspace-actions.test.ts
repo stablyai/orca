@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { expect, it } from 'vitest'
-import type { JiraIssue, JiraMutationResult } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraMutationResult } from '#shared/jira/jira-types'
 import type { JiraCommentResult } from '#shared/rpc-contract/jira/jira-rpc-results'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {

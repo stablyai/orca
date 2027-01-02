@@ -4,18 +4,18 @@ import {
   type CreateStackedHostedReviewInput,
   type HostedReviewCreationEligibility,
   type HostedReviewForBranchArgs,
-  type HostedReviewForBranchOutcome,
+  type HostedReviewForBranchReadOutcome,
   type HostedReviewInfo,
   hostedReviewForBranchOutcome
-} from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type HostedReviewCacheEntry<T> = {
   data: T | null
@@ -25,6 +25,9 @@ export type HostedReviewCacheEntry<T> = {
   branchLookupGitHubPRNumber?: number
   /** Lookup generation of the newest request the host answered from a provider read it stored as current. */
   providerReadGeneration?: number
+  /** Lookup generation of the newest stored branch read, paired with how the host answered it. */
+  readGeneration?: number
+  readOutcome?: HostedReviewForBranchReadOutcome
 }
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
@@ -271,7 +274,7 @@ export async function requestHostedReviewForBranch(
   runtimeParams: RpcSendParams<'hostedReview.forBranch'> & { repoPath?: string },
   ipcArgs: HostedReviewForBranchArgs,
   background?: boolean
-): Promise<HostedReviewForBranchOutcome> {
+): Promise<{ review: HostedReviewInfo | null; readOutcome: HostedReviewForBranchReadOutcome }> {
   return hostedReviewForBranchOutcome(
     target.kind === 'environment'
       ? await callRuntimeRpc(

@@ -9,7 +9,8 @@ import {
 import { readBots, useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
-import { useNotificationCardStackOccupied } from '@/lib/notifications/notification-card-layout-vars'
+import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
+import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -34,20 +35,10 @@ function saveIntro(hostId: ExecutionHostId, botWorkIntro: BotWorkIntro): void {
   )
 }
 
-/** The one-time card on how bots work; mounted once in the main window. It opens after the notices
- *  already there or due, and stays when a later one joins it. */
-export function BotWorkIntroHost({
-  onboarded,
-  noticeDue
-}: {
-  onboarded: boolean
-  /** Another card is about to open in the stack. */
-  noticeDue: boolean
-}): React.JSX.Element | null {
+/** The one-time card on how bots work; mounted once in the main window. */
+export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.JSX.Element | null {
   const intros = useBotWorkIntros()
   const [closed, setClosed] = useState(false)
-  const [hadTurn, setHadTurn] = useState(false)
-  const stackOccupied = useNotificationCardStackOccupied()
   const blocked = useAppStoreFields(
     [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings'],
     (state) =>
@@ -71,11 +62,7 @@ export function BotWorkIntroHost({
     }
   }, [intros])
   const due = mergeBotWorkIntros(intros).card && botsEnabled && !isPairedWebClientWindow()
-  // Once open, the card itself occupies the stack.
-  const open = due && !closed && onboarded && !blocked && (hadTurn || !(noticeDue || stackOccupied))
-  if (open && !hadTurn) {
-    setHadTurn(true)
-  }
+  const open = useCornerCardTurn('bot-work-intro', due && !closed && onboarded && !blocked)
   if (!open) {
     return null
   }
@@ -95,6 +82,7 @@ export function BotWorkIntroHost({
     void openBotWorkSettings(cardHost.current ?? LOCAL_EXECUTION_HOST_ID)
       .then((left) => {
         if (left) {
+          trackPromoCard('bot-work-intro', 'accepted')
           close()
         }
       })
@@ -104,7 +92,14 @@ export function BotWorkIntroHost({
   }
   return (
     <Suspense fallback={null}>
-      <BotWorkIntroCard onDismiss={close} onOpenSettings={openSettings} />
+      <PromoCardImpression card="bot-work-intro" />
+      <BotWorkIntroCard
+        onDismiss={() => {
+          trackPromoCard('bot-work-intro', 'dismissed')
+          close()
+        }}
+        onOpenSettings={openSettings}
+      />
     </Suspense>
   )
 }

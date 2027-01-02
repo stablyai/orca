@@ -4,10 +4,7 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { SetupAgentStartupPolicy } from '#shared/workspace-setup/orca-yaml-hook-types'
-import {
-  buildSetupAgentStartupHookSettings,
-  getRepoSetupAgentStartupPolicy
-} from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { getRepoSetupAgentStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
@@ -79,7 +76,7 @@ export function useSetupAgentStartupPolicy({
         const promise = appStoreActions
           .updateRepo(
             currentRepo.id,
-            { hookSettings: buildSetupAgentStartupHookSettings(currentRepo.hookSettings, next) },
+            { setupAgentStartupPolicy: next },
             { hostId: getRepoExecutionHostId(currentRepo), expectedRepo: currentRepo }
           )
           .finally(() => pendingSavesRef.current.delete(rowKey))

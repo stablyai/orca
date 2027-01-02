@@ -1,4 +1,4 @@
-import type { AgentStatusState } from '../contracts/agent-status-types'
+import type { AgentStatusState, ParsedAgentStatusPayload } from '../contracts/agent-status-types'
 import type { ProgramStatusFacet } from '../../program-status/facet'
 import { parseNativeChatApprovalEnvelope } from '../../native-chat/input/approvals/native-chat-approval-envelope'
 import {
@@ -13,11 +13,15 @@ import { detectAgentStatusFromTitle } from '../title/agent-title-status'
 /** Wait out brief done→working milestones before announcing finishes; goal/mission agents report these. */
 export const AGENT_DONE_QUIET_MS = 1_500
 
+export function agentDoneQuietMs(row: Pick<ParsedAgentStatusPayload, 'mainAgent'>): number {
+  return row.mainAgent?.limitSwitchRegistered ? 10_000 : AGENT_DONE_QUIET_MS
+}
+
 /** Wait out brief OSC 7501 blocked:auth spikes while agents such as agy refresh an expired token. */
-export const AGENT_AUTH_BLOCK_QUIET_MS = 3_000
+const AGENT_AUTH_BLOCK_QUIET_MS = 3_000
 
 /** Wait out Claude permission requests that the user's own PermissionRequest hook answers. */
-export const CLAUDE_PERMISSION_QUIET_MS = 1_000
+const CLAUDE_PERMISSION_QUIET_MS = 1_000
 
 type QuietAttentionStatusSource = {
   state: AgentStatusState

@@ -170,7 +170,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
         return
       }
       runTerminalSearchNavigation(pane, direction, searchState)
-      pane.terminal.focus()
       return
     }
 
@@ -218,7 +217,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       getModifierState: (key: string) => e.getModifierState(key)
     }
     const action = resolveShortcutEvent(shortcutEvent)
-    if (!action) {
+    // Orca already acted on a prevented key, so the terminal must not also type or scroll.
+    if (
+      !action ||
+      (e.defaultPrevented && (action.type === 'sendInput' || action.type === 'scrollViewport'))
+    ) {
       return
     }
     // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.

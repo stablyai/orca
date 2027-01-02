@@ -2,14 +2,14 @@ import { defineMethod } from '../../../core'
 import {
   remoteRpcContentBudget,
   remoteRpcResultExceedsContentBudget
-} from '../../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { toRemoteGitDiffReply } from '../../../../../../shared/git/diff/git-diff-symlink-reply'
+} from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { toRemoteGitDiffReply } from '#shared/git/diff/git-diff-symlink-reply'
 import {
   GitBranchDiff,
   GitCommitDiff,
   GitBlame,
   GitDiff
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 
 // Only WebSocket callers set clientKind; local/in-process diffs retain uncapped fidelity.
 function remoteDiffContentBudget(

@@ -1,4 +1,5 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
 import type { BotChatOrigin, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
@@ -21,6 +22,7 @@ import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { defineMethod, notShared } from '../../../core'
 import {
   botChatsOfPerson,
+  botShareMemberOf,
   botShareScopeOf,
   withBotChatPeople
 } from '../../../../../bots/team-share/bot-share-chats'
@@ -34,7 +36,11 @@ import {
   type BotChatTreeViewer
 } from '../../../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../../../core'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { BotChatHostWork } from '../../../../../bots/team-share/bot-share-chats'
+import { ownerNameFor, withNamesFor } from '../../../../../bots/team-share/name-for-bot'
+import { withNewSharedChats } from '../../../../../bots/team-share/bot-chat-shares'
+import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
 function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
@@ -52,8 +58,13 @@ function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
   }
 }
 
-/** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does
- *  (teammate-rules.ts, rule 1); only Homes and read marks read differently. */
+function botNamedFor(context: RpcContext, botId: string): Bot | undefined {
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  return bot && withNamesFor(bot, botShareScopeOf(context))
+}
+
+/** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does, but
+ *  for a Member (`botShareMemberOf`); only Homes and read marks read differently. */
 function chatTreeViewerOf(
   context: Pick<RpcContext, 'callerScope'>
 ): Omit<BotChatTreeViewer, 'bot'> {
@@ -63,8 +74,22 @@ function chatTreeViewerOf(
   }
   // Their view of the owner's own workspace reads his tree, as a view of a teammate's reads theirs.
   return share.viewsOwnerList
-    ? { person: 'owner', ownerName: hostOwnerName(), teammateReads: true }
-    : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
+    ? { person: 'owner', ownerName: ownerNameFor(hostOwnerName(), share), teammateReads: true }
+    : { person: { accountId: share.accountId }, ownerName: ownerNameFor(hostOwnerName(), share) }
+}
+
+/** What a Member is still listed of others' work: automations, for their status to leave out, and the
+ *  chats shared with them, which aren't theirs to manage. */
+function listedToMember(
+  others: Readonly<Record<string, BotOthersWork>>
+): Record<string, BotOthersWork> {
+  const nothing = { chatIds: [], paneKeys: [], dispatchIds: [], workspaces: [] }
+  return Object.fromEntries(
+    Object.entries(others).map(([id, { automationIds, sharedChatIds }]) => [
+      id,
+      { ...nothing, automationIds, ...(sharedChatIds ? { sharedChatIds } : {}) }
+    ])
+  )
 }
 
 const LEGACY_CHAT_ORIGINS = new Set<BotChatOrigin>([
@@ -110,21 +135,24 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chatTree',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
       runtime.parts.bots.records.assertEnabled()
-      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
+      const bot = botNamedFor(context, params.botId)
       const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
       const read =
         params.chatId === undefined
           ? params
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
-      const parts = await readSharedBotChatTreeParts(runtime, read)
+      const parts = await readSharedBotChatTreeParts(runtime, read, botShareMemberOf(context))
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      const tree = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      // Not in a look at somebody else's list, whose marks are theirs.
+      const member = botShareScopeOf(context)?.viewedBy ? undefined : botShareMemberOf(context)
       return botChatOriginsForClient(
-        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        member ? withNewSharedChats(runtime, tree, member) : tree,
         context
       )
     }
@@ -136,32 +164,33 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: BotChatsOwn,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
       // Only the reader's own chats, and every piece of others' work, so status counts only theirs.
-      return readBotOwnWork(host, share?.botIds ?? params.botIds, {
+      const work = await readBotOwnWork(host, share?.botIds ?? params.botIds, {
         reader: share?.reader ?? 'owner',
         sources: context.runtime
       })
+      return botShareMemberOf(context)
+        ? { ...work, othersWork: listedToMember(work.othersWork) }
+        : work
     }
   }),
   defineMethod({
     name: 'bots.chats.search',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChatSearch,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
       const viewer = chatTreeViewerOf(context)
-      const bot = context.runtime.parts.bots.records
-        .list()
-        .find((entry) => entry.id === params.botId)
-      const host = runtimeBotChatSearchHost(context.runtime)
+      const bot = botNamedFor(context, params.botId)
+      const host = runtimeBotChatSearchHost(context.runtime, botShareMemberOf(context))
       // The same tree read the search makes (`recentBotChatTreeParts` keeps it), for its Homes.
       const work = await host
         .treeParts(params.botId)
@@ -174,7 +203,7 @@ export const BOT_CHAT_TREE_METHODS = [
           await searchBotChats(
             host,
             params,
-            viewer,
+            { ...viewer, ...(bot ? { bot } : {}) },
             botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
           ),
           viewer.person,

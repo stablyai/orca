@@ -5,12 +5,12 @@
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isBlankFileContent,
   isCrashBlankedFileContent
-} from '../../../shared/file-content/blank-file-content'
-import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
+} from '#shared/file-content/blank-file-content'
+import { MCP_FILE_AGENTS, type McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
   createAgentConfig,
@@ -228,6 +228,7 @@ async function syncFileOnce(
             record?.entries ?? {},
             new Map(entryValues(wanted)),
             record?.addedTable ?? false,
+            deps.userDataPath,
             record ? undefined : deps.userDataPath
           )
   const created = base === null || (record?.created ?? false)

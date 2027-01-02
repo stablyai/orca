@@ -4,7 +4,7 @@
  * disabled or removed, so a re-enabled or reinstalled plugin starts with none.
  */
 
-export const PLUGIN_OPENED_TERMINAL_LIMIT = 128
+const PLUGIN_OPENED_TERMINAL_LIMIT = 128
 
 const openedByPlugin = new Map<string, Set<string>>()
 
@@ -34,7 +34,7 @@ export function clearPluginOpenedTerminals(pluginId: string): void {
 }
 
 /** Drops every plugin `keep` rejects. */
-export function prunePluginOpenedTerminals(keep: (pluginId: string) => boolean): void {
+function prunePluginOpenedTerminals(keep: (pluginId: string) => boolean): void {
   for (const pluginId of openedByPlugin.keys()) {
     if (!keep(pluginId)) {
       openedByPlugin.delete(pluginId)

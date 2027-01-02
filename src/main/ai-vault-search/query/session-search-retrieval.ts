@@ -56,7 +56,7 @@ export const SESSION_COLUMN_LIST = (
     'resume_command',
     'content_hash',
     'content_hash_count'
-  ] as const satisfies readonly (keyof SessionRow | 'cwd_key' | 'created_at')[]
+  ] as const satisfies readonly (keyof SessionRow | 'cwd_key')[]
 ).join(', ')
 
 export type RetrievalScope = {

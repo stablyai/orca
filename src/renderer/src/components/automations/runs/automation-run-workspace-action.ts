@@ -12,11 +12,11 @@ import { useAppStore } from '@/store/index'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { buildAutomationRunOpenLayout } from './automation-run-pane-layout'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 
@@ -35,6 +35,7 @@ export function createAutomationRunWorkspaceAction({
       ownerEnvironmentId,
       expectedPairingRevision,
       terminalTarget,
+      paneRebound,
       viewState: runViewState
     } = list.runTargetFor(run)
     const currentLayout = terminalTarget
@@ -46,7 +47,7 @@ export function createAutomationRunWorkspaceAction({
     }
     const paneRef = parsePaneKey(run.terminalPaneKey ?? '')
     if (!runWorktree) {
-      if (ownerEnvironmentId && paneRef) {
+      if (ownerEnvironmentId && paneRef && !paneRebound) {
         const workspaceId = run.workspaceId
         const navigation = () => {
           const state = useAppStore.getState()
@@ -116,7 +117,9 @@ export function createAutomationRunWorkspaceAction({
       }
       return
     }
-    const reveal = (workspaceId = run.workspaceId!) => {
+    // Why: a migrated run keeps its old workspace ID; the resolver already matched the current one.
+    const resolvedWorkspaceId = runWorktree.id
+    const reveal = (workspaceId = resolvedWorkspaceId) => {
       const options = {
         executionHostId: runWorktree.hostId,
         runtimeEnvironmentId: ownerEnvironmentId,
@@ -145,7 +148,8 @@ export function createAutomationRunWorkspaceAction({
       return
     }
     if (runViewState.availability === 'terminal' && !terminalTarget) {
-      if (!ownerEnvironmentId || !paneRef) {
+      // The server finds a pane by leaf alone, so it would open a rebound pane's other terminal.
+      if (!ownerEnvironmentId || !paneRef || paneRebound) {
         toast.error(runViewState.statusLabel)
         return
       }
@@ -156,7 +160,7 @@ export function createAutomationRunWorkspaceAction({
       // Why: the mirror may not hold the pane yet; the server focuses it when it arrives.
       if (!ownerOpened) {
         void openRunTerminalOnOwner(
-          run.workspaceId,
+          resolvedWorkspaceId,
           ownerEnvironmentId,
           paneRef,
           expectedPairingRevision
@@ -171,10 +175,10 @@ export function createAutomationRunWorkspaceAction({
       )
       if (reveal()) {
         appStore.setActiveTab(terminalTarget.tabId)
-        appStore.setActiveTabType('terminal', run.workspaceId)
+        appStore.setActiveTabType('terminal', resolvedWorkspaceId)
         if (!ownerOpened) {
           activateTerminalTabOnOwner(
-            run.workspaceId,
+            resolvedWorkspaceId,
             terminalTarget.tabId,
             terminalTarget.leafId,
             ownerEnvironmentId,

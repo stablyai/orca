@@ -1,5 +1,6 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
+import { createJavaEnumOwnerReader } from './java-local-definition'
 import { findScope, hasPythonExportConflict } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
@@ -13,6 +14,7 @@ export type SymbolDefinitionSite = {
   endColumn: number
   /** The line as parsed, to find it again under unsaved edits. */
   lineContent?: string
+  javaEnumOwner?: string
 }
 
 export const MAX_PARSE_BYTES = 512 * 1024
@@ -24,7 +26,7 @@ type TreeSitterModule = {
   Query: typeof Query
 }
 
-export type LoadedGrammar = {
+type LoadedGrammar = {
   language: Language
   query: Query
 }
@@ -133,7 +135,7 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   return pending
 }
 
-export async function loadParserAndGrammar(
+async function loadParserAndGrammar(
   grammarId: TreeSitterGrammarId
 ): Promise<{ parser: Parser; grammar: LoadedGrammar } | null> {
   try {
@@ -204,7 +206,8 @@ export async function withParsedTree<T>(
 export async function findDefinitionsInText(
   grammarId: TreeSitterGrammarId,
   sourceText: string,
-  symbolName: string
+  symbolName: string,
+  javaStaticOwners?: ReadonlySet<string>
 ): Promise<SymbolDefinitionSite[]> {
   if (!symbolName || !sourceText.includes(symbolName)) {
     return []
@@ -212,8 +215,15 @@ export async function findDefinitionsInText(
   return withParsedTree(
     grammarId,
     sourceText,
-    (tree, grammar) =>
-      collectSymbolCaptures(tree, grammar, symbolName)?.definitionNodes.map(nodeToSite) ?? [],
+    (tree, grammar) => {
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, undefined, javaStaticOwners)
+      if (captures?.javaEnumOwner) {
+        return [
+          { ...nodeToSite(captures.definitionNodes[0]), javaEnumOwner: captures.javaEnumOwner }
+        ]
+      }
+      return captures?.definitionNodes.map(nodeToSite) ?? []
+    },
     []
   )
 }
@@ -226,12 +236,19 @@ export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
   symbolName: string,
-  cursorLine?: number
-): { definitionNodes: Node[]; importNodes: Node[] } | null {
+  cursor?: { grammarId: TreeSitterGrammarId; lineNumber: number },
+  javaStaticOwners?: ReadonlySet<string>
+): {
+  definitionNodes: Node[]
+  importNodes: Node[]
+  localFunctions?: Node[]
+  javaEnumOwner?: string
+} | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
   const definitionNodes: Node[] = []
   const importNodes: Node[] = []
+  const localFunctions: Node[] | undefined = cursor?.grammarId === 'csharp' ? [] : undefined
   let timedOut = false
   const queryDeadline = performance.now() + QUERY_TIMEOUT_MS
   // Why: query.matches honors progressCallback in @vscode/tree-sitter-wasm 0.3.1, whereas timeoutMicros on captures truncates silently.
@@ -247,11 +264,24 @@ export function collectSymbolCaptures(
   if (timedOut || grammar.query.didExceedMatchLimit()) {
     return null
   }
+  const readOwner = javaStaticOwners && createJavaEnumOwnerReader(tree, javaStaticOwners)
   for (const match of matches) {
     for (const { name, node } of match.captures) {
       if (name === 'import' && !seenImports.has(node.startIndex)) {
         seenImports.add(node.startIndex)
         importNodes.push(node)
+      } else if (readOwner && name === 'outline_name' && node.text === symbolName) {
+        const javaEnumOwner = readOwner(node)
+        if (javaEnumOwner) {
+          return { definitionNodes: [node], importNodes, javaEnumOwner }
+        }
+      } else if (
+        localFunctions &&
+        name === 'outline_name' &&
+        node.text === symbolName &&
+        node.parent?.type === 'local_function_statement'
+      ) {
+        localFunctions.push(node)
       } else if (
         name === 'name' &&
         node.text === symbolName &&
@@ -268,7 +298,7 @@ export function collectSymbolCaptures(
   if (
     unconditional.length < definitionNodes.length &&
     importNodes.some(
-      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursorLine)
+      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursor?.lineNumber)
     )
   ) {
     return { definitionNodes: unconditional, importNodes }
@@ -277,6 +307,7 @@ export function collectSymbolCaptures(
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
   return {
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
+    localFunctions,
     importNodes
   }
 }
@@ -329,7 +360,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
 }
 
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
-function bindsPythonName(statement: Node, symbolName: string): boolean {
+export function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
     pythonNamesBoundTo(statement, symbolName).length > 0
@@ -366,6 +397,13 @@ export function isCommonJsExportName(name: Node): boolean {
   return parentType === 'member_expression' || parentType === 'pair'
 }
 
+const ECMASCRIPT_MEMBER_TYPE =
+  /^(?:method_definition|method_signature|abstract_method_signature|public_field_definition|field_definition)$/
+
+export function isEcmascriptMember(declaration: Node): boolean {
+  return ECMASCRIPT_MEMBER_TYPE.test(declaration.type)
+}
+
 const MODULE_LEVEL_ANCESTOR =
   /^(?:program|export_statement|expression_statement|function_signature|internal_module|module|variable_declarator|\w+_(?:declaration|pattern))$/
 
@@ -379,9 +417,10 @@ export function isModuleLevelDefinition(name: Node): boolean {
   return true
 }
 
-/** TypeScript treats a function signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
+/** TypeScript treats a function or class method signature as a declaration only in ambient context; elsewhere it overloads the implementation that follows it. */
 export function isOverloadSignature(decl: Node): boolean {
-  if (decl.type !== 'function_signature') {
+  const isClassMethod = decl.type === 'method_signature' && decl.parent?.type === 'class_body'
+  if (decl.type !== 'function_signature' && !isClassMethod) {
     return false
   }
   for (let ancestor = decl.parent; ancestor; ancestor = ancestor.parent) {

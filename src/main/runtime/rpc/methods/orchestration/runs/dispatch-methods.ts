@@ -14,6 +14,7 @@ import {
   resolveDispatchCliTarget
 } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
+import { isEditorOpenRefusal } from '../../../../terminal/input/occupied-agent-composer'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
@@ -30,12 +31,15 @@ import {
 } from '../../../../orchestration/addressing/orchestration-party'
 import {
   admitChatAssignee,
+  refuseChatInStoppedDistro,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
@@ -67,9 +71,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
-      if (chatAssignee) {
-        await admitChatAssignee(runtime, chatAssignee, db)
-      }
+      const chatSession = chatAssignee ? await admitChatAssignee(runtime, chatAssignee, db) : null
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
@@ -144,6 +146,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      const startedFor = await startedWorkIsFor(
+        runtime,
+        sessionCallerOf(orchestrationCaller)?.sessionId,
+        true
+      )
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
@@ -164,6 +171,10 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      if (params.inject && chatSession) {
+        await refuseChatInStoppedDistro(chatSession.sessionId)
+      }
+
       revalidateLegacyCoordinator?.()
       const ctx = db.dispatches.createDispatchContext({
         taskId: params.task,
@@ -174,7 +185,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        creator: startingDispatchCreator(
+          runtime,
+          params.from,
+          orchestrationCaller,
+          callerScope,
+          startedFor
+        ),
         maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth()
       })
 
@@ -244,7 +261,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.dispatchCompletion.failDispatch(ctx.id, errorMessage(err))
+            db.dispatchCompletion.failDispatch(ctx.id, errorMessage(err), {
+              uncounted: isEditorOpenRefusal(err)
+            })
           }
           throw err
         }
@@ -282,10 +301,14 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch }
       }
       const ctx = db.dispatches.getDispatchContext(params.task)
+      const task = db.tasks.getTask(params.task)
+      // Why: "no Dispatch" for a mistyped Task, or one of another Orca, invites a second worker.
+      if (!ctx && !task) {
+        throw new OrchestrationError('task_not_found', `Task ${params.task} was not found.`)
+      }
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
-        const task = db.tasks.getTask(params.task)
         if (!task) {
           throw new Error(`Task not found: ${params.task}`)
         }

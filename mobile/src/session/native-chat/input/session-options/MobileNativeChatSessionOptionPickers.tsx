@@ -4,10 +4,11 @@ import { Clock } from 'lucide-react-native'
 import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
+import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
 import { useMoreModelsShown } from './use-more-models-shown'
 import { mobileUltracodeOptions } from './mobile-ultracode-options'
 import {
@@ -38,6 +39,7 @@ import {
   SessionOptionSummaryRow
 } from './MobileNativeChatSessionOptionRows'
 import {
+  AgentOptionIcon,
   MobileHarnessSwitchQueryBridge,
   MobileNativeChatAgentSubPage,
   MobileNativeChatAgentSummaryRow,
@@ -93,6 +95,8 @@ type PresentationProps = {
   presentation: MobileNativeChatPickerPresentation | null
   onNavigate: (page: string | null) => void
   onDrawerOpen: (page: string) => void
+  /** The sheet starts to leave and no other takes its place. */
+  onDrawerLeave?: () => void
   onDrawerAfterClose?: () => void
 }
 
@@ -124,7 +128,8 @@ function PickersBody(
     harnessSwitch = null,
     pickerData = null
   } = props
-  const { title, context, presentation, onNavigate, onDrawerOpen, onDrawerAfterClose } = props
+  const { title, context, presentation, onNavigate, onDrawerOpen } = props
+  const { onDrawerLeave, onDrawerAfterClose } = props
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -138,15 +143,30 @@ function PickersBody(
     }
     wasOpen.current = open
   }, [open, controller.optionSurface])
+  const agentLabel = useMobileTuiAgentLabels()
   const { pendingId } = controller
   const page = presentation?.page ?? null
-  const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
+  const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page, agentLabel)
   const { permission, model } = v
   const {
     homeRows,
     activeDescriptor,
     applyOption: writeOption
   } = mobileUltracodeOptions(v, open, props.scopeKey, say, setOption)
+  const modelView = activeDescriptor !== undefined && activeDescriptor === model
+  const modelUpdate = useMobileModelCliUpdate({
+    lists: v,
+    listShown: modelView,
+    context: props.harnessSwitchContext,
+    relist: v.switchingTarget
+      ? pickerData?.demandTargetCatalog
+      : controller.optionSurface?.demandModelCatalog,
+    onDismissed: () => {
+      onNavigate(null)
+      onDrawerLeave?.()
+      onDrawerAfterClose?.()
+    }
+  })
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -169,8 +189,7 @@ function PickersBody(
   ) {
     setSearchLayout({
       page,
-      search:
-        activeDescriptor !== undefined && activeDescriptor === model && modelListNeedsSearch(model)
+      search: modelView && modelListNeedsSearch(model)
     })
   }
   const searchSheet = searchLayout.search
@@ -265,7 +284,7 @@ function PickersBody(
         leading={controller.heldPick ? Clock : undefined}
         leadingElement={
           v.switchingTarget && v.pendingSwitch ? (
-            <MobileAgentIcon agentId={v.pendingSwitch.agent} size={15} />
+            <AgentOptionIcon option={v.agentOption(v.pendingSwitch.agent)} size={15} />
           ) : undefined
         }
         accessibleName={pillAccessibleName}
@@ -279,19 +298,22 @@ function PickersBody(
         }}
       />
       <BottomDrawer
-        visible={sheetVisible}
+        visible={sheetVisible && !modelUpdate.coversPicker}
         scrollResetKey={presentation?.page ?? null}
         fillAvailable={searchSheet}
         contentScrollable={!searchSheet}
         onClose={closePicker}
+        onLeave={modelUpdate.coversPicker ? undefined : onDrawerLeave}
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
-          onDrawerAfterClose?.()
+          if (!modelUpdate.followsPicker()) {
+            onDrawerAfterClose?.()
+          }
         }}
       >
         {sheetVisible ? (
-          <View style={[styles.sheet, searchSheet && styles.sheetFill]}>
+          <View key={presentation?.page} style={[styles.sheet, searchSheet && styles.sheetFill]}>
             <View style={styles.header}>
               <SheetHeader
                 title={
@@ -322,7 +344,13 @@ function PickersBody(
                   ) : undefined
                 }
                 {...(!v.agentView
-                  ? { trailing: { label: t('common.done', 'Done'), onPress: closePicker } }
+                  ? {
+                      trailing: {
+                        label: t('common.done', 'Done'),
+                        symbol: 'check',
+                        onPress: closePicker
+                      }
+                    }
                   : {})}
               />
             </View>
@@ -350,6 +378,7 @@ function PickersBody(
                     model={activeDescriptor}
                     disabled={locked(activeDescriptor)}
                     moreChoices={moreModels}
+                    updateRow={modelUpdate.row}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
                   />
                 ) : (
@@ -369,6 +398,7 @@ function PickersBody(
                     )}
                   </ListGroup>
                 )}
+                {modelView && !modelSearchView ? modelUpdate.row('') : null}
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>
@@ -389,7 +419,7 @@ function PickersBody(
                   <ListGroup>
                     {v.hasAgentSwitch ? (
                       <MobileNativeChatAgentSummaryRow
-                        agent={v.selectedAgent ?? v.activeAgent!}
+                        option={v.agentOption(v.selectedAgent ?? v.activeAgent!)}
                         disabled={busy}
                         onPress={() => onNavigate(SESSION_OPTIONS_AGENT)}
                       />
@@ -413,13 +443,17 @@ function PickersBody(
                     ) : null}
                   </ListGroup>
                 ) : null}
-                <MobileNativeChatHarnessSwitchFooter harnessSwitch={harnessSwitch} />
+                <MobileNativeChatHarnessSwitchFooter
+                  harnessSwitch={harnessSwitch}
+                  agentOption={v.agentOption}
+                />
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
               </>
             )}
           </View>
         ) : null}
       </BottomDrawer>
+      {modelUpdate.sheet}
     </View>
   )
 }

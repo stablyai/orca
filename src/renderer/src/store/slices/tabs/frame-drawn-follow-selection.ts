@@ -1,8 +1,8 @@
 // Consume pending paired-server `navigationIntent: 'follow'` intents when a layout frame draws the target tab.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   clearPendingFrameDrawnFollow,
   FRAME_DRAWN_FOLLOW_INTENT_TTL_MS,
@@ -28,7 +28,7 @@ export type FrameDrawnFollowedTabSelection = {
   leafId?: string
 }
 
-export type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
+type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
   Pick<
     AppState,
     | 'activeWorktreeId'

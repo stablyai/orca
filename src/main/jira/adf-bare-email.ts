@@ -1,7 +1,7 @@
 type EmailSpan = { start: number; end: number; url: string }
 
 // The narrow read seam measures real scanner work without changing its traversal.
-export const emailCharacterReader = { read: (value: string, index: number): string => value[index] }
+const emailCharacterReader = { read: (value: string, index: number): string => value[index] }
 const LOCAL = /^[a-zA-Z0-9.!#$%&'*+/=?^_{|}~-]$/
 const DOMAIN = /^[a-zA-Z0-9-]$/
 

@@ -42,6 +42,22 @@ export function buildBotsPageSettingsSections({
           keywords: [translate('settings.bots.connectors', 'Connectors')]
         },
         {
+          title: translate('settings.bots.enable', 'Enable bots'),
+          description: translate(
+            'settings.bots.enableDescription',
+            'Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.'
+          ),
+          keywords: botsSearchKeywords()
+        },
+        {
+          title: translate('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent'),
+          description: translate(
+            'settings.bots.askAgentSwitchDescription',
+            'Switching agents in Home Chat also changes the bot’s default agent.'
+          ),
+          keywords: botsSearchKeywords()
+        },
+        {
           title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
           description: translate(
             'settings.bots.queueFollowUpsDescription',

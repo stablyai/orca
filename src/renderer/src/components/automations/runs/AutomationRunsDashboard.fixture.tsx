@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
@@ -11,7 +12,10 @@ import {
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
 import {
   buildAutomationRunsDashboardEntries,
-  projectAutomationRunsDashboardRun
+  DEFAULT_AUTOMATION_RUNS_FILTER,
+  getAutomationRunsScope,
+  projectAutomationRunsDashboardRun,
+  type AutomationRunsDashboardFailure
 } from './automation-runs-dashboard-model'
 import { AutomationRunsDashboard } from './AutomationRunsDashboard'
 
@@ -54,8 +58,19 @@ const entriesOf = (count: number) =>
     )
   )
 
+const NO_FAILURES: readonly AutomationRunsDashboardFailure[] = []
+
 // The Runs tab as AutomationsPageSurface composes it.
-function Page({ count, height }: { count: number; height: number }): React.JSX.Element {
+function Page({
+  count,
+  height,
+  failures = NO_FAILURES
+}: {
+  count: number
+  height: number
+  failures?: readonly AutomationRunsDashboardFailure[]
+}): React.JSX.Element {
+  const [filter, setFilter] = useState(DEFAULT_AUTOMATION_RUNS_FILTER)
   return (
     <div style={{ height }}>
       <RailPage>
@@ -76,9 +91,11 @@ function Page({ count, height }: { count: number; height: number }): React.JSX.E
             />
           }
           notice={null}
+          filter={filter}
+          onFilterChange={setFilter}
           rows={rows}
           entries={entriesOf(count)}
-          failures={[]}
+          failures={failures}
           loading={false}
           hasMore={false}
           onLoadMore={noop}
@@ -96,6 +113,20 @@ const scrollRuns = async (frame: HTMLElement): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+export const allHistoryUnavailable = defineFixture({
+  width: 1100,
+  render: () => (
+    <Page
+      count={0}
+      height={560}
+      failures={rows.map((row) => ({
+        row,
+        scope: getAutomationRunsScope(row),
+        notice: { message: 'Host is offline', recovery: 'retry', severity: 'failure' }
+      }))}
+    />
+  )
+})
 export const emptyWide = defineFixture({
   width: 1100,
   render: () => <Page count={0} height={560} />

@@ -1,10 +1,10 @@
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
-import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
-import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type {
   MobileHarnessSwitchUnavailableReason,
   StructuredAgentSessionHostSupport
@@ -17,8 +17,8 @@ import type { MobileNativeChatVisualSource } from '../visual/mobile-native-chat-
 import type { MobileChatPermission } from '../input/prompts/mobile-native-chat-permission'
 import type { MobileChatQuestion } from '../input/prompts/mobile-native-chat-question'
 import type { MobileNativeChatSession } from '../conversation/use-mobile-native-chat-session'
-import type { NativeChatLiveTurnIndicator } from '../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { NativeChatResolvedPrompt } from '../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatLiveTurnIndicator } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { useMobileStructuredAgentOptions } from '../input/session-options/use-mobile-structured-agent-options'
 import type { useMobileStructuredAgentTurnTiming } from '../transcript/ingestion/use-mobile-structured-agent-turn-timing'
 import type { StructuredMobileSendAttachment } from '../composer/delivery/use-mobile-structured-send-with-outcome'
@@ -26,22 +26,23 @@ import type {
   AgentJournalSkillRef,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   MobileNativeChatCommandRefusalCauses,
   MobileNativeChatSendErrorReporter
 } from '../composer/delivery/use-mobile-native-chat-send-error'
 import type { MobileStructuredQueuedMessageControls } from '../input/queued-messages/use-mobile-structured-queued-message-controls'
 import type { MobileStructuredBackgroundTasks } from '../input/tasks/use-mobile-structured-background-tasks'
-import type { NativeChatContextUsageSummary } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { MobileStructuredInterruptedContinue } from '../composer/delivery/use-mobile-structured-interrupted-continue'
 import type { MobileStructuredThreadGoal } from '../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileStructuredSends } from '../composer/delivery/use-mobile-structured-sends'
-import type { AgentSessionRewindSurface } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { AgentSessionRewindSurface } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
+import type { MobileStreamedReply } from '../transcript/ingestion/mobile-streamed-reply'
 import type { MobileChatAttentionRead } from '../status/use-mobile-chat-attention-read'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
 
@@ -52,6 +53,7 @@ export type MobileStructuredHarnessSwitch = {
     agent: string
     model?: string
     effort?: string
+    ultracode?: string
     fastMode?: string
     serviceTier?: string
     modelLabel?: string
@@ -102,6 +104,8 @@ export type StructuredMobileSession = Omit<
     holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
+    /** Reply text past `session.messages` and `turnJournal`; null where those follow every frame. */
+    streamedReply: MobileStreamedReply | null
     /** Undefined from a host too old to say. */
     actionablePromptIds: readonly string[] | undefined
     permission: MobileChatPermission | null
@@ -127,6 +131,8 @@ export type StructuredMobileSession = Omit<
     usageLimit: MobileNativeChatUsageLimit | null
     /** Rows whose failure no later successful turn resolved. */
     unresolvedFailureRows: ReadonlySet<string>
+    /** The failed start the composer says until the agent runs again. */
+    startFailureId: string | null
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
     preWorkAgent: string | null
@@ -163,4 +169,6 @@ export type MobileStructuredAgentSessionArgs = {
   onActionResolved?: () => void
   /** This surface shows next-message prompt suggestions in its composer. */
   showsPromptSuggestions?: boolean
+  /** This surface draws `streamedReply`, so the session may stay still while a reply only grows. */
+  holdsStreamedReply?: boolean
 }

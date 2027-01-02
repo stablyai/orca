@@ -1,14 +1,14 @@
 // One read per chat, shared by every surface that draws its workers; polled only while one is visible and a worker runs.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   sessionWorkerIsRunning,
   type OrchestrationSessionWorker
-} from '../../../shared/orchestration-session-workers'
+} from '#shared/orchestration-session-workers'
 
 const POLL_MS = 3_000
 const NO_WORKERS: readonly OrchestrationSessionWorker[] = []
@@ -81,12 +81,13 @@ function sameBackgroundWait(
   )
 }
 
-export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
+function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
   return (
     a.dispatchId === b.dispatchId &&
     a.title === b.title &&
     a.agent === b.agent &&
     a.state === b.state &&
+    a.phase === b.phase &&
     a.activity === b.activity &&
     sameBackgroundWait(a.backgroundWait, b.backgroundWait) &&
     a.pendingQuestion === b.pendingQuestion &&
@@ -154,7 +155,7 @@ async function readFeed(feed: Feed, afterGap = false): Promise<void> {
       }
     }
   } catch (error) {
-    if (feed.streamGeneration === stream && isMethodNotFound(error)) {
+    if (feed.streamGeneration === stream && isMethodMissing(error, HOSTS_BEFORE.v1_4_265)) {
       feed.unsupported = true
     } else {
       // With no running worker there is no poll to repair a missed update.
@@ -172,10 +173,6 @@ async function readFeed(feed: Feed, afterGap = false): Promise<void> {
       schedule(feed, retry)
     }
   }
-}
-
-function isMethodNotFound(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
 }
 
 /** Disposes a removed chat's feed: stops its poll and deletes it from the registry. */

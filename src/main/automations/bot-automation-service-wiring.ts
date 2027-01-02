@@ -2,8 +2,11 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { AutomationService } from './automation-service'
 import type { AutomationBotLauncher } from './launch/automation-launch'
-import type { BotPrecheckHomeOf } from './dispatch/bot-automation-precheck-env'
-import { runtimeBotAutomationSessions } from '../bots/runs/bot-automation-sessions'
+import type { BotPrecheckHomeOf, BotPrecheckRefusal } from './dispatch/bot-automation-precheck-env'
+import {
+  automationPersonRefusal,
+  runtimeBotAutomationSessions
+} from '../bots/runs/bot-automation-sessions'
 import { recordedAutomationHome } from '../bots/access/bot-conversation-acts-for'
 import { bindLookAroundToAutomations } from '../bots/look-around/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
@@ -55,7 +58,9 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
               release: (conversation) =>
                 runtime.parts.bots.getExternalConversationSeam()?.goneChats.release(conversation)
             },
-            (bot) => runtime.parts.bots.records.workChoices(bot)
+            (bot) => runtime.parts.bots.records.workChoices(bot),
+            (...admitted) =>
+              runtime.parts.commands.automationController.withdrawFailedStarts(...admitted)
           )
           return loadedDispatcher
         })
@@ -82,9 +87,17 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   )
   const botPrecheckHomeOf: BotPrecheckHomeOf = (bot, target) =>
     recordedAutomationHome(runtime, bot, target)
+  const botPrecheckRefusal: BotPrecheckRefusal = (bot, target) => {
+    const person = target.home && { botId: bot.id, accountId: target.home }
+    // The command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
+    return person && runtime.parts.bots.records.shareRoles.roleNow(person) === 'member'
+      ? 'A Member’s automation may not run a check command.'
+      : automationPersonRefusal(runtime, bot, target)
+  }
   return {
     botDispatcher,
     botPrecheckHomeOf,
+    botPrecheckRefusal,
     onRunRefused: runtimeBotRunRefusals(runtime),
     onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }

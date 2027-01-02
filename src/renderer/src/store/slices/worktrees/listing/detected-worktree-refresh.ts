@@ -8,14 +8,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isWorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ProviderRequestId,
   SshExecutionHostId
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   DetectedWorktreeRefreshOptions,
   DetectedWorktreeRefreshOutcome
@@ -49,7 +49,7 @@ export function isStaleRuntimeGenerationError(error: unknown): boolean {
   return error instanceof Error && error.message === STALE_RUNTIME_GENERATION_ERROR
 }
 
-export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
+const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
   startProviderRequest: startDetectedWorktreeProviderRequest,
   cancelProviderRequest: async (request) => {
     await window.api.worktrees.cancelListDetected?.({
@@ -58,7 +58,7 @@ export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefres
   }
 })
 
-export function acquireDetectedWorktreeRefreshLeaseForRepo(
+function acquireDetectedWorktreeRefreshLeaseForRepo(
   repoId: string,
   options: DetectedWorktreeRefreshOptions
 ): DetectedWorktreeRefreshLease {
@@ -91,7 +91,7 @@ export function acquireDetectedWorktreeRefreshLeaseForRepo(
   )
 }
 
-export function qualifiedProviderResultIsAdmitted(
+function qualifiedProviderResultIsAdmitted(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   repoId: string,
@@ -130,7 +130,7 @@ export function qualifiedProviderResultIsAdmitted(
   )
 }
 
-export function normalizeNotAdmittedProviderResult(
+function normalizeNotAdmittedProviderResult(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   executionHostId: ExecutionHostId

@@ -2,8 +2,8 @@ import type { SidebarInputsPart } from '../../sidebar-inputs/sidebar-inputs-part
 import type { AgentWorkersPart } from '../../orchestration/workers/agent-workers-part'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import type { DelegatedPhone } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges
@@ -15,10 +15,10 @@ import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { RuntimeWindowPart } from '../../window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
@@ -38,10 +38,14 @@ type PairedServerRelayHost = {
   >
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
-  workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
+  workspaces: Pick<
+    RuntimeWorkspacesPart,
+    'describeRecipeWorkspaceEnvironments' | 'trackRelayedWorkspaceRemoval'
+  >
   window: Pick<RuntimeWindowPart, 'windowOwnership'>
-  runtime: Pick<OrcaRuntimeService, 'onClientEvent'> & {
+  runtime: {
     parts: {
+      events: Pick<RuntimeEvents, 'clientEvents'>
       host: Pick<RuntimeHostPart, 'getStatus' | 'peekStore' | 'readMachineName' | 'requireStore'>
     }
   }
@@ -95,6 +99,8 @@ export class PairedServerRelay {
           relayedPhoneServers: new RelayedPhoneServers(this.host.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
+          trackWorkspaceRemoval: (id, sshTargetId) =>
+            this.host.workspaces.trackRelayedWorkspaceRemoval(id, sshTargetId),
           nativeChatDefault: (agent) => this.host.nativeChatDefault(agent),
           sourceControlAiSettings: () => this.host.runtime.parts.host.requireStore().getSettings(),
           phoneConnectionMode: (deviceId) =>
@@ -145,7 +151,9 @@ export class PairedServerRelay {
     const detachers = [
       mobileRelayHostCatalog?.publishListChanges({
         onClientEvent: (listener) =>
-          this.host.runtime.onClientEvent(listener, { consumesTerminalSideEffects: false }),
+          this.host.runtime.parts.events.clientEvents.on(listener, {
+            consumesTerminalSideEffects: false
+          }),
         changed: () => this.host.events.notifyRelayHostsChanged()
       }),
       mobileRelayHostCatalog?.publishRowChanges((hostId) =>

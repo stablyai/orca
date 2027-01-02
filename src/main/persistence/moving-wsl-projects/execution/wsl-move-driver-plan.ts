@@ -14,7 +14,7 @@ import {
 } from '#shared/wsl-move/wsl-move-driver-types'
 import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { wslHostsAcceptNewWork } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   journaledWslMoveDrives,
@@ -34,7 +34,8 @@ import { pendingWslMoveDesktopRewriteStores } from '../desktop-state/wsl-move-de
 import { refuseForTextEarlierMoveWaitsFor } from './wsl-move-driver-unkept-text'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
-import { exportPlannedWslMove, refusal } from './wsl-move-driver-plan-export'
+import { refusal } from './wsl-move-driver-plan-export'
+import { exportWslMoveWithReadableHistory } from './wsl-move-driver-unreadable-history'
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
 import { resetForUnregisteredDistro } from './wsl-move-driver-unregistered-reset'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
@@ -270,7 +271,7 @@ export async function prepareWslMove(
       hostFailure: 'destination_changed'
     })
   }
-  const ready = await exportPlannedWslMove(deps, {
+  const ready = await exportWslMoveWithReadableHistory(deps, {
     plan: planned.plan,
     driveWorkspaces,
     host,

@@ -4,7 +4,7 @@ import {
   getLoadedBrowserHub,
   type BrowserHub
 } from '../../browser/hub/browser-hub-loader'
-import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import {
   clearHostQuitPending,
   markHostQuitPending,
@@ -46,6 +46,7 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { stopSpeechBeforeExit } from './speech-quit-shutdown'
+import { cleanUpGrokHooksOnWindows } from './grok-hook-cleanup'
 import { installedBundleRestart } from './installed-bundle-restart'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
@@ -108,6 +109,18 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   disposeUnreadDockBadge()
 }
 
+function retireBrowserClientHosts(hub: Promise<BrowserHub> | null): NamedQuitTeardown {
+  return {
+    name: 'browser-client-hosts',
+    promise:
+      hub?.then(async () => {
+        const { shutdownPairedRuntimeBrowserClientHosts } =
+          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+        await shutdownPairedRuntimeBrowserClientHosts()
+      }) ?? Promise.resolve()
+  }
+}
+
 function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
   if (!hub) {
     return []
@@ -118,7 +131,9 @@ function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
       promise: hub.then(async () => {
         // Headless owners retire before the per-session children they share with the agent bridge.
         await state.core.runtime?.parts.browser.getOffscreenBrowserBackend()?.destroyAll?.()
-        await state.core.runtime?.parts.browser.getAgentBrowserBridge()?.destroyAllSessions()
+        const bridge =
+          state.core.runtime?.parts.browser.getAgentBrowserBridge() ?? state.agentBrowserBridge
+        await bridge?.destroyAllSessions()
       })
     },
     {
@@ -212,15 +227,7 @@ function installWillQuitHandler(): void {
               retireBrowserClientHosts: () => {
                 browserBridgeMod?.disposeDesktopBrowserBridgeControl()
                 return [
-                  {
-                    name: 'browser-client-hosts',
-                    promise:
-                      hub?.then(async () => {
-                        const { shutdownPairedRuntimeBrowserClientHosts } =
-                          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-                        await shutdownPairedRuntimeBrowserClientHosts()
-                      }) ?? Promise.resolve()
-                  },
+                  retireBrowserClientHosts(hub),
                   {
                     name: 'paired-port-forwards',
                     promise: import('../../ports/paired-forwards/paired-port-forwards').then(
@@ -244,12 +251,23 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
-            await state.backend?.stop()
+            await drainBackendShutdownCheckpoint(
+              pendingCheckpoint,
+              checkpointDrainMs,
+              state.backend
+            )
+            try {
+              await state.backend?.stop(updateQuitInProgress ? 'update' : 'quit')
+            } finally {
+              if (isBackendOwned) {
+                await cleanUpGrokHooksOnWindows()
+              }
+            }
           })()
           coreTeardowns = [
             { name: 'backend', promise: backendStop },
-            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
+            retireBrowserClientHosts(hub),
+            ...retireBrowsers(hub)
           ]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
@@ -287,7 +305,7 @@ function installWillQuitHandler(): void {
           },
           closeWorkerStores: async () => {
             const { closeEnvironmentStore } =
-              await import('../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client')
+              await import('#shared/remote-runtime/host-store/runtime-environment-store-worker-client')
             await closeEnvironmentStore()
           },
           workerStoreDeadlineMs: quitWorkerStoreDeadlineMs(updateQuitInProgress),

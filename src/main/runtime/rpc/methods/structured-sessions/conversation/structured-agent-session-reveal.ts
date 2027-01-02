@@ -15,6 +15,8 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentSessionReveal } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { refuseAgentSessionMutation } from '../../../../../native-chat/agent-session-wire/operations/structured-agent-session-mutation-refusals'
+import type { RpcContext } from '../../../core'
+import { isOwnersPhone } from '../../../dispatch/keep-read-run'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
@@ -31,6 +33,15 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 
 type RevealRefusal = Extract<RpcResultByMethod['agentSession.reveal'], { ok: false }>['refusal']
 
+/** The owner's phone that opens a bot's background run reads it; the run gets a tab once a person acts in it. */
+function opensToRead(ctx: RpcContext, caller: RpcContext['caller'], sessionId: string): boolean {
+  return (
+    caller?.kind === 'paired-device' &&
+    isOwnersPhone(ctx) &&
+    ctx.runtime.parts.tabs.readRuns.open(caller.deviceId, sessionId)
+  )
+}
+
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
   defineLayoutWriteMethod({
     name: 'agentSession.reveal',
@@ -38,7 +49,7 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }
     },
     params: RevealParams,
     handler: async (
@@ -137,41 +148,47 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
             throw new StructuredWorkspaceUnavailable('obsolete')
           }
         }
-        await ctx.runtime.parts.chats.publishStructuredAgentSessionTab({
-          person: callerTabPerson(ctx.callerScope),
-          workspaceAuthority: {
-            writerFence: publicationFence?.fence,
-            check,
-            current,
-            committed: () => {
-              effects = true
+        const person = callerTabPerson(ctx.callerScope)
+        if (!opensToRead(ctx, caller, revealed.sessionId)) {
+          await ctx.runtime.parts.chats.publishStructuredAgentSessionTab({
+            person,
+            ...(person === 'owner' && !params.navigation && params.tabPlacement
+              ? { placement: params.tabPlacement }
+              : {}),
+            workspaceAuthority: {
+              writerFence: publicationFence?.fence,
+              check,
+              current,
+              committed: () => {
+                effects = true
+              },
+              saving: (work) => {
+                saving = work
+              }
             },
-            saving: (work) => {
-              saving = work
-            }
-          },
-          workspaceId: revealed.workspaceId,
-          sessionId: revealed.sessionId,
-          agent: revealed.agent,
-          capture: (surface) => {
-            publication = surface
-            personList = surface.personList
-          },
-          activate: params.navigation !== 'caller',
-          ...(params.navigation ? { navigation: params.navigation } : {})
-        })
-        check()
-        // A teammate's own list holds the tab; the host's tab, open or not, is someone else's.
-        if (
-          !personList &&
-          !structuredSessionSurfaceIsCurrent(
-            requireStructuredHost(ctx),
-            revealed.sessionId,
-            publication,
-            ctx.runtime
-          )
-        ) {
-          throw new Error('Chat tab publication was superseded')
+            workspaceId: revealed.workspaceId,
+            sessionId: revealed.sessionId,
+            agent: revealed.agent,
+            capture: (surface) => {
+              publication = surface
+              personList = surface.personList
+            },
+            activate: params.navigation !== 'caller',
+            ...(params.navigation ? { navigation: params.navigation } : {})
+          })
+          check()
+          // A teammate's own list holds the tab; the host's tab, open or not, is someone else's.
+          if (
+            !personList &&
+            !structuredSessionSurfaceIsCurrent(
+              requireStructuredHost(ctx),
+              revealed.sessionId,
+              publication,
+              ctx.runtime
+            )
+          ) {
+            throw new Error('Chat tab publication was superseded')
+          }
         }
         if (
           caller?.kind === 'paired-device' &&

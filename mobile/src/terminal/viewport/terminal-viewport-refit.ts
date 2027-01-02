@@ -7,10 +7,8 @@ import { terminalViewportUpdate } from '../host-operations/mobile-terminal-opera
 import {
   isTerminalViewportRefitTargetCurrent,
   reduceTerminalFrameHeightRefit,
-  resolveTerminalUpdateViewportCapability,
   type TerminalFrameHeightRefitEvent,
-  type TerminalFrameHeightRefitState,
-  type TerminalUpdateViewportCapability
+  type TerminalFrameHeightRefitState
 } from './terminal-viewport-refit-state'
 import { currentAppStateStatus } from '../../platform/app-state-status'
 
@@ -47,7 +45,6 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   const refitRunSeqRef = useRef(0)
   const forceNextRefitRef = useRef(false)
   const disposedRef = useRef(false)
-  const updateViewportCapabilityRef = useRef<TerminalUpdateViewportCapability>('unknown')
   const frameHeightRefitStateRef = useRef<TerminalFrameHeightRefitState>({
     frameHeight: 0,
     keyboardVisible: false,
@@ -133,7 +130,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
             // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive.
             const rpc = clientRef.current
             const deviceToken = deviceTokenRef.current
-            if (rpc && deviceToken && updateViewportCapabilityRef.current !== 'unsupported') {
+            if (rpc && deviceToken) {
               try {
                 const reply = await terminalViewportUpdate.request(rpc, {
                   terminal: handle,
@@ -143,7 +140,6 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
                 if (!isCurrentTarget()) {
                   return
                 }
-                updateViewportCapabilityRef.current = resolveTerminalUpdateViewportCapability(reply)
                 const outcome = terminalViewportUpdate.interpret(reply)
                 if (outcome?.updated) {
                   rpc.updateTerminalSubscriptionViewport(handle, dims)
@@ -154,7 +150,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
                   return
                 }
               } catch {
-                // Fall through to legacy resubscribe.
+                // Fall through to the resubscribe.
               }
             }
             if (!isCurrentTarget()) {
@@ -289,8 +285,6 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     if (previous === 'connected' || connState !== 'connected') {
       return
     }
-    // Reconnect can reach an upgraded host; clear cached method-not-found capability.
-    updateViewportCapabilityRef.current = 'unknown'
     // Why: reconnect can restore a PTY resized while the socket was down, so equal cached dims still need reassertion.
     invalidateViewports()
     scheduleForcedViewportRefit()

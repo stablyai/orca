@@ -3,9 +3,9 @@
 import {
   assignWindowClaim,
   type WindowClaimMutationResult
-} from '../../../shared/window-ownership/window-claim-mutations'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
+} from '#shared/window-ownership/window-claim-mutations'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { ownerOfGroup } from '#shared/window-ownership/window-group-claims'
 import {
   claimedGroupsOf,
   groupClaim,

@@ -3,8 +3,8 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   BundledSkillInstallResult,
   BundledSkillOpOutcome
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { summarizeBundledSkillOutcomes } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import { summarizeBundledSkillOutcomes } from '#shared/skills/bundled/bundled-skill-summary'
 import type { SkillBackupHost } from '@/lib/skills/presentation/skill-backup-location'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
 

@@ -73,7 +73,7 @@ function StartPageContent({
   showsSetupIssues,
   reserveCollapsedSidebarHeaderSpace
 }: StartPageProps): React.JSX.Element {
-  const { id, shown, opened, handingOver = false } = page
+  const { id, shown, opened, projectStart, handingOver = false } = page
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
@@ -121,13 +121,14 @@ function StartPageContent({
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
+      projectStart,
       submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, threadListOnly]
+    [draftScopeKey, projectStart, threadListOnly]
   )
   const isGone = useCallback(
     () =>
@@ -193,7 +194,8 @@ function StartPageContent({
                 >
                   {/* The form hangs from here, so a longer task only grows it downward. */}
                   <div className="shrink basis-[30%]" />
-                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
+                  {/* Moves alone, on every showing: the pane's surface behind it never flashes. */}
+                  <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0 animate-in duration-200 ease-out fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
                     {form}
                     {shown && showsSetupIssues ? (
                       <div className="@container mt-6 flex justify-center empty:hidden">

@@ -23,7 +23,7 @@ export async function handoffOfWorkerStart(
       ? item && itemHandoff(db, sessionId, item)
       : await turnHandoff(runtime, db, sessionId)
   } catch {
-    // Only a count depends on it, so a failed read never holds up a start.
+    // A failed attribution read must not block starting a worker.
     return undefined
   }
 }

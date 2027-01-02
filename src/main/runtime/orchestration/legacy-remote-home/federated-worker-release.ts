@@ -13,6 +13,7 @@ import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
 import type { resolvePinnedFederatedServer } from './pinned-federated-server'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type RemoteReleaseReceipt = Omit<WorkerReleaseReceipt, 'archive'> & {
   archive?: WorkerReleaseReceipt['archive']
@@ -51,7 +52,7 @@ type FederatedWorkerMutationArgs = {
   requestId: string
 }
 
-export async function resolveExecutionHostCapability(
+async function resolveExecutionHostCapability(
   args: FederatedWorkerMutationArgs,
   capability: string
 ): Promise<{ supported: boolean; runtimeEpoch: string }> {
@@ -155,7 +156,7 @@ export async function releaseFederatedWorker(
       args.dispatchId
     )
   } catch (error) {
-    if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_199)) {
       cache.remember(
         args.federated.peer_fingerprint,
         capability.runtimeEpoch,
@@ -203,7 +204,7 @@ export async function releaseFederatedWorker(
   }
 }
 
-export function parseRemoteReleaseReceipt(
+function parseRemoteReleaseReceipt(
   value: unknown,
   expectedDispatchId: string
 ): RemoteReleaseReceipt {

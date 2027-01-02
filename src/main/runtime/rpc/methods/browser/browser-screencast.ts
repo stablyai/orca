@@ -1,10 +1,14 @@
 import { defineMethod, defineStreamingMethod, InvalidArgumentError } from '../../core'
+import { runWithActiveRpcCaller } from '../../callers/active-call'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
 import { BrowserError } from '../../../../browser/browser-error'
 
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeBrowserCommandsFactoryIsAvailable } from '../../../browser/installation/runtime-browser-commands-factory'
+import {
+  runtimeBrowserCommandsFactoryIsAvailable,
+  runtimeBrowserPagePromptAnswer
+} from '../../../browser/installation/runtime-browser-commands-factory'
 import {
   FileChooserAnswer,
   PagePromptAnswer,
@@ -59,27 +63,29 @@ export const BROWSER_SCREENCAST_METHODS = [
       },
       emit
     ) =>
-      runtime.browserScreencast(
-        isBrowserEngineSidecarLaunch()
-          ? params
-          : {
-              ...params,
-              clipboardViewerId: undefined,
-              ...(!caller || isAgentRpcCaller(caller)
-                ? { pagePrompts: undefined, clipboardWrites: undefined }
-                : {})
-            },
-        {
-          connectionId,
-          pairedDeviceId,
-          // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
-          clientKind,
-          isBotShare: callerScope?.kind === 'bot-share',
-          sendBinary,
-          registerBinaryMessageHandler,
-          signal,
-          emit
-        }
+      runWithActiveRpcCaller(caller, () =>
+        runtime.browserScreencast(
+          isBrowserEngineSidecarLaunch()
+            ? params
+            : {
+                ...params,
+                clipboardViewerId: undefined,
+                ...(!caller || isAgentRpcCaller(caller)
+                  ? { pagePrompts: undefined, clipboardWrites: undefined }
+                  : {})
+              },
+          {
+            connectionId,
+            pairedDeviceId,
+            // Pairing scope distinguishes phone drivers from desktop/web viewers of the same stream.
+            clientKind,
+            isBotShare: callerScope?.kind === 'bot-share',
+            sendBinary,
+            registerBinaryMessageHandler,
+            signal,
+            emit
+          }
+        )
       )
   }),
   defineMethod({
@@ -98,9 +104,13 @@ export const BROWSER_SCREENCAST_METHODS = [
         throw new InvalidArgumentError("Agents can't answer browser page prompts.")
       }
       return {
-        result: await respondToStreamedBrowserPagePrompt(pairedDeviceId, params, {
-          isBotShare: callerScope?.kind === 'bot-share'
-        })
+        result: await (runtimeBrowserPagePromptAnswer() ?? respondToStreamedBrowserPagePrompt)(
+          pairedDeviceId,
+          params,
+          {
+            isBotShare: callerScope?.kind === 'bot-share'
+          }
+        )
       }
     }
   }),
@@ -212,10 +222,13 @@ export const BROWSER_SCREENCAST_METHODS = [
         return {
           unsubscribed:
             connectionId !== undefined &&
-            runtime.cleanupSubscriptionIfOwnedByConnection(params.subscriptionId, connectionId)
+            runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
+              params.subscriptionId,
+              connectionId
+            )
         }
       }
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   }),

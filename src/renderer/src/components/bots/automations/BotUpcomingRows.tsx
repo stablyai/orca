@@ -17,12 +17,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useTranslate } from '@/i18n/use-translate'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { automationPausedBot } from '#shared/automations/automation-paused-bot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import type { UpNextState } from '../../../../../shared/bots/look-around/bot-look-around'
-import { botTidyUp, formatTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-label'
+import type { Bot } from '#shared/bot-types'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { UpNextState } from '#shared/bots/look-around/bot-look-around'
+import { botTidyUp, formatTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import {
   deleteAutomationForTarget,
   runAutomationNowForTarget,
@@ -40,6 +41,8 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
 import { botErrorMessage } from '../core/bot-presentation'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
@@ -61,6 +64,9 @@ import {
 } from './bot-automation-row-controls'
 
 function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.Element | null {
+  // An older host lets a teammate pause it, not open its settings.
+  const canOpen = useBotAccess(bot) !== 'use'
+  const canPause = botMemberReason(bot) === null
   const t = useTranslate()
   if (folded) {
     return null
@@ -89,23 +95,27 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
           }
         ]
       }}
-      onOpen={() => openBotSettings(bot, 'tidy-up')}
+      onOpen={canOpen ? () => openBotSettings(bot, 'tidy-up') : undefined}
       actions={
-        <>
-          <PauseResumeButton item={toggle} />
-          <BotRowMoreMenu
-            groups={[
-              [toggle],
-              [
-                {
-                  icon: <Settings />,
-                  label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
-                  onSelect: () => openBotSettings(bot, 'tidy-up')
-                }
-              ]
-            ]}
-          />
-        </>
+        canPause ? (
+          <>
+            <PauseResumeButton item={toggle} />
+            <BotRowMoreMenu
+              groups={[
+                [toggle],
+                canOpen
+                  ? [
+                      {
+                        icon: <Settings />,
+                        label: t('bots.upcoming.tidySettings', 'Tidy memory settings'),
+                        onSelect: () => openBotSettings(bot, 'tidy-up')
+                      }
+                    ]
+                  : []
+              ]}
+            />
+          </>
+        ) : undefined
       }
     />
   )
@@ -306,7 +316,7 @@ function WaitRow({
           disabled={cancelling}
           onClick={cancel}
           aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-            name: automation.name
+            name: stripLeadingWaitPrefix(automation.name)
           })}
         >
           {t('bots.waits.cancel', 'Cancel')}

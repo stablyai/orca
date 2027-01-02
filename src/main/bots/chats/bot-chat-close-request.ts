@@ -100,14 +100,22 @@ export async function closeBotChatOnRequest(
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
+    if (
+      sideChatBoundAutomations(runtime.parts.commands.automations.list(), bot.id, matchIds).length >
+      0
+    ) {
       return 'An automation runs in it.'
     }
-    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
+    if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds, 'unfinished')) {
+      return 'It has running workers, an unfinished task, unread mail or an unanswered request.'
     }
     const status = host.readStatusSummary(sessionId)
-    if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
+    if (
+      status?.status === 'attention' ||
+      status?.awaitsAnswer ||
+      status?.usageLimitContinue ||
+      status?.usageLimitSwitch
+    ) {
       return WORKING
     }
     return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
@@ -144,7 +152,12 @@ export async function closeBotChatOnRequest(
   } catch {
     return refused('Orca could not read its items. Try again.')
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    // While it switches accounts no turn runs, but Orca continues the cut one.
+    (await host.usageLimitContinue.readCleanupUsageLimitWait(sessionId).catch(() => 'waiting')) ===
+      'waiting'
+  ) {
     return refused(WORKING)
   }
   const threadLinked = isThreadLinkedChat(runtime, chatIds)

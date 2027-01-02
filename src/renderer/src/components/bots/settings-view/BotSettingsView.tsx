@@ -7,12 +7,13 @@ import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
 import { updateBotReporting } from './bot-update-reporting'
 import {
@@ -38,6 +39,14 @@ import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'
 import { useBotPicturePaste } from './use-bot-picture-paste'
+import { useBotProjectsOpen } from './use-shared-bot-projects'
+
+const OWNER_PAGES: ReadonlySet<BotSettingsPage> = new Set([
+  'permissions',
+  'computer',
+  'who-can-ask',
+  'sharing'
+])
 
 /** Where a crumb goes: the settings root, or out of the view as Back from the root does. */
 type CrumbTarget = 'root' | 'exit'
@@ -163,7 +172,13 @@ export function BotSettingsView({
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
   const botKey = botSettingsKey(bot)
-  const place = useBotSettingsPlace(host, bot)
+  const asked = useBotSettingsPlace(host, bot)
+  const owner = useBotAccess(bot) === 'owner'
+  const projectsOpen = useBotProjectsOpen(bot)
+  // A link may name a page this person doesn't have.
+  const closed =
+    asked?.page && (asked.page === 'skills' ? !projectsOpen : !owner && OWNER_PAGES.has(asked.page))
+  const place = closed ? null : asked
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)
@@ -272,7 +287,8 @@ export function BotSettingsView({
         // A new screen starts at its top, with focus on it.
         key={page ?? 'root'}
         ref={showScreen}
-        onPaste={onPaste}
+        // Beside the chat, a paste here may be meant for the composer; the open picture picker takes its own.
+        onPaste={host === 'page' ? onPaste : undefined}
         onKeyDown={(event) => {
           // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
           if (

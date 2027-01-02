@@ -12,7 +12,7 @@ type ClaudeConfigEnv = {
   CLAUDE_CODE_CUSTOM_OAUTH_URL?: string
 } & Record<string, string | undefined>
 
-export type ClaudeConfigFileStat = {
+type ClaudeConfigFileStat = {
   isFile: () => boolean
   size: number | bigint
   mode: number | bigint

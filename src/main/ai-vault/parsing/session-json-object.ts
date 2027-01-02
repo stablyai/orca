@@ -29,7 +29,7 @@ const OPEN_BRACKET = 0x5b
 const CLOSE_BRACKET = 0x5d
 const JSON_SCALAR = /^(?:-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)$/
 const LITERAL_LETTERS: ReadonlySet<number> = new Set(
-  [...'truefalsn'].map((letter) => letter.charCodeAt(0))
+  'truefalsn'.split('').map((letter) => letter.charCodeAt(0))
 )
 
 /**

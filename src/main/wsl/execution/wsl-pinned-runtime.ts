@@ -8,11 +8,11 @@ import {
   nodeRuntimeStoreDir,
   posixNodeRuntimeExecutable,
   probeRemoteNodeRuntimeCommand
-} from '../../managed-server/install/orcad-remote-node-runtime'
+} from '../../managed-server/install/node-runtime/orcad-remote-node-runtime'
 import {
   REMOTE_NODE_RUNTIME_READY,
   assertRemoteNodeRuntimePromoted
-} from '../../managed-server/install/orcad-remote-node-runtime-report'
+} from '../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   isGlibcBelow,
@@ -23,7 +23,7 @@ import type { WslSpec } from './wsl-runner'
 const downloads = new Map<string, Promise<string>>()
 const DOWNLOAD_TIMEOUT_MS = 180_000
 /** Runs one command in the distro and returns its trimmed stdout; throws on failure. */
-export type WslRuntimeCommand = (spec: WslSpec, timeoutMs?: number) => Promise<string>
+type WslRuntimeCommand = (spec: WslSpec, timeoutMs?: number) => Promise<string>
 
 /** Use the shared guest-store pinned Node, installed from host archive cache on first use; never substitute user runtimes. */
 export async function ensureWslPinnedRuntime(

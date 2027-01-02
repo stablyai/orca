@@ -9,9 +9,7 @@ export const SIDEBAR_SECTIONS_INTRO_BLOCKERS = [
   'activeContextualTourId',
   'activeModal',
   'startPages',
-  'appRailIntroStage',
-  'worktreeCardsIntroChoice',
-  'worktreeCardsMinimalDisplayIntroOpen'
+  'appRailIntroStage'
 ] as const
 
 export function sidebarSectionsIntroBlocked(
@@ -21,20 +19,11 @@ export function sidebarSectionsIntroBlocked(
     state.activeContextualTourId !== null ||
     state.activeModal !== 'none' ||
     selectStartPageShown(state) ||
-    state.appRailIntroStage !== null ||
-    state.worktreeCardsIntroChoice !== null ||
-    state.worktreeCardsMinimalDisplayIntroOpen
+    state.appRailIntroStage === 'preview'
   )
 }
 
 export function sidebarSectionsIntroDue(settings: AppState['settings']): boolean {
-  return (
-    sidebarPreviewActive(settings?.sidebarSectionsIntro) ||
-    (settings?.sidebarSectionsIntro === 'ready' &&
-      settings.showProjectsSection === undefined &&
-      settings.showBotsSection === undefined &&
-      settings.showThreadsSection === undefined &&
-      (settings.experimentalUnifiedSidebar !== true ||
-        settings.unifiedSidebarView?.showProjectsSection === undefined))
-  )
+  // The Unified sidebar intro replaces this offer, but an open preview can still finish.
+  return sidebarPreviewActive(settings?.sidebarSectionsIntro)
 }

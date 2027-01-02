@@ -52,16 +52,19 @@ export function wireStructuredAgentSessionQueuedMessages(
     )
   }
   let restartContinued = false
-  const mailWaiting = new WeakSet<object>()
+  /** 'released': clients may have read the card as next since, so a new hold is published again. */
+  const mailHolds = new WeakMap<object, 'held' | 'released'>()
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
-    assertQueuedMessageAllowed: (sessionId, messageId) =>
-      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    assertQueuedMessageAllowed: (sessionId, messageId, typedBy) =>
+      context().deps.assertQueuedMessageAllowed?.(sessionId, messageId, typedBy),
+    chatPaused: (sessionId) => context().deps.chatPaused?.(sessionId) === true,
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
+    publishLeftOut: (sessionId) => context().publishLeftOut?.(sessionId),
     keptAgentPending,
     restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
@@ -93,8 +96,9 @@ export function wireStructuredAgentSessionQueuedMessages(
         mailJoinsTurn:
           !record ||
           (!approvalModeDiffers &&
-            (ctx.deps.adapter.steeringMode?.(sessionId) ??
-              ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
+            (ctx.deps.adapter.takesMailNow?.(sessionId) ||
+              (ctx.deps.adapter.steeringMode?.(sessionId) ??
+                ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue') &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
@@ -108,11 +112,19 @@ export function wireStructuredAgentSessionQueuedMessages(
     agentMailWaits: async (sessionId, run) => {
       const waits = await holdMailForStoppedDistro(context().deps, sessionId, {
         name: 'queue',
-        run
+        run: () => {
+          const released = sessions.get(sessionId)?.journal
+          if (released) {
+            mailHolds.set(released, 'released')
+          }
+          run()
+        }
       })
       const journal = sessions.get(sessionId)?.journal
-      if (journal && waits !== mailWaiting.has(journal)) {
-        mailWaiting[waits ? 'add' : 'delete'](journal)
+      if (journal && (waits ? mailHolds.get(journal) !== 'held' : mailHolds.delete(journal))) {
+        if (waits) {
+          mailHolds.set(journal, 'held')
+        }
         // Else clients still name the card as next and show the chat as working.
         context().publish(sessionId, journal)
       }

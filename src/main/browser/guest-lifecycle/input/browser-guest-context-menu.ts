@@ -20,6 +20,7 @@ type FrameSpellingMenu = {
   id: number
   rendererId: number
   frame: Electron.WebFrameMain
+  frameToken: string
   suggestions: string[]
 }
 const frameMenus = new WeakMap<Electron.WebContents, FrameSpellingMenu>()
@@ -42,13 +43,20 @@ export async function replaceFrameMisspelling(
   // Consume the selection before waiting for the frame to prevent a double edit.
   menu.suggestions = []
   const { frame } = menu
+  // Electron can reuse the same WebFrameMain for a new document while the menu or focus is pending.
+  const isCurrent = (): boolean =>
+    frameMenus.get(guest) === menu &&
+    !guest.isDestroyed() &&
+    !frame.isDestroyed() &&
+    !frame.detached &&
+    frame.frameToken === menu.frameToken
   try {
-    if (frame.isDestroyed() || frame.detached || !guest.focusedFrame) {
+    if (!isCurrent() || !guest.focusedFrame) {
       return
     }
     // The webview regained focus on its main frame, even when the editor is in a child.
     await frame.executeJavaScript('void window.focus()')
-    if (frameMenus.get(guest) === menu && !guest.isDestroyed() && guest.focusedFrame === frame) {
+    if (isCurrent() && guest.focusedFrame === frame) {
       guest.replaceMisspelling(word)
     }
   } catch {
@@ -84,6 +92,7 @@ export function setupGuestContextMenu(args: {
           id,
           rendererId: renderer.id,
           frame,
+          frameToken: frame.frameToken,
           suggestions: spelling.suggestions
         })
         spelling.frameMenuId = id
